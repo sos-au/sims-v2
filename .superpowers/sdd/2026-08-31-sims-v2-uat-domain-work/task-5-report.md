@@ -175,3 +175,37 @@ The first migration-head attempt without `APP_ENV=development` failed because th
 - The route-authorisation command from the brief is not fully green because its pre-existing fixtures do not satisfy the Task 2 centre/catalogue schema. The failures are unrelated to duplicate matching.
 - The existing Sangat edit page still uses the legacy exact duplicate guard; the new authoritative review flow is wired to Sangat creation and Sevadar registration, which are the duplicate-review entry flows.
 - The dialog receives the first candidate from a 409 response. The backend persists the full candidate set returned by the authoritative rerun; a future list-oriented page can expose additional candidates without changing the persistence contract.
+## Review remediation changes
+
+- Removed phonetic SQL prefix prefilters. Candidate retrieval is now broad, non-deleted and all-status, with a bounded 10,000-row query cap followed by Python scoring and the requested result limit.
+- Returned all scored candidates on duplicate conflicts and redacted cross-centre personal comparison fields for non-national users.
+- Enforced strict duplicate request schemas, bounded scores, name-plus-mobile/email high-match gating, and selected-candidate score rechecks.
+- Applied `KEEP_EXISTING`, `USE_SUBMITTED` and unchanged decisions to Sangat and Sevadar fields, including emergency-contact decisions. Persisted every candidate ID and score in review rows.
+- Fixed multi-candidate dialog selection and prevented live-lookup state churn when the candidate list changes.
+
+## Review remediation verification
+
+```text
+cd apps/backend
+uv run python -m compileall -q app/api/routes/sangat.py app/api/routes/sevadars.py app/services/sangat_identity.py
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py -q
+```
+
+Result: `8 passed`.
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib/duplicate-matching-api.test.tsx
+```
+
+Result: unit `8` files / `39` tests passed; component `2` files / `4` tests passed. npm reported its normal `--run` argument-forwarding warnings.
+
+```text
+cd apps/backend
+uv run python ../../scripts/verify_api_contract.py --write
+cd apps/frontend
+npm run contract:generate
+npm run contract:check
+```
+
+Result: all commands passed. Self-review found and fixed a missing query-parameter initialisation, a damaged Sevadar sub-resource block, aggregate-name decision handling, and a candidate-list effect dependency that could churn live lookup state. `git diff --check` passed.

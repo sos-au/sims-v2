@@ -16,7 +16,7 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, date, datetime
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from fastapi import (
     APIRouter,
@@ -505,10 +505,10 @@ class SevadarRegister(SQLModel):
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     status: SevadarStatus = SevadarStatus.ACTIVE
-    duplicate_action: Optional[str] = None
+    duplicate_action: Literal["CREATE_SEPARATE", "USE_EXISTING"] | None = None
     duplicate_candidate_id: Optional[str] = None
-    duplicate_score: Optional[int] = None
-    duplicate_field_decisions: dict[str, object] = {}
+    duplicate_score: Optional[int] = Field(default=None, ge=0, le=100)
+    duplicate_field_decisions: dict[str, object] = Field(default_factory=dict)
     # sub-resources — inserted on create when provided
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
@@ -2231,6 +2231,7 @@ def register_sevadar(
     is set) for an existing person, in one step."""
     duplicate_candidates: list = []
     selected_duplicate = None
+    emergency_contacts_for_insert: list[dict[str, object]] | None = None
     if body.sangat_id is None:
         _assert_qr_write_access(access, body.centre_id)
         duplicate_candidates = find_duplicate_candidates(
@@ -2245,7 +2246,12 @@ def register_sevadar(
             },
         )
         threshold = effective_duplicate_threshold(db, body.centre_id)
-        likely = [candidate for candidate in duplicate_candidates if candidate.score >= threshold]
+        likely = [
+            candidate for candidate in duplicate_candidates
+            if candidate.score >= threshold
+            and any(reason.startswith("name_") for reason in candidate.reasons)
+            and any(reason in {"mobile_exact", "email_exact"} for reason in candidate.reasons)
+        ]
         if likely and body.duplicate_action not in {"CREATE_SEPARATE", "USE_EXISTING"}:
             audit_service.record_registered(
                 db,
@@ -2265,7 +2271,7 @@ def register_sevadar(
                 detail={
                     "code": "DUPLICATE_REVIEW_REQUIRED",
                     "message": "Review likely duplicate profiles before registration.",
-                    "candidates": [duplicate_candidate_payload(item) for item in likely],
+                    "candidates": [duplicate_candidate_payload(item) for item in duplicate_candidates],
                 },
             )
         if body.duplicate_action == "USE_EXISTING":
@@ -2280,8 +2286,56 @@ def register_sevadar(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={"code": "DUPLICATE_CANDIDATE_CHANGED", "message": "Candidate changed; review again."},
                 )
-            assert_centre_access(access, selected_duplicate.centre_id)
-            body = body.model_copy(update={"sangat_id": selected_duplicate.candidate_id})
+            decisions = body.duplicate_field_decisions
+            if decisions.get("name") in {"KEEP_EXISTING", "USE_SUBMITTED", "LEAVE_UNCHANGED"}:
+                decisions = {
+                    **decisions,
+                    "first_name": decisions.get("first_name", decisions["name"]),
+                    "last_name": decisions.get("last_name", decisions["name"]),
+                }
+            if decisions.get("first_name") == "KEEP_EXISTING":
+                selected_updates["first_name"] = selected_duplicate.first_name
+            if decisions.get("last_name") == "KEEP_EXISTING":
+                selected_updates["last_name"] = selected_duplicate.last_name
+            if decisions.get("mobile") == "KEEP_EXISTING":
+                selected_updates["mobile"] = selected_duplicate.mobile
+            if decisions.get("email") == "KEEP_EXISTING":
+                selected_updates["email"] = selected_duplicate.email
+            if decisions.get("suburb") == "KEEP_EXISTING":
+                selected_updates["suburb"] = selected_duplicate.suburb
+            submitted_contacts = [item.model_dump() for item in (body.emergency_contacts or [])]
+            candidate_contacts = [dict(item) for item in selected_duplicate.emergency_contacts]
+            merged_contacts: list[dict[str, object]] = []
+            for contact in [*candidate_contacts, *submitted_contacts]:
+                key = (str(contact.get("name") or "").strip().casefold(), str(contact.get("phone") or "").strip())
+                if not any(
+                    (str(existing.get("name") or "").strip().casefold(), str(existing.get("phone") or "").strip()) == key
+                    for existing in merged_contacts
+                ):
+                    merged_contacts.append(contact)
+            contact_decisions = decisions.get("emergency_contacts", {})
+            emergency_contacts_for_insert = []
+            for index, contact in enumerate(merged_contacts):
+                decision = contact_decisions.get(str(index), "LEAVE") if isinstance(contact_decisions, dict) else "LEAVE"
+                key = (str(contact.get("name") or "").strip().casefold(), str(contact.get("phone") or "").strip())
+                existing = next(
+                    (
+                        item for item in candidate_contacts
+                        if (str(item.get("name") or "").strip().casefold(), str(item.get("phone") or "").strip()) == key
+                    ),
+                    None,
+                )
+                submitted = next(
+                    (
+                        item for item in submitted_contacts
+                        if (str(item.get("name") or "").strip().casefold(), str(item.get("phone") or "").strip()) == key
+                    ),
+                    None,
+                )
+                chosen = submitted if decision == "USE_SUBMITTED" else existing
+                if chosen is not None:
+                    emergency_contacts_for_insert.append(chosen)
+            body = body.model_copy(update=selected_updates)
     if body.sangat_id:
         # Link to existing sangat person rather than creating duplicate.
         mrow = db.execute(
@@ -2313,10 +2367,28 @@ def register_sevadar(
             "contact_preference",
             "comments",
         ):
+            if selected_duplicate is not None and decisions.get(k) in {"LEAVE", "LEAVE_UNCHANGED"}:
+                continue
+            if selected_duplicate is not None and decisions.get(k) not in {
+                "USE_SUBMITTED", "KEEP_EXISTING"
+            }:
+                continue
             if k in body.model_fields_set:
                 v = getattr(body, k)
                 sangat_cols[k] = v.value if hasattr(v, "value") else v
         if sangat_cols:
+            sangat_cols["updated_by"] = current_user.id
+            sets = ", ".join(f"{c}=:{c}" for c in sangat_cols)
+            params = dict(sangat_cols)
+            params["sid"] = sangat_id
+            db.execute(
+                text(f"UPDATE sangat SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:sid"),
+                params,
+            )
+        if body.suburb is not None and str(body.suburb).strip() and (
+            selected_duplicate is None
+            or body.duplicate_field_decisions.get("suburb") in {"USE_SUBMITTED", "KEEP_EXISTING"}
+        ):
             sangat_cols["updated_by"] = current_user.id
             sets = ", ".join(f"{c}=:{c}" for c in sangat_cols)
             params = dict(sangat_cols)
@@ -2450,6 +2522,7 @@ def register_sevadar(
             db,
             {
                 "centre_id": sangat_centre_id,
+                "candidate_scores": {item.candidate_id: item.score for item in duplicate_candidates},
                 "candidate_ids": [item.candidate_id for item in duplicate_candidates],
                 "score": selected_duplicate.score
                 if selected_duplicate is not None
@@ -2473,7 +2546,6 @@ def register_sevadar(
             action=body.duplicate_action,
         )
 
-    # Sub-resources — insert rows when provided (same SQL as update_sevadar).
     if body.language_ids:
         for lid in body.language_ids:
             db.execute(
@@ -2493,25 +2565,29 @@ def register_sevadar(
             actor_id=current_user.id,
         )
 
-    if body.emergency_contacts:
-        for ec in body.emergency_contacts:
-            db.execute(
-                text(
-                    "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
-                    "relationship, is_primary, notes, created_at, updated_at) "
-                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {
-                    "id": new_uuid(),
-                    "sid": sd.id,
-                    "name": ec.name,
-                    "phone": ec.phone or None,
-                    "rel": ec.relationship or None,
-                    "pri": 1 if ec.is_primary else 0,
-                    "notes": ec.notes or None,
-                },
-            )
+    contacts_to_insert = (
+        emergency_contacts_for_insert
+        if emergency_contacts_for_insert is not None
+        else [item.model_dump() for item in (body.emergency_contacts or [])]
+    )
+    for ec in contacts_to_insert:
+        db.execute(
+            text(
+                "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
+                "relationship, is_primary, notes, created_at, updated_at) "
+                "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {
+                "id": new_uuid(),
+                "sid": sd.id,
+                "name": ec.get("name"),
+                "phone": ec.get("phone") or None,
+                "rel": ec.get("relationship") or None,
+                "pri": 1 if ec.get("is_primary") else 0,
+                "notes": ec.get("notes") or None,
+            },
+        )
     if requested_status is SevadarStatus.ACTIVE:
         db.flush()
         if not is_full_application_complete(db, sd.id):

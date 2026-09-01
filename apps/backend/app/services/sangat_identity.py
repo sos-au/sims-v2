@@ -252,7 +252,7 @@ def find_duplicate_candidates(
     exclude_sangat_id: str | None = None,
     limit: int = _DEFAULT_LIMIT,
 ) -> list[DuplicateCandidate]:
-    """Search all centres and statuses, excluding only deleted people."""
+    """Search every non-deleted person, then apply the result bound."""
     if not 1 <= limit <= _MAX_LIMIT:
         raise ValueError("duplicate candidate limit must be between 1 and 500")
     wanted = _submitted_from_args(
@@ -265,35 +265,18 @@ def find_duplicate_candidates(
         suburb=suburb,
         emergency_contacts=emergency_contacts,
     )
-    wanted_name = _person_name(wanted)
-    wanted_mobile, wanted_email = _contact_values(wanted)
-    wanted_suburb = normalise_match_value(wanted.get("suburb"), "suburb")
-    if not any((wanted_name, wanted_mobile, wanted_email, wanted_suburb, wanted.get("emergency_contacts"))):
+    if not any(
+        (_person_name(wanted), *_contact_values(wanted),
+         normalise_match_value(wanted.get("suburb"), "suburb"),
+         wanted.get("emergency_contacts"))
+    ):
         return []
-    params: dict[str, Any] = {"candidate_limit": _MAX_LIMIT}
-    clauses: list[str] = []
-    if wanted_mobile:
-        phone_sql = _normalise_phone_sql("m.mobile")
-        params["mobile_digits"] = wanted_mobile
-        clauses.append(f"{phone_sql} = :mobile_digits")
-    if wanted_email:
-        params["email"] = wanted_email
-        clauses.append("LOWER(TRIM(COALESCE(sd.email, ''))) = :email")
-    if wanted_name:
-        name_tokens = wanted_name.split()
-        if name_tokens:
-            params["name_prefix"] = f"{name_tokens[0][:2]}%"
-            clauses.append("LOWER(TRIM(COALESCE(m.first_name, ''))) LIKE :name_prefix")
-            params["last_prefix"] = f"{name_tokens[-1][:2]}%"
-            clauses.append("LOWER(TRIM(COALESCE(m.last_name, ''))) LIKE :last_prefix")
-    if wanted_suburb:
-        params["suburb"] = wanted_suburb
-        clauses.append("LOWER(TRIM(COALESCE(f.suburb, ''))) = :suburb")
+    params: dict[str, Any] = {}
     exclude_sql = ""
+    params["query_limit"] = 10_000
     if exclude_sangat_id:
         params["exclude_id"] = exclude_sangat_id
         exclude_sql = "AND m.id != :exclude_id"
-    where = f"AND ({' OR '.join(clauses)})" if clauses else ""
     rows = db.execute(
         text(
             "SELECT m.id, m.first_name, m.last_name, m.mobile, m.status, m.centre_id, "
@@ -303,24 +286,24 @@ def find_duplicate_candidates(
             "LEFT JOIN family_sangat fs ON fs.sangat_id = m.id "
             "LEFT JOIN family f ON f.id = fs.family_id "
             "WHERE m.deleted_at IS NULL "
-            f"{where} {exclude_sql} ORDER BY m.id LIMIT :candidate_limit"
+            f"{exclude_sql} ORDER BY m.id LIMIT :query_limit"
         ),
         params,
     ).all()
     candidates: list[DuplicateCandidate] = []
     for row in rows:
         contacts = db.execute(
-            text("SELECT name, phone, relationship, is_primary, notes FROM emergency_contact ec "
-                 "JOIN sevadar sd2 ON sd2.id = ec.sevadar_id WHERE sd2.sangat_id = :sid "
-                 "ORDER BY ec.is_primary DESC, ec.name"),
+            text(
+                "SELECT ec.name, ec.phone, ec.relationship, ec.is_primary, ec.notes "
+                "FROM emergency_contact ec JOIN sevadar sd2 ON sd2.id = ec.sevadar_id "
+                "WHERE sd2.sangat_id = :sid AND sd2.deleted_at IS NULL "
+                "ORDER BY ec.is_primary DESC, ec.name"
+            ),
             {"sid": row.id},
         ).mappings().all()
         candidate_dict = {
-            "first_name": row.first_name,
-            "last_name": row.last_name,
-            "mobile": row.mobile,
-            "email": row.email,
-            "suburb": row.suburb,
+            "first_name": row.first_name, "last_name": row.last_name,
+            "mobile": row.mobile, "email": row.email, "suburb": row.suburb,
             "emergency_contacts": [dict(contact) for contact in contacts],
         }
         result = score_candidate(wanted, candidate_dict)
@@ -328,16 +311,10 @@ def find_duplicate_candidates(
             continue
         candidates.append(
             DuplicateCandidate(
-                candidate_id=str(row.id),
-                first_name=row.first_name,
-                last_name=row.last_name,
-                mobile=row.mobile,
-                email=row.email,
-                score=result.score,
-                reasons=result.reasons,
-                centre_id=row.centre_id,
-                centre_name=row.name,
-                suburb=row.suburb,
+                candidate_id=str(row.id), first_name=row.first_name,
+                last_name=row.last_name, mobile=row.mobile, email=row.email,
+                score=result.score, reasons=result.reasons, centre_id=row.centre_id,
+                centre_name=row.name, suburb=row.suburb,
                 emergency_contacts=tuple(dict(contact) for contact in contacts),
                 status=row.status,
             )
@@ -400,14 +377,20 @@ def record_duplicate_review(db: Session, review_input: dict[str, Any], actor_id:
     from app.models.duplicate_review import DuplicateReview
 
     candidate_ids = [str(value) for value in review_input.get("candidate_ids", [])]
+    raw_scores = review_input.get("candidate_scores") or {}
+    candidate_scores = {str(key): int(value) for key, value in raw_scores.items()}
     score = int(review_input.get("score", 0))
-    if not 0 <= score <= 100:
+    action = str(review_input["action"])
+    if action not in {"USE_EXISTING", "CREATE_SEPARATE"}:
+        raise ValueError("invalid duplicate review action")
+    if not 0 <= score <= 100 or any(not 0 <= value <= 100 for value in candidate_scores.values()):
         raise ValueError("duplicate review score must be between 0 and 100")
     review = DuplicateReview(
         centre_id=str(review_input["centre_id"]),
         candidate_ids=candidate_ids,
+        candidate_scores=candidate_scores,
         score=score,
-        action=str(review_input["action"]),
+        action=action,
         field_decisions=dict(review_input.get("field_decisions") or {}),
         result_sangat_id=review_input.get("result_sangat_id"),
         linked_sangat_id=review_input.get("linked_sangat_id"),

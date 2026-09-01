@@ -4428,11 +4428,8 @@ export interface components {
             centre_name?: string | null;
             /** Email */
             email?: string | null;
-            /**
-             * Emergency Contacts
-             * @default []
-             */
-            emergency_contacts: {
+            /** Emergency Contacts */
+            emergency_contacts?: {
                 [key: string]: unknown;
             }[];
             /** First Name */
@@ -4456,11 +4453,8 @@ export interface components {
             centre_id: string;
             /** Email */
             email?: string | null;
-            /**
-             * Emergency Contacts
-             * @default []
-             */
-            emergency_contacts: {
+            /** Emergency Contacts */
+            emergency_contacts?: {
                 [key: string]: unknown;
             }[];
             /** Exclude Sangat Id */
@@ -4482,11 +4476,8 @@ export interface components {
             centre_id: string;
             /** Email */
             email?: string | null;
-            /**
-             * Emergency Contacts
-             * @default []
-             */
-            emergency_contacts: {
+            /** Emergency Contacts */
+            emergency_contacts?: {
                 [key: string]: unknown;
             }[];
             /** Exclude Sangat Id */
@@ -4504,17 +4495,21 @@ export interface components {
         };
         /** DuplicateReviewRequest */
         DuplicateReviewRequest: {
-            /** Action */
-            action: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "USE_EXISTING" | "CREATE_SEPARATE";
             /** Candidate Ids */
             candidate_ids: string[];
+            /** Candidate Scores */
+            candidate_scores?: {
+                [key: string]: number;
+            };
             /** Centre Id */
             centre_id: string;
-            /**
-             * Field Decisions
-             * @default {}
-             */
-            field_decisions: {
+            /** Field Decisions */
+            field_decisions?: {
                 [key: string]: unknown;
             };
             /** Linked Sangat Id */
@@ -6178,14 +6173,11 @@ export interface components {
             comments?: string | null;
             contact_preference?: components["schemas"]["ContactPreference"] | null;
             /** Duplicate Action */
-            duplicate_action?: string | null;
+            duplicate_action?: ("CREATE_SEPARATE" | "USE_EXISTING") | null;
             /** Duplicate Candidate Id */
             duplicate_candidate_id?: string | null;
-            /**
-             * Duplicate Field Decisions
-             * @default {}
-             */
-            duplicate_field_decisions: {
+            /** Duplicate Field Decisions */
+            duplicate_field_decisions?: {
                 [key: string]: unknown;
             };
             /** Duplicate Score */
@@ -6985,14 +6977,11 @@ export interface components {
             /** Current Occupation */
             current_occupation?: string | null;
             /** Duplicate Action */
-            duplicate_action?: string | null;
+            duplicate_action?: ("CREATE_SEPARATE" | "USE_EXISTING") | null;
             /** Duplicate Candidate Id */
             duplicate_candidate_id?: string | null;
-            /**
-             * Duplicate Field Decisions
-             * @default {}
-             */
-            duplicate_field_decisions: {
+            /** Duplicate Field Decisions */
+            duplicate_field_decisions?: {
                 [key: string]: unknown;
             };
             /** Duplicate Score */

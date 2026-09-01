@@ -45,6 +45,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
     )
     op.create_index("ix_duplicate_review_centre_id", "duplicate_review", ["centre_id"])
+    op.add_column("duplicate_review", sa.Column("candidate_scores", sa.JSON(), nullable=False, server_default="{}"))
     op.create_index("ix_duplicate_review_result_sangat_id", "duplicate_review", ["result_sangat_id"])
     op.create_index("ix_duplicate_review_linked_sangat_id", "duplicate_review", ["linked_sangat_id"])
     bind = op.get_bind()

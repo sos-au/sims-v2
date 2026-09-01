@@ -3874,7 +3874,6 @@
             "title": "Email"
           },
           "emergency_contacts": {
-            "default": [],
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -3958,6 +3957,7 @@
         "type": "object"
       },
       "DuplicateCandidateRequest": {
+        "additionalProperties": false,
         "properties": {
           "centre_id": {
             "maxLength": 36,
@@ -3978,7 +3978,6 @@
             "title": "Email"
           },
           "emergency_contacts": {
-            "default": [],
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -4066,8 +4065,11 @@
         "type": "object"
       },
       "DuplicateMatchRequest": {
+        "additionalProperties": false,
         "properties": {
           "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
             "title": "Centre Id",
             "type": "string"
           },
@@ -4083,7 +4085,6 @@
             "title": "Email"
           },
           "emergency_contacts": {
-            "default": [],
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -4165,8 +4166,13 @@
         "type": "object"
       },
       "DuplicateReviewRequest": {
+        "additionalProperties": false,
         "properties": {
           "action": {
+            "enum": [
+              "USE_EXISTING",
+              "CREATE_SEPARATE"
+            ],
             "title": "Action",
             "type": "string"
           },
@@ -4177,13 +4183,19 @@
             "title": "Candidate Ids",
             "type": "array"
           },
+          "candidate_scores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Candidate Scores",
+            "type": "object"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
           },
           "field_decisions": {
             "additionalProperties": true,
-            "default": {},
             "title": "Field Decisions",
             "type": "object"
           },
@@ -4210,6 +4222,8 @@
             "title": "Result Sangat Id"
           },
           "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Score",
             "type": "integer"
           }
@@ -4253,8 +4267,11 @@
         "type": "object"
       },
       "DuplicateThresholdUpdate": {
+        "additionalProperties": false,
         "properties": {
           "threshold": {
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Threshold",
             "type": "integer"
           }
@@ -9721,6 +9738,10 @@
           "duplicate_action": {
             "anyOf": [
               {
+                "enum": [
+                  "CREATE_SEPARATE",
+                  "USE_EXISTING"
+                ],
                 "type": "string"
               },
               {
@@ -9742,13 +9763,14 @@
           },
           "duplicate_field_decisions": {
             "additionalProperties": true,
-            "default": {},
             "title": "Duplicate Field Decisions",
             "type": "object"
           },
           "duplicate_score": {
             "anyOf": [
               {
+                "maximum": 100.0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -12797,6 +12819,10 @@
           "duplicate_action": {
             "anyOf": [
               {
+                "enum": [
+                  "CREATE_SEPARATE",
+                  "USE_EXISTING"
+                ],
                 "type": "string"
               },
               {
@@ -12818,13 +12844,14 @@
           },
           "duplicate_field_decisions": {
             "additionalProperties": true,
-            "default": {},
             "title": "Duplicate Field Decisions",
             "type": "object"
           },
           "duplicate_score": {
             "anyOf": [
               {
+                "maximum": 100.0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {

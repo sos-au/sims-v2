@@ -21,8 +21,8 @@ export type DuplicateCandidate = {
   suburb?: string | null;
   emergency_contacts: DuplicateEmergencyContact[];
   score: number;
+  candidate_scores?: Record<string, number>;
   reasons: string[];
-  status?: string | null;
 };
 
 export type DuplicateMatchRequest = {
@@ -40,6 +40,7 @@ export type DuplicateMatchRequest = {
 export type DuplicateReviewInput = {
   centre_id: string;
   candidate_ids: string[];
+  candidate_scores?: Record<string, number>;
   score: number;
   action: "USE_EXISTING" | "CREATE_SEPARATE";
   field_decisions: Record<string, string | Record<string, string>>;

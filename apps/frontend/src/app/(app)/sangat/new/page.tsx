@@ -22,6 +22,7 @@ import {
 import {
   type DuplicateCandidate,
   type DuplicateReviewInput,
+  useDuplicateCandidates,
 } from "@/lib/duplicate-matching-api";
 import { queryKeys } from "@/lib/query-keys";
 import { familyOptionLabel } from "@/lib/family-utils";
@@ -74,6 +75,7 @@ export default function AddSangatPage() {
   const queryClient = useQueryClient();
   const [duplicateCandidate, setDuplicateCandidate] =
     React.useState<DuplicateCandidate | null>(null);
+  const [duplicateCandidates, setDuplicateCandidates] = React.useState<DuplicateCandidate[]>([]);
   const [duplicateConflict, setDuplicateConflict] = React.useState<string | null>(null);
   const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(null);
   const create = useCreateSangat();
@@ -149,6 +151,22 @@ export default function AddSangatPage() {
     selectedFamily?.centre_id === centreId ? selectedFamily : null;
   const familyMode = selectedFamilyForCentre ? form.family_mode : "new";
   const familyId = selectedFamilyForCentre ? form.family_id : "";
+  const duplicateLookup = React.useMemo(() => {
+    if (!centreId) return null;
+    const values = [form.first_name, form.last_name, form.mobile, form.waitlist.email, form.new_suburb]
+      .map((value) => value?.trim())
+      .filter(Boolean);
+    if (!values.length) return null;
+    return {
+      centre_id: centreId,
+      first_name: form.first_name,
+      last_name: form.last_name,
+      mobile: form.mobile,
+      email: form.waitlist.email,
+      suburb: familyMode === "new" ? form.new_suburb : undefined,
+    };
+  }, [centreId, familyMode, form.first_name, form.last_name, form.mobile, form.new_suburb, form.waitlist.email]);
+  const { data: liveDuplicateCandidates = [] } = useDuplicateCandidates(duplicateLookup);
 
   const canSave =
     !!centreId &&
@@ -191,6 +209,7 @@ export default function AddSangatPage() {
       middle_name: form.middle_name,
       contact_preference: form.contact_preference,
       comments: form.comments,
+      duplicate_field_decisions: {},
       waitlist: form.waitlist.on_waitlist
         ? form.waitlist
         : { on_waitlist: false },
@@ -238,8 +257,9 @@ export default function AddSangatPage() {
           "code" in detail &&
           (detail as { code?: string }).code === "DUPLICATE_REVIEW_REQUIRED"
         ) {
-          const candidates = (detail as { candidates?: DuplicateCandidate[] }).candidates;
-          setDuplicateCandidate(candidates?.[0] ?? null);
+          const candidates = (detail as { candidates?: DuplicateCandidate[] }).candidates ?? [];
+          setDuplicateCandidates(candidates);
+          setDuplicateCandidate(candidates[0] ?? null);
           setDuplicateConflict(null);
           return;
         }
@@ -601,6 +621,7 @@ export default function AddSangatPage() {
       <DuplicateReviewDialog
         open={duplicateCandidate !== null}
         candidate={duplicateCandidate}
+        candidates={duplicateCandidates}
         submitted={{
           first_name: form.first_name,
           last_name: form.last_name,

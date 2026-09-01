@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import ConfigDict, Field
 from sqlmodel import SQLModel
 
 from app.api.deps import CurrentAccess, CurrentUser, SessionDep, assert_centre_permission, require_permission
@@ -25,14 +27,15 @@ router = APIRouter(prefix="/duplicate-matching", tags=["duplicate-matching"])
 
 
 class DuplicateMatchRequest(SQLModel):
-    centre_id: str
+    model_config = ConfigDict(extra="forbid")
+    centre_id: str = Field(min_length=1, max_length=36)
     first_name: str | None = None
     last_name: str | None = None
     name: str | None = None
     mobile: str | None = None
     email: str | None = None
     suburb: str | None = None
-    emergency_contacts: list[dict[str, Any]] = []
+    emergency_contacts: list[dict[str, Any]] = Field(default_factory=list)
     exclude_sangat_id: str | None = None
 
 
@@ -43,18 +46,20 @@ class DuplicateThresholdRead(SQLModel):
 
 
 class DuplicateThresholdUpdate(SQLModel):
-    threshold: int
+    model_config = ConfigDict(extra="forbid")
+    threshold: int = Field(ge=0, le=100)
 
 
 class DuplicateReviewRequest(SQLModel):
+    model_config = ConfigDict(extra="forbid")
     centre_id: str
     candidate_ids: list[str]
-    score: int
-    action: str
-    field_decisions: dict[str, Any] = {}
+    candidate_scores: dict[str, int] = Field(default_factory=dict)
+    score: int = Field(ge=0, le=100)
+    action: Literal["USE_EXISTING", "CREATE_SEPARATE"]
+    field_decisions: dict[str, Any] = Field(default_factory=dict)
     result_sangat_id: str | None = None
     linked_sangat_id: str | None = None
-
 
 @router.post(
     "/candidates",
@@ -67,13 +72,19 @@ def candidates(
     access: CurrentAccess,
     body: DuplicateMatchRequest,
 ) -> list[dict[str, Any]]:
+    payloads: list[dict[str, Any]] = []
     assert_centre_permission(access, "sangat.write", body.centre_id)
     result = find_duplicate_candidates(
-        db,
-        body.model_dump(exclude={"centre_id", "exclude_sangat_id"}),
+        db, body.model_dump(exclude={"centre_id", "exclude_sangat_id"}),
         exclude_sangat_id=body.exclude_sangat_id,
     )
-    return [duplicate_candidate_payload(item) for item in result]
+    for item in result:
+        payload = duplicate_candidate_payload(item)
+        if not access.is_national and item.centre_id != body.centre_id:
+            for key in ("first_name", "last_name", "mobile", "email", "suburb", "emergency_contacts"):
+                payload[key] = None if key != "emergency_contacts" else []
+        payloads.append(payload)
+    return payloads
 
 
 @router.get(
@@ -186,7 +197,10 @@ def create_review(
     body: DuplicateReviewRequest,
 ) -> dict[str, Any]:
     assert_centre_permission(access, "sangat.write", body.centre_id)
-    review = record_duplicate_review(db, body.model_dump(), actor_id=current_user.id)
+    try:
+        review = record_duplicate_review(db, body.model_dump(), actor_id=current_user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     audit_service.record_registered(
         db,
         action="duplicate_review.record",
@@ -202,6 +216,7 @@ def create_review(
     return {
         "id": review.id,
         "candidate_ids": review.candidate_ids,
+        "candidate_scores": review.candidate_scores,
         "score": review.score,
         "action": review.action,
         "field_decisions": review.field_decisions,

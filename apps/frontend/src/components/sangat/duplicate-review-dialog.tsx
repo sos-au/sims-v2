@@ -27,6 +27,7 @@ export type DuplicateSubmitted = {
 type Props = {
   open: boolean;
   candidate: DuplicateCandidate | null;
+  candidates?: DuplicateCandidate[];
   submitted: DuplicateSubmitted;
   centreId: string;
   onOpenChange: (open: boolean) => void;
@@ -53,9 +54,14 @@ function valueFor(field: string, value: DuplicateSubmitted | DuplicateCandidate)
   return value[key] || "Not recorded";
 }
 
+function contactKey(contact: DuplicateEmergencyContact) {
+  return `${contact.name}:${contact.phone || ""}`;
+}
+
 export function DuplicateReviewDialog({
   open,
-  candidate,
+  candidate: initialCandidate,
+  candidates = [],
   submitted,
   centreId,
   onOpenChange,
@@ -64,29 +70,44 @@ export function DuplicateReviewDialog({
   submitting = false,
   conflictMessage = null,
 }: Props) {
+  const candidateList = candidates.length ? candidates : initialCandidate ? [initialCandidate] : [];
+  const firstCandidateId = initialCandidate?.candidate_id || candidateList[0]?.candidate_id || "";
+  const [selectedId, setSelectedId] = React.useState(firstCandidateId);
   const [reviewMode, setReviewMode] = React.useState(false);
   const [decisions, setDecisions] = React.useState<Record<string, string>>({});
+  const [emergencyDecisions, setEmergencyDecisions] = React.useState<Record<string, string>>({});
+  const candidate = candidateList.find((item) => item.candidate_id === selectedId) || candidateList[0];
+
+  React.useEffect(() => {
+    setSelectedId(firstCandidateId);
+  }, [firstCandidateId]);
 
   React.useEffect(() => {
     if (!open) {
       setReviewMode(false);
       setDecisions({});
+      setEmergencyDecisions({});
     }
   }, [open]);
 
   if (!candidate) return null;
 
-  const setDecision = (field: string, decision: string) => {
-    setDecisions((current) => ({ ...current, [field]: decision }));
-  };
-
+  const contacts = Array.from(
+    new Map(
+      [...(candidate.emergency_contacts || []), ...(submitted.emergency_contacts || [])].map((item) => [
+        contactKey(item), item,
+      ]),
+    ).values(),
+  );
+  const candidateScores = Object.fromEntries(candidateList.map((item) => [item.candidate_id, item.score]));
   const confirm = () => {
     onConfirm({
       centre_id: centreId,
-      candidate_ids: [candidate.candidate_id],
+      candidate_ids: candidateList.map((item) => item.candidate_id),
+      candidate_scores: candidateScores,
       score: candidate.score,
       action: reviewMode ? "USE_EXISTING" : "CREATE_SEPARATE",
-      field_decisions: decisions,
+      field_decisions: { ...decisions, emergency_contacts: emergencyDecisions },
       result_sangat_id: reviewMode ? candidate.candidate_id : null,
       linked_sangat_id: reviewMode ? candidate.candidate_id : null,
     });
@@ -97,68 +118,42 @@ export function DuplicateReviewDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Possible duplicate person</DialogTitle>
-          <DialogDescription>
-            Compare the submitted details with the existing record before saving.
-          </DialogDescription>
+          <DialogDescription>Compare the submitted details with the existing record before saving.</DialogDescription>
         </DialogHeader>
-        {conflictMessage && (
-          <p role="alert" style={{ color: "var(--danger, #b42318)" }}>
-            {conflictMessage}
-          </p>
+        {conflictMessage && <p role="alert" style={{ color: "var(--danger, #b42318)" }}>{conflictMessage}</p>}
+        {candidateList.length > 1 && (
+          <label>
+            Candidate
+            <select aria-label="Duplicate candidate" value={candidate.candidate_id} onChange={(event) => {
+              setSelectedId(event.target.value);
+              const next = candidateList.find((item) => item.candidate_id === event.target.value);
+              if (next) onUseExisting?.(next);
+            }}>
+              {candidateList.map((item) => <option key={item.candidate_id} value={item.candidate_id}>{displayName(item)} ({item.score}/100)</option>)}
+            </select>
+          </label>
         )}
         <div style={{ display: "grid", gap: 8 }}>
           <div><strong>Centre:</strong> {candidate.centre_name || candidate.centre_id || "Not recorded"}</div>
           <div><strong>Score:</strong> {candidate.score}/100</div>
           {FIELDS.map(([field, label]) => (
             <div key={field} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <strong>{label}</strong>
-              <span>{valueFor(field, candidate)} / {valueFor(field, submitted)}</span>
-              {reviewMode && (
-                <select
-                  aria-label={`${label} decision`}
-                  value={decisions[field] || "LEAVE_UNCHANGED"}
-                  onChange={(event) => setDecision(field, event.target.value)}
-                >
-                  <option value="KEEP_EXISTING">Keep existing</option>
-                  <option value="USE_SUBMITTED">Use submitted</option>
-                  <option value="LEAVE_UNCHANGED">Leave unchanged</option>
-                </select>
-              )}
+              <strong>{label}</strong><span>{valueFor(field, candidate)} / {valueFor(field, submitted)}</span>
+              {reviewMode && <select aria-label={`${label} decision`} value={decisions[field] || "LEAVE_UNCHANGED"} onChange={(event) => setDecisions((current) => ({ ...current, [field]: event.target.value }))}>
+                <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
+              </select>}
             </div>
           ))}
           <div><strong>Emergency contacts:</strong></div>
-          {(candidate.emergency_contacts || []).map((contact) => (
-            <div key={`${contact.name}-${contact.phone || ""}`}>
-              {contact.name} {contact.phone || ""}
-              {reviewMode && (
-                <select
-                  aria-label={`Emergency contact ${contact.name} decision`}
-                  value={decisions[`emergency:${contact.name}`] || "LEAVE_UNCHANGED"}
-                  onChange={(event) => setDecision(`emergency:${contact.name}`, event.target.value)}
-                >
-                  <option value="KEEP_EXISTING">Keep existing</option>
-                  <option value="USE_SUBMITTED">Use submitted</option>
-                  <option value="LEAVE_UNCHANGED">Leave unchanged</option>
-                </select>
-              )}
-            </div>
-          ))}
+          {contacts.map((contact, index) => {
+            const key = String(index);
+            return <div key={contactKey(contact)}>{contact.name} {contact.phone || ""}{reviewMode && <select aria-label={`Emergency contact ${contact.name} decision`} value={emergencyDecisions[key] || "LEAVE_UNCHANGED"} onChange={(event) => setEmergencyDecisions((current) => ({ ...current, [key]: event.target.value }))}>
+              <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
+            </select>}</div>;
+          })}
         </div>
         <DialogFooter>
-          {!reviewMode ? (
-            <>
-              <button type="button" onClick={() => { setReviewMode(true); onUseExisting?.(candidate); }}>
-                Use existing
-              </button>
-              <button type="button" onClick={confirm} disabled={submitting}>
-                Confirm separate
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={confirm} disabled={submitting}>
-              Confirm use existing
-            </button>
-          )}
+          {!reviewMode ? <><button type="button" onClick={() => { setReviewMode(true); onUseExisting?.(candidate); }}>Use existing</button><button type="button" onClick={confirm} disabled={submitting}>Confirm separate</button></> : <button type="button" onClick={confirm} disabled={submitting}>Confirm use existing</button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

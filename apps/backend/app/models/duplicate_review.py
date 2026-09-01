@@ -13,6 +13,7 @@ class DuplicateReview(AuditBase, table=True):
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     candidate_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    candidate_scores: dict[str, int] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     score: int = Field(nullable=False)
     action: str = Field(max_length=40, nullable=False)
     field_decisions: dict[str, Any] = Field(
