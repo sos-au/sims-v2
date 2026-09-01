@@ -307,3 +307,95 @@ def test_scrubbed_card_batch_is_explicitly_invalidated(migrated_session: Session
     assert scrubbed["selected_sevadar_ids"] == [retained_id]
     assert scrubbed["placeholder_sevadar_ids"] == []
     assert row[1] is None
+def test_post_0118_file_and_waitlist_callers_use_live_people(
+    migrated_session: Session,
+) -> None:
+    """Person-column query callers remain usable after the 0118 cutover."""
+    from app.api.routes.waitlist import WaitlistEntryUpdate, update_waitlist_entry
+    from app.services.auth import get_effective_access
+    from app.services.files import clear_sevadar_photo
+
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
+    centre = Centre(name="Cutover Centre", code="CUTOVER")
+    actor = User(id="cutover-actor", username="cutover-actor")
+    sangat = Sangat(centre_id=centre.id, first_name="Cutover")
+    migrated_session.add_all(
+        [centre, actor, UserCentreRole(user_id=actor.id, role_id=role.id, centre_id=None), sangat]
+    )
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    waitlist_type = WaitlistType(code="CUTOVER", name="Cutover", centre_id=centre.id)
+    migrated_session.add_all([sevadar, waitlist_type])
+    migrated_session.flush()
+    waitlist = WaitlistEntry(
+        sangat_id=sangat.id,
+        waitlist_type_id=waitlist_type.id,
+        centre_id=centre.id,
+        original_waitlisted_at=date(2026, 1, 1),
+    )
+    migrated_session.add(waitlist)
+    migrated_session.commit()
+
+    clear_sevadar_photo(
+        migrated_session,
+        sevadar.id,
+        actor.id,
+        require_expected_old=True,
+        expected_old_id=None,
+    )
+    update_waitlist_entry(
+        db=migrated_session,
+        current_user=actor,
+        access=get_effective_access(migrated_session, actor.id),
+        entry_id=waitlist.id,
+        body=WaitlistEntryUpdate(contact_preference="NO"),
+    )
+    migrated_session.commit()
+
+    assert migrated_session.get(Sangat, sangat.id).contact_preference.value == "NO"
+
+
+def test_0118_migration_restores_sqlite_domain_and_updated_at_triggers(tmp_path) -> None:
+    from sqlalchemy import event
+    from sqlmodel import create_engine
+
+    from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+    from app.tests.conftest import _run_migrations
+
+    db_url = f"sqlite:///{tmp_path / 'person-deletion-0118.db'}"
+    _run_migrations(db_url, "0118_person_deletion")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with engine.connect() as connection:
+            trigger_names = {
+                row[0]
+                for row in connection.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                ).all()
+            }
+    finally:
+        engine.dispose()
+
+    assert {
+        "trg_seva_scope_insert",
+        "trg_seva_scope_update",
+        "trg_event_seva_scope_update",
+        "trg_sangat_seva_scope_update",
+        "trg_sevadar_seva_scope_update",
+        "trg_seva_area_seva_scope_update",
+        "trg_sangat_updated_at",
+        "trg_sevadar_updated_at",
+        "trg_sevadar_updated_at_not_null",
+    } <= trigger_names
+
+
+def test_mysql_trigger_refresh_follows_person_deletion_migration() -> None:
+    import importlib
+
+    migration = importlib.import_module("app.alembic.versions.0119_person_delete_triggers")
+
+    assert migration.down_revision == "0118_person_deletion"
+    assert migration.revision == "0119_person_delete_triggers"

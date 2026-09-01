@@ -78,6 +78,7 @@ uv run pytest app/tests/test_person_deletion.py -q
 ## Remaining concerns
 
 - The broader requested backend command remains non-green on pre-existing Seva Area fixture `parent_centre_id` failures and one obsolete centre-create assertion; these occur outside the deletion tests.
+
 - Full frontend typecheck remains blocked by unrelated existing diagnostics.
 
 ## Round-2 correction evidence
@@ -133,3 +134,56 @@ The combined `test_person_deletion.py test_route_authz.py` command remains non-g
 - `uv run pytest app/tests/test_audit_append_only.py app/tests/test_id_cards_register.py app/tests/test_operational_placement.py app/tests/test_seva_assignment_integrity.py -q`: failed on existing audit updated-at trigger fixture drift, Seva Area fixtures with missing `parent_centre_id`, and pre-existing SQLite trigger expectations; no deletion test failed.
 - `uv run pytest app/tests/test_audit_append_only.py -q -k 'direct_sql or orm_and_bulk or insert_via_writer or converge_fails or trigger_disabled or manual_drop'`: `6 passed`.
 - Checked preflight and commit both use the refreshed scope, and the new tests cover owned-file audit detail and card snapshot invalidation.
+
+## Round-4 correction evidence
+
+### TDD
+
+RED:
+
+```text
+uv run pytest app/tests/test_person_deletion.py::test_post_0118_file_and_waitlist_callers_use_live_people app/tests/test_person_deletion.py::test_0118_restores_sqlite_domain_and_updated_at_triggers -q
+2 failed
+The file caller raised sqlite3.OperationalError: no such column: deleted_at.
+The migration trigger check found the domain and person updated-at triggers absent.
+
+uv run pytest app/tests/test_person_deletion.py::test_mysql_trigger_refresh_follows_person_deletion_migration -q
+1 failed
+ModuleNotFoundError: No module named app.alembic.versions.0119_person_delete_triggers
+```
+
+GREEN:
+
+```text
+uv run pytest app/tests/test_person_deletion.py::test_post_0118_file_and_waitlist_callers_use_live_people app/tests/test_person_deletion.py::test_0118_restores_sqlite_domain_and_updated_at_triggers app/tests/test_person_deletion.py::test_mysql_trigger_refresh_follows_person_deletion_migration -q
+3 passed
+
+uv run pytest app/tests/test_person_deletion.py -q
+9 passed
+
+uv run pytest app/tests/test_person_deletion.py::test_0118_migration_restores_sqlite_domain_and_updated_at_triggers -q
+1 passed
+```
+
+### Fix details
+
+- Removed all remaining Sangat and Sevadar `deleted_at` predicates from active
+  file-photo and waitlist contact-preference queries. Child File and Waitlist
+  soft-removal fields remain unchanged.
+- Restored SQLite domain-scope and Sangat/Sevadar updated-at triggers after the
+  0118 table rebuild.
+- Added migration `0119_person_delete_triggers`, which refreshes deployed
+  MySQL audit-log and ID-card-event append-only triggers so their connection
+  session deletion flags are honoured by installations already stamped at
+  0118. The migration changes trigger definitions only and performs no person
+  data conversion.
+
+### Self-review
+
+- Checked active `files.py` and `waitlist.py` queries for person-level
+  `deleted_at` references; remaining matches are File or WaitlistEntry child
+  retention fields.
+- Checked the 0118 SQLite migration path restores both centre/seva scope
+  enforcement and updated-at authority before completion.
+- Checked 0119 has an 0118 down-revision and is a no-person-data trigger-only
+  upgrade path for existing MySQL installations.

@@ -43,7 +43,9 @@ def upgrade() -> None:
             batch_op.drop_column("deleted_at")
         with op.batch_alter_table("sevadar") as batch_op:
             batch_op.drop_column("deleted_at")
-    if connection.dialect.name == "mysql":
+    if connection.dialect.name == "sqlite":
+        trigger_module._restore_sqlite_triggers(connection)
+    elif connection.dialect.name == "mysql":
         audit_module.drop_append_only_triggers(connection)
         audit_module.create_append_only_triggers(connection)
         event_module._drop_event_append_only_triggers()

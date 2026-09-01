@@ -1023,7 +1023,7 @@ def update_waitlist_entry(
                 text(
                     "UPDATE sangat SET contact_preference = :cp, updated_by = :uid, "
                     "updated_at = CURRENT_TIMESTAMP WHERE id = :sid "
-                    "AND centre_id = :cid AND deleted_at IS NULL "
+                    "AND centre_id = :cid "
                     "AND contact_preference = :old_cp"
                 ),
                 {
@@ -1038,7 +1038,7 @@ def update_waitlist_entry(
                 current_pref = db.execute(
                     text(
                         "SELECT contact_preference FROM sangat "
-                        "WHERE id = :sid AND centre_id = :cid AND deleted_at IS NULL"
+                        "WHERE id = :sid AND centre_id = :cid"
                     ),
                     {"sid": entry.sangat_id, "cid": entry.centre_id},
                 ).scalar_one_or_none()
