@@ -593,6 +593,7 @@ export default function SangatPage() {
                           </Badge>
                         </div>
                       </td>
+                      <td>{m.suburb ?? <span className="faint">—</span>}</td>
                       <td>
                         <span
                           className="row"

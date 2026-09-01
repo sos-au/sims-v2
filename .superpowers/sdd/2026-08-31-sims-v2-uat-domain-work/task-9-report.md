@@ -600,3 +600,54 @@ Final review self-check:
 - Exact stale literal scan over `apps/frontend/src` found only the unrelated
   deletion reason `DECEASED`; no retired Sangat status literal remains.
 - Generated API contract files are unchanged and `contract:check` passes.
+
+## Final re-review residual: Sangat suburb column
+
+The final re-review found that the Sangat table retained the `Suburb` header
+but omitted the corresponding row cell, so phone values rendered under the
+wrong header. Restored the row cell in
+`apps/frontend/src/app/(app)/sangat/page.tsx`:
+
+```tsx
+<td>{m.suburb ?? <span className="faint">—</span>}</td>
+```
+
+Added the focused `apps/frontend/src/app/(app)/sangat/page.test.tsx` regression.
+It verifies that `Glenroy` is in the suburb cell and `0491 570 001` is in the
+phone cell. No Sangat ownership/status contracts, labels, filters,
+accessibility behaviour or other final-review fixes changed.
+
+Focused regression (red before restoring the row cell):
+
+```text
+npx vitest run --config vitest.component.config.ts 'src/app/(app)/sangat/page.test.tsx'
+Test Files  1 failed (1)
+Tests  1 failed (1)
+Expected element to have text content: Glenroy
+Received: 0491 570 001
+```
+
+Focused checks after the fix:
+
+```text
+npx vitest run --config vitest.component.config.ts 'src/app/(app)/sangat/page.test.tsx'
+Test Files  1 passed (1)
+Tests  1 passed (1)
+
+npx eslint 'src/app/(app)/sangat/page.tsx' 'src/app/(app)/sangat/page.test.tsx'
+exit 0
+
+npx prettier --check 'src/app/(app)/sangat/page.tsx' 'src/app/(app)/sangat/page.test.tsx'
+Checking formatting...
+All matched files use Prettier code style!
+
+npx tsc --noEmit --incremental false --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+Residual adjudication: resolved. Suburb and phone values now render below
+their matching headers. The focused regression and scoped frontend checks
+pass. No residual Sangat table alignment defect remains.
