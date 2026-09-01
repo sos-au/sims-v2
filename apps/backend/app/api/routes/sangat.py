@@ -363,7 +363,9 @@ def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> O
         text(
             "SELECT sv.seva_area_id "
             "FROM seva sv "
-            "WHERE sv.sevadar_id = :sid AND sv.status = 'ACTIVE' "
+            "WHERE sv.sevadar_id = :sid "
+            "AND sv.status = 'ACTIVE' "
+            "AND sv.deleted_at IS NULL "
             "ORDER BY sv.start_date DESC"
         ),
         {"sid": sevadar_id},

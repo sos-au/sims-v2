@@ -512,3 +512,33 @@ uv run --locked ruff format --check app/api/routes/sangat.py app/tests/test_seva
 uv run --locked mypy app/api/routes/sangat.py
 Success: no issues found in 1 source file
 ```
+
+## Latest review follow-up
+
+The scoped re-review identified that `_resolve_seva_area_label` selected a
+soft-deleted `ACTIVE` Seva before checking the next assignment. The Seva query
+now requires `sv.deleted_at IS NULL`, so deleted assignments are skipped before
+area-label resolution.
+
+Focused regression (red before the query change):
+
+```text
+uv run --locked --env-file .env.test pytest app/tests/test_sevadar_profile_export.py::test_sangat_detail_skips_deleted_active_seva_for_area_label -q
+F                                                                        [100%]
+E       AssertionError: assert 'Deleted category · Deleted area' == 'Valid category · Valid area'
+1 failed
+```
+
+Focused regression and static checks (green after the query change):
+
+```text
+uv run --locked --env-file .env.test pytest app/tests/test_sevadar_profile_export.py::test_sangat_detail_skips_deleted_active_seva_for_area_label -q
+.                                                                        [100%]
+
+uv run --locked ruff check app/api/routes/sangat.py app/tests/test_sevadar_profile_export.py
+All checks passed!
+uv run --locked ruff format --check app/api/routes/sangat.py app/tests/test_sevadar_profile_export.py
+2 files already formatted
+uv run --locked mypy app/api/routes/sangat.py
+Success: no issues found in 1 source file
+```

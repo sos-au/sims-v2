@@ -16,7 +16,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.seva import Seva
+from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
@@ -312,3 +312,76 @@ def test_sangat_detail_does_not_expose_sevadar_owned_fields(authz_client, sessio
     assert "email" not in summary
     assert "birth_year" not in summary
     assert "current_occupation" not in summary
+
+
+def test_sangat_detail_skips_deleted_active_seva_for_area_label(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "DEL")
+    user = _make_user(session, "deleted-seva")
+    _assign(session, user, centre.id)
+    sevadar = _make_sevadar(session, centre.id)
+
+    event_type = EventType(code="DEL-ET", name="Deleted Seva test event")
+    category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Valid category",
+        code="VALID-CATEGORY",
+        depth=0,
+    )
+    valid_area = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=category.id,
+        event_type_id=event_type.id,
+        name="Valid area",
+        code="VALID-AREA",
+        depth=1,
+    )
+    deleted_category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Deleted category",
+        code="DELETED-CATEGORY",
+        depth=0,
+    )
+    deleted_area = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=deleted_category.id,
+        event_type_id=event_type.id,
+        name="Deleted area",
+        code="DELETED-AREA",
+        depth=1,
+    )
+    event = Event(
+        centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Deleted Seva test event",
+    )
+    session.add_all([event_type, category, valid_area, deleted_category, deleted_area, event])
+    session.add_all(
+        [
+            Seva(
+                sevadar_id=sevadar.id,
+                event_id=event.id,
+                seva_area_id=deleted_area.id,
+                status=SevaStatus.ACTIVE,
+                start_date=date(2026, 2, 1),
+                deleted_at=datetime(2026, 2, 2),
+            ),
+            Seva(
+                sevadar_id=sevadar.id,
+                event_id=event.id,
+                seva_area_id=valid_area.id,
+                status=SevaStatus.ACTIVE,
+                start_date=date(2026, 1, 1),
+            ),
+        ]
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    response = authz_client.get(f"/api/v1/sangat/{sevadar.sangat_id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["seva_area"] == "Valid category · Valid area"
