@@ -456,7 +456,7 @@ PASS: disposable SQLite database path verified: .../apps/backend/.local/test-sim
 uv run --locked --env-file .env.test alembic heads
 0119_person_delete_triggers (head)
 rm -f /tmp/sims-task9-final.db && DB_URL=sqlite:////tmp/sims-task9-final.db APP_ENV=test uv run --locked --env-file .env.test alembic upgrade head
-INFO [alembic.runtime.migration] Running upgrade 0118_person_deletion -> 0119_person_delete_triggers, Repair triggers needed by the person deletion mutation window.
+INFO  [alembic.runtime.migration] Running upgrade 0118_person_deletion -> 0119_person_delete_triggers, Repair triggers needed by the person deletion mutation window.
 DB_URL=sqlite:////tmp/sims-task9-final.db APP_ENV=test uv run --locked --env-file .env.test alembic current
 0119_person_delete_triggers (head)
 ```
