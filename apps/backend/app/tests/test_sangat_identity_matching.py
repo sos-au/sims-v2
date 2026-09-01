@@ -9,6 +9,7 @@ from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.sangat_identity import (
+    emergency_contact_decision,
     find_duplicate_candidates,
     normalise_emergency_contact_key,
     normalise_match_value,
@@ -156,6 +157,64 @@ def test_duplicate_contact_key_normalises_name_and_australian_phone() -> None:
         "alex|0400111222"
     )
 
+
+def test_duplicate_contact_decisions_match_explicit_raw_contact_payload() -> None:
+    decisions = [
+        {
+            "contact": {"name": "Alex_B", "phone": "0400333444"},
+            "decision": "KEEP_EXISTING",
+        },
+        {
+            "contact": {"name": "Straße", "phone": "0400555666"},
+            "decision": "USE_SUBMITTED",
+        },
+    ]
+
+    assert emergency_contact_decision(
+        decisions, {"name": "Alex_B", "phone": "0400333444"}
+    ) == "KEEP_EXISTING"
+    assert emergency_contact_decision(
+        decisions, {"name": "STRASSE", "phone": "+61 400 555 666"}
+    ) == "USE_SUBMITTED"
+
+
+def test_duplicate_contact_decision_precedence_handles_casefold_and_underscore() -> None:
+    casefolded_decisions = [
+        {
+            "contact": {"name": "Straße", "phone": "0400555666"},
+            "decision": "KEEP_EXISTING",
+        },
+        {
+            "contact": {"name": "STRASSE", "phone": "+61 400 555 666"},
+            "decision": "USE_SUBMITTED",
+        },
+    ]
+    assert emergency_contact_decision(
+        casefolded_decisions, {"name": "strasse", "phone": "0400555666"}
+    ) == "USE_SUBMITTED"
+
+    underscore_decisions = [
+        {
+            "contact": {"name": "Alex_B", "phone": "0400333444"},
+            "decision": "KEEP_EXISTING",
+        },
+        {
+            "contact": {"name": "Alex B", "phone": "0400333444"},
+            "decision": "USE_SUBMITTED",
+        },
+    ]
+    assert emergency_contact_decision(
+        underscore_decisions, {"name": "Alex_B", "phone": "0400333444"}
+    ) == "KEEP_EXISTING"
+
+
+def test_duplicate_contact_key_preserves_underscore_and_casefolds_unicode() -> None:
+    assert normalise_emergency_contact_key({"name": " Alex_B ", "phone": "0400 111 222"}) == (
+        "alex_b|0400111222"
+    )
+    assert normalise_emergency_contact_key({"name": "Straße", "phone": "0400 333 444"}) == (
+        "strasse|0400333444"
+    )
 
 def test_duplicate_candidate_scan_reaches_records_after_legacy_cutoff(
     migrated_session: Session,

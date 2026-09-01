@@ -165,6 +165,29 @@ def normalise_emergency_contact_key(contact: dict[str, Any]) -> str:
     )
 
 
+def emergency_contact_decision(decisions: object, contact: dict[str, Any]) -> str:
+    """Resolve a contact decision from the explicit raw-contact review payload."""
+    if not isinstance(decisions, list):
+        return "LEAVE_UNCHANGED"
+    contact_key = normalise_emergency_contact_key(contact)
+    matched_decisions: list[str] = []
+    for item in decisions:
+        if not isinstance(item, dict):
+            continue
+        reviewed_contact = item.get("contact")
+        decision = item.get("decision")
+        if (
+            isinstance(reviewed_contact, dict)
+            and normalise_emergency_contact_key(reviewed_contact) == contact_key
+            and decision in {"KEEP_EXISTING", "USE_SUBMITTED", "LEAVE_UNCHANGED"}
+        ):
+            matched_decisions.append(str(decision))
+    if "USE_SUBMITTED" in matched_decisions:
+        return "USE_SUBMITTED"
+    if "KEEP_EXISTING" in matched_decisions:
+        return "KEEP_EXISTING"
+    return "LEAVE_UNCHANGED"
+
 def _emergency_matches(submitted: dict[str, Any], candidate: dict[str, Any]) -> bool:
     submitted_contacts = submitted.get("emergency_contacts") or submitted.get("emergency_contact") or []
     candidate_contacts = candidate.get("emergency_contacts") or candidate.get("emergency_contact") or []

@@ -10,6 +10,11 @@ export type DuplicateEmergencyContact = {
   is_primary?: boolean;
 };
 
+export type DuplicateEmergencyContactDecision = {
+  contact: DuplicateEmergencyContact;
+  decision: "KEEP_EXISTING" | "USE_SUBMITTED" | "LEAVE_UNCHANGED";
+};
+
 export type DuplicateCandidate = {
   candidate_id: string;
   first_name?: string | null;
@@ -41,9 +46,8 @@ export type DuplicateReviewInput = {
   centre_id: string;
   candidate_ids: string[];
   candidate_scores?: Record<string, number>;
-  score: number;
+  field_decisions: Record<string, string | Record<string, string> | DuplicateEmergencyContactDecision[]>;
   action: "USE_EXISTING" | "CREATE_SEPARATE";
-  field_decisions: Record<string, string | Record<string, string>>;
   result_sangat_id?: string | null;
   linked_sangat_id?: string | null;
 };

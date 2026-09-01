@@ -12,6 +12,7 @@ import {
 import type {
   DuplicateCandidate,
   DuplicateEmergencyContact,
+  DuplicateEmergencyContactDecision,
   DuplicateReviewInput,
 } from "@/lib/duplicate-matching-api";
 
@@ -53,19 +54,17 @@ function valueFor(field: string, value: DuplicateSubmitted | DuplicateCandidate)
   const key = field as "mobile" | "email" | "suburb";
   return value[key] || "Not recorded";
 }
-
-function normaliseContactPart(value: string | null | undefined, kind: "name" | "mobile") {
-  const raw = (value || "").normalize("NFKD").replace(/\p{M}/gu, "");
-  if (kind === "mobile") {
-    const digits = raw.replace(/\D/gu, "");
-    return digits.startsWith("61") && digits.length === 11 ? `0${digits.slice(2)}` : digits;
-  }
-  const tokens = raw.replace(/[^\p{L}\p{N}]+/gu, " ").toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return kind === "name" ? tokens.sort().join(" ") : tokens.join(" ");
+function contactIdentity(contact: DuplicateEmergencyContact) {
+  return [
+    contact.name,
+    contact.phone || "",
+    contact.relationship || "",
+    contact.is_primary ? "true" : "false",
+  ].join("\u0000");
 }
 
-function contactKey(contact: DuplicateEmergencyContact) {
-  return `${normaliseContactPart(contact.name, "name")}|${normaliseContactPart(contact.phone, "mobile")}`;
+function contactKey(contact: DuplicateEmergencyContact, index: number) {
+  return `${index}:${contact.name}:${contact.phone || ""}`;
 }
 
 export function DuplicateReviewDialog({
@@ -110,24 +109,27 @@ export function DuplicateReviewDialog({
   const contacts = Array.from(
     new Map(
       [...(candidate.emergency_contacts || []), ...(submitted.emergency_contacts || [])].map((item) => [
-        contactKey(item), item,
+        contactIdentity(item), item,
       ]),
     ).values(),
   );
   const candidateScores = Object.fromEntries(candidateList.map((item) => [item.candidate_id, item.score]));
   const confirm = () => {
+    const emergencyContactDecisions: DuplicateEmergencyContactDecision[] = contacts.map((contact, index) => ({
+      contact,
+      decision: (emergencyDecisions[contactKey(contact, index)] || "LEAVE_UNCHANGED") as DuplicateEmergencyContactDecision["decision"],
+    }));
     onConfirm({
       centre_id: centreId,
       candidate_ids: candidateList.map((item) => item.candidate_id),
       candidate_scores: candidateScores,
       score: candidate.score,
       action: reviewMode ? "USE_EXISTING" : "CREATE_SEPARATE",
-      field_decisions: { ...decisions, emergency_contacts: emergencyDecisions },
+      field_decisions: { ...decisions, emergency_contacts: emergencyContactDecisions },
       result_sangat_id: reviewMode ? candidate.candidate_id : null,
       linked_sangat_id: reviewMode ? candidate.candidate_id : null,
     });
   };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -160,13 +162,13 @@ export function DuplicateReviewDialog({
             </div>
           ))}
           <div><strong>Emergency contacts:</strong></div>
-          {contacts.map((contact) => {
-            const key = contactKey(contact);
+          {contacts.map((contact, index) => {
+            const key = contactKey(contact, index);
             return <div key={key}>{contact.name} {contact.phone || ""}{reviewMode && <select aria-label={`Emergency contact ${contact.name} decision`} value={emergencyDecisions[key] || "LEAVE_UNCHANGED"} onChange={(event) => setEmergencyDecisions((current) => ({ ...current, [key]: event.target.value }))}>
               <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
             </select>}</div>;
           })}
-        </div>
+          </div>
         <DialogFooter>
           {!reviewMode ? <><button type="button" onClick={() => { setReviewMode(true); onUseExisting?.(candidate); }}>Use existing</button><button type="button" onClick={confirm} disabled={submitting}>Confirm separate</button></> : <button type="button" onClick={confirm} disabled={submitting}>Confirm use existing</button>}
         </DialogFooter>

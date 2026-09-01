@@ -39,7 +39,7 @@ describe("DuplicateReviewDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm separate" }));
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ action: "CREATE_SEPARATE", score: 90 }));
   });
-  it("uses the normalised key for submitted and existing emergency contacts", async () => {
+  it("uses an explicit contact payload for submitted and existing emergency contacts", async () => {
     const onConfirm = vi.fn();
     render(
       <DuplicateReviewDialog
@@ -71,10 +71,49 @@ describe("DuplicateReviewDialog", () => {
 
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
       field_decisions: expect.objectContaining({
-        emergency_contacts: {
-          "contact synthetic|0400333444": "USE_SUBMITTED",
-          "contact new|0400555666": "USE_SUBMITTED",
-        },
+        emergency_contacts: [
+          { contact: { name: "Synthetic Contact", phone: "0400333444" }, decision: "USE_SUBMITTED" },
+          { contact: { name: "New Contact", phone: "0400555666" }, decision: "USE_SUBMITTED" },
+        ],
+      }),
+    }));
+  });
+
+  it("sends raw contact identities for underscore and casefold-sensitive names", async () => {
+    const onConfirm = vi.fn();
+    render(
+      <DuplicateReviewDialog
+        open
+        candidate={{
+          ...candidate,
+          emergency_contacts: [{ name: "Alex_B", phone: "0400333444" }],
+        }}
+        submitted={{
+          emergency_contacts: [{ name: "Straße", phone: "0400555666" }],
+        }}
+        centreId="centre-1"
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Use existing" }));
+    await userEvent.selectOptions(
+      screen.getByLabelText("Emergency contact Alex_B decision"),
+      "KEEP_EXISTING",
+    );
+    await userEvent.selectOptions(
+      screen.getByLabelText("Emergency contact Straße decision"),
+      "USE_SUBMITTED",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm use existing" }));
+
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      field_decisions: expect.objectContaining({
+        emergency_contacts: [
+          { contact: { name: "Alex_B", phone: "0400333444" }, decision: "KEEP_EXISTING" },
+          { contact: { name: "Straße", phone: "0400555666" }, decision: "USE_SUBMITTED" },
+        ],
       }),
     }));
   });

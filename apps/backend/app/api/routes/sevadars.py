@@ -108,6 +108,7 @@ from app.services.qr_credentials import (
 )
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
+    emergency_contact_decision,
     find_duplicate_candidates,
     normalise_emergency_contact_key,
     record_duplicate_review,
@@ -2323,15 +2324,10 @@ def register_sevadar(
                 key = normalise_emergency_contact_key(contact)
                 if not any(normalise_emergency_contact_key(existing) == key for existing in merged_contacts):
                     merged_contacts.append(contact)
-            contact_decisions = decisions.get("emergency_contacts", {})
+            contact_decisions = decisions.get("emergency_contacts", [])
             emergency_contacts_for_insert = []
             for contact in merged_contacts:
-                key = normalise_emergency_contact_key(contact)
-                decision = (
-                    contact_decisions.get(key, "LEAVE_UNCHANGED")
-                    if isinstance(contact_decisions, dict)
-                    else "LEAVE_UNCHANGED"
-                )
+                decision = emergency_contact_decision(contact_decisions, contact)
                 existing = next(
                     (
                         item for item in candidate_contacts

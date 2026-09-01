@@ -305,3 +305,54 @@ Self-review:
 - Confirmed the request-size constant import is present for both existing bounded-body tests.
 - No allocation or placement behaviour changed.
 - No formatters, linters or project-wide suites were run.
+
+## Scoped re-review round 4 remediation
+
+Fixes applied:
+
+- Replaced the frontend's normalised string map with an explicit raw-contact decision payload: each decision carries the contact object and one of `KEEP_EXISTING`, `USE_SUBMITTED` or `LEAVE_UNCHANGED`.
+- Added backend resolution for the explicit payload. The backend remains the authority for Python `casefold`, underscore preservation, punctuation and whitespace normalisation, so JavaScript and Python cannot diverge.
+- Kept candidate and submitted-only contacts in the dialog, including names such as `Alex_B` and `Straße`, without client-side key rewriting.
+- Added backend regression coverage for underscore preservation, Unicode casefolding, candidate/submitted-only contacts and decision precedence when casefolded contacts collapse to one backend key.
+
+Focused frontend RED command:
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx
+```
+
+Result: failed with 2 expected assertions before the explicit payload implementation.
+
+Focused backend RED command:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py -q -o addopts=''
+```
+
+Result: collection failed with the expected missing `emergency_contact_decision` interface before the backend implementation.
+
+Focused backend GREEN command:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py app/tests/test_pipeline.py app/tests/test_sevadar_registration.py -q -o addopts=''
+```
+
+Result:
+
+```text
+28 passed in 8.15s
+```
+
+Focused frontend GREEN command:
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib/duplicate-matching-api.test.tsx
+```
+
+Result: unit `8` files / `39` tests passed; component `2` files / `7` tests passed. npm reported its normal `--run` argument-forwarding warnings.
+
+No formatters, linters or project-wide suites were run.
