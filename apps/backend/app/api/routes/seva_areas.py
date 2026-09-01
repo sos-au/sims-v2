@@ -11,10 +11,8 @@ from app.api.deps import (
     assert_centre_permission,
     require_permission,
 )
-from app.models.centre import CentreHierarchyRole
 from app.models.seva_area import (
     EventType,
-    EventTypeRead,
     SevaArea,
     SevaAreaCreate,
     SevaAreaRead,
@@ -33,6 +31,16 @@ class EventTypeOption(SQLModel):
     code: str
     name: str
 
+
+@router.get(
+    "/event-types",
+    response_model=list[EventTypeOption],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_event_types(*, db: SessionDep, current_user: CurrentUser) -> list[EventTypeOption]:
+    del current_user
+    rows = db.exec(select(EventType).where(EventType.is_active == True)).all()  # noqa: E712
+    return [EventTypeOption(id=row.id, code=row.code, name=row.name) for row in rows]
 
 
 def _owner_filter(
@@ -93,6 +101,61 @@ def _descendants(db: SessionDep, node_id: str) -> list[SevaArea]:
             result.append(child)
             pending.append(child.id)
     return result
+
+
+def _assert_area_scope(db: SessionDep, access: CurrentAccess, node: SevaArea) -> str:
+    owner_id = resolve_catalogue_centre(db, node.parent_centre_id)
+    assert_centre_permission(access, "seva_area.manage", owner_id)
+    return owner_id
+
+
+def _reorder_area(
+    db: SessionDep,
+    current_user: CurrentUser,
+    node: SevaArea,
+    owner_id: str,
+    direction: str,
+) -> SevaAreaRead:
+    siblings = db.exec(
+        select(SevaArea).where(
+            SevaArea.parent_centre_id == owner_id,
+            SevaArea.parent_id == node.parent_id,
+            SevaArea.event_type_id == node.event_type_id,
+        )
+    ).all()
+    siblings.sort(key=lambda row: (row.sort_order, row.name, row.id))
+    index = next(index for index, sibling in enumerate(siblings) if sibling.id == node.id)
+    target_index = index - 1 if direction == "up" else index + 1
+    if target_index < 0 or target_index >= len(siblings):
+        return _read_area(node, [])
+
+    before_order = node.sort_order
+    for position, sibling in enumerate(siblings):
+        sibling.sort_order = position
+        sibling.updated_by = current_user.id
+        db.add(sibling)
+    siblings[index].sort_order = target_index
+    siblings[target_index].sort_order = index
+    audit_service.record_field_changes(
+        db,
+        entity_type="seva_area",
+        entity_id=node.id,
+        actor_id=current_user.id,
+        centre_id=owner_id,
+        before={"sort_order": before_order},
+        after={"sort_order": node.sort_order},
+        action="seva_area.update",
+    )
+    db.commit()
+    db.refresh(node)
+    return _read_area(node, [])
+
+
+@router.get(
+    "",
+    response_model=list[SevaAreaRead],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
 def list_seva_areas(
     *,
     db: SessionDep,
@@ -175,6 +238,18 @@ def create_seva_area(
         event_type_id = body.event_type_id
         depth = 0
         code = generate_seva_area_code(db, body.name, None, owner_id)
+    siblings = db.exec(
+        select(SevaArea).where(
+            SevaArea.parent_centre_id == owner_id,
+            SevaArea.parent_id == body.parent_id,
+            SevaArea.event_type_id == event_type_id,
+        )
+    ).all()
+    sort_order = (
+        body.sort_order
+        if body.sort_order is not None
+        else max((sibling.sort_order for sibling in siblings), default=-1) + 1
+    )
     node = SevaArea(
         parent_centre_id=owner_id,
         parent_id=body.parent_id,
@@ -182,7 +257,7 @@ def create_seva_area(
         name=body.name.strip(),
         code=code,
         depth=depth,
-        sort_order=body.sort_order if body.sort_order is not None else 0,
+        sort_order=sort_order,
         created_by=current_user.id,
     )
     db.add(node)
@@ -211,6 +286,11 @@ def update_seva_area(
         raise HTTPException(status_code=404, detail="Seva area not found")
     owner_id = _assert_area_scope(db, access, node)
     updates = body.model_dump(exclude_unset=True)
+    reorder = updates.pop("reorder", None)
+    if reorder is not None:
+        if updates:
+            raise HTTPException(status_code=422, detail="Reorder cannot include other updates")
+        return _reorder_area(db, current_user, node, owner_id, reorder)
     descendants = _descendants(db, node.id)
     descendant_ids = {descendant.id for descendant in descendants}
     new_parent_id = updates.get("parent_id", node.parent_id)

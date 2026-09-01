@@ -200,6 +200,7 @@ export interface ScopedSevaAreaCreateBody extends SevaAreaCreateBody {
 export interface ScopedSevaAreaUpdateBody extends SevaAreaUpdateBody {
   parent_id?: string | null;
   sort_order?: number;
+  reorder?: "up" | "down";
 }
 
 export function useCreateSevaArea() {

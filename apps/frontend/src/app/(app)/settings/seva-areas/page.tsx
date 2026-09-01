@@ -197,8 +197,8 @@ function SevaAreaNodeRow({
           {!node.is_active && <span className="faint">Inactive</span>}
         </div>
         <div className="row" style={{ gap: 6, flexShrink: 0 }}>
-          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ sort_order: Math.max(0, node.sort_order - 1) })} disabled={update.isPending} aria-label="Move up">↑</button>
-          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ sort_order: node.sort_order + 1 })} disabled={update.isPending} aria-label="Move down">↓</button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ reorder: "up" })} disabled={update.isPending} aria-label="Move up">↑</button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ reorder: "down" })} disabled={update.isPending} aria-label="Move down">↓</button>
           <select aria-label={`Parent for ${node.name}`} style={{ ...inputStyle, maxWidth: 180 }} value={node.parent_id ?? ""} onChange={(event) => update.mutate({ parent_id: event.target.value || null }, { onError: () => toast.error("Could not move area") })} disabled={update.isPending}>
             <option value="">No parent</option>
             {parentOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} ({candidate.code})</option>)}

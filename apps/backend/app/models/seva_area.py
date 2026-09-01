@@ -4,7 +4,7 @@ Also contains EventType and Event models since they are tightly coupled.
 """
 
 from datetime import date
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import ConfigDict, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -127,6 +127,7 @@ class SevaAreaUpdate(SQLModel):
     is_active: Optional[bool] = None
     parent_id: Optional[str] = Field(default=None, max_length=36)
     sort_order: Optional[int] = Field(default=None, ge=0)
+    reorder: Optional[Literal["up", "down"]] = None
 
 class EventTypeRead(SQLModel):
     id: str
