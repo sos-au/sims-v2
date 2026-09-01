@@ -51,6 +51,14 @@ vi.mock("@/lib/sangat-api", () => ({
   useAssignFamily: () => ({ mutate: vi.fn(), isPending: false }),
   useUploadFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
+  SANGAT_STATUS_OPTIONS: [
+    { value: "ACTIVE", label: "Active" },
+    { value: "INACTIVE", label: "Inactive" },
+    { value: "LEFT_COUNTRY", label: "Left country" },
+    { value: "OPTOUT", label: "Opted out" },
+    { value: "MOVED_INTERSTATE", label: "Moved interstate" },
+    { value: "UNREACHABLE_BY_PHONE", label: "Unreachable by phone" },
+  ],
 }));
 
 vi.mock("@/components/suburb-input", () => ({
@@ -96,6 +104,36 @@ describe("Sangat edit form", () => {
         onError: expect.any(Function),
       }),
     );
+  });
+  it.each([
+    ["ACTIVE", "Active"],
+    ["INACTIVE", "Inactive"],
+    ["LEFT_COUNTRY", "Left country"],
+    ["OPTOUT", "Opted out"],
+    ["MOVED_INTERSTATE", "Moved interstate"],
+    ["UNREACHABLE_BY_PHONE", "Unreachable by phone"],
+  ])("submits the approved %s Sangat status", (value, label) => {
+    updateMutate.mockImplementation(
+      (_form: unknown, options: { onSuccess: () => void }) =>
+        options.onSuccess(),
+    );
+    render(<EditSangatPage />);
+
+    const status = screen.getByLabelText("Status");
+    expect(
+      Array.from(status.querySelectorAll("option")).map((option) => [
+        option.value,
+        option.textContent,
+      ]),
+    ).toContainEqual([value, label]);
+    fireEvent.change(status, { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    expect(updateMutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: value }),
+      expect.any(Object),
+    );
+    cleanup();
   });
 
   it("requires Pipeline fields when waitlist is selected", () => {

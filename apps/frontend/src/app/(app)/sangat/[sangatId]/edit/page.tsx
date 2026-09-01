@@ -19,12 +19,14 @@ import {
   useUpdateSangat,
   useFamilies,
   useAssignFamily,
+  SANGAT_STATUS_OPTIONS,
   type SangatUpdate,
 } from "@/lib/sangat-api";
 import type {
   ContactPreference,
   Gender,
   SangatDetail,
+  SangatStatus,
   Title,
 } from "@/lib/api-types";
 import {
@@ -306,12 +308,13 @@ function EditSangatForm({
             <select
               style={inputStyle}
               value={form.status ?? "ACTIVE"}
-              onChange={(e) => set("status", e.target.value)}
+              onChange={(e) => set("status", e.target.value as SangatStatus)}
             >
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="DECEASED">Deceased</option>
-              <option value="MOVED">Moved</option>
+              {SANGAT_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Contact preference">

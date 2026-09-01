@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.duplicate_review import DuplicateReview
 from app.models.family import Family, FamilySangat
 from app.models.file import File
 from app.models.person_deletion import DeletionOperation, DeletionOperationStatus, DeletionType
@@ -23,14 +24,96 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services.person_deletion import (
+    _duplicate_review,
     _scrub_card_batch_snapshots,
     commit_person_deletion,
     preflight_person_deletion,
     retry_person_deletion_purge,
     stage_person_files,
 )
+from app.services.sangat_identity import DuplicateCandidate
 
 pytestmark = pytest.mark.integration
+
+
+def test_cross_centre_contact_only_match_does_not_require_national_review(
+    migrated_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_centre = Centre(name="Source Centre", code="SOURCE")
+    other_centre = Centre(name="Other Centre", code="OTHER")
+    sangat = Sangat(
+        centre_id=source_centre.id,
+        first_name="Source",
+        last_name="Person",
+        mobile="0412345678",
+    )
+    sevadar = Sevadar(sangat_id=sangat.id, email="source@example.com")
+    migrated_session.add_all([source_centre, other_centre, sangat, sevadar])
+    migrated_session.flush()
+    candidate = DuplicateCandidate(
+        candidate_id="other-person",
+        first_name="Different",
+        last_name="Name",
+        mobile="0412345678",
+        email="source@example.com",
+        score=90,
+        reasons=("mobile_exact", "email_exact"),
+        centre_id=other_centre.id,
+    )
+    monkeypatch.setattr(
+        "app.services.person_deletion.find_duplicate_candidates",
+        lambda *args, **kwargs: [candidate],
+    )
+
+    review = _duplicate_review(
+        migrated_session,
+        DeletionType.SEVADAR,
+        sevadar.id,
+        source_centre.id,
+    )
+
+    assert review is None
+    assert migrated_session.exec(select(DuplicateReview)).all() == []
+
+
+def test_cross_centre_name_and_contact_match_requires_national_review(
+    migrated_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_centre = Centre(name="Source Centre", code="SOURCE")
+    other_centre = Centre(name="Other Centre", code="OTHER")
+    sangat = Sangat(
+        centre_id=source_centre.id,
+        first_name="Source",
+        last_name="Person",
+        mobile="0412345678",
+    )
+    sevadar = Sevadar(sangat_id=sangat.id, email="source@example.com")
+    migrated_session.add_all([source_centre, other_centre, sangat, sevadar])
+    migrated_session.flush()
+    candidate = DuplicateCandidate(
+        candidate_id="other-person",
+        first_name="Source",
+        last_name="Person",
+        mobile="0412345678",
+        email="source@example.com",
+        score=90,
+        reasons=("name_exact", "mobile_exact"),
+        centre_id=other_centre.id,
+    )
+    monkeypatch.setattr(
+        "app.services.person_deletion.find_duplicate_candidates",
+        lambda *args, **kwargs: [candidate],
+    )
+
+    review = _duplicate_review(
+        migrated_session,
+        DeletionType.SEVADAR,
+        sevadar.id,
+        source_centre.id,
+    )
+
+    assert review is not None
+    assert review.action == "PERSON_DELETE_REVIEW_REQUIRED"
 
 
 class _Storage:

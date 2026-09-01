@@ -542,3 +542,61 @@ uv run --locked ruff format --check app/api/routes/sangat.py app/tests/test_seva
 uv run --locked mypy app/api/routes/sangat.py
 Success: no issues found in 1 source file
 ```
+
+## Final review finding repairs
+
+The final whole-branch review identified two material defects. Both are
+addressed in this follow-up:
+
+- `apps/backend/app/services/person_deletion.py`: cross-centre deletion
+  handoff now recomputes the canonical `DuplicateScore` for each candidate and
+  requires `is_high` plus the effective threshold. A contact-only 90-point
+  candidate cannot create a National Admin handoff. A name-plus-contact
+  candidate still creates `PERSON_DELETE_REVIEW_REQUIRED`.
+- `apps/frontend/src/lib/api-types.ts` and `apps/frontend/src/lib/sangat-api.ts`:
+  added the approved `SangatStatus` union and shared status options/labels.
+  Sangat list filtering, edit submission and profile/list labels now use
+  `ACTIVE`, `INACTIVE`, `LEFT_COUNTRY`, `OPTOUT`, `MOVED_INTERSTATE` and
+  `UNREACHABLE_BY_PHONE`. Retired `DECEASED` and `MOVED` Sangat status
+  literals were removed. The remaining `DECEASED` in
+  `src/lib/person-deletion-api.ts` is a deletion-reason value, not a Sangat
+  status. The generated OpenAPI artefact was not changed because the verified
+  API schema remains current and the endpoint already validates the approved
+  backend enum values.
+- Added backend regression coverage for contact-only non-blocking behaviour
+  and genuine name-plus-contact blocking. Added frontend parameterised edit
+  coverage for all six approved status values and their labels.
+
+Focused verification:
+
+```text
+uv run --locked --env-file .env.test pytest app/tests/test_person_deletion.py -q
+13 passed
+uv run --locked ruff check app/services/person_deletion.py app/tests/test_person_deletion.py
+All checks passed!
+uv run --locked ruff format --check app/services/person_deletion.py app/tests/test_person_deletion.py
+2 files already formatted
+uv run --locked mypy app/services/person_deletion.py
+Success: no issues found in 1 source file
+
+npm run contract:check
+exit 0
+npm run typecheck
+exit 0
+npx eslint [six changed Sangat/API files]
+exit 0
+npm run test:component -- --run
+Test Files 15 passed (15); Tests 74 passed (74)
+npx prettier --check [six changed Sangat/API files]
+All matched files use Prettier code style!
+```
+
+Final review self-check:
+
+- `git diff --check` passed.
+- No allocation, placement, guardrail or instruction files changed.
+- The deletion gate uses canonical name-plus-contact scoring and retains the
+  existing review privacy behaviour.
+- Exact stale literal scan over `apps/frontend/src` found only the unrelated
+  deletion reason `DECEASED`; no retired Sangat status literal remains.
+- Generated API contract files are unchanged and `contract:check` passes.

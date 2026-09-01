@@ -15,6 +15,7 @@ import { fileUrl } from "@/lib/api";
 import { auditLogHref } from "@/lib/audit-display";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
+import { SANGAT_STATUS_LABELS } from "@/lib/sangat-api";
 import {
   familyOptionLabel,
   householdDisplayLabel,
@@ -22,13 +23,6 @@ import {
 } from "@/lib/family-utils";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import PersonDeleteDialog from "@/components/person-delete-dialog";
-
-const STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  DECEASED: "Deceased",
-  MOVED: "Moved",
-};
 
 function fmtPhone(p?: string | null) {
   if (!p) return "—";
@@ -177,7 +171,9 @@ export default function SangatProfilePage() {
                     Community sangat
                   </Badge>
                 )}
-                <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
+                <Badge kind="gray">
+                  {SANGAT_STATUS_LABELS[m.status] ?? m.status}
+                </Badge>
               </div>
             </div>
             <div className="row sangat-profile-actions" style={{ gap: 8 }}>

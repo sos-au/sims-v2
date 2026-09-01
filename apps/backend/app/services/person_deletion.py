@@ -38,7 +38,10 @@ from app.models.waitlist import WaitlistStatus
 from app.services import audit_service
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.duplicate_matching import effective_duplicate_threshold
-from app.services.sangat_identity import find_duplicate_candidates
+from app.services.sangat_identity import (
+    find_duplicate_candidates,
+    score_candidate,
+)
 from app.storage import get_storage
 
 CARD_ATTENDANCE_WINDOW_DAYS = 90
@@ -246,11 +249,23 @@ def _duplicate_review(
         candidates = find_duplicate_candidates(db, submitted, exclude_sangat_id=sangat.id)
     except Exception as exc:
         raise DuplicateSafetyError("Duplicate matching could not be completed safely.") from exc
-    high = [
-        candidate
-        for candidate in candidates
-        if candidate.score >= threshold and candidate.centre_id != centre_id
-    ]
+    high = []
+    for candidate in candidates:
+        if candidate.centre_id == centre_id:
+            continue
+        candidate_score = score_candidate(
+            submitted,
+            {
+                "first_name": candidate.first_name,
+                "last_name": candidate.last_name,
+                "mobile": candidate.mobile,
+                "email": candidate.email,
+                "suburb": candidate.suburb,
+                "emergency_contacts": list(candidate.emergency_contacts),
+            },
+        )
+        if candidate_score.is_high and candidate_score.score >= threshold:
+            high.append(candidate)
     if not high:
         return None
     review = DuplicateReview(
