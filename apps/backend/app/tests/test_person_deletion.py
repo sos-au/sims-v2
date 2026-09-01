@@ -392,6 +392,115 @@ def test_0118_migration_restores_sqlite_domain_and_updated_at_triggers(tmp_path)
     } <= trigger_names
 
 
+def test_0119_repairs_sqlite_triggers_and_downgrade_preserves_them(tmp_path) -> None:
+    import os
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import event
+    from sqlmodel import create_engine
+
+    from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+    from app.tests.conftest import _run_migrations
+
+    db_url = f"sqlite:///{tmp_path / 'person-deletion-0119.db'}"
+    _run_migrations(db_url, "0118_person_deletion")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    trigger_names = {
+        "trg_seva_scope_insert",
+        "trg_seva_scope_update",
+        "trg_event_seva_scope_update",
+        "trg_sangat_seva_scope_update",
+        "trg_sevadar_seva_scope_update",
+        "trg_seva_area_seva_scope_update",
+        "trg_sangat_updated_at",
+        "trg_sevadar_updated_at",
+        "trg_sevadar_updated_at_not_null",
+    }
+    with engine.begin() as connection:
+        for name in trigger_names:
+            connection.execute(text(f'DROP TRIGGER IF EXISTS "{name}"'))
+    engine.dispose()
+
+    _run_migrations(db_url)
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        command.downgrade(config, "0118_person_deletion")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with engine.connect() as connection:
+            restored = {
+                row[0]
+                for row in connection.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                ).all()
+            }
+    finally:
+        engine.dispose()
+    assert trigger_names <= restored
+
+
+def test_0119_mysql_refresh_restores_domain_triggers(monkeypatch) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    migration = importlib.import_module("app.alembic.versions.0119_person_delete_triggers")
+    trigger_module = importlib.import_module(
+        "app.alembic.versions.0101_sevadar_photo_pointer"
+    )
+    audit_module = importlib.import_module("app.services.audit_append_only")
+    event_module = importlib.import_module("app.alembic.versions.0072_domain_integrity")
+    bind = SimpleNamespace(dialect=SimpleNamespace(name="mysql"))
+    calls: list[str] = []
+    monkeypatch.setattr(migration.op, "get_bind", lambda: bind)
+    monkeypatch.setattr(
+        trigger_module,
+        "_restore_mysql_triggers",
+        lambda connection: calls.append("domain"),
+    )
+    monkeypatch.setattr(
+        audit_module,
+        "drop_append_only_triggers",
+        lambda connection: calls.append("audit-drop"),
+    )
+    monkeypatch.setattr(
+        audit_module,
+        "create_append_only_triggers",
+        lambda connection: calls.append("audit-create"),
+    )
+    monkeypatch.setattr(
+        event_module,
+        "_drop_event_append_only_triggers",
+        lambda: calls.append("event-drop"),
+    )
+    monkeypatch.setattr(
+        event_module,
+        "_create_event_append_only_triggers",
+        lambda: calls.append("event-create"),
+    )
+
+    migration.upgrade()
+
+    assert calls == [
+        "domain",
+        "audit-drop",
+        "audit-create",
+        "event-drop",
+        "event-create",
+    ]
+
+
 def test_mysql_trigger_refresh_follows_person_deletion_migration() -> None:
     import importlib
 

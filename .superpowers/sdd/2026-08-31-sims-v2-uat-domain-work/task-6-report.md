@@ -187,3 +187,54 @@ uv run pytest app/tests/test_person_deletion.py::test_0118_migration_restores_sq
   enforcement and updated-at authority before completion.
 - Checked 0119 has an 0118 down-revision and is a no-person-data trigger-only
   upgrade path for existing MySQL installations.
+
+## Round-5 correction evidence
+
+### TDD
+
+RED:
+
+```text
+uv run pytest app/tests/test_person_deletion.py -q -k '0119_repairs_sqlite_triggers or 0119_mysql_refresh_restores_domain'
+2 failed
+SQLite 0119 repair left the dropped domain and updated-at triggers absent.
+MySQL trigger refresh did not restore the domain triggers.
+```
+
+GREEN:
+
+```text
+uv run pytest app/tests/test_person_deletion.py -q -k '0119_repairs_sqlite_triggers or 0119_mysql_refresh_restores_domain'
+2 passed
+```
+
+### Focused commands and results
+
+```text
+uv run pytest app/tests/test_person_deletion.py -q
+11 passed
+
+uv run pytest app/tests/test_audit_append_only.py -q -k 'direct_sql or orm_and_bulk or insert_via_writer or converge_fails or trigger_disabled or manual_drop'
+6 passed
+
+uv run pytest app/tests/test_sangat_attendance_integrity.py::test_migration_round_trip_keeps_constraints_and_triggers app/tests/test_person_deletion.py::test_0118_migration_restores_sqlite_domain_and_updated_at_triggers app/tests/test_person_deletion.py::test_0119_repairs_sqlite_triggers_and_downgrade_preserves_them -q
+3 passed
+```
+
+### Fix details
+
+- Added SQLite repair to migration 0119 for databases already stamped at 0118,
+  and kept the repair active during 0119 downgrade.
+- Restored MySQL domain-scope and Sangat/Sevadar updated-at triggers in both
+  the 0118 cutover and the 0119 deployed-trigger repair.
+- Made the shared SQLite and MySQL trigger restoration idempotent so repeated
+  migration repair and downgrade paths safely replace existing definitions.
+
+### Self-review
+
+- Confirmed 0119 repairs all six domain-scope triggers and all Sangat/Sevadar
+  updated-at triggers on SQLite and MySQL.
+- Confirmed 0118 still drops rebuild-sensitive triggers before schema changes,
+  then restores domain, timestamp, audit and ID-card trigger definitions.
+- Confirmed no person rows, allocation data or storage keys are changed by
+  either trigger-only repair path.

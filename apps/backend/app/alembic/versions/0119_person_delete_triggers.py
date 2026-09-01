@@ -1,4 +1,4 @@
-"""Refresh append-only triggers for the person deletion mutation window."""
+"""Repair triggers needed by the person deletion mutation window."""
 
 from importlib import import_module
 
@@ -11,11 +11,16 @@ branch_labels = None
 depends_on = None
 
 
-def _refresh_mysql_triggers() -> None:
+def _refresh_triggers() -> None:
     connection = op.get_bind()
+    trigger_module = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
+    if connection.dialect.name == "sqlite":
+        trigger_module._restore_sqlite_triggers(connection)
+        return
     if connection.dialect.name != "mysql":
         return
 
+    trigger_module._restore_mysql_triggers(connection)
     audit_module = import_module("app.services.audit_append_only")
     event_module = import_module("app.alembic.versions.0072_domain_integrity")
     audit_module.drop_append_only_triggers(connection)
@@ -25,9 +30,9 @@ def _refresh_mysql_triggers() -> None:
 
 
 def upgrade() -> None:
-    _refresh_mysql_triggers()
+    _refresh_triggers()
 
 
 def downgrade() -> None:
     # Keep the flag-aware definitions when rolling back this metadata-only step.
-    _refresh_mysql_triggers()
+    _refresh_triggers()

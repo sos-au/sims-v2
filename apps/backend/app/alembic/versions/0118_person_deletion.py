@@ -46,6 +46,7 @@ def upgrade() -> None:
     if connection.dialect.name == "sqlite":
         trigger_module._restore_sqlite_triggers(connection)
     elif connection.dialect.name == "mysql":
+        trigger_module._restore_mysql_triggers(connection)
         audit_module.drop_append_only_triggers(connection)
         audit_module.create_append_only_triggers(connection)
         event_module._drop_event_append_only_triggers()
