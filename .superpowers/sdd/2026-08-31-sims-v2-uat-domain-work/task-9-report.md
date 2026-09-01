@@ -100,12 +100,12 @@ npm error Unknown cli flag:
   - --run
 ```
 
-The component equivalent was run directly and passed:
+The component test command was also run directly and passed:
 
 ```text
-npx vitest run --config vitest.component.config.ts ...
-Test Files  4 passed (4)
-Tests  20 passed (20)
+npm run test:component -- --run
+Test Files  15 passed (15)
+Tests  68 passed (68)
 ```
 
 Final lint and typecheck are blocked only by existing rotation files outside the approved Task 9 repair scope:
