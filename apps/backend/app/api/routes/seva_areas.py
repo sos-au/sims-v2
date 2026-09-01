@@ -34,51 +34,65 @@ class EventTypeOption(SQLModel):
     name: str
 
 
-class EventTypeCreate(SQLModel):
-    code: str
-    name: str
-
-
-class EventTypeUpdate(SQLModel):
-    code: str | None = None
-    name: str | None = None
-    is_active: bool | None = None
-
 
 def _owner_filter(
     db: SessionDep, access: CurrentAccess, centre_id: str | None
 ) -> list[str] | None:
     if centre_id is not None:
-        owner_id = resolve_catalogue_centre(db, centre_id)
-        allowed_centre_ids_for_permission(access, "seva_area.manage", owner_id)
-        return [owner_id]
+        allowed_centre_ids_for_permission(access, "sevadar.read", centre_id)
+        return [resolve_catalogue_centre(db, centre_id)]
     if access.is_national:
         return None
-    return allowed_centre_ids_for_permission(access, "seva_area.manage")
+    allowed = allowed_centre_ids_for_permission(access, "sevadar.read")
+    owners: list[str] = []
+    for allowed_id in allowed or []:
+        owner_id = resolve_catalogue_centre(db, allowed_id)
+        if owner_id not in owners:
+            owners.append(owner_id)
+    return owners
 
 
-def _assert_area_scope(db: SessionDep, access: CurrentAccess, area: SevaArea) -> str:
-    owner_id = area.parent_centre_id
-    assert_centre_permission(access, "seva_area.manage", owner_id)
-    return owner_id
+def _read_area(node: SevaArea, children: list[SevaAreaRead]) -> SevaAreaRead:
+    return SevaAreaRead(
+        id=node.id,
+        parent_centre_id=node.parent_centre_id,
+        parent_id=node.parent_id,
+        event_type_id=node.event_type_id,
+        name=node.name,
+        code=node.code,
+        depth=node.depth,
+        sort_order=node.sort_order,
+        is_active=node.is_active,
+        children=children,
+    )
+
+def _area_tree(rows: list[SevaArea]) -> list[SevaAreaRead]:
+    by_parent: dict[str | None, list[SevaArea]] = {}
+    for row in rows:
+        by_parent.setdefault(row.parent_id, []).append(row)
+    for siblings in by_parent.values():
+        siblings.sort(key=lambda row: (row.sort_order, row.name, row.id))
+
+    def build(node: SevaArea) -> SevaAreaRead:
+        return _read_area(node, [build(child) for child in by_parent.get(node.id, [])])
+
+    return [build(root) for root in by_parent.get(None, [])]
 
 
-@router.get(
-    "/event-types",
-    response_model=list[EventTypeOption],
-    dependencies=[Depends(require_permission("sevadar.read"))],
-)
-def list_event_types(*, db: SessionDep, current_user: CurrentUser) -> list[EventTypeOption]:
-    del current_user
-    rows = db.exec(select(EventType).where(EventType.is_active == True)).all()  # noqa: E712
-    return [EventTypeOption(id=r.id, code=r.code, name=r.name) for r in rows]
-
-
-@router.get(
-    "",
-    response_model=list[SevaAreaRead],
-    dependencies=[Depends(require_permission("sevadar.read"))],
-)
+def _descendants(db: SessionDep, node_id: str) -> list[SevaArea]:
+    result: list[SevaArea] = []
+    pending = [node_id]
+    seen = {node_id}
+    while pending:
+        parent_id = pending.pop()
+        children = db.exec(select(SevaArea).where(SevaArea.parent_id == parent_id)).all()
+        for child in children:
+            if child.id in seen:
+                raise HTTPException(status_code=409, detail="Seva area hierarchy contains a cycle")
+            seen.add(child.id)
+            result.append(child)
+            pending.append(child.id)
+    return result
 def list_seva_areas(
     *,
     db: SessionDep,
@@ -100,32 +114,31 @@ def list_seva_areas(
         stmt = stmt.where(SevaArea.parent_centre_id.in_(owners))
     if not include_inactive:
         stmt = stmt.where(SevaArea.is_active == True)  # noqa: E712
-    if depth is not None:
-        stmt = stmt.where(SevaArea.depth == depth)
-        if event_type is not None:
-            event_type_row = db.exec(select(EventType).where(EventType.code == event_type)).first()
-            if event_type_row is None:
-                raise HTTPException(status_code=404, detail="Event type not found")
-            stmt = stmt.where(SevaArea.event_type_id == event_type_row.id)
-        rows = db.exec(stmt.order_by(SevaArea.sort_order, SevaArea.name)).all()
-        return [SevaAreaRead.model_validate(r, from_attributes=True) for r in rows]
-
-    root_stmt = stmt.where(SevaArea.depth == 0)
     if event_type is not None:
         event_type_row = db.exec(select(EventType).where(EventType.code == event_type)).first()
         if event_type_row is None:
             raise HTTPException(status_code=404, detail="Event type not found")
-        root_stmt = root_stmt.where(SevaArea.event_type_id == event_type_row.id)
+        stmt = stmt.where(SevaArea.event_type_id == event_type_row.id)
+    if depth is not None:
+        stmt = stmt.where(SevaArea.depth == depth)
+        rows = db.exec(stmt.order_by(SevaArea.sort_order, SevaArea.name)).all()
+        return [_read_area(row, []) for row in rows]
+
+    rows = db.exec(stmt.order_by(SevaArea.sort_order, SevaArea.name, SevaArea.id)).all()
+    tree = _area_tree(rows)
     if category is not None:
-        root_stmt = root_stmt.where(SevaArea.name == category)
-    roots = db.exec(root_stmt.order_by(SevaArea.sort_order, SevaArea.name)).all()
+        tree = [node for node in tree if node.name == category]
     if flat:
         return [
-            SevaAreaRead.model_validate(node, from_attributes=True)
-            for root in roots
-            for node in [root, *root.children, *(grandchild for child in root.children for grandchild in child.children)]
+            node
+            for root in tree
+            for node in [
+                root,
+                *root.children,
+                *(grandchild for child in root.children for grandchild in child.children),
+            ]
         ]
-    return [SevaAreaRead.model_validate(root, from_attributes=True) for root in roots]
+    return tree
 
 
 @router.post(
@@ -154,8 +167,11 @@ def create_seva_area(
     else:
         if not body.event_type_id:
             raise HTTPException(status_code=400, detail="event_type_id is required for a new category")
-        if db.get(EventType, body.event_type_id) is None:
+        event_type = db.get(EventType, body.event_type_id)
+        if event_type is None:
             raise HTTPException(status_code=404, detail="Event type not found")
+        if not event_type.is_active:
+            raise HTTPException(status_code=422, detail="Event type is inactive")
         event_type_id = body.event_type_id
         depth = 0
         code = generate_seva_area_code(db, body.name, None, owner_id)
@@ -195,29 +211,61 @@ def update_seva_area(
         raise HTTPException(status_code=404, detail="Seva area not found")
     owner_id = _assert_area_scope(db, access, node)
     updates = body.model_dump(exclude_unset=True)
+    descendants = _descendants(db, node.id)
+    descendant_ids = {descendant.id for descendant in descendants}
     new_parent_id = updates.get("parent_id", node.parent_id)
+    if new_parent_id == node.id or new_parent_id in descendant_ids:
+        raise HTTPException(status_code=422, detail="A node cannot be parented under itself")
     new_parent = db.get(SevaArea, new_parent_id) if new_parent_id else None
     if new_parent_id and (new_parent is None or new_parent.parent_centre_id != owner_id):
         raise HTTPException(status_code=422, detail="Parent must be in the same catalogue")
-    new_depth = (new_parent.depth + 1) if new_parent else 0
-    if new_depth > MAX_DEPTH:
-        raise HTTPException(status_code=422, detail="Cannot reparent beyond the supported depth")
     if new_parent is not None and new_parent.event_type_id != node.event_type_id:
         raise HTTPException(status_code=422, detail="Parent must use the same event type")
-    descendants = db.exec(select(SevaArea).where(SevaArea.parent_id == node.id)).all()
+    new_depth = (new_parent.depth + 1) if new_parent else 0
+    by_parent: dict[str, list[SevaArea]] = {}
+    for descendant in descendants:
+        by_parent.setdefault(descendant.parent_id or "", []).append(descendant)
+    subtree_depths: dict[str, int] = {node.id: new_depth}
+    pending = [node.id]
+    while pending:
+        parent_id = pending.pop()
+        for child in by_parent.get(parent_id, []):
+            subtree_depths[child.id] = subtree_depths[parent_id] + 1
+            pending.append(child.id)
+    if any(depth > MAX_DEPTH for depth in subtree_depths.values()):
+        raise HTTPException(status_code=422, detail="Cannot reparent beyond the supported depth")
     if updates.get("is_active") is False and any(child.is_active for child in descendants):
         raise HTTPException(status_code=409, detail="Deactivate active descendants first")
-    before = {"name": node.name, "is_active": node.is_active, "parent_id": node.parent_id, "sort_order": node.sort_order}
+    before = {
+        "name": node.name,
+        "is_active": node.is_active,
+        "parent_id": node.parent_id,
+        "sort_order": node.sort_order,
+    }
     for field, value in updates.items():
         setattr(node, field, value)
+    for descendant in descendants:
+        descendant.depth = subtree_depths[descendant.id]
+        descendant.updated_by = current_user.id
+        db.add(descendant)
     node.depth = new_depth
     node.updated_by = current_user.id
     db.add(node)
     audit_service.record_field_changes(
-        db, entity_type="seva_area", entity_id=node.id, actor_id=current_user.id, centre_id=owner_id,
-        before=before, after={"name": node.name, "is_active": node.is_active, "parent_id": node.parent_id, "sort_order": node.sort_order},
+        db,
+        entity_type="seva_area",
+        entity_id=node.id,
+        actor_id=current_user.id,
+        centre_id=owner_id,
+        before=before,
+        after={
+            "name": node.name,
+            "is_active": node.is_active,
+            "parent_id": node.parent_id,
+            "sort_order": node.sort_order,
+        },
         action="seva_area.update",
     )
     db.commit()
     db.refresh(node)
-    return SevaAreaRead.model_validate(node, from_attributes=True)
+    return _read_area(node, [])

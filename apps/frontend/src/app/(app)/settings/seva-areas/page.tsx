@@ -63,6 +63,7 @@ export function groupCategoriesByEventType(
   return sections;
 }
 
+
 export default function SevaAreasPage() {
   const { centre, centreId } = useCentre();
   const { canInCentre, isLoading: meLoading } = useCurrentUser();
@@ -72,6 +73,11 @@ export default function SevaAreasPage() {
   const create = useCreateSevaArea();
   const [name, setName] = React.useState("");
   const [eventTypeId, setEventTypeId] = React.useState("");
+  const allNodes = React.useMemo(() => {
+    const flatten = (nodes: SevaAreaNode[]): SevaAreaNode[] =>
+      nodes.flatMap((node) => [node, ...flatten(node.children)]);
+    return flatten(tree);
+  }, [tree]);
   const sections = React.useMemo(
     () => groupCategoriesByEventType(tree, eventTypes),
     [tree, eventTypes],
@@ -132,7 +138,7 @@ export default function SevaAreasPage() {
           <section key={section.eventTypeId} aria-labelledby={`et-${section.eventTypeId}`}>
             <h2 id={`et-${section.eventTypeId}`} className="sec" style={{ fontSize: 13, marginBottom: 10 }}>{section.label}</h2>
             <div className="col" style={{ gap: 8 }}>
-              {section.categories.map((node) => <SevaAreaNodeRow key={node.id} node={node} ownerId={centreId} />)}
+              {section.categories.map((node) => <SevaAreaNodeRow key={node.id} node={node} ownerId={centreId} allNodes={allNodes} />)}
             </div>
           </section>
         ))}
@@ -141,7 +147,15 @@ export default function SevaAreasPage() {
   );
 }
 
-function SevaAreaNodeRow({ node, ownerId }: { node: SevaAreaNode; ownerId: string }) {
+function SevaAreaNodeRow({
+  node,
+  ownerId,
+  allNodes,
+}: {
+  node: SevaAreaNode;
+  ownerId: string;
+  allNodes: SevaAreaNode[];
+}) {
   const [expanded, setExpanded] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
   const [childName, setChildName] = React.useState("");
@@ -152,6 +166,17 @@ function SevaAreaNodeRow({ node, ownerId }: { node: SevaAreaNode; ownerId: strin
   const hasChildren = node.children.length > 0;
   const canAddChild = node.depth < MAX_DEPTH;
 
+  const isDescendant = (candidate: SevaAreaNode, targetId: string): boolean =>
+    candidate.children.some(
+      (child) => child.id === targetId || isDescendant(child, targetId),
+    );
+  const parentOptions = allNodes.filter(
+    (candidate) =>
+      candidate.id !== node.id &&
+      candidate.depth < MAX_DEPTH &&
+      candidate.event_type_id === node.event_type_id &&
+      !isDescendant(node, candidate.id),
+  );
   function saveRename(event: React.FormEvent) {
     event.preventDefault();
     if (!nameDraft.trim() || nameDraft === node.name) return setRenaming(false);
@@ -167,18 +192,24 @@ function SevaAreaNodeRow({ node, ownerId }: { node: SevaAreaNode; ownerId: strin
       <div className="row" style={{ gap: 8, alignItems: "center", justifyContent: "space-between" }}>
         <div className="row" style={{ gap: 8, alignItems: "center", minWidth: 0, flex: 1 }}>
           {hasChildren ? <button className="btn btn-ghost btn-sm" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? "Collapse" : "Expand"}><Icon name={expanded ? "chevDown" : "chevRight"} style={{ width: 14, height: 14 }} /></button> : <span style={{ width: 22 }} />}
-          {renaming ? <form onSubmit={saveRename}><input autoFocus style={{ ...inputStyle, width: 200 }} value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} /></form> : <span style={{ fontWeight: node.depth === 0 ? 700 : 600 }}>{node.name}</span>}
+          {renaming ? <form onSubmit={saveRename}><input autoFocus style={{ ...inputStyle, width: 200 }} value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} /><button className="btn btn-primary btn-sm" type="submit">Save</button></form> : <span style={{ fontWeight: node.depth === 0 ? 700 : 600 }}>{node.name}</span>}
           <code className="faint">{node.code}</code>
           {!node.is_active && <span className="faint">Inactive</span>}
         </div>
         <div className="row" style={{ gap: 6, flexShrink: 0 }}>
-          {canAddChild && <button className="btn btn-ghost btn-sm" onClick={() => setAdding((v) => !v)}><Icon name="plus" style={{ width: 13, height: 13 }} /> Add</button>}
-          <button className="btn btn-ghost btn-sm" onClick={() => setRenaming(true)}>Edit</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => update.mutate({ is_active: !node.is_active }, { onError: () => toast.error("Deactivate active descendants first") })} disabled={update.isPending}>{node.is_active ? "Deactivate" : "Reactivate"}</button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ sort_order: Math.max(0, node.sort_order - 1) })} disabled={update.isPending} aria-label="Move up">↑</button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ sort_order: node.sort_order + 1 })} disabled={update.isPending} aria-label="Move down">↓</button>
+          <select aria-label={`Parent for ${node.name}`} style={{ ...inputStyle, maxWidth: 180 }} value={node.parent_id ?? ""} onChange={(event) => update.mutate({ parent_id: event.target.value || null }, { onError: () => toast.error("Could not move area") })} disabled={update.isPending}>
+            <option value="">No parent</option>
+            {parentOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} ({candidate.code})</option>)}
+          </select>
+          {canAddChild && <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAdding((v) => !v)}><Icon name="plus" style={{ width: 13, height: 13 }} /> Add</button>}
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => setRenaming(true)}>Edit</button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ is_active: !node.is_active }, { onError: () => toast.error("Deactivate active descendants first") })} disabled={update.isPending}>{node.is_active ? "Deactivate" : "Reactivate"}</button>
         </div>
       </div>
       {adding && <form onSubmit={addChild} className="row" style={{ gap: 6, marginTop: 8, marginLeft: 30 }}><input autoFocus placeholder="New area name" style={{ ...inputStyle, width: 220 }} value={childName} onChange={(e) => setChildName(e.target.value)} /><button className="btn btn-primary btn-sm" type="submit" disabled={create.isPending}>Add</button></form>}
-      {expanded && hasChildren && <div className="col" style={{ gap: 6, marginTop: 8, marginLeft: 30 }}>{node.children.map((child) => <SevaAreaNodeRow key={child.id} node={child} ownerId={ownerId} />)}</div>}
+      {expanded && hasChildren && <div className="col" style={{ gap: 6, marginTop: 8, marginLeft: 30 }}>{node.children.map((child) => <SevaAreaNodeRow key={child.id} node={child} ownerId={ownerId} allNodes={allNodes} />)}</div>}
     </div>
   );
 }

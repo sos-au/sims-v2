@@ -39,7 +39,7 @@ export function useEventTypesAdmin(enabled = true) {
     enabled,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<EventTypeOption[]>("/api/v1/events/event-types", {
+      const { data } = await api.get<EventTypeAdmin[]>("/api/v1/events/event-types", {
         params: { include_inactive: true },
       });
       return data;
@@ -47,11 +47,33 @@ export function useEventTypesAdmin(enabled = true) {
   });
 }
 
+type EventTypeAdmin = EventTypeOption & { is_active: boolean };
+
+export function useCreateEventType() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { code: string; name: string }) => {
+      const { data } = await api.post<EventTypeAdmin>("/api/v1/events/event-types", body);
+      return data;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.areas.eventTypes }),
+  });
+}
+
 export function useUpdateEventType() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ eventTypeId, body }: { eventTypeId: string; body: { name?: string; code?: string; is_active?: boolean } }) => {
-      const { data } = await api.patch<EventTypeOption>(`/api/v1/events/event-types/${eventTypeId}`, body);
+    mutationFn: async ({
+      eventTypeId,
+      body,
+    }: {
+      eventTypeId: string;
+      body: { name?: string; is_active?: boolean };
+    }) => {
+      const { data } = await api.patch<EventTypeAdmin>(
+        `/api/v1/events/event-types/${eventTypeId}`,
+        body,
+      );
       return data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.areas.eventTypes }),

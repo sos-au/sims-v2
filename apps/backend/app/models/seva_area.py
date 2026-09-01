@@ -144,7 +144,6 @@ class EventTypeCreate(SQLModel):
 class EventTypeUpdate(SQLModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: Optional[str] = Field(default=None, min_length=1, max_length=20)
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     is_active: Optional[bool] = None
 

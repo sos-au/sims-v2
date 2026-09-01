@@ -113,10 +113,6 @@ def update_event_type(
     if row is None:
         raise HTTPException(status_code=404, detail="Event type not found")
     updates = body.model_dump(exclude_unset=True)
-    if "code" in updates and updates["code"] != row.code:
-        existing = db.exec(select(EventType).where(EventType.code == updates["code"])).first()
-        if existing is not None:
-            raise HTTPException(status_code=409, detail="Event type code already exists")
     for field, value in updates.items():
         setattr(row, field, value.strip() if isinstance(value, str) else value)
     row.updated_by = current_user.id

@@ -58,7 +58,7 @@ export function AssignToRotationModal({
   );
   const openCycles = cycles.filter((c) => OPEN_STATUSES.has(c.status));
   // Rotations are Satsang-category only today (matches the board's own area picker).
-  const areaOptions = useSevaAreaOptions("Satsang");
+  const areaOptions = useSevaAreaOptions("Satsang", centreId);
   const intake = useIntakeWaitlist();
 
   const idSet = new Set(entryIds);

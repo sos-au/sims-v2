@@ -136,7 +136,14 @@ def _update_centre(
     candidate_role = updates.get("hierarchy_role", centre.hierarchy_role)
     candidate_parent = updates.get("parent_centre_id", centre.parent_centre_id)
     candidate_active = updates.get("is_active", centre.is_active)
-    validate_centre_topology(db, candidate_classification, candidate_role, candidate_parent)
+    validate_centre_topology(
+        db,
+        candidate_classification,
+        candidate_role,
+        candidate_parent,
+        centre_id=centre.id,
+        is_active=bool(candidate_active),
+    )
     if candidate_parent and candidate_parent != centre.parent_centre_id:
         allowed_centre_ids_for_permission(access, "centre.write", candidate_parent)
     if centre.is_active and not candidate_active:

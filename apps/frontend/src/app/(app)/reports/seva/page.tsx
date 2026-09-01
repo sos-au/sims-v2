@@ -41,7 +41,7 @@ export default function SevaReportPage() {
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
 
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const categoryOptions = React.useMemo(
     () => tree.map((c) => ({ value: c.id, label: c.name })),
     [tree],

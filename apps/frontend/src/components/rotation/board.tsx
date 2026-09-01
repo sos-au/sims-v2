@@ -8,7 +8,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -126,7 +126,8 @@ function RotatePicker({
   cycleId: string;
   category?: string;
 }) {
-  const options = useSevaAreaOptions(category);
+  const { centreId } = useCentre();
+  const options = useSevaAreaOptions(category, centreId);
   const update = useUpdateProposal(cycleId);
   const meta = M[p.action] ?? M.ROTATE;
   return (

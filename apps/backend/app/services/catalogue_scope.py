@@ -29,6 +29,9 @@ def validate_centre_topology(
     classification: CentreClassification,
     hierarchy_role: CentreHierarchyRole | None,
     parent_centre_id: str | None,
+    *,
+    centre_id: str | None = None,
+    is_active: bool = True,
 ) -> None:
     """Validate centre classification and parent type without changing data."""
     if classification == CentreClassification.CONSTRUCTION_SITE:
@@ -36,6 +39,13 @@ def validate_centre_topology(
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Construction sites must not have a hierarchy role or parent centre.",
+            )
+        if centre_id is not None and db.exec(
+            select(Centre).where(Centre.parent_centre_id == centre_id)
+        ).first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot change a parent centre while satellite centres exist.",
             )
         return
     if hierarchy_role is None:
@@ -65,12 +75,11 @@ def validate_centre_topology(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A satellite parent must be a Satsang parent centre.",
         )
-    if not parent.is_active:
+    if is_active and not parent.is_active:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="An active centre must have an active parent centre.",
         )
-
 
 def clone_parent_catalogue(
     db: Session, source_parent_id: str, target_parent_id: str, actor_id: str
@@ -101,6 +110,15 @@ def clone_parent_catalogue(
     ).all()
     parent_map: dict[str, str] = {}
     for source_node in source_nodes:
+        existing = db.exec(
+            select(SevaArea).where(
+                SevaArea.parent_centre_id == target.id,
+                SevaArea.code == source_node.code,
+            )
+        ).first()
+        if existing is not None:
+            parent_map[source_node.id] = existing.id
+            continue
         node = SevaArea(
             parent_centre_id=target.id,
             parent_id=parent_map.get(source_node.parent_id),

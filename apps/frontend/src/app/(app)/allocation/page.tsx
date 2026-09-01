@@ -48,7 +48,7 @@ export default function AllocationDemandPage() {
     () => new Map(events.map((ev) => [ev.id, ev.name])),
     [events],
   );
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const leaves = React.useMemo(() => flattenLeaves(tree), [tree]);
 
   const demandList = useSevaDemandList(canRead ? centreId : null);

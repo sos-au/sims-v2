@@ -51,6 +51,16 @@ def test_centre_update_rejects_self_parent_and_parent_with_satellites(
     )
     assert deactivate_parent.status_code == 409
 
+    classification_change = authz_client.patch(
+        f"{API}/{parent.id}",
+        json={
+            "classification": "CONSTRUCTION_SITE",
+            "hierarchy_role": None,
+            "parent_centre_id": None,
+        },
+    )
+    assert classification_change.status_code == 409
+
 
 def test_satellite_deactivation_increments_topology_version(authz_client, session: Session) -> None:
     parent = Centre(name="Topology Parent 2", code="TOP-2")

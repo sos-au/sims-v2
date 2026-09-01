@@ -55,6 +55,7 @@ from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import SevaRole
 from app.models.seva_area import SevaArea
 from app.services import audit_service
+from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.final_rotation_sheet import (
     _items_for_area,
@@ -175,6 +176,11 @@ def _assert_area_in_cycle(db: SessionDep, *, area_id: str, cycle: RotationCycle)
     area = db.get(SevaArea, area_id)
     if area is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva area not found")
+    if area.parent_centre_id != resolve_catalogue_centre(db, cycle.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seva area belongs to a different centre catalogue.",
+        )
     visited: set[str] = set()
     current = area
     while current is not None:
@@ -208,18 +214,29 @@ def _validate_proposal_areas(db: SessionDep, *, cycle: RotationCycle, body) -> N
     response_model=list[CategoryOption],
     dependencies=[Depends(require_permission("rotation.read"))],
 )
-def list_categories(*, db: SessionDep, current_user: CurrentUser) -> list[CategoryOption]:
-    """Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
-
-    Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
-    to the master-tour module, not centre rotation, and would only confuse the picker.
-    """
-    areas = db.exec(
-        select(SevaArea)
-        .where(SevaArea.depth == 0, SevaArea.code.like("REGS.%"))
-        .order_by(SevaArea.name)
-    ).all()
-    return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas]
+def list_categories(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+) -> list[CategoryOption]:
+    del current_user
+    if centre_id is not None:
+        allowed_centre_ids_for_permission(access, "rotation.read", centre_id)
+        owners = {resolve_catalogue_centre(db, centre_id)}
+    elif access.is_national:
+        owners = None
+    else:
+        allowed = allowed_centre_ids_for_permission(access, "rotation.read")
+        owners = {resolve_catalogue_centre(db, item) for item in allowed or []}
+    stmt = select(SevaArea).where(SevaArea.depth == 0, SevaArea.code.like("REGS.%"))
+    if owners is not None:
+        if not owners:
+            return []
+        stmt = stmt.where(SevaArea.parent_centre_id.in_(owners))
+    areas = db.exec(stmt.order_by(SevaArea.name, SevaArea.id)).all()
+    return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas if a.is_active]
 
 
 @router.post(
@@ -233,13 +250,19 @@ def create_cycle(
 ) -> CycleSummary:
     """Create a new RotationCycle.  auto-generates `name` if absent."""
     assert_centre_access(access, body.centre_id)
-    # Validate category_area_id is depth-0
     cat_area = db.get(SevaArea, body.category_area_id)
     if cat_area is None or cat_area.depth != 0:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="category_area_id must reference a depth-0 (category) seva_area.",
         )
+    if cat_area.parent_centre_id != resolve_catalogue_centre(db, body.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="category_area_id belongs to a different centre catalogue.",
+        )
+    if not cat_area.is_active:
+        raise HTTPException(status_code=422, detail="Category is inactive")
 
     # Auto-generate name
     from app.models.centre import Centre

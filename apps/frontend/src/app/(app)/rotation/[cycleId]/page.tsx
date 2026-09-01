@@ -42,7 +42,7 @@ export default function RotationBoardPage() {
   const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId);
   const { data: proposals = [], isLoading: propsLoading } =
     useProposals(cycleId);
-  const areaNames = useAreaNames("Satsang");
+  const areaNames = useAreaNames("Satsang", cycle?.centre_id ?? centre?.id);
   const confirmCycle = useConfirmCycle(cycleId);
   const finaliseAll = useFinaliseAllProposals(cycleId);
   const removeAllocated = useBulkRemoveWaitlist();

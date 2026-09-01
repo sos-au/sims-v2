@@ -16,7 +16,7 @@ from app.fixtures import (
     seed_demo_data,
     seed_reference_data,
 )
-from app.models.centre import Centre
+from app.models.centre import Centre, CentreHierarchyRole
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
 from app.models.legacy_configuration import LegacyConfigurationCode
@@ -189,10 +189,15 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
         )
         + len({row["id"] for row in legacy["seva_area_details"]})
     )
+    parent_count = len(
+        session.exec(
+            select(Centre).where(Centre.hierarchy_role == CentreHierarchyRole.PARENT)
+        ).all()
+    )
     legacy_additions = {
         "event": len(legacy["events"]),
         "event_type": len(legacy_event_type_codes),
-        "seva_area": legacy_area_count,
+        "seva_area": legacy_area_count * parent_count,
     }
     for table, count in model_counts.items():
         assert count == expected[table] + legacy_additions.get(table, 0)
@@ -252,6 +257,7 @@ def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
     )
     category = SevaArea(
         id=fixture_id("seva-area", "community-seva"),
+        parent_centre_id=fixture_id("centre", "melbourne"),
         event_type_id=event_type.id,
         name="Community Seva",
         code="REGS.COMMUNITY",
@@ -259,6 +265,7 @@ def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
     )
     area = SevaArea(
         id=fixture_id("seva-area", "kitchen"),
+        parent_centre_id=fixture_id("centre", "melbourne"),
         event_type_id=event_type.id,
         parent_id=category.id,
         name="Kitchen",
@@ -266,6 +273,7 @@ def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
         depth=1,
     )
     leaf = SevaArea(
+        parent_centre_id=fixture_id("centre", "melbourne"),
         event_type_id=event_type.id,
         parent_id=area.id,
         name="Kitchen",

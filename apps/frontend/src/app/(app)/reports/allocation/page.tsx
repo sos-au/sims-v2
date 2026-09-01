@@ -46,7 +46,7 @@ export default function AllocationReportPage() {
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
   const { data: events = [] } = useReportEvents(centreId);
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const eventTypeId = React.useMemo(
     () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
     [events, eventId],

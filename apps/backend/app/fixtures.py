@@ -24,6 +24,7 @@ from app.models.family import Family, FamilySangat
 from app.models.id_card import IdCardTemplate
 from app.models.identifier_alias import IdentifierType
 from app.models.legacy_configuration import LegacyConfigurationCode
+from app.models.dev_fixture import DevFixtureMarker
 from app.models.qr_credential import (
     QrCredential,
     QrCredentialKind,
@@ -604,6 +605,7 @@ def _seed_legacy_event_types_and_areas(
     if parent_centre is None:
         raise RuntimeError("reference fixture requires a Satsang parent centre")
     catalogue_owner_id = parent_centre.id
+    event_type_ids: dict[str, str] = {}
     for code in sorted(type_codes):
         event_type_id = fixture_id("legacy-event-type", code)
         event_type = session.get(EventType, event_type_id) or EventType(
@@ -1065,6 +1067,17 @@ def _seed_families(
 def _seed_event_types_and_areas(
     session: Session, payload: dict[str, Any]
 ) -> tuple[dict[str, str], dict[str, str]]:
+    catalogue_owner = session.exec(
+        select(Centre)
+        .where(
+            Centre.classification == CentreClassification.SATSANG,
+            Centre.hierarchy_role == CentreHierarchyRole.PARENT,
+        )
+        .order_by(Centre.id)
+    ).first()
+    if catalogue_owner is None:
+        raise RuntimeError("reference fixture requires a Satsang parent centre")
+    catalogue_owner_id = catalogue_owner.id
     event_type_ids: dict[str, str] = {}
     event_type_codes: dict[str, str] = {}
     for row in payload["event_types"]:
@@ -1104,11 +1117,13 @@ def _seed_event_types_and_areas(
             area_id = fixture_id("seva-area", row["key"])
             area = session.get(SevaArea, area_id) or SevaArea(
                 id=area_id,
+                parent_centre_id=catalogue_owner_id,
                 event_type_id=event_type_id,
                 name=row["name"],
                 code=row["code"],
             )
             parent_key = row.get("parent_key")
+            area.parent_centre_id = catalogue_owner_id
             area.parent_id = area_ids[parent_key] if parent_key else None
             area.event_type_id = event_type_id
             area.name = row["name"]

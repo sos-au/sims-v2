@@ -86,7 +86,8 @@ export function SevaDialog({
   timeZone?: string;
   seva?: SevaRecord | null;
 }) {
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { centreId } = useCentre();
+  const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

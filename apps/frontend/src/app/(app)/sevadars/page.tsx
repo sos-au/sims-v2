@@ -124,7 +124,7 @@ export default function SevadarsPage() {
     key: "",
     ids: EMPTY_SELECTION,
   });
-  const areaGroups = useSevaAreaGroups();
+  const areaGroups = useSevaAreaGroups(centreId);
   const activeFilterCount =
     (cat !== "All" ? 1 : 0) +
     (gender ? 1 : 0) +
