@@ -21459,9 +21459,17 @@
                 {
                   "enum": [
                     "SEVADAR",
-                    "COORDINATOR",
-                    "ASSISTANT_COORDINATOR",
-                    "LEAD"
+                    "HEAD_SEVADAR",
+                    "SECOND_INCHARGE",
+                    "RELIEF_SEVADAR",
+                    "ASSISTANT_SECRETARY",
+                    "TREASURER",
+                    "CONVENOR",
+                    "SECRETARY",
+                    "NATIONAL_TREASURER",
+                    "CHAIRMAN",
+                    "REPRESENTATIVE",
+                    "THIRD_INCHARGE"
                   ],
                   "type": "string"
                 },
@@ -21611,9 +21619,17 @@
                 {
                   "enum": [
                     "SEVADAR",
-                    "COORDINATOR",
-                    "ASSISTANT_COORDINATOR",
-                    "LEAD"
+                    "HEAD_SEVADAR",
+                    "SECOND_INCHARGE",
+                    "RELIEF_SEVADAR",
+                    "ASSISTANT_SECRETARY",
+                    "TREASURER",
+                    "CONVENOR",
+                    "SECRETARY",
+                    "NATIONAL_TREASURER",
+                    "CHAIRMAN",
+                    "REPRESENTATIVE",
+                    "THIRD_INCHARGE"
                   ],
                   "type": "string"
                 },

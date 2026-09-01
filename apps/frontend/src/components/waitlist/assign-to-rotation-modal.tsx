@@ -25,9 +25,17 @@ function errMsg(e: unknown, fallback: string) {
 const OPEN_STATUSES = new Set(["DRAFT", "IN_REVIEW"]);
 const ROLE_OPTIONS = [
   { value: "SEVADAR", label: "Sevadar" },
-  { value: "ASSISTANT_COORDINATOR", label: "Second Incharge" },
-  { value: "LEAD", label: "Head Sevadar" },
-  { value: "COORDINATOR", label: "Coordinator" },
+  { value: "HEAD_SEVADAR", label: "Head Sevadar" },
+  { value: "SECOND_INCHARGE", label: "Second Incharge" },
+  { value: "RELIEF_SEVADAR", label: "Relief Sevadar" },
+  { value: "ASSISTANT_SECRETARY", label: "Assistant Secretary" },
+  { value: "TREASURER", label: "Treasurer" },
+  { value: "CONVENOR", label: "Convenor" },
+  { value: "SECRETARY", label: "Secretary" },
+  { value: "NATIONAL_TREASURER", label: "National Treasurer" },
+  { value: "CHAIRMAN", label: "Chairman" },
+  { value: "REPRESENTATIVE", label: "Representative" },
+  { value: "THIRD_INCHARGE", label: "Third Incharge" },
 ];
 
 export function AssignToRotationModal({

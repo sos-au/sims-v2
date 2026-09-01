@@ -169,7 +169,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][6].upper() == "PROPERTY"
     assert by_name["'=Asha"][7].upper() == "KITCHEN"
     assert by_name["'=Asha"][8] == "Dishwash"
-    assert by_name["'=Asha"][9] == "LEAD"
+    assert by_name["'=Asha"][9] == "RELIEF_SEVADAR"
     assert by_name["'=Asha"][10] == "ACTIVE"
     assert by_name["'=Asha"][14] == "'+note"
     assert by_name["Beta"][10] == "CLOSED"

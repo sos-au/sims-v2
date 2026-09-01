@@ -32,9 +32,17 @@ FOOTER_RESERVE = 18.0
 
 ROLE_LABEL: dict[str, str] = {
     "SEVADAR": "Sevadar",
-    "LEAD": "Head Sevadar",
-    "ASSISTANT_COORDINATOR": "Second Incharge",
-    "COORDINATOR": "Coordinator",
+    "HEAD_SEVADAR": "Head Sevadar",
+    "SECOND_INCHARGE": "Second Incharge",
+    "RELIEF_SEVADAR": "Relief Sevadar",
+    "ASSISTANT_SECRETARY": "Assistant Secretary",
+    "TREASURER": "Treasurer",
+    "CONVENOR": "Convenor",
+    "SECRETARY": "Secretary",
+    "NATIONAL_TREASURER": "National Treasurer",
+    "CHAIRMAN": "Chairman",
+    "REPRESENTATIVE": "Representative",
+    "THIRD_INCHARGE": "Third Incharge",
 }
 
 STATE_LABEL: dict[str, str] = {

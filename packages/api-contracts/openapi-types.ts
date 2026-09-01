@@ -10556,7 +10556,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
-                role?: ("SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD") | null;
+                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE") | null;
                 event_id?: string | null;
                 limit?: number;
             };
@@ -10593,7 +10593,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
-                role?: ("SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD") | null;
+                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE") | null;
                 event_id?: string | null;
                 limit?: number;
             };

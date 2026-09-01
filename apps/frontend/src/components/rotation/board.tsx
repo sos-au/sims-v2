@@ -169,17 +169,33 @@ function RotatePicker({
 
 const ROLE_OPTIONS = [
   { value: "SEVADAR", label: "Sevadar" },
-  { value: "ASSISTANT_COORDINATOR", label: "Second Incharge" },
-  { value: "LEAD", label: "Head Sevadar" },
-  { value: "COORDINATOR", label: "Coordinator" },
+  { value: "HEAD_SEVADAR", label: "Head Sevadar" },
+  { value: "SECOND_INCHARGE", label: "Second Incharge" },
+  { value: "RELIEF_SEVADAR", label: "Relief Sevadar" },
+  { value: "ASSISTANT_SECRETARY", label: "Assistant Secretary" },
+  { value: "TREASURER", label: "Treasurer" },
+  { value: "CONVENOR", label: "Convenor" },
+  { value: "SECRETARY", label: "Secretary" },
+  { value: "NATIONAL_TREASURER", label: "National Treasurer" },
+  { value: "CHAIRMAN", label: "Chairman" },
+  { value: "REPRESENTATIVE", label: "Representative" },
+  { value: "THIRD_INCHARGE", label: "Third Incharge" },
 ];
 
-// Seniority order for sorting: Head -> Second Incharge -> Coordinator -> Sevadar -> none.
+// Seniority order keeps leadership at the top without changing rotation allocation.
 const ROLE_RANK: Record<string, number> = {
-  LEAD: 0,
-  ASSISTANT_COORDINATOR: 1,
-  COORDINATOR: 2,
-  SEVADAR: 3,
+  HEAD_SEVADAR: 0,
+  SECOND_INCHARGE: 1,
+  THIRD_INCHARGE: 2,
+  CONVENOR: 3,
+  SECRETARY: 4,
+  ASSISTANT_SECRETARY: 5,
+  NATIONAL_TREASURER: 6,
+  TREASURER: 7,
+  CHAIRMAN: 8,
+  REPRESENTATIVE: 9,
+  RELIEF_SEVADAR: 10,
+  SEVADAR: 11,
 };
 const roleRank = (p: RotationProposal) =>
   ROLE_RANK[p.proposed_role ?? p.role ?? ""] ?? 4;

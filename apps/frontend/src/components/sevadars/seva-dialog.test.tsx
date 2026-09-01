@@ -280,3 +280,25 @@ describe("SevaDialog edit mode", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeVisible();
   });
 });
+
+
+describe("assignment roles", () => {
+  it("offers only the approved assignment roles", () => {
+    renderDialog();
+    const roleSelect = screen.getAllByRole("combobox")[4];
+    expect(Array.from(roleSelect.querySelectorAll("option")).map((o) => o.value)).toEqual([
+      "SEVADAR",
+      "HEAD_SEVADAR",
+      "SECOND_INCHARGE",
+      "RELIEF_SEVADAR",
+      "ASSISTANT_SECRETARY",
+      "TREASURER",
+      "CONVENOR",
+      "SECRETARY",
+      "NATIONAL_TREASURER",
+      "CHAIRMAN",
+      "REPRESENTATIVE",
+      "THIRD_INCHARGE",
+    ]);
+  });
+});

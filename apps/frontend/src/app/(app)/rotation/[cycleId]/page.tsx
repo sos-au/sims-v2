@@ -171,7 +171,7 @@ export default function RotationBoardPage() {
       return false;
     if (leadersOnly) {
       const role = p.proposed_role ?? p.role; // effective role for the proposed team
-      return role === "LEAD" || role === "ASSISTANT_COORDINATOR";
+      return role === "HEAD_SEVADAR" || role === "SECOND_INCHARGE" || role === "THIRD_INCHARGE";
     }
     return true;
   });

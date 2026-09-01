@@ -1836,6 +1836,17 @@ def update_sevadar(
     data = body.model_dump(exclude_unset=True)
     requested_status = data.get("status")
     explicit_active = requested_status is SevadarStatus.ACTIVE or requested_status == SevadarStatus.ACTIVE.value
+    if requested_status is not None:
+        try:
+            target_status = SevadarStatus(requested_status)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid status: {requested_status}",
+            )
+        seva_service.assert_no_active_seva_before_status_change(
+            db, sevadar_id, target_status
+        )
     _validate_resource_references(db, centre_id=centre_id, data=data)
 
     # Snapshot the "before" value of every scalar field this request touches,
@@ -2526,11 +2537,7 @@ def create_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    if sd.status is not SevadarStatus.ACTIVE:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only Active Sevadars may receive Active Seva.",
-        )
+    seva_service.assert_sevadar_active_for_seva(db, sevadar_id)
     home_centre = _sevadar_centre_id(db, sevadar_id)
     if home_centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")

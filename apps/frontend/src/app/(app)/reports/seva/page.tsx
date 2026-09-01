@@ -23,9 +23,17 @@ import { getTodayIsoDate } from "@/lib/utils";
 const ROLES = [
   { value: "", label: "Any role" },
   { value: "SEVADAR", label: "Sevadar" },
-  { value: "LEAD", label: "Lead" },
-  { value: "COORDINATOR", label: "Coordinator" },
-  { value: "ASSISTANT_COORDINATOR", label: "Assistant coordinator" },
+  { value: "HEAD_SEVADAR", label: "Head Sevadar" },
+  { value: "SECOND_INCHARGE", label: "Second Incharge" },
+  { value: "RELIEF_SEVADAR", label: "Relief Sevadar" },
+  { value: "ASSISTANT_SECRETARY", label: "Assistant Secretary" },
+  { value: "TREASURER", label: "Treasurer" },
+  { value: "CONVENOR", label: "Convenor" },
+  { value: "SECRETARY", label: "Secretary" },
+  { value: "NATIONAL_TREASURER", label: "National Treasurer" },
+  { value: "CHAIRMAN", label: "Chairman" },
+  { value: "REPRESENTATIVE", label: "Representative" },
+  { value: "THIRD_INCHARGE", label: "Third Incharge" },
 ] as const;
 
 export default function SevaReportPage() {
