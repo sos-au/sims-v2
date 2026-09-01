@@ -16,8 +16,8 @@ from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.user import Role as RoleModel
-from app.models.user import User, UserCentreRole
+from app.models.user import Role as RoleModel, User, UserCentreRole
+from app.api.routes.sevadars import SevadarDetail, SevadarUpdate
 from app.services.sevadar_profile_pdf import (
     ProfileCertItem,
     ProfileEmergencyContact,
@@ -65,13 +65,16 @@ def _make_sevadar(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
-        email=email,
         gender=GenderEnum.FEMALE,
-        birth_year=1990,
     )
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1990)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        email=email,
+        birth_year=1990,
+    )
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -175,6 +178,32 @@ def test_profile_pdf_layout_contains_v1_section_markers() -> None:
     assert b"LiberationSans" in body
 
 
+def test_profile_pdf_includes_expired_certificate_status() -> None:
+    data = SevadarProfilePdfInput(
+        sevadar_id="SVD-EXPIRED-1",
+        first_name="Asha",
+        last_name="Expired",
+        mobile=None,
+        email=None,
+        suburb=None,
+        state=None,
+        centre_name="Hobart",
+        birth_year=None,
+        languages=[],
+        certificates=[ProfileCertItem(name="WWCC", status="Expired")],
+        emergency_contacts=[],
+        current_occupation=None,
+        relevant_experience_yrs=None,
+        seva_history=[],
+        reference_year=2026,
+    )
+    body = render_sevadar_profile_pdf(
+        data,
+        generated_at=datetime(2026, 8, 10, 12, 0, tzinfo=UTC),
+        display_timezone=ZoneInfo("Australia/Hobart"),
+    )
+    assert b"Expired" in body
+
 def test_profile_pdf_accepts_jpeg_photo() -> None:
     jpeg = (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
@@ -224,3 +253,22 @@ def test_profile_pdf_accepts_jpeg_photo() -> None:
     assert b"/Subtype /Image" in body
     content = _pdf_content_bytes(body)
     assert len(re.findall(rb"510\.24 [-\d.]+ re f", content)) == 3
+
+def test_sevadar_update_accepts_relevant_experience() -> None:
+    update = SevadarUpdate(relevant_experience_yrs=4.5)
+    assert update.relevant_experience_yrs == 4.5
+
+def test_sangat_detail_does_not_expose_sevadar_owned_fields(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "OWN")
+    user = _make_user(session, "ownership-check")
+    _assign(session, user, centre.id)
+    sevadar = _make_sevadar(session, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.get(f"/api/v1/sangat/{sevadar.sangat_id}")
+
+    assert response.status_code == 200, response.text
+    summary = response.json()["sevadar"]
+    assert "email" not in summary
+    assert "birth_year" not in summary
+    assert "current_occupation" not in summary

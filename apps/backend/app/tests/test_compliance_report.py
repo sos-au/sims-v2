@@ -146,6 +146,8 @@ def test_compliance_report_induction_and_wwcc(authz_client, session: Session) ->
     assert cert_by_name["Expiring"] == "EXPIRING"
     assert cert_by_name["Complete"] == "VALID"
     assert cert_by_name["Missing"] == "MISSING"
+    assert {row["centre_id"] for row in body["induction_rows"]} == {centre.id}
+    assert {row["centre_id"] for row in body["certificate_rows"]} == {centre.id}
 
     # unused vars silence
     assert incomplete.id and missing_sd.id

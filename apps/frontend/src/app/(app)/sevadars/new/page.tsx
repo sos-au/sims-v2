@@ -206,7 +206,7 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     title: prefill?.title ? (prefill.title as Title) : null,
     middle_name: prefill?.middle_name ?? "",
     last_name: prefill?.last_name ?? "",
-    gender: (prefill?.gender ?? "U") as Gender,
+    gender: (prefill?.gender ?? "") as Gender,
     mobile: prefill?.mobile ?? "",
     alt_phone: prefill?.alt_phone ?? "",
     email: "",
@@ -216,6 +216,7 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     is_initiated: false,
     induction_completed: false,
     current_occupation: "",
+    relevant_experience_yrs: null,
     general_comments: "",
     status: "Pipeline",
   };
@@ -379,11 +380,10 @@ function AddSevadarForm({
               }
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
+              <option value="MR">Mr</option>
+              <option value="MRS">Mrs</option>
+              <option value="MS">Ms</option>
+              <option value="OTHER">Other</option>
             </select>
           </Field>
           <Field label="First name" required>
@@ -400,7 +400,7 @@ function AddSevadarForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Family name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -410,13 +410,12 @@ function AddSevadarForm({
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? "U"}
+              value={form.gender ?? ""}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
+              <option value="">—</option>
+              <option value="MALE">Male</option>
+              <option value="FEMALE">Female</option>
             </select>
           </Field>
           <Field label="Birth year">
@@ -512,6 +511,21 @@ function AddSevadarForm({
               style={inputStyle}
               value={form.current_occupation ?? ""}
               onChange={(e) => set("current_occupation", e.target.value)}
+            />
+          </Field>
+          <Field label="Relevant work experience (years)">
+            <input
+              style={inputStyle}
+              type="number"
+              min={0}
+              step="0.1"
+              value={form.relevant_experience_yrs ?? ""}
+              onChange={(e) =>
+                set(
+                  "relevant_experience_yrs",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
             />
           </Field>
         </div>

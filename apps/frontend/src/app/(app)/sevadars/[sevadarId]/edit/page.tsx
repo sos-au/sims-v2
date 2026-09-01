@@ -223,7 +223,7 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     title: sevadar.title ? (sevadar.title as Title) : null,
     middle_name: sevadar.middle_name ?? "",
     last_name: sevadar.last_name ?? "",
-    gender: (sevadar.gender ?? "U") as Gender,
+    gender: (sevadar.gender ?? "") as Gender,
     mobile: sevadar.mobile ?? "",
     alt_phone: sevadar.alt_phone ?? "",
     email: sevadar.email ?? "",
@@ -231,13 +231,14 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     contact_preference: (sevadar.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
     comments: sevadar.comments ?? "",
-    status: sevadar.status,
+    status: sevadar.status as SevadarUpdate["status"],
     birth_year: sevadar.birth_year ?? null,
     year_initiated: sevadar.year_initiated ?? null,
     is_initiated: sevadar.is_initiated ?? false,
     induction_completed: sevadar.induction_completed ?? false,
     induction_completed_at: sevadar.induction_completed_at ?? null,
     current_occupation: sevadar.current_occupation ?? "",
+    relevant_experience_yrs: sevadar.relevant_experience_yrs ?? null,
     general_comments: sevadar.general_comments ?? "",
   };
 }
@@ -465,11 +466,10 @@ function EditSevadarForm({
               }
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
+              <option value="MR">Mr</option>
+              <option value="MRS">Mrs</option>
+              <option value="MS">Ms</option>
+              <option value="OTHER">Other</option>
             </select>
           </Field>
           <Field label="First name">
@@ -486,7 +486,7 @@ function EditSevadarForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Family name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -496,13 +496,12 @@ function EditSevadarForm({
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? "U"}
+              value={form.gender ?? ""}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
+              <option value="">—</option>
+              <option value="MALE">Male</option>
+              <option value="FEMALE">Female</option>
             </select>
           </Field>
           <Field label="Birth year">
@@ -619,6 +618,21 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.current_occupation ?? ""}
               onChange={(e) => set("current_occupation", e.target.value)}
+            />
+          </Field>
+          <Field label="Relevant work experience (years)">
+            <input
+              style={inputStyle}
+              type="number"
+              min={0}
+              step="0.1"
+              value={form.relevant_experience_yrs ?? ""}
+              onChange={(e) =>
+                set(
+                  "relevant_experience_yrs",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
             />
           </Field>
         </div>

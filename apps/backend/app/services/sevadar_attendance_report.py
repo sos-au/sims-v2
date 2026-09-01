@@ -26,6 +26,7 @@ from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
 from app.services.id_cards import display_card_code
 from app.services.identifiers import current_human_references
+from app.services.people_search import build_search_clauses
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -148,11 +149,13 @@ def freeze_filter_scope(
     weekday: int | None,
     weekend: bool | None,
     seva_area_id: str | None,
+    search: str | None = None,
     limit: int,
 ) -> dict[str, Any]:
     centres = None if allowed_centres is None else sorted(allowed_centres)
     return {
         "centre_ids": centres,
+        "search": search,
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
         "year": year,
@@ -169,6 +172,7 @@ def build_sevadar_attendance_report(
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None = None,
+    search: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     year: int | None = None,
@@ -192,6 +196,14 @@ def build_sevadar_attendance_report(
         "att.business_day IS NOT NULL",
     ]
     params: dict[str, Any] = {"lim": limit}
+    search_clauses, search_params = build_search_clauses(
+        search,
+        alias="m",
+        phone_cols=["mobile", "alt_phone"],
+        prefix="att_search",
+    )
+    where.extend(search_clauses)
+    params.update(search_params)
 
     if allowed_centres is not None:
         if not allowed_centres:
@@ -463,14 +475,13 @@ def record_export_denied(
         new_value=reason,
     )
     db.commit()
-
-
 def build_sevadar_attendance_export(
     db: Session,
     *,
     actor_id: str,
     allowed_centres: set[str] | None,
     centre_id: str | None = None,
+    search: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     year: int | None = None,
@@ -492,12 +503,14 @@ def build_sevadar_attendance_export(
         quarter=quarter,
         weekday=weekday,
         weekend=weekend,
+        search=search,
         seva_area_id=seva_area_id,
         limit=limit,
     )
     report = build_sevadar_attendance_report(
         db,
         allowed_centres=allowed_centres,
+        search=search,
         centre_id=centre_id,
         date_from=date_from,
         date_to=date_to,

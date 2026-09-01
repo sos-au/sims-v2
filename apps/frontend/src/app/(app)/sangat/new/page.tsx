@@ -132,7 +132,7 @@ export default function AddSangatPage() {
     centre_id: "",
     first_name: "",
     last_name: "",
-    gender: "U",
+    gender: null,
     mobile: "",
     alt_phone: "",
     waitlist: { on_waitlist: false, email: "", birth_year: null, current_occupation: "" },
@@ -389,11 +389,10 @@ export default function AddSangatPage() {
               }
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
+              <option value="MR">Mr</option>
+              <option value="MRS">Mrs</option>
+              <option value="MS">Ms</option>
+              <option value="OTHER">Other</option>
             </select>
           </Field>
           <Field label="First name" required>
@@ -410,7 +409,7 @@ export default function AddSangatPage() {
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Family name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -420,13 +419,12 @@ export default function AddSangatPage() {
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? "U"}
+              value={form.gender ?? ""}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
+              <option value="">—</option>
+              <option value="MALE">Male</option>
+              <option value="FEMALE">Female</option>
             </select>
           </Field>
         </div>

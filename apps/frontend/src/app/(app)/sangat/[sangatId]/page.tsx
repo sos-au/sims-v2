@@ -160,12 +160,6 @@ export default function SangatProfilePage() {
                 }}
               >
                 {householdLabel && <span>{householdLabel}</span>}
-                {m.age != null && (
-                  <>
-                    <span>·</span>
-                    <span>{m.age} yrs</span>
-                  </>
-                )}
                 {m.suburb && (
                   <>
                     <span>·</span>
@@ -242,7 +236,6 @@ export default function SangatProfilePage() {
           <Row label="Gender" value={m.gender ?? "—"} />
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
-          <Row label="Email" value={m.email || "—"} icon="mail" />
           <Row label="Suburb" value={m.suburb ?? "—"} icon="mapPin" />
           <Row
             label="Contact pref."

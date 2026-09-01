@@ -171,9 +171,6 @@ class HouseholdSangat(SQLModel):
 class SangatSevadarSummary(SQLModel):
     id: str
     status: str
-    email: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
     has_active_seva: bool = False
 
 
@@ -1061,7 +1058,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     sv_row = db.execute(
         text(
-            "SELECT id, status, email, birth_year, current_occupation, "
+            "SELECT id, status, "
             "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
             "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
             "FROM sevadar WHERE sangat_id = :sid LIMIT 1"
@@ -1077,10 +1074,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         sevadar_summary = SangatSevadarSummary(
             id=sv_row[0],
             status=sv_row[1],
-            email=sv_row[2],
-            birth_year=sv_row[3],
-            current_occupation=sv_row[4],
-            has_active_seva=bool(sv_row[5]),
+            has_active_seva=bool(sv_row[2]),
         )
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 

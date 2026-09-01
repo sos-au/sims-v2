@@ -65,8 +65,6 @@ def _make_sevadar(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
-        email=email,
-        birth_year=birth_year,
     )
     session.add(sangat)
     session.flush()
@@ -79,7 +77,12 @@ def _make_sevadar(
             is_primary=True,
         )
     )
-    sd = Sevadar(sangat_id=sangat.id, status=status, birth_year=birth_year)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=status,
+        email=email,
+        birth_year=birth_year,
+    )
     session.add(sd)
     session.flush()
     session.add(
@@ -141,13 +144,33 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     et = EventType(code="ET.ATT", name="Attendance Event Type")
     session.add(et)
     session.flush()
-    cat = SevaArea(event_type_id=et.id, name="Property", code="CAT.P", depth=0)
+    cat = SevaArea(
+        event_type_id=et.id,
+        parent_centre_id=centre.id,
+        name="Property",
+        code="CAT.P",
+        depth=0,
+    )
     session.add(cat)
     session.flush()
-    area = SevaArea(event_type_id=et.id, parent_id=cat.id, name="Kitchen", code="AREA.K", depth=1)
+    area = SevaArea(
+        event_type_id=et.id,
+        parent_centre_id=centre.id,
+        parent_id=cat.id,
+        name="Kitchen",
+        code="AREA.K",
+        depth=1,
+    )
     session.add(area)
     session.flush()
-    leaf = SevaArea(event_type_id=et.id, parent_id=area.id, name="Dishwash", code="LEAF.D", depth=2)
+    leaf = SevaArea(
+        event_type_id=et.id,
+        parent_centre_id=centre.id,
+        parent_id=area.id,
+        name="Dishwash",
+        code="LEAF.D",
+        depth=2,
+    )
     session.add(leaf)
     session.flush()
     event = Event(centre_id=centre.id, event_type_id=et.id, name="Satsang", is_active=True)
@@ -189,7 +212,7 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     assert row["postcode"] == "3053"
     assert row["age"] == date.today().year - 1990
     assert row["attendance_count"] == 2
-    assert row["status"] == "ACTIVE"
+    assert row["status"] == "Active"
     assert row["card_id"] == "VIC42"
     assert "Kitchen" in row["seva_areas"]
     assert "Dishwash" in row["seva_sub_areas"]
@@ -316,3 +339,24 @@ def test_export_denied_without_export_perm(authz_client, session: Session) -> No
         select(AuditLog).where(AuditLog.action == "reports.attendance.export.denied")
     ).all()
     assert len(audits) >= 1
+
+def test_attendance_export_applies_search_filter(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "SEARCH")
+    user = _make_user(session, "att-search")
+    _assign(session, user, centre.id)
+    match = _make_sevadar(session, centre.id, "Kuljit")
+    other = _make_sevadar(session, centre.id, "Other")
+    _att(session, match.id, date(2026, 4, 1), centre_id=centre.id)
+    _att(session, other.id, date(2026, 4, 1), centre_id=centre.id)
+
+    authz_client.set_user(user)
+    response = authz_client.get(
+        EXPORT,
+        params={"centre_id": centre.id, "search": "Kuljit"},
+    )
+
+    assert response.status_code == 200, response.text
+    rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"))))
+    data_rows = [row for row in rows if row and not row[0].startswith("#")][1:]
+    assert len(data_rows) == 1
+    assert "Kuljit" in data_rows[0][0]

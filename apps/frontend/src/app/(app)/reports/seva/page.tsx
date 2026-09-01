@@ -83,6 +83,14 @@ export default function SevaReportPage() {
     }
   }
 
+  function clearAllFilters() {
+    setSearch("");
+    setCategoryId("");
+    setAreaId("");
+    setRole("");
+    setMoreOpen(false);
+  }
+
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -188,6 +196,13 @@ export default function SevaReportPage() {
             onClick={() => setMoreOpen((v) => !v)}
           >
             More filters
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
           </button>
           <span className="muted list-toolbar-results">
             {summary

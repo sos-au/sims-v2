@@ -138,6 +138,20 @@ export default function SangatPage() {
     setSelection({ key: selectionKey, ids: EMPTY_SELECTION });
   }
 
+  function clearAllFilters() {
+    setSearch("");
+    setDebounced("");
+    setFilter("all");
+    setGender("");
+    setStatus("");
+    setSuburb("");
+    setOnWaitlist("");
+    setView("sangats");
+    setPage(0);
+    setShowFilters(false);
+    clearSelection();
+  }
+
   const {
     data: sangats,
     isLoading: sangatsLoading,
@@ -361,6 +375,13 @@ export default function SangatPage() {
               )}
             </button>
           )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
         </div>
         {view === "sangats" && showFilters && (
           <div className="filter-panel">
@@ -534,7 +555,7 @@ export default function SangatPage() {
                               <GenderTag g={m.gender} />
                             </div>
                             <div className="faint" style={{ fontSize: 12 }}>
-                              {m.age ? `${m.age} yrs` : (m.human_ref ?? "—")}
+                              {m.human_ref ?? "—"}
                             </div>
                           </div>
                         </div>

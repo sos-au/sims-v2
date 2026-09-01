@@ -161,6 +161,7 @@ export const queryKeys = {
   },
   attendanceReport: (
     centreId: string | null,
+    search: string,
     dateFrom: string,
     dateTo: string,
     year: number | string,
@@ -173,6 +174,7 @@ export const queryKeys = {
     [
       "sevadar-attendance-report",
       centreId,
+      search,
       dateFrom,
       dateTo,
       year,

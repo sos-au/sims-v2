@@ -3744,6 +3744,85 @@
         "title": "CycleSummary",
         "type": "object"
       },
+      "DeletionBlocker": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "message": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "DeletionBlocker",
+        "type": "object"
+      },
+      "DeletionGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "details": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "count"
+        ],
+        "title": "DeletionGroup",
+        "type": "object"
+      },
+      "DeletionOperationStatus": {
+        "enum": [
+          "STAGED",
+          "DB_COMMITTED_PENDING_PURGE",
+          "COMPLETE",
+          "PURGE_FAILED"
+        ],
+        "title": "DeletionOperationStatus",
+        "type": "string"
+      },
+      "DeletionType": {
+        "enum": [
+          "SANGAT",
+          "SEVADAR"
+        ],
+        "title": "DeletionType",
+        "type": "string"
+      },
       "DocumentChecklistItem": {
         "properties": {
           "document_id": {
@@ -7763,6 +7842,171 @@
         "title": "PermissionCatalogueItem",
         "type": "object"
       },
+      "PersonDeletionPreflight": {
+        "additionalProperties": false,
+        "properties": {
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionBlocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "required_confirmations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Required Confirmations",
+            "type": "array"
+          },
+          "review_request_action": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Request Action"
+          },
+          "review_request_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Request Id"
+          },
+          "review_request_status": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Request Status"
+          },
+          "subject_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/DeletionType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id"
+        ],
+        "title": "PersonDeletionPreflight",
+        "type": "object"
+      },
+      "PersonDeletionReason": {
+        "enum": [
+          "DUPLICATE_RECORD",
+          "DATA_CORRECTION",
+          "SUBJECT_REQUEST",
+          "DECEASED",
+          "MIGRATION_CLEANUP",
+          "OTHER"
+        ],
+        "title": "PersonDeletionReason",
+        "type": "string"
+      },
+      "PersonDeletionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Confirmations",
+            "type": "array"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "physical_card_returned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Card Returned"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonDeletionReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PersonDeletionRequest",
+        "type": "object"
+      },
+      "PersonDeletionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "preflight": {
+            "$ref": "#/components/schemas/PersonDeletionPreflight"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeletionOperationStatus"
+          }
+        },
+        "required": [
+          "operation_id",
+          "status",
+          "preflight"
+        ],
+        "title": "PersonDeletionResponse",
+        "type": "object"
+      },
       "PhoneTreeFileRead": {
         "properties": {
           "file_id": {
@@ -8285,6 +8529,24 @@
         ],
         "title": "ReconciliationDecisionType",
         "type": "string"
+      },
+      "ReviewResolution": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "PERSON_DELETE_REVIEW_RESOLVED",
+              "PERSON_DELETE_APPROVED"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ReviewResolution",
+        "type": "object"
       },
       "RoleArchive": {
         "properties": {
@@ -10309,39 +10571,6 @@
       },
       "SangatSevadarSummary": {
         "properties": {
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
           "has_active_seva": {
             "default": false,
             "title": "Has Active Seva",
@@ -12185,6 +12414,18 @@
             ],
             "title": "Qr Credential Id"
           },
+          "relevant_experience_yrs": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Experience Yrs"
+          },
           "role": {
             "anyOf": [
               {
@@ -12978,6 +13219,23 @@
             ],
             "title": "Previous Occupation"
           },
+          "relevant_experience_yrs": {
+            "anyOf": [
+              {
+                "maximum": 999.9,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Experience Yrs"
+          },
           "sangat_id": {
             "anyOf": [
               {
@@ -13265,6 +13523,23 @@
               }
             ],
             "title": "Previous Occupation"
+          },
+          "relevant_experience_yrs": {
+            "anyOf": [
+              {
+                "maximum": 999.9,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Experience Yrs"
           },
           "status": {
             "anyOf": [
@@ -20199,6 +20474,313 @@
         ]
       }
     },
+    "/api/v1/person-deletion/operations/{operation_id}/retry": {
+      "post": {
+        "operationId": "retry_deletion_api_v1_person_deletion_operations__operation_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Deletion",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
+    "/api/v1/person-deletion/reviews/{review_id}/resolve": {
+      "post": {
+        "operationId": "resolve_deletion_review_api_v1_person_deletion_reviews__review_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewResolution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Resolve Deletion Review Api V1 Person Deletion Reviews  Review Id  Resolve Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Deletion Review",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
+    "/api/v1/person-deletion/sangat/{sangat_id}": {
+      "get": {
+        "operationId": "preflight_sangat_deletion_api_v1_person_deletion_sangat__sangat_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "physical_card_returned",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Physical Card Returned"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionPreflight"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preflight Sangat Deletion",
+        "tags": [
+          "person-deletion"
+        ]
+      },
+      "post": {
+        "operationId": "delete_sangat_api_v1_person_deletion_sangat__sangat_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sangat",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
+    "/api/v1/person-deletion/sevadar/{sevadar_id}": {
+      "get": {
+        "operationId": "preflight_sevadar_deletion_api_v1_person_deletion_sevadar__sevadar_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "physical_card_returned",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Physical Card Returned"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionPreflight"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preflight Sevadar Deletion",
+        "tags": [
+          "person-deletion"
+        ]
+      },
+      "post": {
+        "operationId": "delete_sevadar_api_v1_person_deletion_sevadar__sevadar_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sevadar",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
     "/api/v1/qr-credentials/check-in": {
       "post": {
         "description": "Resolve, confirm and record one QR attendance event.",
@@ -20824,6 +21406,23 @@
           },
           {
             "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
             "name": "date_from",
             "required": false,
             "schema": {
@@ -21001,6 +21600,23 @@
                 }
               ],
               "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
             }
           },
           {

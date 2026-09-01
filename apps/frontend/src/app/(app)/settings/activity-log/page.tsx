@@ -337,6 +337,18 @@ function ActivityLogView() {
         current.key === filterKey ? current.snapshotAt : data?.snapshot_at,
     }));
 
+  function clearAllFilters() {
+    if (!isRecordScoped) {
+      setEntityType("");
+      setEntityReference("");
+    }
+    setEventClass("");
+    setAction("");
+    setSource("");
+    setCorrelationId("");
+    setPaging({ key: "", offset: 0 });
+  }
+
   if (meLoading) return null;
 
   if (!can("audit.read")) {
@@ -570,9 +582,13 @@ function ActivityLogView() {
             maxLength={64}
             onChange={(e) => setCorrelationId(e.target.value)}
           />
-          <span className="faint" style={{ fontSize: 12 }}>
-            {total} event{total === 1 ? "" : "s"}
-          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
         </div>
       </div>
 

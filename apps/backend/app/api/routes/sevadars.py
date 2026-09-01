@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import (
@@ -328,6 +329,7 @@ class SevadarDetail(SQLModel):
     year_initiated: Optional[int] = None
     is_initiated: bool = False
     current_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
@@ -457,6 +459,7 @@ class SevadarUpdate(SQLModel):
     induction_completed: Optional[bool] = None
     induction_completed_at: Optional[date] = None
     current_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     # sub-resources (replace-on-present)
@@ -504,6 +507,7 @@ class SevadarRegister(SQLModel):
     is_initiated: bool = False
     induction_completed: bool = False
     current_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     status: SevadarStatus = SevadarStatus.ACTIVE
@@ -978,7 +982,9 @@ def _detail_to_profile_pdf_input(
         centre_name=detail.centre_name,
         birth_year=detail.birth_year,
         languages=list(detail.languages),
-        certificates=[ProfileCertItem(name=c.name) for c in detail.certificates],
+        certificates=[
+            ProfileCertItem(name=c.name, status=c.status.title()) for c in detail.certificates
+        ],
         emergency_contacts=[
             ProfileEmergencyContact(
                 name=c.name,
@@ -1797,14 +1803,13 @@ def get_sevadar(
         email=email,
         status=sd.status.value,
         role=role,
-        centre_id=centre_id,
-        centre_name=centre_name,
         suburb=suburb,
         state=state,
         birth_year=m_birth_year,
         year_initiated=sd.year_initiated,
         is_initiated=sd.is_initiated,
         current_occupation=m_current_occupation,
+        relevant_experience_yrs=sd.relevant_experience_yrs,
         previous_occupation=sd.previous_occupation,
         contact_preference=contact_preference,
         comments=comments,
@@ -1886,6 +1891,7 @@ def update_sevadar(
         "email",
         "birth_year",
         "year_initiated",
+        "relevant_experience_yrs",
         "is_initiated",
         "induction_completed",
         "induction_completed_at",
@@ -1971,6 +1977,7 @@ def update_sevadar(
         "email",
         "birth_year",
         "year_initiated",
+        "relevant_experience_yrs",
         "is_initiated",
         "induction_completed",
         "induction_completed_at",
@@ -2505,6 +2512,7 @@ def register_sevadar(
         year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
         current_occupation=body.current_occupation,
+        relevant_experience_yrs=body.relevant_experience_yrs,
         induction_completed=body.induction_completed,
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,

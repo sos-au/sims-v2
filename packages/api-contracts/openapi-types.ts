@@ -1078,6 +1078,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/person-deletion/operations/{operation_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Deletion */
+        post: operations["retry_deletion_api_v1_person_deletion_operations__operation_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/person-deletion/reviews/{review_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Deletion Review */
+        post: operations["resolve_deletion_review_api_v1_person_deletion_reviews__review_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/person-deletion/sangat/{sangat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preflight Sangat Deletion */
+        get: operations["preflight_sangat_deletion_api_v1_person_deletion_sangat__sangat_id__get"];
+        put?: never;
+        /** Delete Sangat */
+        post: operations["delete_sangat_api_v1_person_deletion_sangat__sangat_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/person-deletion/sevadar/{sevadar_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preflight Sevadar Deletion */
+        get: operations["preflight_sevadar_deletion_api_v1_person_deletion_sevadar__sevadar_id__get"];
+        put?: never;
+        /** Delete Sevadar */
+        post: operations["delete_sevadar_api_v1_person_deletion_sevadar__sevadar_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qr-credentials/check-in": {
         parameters: {
             query?: never;
@@ -4390,6 +4460,38 @@ export interface components {
              */
             total_proposals: number;
         };
+        /** DeletionBlocker */
+        DeletionBlocker: {
+            /** Code */
+            code: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            }[];
+            /** Message */
+            message: string;
+        };
+        /** DeletionGroup */
+        DeletionGroup: {
+            /** Count */
+            count: number;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            }[];
+            /** Key */
+            key: string;
+        };
+        /**
+         * DeletionOperationStatus
+         * @enum {string}
+         */
+        DeletionOperationStatus: "STAGED" | "DB_COMMITTED_PENDING_PURGE" | "COMPLETE" | "PURGE_FAILED";
+        /**
+         * DeletionType
+         * @enum {string}
+         */
+        DeletionType: "SANGAT" | "SEVADAR";
         /** DocumentChecklistItem */
         DocumentChecklistItem: {
             /** Document Id */
@@ -5586,6 +5688,51 @@ export interface components {
              */
             requires_totp: boolean;
         };
+        /** PersonDeletionPreflight */
+        PersonDeletionPreflight: {
+            /** Blockers */
+            blockers?: components["schemas"]["DeletionBlocker"][];
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Groups */
+            groups?: components["schemas"]["DeletionGroup"][];
+            /** Required Confirmations */
+            required_confirmations?: string[];
+            /** Review Request Action */
+            review_request_action?: string | null;
+            /** Review Request Id */
+            review_request_id?: string | null;
+            /** Review Request Status */
+            review_request_status?: string | null;
+            /** Subject Id */
+            subject_id: string;
+            subject_type: components["schemas"]["DeletionType"];
+        };
+        /**
+         * PersonDeletionReason
+         * @enum {string}
+         */
+        PersonDeletionReason: "DUPLICATE_RECORD" | "DATA_CORRECTION" | "SUBJECT_REQUEST" | "DECEASED" | "MIGRATION_CLEANUP" | "OTHER";
+        /** PersonDeletionRequest */
+        PersonDeletionRequest: {
+            /** Confirmations */
+            confirmations?: string[];
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /** Physical Card Returned */
+            physical_card_returned?: boolean | null;
+            reason_code?: components["schemas"]["PersonDeletionReason"] | null;
+        };
+        /** PersonDeletionResponse */
+        PersonDeletionResponse: {
+            /** Operation Id */
+            operation_id: string;
+            preflight: components["schemas"]["PersonDeletionPreflight"];
+            status: components["schemas"]["DeletionOperationStatus"];
+        };
         /** PhoneTreeFileRead */
         PhoneTreeFileRead: {
             /** File Id */
@@ -5758,6 +5905,14 @@ export interface components {
          * @enum {string}
          */
         ReconciliationDecisionType: "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "REJECTED" | "UNDO";
+        /** ReviewResolution */
+        ReviewResolution: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "PERSON_DELETE_REVIEW_RESOLVED" | "PERSON_DELETE_APPROVED";
+        };
         /** RoleArchive */
         RoleArchive: {
             /** Reason */
@@ -6304,12 +6459,6 @@ export interface components {
         };
         /** SangatSevadarSummary */
         SangatSevadarSummary: {
-            /** Birth Year */
-            birth_year?: number | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             /**
              * Has Active Seva
              * @default false
@@ -6802,6 +6951,8 @@ export interface components {
             qr_code?: string | null;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
+            /** Relevant Experience Yrs */
+            relevant_experience_yrs?: string | null;
             /** Role */
             role?: string | null;
             /** Sangat Human Ref */
@@ -7015,6 +7166,8 @@ export interface components {
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
+            /** Relevant Experience Yrs */
+            relevant_experience_yrs?: number | string | null;
             /** Sangat Id */
             sangat_id?: string | null;
             /** @default Active */
@@ -7075,6 +7228,8 @@ export interface components {
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
+            /** Relevant Experience Yrs */
+            relevant_experience_yrs?: number | string | null;
             status?: components["schemas"]["SevadarStatus"] | null;
             /** Suburb */
             suburb?: string | null;
@@ -10223,6 +10378,208 @@ export interface operations {
             };
         };
     };
+    retry_deletion_api_v1_person_deletion_operations__operation_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_deletion_review_api_v1_person_deletion_reviews__review_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewResolution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preflight_sangat_deletion_api_v1_person_deletion_sangat__sangat_id__get: {
+        parameters: {
+            query?: {
+                physical_card_returned?: boolean | null;
+            };
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDeletionPreflight"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sangat_api_v1_person_deletion_sangat__sangat_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonDeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDeletionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preflight_sevadar_deletion_api_v1_person_deletion_sevadar__sevadar_id__get: {
+        parameters: {
+            query?: {
+                physical_card_returned?: boolean | null;
+            };
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDeletionPreflight"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sevadar_api_v1_person_deletion_sevadar__sevadar_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonDeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDeletionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     check_in_qr_api_v1_qr_credentials_check_in_post: {
         parameters: {
             query?: never;
@@ -10578,6 +10935,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
+                search?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 year?: number | null;
@@ -10617,6 +10975,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
+                search?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 year?: number | null;

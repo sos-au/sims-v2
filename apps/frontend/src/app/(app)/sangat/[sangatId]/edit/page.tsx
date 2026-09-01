@@ -92,7 +92,7 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     last_name: sangat.last_name ?? "",
     title: sangat.title ? (sangat.title as Title) : null,
     middle_name: sangat.middle_name ?? "",
-    gender: (sangat.gender ?? "U") as Gender,
+    gender: (sangat.gender ?? "") as Gender,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
     status: sangat.status,
@@ -101,9 +101,6 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     comments: sangat.comments ?? "",
     waitlist: {
       on_waitlist: sangat.on_waitlist,
-      email: sangat.sevadar?.email ?? "",
-      birth_year: sangat.sevadar?.birth_year ?? null,
-      current_occupation: sangat.sevadar?.current_occupation ?? "",
     },
   };
 }
@@ -213,11 +210,10 @@ function EditSangatForm({
               }
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
+              <option value="MR">Mr</option>
+              <option value="MRS">Mrs</option>
+              <option value="MS">Ms</option>
+              <option value="OTHER">Other</option>
             </select>
           </Field>
           <Field label="First name">
@@ -234,7 +230,7 @@ function EditSangatForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Family name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -244,13 +240,12 @@ function EditSangatForm({
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? "U"}
+              value={form.gender ?? ""}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
+              <option value="">—</option>
+              <option value="MALE">Male</option>
+              <option value="FEMALE">Female</option>
             </select>
           </Field>
           <Field label="Household suburb">

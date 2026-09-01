@@ -113,6 +113,7 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     assert by_name["Expiring"] == "EXPIRING"
     assert by_name["Valid"] == "VALID"
     assert by_name["Missing"] == "MISSING"
+    assert {row["centre_id"] for row in body["rows"]} == {centre.id}
 
 
 def test_certificate_report_filters_by_certificate_code(authz_client, session: Session) -> None:

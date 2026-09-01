@@ -634,6 +634,14 @@ function Overview({
           />
           <Row label="Occupation" value={s.current_occupation ?? "—"} />
           <Row
+            label="Relevant work experience"
+            value={
+              s.relevant_experience_yrs != null
+                ? `${s.relevant_experience_yrs} years`
+                : "—"
+            }
+          />
+          <Row
             label="Initiated"
             value={
               s.is_initiated

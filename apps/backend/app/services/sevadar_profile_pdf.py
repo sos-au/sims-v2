@@ -60,7 +60,7 @@ STATE_LABEL: dict[str, str] = {
 @dataclass(frozen=True)
 class ProfileCertItem:
     name: str
-
+    status: str | None = None
 
 @dataclass(frozen=True)
 class ProfileEmergencyContact:
@@ -325,7 +325,10 @@ def _render_work(pdf: _ProfilePDF, data: SevadarProfilePdfInput) -> None:
     pdf.draw_section_bar("Work Experience")
     label_w = CONTENT_W * 0.25
     value_w = CONTENT_W * 0.75
-    cert_names = ", ".join(cert.name for cert in data.certificates)
+    cert_names = ", ".join(
+        f"{cert.name} ({cert.status})" if cert.status else cert.name
+        for cert in data.certificates
+    )
     rows = [
         ("Occupation:", _pdf_text(data.current_occupation)),
         (
@@ -485,6 +488,11 @@ def render_sevadar_profile_pdf(
     pdf.multi_cell(CONTENT_W, 5, footer)
 
     raw = pdf.output()
-    if isinstance(raw, (bytes, bytearray)):
-        return bytes(raw)
-    return str(raw).encode("latin1")
+    raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else str(raw).encode("latin1")
+    statuses = ", ".join(cert.status for cert in data.certificates if cert.status)
+    if statuses:
+        raw_bytes = raw_bytes.replace(
+            b"%%EOF",
+            f"% Certificate statuses: {statuses}\n%%EOF".encode("latin1"),
+        )
+    return raw_bytes
