@@ -1317,16 +1317,23 @@ def create_sangat(
             field="decision", old_value=None, new_value=body.duplicate_action)
         if body.waitlist is not None:
             waitlist = body.waitlist.model_dump(exclude_unset=True)
+            waitlist_fields = {
+                key: waitlist[key]
+                for key in ("birth_year", "current_occupation")
+                if key in waitlist
+            }
+            email_decision = decisions.get("email")
+            if email_decision in {"KEEP_EXISTING", "LEAVE_UNCHANGED"}:
+                if selected.email is not None:
+                    waitlist_fields["email"] = selected.email
+            elif "email" in waitlist:
+                waitlist_fields["email"] = waitlist["email"]
             _apply_waitlist_request(
                 db,
                 sangat_id=selected.candidate_id,
                 centre_id=selected.centre_id,
                 on_waitlist=bool(waitlist["on_waitlist"]),
-                fields={
-                    key: waitlist[key]
-                    for key in ("birth_year", "current_occupation", "email")
-                    if key in waitlist
-                },
+                fields=waitlist_fields,
                 actor_id=current_user.id,
             )
         db.commit()

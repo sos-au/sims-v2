@@ -160,9 +160,9 @@ export function DuplicateReviewDialog({
             </div>
           ))}
           <div><strong>Emergency contacts:</strong></div>
-          {contacts.map((contact, index) => {
-            const key = String(index);
-            return <div key={contactKey(contact)}>{contact.name} {contact.phone || ""}{reviewMode && <select aria-label={`Emergency contact ${contact.name} decision`} value={emergencyDecisions[key] || "LEAVE_UNCHANGED"} onChange={(event) => setEmergencyDecisions((current) => ({ ...current, [key]: event.target.value }))}>
+          {contacts.map((contact) => {
+            const key = contactKey(contact);
+            return <div key={key}>{contact.name} {contact.phone || ""}{reviewMode && <select aria-label={`Emergency contact ${contact.name} decision`} value={emergencyDecisions[key] || "LEAVE_UNCHANGED"} onChange={(event) => setEmergencyDecisions((current) => ({ ...current, [key]: event.target.value }))}>
               <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
             </select>}</div>;
           })}

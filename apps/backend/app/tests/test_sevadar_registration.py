@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 from sqlmodel import Session, select
 
+from app.main import MAX_SEVADAR_JSON_BYTES
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
@@ -138,6 +139,7 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
             "first_name": "Existing",
             "last_name": "Person",
             "mobile": "0400000000",
+            "email": "submitted@example.com",
             "suburb": "Newtown",
             "status": "Pipeline",
             "duplicate_action": "USE_EXISTING",
@@ -146,6 +148,7 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
             "duplicate_field_decisions": {
                 "name": "LEAVE_UNCHANGED",
                 "mobile": "LEAVE_UNCHANGED",
+                "email": "LEAVE_UNCHANGED",
                 "suburb": "LEAVE_UNCHANGED",
                 "emergency_contacts": {},
             },
@@ -153,6 +156,7 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
     )
 
     assert response.status_code == 201, response.text
+    assert response.json()["email"] is None
     assert response.json()["sangat_id"] == sangat.id
     assert response.json()["suburb"] == "Oldtown"
 

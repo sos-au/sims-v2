@@ -258,3 +258,50 @@ Self-review:
 - Confirmed selected Sevadar decisions no longer raise `NameError`, preserve unchanged suburb, and use one contact-key format.
 - Confirmed reused Sangat waitlist fields are applied before the authoritative response.
 - Confirmed live requests include Pipeline email and existing-family suburb, and live scores are visible before save.
+
+## Scoped re-review round 2 remediation
+
+Fixes applied:
+
+- Keyed each duplicate-dialog emergency-contact decision by the same normalised name-and-phone key used by `normalise_emergency_contact_key`, including contacts that exist only in the submitted form.
+- Passed the reviewed candidate email to Sangat waitlist/Pipeline reuse only for `KEEP_EXISTING` or `LEAVE_UNCHANGED`; `USE_SUBMITTED` continues to pass the submitted email.
+- Applied explicit Sevadar email `LEAVE_UNCHANGED` by retaining the selected candidate email, including `None` when the selected Sangat has no existing Sevadar, instead of copying the submitted email.
+- Restored the `MAX_SEVADAR_JSON_BYTES` import used by the existing bounded-body and document-upload tests.
+
+Focused backend command:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py app/tests/test_pipeline.py app/tests/test_sevadar_registration.py -q -o addopts=''
+```
+
+Result:
+
+```text
+25 passed in 10.42s
+```
+
+Focused frontend command:
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib/duplicate-matching-api.test.tsx
+```
+
+Result:
+
+```text
+Unit: 8 test files passed, 39 tests passed
+Component: 2 test files passed, 6 tests passed
+```
+
+The npm wrapper reported its normal `--run` argument-forwarding warnings.
+
+Self-review:
+
+- Confirmed submitted-only contacts render a decision control and emit the backend-compatible normalised key.
+- Confirmed both Sangat email decisions preserve an existing Pipeline email during waitlist reuse.
+- Confirmed Sevadar `LEAVE_UNCHANGED` does not copy a submitted email when the selected Sangat has no existing Sevadar.
+- Confirmed the request-size constant import is present for both existing bounded-body tests.
+- No allocation or placement behaviour changed.
+- No formatters, linters or project-wide suites were run.

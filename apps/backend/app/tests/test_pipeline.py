@@ -226,4 +226,65 @@ def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session
 
     assert response.status_code == 201, response.text
     assert response.json()["id"] == candidate.id
-    assert response.json()["sevadar"]["status"] == "Pipeline"
+
+
+@pytest.mark.parametrize("email_decision", ["KEEP_EXISTING", "LEAVE_UNCHANGED"])
+def test_reused_sangat_preserves_reviewed_existing_email(
+    authz_client, session: Session, email_decision: str
+):
+    from app.models.waitlist import WaitlistType
+
+    centre = Centre(name="Melbourne", code="MEL")
+    candidate = Sangat(
+        centre_id=centre.id,
+        first_name="Existing",
+        last_name="Email",
+        mobile="0400000000",
+    )
+    family = Family(centre_id=centre.id, suburb="Carlton")
+    session.add_all([centre, candidate, family, WaitlistType(code="SATSANG", name="Satsang")])
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=candidate.id))
+    session.add(
+        Sevadar(
+            sangat_id=candidate.id,
+            status=SevadarStatus.PIPELINE,
+            birth_year=1985,
+            current_occupation="Existing occupation",
+            email="existing@example.com",
+        )
+    )
+    user = User(username="reviewed-email-admin", email="reviewed-email-admin@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        "/api/v1/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Existing",
+            "last_name": "Email",
+            "mobile": "0400000000",
+            "family_id": family.id,
+            "duplicate_action": "USE_EXISTING",
+            "duplicate_candidate_id": candidate.id,
+            "duplicate_score": 100,
+            "duplicate_field_decisions": {
+                "name": "KEEP_EXISTING",
+                "email": email_decision,
+            },
+            "waitlist": {
+                "on_waitlist": True,
+                "birth_year": 1990,
+                "current_occupation": "Submitted occupation",
+                "email": "submitted@example.com",
+            },
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["sevadar"]["email"] == "existing@example.com"

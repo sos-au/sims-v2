@@ -2310,7 +2310,7 @@ def register_sevadar(
                 selected_updates["last_name"] = selected_duplicate.last_name
             if decisions.get("mobile") == "KEEP_EXISTING":
                 selected_updates["mobile"] = selected_duplicate.mobile
-            if decisions.get("email") == "KEEP_EXISTING":
+            if decisions.get("email") in {"KEEP_EXISTING", "LEAVE_UNCHANGED"}:
                 selected_updates["email"] = selected_duplicate.email
             if decisions.get("suburb") == "KEEP_EXISTING":
                 selected_updates["suburb"] = selected_duplicate.suburb

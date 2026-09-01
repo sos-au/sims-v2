@@ -39,6 +39,46 @@ describe("DuplicateReviewDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm separate" }));
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ action: "CREATE_SEPARATE", score: 90 }));
   });
+  it("uses the normalised key for submitted and existing emergency contacts", async () => {
+    const onConfirm = vi.fn();
+    render(
+      <DuplicateReviewDialog
+        open
+        candidate={candidate}
+        submitted={{
+          first_name: "Synthetic",
+          last_name: "Candidate",
+          emergency_contacts: [
+            { name: "New Contact", phone: "0400555666" },
+          ],
+        }}
+        centreId="centre-1"
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Use existing" }));
+    await userEvent.selectOptions(
+      screen.getByLabelText("Emergency contact Synthetic Contact decision"),
+      "USE_SUBMITTED",
+    );
+    await userEvent.selectOptions(
+      screen.getByLabelText("Emergency contact New Contact decision"),
+      "USE_SUBMITTED",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm use existing" }));
+
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      field_decisions: expect.objectContaining({
+        emergency_contacts: {
+          "contact synthetic|0400333444": "USE_SUBMITTED",
+          "contact new|0400555666": "USE_SUBMITTED",
+        },
+      }),
+    }));
+  });
+
 
   it("opens per-field decisions from Use existing", async () => {
     render(
