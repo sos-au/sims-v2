@@ -181,7 +181,6 @@ def _normalise_comments(value: Optional[str]) -> Optional[str]:
     return trimmed or None
 
 
-def _parse_role(value: str) -> SevaRole:
 def _parse_role(value: str | SevaRole) -> SevaRole:
     try:
         return SevaRole(value)

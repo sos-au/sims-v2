@@ -15,7 +15,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -32,9 +32,14 @@ def _fixture(session: Session, suffix: str) -> tuple[Event, SevaArea, Sevadar, U
 
     et = EventType(code=f"ET-{suffix}", name=f"Type {suffix}")
     category = SevaArea(
-        event_type_id=et.id, name=f"Category {suffix}", code=f"CAT.{suffix}", depth=0
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        name=f"Category {suffix}",
+        code=f"CAT.{suffix}",
+        depth=0,
     )
     area = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=et.id,
         parent_id=category.id,
         name=f"Area {suffix}",
@@ -42,6 +47,7 @@ def _fixture(session: Session, suffix: str) -> tuple[Event, SevaArea, Sevadar, U
         depth=1,
     )
     leaf = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=et.id,
         parent_id=area.id,
         name=f"Leaf {suffix}",
@@ -59,7 +65,7 @@ def _fixture(session: Session, suffix: str) -> tuple[Event, SevaArea, Sevadar, U
     session.refresh(event)
     session.refresh(sangat)
 
-    sevadar = Sevadar(sangat_id=sangat.id)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)
@@ -162,7 +168,7 @@ def test_omitting_comments_leaves_the_existing_one_untouched(
     authz_client.set_user(user)
     created = _create(authz_client, sevadar.id, event, leaf, comments="Keep me")
 
-    resp = authz_client.patch(f"{SEVA_API}/{created['id']}", json={"role": "LEAD"})
+    resp = authz_client.patch(f"{SEVA_API}/{created['id']}", json={"role": "HEAD_SEVADAR"})
     assert resp.status_code == 200, resp.text
     assert resp.json()["comments"] == "Keep me"
 
