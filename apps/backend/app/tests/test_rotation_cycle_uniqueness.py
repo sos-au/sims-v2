@@ -47,6 +47,7 @@ def _fixture(session: Session) -> tuple[Centre, SevaArea]:
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     event_type = EventType(code="ROT-UNIQ", name="Rotation uniqueness")
     category = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=event_type.id,
         name="Rotation category",
         code="ROT.UNIQ.CATEGORY",
