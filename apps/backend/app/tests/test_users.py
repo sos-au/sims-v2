@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog
-from app.models.centre import Centre, CentreType
+from app.models.centre import Centre, CentreHierarchyRole
 from app.models.role_enum import Role
 from app.models.user import Permission, RolePermission, User, UserCentreRole
 from app.models.user import Role as RoleModel
@@ -693,7 +693,7 @@ def test_role_assigner_user_picker_and_role_history_are_centre_scoped(client, se
 def test_child_centre_scope_does_not_include_parent_identities(client, session):
     parent = _make_centre(session, "SCOPE-PARENT")
     child = _make_centre(session, "SCOPE-CHILD")
-    child.centre_type = CentreType.SATELLITE
+    child.hierarchy_role = CentreHierarchyRole.SATELLITE
     child.parent_centre_id = parent.id
     session.add(child)
     session.commit()

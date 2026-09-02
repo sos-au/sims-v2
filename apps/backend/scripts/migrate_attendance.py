@@ -112,9 +112,8 @@ def main() -> None:
             centre_by_sid: dict[str, str] = {}
             for r in s.execute(
                 text(
-                    "SELECT sv.id sid, m.centre_id centre_id, m.first_name fn, "
-                    "m.last_name ln, m.mobile mob, c.timezone, c.state "
-                    "FROM sevadar sv "
+                    "SELECT sv.id sid, m.first_name fn, m.last_name ln, m.mobile mob, "
+                    "m.centre_id centre_id, c.timezone, c.state FROM sevadar sv "
                     "JOIN sangat m ON m.id = sv.sangat_id "
                     "LEFT JOIN centre c ON c.id = m.centre_id"
                 )
@@ -134,13 +133,14 @@ def main() -> None:
 
                 ins = text(
                     "INSERT INTO sevadar_attendance "
-                    "(id, sevadar_id, centre_id, seva_area_id, scheduled_time, start_time, "
-                    "end_time, "
-                    "event_time, event_end_time, business_day, source, capture_method, "
-                    "provenance_confidence, recorded_at, import_batch_id, created_at, updated_at) "
-                    "VALUES (:id, :sid, :centre_id, :area, :sch, :st, :en, :event_time, "
-                    ":event_end_time, :business_day, 'LEGACY', 'IMPORT', 'UNKNOWN', :recorded_at, "
-                    ":import_batch_id, :created_at, :updated_at)"
+                    "(id, sevadar_id, centre_id, seva_area_id, scheduled_time, "
+                    "start_time, end_time, event_time, event_end_time, business_day, "
+                    "source, capture_method, provenance_confidence, recorded_at, "
+                    "import_batch_id, created_at, updated_at) "
+                    "VALUES (:id, :sid, :centre_id, :area, :sch, :st, :en, "
+                    ":event_time, :event_end_time, :business_day, 'LEGACY', "
+                    "'IMPORT', 'UNKNOWN', :recorded_at, :import_batch_id, "
+                    ":created_at, :updated_at)"
                 )
                 batch_size = 5000
                 rows: list[dict[str, object]] = []

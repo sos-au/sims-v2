@@ -344,6 +344,45 @@
         "title": "AttendanceCaptureMethod",
         "type": "string"
       },
+      "AttendanceCorrectRequest": {
+        "description": "Supersede an attendance row with corrected times.",
+        "properties": {
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AttendanceCorrectRequest",
+        "type": "object"
+      },
       "AttendanceCreate": {
         "description": "Record manual attendance input for a sevadar.",
         "properties": {
@@ -1266,6 +1305,21 @@
         "title": "AttendanceTodayStatus",
         "type": "object"
       },
+      "AttendanceVoidRequest": {
+        "description": "Void an attendance row \u2014 mandatory reason, append-only audit.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AttendanceVoidRequest",
+        "type": "object"
+      },
       "AuditLogListResponse": {
         "properties": {
           "items": {
@@ -1808,15 +1862,45 @@
         "title": "CategoryOption",
         "type": "object"
       },
+      "CentreClassification": {
+        "enum": [
+          "SATSANG",
+          "CONSTRUCTION_SITE"
+        ],
+        "title": "CentreClassification",
+        "type": "string"
+      },
       "CentreCreate": {
+        "additionalProperties": false,
         "properties": {
-          "centre_type": {
-            "$ref": "#/components/schemas/CentreType",
-            "default": "PARENT"
+          "catalogue_source_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalogue Source Centre Id"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/CentreClassification",
+            "default": "SATSANG"
           },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "hierarchy_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreHierarchyRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
@@ -1913,14 +1997,32 @@
         "title": "CentreDeactivateRequest",
         "type": "object"
       },
+      "CentreHierarchyRole": {
+        "enum": [
+          "PARENT",
+          "SATELLITE"
+        ],
+        "title": "CentreHierarchyRole",
+        "type": "string"
+      },
       "CentreRead": {
         "properties": {
-          "centre_type": {
-            "$ref": "#/components/schemas/CentreType"
+          "classification": {
+            "$ref": "#/components/schemas/CentreClassification"
           },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "hierarchy_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreHierarchyRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "title": "Id",
@@ -2013,7 +2115,8 @@
           "name",
           "code",
           "state",
-          "centre_type",
+          "classification",
+          "hierarchy_role",
           "parent_centre_id",
           "timezone",
           "street_address",
@@ -2026,20 +2129,13 @@
         "title": "CentreRead",
         "type": "object"
       },
-      "CentreType": {
-        "enum": [
-          "PARENT",
-          "SATELLITE"
-        ],
-        "title": "CentreType",
-        "type": "string"
-      },
       "CentreUpdate": {
+        "additionalProperties": false,
         "properties": {
-          "centre_type": {
+          "classification": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CentreType"
+                "$ref": "#/components/schemas/CentreClassification"
               },
               {
                 "type": "null"
@@ -2056,6 +2152,16 @@
               }
             ],
             "title": "Code"
+          },
+          "hierarchy_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreHierarchyRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "is_active": {
             "anyOf": [
@@ -3692,6 +3798,85 @@
         "title": "CycleSummary",
         "type": "object"
       },
+      "DeletionBlocker": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "message": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "DeletionBlocker",
+        "type": "object"
+      },
+      "DeletionGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "details": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "count"
+        ],
+        "title": "DeletionGroup",
+        "type": "object"
+      },
+      "DeletionOperationStatus": {
+        "enum": [
+          "STAGED",
+          "DB_COMMITTED_PENDING_PURGE",
+          "COMPLETE",
+          "PURGE_FAILED"
+        ],
+        "title": "DeletionOperationStatus",
+        "type": "string"
+      },
+      "DeletionType": {
+        "enum": [
+          "SANGAT",
+          "SEVADAR"
+        ],
+        "title": "DeletionType",
+        "type": "string"
+      },
       "DocumentChecklistItem": {
         "properties": {
           "document_id": {
@@ -3788,6 +3973,28 @@
             "title": "Candidate Id",
             "type": "string"
           },
+          "centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
+          },
           "email": {
             "anyOf": [
               {
@@ -3798,6 +4005,14 @@
               }
             ],
             "title": "Email"
+          },
+          "emergency_contacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Emergency Contacts",
+            "type": "array"
           },
           "first_name": {
             "anyOf": [
@@ -3841,7 +4056,29 @@
           },
           "score": {
             "title": "Score",
-            "type": "number"
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
           }
         },
         "required": [
@@ -3853,6 +4090,7 @@
         "type": "object"
       },
       "DuplicateCandidateRequest": {
+        "additionalProperties": false,
         "properties": {
           "centre_id": {
             "maxLength": 36,
@@ -3871,6 +4109,14 @@
               }
             ],
             "title": "Email"
+          },
+          "emergency_contacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Emergency Contacts",
+            "type": "array"
           },
           "exclude_sangat_id": {
             "anyOf": [
@@ -3919,12 +4165,254 @@
               }
             ],
             "title": "Mobile"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
           }
         },
         "required": [
           "centre_id"
         ],
         "title": "DuplicateCandidateRequest",
+        "type": "object"
+      },
+      "DuplicateMatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "emergency_contacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Emergency Contacts",
+            "type": "array"
+          },
+          "exclude_sangat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Sangat Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "DuplicateMatchRequest",
+        "type": "object"
+      },
+      "DuplicateReviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "USE_EXISTING",
+              "CREATE_SEPARATE"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "candidate_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidate Ids",
+            "type": "array"
+          },
+          "candidate_scores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Candidate Scores",
+            "type": "object"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "field_decisions": {
+            "additionalProperties": true,
+            "title": "Field Decisions",
+            "type": "object"
+          },
+          "linked_sangat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Sangat Id"
+          },
+          "result_sangat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Sangat Id"
+          },
+          "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "centre_id",
+          "candidate_ids",
+          "score",
+          "action"
+        ],
+        "title": "DuplicateReviewRequest",
+        "type": "object"
+      },
+      "DuplicateThresholdRead": {
+        "properties": {
+          "centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "threshold",
+          "source"
+        ],
+        "title": "DuplicateThresholdRead",
+        "type": "object"
+      },
+      "DuplicateThresholdUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "threshold": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "threshold"
+        ],
+        "title": "DuplicateThresholdUpdate",
         "type": "object"
       },
       "EmergencyContactEdit": {
@@ -4170,6 +4658,22 @@
         "title": "EventRead",
         "type": "object"
       },
+      "EventTypeCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "EventTypeCreate",
+        "type": "object"
+      },
       "EventTypeOption": {
         "properties": {
           "code": {
@@ -4191,6 +4695,67 @@
           "name"
         ],
         "title": "EventTypeOption",
+        "type": "object"
+      },
+      "EventTypeRead": {
+        "properties": {
+          "code": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "EventTypeRead",
+        "type": "object"
+      },
+      "EventTypeUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "EventTypeUpdate",
         "type": "object"
       },
       "EventUpdate": {
@@ -4615,10 +5180,8 @@
       },
       "GenderEnum": {
         "enum": [
-          "M",
-          "F",
-          "O",
-          "U"
+          "MALE",
+          "FEMALE"
         ],
         "title": "GenderEnum",
         "type": "string"
@@ -4743,7 +5306,7 @@
           "gender": {
             "anyOf": [
               {
-                "maxLength": 1,
+                "maxLength": 6,
                 "type": "string"
               },
               {
@@ -7328,6 +7891,171 @@
         "title": "PermissionCatalogueItem",
         "type": "object"
       },
+      "PersonDeletionPreflight": {
+        "additionalProperties": false,
+        "properties": {
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionBlocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "required_confirmations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Required Confirmations",
+            "type": "array"
+          },
+          "review_request_action": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Request Action"
+          },
+          "review_request_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Request Id"
+          },
+          "review_request_status": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Request Status"
+          },
+          "subject_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/DeletionType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id"
+        ],
+        "title": "PersonDeletionPreflight",
+        "type": "object"
+      },
+      "PersonDeletionReason": {
+        "enum": [
+          "DUPLICATE_RECORD",
+          "DATA_CORRECTION",
+          "SUBJECT_REQUEST",
+          "DECEASED",
+          "MIGRATION_CLEANUP",
+          "OTHER"
+        ],
+        "title": "PersonDeletionReason",
+        "type": "string"
+      },
+      "PersonDeletionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Confirmations",
+            "type": "array"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "physical_card_returned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Card Returned"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonDeletionReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PersonDeletionRequest",
+        "type": "object"
+      },
+      "PersonDeletionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "preflight": {
+            "$ref": "#/components/schemas/PersonDeletionPreflight"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeletionOperationStatus"
+          }
+        },
+        "required": [
+          "operation_id",
+          "status",
+          "preflight"
+        ],
+        "title": "PersonDeletionResponse",
+        "type": "object"
+      },
       "PhoneTreeFileRead": {
         "properties": {
           "file_id": {
@@ -7850,6 +8578,24 @@
         ],
         "title": "ReconciliationDecisionType",
         "type": "string"
+      },
+      "ReviewResolution": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "PERSON_DELETE_REVIEW_RESOLVED",
+              "PERSON_DELETE_APPROVED"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ReviewResolution",
+        "type": "object"
       },
       "RoleArchive": {
         "properties": {
@@ -9231,7 +9977,8 @@
         "type": "object"
       },
       "SangatCreate2": {
-        "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
+        "additionalProperties": false,
+        "description": "Create a brand-new sangat person (Add sangat form).",
         "oneOf": [
           {
             "properties": {
@@ -9274,17 +10021,6 @@
             ],
             "title": "Alt Phone"
           },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
-          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -9310,18 +10046,22 @@
               }
             ]
           },
-          "current_occupation": {
+          "duplicate_action": {
             "anyOf": [
               {
+                "enum": [
+                  "CREATE_SEPARATE",
+                  "USE_EXISTING"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Current Occupation"
+            "title": "Duplicate Action"
           },
-          "email": {
+          "duplicate_candidate_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -9330,7 +10070,25 @@
                 "type": "null"
               }
             ],
-            "title": "Email"
+            "title": "Duplicate Candidate Id"
+          },
+          "duplicate_field_decisions": {
+            "additionalProperties": true,
+            "title": "Duplicate Field Decisions",
+            "type": "object"
+          },
+          "duplicate_score": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Score"
           },
           "family": {
             "anyOf": [
@@ -9402,15 +10160,20 @@
             ],
             "title": "Mobile"
           },
-          "on_waitlist": {
-            "default": false,
-            "title": "On Waitlist",
-            "type": "boolean"
-          },
           "title": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitlist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SangatWaitlistPayload"
               },
               {
                 "type": "null"
@@ -9427,17 +10190,6 @@
       },
       "SangatDetail": {
         "properties": {
-          "age": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age"
-          },
           "alt_phone": {
             "anyOf": [
               {
@@ -9448,17 +10200,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
           },
           "centre_id": {
             "anyOf": [
@@ -9492,28 +10233,6 @@
               }
             ],
             "title": "Contact Preference"
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
           },
           "family_id": {
             "anyOf": [
@@ -9656,6 +10375,16 @@
             ],
             "title": "Seva Area"
           },
+          "sevadar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SangatSevadarSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sevadar_human_ref": {
             "anyOf": [
               {
@@ -9726,17 +10455,6 @@
       },
       "SangatListItem": {
         "properties": {
-          "age": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age"
-          },
           "family_id": {
             "anyOf": [
               {
@@ -9900,8 +10618,32 @@
         "title": "SangatListResponse",
         "type": "object"
       },
+      "SangatSevadarSummary": {
+        "properties": {
+          "has_active_seva": {
+            "default": false,
+            "title": "Has Active Seva",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "SangatSevadarSummary",
+        "type": "object"
+      },
       "SangatUpdate": {
-        "description": "Editable fields on a sangat person (contact + status).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nis owned by the family (Decision 031) \u2014 use family assign/create to change it.",
+        "additionalProperties": false,
+        "description": "Editable fields on a sangat person (contact + status).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -9913,17 +10655,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
           },
           "comments": {
             "anyOf": [
@@ -9946,28 +10677,6 @@
               }
             ],
             "title": "Contact Preference"
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
           },
           "first_name": {
             "anyOf": [
@@ -10023,17 +10732,6 @@
             ],
             "title": "Mobile"
           },
-          "on_waitlist": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "On Waitlist"
-          },
           "status": {
             "anyOf": [
               {
@@ -10045,10 +10743,31 @@
             ],
             "title": "Status"
           },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
           "title": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitlist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SangatWaitlistPayload"
               },
               {
                 "type": "null"
@@ -10059,12 +10778,61 @@
         "title": "SangatUpdate",
         "type": "object"
       },
+      "SangatWaitlistPayload": {
+        "additionalProperties": false,
+        "description": "Default SATSANG waitlist checkbox and its Sevadar-owned fields.",
+        "properties": {
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "on_waitlist": {
+            "title": "On Waitlist",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on_waitlist"
+        ],
+        "title": "SangatWaitlistPayload",
+        "type": "object"
+      },
       "SevaAreaCreate": {
-        "description": "Create a new node. ``event_type_id`` is required only for a new\ndepth-0 category \u2014 a new area/sub-area inherits its parent's event type.",
+        "additionalProperties": false,
         "properties": {
           "event_type_id": {
             "anyOf": [
               {
+                "maxLength": 36,
                 "type": "string"
               },
               {
@@ -10074,12 +10842,27 @@
             "title": "Event Type Id"
           },
           "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "parent_centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Centre Id"
           },
           "parent_id": {
             "anyOf": [
               {
+                "maxLength": 36,
                 "type": "string"
               },
               {
@@ -10087,6 +10870,18 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
           }
         },
         "required": [
@@ -10106,6 +10901,8 @@
             "type": "array"
           },
           "code": {
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Code",
             "type": "string"
           },
@@ -10129,6 +10926,10 @@
             "title": "Name",
             "type": "string"
           },
+          "parent_centre_id": {
+            "title": "Parent Centre Id",
+            "type": "string"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -10139,15 +10940,21 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
           }
         },
         "required": [
           "id",
+          "parent_centre_id",
           "parent_id",
           "event_type_id",
           "name",
           "code",
           "depth",
+          "sort_order",
           "is_active"
         ],
         "title": "SevaAreaRead",
@@ -10204,6 +11011,7 @@
         "type": "object"
       },
       "SevaAreaUpdate": {
+        "additionalProperties": false,
         "properties": {
           "is_active": {
             "anyOf": [
@@ -10219,6 +11027,8 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -10226,6 +11036,45 @@
               }
             ],
             "title": "Name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "reorder": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorder"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
           }
         },
         "title": "SevaAreaUpdate",
@@ -10239,9 +11088,8 @@
             "type": "string"
           },
           "role": {
-            "default": "SEVADAR",
-            "title": "Role",
-            "type": "string"
+            "$ref": "#/components/schemas/SevaRole",
+            "default": "SEVADAR"
           },
           "seva_area_id": {
             "title": "Seva Area Id",
@@ -10954,9 +11802,17 @@
       "SevaRole": {
         "enum": [
           "SEVADAR",
-          "COORDINATOR",
-          "ASSISTANT_COORDINATOR",
-          "LEAD"
+          "HEAD_SEVADAR",
+          "SECOND_INCHARGE",
+          "RELIEF_SEVADAR",
+          "ASSISTANT_SECRETARY",
+          "TREASURER",
+          "CONVENOR",
+          "SECRETARY",
+          "NATIONAL_TREASURER",
+          "CHAIRMAN",
+          "REPRESENTATIVE",
+          "THIRD_INCHARGE"
         ],
         "title": "SevaRole",
         "type": "string"
@@ -10987,13 +11843,12 @@
           "role": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/SevaRole"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Role"
+            ]
           },
           "seva_area_id": {
             "anyOf": [
@@ -11621,6 +12476,18 @@
             ],
             "title": "Qr Credential Id"
           },
+          "relevant_experience_yrs": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Experience Yrs"
+          },
           "role": {
             "anyOf": [
               {
@@ -11702,11 +12569,6 @@
               }
             ],
             "title": "Title"
-          },
-          "verified": {
-            "default": false,
-            "title": "Verified",
-            "type": "boolean"
           },
           "year_initiated": {
             "anyOf": [
@@ -12182,6 +13044,7 @@
         "type": "object"
       },
       "SevadarRegister": {
+        "additionalProperties": false,
         "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
@@ -12255,6 +13118,50 @@
               }
             ],
             "title": "Current Occupation"
+          },
+          "duplicate_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CREATE_SEPARATE",
+                  "USE_EXISTING"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Action"
+          },
+          "duplicate_candidate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Candidate Id"
+          },
+          "duplicate_field_decisions": {
+            "additionalProperties": true,
+            "title": "Duplicate Field Decisions",
+            "type": "object"
+          },
+          "duplicate_score": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Score"
           },
           "email": {
             "anyOf": [
@@ -12374,6 +13281,23 @@
             ],
             "title": "Previous Occupation"
           },
+          "relevant_experience_yrs": {
+            "anyOf": [
+              {
+                "maximum": 999.9,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Experience Yrs"
+          },
           "sangat_id": {
             "anyOf": [
               {
@@ -12386,9 +13310,8 @@
             "title": "Sangat Id"
           },
           "status": {
-            "default": "ACTIVE",
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/SevadarStatus",
+            "default": "Active"
           },
           "suburb": {
             "anyOf": [
@@ -12411,11 +13334,6 @@
               }
             ]
           },
-          "verified": {
-            "default": false,
-            "title": "Verified",
-            "type": "boolean"
-          },
           "year_initiated": {
             "anyOf": [
               {
@@ -12435,7 +13353,20 @@
         "title": "SevadarRegister",
         "type": "object"
       },
+      "SevadarStatus": {
+        "enum": [
+          "Active",
+          "Cancelled",
+          "On Break",
+          "Pipeline",
+          "Closed",
+          "Blocked"
+        ],
+        "title": "SevadarStatus",
+        "type": "string"
+      },
       "SevadarUpdate": {
+        "additionalProperties": false,
         "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (certificates), when present, REPLACE the sevadar's\nexisting rows. Weekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
@@ -12655,16 +13586,32 @@
             ],
             "title": "Previous Occupation"
           },
-          "status": {
+          "relevant_experience_yrs": {
             "anyOf": [
               {
+                "maximum": 999.9,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Status"
+            "title": "Relevant Experience Yrs"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SevadarStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "suburb": {
             "anyOf": [
@@ -12686,17 +13633,6 @@
                 "type": "null"
               }
             ]
-          },
-          "verified": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Verified"
           },
           "year_initiated": {
             "anyOf": [
@@ -12737,6 +13673,17 @@
               }
             ],
             "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "general_comments": {
             "anyOf": [
@@ -12802,8 +13749,8 @@
             "title": "Seva Continuous Start Date"
           },
           "status": {
-            "$ref": "#/components/schemas/SevdarStatus",
-            "default": "PENDING"
+            "$ref": "#/components/schemas/SevadarStatus",
+            "default": "Pipeline"
           },
           "year_initiated": {
             "anyOf": [
@@ -12846,6 +13793,17 @@
               }
             ],
             "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "general_comments": {
             "anyOf": [
@@ -12892,18 +13850,6 @@
           "is_initiated": {
             "title": "Is Initiated",
             "type": "boolean"
-          },
-          "last_verified_at": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Verified At"
           },
           "legacy_sevadar_id": {
             "anyOf": [
@@ -12994,11 +13940,7 @@
             "title": "Seva Continuous Start Date"
           },
           "status": {
-            "$ref": "#/components/schemas/SevdarStatus"
-          },
-          "verified": {
-            "title": "Verified",
-            "type": "boolean"
+            "$ref": "#/components/schemas/SevadarStatus"
           },
           "year_initiated": {
             "anyOf": [
@@ -13024,22 +13966,10 @@
           "relevant_experience_yrs",
           "induction_completed",
           "general_comments",
-          "seva_continuous_start_date",
-          "verified",
-          "last_verified_at"
+          "seva_continuous_start_date"
         ],
         "title": "SevdarRead",
         "type": "object"
-      },
-      "SevdarStatus": {
-        "enum": [
-          "ACTIVE",
-          "INACTIVE",
-          "BLOCKED",
-          "PENDING"
-        ],
-        "title": "SevdarStatus",
-        "type": "string"
       },
       "SuburbOption": {
         "properties": {
@@ -13540,11 +14470,10 @@
       },
       "TitleEnum": {
         "enum": [
-          "Mr",
-          "Mrs",
-          "Ms",
-          "Dr",
-          "Other"
+          "MR",
+          "MRS",
+          "MS",
+          "OTHER"
         ],
         "title": "TitleEnum",
         "type": "string"
@@ -14857,6 +15786,7 @@
         "type": "object"
       },
       "WaitlistEntryCreate": {
+        "additionalProperties": false,
         "properties": {
           "centre_id": {
             "title": "Centre Id",
@@ -17523,6 +18453,237 @@
         ]
       }
     },
+    "/api/v1/duplicate-matching/candidates": {
+      "post": {
+        "operationId": "candidates_api_v1_duplicate_matching_candidates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateMatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Candidates Api V1 Duplicate Matching Candidates Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Candidates",
+        "tags": [
+          "duplicate-matching"
+        ]
+      }
+    },
+    "/api/v1/duplicate-matching/reviews": {
+      "post": {
+        "operationId": "create_review_api_v1_duplicate_matching_reviews_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Review Api V1 Duplicate Matching Reviews Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Review",
+        "tags": [
+          "duplicate-matching"
+        ]
+      }
+    },
+    "/api/v1/duplicate-matching/threshold": {
+      "get": {
+        "operationId": "read_threshold_api_v1_duplicate_matching_threshold_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateThresholdRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Threshold",
+        "tags": [
+          "duplicate-matching"
+        ]
+      }
+    },
+    "/api/v1/duplicate-matching/threshold/centres/{centre_id}": {
+      "put": {
+        "operationId": "update_centre_threshold_api_v1_duplicate_matching_threshold_centres__centre_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateThresholdUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateThresholdRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Centre Threshold",
+        "tags": [
+          "duplicate-matching"
+        ]
+      }
+    },
+    "/api/v1/duplicate-matching/threshold/global": {
+      "put": {
+        "operationId": "update_global_threshold_api_v1_duplicate_matching_threshold_global_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateThresholdUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateThresholdRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Global Threshold",
+        "tags": [
+          "duplicate-matching"
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "operationId": "list_events_api_v1_events_get",
@@ -17677,6 +18838,144 @@
         ]
       }
     },
+    "/api/v1/events/event-types": {
+      "get": {
+        "operationId": "list_event_type_admin_api_v1_events_event_types_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventTypeRead"
+                  },
+                  "title": "Response List Event Type Admin Api V1 Events Event Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Event Type Admin",
+        "tags": [
+          "events"
+        ]
+      },
+      "post": {
+        "operationId": "create_event_type_api_v1_events_event_types_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventTypeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTypeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Event Type",
+        "tags": [
+          "events"
+        ]
+      }
+    },
+    "/api/v1/events/event-types/{event_type_id}": {
+      "patch": {
+        "operationId": "update_event_type_api_v1_events_event_types__event_type_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_type_id",
+            "required": true,
+            "schema": {
+              "title": "Event Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventTypeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTypeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Event Type",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/api/v1/events/{event_id}": {
       "get": {
         "operationId": "get_event_api_v1_events__event_id__get",
@@ -17791,7 +19090,7 @@
             }
           },
           {
-            "description": "Search by suburb or active family member name",
+            "description": "Search by suburb, family member name or phone (digits)",
             "in": "query",
             "name": "search",
             "required": false,
@@ -17805,7 +19104,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search by suburb or active family member name",
+              "description": "Search by suburb, family member name or phone (digits)",
               "title": "Search"
             }
           },
@@ -17882,7 +19181,7 @@
             }
           },
           {
-            "description": "Search by suburb or active family member name",
+            "description": "Search by suburb, family member name or phone (digits)",
             "in": "query",
             "name": "search",
             "required": false,
@@ -17896,7 +19195,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search by suburb or active family member name",
+              "description": "Search by suburb, family member name or phone (digits)",
               "title": "Search"
             }
           },
@@ -19237,6 +20536,313 @@
         ]
       }
     },
+    "/api/v1/person-deletion/operations/{operation_id}/retry": {
+      "post": {
+        "operationId": "retry_deletion_api_v1_person_deletion_operations__operation_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Deletion",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
+    "/api/v1/person-deletion/reviews/{review_id}/resolve": {
+      "post": {
+        "operationId": "resolve_deletion_review_api_v1_person_deletion_reviews__review_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewResolution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Resolve Deletion Review Api V1 Person Deletion Reviews  Review Id  Resolve Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Deletion Review",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
+    "/api/v1/person-deletion/sangat/{sangat_id}": {
+      "get": {
+        "operationId": "preflight_sangat_deletion_api_v1_person_deletion_sangat__sangat_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "physical_card_returned",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Physical Card Returned"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionPreflight"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preflight Sangat Deletion",
+        "tags": [
+          "person-deletion"
+        ]
+      },
+      "post": {
+        "operationId": "delete_sangat_api_v1_person_deletion_sangat__sangat_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sangat",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
+    "/api/v1/person-deletion/sevadar/{sevadar_id}": {
+      "get": {
+        "operationId": "preflight_sevadar_deletion_api_v1_person_deletion_sevadar__sevadar_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "physical_card_returned",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Physical Card Returned"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionPreflight"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preflight Sevadar Deletion",
+        "tags": [
+          "person-deletion"
+        ]
+      },
+      "post": {
+        "operationId": "delete_sevadar_api_v1_person_deletion_sevadar__sevadar_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDeletionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sevadar",
+        "tags": [
+          "person-deletion"
+        ]
+      }
+    },
     "/api/v1/qr-credentials/check-in": {
       "post": {
         "description": "Resolve, confirm and record one QR attendance event.",
@@ -19862,6 +21468,23 @@
           },
           {
             "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
             "name": "date_from",
             "required": false,
             "schema": {
@@ -20039,6 +21662,23 @@
                 }
               ],
               "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
             }
           },
           {
@@ -21117,9 +22757,17 @@
                 {
                   "enum": [
                     "SEVADAR",
-                    "COORDINATOR",
-                    "ASSISTANT_COORDINATOR",
-                    "LEAD"
+                    "HEAD_SEVADAR",
+                    "SECOND_INCHARGE",
+                    "RELIEF_SEVADAR",
+                    "ASSISTANT_SECRETARY",
+                    "TREASURER",
+                    "CONVENOR",
+                    "SECRETARY",
+                    "NATIONAL_TREASURER",
+                    "CHAIRMAN",
+                    "REPRESENTATIVE",
+                    "THIRD_INCHARGE"
                   ],
                   "type": "string"
                 },
@@ -21269,9 +22917,17 @@
                 {
                   "enum": [
                     "SEVADAR",
-                    "COORDINATOR",
-                    "ASSISTANT_COORDINATOR",
-                    "LEAD"
+                    "HEAD_SEVADAR",
+                    "SECOND_INCHARGE",
+                    "RELIEF_SEVADAR",
+                    "ASSISTANT_SECRETARY",
+                    "TREASURER",
+                    "CONVENOR",
+                    "SECRETARY",
+                    "NATIONAL_TREASURER",
+                    "CHAIRMAN",
+                    "REPRESENTATIVE",
+                    "THIRD_INCHARGE"
                   ],
                   "type": "string"
                 },
@@ -21617,8 +23273,25 @@
     },
     "/api/v1/rotation/categories": {
       "get": {
-        "description": "Depth-0 seva areas for centre rotation (Property / Satsang / National / \u2026).\n\nScoped to the regular ``REGS.*`` taxonomy \u2014 the ``MASTR.*`` duplicates belong\nto the master-tour module, not centre rotation, and would only confuse the picker.",
         "operationId": "list_categories_api_v1_rotation_categories_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -21633,6 +23306,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Categories",
@@ -22627,6 +24310,24 @@
             }
           },
           {
+            "description": "MALE | FEMALE",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "MALE | FEMALE",
+              "title": "Gender"
+            }
+          },
+          {
             "description": "all | sevadars | non_sevadars",
             "in": "query",
             "name": "filter",
@@ -22643,24 +24344,6 @@
               "default": "all",
               "description": "all | sevadars | non_sevadars",
               "title": "Filter"
-            }
-          },
-          {
-            "description": "M | F | O | U",
-            "in": "query",
-            "name": "gender",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "M | F | O | U",
-              "title": "Gender"
             }
           },
           {
@@ -23234,6 +24917,24 @@
             }
           },
           {
+            "description": "MALE | FEMALE",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "MALE | FEMALE",
+              "title": "Gender"
+            }
+          },
+          {
             "description": "all | sevadars | non_sevadars",
             "in": "query",
             "name": "filter",
@@ -23250,24 +24951,6 @@
               "default": "all",
               "description": "all | sevadars | non_sevadars",
               "title": "Filter"
-            }
-          },
-          {
-            "description": "M | F | O | U",
-            "in": "query",
-            "name": "gender",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "M | F | O | U",
-              "title": "Gender"
             }
           },
           {
@@ -23410,7 +25093,7 @@
         ]
       },
       "patch": {
-        "description": "Update an existing sangat person's contact / status fields.\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is\nowned by the family (Decision 031).",
+        "description": "Update an existing sangat person's contact / status fields.\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nupdates the linked family (Decision 031).",
         "operationId": "update_sangat_api_v1_sangat__sangat_id__patch",
         "parameters": [
           {
@@ -23516,11 +25199,25 @@
     },
     "/api/v1/seva-areas": {
       "get": {
-        "description": "Return the seva area tree.\n\nBy default returns depth-0 categories with their full nested children\n(selectin-loaded via the relationship).  Use ?flat=true for a flat list,\n?depth=0 for categories only, or ?category=Satsang to restrict to one subtree.",
         "operationId": "list_seva_areas_api_v1_seva_areas_get",
         "parameters": [
           {
-            "description": "Filter to this category name (depth-0)",
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
             "in": "query",
             "name": "category",
             "required": false,
@@ -23533,12 +25230,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter to this category name (depth-0)",
               "title": "Category"
             }
           },
           {
-            "description": "Filter by event_type code",
             "in": "query",
             "name": "event_type",
             "required": false,
@@ -23551,12 +25246,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by event_type code",
               "title": "Event Type"
             }
           },
           {
-            "description": "Return only nodes at this depth (0=categories)",
             "in": "query",
             "name": "depth",
             "required": false,
@@ -23569,30 +25262,25 @@
                   "type": "null"
                 }
               ],
-              "description": "Return only nodes at this depth (0=categories)",
               "title": "Depth"
             }
           },
           {
-            "description": "Return flat list instead of nested tree",
             "in": "query",
             "name": "flat",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Return flat list instead of nested tree",
               "title": "Flat",
               "type": "boolean"
             }
           },
           {
-            "description": "Include inactive nodes",
             "in": "query",
             "name": "include_inactive",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Include inactive nodes",
               "title": "Include Inactive",
               "type": "boolean"
             }
@@ -23671,7 +25359,6 @@
     },
     "/api/v1/seva-areas/event-types": {
       "get": {
-        "description": "All event types, for the new-category picker.",
         "operationId": "list_event_types_api_v1_seva_areas_event_types_get",
         "responses": {
           "200": {
@@ -24423,7 +26110,7 @@
     },
     "/api/v1/sevadars": {
       "get": {
-        "description": "List sevadars, enriched with sangat name/gender and current active seva area.\n\nSupports filtering by centre_id, category (root seva area name), sevadar\nstatus, gender, initiated/verified flags, and a search on sangat name or\nphone number.",
+        "description": "List sevadars, enriched with sangat name/gender and current active seva area.\n\nSupports filtering by centre_id, category (root seva area name), sevadar\nstatus, gender, and initiated flags, and a search on sangat name or\nphone number.",
         "operationId": "list_sevadars_api_v1_sevadars_get",
         "parameters": [
           {
@@ -24477,7 +26164,7 @@
             }
           },
           {
-            "description": "M | F | O | U",
+            "description": "MALE | FEMALE",
             "in": "query",
             "name": "gender",
             "required": false,
@@ -24490,7 +26177,7 @@
                   "type": "null"
                 }
               ],
-              "description": "M | F | O | U",
+              "description": "MALE | FEMALE",
               "title": "Gender"
             }
           },
@@ -24510,24 +26197,6 @@
               ],
               "description": "Filter on is_initiated",
               "title": "Initiated"
-            }
-          },
-          {
-            "description": "Filter on verified",
-            "in": "query",
-            "name": "verified",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Filter on verified",
-              "title": "Verified"
             }
           },
           {
@@ -24935,7 +26604,7 @@
             }
           },
           {
-            "description": "M | F | O | U",
+            "description": "MALE | FEMALE",
             "in": "query",
             "name": "gender",
             "required": false,
@@ -24948,7 +26617,7 @@
                   "type": "null"
                 }
               ],
-              "description": "M | F | O | U",
+              "description": "MALE | FEMALE",
               "title": "Gender"
             }
           },
@@ -24968,24 +26637,6 @@
               ],
               "description": "Filter on is_initiated",
               "title": "Initiated"
-            }
-          },
-          {
-            "description": "Filter on verified",
-            "in": "query",
-            "name": "verified",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Filter on verified",
-              "title": "Verified"
             }
           },
           {
@@ -25460,6 +27111,130 @@
           }
         },
         "summary": "Attendance Today",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/correct": {
+      "post": {
+        "description": "Supersede one attendance row with corrected times linked to the original.",
+        "operationId": "correct_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__correct_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attendance_id",
+            "required": true,
+            "schema": {
+              "title": "Attendance Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceCorrectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Attendance",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/void": {
+      "post": {
+        "description": "Void one attendance row. Original provenance is preserved; row is excluded from counts.",
+        "operationId": "void_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__void_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attendance_id",
+            "required": true,
+            "schema": {
+              "title": "Attendance Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceVoidRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Void Attendance",
         "tags": [
           "attendance"
         ]

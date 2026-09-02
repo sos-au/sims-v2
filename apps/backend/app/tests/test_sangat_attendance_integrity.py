@@ -132,15 +132,15 @@ def test_legacy_import_accepts_later_migration_revision() -> None:
     assert migrate_sangat_attendance._is_at_or_after(
         scripts, "0095_coordinator_event_read", "0094_sangat_attendance_drop_event"
     )
-
-
-def test_legacy_import_traverses_merge_revision_parents() -> None:
-    scripts = migrate_sangat_attendance.ScriptDirectory.from_config(
-        migrate_sangat_attendance.Config("alembic.ini")
+    assert migrate_sangat_attendance._is_at_or_after(
+        scripts, "0120_sevadar_attendance_corrections", "0094_sangat_attendance_drop_event"
     )
 
-    assert migrate_sangat_attendance._is_at_or_after(
-        scripts, "0122_merge_rotation_and_canonical_heads", "0094_sangat_attendance_drop_event"
+
+def test_legacy_import_skips_empty_insert(migrated_session: Session) -> None:
+    migrate_sangat_attendance._insert_rows(migrated_session, [])
+    assert (
+        migrated_session.execute(text("SELECT COUNT(*) FROM sangat_attendance")).scalar_one() == 0
     )
 
 
@@ -336,7 +336,7 @@ def test_migration_refuses_duplicate_centre_days(tmp_path: Path) -> None:
     try:
         with Session(engine) as session:
             centre = _centre(session)
-            event_type = EventType(code="REGS", name="Satsang")
+            event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)
             session.flush()
             now = datetime(2026, 8, 1)
@@ -630,7 +630,7 @@ def test_migration_preserves_populated_rows(tmp_path: Path) -> None:
         with Session(engine) as session:
             centre = _centre(session)
             centre_id = centre.id
-            event_type = EventType(code="REGS", name="Satsang")
+            event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)
             session.flush()
             event_row = Event(
@@ -698,7 +698,7 @@ def test_migration_rejects_mismatched_event_scope(tmp_path: Path) -> None:
         with Session(engine) as session:
             centre = _centre(session)
             other = _centre(session, "Sydney", "SYD")
-            event_type = EventType(code="REGS", name="Satsang")
+            event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)
             session.flush()
             event_row = Event(

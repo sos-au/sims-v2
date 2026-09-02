@@ -224,3 +224,25 @@ def record_field_changes(
             correlation_id=correlation_id,
             reason=reason,
         )
+
+
+def record_duplicate_review_event(
+    db: Session,
+    *,
+    review_id: str,
+    actor_id: str,
+    centre_id: str,
+    action: str,
+) -> None:
+    """Audit a review decision without recording submitted personal values."""
+    record_registered(
+        db,
+        action="duplicate_review.record",
+        entity_type="duplicate_review",
+        entity_id=review_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="decision",
+        old_value=None,
+        new_value=action,
+    )

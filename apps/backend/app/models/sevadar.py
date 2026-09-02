@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Optional
 
+import sqlalchemy as sa
 from pydantic import ConfigDict
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
@@ -13,11 +14,13 @@ from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 
 
-class SevdarStatus(str, Enum):
-    ACTIVE = "ACTIVE"
-    INACTIVE = "INACTIVE"
-    BLOCKED = "BLOCKED"
-    PENDING = "PENDING"
+class SevadarStatus(str, Enum):
+    ACTIVE = "Active"
+    CANCELLED = "Cancelled"
+    ON_BREAK = "On Break"
+    PIPELINE = "Pipeline"
+    CLOSED = "Closed"
+    BLOCKED = "Blocked"
 
 
 class SevadarProfileKind(str, Enum):
@@ -42,6 +45,7 @@ def normalise_certificate_review_status(value: object) -> str:
 class Sevadar(AuditBase, table=True):
     __tablename__ = "sevadar"
 
+    email: Optional[str] = Field(default=None, max_length=255, nullable=True)
     sangat_id: str = Field(
         foreign_key="sangat.id", max_length=36, unique=True, nullable=False, index=True
     )
@@ -54,7 +58,19 @@ class Sevadar(AuditBase, table=True):
     profile_kind: str = Field(
         default=SevadarProfileKind.PERMANENT.value, max_length=16, nullable=False
     )
-    status: SevdarStatus = Field(default=SevdarStatus.PENDING, nullable=False)
+    status: SevadarStatus = Field(
+        default=SevadarStatus.PIPELINE,
+        sa_column=sa.Column(
+            sa.Enum(
+                SevadarStatus,
+                name="sevadarstatus",
+                values_callable=lambda enum: [item.value for item in enum],
+                create_constraint=True,
+            ),
+            nullable=False,
+            server_default=SevadarStatus.PIPELINE.value,
+        ),
+    )
     birth_year: Optional[int] = Field(default=None, nullable=True)
     year_initiated: Optional[int] = Field(default=None, nullable=True)
     is_initiated: bool = Field(default=False, nullable=False)
@@ -65,9 +81,7 @@ class Sevadar(AuditBase, table=True):
     induction_completed_at: Optional[date] = Field(default=None, nullable=True)
     general_comments: Optional[str] = Field(default=None, nullable=True)
     seva_continuous_start_date: Optional[date] = Field(default=None, nullable=True)
-    verified: bool = Field(default=False, nullable=False)
-    last_verified_at: Optional[date] = Field(default=None, nullable=True)
-    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    # Live verification is retained only on certificate records.
 
     # Relationships
     sangat: Optional["Sangat"] = Relationship(back_populates="sevadar")  # noqa: F821
@@ -134,9 +148,7 @@ class SevadarCertificate(AuditBase, table=True):
     file_id: Optional[str] = Field(
         default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
     )
-    # Manual verification: a human has checked the physical/scanned copy of
-    # this certificate against the record. Independent of review_status and
-    # centre check-in rules — mirrors Sevadar.verified / last_verified_at.
+    # Manual verification is independent of the review status and centre rules.
     manually_verified: bool = Field(default=False, nullable=False)
     manually_verified_at: Optional[datetime] = Field(
         default=None, sa_type=UTCDateTime, nullable=True
@@ -204,6 +216,7 @@ class CertificateVerificationRead(SQLModel):
 
 class EmergencyContactRelationship(str, Enum):
     PARENT = "PARENT"
+    GUARDIAN = "GUARDIAN"
     SPOUSE = "SPOUSE"
     SIBLING = "SIBLING"
     CHILD = "CHILD"
@@ -231,8 +244,9 @@ class EmergencyContact(AuditBase, table=True):
 class SevdarCreate(SQLModel):
     model_config = ConfigDict(extra="forbid")
 
+    email: Optional[str] = None
     sangat_id: str
-    status: SevdarStatus = SevdarStatus.PENDING
+    status: SevadarStatus = SevadarStatus.PIPELINE
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: bool = False
@@ -250,8 +264,9 @@ class SevdarRead(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
+    email: Optional[str] = None
     profile_kind: str = SevadarProfileKind.PERMANENT.value
-    status: SevdarStatus
+    status: SevadarStatus
     birth_year: Optional[int]
     year_initiated: Optional[int]
     is_initiated: bool
@@ -266,5 +281,3 @@ class SevdarRead(SQLModel):
     qr_credential_id: Optional[str] = None
     general_comments: Optional[str]
     seva_continuous_start_date: Optional[date]
-    verified: bool
-    last_verified_at: Optional[date]

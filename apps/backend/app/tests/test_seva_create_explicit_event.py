@@ -17,7 +17,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -39,12 +39,17 @@ def _assign(session: Session, user: User, role: Role, *, centre_id: str | None =
     session.commit()
 
 
-def _taxonomy(session: Session, *, suffix: str) -> tuple[EventType, SevaArea]:
+def _taxonomy(session: Session, *, suffix: str, centre_id: str) -> tuple[EventType, SevaArea]:
     et = EventType(code=f"ET-{suffix}", name=f"Type {suffix}")
     category = SevaArea(
-        event_type_id=et.id, name=f"Category {suffix}", code=f"CAT.{suffix}", depth=0
+        parent_centre_id=centre_id,
+        event_type_id=et.id,
+        name=f"Category {suffix}",
+        code=f"CAT.{suffix}",
+        depth=0,
     )
     area = SevaArea(
+        parent_centre_id=centre_id,
         event_type_id=et.id,
         parent_id=category.id,
         name=f"Area {suffix}",
@@ -52,6 +57,7 @@ def _taxonomy(session: Session, *, suffix: str) -> tuple[EventType, SevaArea]:
         depth=1,
     )
     leaf = SevaArea(
+        parent_centre_id=centre_id,
         event_type_id=et.id,
         parent_id=area.id,
         name=f"Leaf {suffix}",
@@ -65,13 +71,15 @@ def _taxonomy(session: Session, *, suffix: str) -> tuple[EventType, SevaArea]:
     return et, leaf
 
 
-def _fixture(session: Session, suffix: str = "A") -> tuple[Centre, Event, SevaArea, Sevadar, User]:
+def _fixture(
+    session: Session, suffix: str = "A", status: SevadarStatus = SevadarStatus.ACTIVE
+) -> tuple[Centre, Event, SevaArea, Sevadar, User]:
     centre = Centre(name=f"Centre {suffix}", code=f"SC{suffix}")
     session.add(centre)
     session.commit()
     session.refresh(centre)
 
-    et, leaf = _taxonomy(session, suffix=suffix)
+    et, leaf = _taxonomy(session, suffix=suffix, centre_id=centre.id)
     event = Event(centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}", is_active=True)
     sangat = Sangat(centre_id=centre.id, first_name=f"Person {suffix}")
     session.add_all([event, sangat])
@@ -79,7 +87,7 @@ def _fixture(session: Session, suffix: str = "A") -> tuple[Centre, Event, SevaAr
     session.refresh(event)
     session.refresh(sangat)
 
-    sevadar = Sevadar(sangat_id=sangat.id)
+    sevadar = Sevadar(sangat_id=sangat.id, status=status)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)
@@ -141,7 +149,7 @@ def test_create_does_not_auto_pick_first_event_by_name(authz_client, session: Se
         json={
             "event_id": event_a.id,
             "seva_area_id": leaf.id,
-            "role": "COORDINATOR",
+            "role": "CONVENOR",
             "start_date": "2026-08-10",
         },
     )
@@ -152,7 +160,7 @@ def test_create_does_not_auto_pick_first_event_by_name(authz_client, session: Se
 
 def test_create_rejects_event_type_mismatch(authz_client, session: Session) -> None:
     centre, event, leaf, sevadar, user = _fixture(session, "MIS")
-    other_et, _other_leaf = _taxonomy(session, suffix="MIS2")
+    other_et, _other_leaf = _taxonomy(session, suffix="MIS2", centre_id=centre.id)
     other_event = Event(
         centre_id=centre.id, event_type_id=other_et.id, name="Other type", is_active=True
     )
@@ -223,3 +231,14 @@ def test_create_rejects_event_at_other_centre(authz_client, session: Session) ->
     assert resp.status_code == 422
     detail = resp.json()["detail"].lower()
     assert "centre" in detail or "event" in detail
+
+
+def test_create_rejects_pipeline_sevadar(authz_client, session: Session) -> None:
+    _centre, event, leaf, sevadar, user = _fixture(session, "PIPE", status=SevadarStatus.PIPELINE)
+    authz_client.set_user(user)
+    resp = authz_client.post(
+        f"{API}/{sevadar.id}/seva",
+        json={"event_id": event.id, "seva_area_id": leaf.id, "role": "SEVADAR"},
+    )
+    assert resp.status_code == 422
+    assert "Active Sevadar" in resp.json()["detail"]

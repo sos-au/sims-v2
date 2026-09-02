@@ -17,7 +17,7 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -67,14 +67,14 @@ def _make_sevadar(
         last_name=last_name,
         mobile=mobile,
         alt_phone=alt_phone,
-        gender=GenderEnum.F,
+        gender=GenderEnum.FEMALE,
         birth_year=1985,
     )
     session.add(sangat)
     session.flush()
     sevadar = Sevadar(
         sangat_id=sangat.id,
-        status=SevdarStatus.ACTIVE,
+        status=SevadarStatus.ACTIVE,
         birth_year=1985,
     )
     session.add(sevadar)

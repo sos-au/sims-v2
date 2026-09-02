@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, date
-from typing import Optional
+from datetime import UTC
+from typing import Any, Literal, Optional
 
 from fastapi import (
     APIRouter,
@@ -58,11 +58,15 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
+from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
+    family_search_where_parts,
     link_sangat_to_family,
     require_family_in_centre,
+    set_family_suburb_for_sangat,
     suburb_contains_param,
     suburb_contains_sql,
 )
@@ -82,10 +86,17 @@ from app.services.identifiers import (
     current_human_references,
 )
 from app.services.people_search import build_search_clauses
+from app.services.pipeline import (
+    BlockedSevadarError,
+    MissingPipelineFieldsError,
+    PipelineError,
+    apply_waitlist_checkbox,
+)
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     find_duplicate_candidates,
     find_duplicate_sangat_id,
+    record_duplicate_review,
 )
 from app.services.sangat_list_export import (
     build_sangat_list_export,
@@ -106,7 +117,7 @@ class SangatListItem(SQLModel):
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
-    gender: Optional[str] = None  # "M" | "F" | "O" | "U" | null
+    gender: Optional[str] = None  # "MALE" | "FEMALE" | null
     mobile: Optional[str] = None
     status: str
     suburb: Optional[str] = None  # from linked family (Decision 031)
@@ -115,7 +126,6 @@ class SangatListItem(SQLModel):
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
     family_label: Optional[str] = None  # the family's canonical human reference
-    age: Optional[int] = None  # current year - sangat.birth_year
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
 
@@ -125,11 +135,15 @@ class SangatListResponse(SQLModel):
 
 
 class DuplicateCandidateRequest(SQLModel):
+    model_config = ConfigDict(extra="forbid")
     centre_id: str = Field(min_length=1, max_length=36)
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=255)
+    name: Optional[str] = Field(default=None, max_length=255)
     mobile: Optional[str] = Field(default=None, max_length=20)
     email: Optional[str] = Field(default=None, max_length=255)
+    suburb: Optional[str] = Field(default=None, max_length=100)
+    emergency_contacts: list[dict[str, object]] = Field(default_factory=list)
     exclude_sangat_id: Optional[str] = Field(default=None, max_length=36)
 
 
@@ -139,8 +153,13 @@ class DuplicateCandidateRead(SQLModel):
     last_name: Optional[str] = None
     mobile: Optional[str] = None
     email: Optional[str] = None
-    score: float
+    score: int
     reasons: list[str]
+    centre_id: Optional[str] = None
+    centre_name: Optional[str] = None
+    suburb: Optional[str] = None
+    emergency_contacts: list[dict[str, object]] = Field(default_factory=list)
+    status: Optional[str] = None
 
 
 class HouseholdSangat(SQLModel):
@@ -149,6 +168,23 @@ class HouseholdSangat(SQLModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     is_sevadar: bool
+
+
+class SangatSevadarSummary(SQLModel):
+    id: str
+    status: str
+    has_active_seva: bool = False
+
+
+class SangatWaitlistPayload(SQLModel):
+    """Default SATSANG waitlist checkbox and its Sevadar-owned fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    on_waitlist: bool
+    email: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
 
 
 class SangatDetail(SQLModel):
@@ -161,21 +197,18 @@ class SangatDetail(SQLModel):
     middle_name: Optional[str] = None
     gender: Optional[str] = None
     mobile: Optional[str] = None
-    email: Optional[str] = None
     alt_phone: Optional[str] = None
     status: str
     suburb: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     sevadar_human_ref: Optional[str] = None
+    sevadar: Optional[SangatSevadarSummary] = None
     seva_area: Optional[str] = None
     family_id: Optional[str] = None
     family_label: Optional[str] = None
-    age: Optional[int] = None
     on_waitlist: bool = False
     waitlist_entry_id: Optional[str] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
@@ -184,13 +217,9 @@ class SangatDetail(SQLModel):
 
 
 class SangatUpdate(SQLModel):
-    """Editable fields on a sangat person (contact + status).
+    """Editable fields on a sangat person (contact + status)."""
 
-    All optional — only fields present in the request are updated. Mirrors
-    SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
-    legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
-    is owned by the family (Decision 031) — use family assign/create to change it.
-    """
+    model_config = ConfigDict(extra="forbid")
 
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -199,15 +228,14 @@ class SangatUpdate(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
+    # Household address is owned by the linked family.
+    suburb: Optional[str] = None
+
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
-    # Tick the seva waitlist on/off for this sangat person (SATSANG, centre's
-    # default waitlist). True ensures an entry exists; False soft-removes it.
-    on_waitlist: Optional[bool] = None
+    # The nested payload keeps Sevadar-owned fields out of Sangat's schema.
+    waitlist: Optional[SangatWaitlistPayload] = None
 
 
 class FamilyCreateInline(SQLModel):
@@ -232,12 +260,7 @@ class FamilyCreateInline(SQLModel):
 
 
 class SangatCreate2(SQLModel):
-    """Create a brand-new sangat person (Add sangat form).
-
-    Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
-    app.models.sangat. Requires joining an existing family or creating one with
-    suburb (Decision 031).
-    """
+    """Create a brand-new sangat person (Add sangat form)."""
 
     centre_id: str
     first_name: str
@@ -247,12 +270,13 @@ class SangatCreate2(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
-    on_waitlist: bool = False
+    waitlist: Optional[SangatWaitlistPayload] = None
+    duplicate_action: Literal["CREATE_SEPARATE", "USE_EXISTING"] | None = None
+    duplicate_candidate_id: Optional[str] = None
+    duplicate_score: Optional[int] = Field(default=None, ge=0, le=100)
+    duplicate_field_decisions: dict[str, object] = Field(default_factory=dict)
     family_id: Optional[str] = Field(
         default=None,
         min_length=1,
@@ -262,6 +286,7 @@ class SangatCreate2(SQLModel):
     family: Optional[FamilyCreateInline] = None
 
     model_config = ConfigDict(
+        extra="forbid",
         json_schema_extra={
             "oneOf": [
                 {
@@ -281,7 +306,7 @@ class SangatCreate2(SQLModel):
                     },
                 },
             ]
-        }
+        },
     )
 
     @model_validator(mode="after")
@@ -334,7 +359,7 @@ class FamilyItem(SQLModel):
 
 # Seva noise exclusions (mirrors sevadars.py constants)
 _EXCLUDED_AREA_NAMES = {"Attendance Register"}
-_EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+_EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 
 def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> Optional[str]:
@@ -343,7 +368,9 @@ def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> O
         text(
             "SELECT sv.seva_area_id "
             "FROM seva sv "
-            "WHERE sv.sevadar_id = :sid AND sv.status = 'ACTIVE' "
+            "WHERE sv.sevadar_id = :sid "
+            "AND sv.status = 'ACTIVE' "
+            "AND sv.deleted_at IS NULL "
             "ORDER BY sv.start_date DESC"
         ),
         {"sid": sevadar_id},
@@ -398,7 +425,10 @@ def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> O
 
 
 def _get_exclude_et_ids(db) -> set[str]:
-    rows = db.execute(text("SELECT id FROM event_type WHERE code IN ('MASTR')")).all()
+    rows = db.execute(
+        text("SELECT id FROM event_type WHERE code = :code"),
+        {"code": MASTER_TOUR_EVENT_TYPE_CODE},
+    ).all()
     return {r[0] for r in rows}
 
 
@@ -501,22 +531,27 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
 
 
 def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
-    """Soft-remove any active waitlist entries for this sangat person (untick)."""
+    """Soft-remove the active default SATSANG entry for this sangat person."""
+    type_id = _satsang_type_id(db)
+    if type_id is None:
+        return
     now = utc_now_naive()
     active = db.execute(
         text(
-            "SELECT id, centre_id FROM waitlist_entry WHERE sangat_id = :sid AND deleted_at IS NULL"
+            "SELECT id, centre_id FROM waitlist_entry "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid AND deleted_at IS NULL"
         ),
-        {"sid": sangat_id},
+        {"sid": sangat_id, "tid": type_id},
     ).all()
     if not active:
         return
     db.execute(
         text(
-            "UPDATE waitlist_entry SET deleted_at = :now, updated_by = :uid, "
-            "updated_at = :now WHERE sangat_id = :sid AND deleted_at IS NULL"
+            "UPDATE waitlist_entry SET deleted_at = :now, removed_at = :now, "
+            "status = 'REMOVED', updated_by = :uid, updated_at = :now "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid AND deleted_at IS NULL"
         ),
-        {"now": now, "sid": sangat_id, "uid": user_id},
+        {"now": now, "sid": sangat_id, "tid": type_id, "uid": user_id},
     )
     for row in active:
         audit_service.record_registered(
@@ -531,6 +566,39 @@ def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
             new_value=now,
             reason="sangat_off_waitlist",
         )
+
+
+def _apply_waitlist_request(
+    db,
+    *,
+    sangat_id: str,
+    centre_id: str,
+    on_waitlist: bool,
+    fields: dict[str, object],
+    actor_id: str,
+) -> None:
+    try:
+        apply_waitlist_checkbox(
+            db,
+            sangat_id,
+            centre_id,
+            on_waitlist,
+            fields,
+            actor_id,
+        )
+    except BlockedSevadarError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except MissingPipelineFieldsError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    except PipelineError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -553,11 +621,7 @@ def review_duplicate_candidates(
     assert_centre_permission(access, "sangat.write", body.centre_id)
     candidates = find_duplicate_candidates(
         db,
-        centre_id=body.centre_id,
-        first_name=body.first_name,
-        last_name=body.last_name,
-        mobile=body.mobile,
-        email=body.email,
+        body.model_dump(exclude={"centre_id", "exclude_sangat_id"}),
         exclude_sangat_id=body.exclude_sangat_id,
     )
     audit_service.record_registered(
@@ -571,8 +635,17 @@ def review_duplicate_candidates(
         old_value=None,
         new_value=len(candidates),
     )
-    db.commit()
-    return [DuplicateCandidateRead(**duplicate_candidate_payload(item)) for item in candidates]
+    payloads: list[DuplicateCandidateRead] = []
+    for item in candidates:
+        payloads.append(
+            DuplicateCandidateRead.model_validate(
+                duplicate_candidate_payload(
+                    item,
+                    redact_personal=not access.is_national and item.centre_id != body.centre_id,
+                )
+            )
+        )
+    return payloads
 
 
 # GET /sangat
@@ -591,8 +664,8 @@ def list_sangats(
     access: CurrentAccess,
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, max_length=100),
+    gender: Optional[str] = Query(default=None, description="MALE | FEMALE"),
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
-    gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     suburb: Optional[str] = Query(
         default=None,
@@ -610,10 +683,9 @@ def list_sangats(
     and avoid the legacy mixed-case 'title' enum issue.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
-    current_year = date.today().year
 
     # Build WHERE clauses
-    where_parts: list[str] = ["m.deleted_at IS NULL"]
+    where_parts: list[str] = []
     params: dict = {}
 
     # Centre scoping: limit to the centres this user may see.
@@ -652,22 +724,24 @@ def list_sangats(
         params["suburb"] = suburb_term
 
     if on_waitlist is not None:
-        # EXISTS against active waitlist entries (deleted_at IS NULL).
+        # The Sangat checkbox represents only the centre's default SATSANG queue.
         exists_sql = (
             "EXISTS (SELECT 1 FROM waitlist_entry we "
-            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL)"
+            "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
+            "WHERE we.sangat_id = m.id AND wt.code = 'SATSANG' "
+            "AND we.deleted_at IS NULL)"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
     # Sevadar filter join clause
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
         where_parts.append("sv.id IS NULL")
     else:
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
@@ -690,8 +764,7 @@ def list_sangats(
             m.gender,
             m.mobile,
             m.status,
-            sv.id     AS sevadar_id,
-            m.birth_year
+            sv.id AS sevadar_id
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -735,18 +808,16 @@ def list_sangats(
     photo_rows = db.execute(
         text(
             f"SELECT s.sangat_id, s.photo_file_id FROM sevadar s "
-            f"WHERE s.sangat_id IN ({placeholders}) AND s.deleted_at IS NULL"
+            f"WHERE s.sangat_id IN ({placeholders})"
         )
     ).all()
     sangat_photo: dict[str, str] = {r[0]: r[1] for r in photo_rows if r[1]}
 
     items: list[SangatListItem] = []
     for row in sangat_rows:
-        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id, birth_year = row
+        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id = row
 
         is_sevadar = sevadar_id is not None
-        age: Optional[int] = (current_year - birth_year) if birth_year else None
-
         # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
         seva_area: Optional[str] = None
         if is_sevadar:
@@ -772,7 +843,6 @@ def list_sangats(
                 seva_area=seva_area,
                 family_id=family_id,
                 family_label=family_label,
-                age=age,
                 photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None),
             )
         )
@@ -797,8 +867,8 @@ def export_sangats_csv(
     auth_session: CurrentAuthSession,
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, max_length=100),
+    gender: Optional[str] = Query(default=None, description="MALE | FEMALE"),
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
-    gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     suburb: Optional[str] = Query(
         default=None,
@@ -956,15 +1026,14 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     same enriched shape the read endpoint produces. Raises 404 if not found.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
-    current_year = date.today().year
 
     row = db.execute(
         text(
-            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
+            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
-            "m.birth_year, m.current_occupation, m.title, m.middle_name, sv.photo_file_id "
+            "m.title, m.middle_name, sv.photo_file_id "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
-            "AND sv.deleted_at IS NULL WHERE m.id = :sid"
+            "WHERE m.id = :sid"
         ),
         {"sid": sangat_id},
     ).first()
@@ -979,39 +1048,48 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         last_name,
         gender_raw,
         mobile,
-        email,
         alt_phone,
         m_status,
         contact_pref,
         comments,
-        birth_year,
-        current_occupation,
         title,
         middle_name,
         photo_file_id,
     ) = row
 
-    # Age now derives from the sangat person's own birth_year (no longer sevadar-only).
-    age: Optional[int] = (current_year - birth_year) if birth_year else None
-
-    # Waitlist tick-box state — active entry on any (currently only SATSANG) waitlist.
+    # Waitlist tick-box state — active default SATSANG entry.
     wl_row = db.execute(
-        text("SELECT id FROM waitlist_entry WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
+        text(
+            "SELECT we.id FROM waitlist_entry we "
+            "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
+            "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
+            "AND we.deleted_at IS NULL LIMIT 1"
+        ),
         {"sid": mid},
     ).first()
     on_waitlist = wl_row is not None
     waitlist_entry_id = wl_row[0] if wl_row else None
 
-    # Sevadar enrichment (sevadar_id + active seva area; age/occupation are sangat-level now)
     sv_row = db.execute(
-        text("SELECT id FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
+        text(
+            "SELECT id, status, "
+            "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
+            "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
+            "FROM sevadar WHERE sangat_id = :sid LIMIT 1"
+        ),
         {"sid": mid},
     ).first()
     is_sevadar = sv_row is not None
     sevadar_id: Optional[str] = None
+    sevadar_summary: Optional[SangatSevadarSummary] = None
     seva_area: Optional[str] = None
     if is_sevadar:
         sevadar_id = sv_row[0]
+        sevadar_summary = SangatSevadarSummary(
+            id=sv_row[0],
+            status=sv_row[1],
+            has_active_seva=bool(sv_row[2]),
+        )
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
     # Family membership + household suburb (Decision 031)
@@ -1044,9 +1122,8 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             text(
                 "SELECT fm2.sangat_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
                 "FROM family_sangat fm2 "
-                "JOIN sangat m2 ON m2.id = fm2.sangat_id AND m2.deleted_at IS NULL "
+                "JOIN sangat m2 ON m2.id = fm2.sangat_id "
                 "LEFT JOIN sevadar sv2 ON sv2.sangat_id = fm2.sangat_id "
-                "AND sv2.deleted_at IS NULL "
                 "WHERE fm2.family_id = :fid AND fm2.sangat_id != :sid"
             ),
             {"fid": family_id, "sid": mid},
@@ -1092,21 +1169,18 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         middle_name=middle_name,
         gender=gender_raw,
         mobile=mobile,
-        email=email,
         alt_phone=alt_phone,
         status=m_status,
         suburb=suburb,
         contact_preference=contact_pref,
         comments=comments,
-        birth_year=birth_year,
-        current_occupation=current_occupation,
         is_sevadar=is_sevadar,
         sevadar_id=sevadar_id,
+        sevadar=sevadar_summary,
         sevadar_human_ref=sevadar_ref,
         seva_area=seva_area,
         family_id=family_id,
         family_label=family_label,
-        age=age,
         on_waitlist=on_waitlist,
         waitlist_entry_id=waitlist_entry_id,
         photo_url=_photo_url(photo_file_id if is_sevadar else None),
@@ -1129,7 +1203,7 @@ def get_sangat(
 ) -> SangatDetail:
     """Get one sangat person with full contact info and household."""
     row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
         {"sid": sangat_id},
     ).first()
     if row is None:
@@ -1161,44 +1235,32 @@ def create_sangat(
     Requires ``family_id`` (join existing) or ``family`` with required suburb.
     """
     assert_centre_access(access, body.centre_id)
-    duplicate_id = find_duplicate_sangat_id(
-        db,
-        centre_id=body.centre_id,
-        first_name=body.first_name,
-        last_name=body.last_name,
-        mobile=body.mobile,
-    )
-    if duplicate_id is not None:
-        audit_service.record_registered(
-            db,
-            action="sangat.duplicate_candidates.blocked",
-            entity_type="centre",
-            entity_id=body.centre_id,
-            actor_id=current_user.id,
-            centre_id=body.centre_id,
-            field="candidate_count",
-            old_value=None,
-            new_value=1,
-            reason="exact_match",
+    suburb = body.family.suburb if body.family is not None else None
+    if body.family_id:
+        family_row = db.execute(
+            text("SELECT suburb FROM family WHERE id = :fid AND centre_id = :cid"),
+            {"fid": body.family_id, "cid": body.centre_id},
+        ).first()
+        suburb = family_row[0] if family_row else None
+    submitted = {
+        "first_name": body.first_name,
+        "last_name": body.last_name,
+        "mobile": body.mobile,
+        "email": body.waitlist.email if body.waitlist is not None else None,
+        "suburb": suburb,
+    }
+    candidates = find_duplicate_candidates(db, submitted)
+    threshold = effective_duplicate_threshold(db, body.centre_id)
+
+    def high(candidate) -> bool:
+        return (
+            candidate.score >= threshold
+            and any(reason.startswith("name_") for reason in candidate.reasons)
+            and any(reason in {"mobile_exact", "email_exact"} for reason in candidate.reasons)
         )
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "A sangat person with the same first name, last name and mobile "
-                f"already exists in this centre (id={duplicate_id})."
-            ),
-        )
-    candidates = find_duplicate_candidates(
-        db,
-        centre_id=body.centre_id,
-        first_name=body.first_name,
-        last_name=body.last_name,
-        mobile=body.mobile,
-        email=body.email,
-    )
-    likely = [candidate for candidate in candidates if candidate.score >= 0.9]
-    if likely:
+
+    likely = [candidate for candidate in candidates if high(candidate)]
+    if likely and body.duplicate_action not in {"CREATE_SEPARATE", "USE_EXISTING"}:
         audit_service.record_registered(
             db,
             action="sangat.duplicate_candidates.blocked",
@@ -1217,9 +1279,117 @@ def create_sangat(
             detail={
                 "code": "DUPLICATE_REVIEW_REQUIRED",
                 "message": "Review likely duplicate profiles before creating a new person.",
-                "candidates": [duplicate_candidate_payload(item) for item in likely],
+                "candidates": [
+                    duplicate_candidate_payload(
+                        item,
+                        redact_personal=(
+                            not access.is_national and item.centre_id != body.centre_id
+                        ),
+                    )
+                    for item in candidates
+                ],
             },
         )
+    if body.duplicate_action == "USE_EXISTING":
+        selected = next(
+            (item for item in likely if item.candidate_id == body.duplicate_candidate_id), None
+        )
+        if selected is None or (
+            body.duplicate_score is not None and body.duplicate_score != selected.score
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DUPLICATE_CANDIDATE_CHANGED",
+                    "message": "Candidate changed; review again.",
+                },
+            )
+        assert_centre_access(access, selected.centre_id)
+        decisions = body.duplicate_field_decisions
+        updates: dict[str, object] = {}
+        if (
+            decisions.get("first_name") == "USE_SUBMITTED"
+            or decisions.get("name") == "USE_SUBMITTED"
+        ):
+            updates["first_name"] = body.first_name
+        if (
+            decisions.get("last_name") == "USE_SUBMITTED"
+            or decisions.get("name") == "USE_SUBMITTED"
+        ):
+            updates["last_name"] = body.last_name
+        if decisions.get("mobile") == "USE_SUBMITTED":
+            updates["mobile"] = body.mobile
+        if updates:
+            updates["updated_by"] = current_user.id
+            sets = ", ".join(f"{field} = :{field}" for field in updates)
+            db.execute(
+                text(f"UPDATE sangat SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :sid"),
+                {**updates, "sid": selected.candidate_id},
+            )
+        if decisions.get("email") == "USE_SUBMITTED" and submitted["email"]:
+            db.execute(
+                text(
+                    "UPDATE sevadar SET email=:email, updated_by=:uid, "
+                    "updated_at=CURRENT_TIMESTAMP WHERE sangat_id=:sid"
+                ),
+                {"email": submitted["email"], "uid": current_user.id, "sid": selected.candidate_id},
+            )
+        if decisions.get("suburb") == "USE_SUBMITTED" and suburb:
+            set_family_suburb_for_sangat(
+                db,
+                sangat_id=selected.candidate_id,
+                centre_id=selected.centre_id,
+                suburb=suburb,
+                actor_id=current_user.id,
+            )
+        review = record_duplicate_review(
+            db,
+            {
+                "centre_id": body.centre_id,
+                "candidate_ids": [item.candidate_id for item in candidates],
+                "candidate_scores": {item.candidate_id: item.score for item in candidates},
+                "score": selected.score,
+                "action": body.duplicate_action,
+                "field_decisions": decisions,
+                "result_sangat_id": selected.candidate_id,
+                "linked_sangat_id": selected.candidate_id,
+            },
+            actor_id=current_user.id,
+        )
+        audit_service.record_registered(
+            db,
+            action="duplicate_review.record",
+            entity_type="duplicate_review",
+            entity_id=review.id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="decision",
+            old_value=None,
+            new_value=body.duplicate_action,
+        )
+        if body.waitlist is not None:
+            waitlist: dict[str, Any] = body.waitlist.model_dump(exclude_unset=True)
+            waitlist_fields: dict[str, object] = {
+                key: waitlist[key]
+                for key in ("birth_year", "current_occupation")
+                if key in waitlist
+            }
+            email_decision = decisions.get("email")
+            if email_decision in {"KEEP_EXISTING", "LEAVE_UNCHANGED"}:
+                if selected.email is not None:
+                    waitlist_fields["email"] = selected.email
+            elif "email" in waitlist:
+                waitlist_fields["email"] = waitlist["email"]
+            _apply_waitlist_request(
+                db,
+                sangat_id=selected.candidate_id,
+                centre_id=selected.centre_id,
+                on_waitlist=bool(waitlist["on_waitlist"]),
+                fields=waitlist_fields,
+                actor_id=current_user.id,
+            )
+        db.commit()
+        return _build_sangat_detail(db, selected.candidate_id)
     if body.family_id:
         require_family_in_centre(
             db,
@@ -1256,12 +1426,9 @@ def create_sangat(
         gender=body.gender,
         mobile=body.mobile,
         alt_phone=body.alt_phone,
-        email=body.email,
         middle_name=body.middle_name,
         contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
         comments=body.comments,
-        birth_year=body.birth_year,
-        current_occupation=body.current_occupation,
         status=SangatStatus.ACTIVE,
         created_by=current_user.id,
         updated_by=current_user.id,
@@ -1304,9 +1471,47 @@ def create_sangat(
         new_value=SangatStatus.ACTIVE.value,
     )
 
-    if body.on_waitlist:
-        _ensure_waitlist_entry(db, new_sangat_id, body.centre_id, current_user.id)
+    if body.duplicate_action == "CREATE_SEPARATE" and candidates:
+        review = record_duplicate_review(
+            db,
+            {
+                "centre_id": body.centre_id,
+                "candidate_ids": [item.candidate_id for item in candidates],
+                "candidate_scores": {item.candidate_id: item.score for item in candidates},
+                "score": max(item.score for item in candidates),
+                "action": body.duplicate_action,
+                "field_decisions": body.duplicate_field_decisions,
+                "result_sangat_id": new_sangat_id,
+                "linked_sangat_id": new_sangat_id,
+            },
+            actor_id=current_user.id,
+        )
+        audit_service.record_registered(
+            db,
+            action="duplicate_review.record",
+            entity_type="duplicate_review",
+            entity_id=review.id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="decision",
+            old_value=None,
+            new_value=body.duplicate_action,
+        )
 
+    if body.waitlist is not None:
+        waitlist = body.waitlist.model_dump(exclude_unset=True)
+        _apply_waitlist_request(
+            db,
+            sangat_id=new_sangat_id,
+            centre_id=body.centre_id,
+            on_waitlist=bool(waitlist["on_waitlist"]),
+            fields={
+                key: waitlist[key]
+                for key in ("birth_year", "current_occupation", "email")
+                if key in waitlist
+            },
+            actor_id=current_user.id,
+        )
     db.commit()
     return _build_sangat_detail(db, new_sangat_id)
 
@@ -1332,11 +1537,11 @@ def update_sangat(
     """Update an existing sangat person's contact / status fields.
 
     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
-    owned by the family (Decision 031).
+    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+    updates the linked family (Decision 031).
     """
     exists = db.execute(
-        text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
         {"sid": sangat_id},
     ).first()
     if exists is None:
@@ -1348,9 +1553,9 @@ def update_sangat(
 
     before_row = db.execute(
         text(
-            "SELECT first_name, last_name, gender, mobile, alt_phone, email, title, "
-            "middle_name, status, comments, contact_preference, birth_year, "
-            "current_occupation FROM sangat WHERE id = :sid"
+            "SELECT first_name, last_name, gender, mobile, alt_phone, title, "
+            "middle_name, status, comments, contact_preference "
+            "FROM sangat WHERE id = :sid"
         ),
         {"sid": sangat_id},
     ).first()
@@ -1362,14 +1567,11 @@ def update_sangat(
         "gender": before_row[2],
         "mobile": before_row[3],
         "alt_phone": before_row[4],
-        "email": before_row[5],
-        "title": before_row[6],
-        "middle_name": before_row[7],
-        "status": before_row[8],
-        "comments": before_row[9],
-        "contact_preference": before_row[10],
-        "birth_year": before_row[11],
-        "current_occupation": before_row[12],
+        "title": before_row[5],
+        "middle_name": before_row[6],
+        "status": before_row[7],
+        "comments": before_row[8],
+        "contact_preference": before_row[9],
     }
     audit_after = dict(audit_before)
 
@@ -1389,14 +1591,11 @@ def update_sangat(
         "gender",
         "mobile",
         "alt_phone",
-        "email",
         "title",
         "middle_name",
         "status",
         "comments",
         "contact_preference",
-        "birth_year",
-        "current_occupation",
     ):
         if k in data:
             v = data[k]
@@ -1431,11 +1630,28 @@ def update_sangat(
             params,
         )
 
-    if "on_waitlist" in data and data["on_waitlist"] is not None:
-        if data["on_waitlist"]:
-            _ensure_waitlist_entry(db, sangat_id, sangat_centre_id, current_user.id)
-        else:
-            _remove_waitlist_entry(db, sangat_id, current_user.id)
+    if body.waitlist is not None:
+        waitlist = body.waitlist.model_dump(exclude_unset=True)
+        _apply_waitlist_request(
+            db,
+            sangat_id=sangat_id,
+            centre_id=sangat_centre_id,
+            on_waitlist=bool(waitlist["on_waitlist"]),
+            fields={
+                key: waitlist[key]
+                for key in ("birth_year", "current_occupation", "email")
+                if key in waitlist
+            },
+            actor_id=current_user.id,
+        )
+    if data.get("suburb") is not None:
+        set_family_suburb_for_sangat(
+            db,
+            sangat_id=sangat_id,
+            centre_id=sangat_centre_id,
+            suburb=data["suburb"],
+            actor_id=current_user.id,
+        )
 
     audit_service.record_field_changes(
         db,
@@ -1537,7 +1753,7 @@ def assign_family(
 ) -> SangatDetail:
     """Join an existing family or create a new household with suburb."""
     row = db.execute(
-        text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
         {"sid": sangat_id},
     ).first()
     if row is None:
@@ -1754,7 +1970,7 @@ def export_families_csv(
     search: Optional[str] = Query(
         default=None,
         max_length=100,
-        description="Search by suburb or active family member name",
+        description="Search by suburb, family member name or phone (digits)",
     ),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
@@ -1903,7 +2119,7 @@ def list_families(
     search: Optional[str] = Query(
         default=None,
         max_length=100,
-        description="Search by suburb or active family member name",
+        description="Search by suburb, family member name or phone (digits)",
     ),
     limit: Optional[int] = Query(default=None, ge=1, le=200),
 ) -> list[FamilyItem]:
@@ -1923,31 +2139,14 @@ def list_families(
     search_term = (search or "").strip()
     search_limit_sql = ""
     if search_term:
-        token_keys: list[str] = []
-        for index, token in enumerate(search_term.split()):
-            key = f"search{index}"
-            token_keys.append(key)
-            params[key] = f"%{token.lower()}%"
-        suburb_match = " AND ".join(
-            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
+        search_parts, search_params = family_search_where_parts(
+            search_term,
+            family_alias="f",
+            member_alias="m_search",
+            prefix="search",
         )
-        member_match = " AND ".join(
-            "("
-            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
-            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
-            ")"
-            for key in token_keys
-        )
-        where_parts.append(
-            f"(({suburb_match}) OR EXISTS ("
-            "SELECT 1 FROM family_sangat fm_search "
-            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.deleted_at IS NULL "
-            "AND m_search.centre_id = f.centre_id "
-            "WHERE fm_search.family_id = f.id "
-            f"AND {member_match}"
-            "))"
-        )
+        where_parts.extend(search_parts)
+        params.update(search_params)
 
     family_limit = limit if limit is not None else (50 if search_term else None)
     if family_limit is not None:
@@ -1992,8 +2191,9 @@ def list_families(
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
-            f"AND m.deleted_at IS NULL AND m.centre_id = f.centre_id "
-            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
+            f"AND m.centre_id = f.centre_id "
+            f"AND m.status = 'ACTIVE' "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         )

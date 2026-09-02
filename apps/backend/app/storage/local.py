@@ -65,6 +65,12 @@ class LocalDiskStorage:
         except FileNotFoundError:
             pass
 
+    def move(self, source_key: str, destination_key: str) -> None:
+        source = self._path(source_key)
+        destination = self._path(destination_key)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, destination)
+
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
 

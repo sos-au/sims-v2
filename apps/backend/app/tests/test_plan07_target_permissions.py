@@ -93,7 +93,6 @@ def test_duplicate_review_requires_target_centre_write(authz_client, session) ->
         first_name="Asha",
         last_name="Kaur",
         mobile="0400111222",
-        email="asha@example.invalid",
     )
     session.add(existing)
     session.commit()

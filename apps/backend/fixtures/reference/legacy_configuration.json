@@ -390,24 +390,6 @@
       "short_description": "Unreachable by phone"
     },
     {
-      "effective_date": "2020-06-06",
-      "effective_status": "A",
-      "field_name": "Member Status",
-      "field_value": "MTONLY",
-      "long_description": "Master Tour Only",
-      "sequence": 7,
-      "short_description": "Master Tour Only"
-    },
-    {
-      "effective_date": "2021-07-25",
-      "effective_status": "A",
-      "field_name": "Member Status",
-      "field_value": "EXTCONT",
-      "long_description": "External Contractor",
-      "sequence": 8,
-      "short_description": "External Contractor"
-    },
-    {
       "effective_date": "2020-05-29",
       "effective_status": "A",
       "field_name": "Role",
@@ -505,15 +487,6 @@
       "long_description": "Representative",
       "sequence": 11,
       "short_description": "Representative"
-    },
-    {
-      "effective_date": "2021-07-25",
-      "effective_status": "A",
-      "field_name": "Role",
-      "field_value": "EXTCNTR",
-      "long_description": "External Contractor",
-      "sequence": 12,
-      "short_description": "External Contractor"
     },
     {
       "effective_date": "2020-05-29",
@@ -1011,15 +984,6 @@
       "short_description": "Guest Accommodation"
     },
     {
-      "effective_date": "2025-01-02",
-      "effective_status": "A",
-      "field_name": "Seva Area",
-      "field_value": "EXTCTR",
-      "long_description": "External Contractor",
-      "sequence": 56,
-      "short_description": "External Contractor"
-    },
-    {
       "effective_date": "2023-12-16",
       "effective_status": "A",
       "field_name": "Seva Area",
@@ -1351,33 +1315,6 @@
       "long_description": "Public",
       "sequence": 2,
       "short_description": "Public"
-    },
-    {
-      "effective_date": "2020-05-29",
-      "effective_status": "A",
-      "field_name": "Verification Status",
-      "field_value": "UNVERFD",
-      "long_description": "Unverified",
-      "sequence": 1,
-      "short_description": "Unverified"
-    },
-    {
-      "effective_date": "2020-05-29",
-      "effective_status": "A",
-      "field_name": "Verification Status",
-      "field_value": "VERIFED",
-      "long_description": "Verified",
-      "sequence": 2,
-      "short_description": "Verified"
-    },
-    {
-      "effective_date": "2020-05-29",
-      "effective_status": "A",
-      "field_name": "Verification Status",
-      "field_value": "PRVERFD",
-      "long_description": "Partial Verified",
-      "sequence": 3,
-      "short_description": "Partial Verified"
     },
     {
       "effective_date": "2023-03-20",

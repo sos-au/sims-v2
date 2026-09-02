@@ -45,7 +45,7 @@ from app.models.sangat import (
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.identifiers import create_external_alias, ensure_human_references
@@ -123,14 +123,14 @@ def map_gender(sd):
         return None
     s = sd.strip().lower()
     if s.startswith("female"):
-        return GenderEnum.F
+        return GenderEnum.FEMALE
     if s.startswith("male"):
-        return GenderEnum.M
-    return GenderEnum.U
+        return GenderEnum.MALE
+    return GenderEnum.FEMALE
 
 
 def map_title(sd):
-    return {"Mr": TitleEnum.MR, "Mrs": TitleEnum.MRS, "Ms": TitleEnum.MS, "Dr": TitleEnum.DR}.get(
+    return {"Mr": TitleEnum.MR, "Mrs": TitleEnum.MRS, "Ms": TitleEnum.MS}.get(
         (sd or "").strip(), TitleEnum.OTHER
     )
 
@@ -139,21 +139,22 @@ def map_sangat_status(fv):
     return {
         "SACTIVE": SangatStatus.ACTIVE,
         "SINACTI": SangatStatus.INACTIVE,
-        "OPTOUT": SangatStatus.INACTIVE,
-        "LEFTCO": SangatStatus.MOVED,
-        "MOVEINT": SangatStatus.MOVED,
+        "OPTOUT": SangatStatus.OPTOUT,
+        "LEFTCO": SangatStatus.LEFT_COUNTRY,
+        "MOVEINT": SangatStatus.MOVED_INTERSTATE,
+        "NOTREAC": SangatStatus.UNREACHABLE_BY_PHONE,
     }.get(fv, SangatStatus.ACTIVE)
 
 
 def map_sevadar_status(fv):
     return {
-        "ACTIVE": SevdarStatus.ACTIVE,
-        "BLOCK": SevdarStatus.BLOCKED,
-        "CLOSED": SevdarStatus.INACTIVE,
-        "INACTIV": SevdarStatus.INACTIVE,
-        "ONBREAK": SevdarStatus.INACTIVE,
-        "DRAFT": SevdarStatus.PENDING,
-    }.get(fv, SevdarStatus.PENDING)
+        "ACTIVE": SevadarStatus.ACTIVE,
+        "BLOCK": SevadarStatus.BLOCKED,
+        "CLOSED": SevadarStatus.CLOSED,
+        "INACTIV": SevadarStatus.ON_BREAK,
+        "ONBREAK": SevadarStatus.ON_BREAK,
+        "DRAFT": SevadarStatus.PIPELINE,
+    }.get(fv, SevadarStatus.PIPELINE)
 
 
 def map_seva_status(fv):
@@ -168,11 +169,11 @@ def map_seva_status(fv):
 def map_seva_role(fv):
     return {
         "SEVADAR": SevaRole.SEVADAR,
-        "HSEVADR": SevaRole.LEAD,
-        "2ND_INC": SevaRole.ASSISTANT_COORDINATOR,
-        "RELISVDR": SevaRole.SEVADAR,
+        "HSEVADR": SevaRole.HEAD_SEVADAR,
+        "2ND_INC": SevaRole.SECOND_INCHARGE,
+        "RELISVDR": SevaRole.RELIEF_SEVADAR,
         "EXTCNTR": SevaRole.SEVADAR,
-    }.get(fv, SevaRole.COORDINATOR if fv else SevaRole.SEVADAR)
+    }.get(fv, SevaRole.SEVADAR)
 
 
 def map_transport(fv):
@@ -355,6 +356,7 @@ def main():
         cat_nodes = {}  # (et_fv, cat_fv) -> uuid
         area_nodes = {}  # (et_fv, cat_fv, area_fv) -> uuid
         leaf_map = {}  # seva_area_detail.id -> uuid
+        leaf_event_type: dict[int, str] = {}
         used_codes = set()
 
         def uniq_code(base):
@@ -409,6 +411,7 @@ def main():
             # depth 2 — sub-area (leaf = the seva_area_detail row)
             leaf_id = new_id()
             leaf_map[d["id"]] = leaf_id
+            leaf_event_type[d["id"]] = et_id
             db.add(
                 SevaArea(
                     id=leaf_id,
@@ -425,6 +428,7 @@ def main():
 
         # --- Events ---
         event_map = {}
+        event_scope: dict[int, tuple[str, str]] = {}
         for r in lite.execute(
             "SELECT id, name, type_id, centre_id, start_date, end_date FROM sevamgmt_event"
         ):
@@ -432,11 +436,13 @@ def main():
                 continue
             eid = new_id()
             event_map[r["id"]] = eid
+            event_type_id = ensure_et(r["type_id"])
+            event_scope[r["id"]] = (centre_map[r["centre_id"]], event_type_id)
             db.add(
                 Event(
                     id=eid,
                     centre_id=centre_map[r["centre_id"]],
-                    event_type_id=ensure_et(r["type_id"]),
+                    event_type_id=event_type_id,
                     name=r["name"][:200],
                     start_date=parse_date(r["start_date"]),
                     end_date=parse_date(r["end_date"]),
@@ -505,12 +511,13 @@ def main():
         # --- Sevadars ---
         sevadar_map = {}
         sevadar_person = {}
+        sevadar_centre_map: dict[str, str] = {}
         qr_seen: set[tuple[str, str]] = set()
         for i, r in enumerate(
             lite.execute("""
             SELECT id, person_id, status_id, birth_year, year_initiated, initiated,
                    current_occupation, previous_occupation, relevant_experience,
-                   induction_completed, qr_code, general_comments, verified, last_verify_date
+                   induction_completed, qr_code, general_comments, email
             FROM sevamgmt_sevadar
         """).fetchall(),
             1,
@@ -521,6 +528,7 @@ def main():
             sevadar_map[r["id"]] = sid
             sevadar_person[r["id"]] = r["person_id"]
             centre_id = sangat_centre_map[r["person_id"]]
+            sevadar_centre_map[sid] = centre_id
             qr = (r["qr_code"] or "").strip()
             qr_key = (centre_id, qr)
             if len(qr) > 64:
@@ -544,6 +552,7 @@ def main():
                     sangat_id=sangat_map[r["person_id"]],
                     legacy_sevadar_id=legacy_id,
                     status=map_sevadar_status(r["status_id"]),
+                    email=r["email"],
                     birth_year=r["birth_year"],
                     year_initiated=r["year_initiated"],
                     is_initiated=bool(r["initiated"]),
@@ -552,10 +561,9 @@ def main():
                     relevant_experience_yrs=r["relevant_experience"],
                     induction_completed=bool(r["induction_completed"]),
                     general_comments=r["general_comments"],
-                    verified=bool(r["verified"]),
-                    last_verified_at=parse_date(r["last_verify_date"]),
                 )
             )
+            db.flush()
             if qr:
                 db.add(
                     QrCredential(
@@ -565,6 +573,7 @@ def main():
                         token_digest=digest_token(qr),
                         kind=QrCredentialKind.LEGACY,
                         status=QrCredentialStatus.ACTIVE,
+                        active_key=sid,
                         issued_at=issued_at,
                     )
                 )
@@ -628,6 +637,7 @@ def main():
         # --- Seva assignments ---
         seva_n = 0
         skipped = 0
+        scope_skipped = 0
         for i, r in enumerate(
             lite.execute("""
             SELECT sevadar_id, event_id, assigned_team_id, role_id, status_id,
@@ -643,10 +653,19 @@ def main():
             ):
                 skipped += 1
                 continue
+            event_centre, event_type_id = event_scope[r["event_id"]]
+            area_event_type_id = leaf_event_type[r["assigned_team_id"]]
+            sevadar_id = sevadar_map[r["sevadar_id"]]
+            if (
+                event_centre != sevadar_centre_map[sevadar_id]
+                or event_type_id != area_event_type_id
+            ):
+                scope_skipped += 1
+                continue
             db.add(
                 Seva(
                     id=new_id(),
-                    sevadar_id=sevadar_map[r["sevadar_id"]],
+                    sevadar_id=sevadar_id,
                     event_id=event_map[r["event_id"]],
                     seva_area_id=leaf_map[r["assigned_team_id"]],
                     role=map_seva_role(r["role_id"]),
@@ -662,6 +681,7 @@ def main():
         db.commit()
         counts["seva"] = seva_n
         counts["seva_skipped"] = skipped
+        counts["seva_scope_skipped"] = scope_skipped
 
         # --- Seva demand (legacy SevaDemand → seva_demand) ---
         # Preserve required_count / notes only. Never invent allocated history.
@@ -917,6 +937,7 @@ def main():
         "sevadar",
         "seva",
         "seva_skipped",
+        "seva_scope_skipped",
         "seva_demand",
         "seva_demand_skipped",
         "seva_demand_collisions",

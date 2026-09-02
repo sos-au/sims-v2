@@ -141,10 +141,7 @@ def build_id_card_export_rows(
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
 
-    where = [
-        "sd.deleted_at IS NULL",
-        "m.deleted_at IS NULL",
-    ]
+    where = []
     params: dict[str, Any] = {"lim": limit}
 
     if allowed_centres is not None:

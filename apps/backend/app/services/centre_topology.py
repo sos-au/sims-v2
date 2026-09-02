@@ -6,52 +6,39 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlmodel import Session
 
-from app.models.centre import Centre, CentreType
+from app.models.centre import Centre, CentreClassification, CentreHierarchyRole
+from app.services.catalogue_scope import validate_centre_topology
 
 
 def validate_parent_assignment(
     db: Session,
     *,
     centre_id: str | None,
-    centre_type: CentreType,
+    centre_type: CentreHierarchyRole,
     parent_centre_id: str | None,
     is_active: bool,
 ) -> None:
-    """Validate centre type, parent state and the complete ancestor chain."""
-    if centre_type == CentreType.PARENT and parent_centre_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Parent centres must not have a parent centre.",
-        )
-    if centre_type == CentreType.SATELLITE and parent_centre_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Satellite centres require an active parent centre.",
-        )
-    if parent_centre_id is None:
-        return
-    if centre_id is not None and parent_centre_id == centre_id:
+    """Validate legacy hierarchy arguments while using the new topology rules."""
+    if centre_id is not None and centre_id == parent_centre_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A centre must not be its own parent.",
         )
-
-    parent = db.get(Centre, parent_centre_id)
-    if parent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent centre not found")
-    if not parent.is_active and is_active:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="An active centre must have an active parent centre.",
-        )
-    if parent.centre_type != CentreType.PARENT:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="A satellite parent must be a parent centre.",
-        )
-
+    validate_centre_topology(
+        db,
+        CentreClassification.SATSANG,
+        centre_type,
+        parent_centre_id,
+    )
+    if parent_centre_id is not None and is_active:
+        parent = db.get(Centre, parent_centre_id)
+        if parent is not None and not parent.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="An active centre must have an active parent centre.",
+            )
     visited: set[str] = set()
-    current_id: str | None = parent.id
+    current_id: str | None = parent_centre_id
     while current_id is not None:
         if current_id in visited or (centre_id is not None and current_id == centre_id):
             raise HTTPException(
@@ -60,8 +47,7 @@ def validate_parent_assignment(
             )
         visited.add(current_id)
         current_id = db.execute(
-            text("SELECT parent_centre_id FROM centre WHERE id = :id"),
-            {"id": current_id},
+            text("SELECT parent_centre_id FROM centre WHERE id = :id"), {"id": current_id}
         ).scalar()
         if len(visited) > 100:
             raise HTTPException(

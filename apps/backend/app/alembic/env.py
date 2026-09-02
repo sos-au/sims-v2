@@ -46,6 +46,7 @@ from app.models.attendance_reconciliation import (  # noqa: F401
 from app.models.audit_log import AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
+from app.models.duplicate_review import DuplicateReview  # noqa: F401
 from app.models.file import File  # noqa: F401
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierNamespace  # noqa: F401
 from app.models.login_throttle import LoginThrottle  # noqa: F401
@@ -59,6 +60,7 @@ from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
 from app.models.seva_demand import SevaDemand  # noqa: F401
 from app.models.sevadar import Sevadar  # noqa: F401
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
+from app.models.system_setting import SystemSetting  # noqa: F401
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole  # noqa: F401
 from app.models.waitlist import (  # noqa: F401
     WaitlistContactAttempt,

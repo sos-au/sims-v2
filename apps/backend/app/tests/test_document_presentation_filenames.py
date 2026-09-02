@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
-from app.models.sevadar import CertificateType, Sevadar, SevdarStatus
+from app.models.sevadar import CertificateType, Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.presentation_filenames import (
@@ -52,7 +52,7 @@ def _make_sevadar(
     sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Test")
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, legacy_sevadar_id=legacy_id)
+    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, legacy_sevadar_id=legacy_id)
     session.add(sd)
     session.commit()
     session.refresh(sd)

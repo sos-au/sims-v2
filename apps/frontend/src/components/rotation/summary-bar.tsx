@@ -50,8 +50,8 @@ export function computeStats(
     return {
       curTeam: cur.length,
       newTeam: next.length,
-      newM: g(next, "M"),
-      newF: g(next, "F"),
+      newM: g(next, "MALE"),
+      newF: g(next, "FEMALE"),
       byAction,
     };
   }
@@ -63,8 +63,8 @@ export function computeStats(
   return {
     curTeam: cur.length,
     newTeam: next.length,
-    newM: g(next, "M"),
-    newF: g(next, "F"),
+    newM: g(next, "MALE"),
+    newF: g(next, "FEMALE"),
     byAction,
   };
 }

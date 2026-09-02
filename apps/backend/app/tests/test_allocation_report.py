@@ -8,7 +8,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.core.time import utc_now_naive
-from app.models.centre import Centre, CentreType
+from app.models.centre import Centre, CentreHierarchyRole
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
@@ -42,11 +42,14 @@ def _make_centre(
     code: str,
     name: str,
     *,
-    centre_type: CentreType = CentreType.PARENT,
+    hierarchy_role: CentreHierarchyRole = CentreHierarchyRole.PARENT,
     parent_centre_id: str | None = None,
 ) -> Centre:
     centre = Centre(
-        name=name, code=code, centre_type=centre_type, parent_centre_id=parent_centre_id
+        name=name,
+        code=code,
+        hierarchy_role=hierarchy_role,
+        parent_centre_id=parent_centre_id,
     )
     session.add(centre)
     session.commit()
@@ -54,12 +57,19 @@ def _make_centre(
     return centre
 
 
-def _taxonomy(session: Session, *, suffix: str) -> tuple[EventType, SevaArea, SevaArea, SevaArea]:
+def _taxonomy(
+    session: Session, *, suffix: str, parent_centre_id: str
+) -> tuple[EventType, SevaArea, SevaArea, SevaArea]:
     et = EventType(code=f"ET-{suffix}", name=f"Type {suffix}")
     category = SevaArea(
-        event_type_id=et.id, name=f"Category {suffix}", code=f"CAT.{suffix}", depth=0
+        parent_centre_id=parent_centre_id,
+        event_type_id=et.id,
+        name=f"Category {suffix}",
+        code=f"CAT.{suffix}",
+        depth=0,
     )
     area = SevaArea(
+        parent_centre_id=parent_centre_id,
         event_type_id=et.id,
         parent_id=category.id,
         name=f"Area {suffix}",
@@ -67,6 +77,7 @@ def _taxonomy(session: Session, *, suffix: str) -> tuple[EventType, SevaArea, Se
         depth=1,
     )
     leaf = SevaArea(
+        parent_centre_id=parent_centre_id,
         event_type_id=et.id,
         parent_id=area.id,
         name=f"Leaf {suffix}",
@@ -151,7 +162,7 @@ def _add_demand(
 
 def _world(session: Session, suffix: str = "A"):
     centre = _make_centre(session, f"C{suffix}", f"Centre {suffix}")
-    et, category, area, leaf = _taxonomy(session, suffix=suffix)
+    et, category, area, leaf = _taxonomy(session, suffix=suffix, parent_centre_id=centre.id)
     event = _make_event(session, centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}")
     user = _make_user(session, email=f"admin{suffix.lower()}@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
@@ -162,6 +173,7 @@ def test_met_over_short_golden_and_summary(authz_client, session: Session) -> No
     centre, _et, category, area, leaf, event, user = _world(session, "G")
     # Second leaf under same area for Over/Short mix
     leaf2 = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=event.event_type_id,
         parent_id=area.id,
         name="Leaf G2",
@@ -169,6 +181,7 @@ def test_met_over_short_golden_and_summary(authz_client, session: Session) -> No
         depth=2,
     )
     leaf3 = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=event.event_type_id,
         parent_id=area.id,
         name="Leaf G3",
@@ -270,7 +283,7 @@ def test_distinct_sevadar_and_inactive_soft_deleted_excluded(
 
 def test_filters_apply_before_summary(authz_client, session: Session) -> None:
     centre, _et, category, area, leaf, event, user = _world(session, "F")
-    et2, cat2, area2, leaf2 = _taxonomy(session, suffix="F2")
+    et2, cat2, area2, leaf2 = _taxonomy(session, suffix="F2", parent_centre_id=centre.id)
     event2 = _make_event(session, centre_id=centre.id, event_type_id=et2.id, name="Event F2")
     _add_demand(
         session, event_id=event.id, seva_area_id=leaf.id, required_count=2, actor_id=user.id
@@ -330,10 +343,10 @@ def test_parent_inherits_satellite_rows(authz_client, session: Session) -> None:
         session,
         "SAT2",
         "Sat 2",
-        centre_type=CentreType.SATELLITE,
+        hierarchy_role=CentreHierarchyRole.SATELLITE,
         parent_centre_id=parent.id,
     )
-    et, _cat, _area, leaf = _taxonomy(session, suffix="PS2")
+    et, _cat, _area, leaf = _taxonomy(session, suffix="PS2", parent_centre_id=sat.id)
     event = _make_event(session, centre_id=sat.id, event_type_id=et.id, name="Sat Ev")
     sat_admin = _make_user(session, "sat2@sims.org.au")
     _assign(session, sat_admin, Role.CENTRE_ADMIN, centre_id=sat.id)

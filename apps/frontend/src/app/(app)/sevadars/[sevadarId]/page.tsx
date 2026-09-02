@@ -9,7 +9,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
@@ -69,6 +69,7 @@ import {
   HeadshotEditor,
   type HeadshotSelection,
 } from "@/components/sevadars/headshot-editor";
+import PersonDeleteDialog from "@/components/person-delete-dialog";
 import { CertificateVerifyToggle } from "@/components/sevadars/certificate-verify-toggle";
 import type {
   AttendanceRecord,
@@ -91,23 +92,19 @@ const TABS = [
 type Tab = (typeof TABS)[number];
 
 const STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  BLOCKED: "Blocked",
-  PENDING: "Pending",
+  Active: "Active",
+  Cancelled: "Cancelled",
+  "On Break": "On Break",
+  Pipeline: "Pipeline",
+  Closed: "Closed",
+  Blocked: "Blocked",
 };
 
 function statusBadge(s: string) {
   const label = STATUS_LABEL[s] ?? s;
-  if (s === "ACTIVE")
+  if (s === "Active")
     return (
       <Badge kind="gray" dot="var(--indigo)">
-        {label}
-      </Badge>
-    );
-  if (s === "BLOCKED")
-    return (
-      <Badge kind="gray" dot="var(--danger)">
         {label}
       </Badge>
     );
@@ -177,6 +174,8 @@ export default function SevadarProfilePage() {
   const { centre, centres } = useCentre();
   const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
+  const router = useRouter();
+  const [showDelete, setShowDelete] = React.useState(false);
   const search = useSearchParams();
   // Deep link to a specific tab (e.g. the Attendance screen's "Check in"
   // links land straight on ?tab=Attendance instead of Overview).
@@ -350,9 +349,6 @@ export default function SevadarProfilePage() {
               </div>
               <div className="row" style={{ gap: 8, marginTop: 14 }}>
                 {statusBadge(s.status)}
-                <Badge kind={s.verified ? "ok" : "danger"}>
-                  {s.verified ? "Verified" : "Not verified"}
-                </Badge>
                 {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (
                   <PlacementVisitBadge
                     sevadarId={s.id}
@@ -360,6 +356,15 @@ export default function SevadarProfilePage() {
                   />
                 ) : null}
               </div>
+              {s.status === "Pipeline" && (
+                <p
+                  className="faint"
+                  style={{ fontSize: 12.5, margin: "8px 0 0" }}
+                >
+                  Pipeline profile — complete the required fields to activate
+                  this Sevadar.
+                </p>
+              )}
             </div>
             <div className="row" style={{ gap: 8 }}>
               {canExportProfile && (
@@ -410,6 +415,15 @@ export default function SevadarProfilePage() {
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
+              {canInCentre("person.delete", s.centre_id) && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setShowDelete(true)}
+                >
+                  Delete permanently
+                </button>
+              )}
             </div>
           </div>
           <div
@@ -490,6 +504,13 @@ export default function SevadarProfilePage() {
           <IdQr s={s} name={name} centreName={centreName} />
         )}
       </div>
+      <PersonDeleteDialog
+        open={showDelete}
+        type="SEVADAR"
+        personId={s.id}
+        onOpenChange={setShowDelete}
+        onComplete={() => router.push(`/sangat/${s.sangat_id}`)}
+      />
     </div>
   );
 }
@@ -617,6 +638,14 @@ function Overview({
           />
           <Row label="Occupation" value={s.current_occupation ?? "—"} />
           <Row
+            label="Relevant work experience"
+            value={
+              s.relevant_experience_yrs != null
+                ? `${s.relevant_experience_yrs} years`
+                : "—"
+            }
+          />
+          <Row
             label="Initiated"
             value={
               s.is_initiated
@@ -636,7 +665,6 @@ function Overview({
                 : "No"
             }
           />
-          <Row label="Verified" value={s.verified ? "Yes" : "No"} />
         </Section>
 
         {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (

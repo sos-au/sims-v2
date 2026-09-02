@@ -46,6 +46,9 @@ def read_fixture(path: Path) -> dict:
 
 def expected_row_counts() -> dict[str, int]:
     centres = read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
+    parent_centre_count = sum(
+        not row["key"].endswith("-satellite") for row in centres["centres"]
+    )
     users = read_fixture(FIXTURE_ROOT / "demo" / "users.json")
     operational = read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
     synthetic = read_fixture(FIXTURE_ROOT / "demo" / "synthetic_profiles.json")
@@ -77,8 +80,8 @@ def expected_row_counts() -> dict[str, int]:
     counts.update(operational["expected_counts"])
     counts["event"] += len(legacy["events"])
     counts["event_type"] += len(legacy_event_types)
-    counts["seva_area"] += legacy_seva_areas
-    counts["legacy_configuration_code"] = len(legacy["codes"])
+    counts["seva_area"] += legacy_seva_areas * parent_centre_count
+    counts["legacy_configuration_code"] = 0
     counts["certificate_type"] = len(legacy["certificates"]) * len(centres["centres"])
     counts["sevadar_document_type"] = len(legacy["documents"]) * len(centres["centres"])
     return dict(sorted(counts.items()))

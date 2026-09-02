@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
 from app.services.export_bounds import mark_limit_reached
@@ -122,7 +123,10 @@ def freeze_filter_scope(
 
 
 def _get_exclude_et_ids(db: Session) -> set[str]:
-    rows = db.execute(text("SELECT id FROM event_type WHERE code IN ('MASTR')")).all()
+    rows = db.execute(
+        text("SELECT id FROM event_type WHERE code = :code"),
+        {"code": MASTER_TOUR_EVENT_TYPE_CODE},
+    ).all()
     return {r[0] for r in rows}
 
 
@@ -199,7 +203,7 @@ def build_sangat_export_rows(
     exclude_et_ids = _get_exclude_et_ids(db)
     current_year = date.today().year
 
-    where_parts: list[str] = ["m.deleted_at IS NULL"]
+    where_parts: list[str] = []
     params: dict[str, Any] = {}
 
     if selected_ids is not None:
@@ -246,12 +250,12 @@ def build_sangat_export_rows(
 
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
         where_parts.append("sv.id IS NULL")
     else:
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
     main_sql = f"""
@@ -261,10 +265,10 @@ def build_sangat_export_rows(
             m.last_name,
             m.gender,
             m.mobile,
-            m.email,
+            sv.email,
             m.status,
             m.centre_id,
-            m.birth_year,
+            sv.birth_year,
             sv.id AS sevadar_id
         FROM sangat m
         {join_clause}
