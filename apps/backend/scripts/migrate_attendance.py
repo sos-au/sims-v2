@@ -133,12 +133,14 @@ def main() -> None:
 
                 ins = text(
                     "INSERT INTO sevadar_attendance "
-                    "(id, sevadar_id, centre_id, seva_area_id, scheduled_time, start_time, end_time, "
-                    "event_time, event_end_time, business_day, source, capture_method, "
-                    "provenance_confidence, recorded_at, import_batch_id, created_at, updated_at) "
-                    "VALUES (:id, :sid, :centre_id, :area, :sch, :st, :en, :event_time, :event_end_time, "
-                    ":business_day, 'LEGACY', 'IMPORT', 'UNKNOWN', :recorded_at, "
-                    ":import_batch_id, :created_at, :updated_at)"
+                    "(id, sevadar_id, centre_id, seva_area_id, scheduled_time, "
+                    "start_time, end_time, event_time, event_end_time, business_day, "
+                    "source, capture_method, provenance_confidence, recorded_at, "
+                    "import_batch_id, created_at, updated_at) "
+                    "VALUES (:id, :sid, :centre_id, :area, :sch, :st, :en, "
+                    ":event_time, :event_end_time, :business_day, 'LEGACY', "
+                    "'IMPORT', 'UNKNOWN', :recorded_at, :import_batch_id, "
+                    ":created_at, :updated_at)"
                 )
                 batch_size = 5000
                 rows: list[dict[str, object]] = []

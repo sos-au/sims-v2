@@ -62,8 +62,6 @@ from app.services import audit_service
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
-    family_search_where_parts,
-    family_suburb_for_sangat,
     link_sangat_to_family,
     require_family_in_centre,
     set_family_suburb_for_sangat,

@@ -22,7 +22,6 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
-from app.services.family_household import family_search_where_parts
 from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
@@ -193,9 +192,7 @@ def build_family_export_rows(
     ).all()
 
     members_map: dict[str, list[str]] = {fid: [] for fid in family_ids}
-    member_comments_map: dict[str, list[tuple[str, str | None]]] = {
-        fid: [] for fid in family_ids
-    }
+    member_comments_map: dict[str, list[tuple[str, str | None]]] = {fid: [] for fid in family_ids}
     sevadar_counts: dict[str, int] = {fid: 0 for fid in family_ids}
     for mr in sangat_rows:
         fid, first_name, last_name, comments, is_sv = mr

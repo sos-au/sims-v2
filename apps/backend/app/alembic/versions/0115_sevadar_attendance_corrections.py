@@ -66,7 +66,11 @@ def downgrade() -> None:
             batch_op.drop_column("superseded_by_id")
             batch_op.drop_column("void_reason")
     else:
-        op.drop_constraint("fk_sevadar_attendance_corrects", "sevadar_attendance", type_="foreignkey")
+        op.drop_constraint(
+            "fk_sevadar_attendance_corrects",
+            "sevadar_attendance",
+            type_="foreignkey",
+        )
         op.drop_constraint(
             "fk_sevadar_attendance_superseded_by", "sevadar_attendance", type_="foreignkey"
         )
