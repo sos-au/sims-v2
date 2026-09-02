@@ -94,6 +94,7 @@ def _make_sangat(
 def _make_rotation_cycle(session: Session, centre_id: str, suffix: str) -> RotationCycle:
     event_type = EventType(code=f"ROT-{suffix}", name=f"Rotation {suffix}")
     category = SevaArea(
+        parent_centre_id=centre_id,
         event_type_id=event_type.id,
         name=f"Rotation category {suffix}",
         code=f"ROT.AUTH.CATEGORY.{suffix}",
@@ -156,13 +157,29 @@ def test_viewer_cannot_write_but_admin_can(authz_client, session):
     # centre.read works...
     assert authz_client.get(f"{API}/centres/{centre.id}").status_code == 200
     # ...but centre.write is denied.
-    resp = authz_client.post(f"{API}/centres", json={"name": "New", "code": "NEW"})
+    resp = authz_client.post(
+        f"{API}/centres",
+        json={
+            "name": "New",
+            "code": "NEW",
+            "hierarchy_role": "PARENT",
+            "catalogue_source_centre_id": centre.id,
+        },
+    )
     assert resp.status_code == 403
 
     admin = _make_user(session, "natadmin@sims.org.au")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
     authz_client.set_user(admin)
-    resp = authz_client.post(f"{API}/centres", json={"name": "New", "code": "NEW"})
+    resp = authz_client.post(
+        f"{API}/centres",
+        json={
+            "name": "New",
+            "code": "NEW",
+            "hierarchy_role": "PARENT",
+            "catalogue_source_centre_id": centre.id,
+        },
+    )
     assert resp.status_code == 201, resp.text
 
 

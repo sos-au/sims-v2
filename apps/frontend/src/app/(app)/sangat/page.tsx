@@ -25,7 +25,10 @@ import {
   useFamilies,
   useFamilySuburbs,
   useSangats,
+  SANGAT_STATUS_LABELS,
+  SANGAT_STATUS_OPTIONS,
   type SangatFilter,
+  type SangatStatus,
 } from "@/lib/sangat-api";
 import { familyFriendlyName, householdDisplayLabel } from "@/lib/family-utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
@@ -45,17 +48,10 @@ const EMPTY_SELECTION = new Set<string>();
 const FAMILY_SEARCH_LIMIT = 50;
 
 const GENDER_OPTS = [
-  { value: "M", label: "Male" },
-  { value: "F", label: "Female" },
-  { value: "O", label: "Other" },
-  { value: "U", label: "Unspecified" },
+  { value: "MALE", label: "Male" },
+  { value: "FEMALE", label: "Female" },
 ];
-const STATUS_OPTS = [
-  { value: "ACTIVE", label: "Active" },
-  { value: "INACTIVE", label: "Inactive" },
-  { value: "DECEASED", label: "Deceased" },
-  { value: "MOVED", label: "Moved" },
-];
+const STATUS_OPTS = SANGAT_STATUS_OPTIONS;
 const WAITLIST_OPTS = [
   { value: "true", label: "On waitlist" },
   { value: "false", label: "Not on waitlist" },
@@ -69,7 +65,7 @@ export default function SangatPage() {
   const [debounced, setDebounced] = React.useState("");
   const [filter, setFilter] = React.useState<SangatFilter>("all");
   const [gender, setGender] = React.useState("");
-  const [status, setStatus] = React.useState("");
+  const [status, setStatus] = React.useState<SangatStatus | "">("");
   const [suburb, setSuburb] = React.useState("");
   const [onWaitlist, setOnWaitlist] = React.useState("");
   const [showFilters, setShowFilters] = React.useState(false);
@@ -136,6 +132,20 @@ export default function SangatPage() {
 
   function clearSelection() {
     setSelection({ key: selectionKey, ids: EMPTY_SELECTION });
+  }
+
+  function clearAllFilters() {
+    setSearch("");
+    setDebounced("");
+    setFilter("all");
+    setGender("");
+    setStatus("");
+    setSuburb("");
+    setOnWaitlist("");
+    setView("sangats");
+    setPage(0);
+    setShowFilters(false);
+    clearSelection();
   }
 
   const {
@@ -361,6 +371,13 @@ export default function SangatPage() {
               )}
             </button>
           )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
         </div>
         {view === "sangats" && showFilters && (
           <div className="filter-panel">
@@ -400,7 +417,7 @@ export default function SangatPage() {
                 className="filter-control"
                 value={status}
                 onChange={(value) => {
-                  setStatus(value);
+                  setStatus(value as SangatStatus | "");
                   setPage(0);
                 }}
                 options={STATUS_OPTS}
@@ -534,7 +551,7 @@ export default function SangatPage() {
                               <GenderTag g={m.gender} />
                             </div>
                             <div className="faint" style={{ fontSize: 12 }}>
-                              {m.age ? `${m.age} yrs` : (m.human_ref ?? "—")}
+                              {m.human_ref ?? "—"}
                             </div>
                           </div>
                         </div>
@@ -555,16 +572,24 @@ export default function SangatPage() {
                         })()}
                       </td>
                       <td>
-                        {m.is_sevadar ? (
-                          <Badge kind="indigo">
-                            Sevadar
-                            {m.seva_area
-                              ? ` · ${m.seva_area.split(" · ").pop()}`
-                              : ""}
+                        <div
+                          className="row"
+                          style={{ gap: 6, flexWrap: "wrap" }}
+                        >
+                          {m.is_sevadar ? (
+                            <Badge kind="indigo">
+                              Sevadar
+                              {m.seva_area
+                                ? ` · ${m.seva_area.split(" · ").pop()}`
+                                : ""}
+                            </Badge>
+                          ) : (
+                            <Badge kind="gray">Sangat</Badge>
+                          )}
+                          <Badge kind="gray">
+                            {SANGAT_STATUS_LABELS[m.status] ?? m.status}
                           </Badge>
-                        ) : (
-                          <Badge kind="gray">Sangat</Badge>
-                        )}
+                        </div>
                       </td>
                       <td>{m.suburb ?? <span className="faint">—</span>}</td>
                       <td>

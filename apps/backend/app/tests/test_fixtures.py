@@ -16,7 +16,7 @@ from app.fixtures import (
     seed_demo_data,
     seed_reference_data,
 )
-from app.models.centre import Centre
+from app.models.centre import Centre, CentreHierarchyRole
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
 from app.models.legacy_configuration import LegacyConfigurationCode
@@ -189,10 +189,15 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
         )
         + len({row["id"] for row in legacy["seva_area_details"]})
     )
+    parent_count = len(
+        session.exec(
+            select(Centre).where(Centre.hierarchy_role == CentreHierarchyRole.PARENT)
+        ).all()
+    )
     legacy_additions = {
         "event": len(legacy["events"]),
         "event_type": len(legacy_event_type_codes),
-        "seva_area": legacy_area_count,
+        "seva_area": legacy_area_count * parent_count,
     }
     for table, count in model_counts.items():
         assert count == expected[table] + legacy_additions.get(table, 0)
@@ -203,24 +208,26 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     assert "ADL" in centre_codes
     assert len(session.exec(select(Sangat)).all()) == 39
     assert len(session.exec(select(Sevadar)).all()) == 34
-    assert session.exec(select(Sangat).where(Sangat.email == "divya.menon@example.invalid")).one()
+    assert session.exec(select(Sevadar).where(Sevadar.email == "divya.menon@example.invalid")).one()
     assert (
-        session.exec(select(Sangat).where(Sangat.centre_id == fixture_id("centre", "adelaide")))
+        session.exec(select(Sevadar).where(Sevadar.email == "harpreet.kaur@example.invalid"))
         .one()
         .email
         == "harpreet.kaur@example.invalid"
     )
     assert (
         session.exec(select(Sevadar).where(Sevadar.legacy_sevadar_id == 9130)).one().status.value
-        == "BLOCKED"
+        == "Blocked"
     )
 
-    sangat_by_email = {sangat.email: sangat for sangat in session.exec(select(Sangat)).all()}
-    assert sangat_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
-    assert sangat_by_email["leela.shah@example.invalid"].centre_id == fixture_id(
-        "centre", "hobart-satellite"
-    )
-    assert sangat_by_email["sohan.gill@example.invalid"].centre_id == fixture_id(
+    sevadar_by_email = {
+        sevadar.email: sevadar for sevadar in session.exec(select(Sevadar)).all() if sevadar.email
+    }
+    assert sevadar_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
+    assert session.get(
+        Sangat, sevadar_by_email["leela.shah@example.invalid"].sangat_id
+    ).centre_id == fixture_id("centre", "hobart-satellite")
+    assert session.get(Sangat, fixture_id("member", "drw-gill-sohan")).centre_id == fixture_id(
         "centre", "darwin-satellite"
     )
 
@@ -235,9 +242,14 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     proposal_sangats = session.exec(select(Sangat).where(Sangat.id.in_(proposal_sangat_ids))).all()
     assert {sangat.centre_id for sangat in proposal_sangats} == {fixture_id("centre", "melbourne")}
 
-    sangats = session.exec(select(Sangat)).all()
-    assert all(sangat.email and sangat.email.endswith(".invalid") for sangat in sangats)
-    assert all(sangat.mobile and sangat.mobile.startswith("+61491570") for sangat in sangats)
+    assert all(
+        sevadar.email and sevadar.email.endswith(".invalid")
+        for sevadar in session.exec(select(Sevadar)).all()
+    )
+    assert all(
+        sangat.mobile and sangat.mobile.startswith("+61491570")
+        for sangat in session.exec(select(Sangat)).all()
+    )
 
 
 def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
@@ -249,6 +261,7 @@ def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
     )
     category = SevaArea(
         id=fixture_id("seva-area", "community-seva"),
+        parent_centre_id=fixture_id("centre", "melbourne"),
         event_type_id=event_type.id,
         name="Community Seva",
         code="REGS.COMMUNITY",
@@ -256,6 +269,7 @@ def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
     )
     area = SevaArea(
         id=fixture_id("seva-area", "kitchen"),
+        parent_centre_id=fixture_id("centre", "melbourne"),
         event_type_id=event_type.id,
         parent_id=category.id,
         name="Kitchen",
@@ -263,6 +277,7 @@ def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
         depth=1,
     )
     leaf = SevaArea(
+        parent_centre_id=fixture_id("centre", "melbourne"),
         event_type_id=event_type.id,
         parent_id=area.id,
         name="Kitchen",
@@ -393,8 +408,12 @@ def test_demo_expected_counts_rejects_missing_source_file(tmp_path, monkeypatch)
 
 def test_demo_seed_restores_existing_rows_with_stable_ids(session: Session):
     seed_demo_data(session)
-    sangat = session.exec(select(Sangat).where(Sangat.email == "mira.bedi@example.invalid")).one()
-    sangat_id = sangat.id
+    sevadar = session.exec(
+        select(Sevadar).where(Sevadar.email == "mira.bedi@example.invalid")
+    ).one()
+    sangat_id = sevadar.sangat_id
+    sangat = session.get(Sangat, sangat_id)
+    assert sangat is not None
     sangat.first_name = "Changed"
     sangat.mobile = "+61000000000"
     session.add(sangat)

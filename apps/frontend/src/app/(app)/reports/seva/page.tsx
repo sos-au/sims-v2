@@ -19,14 +19,23 @@ import { useSevaAreaFullTree } from "@/lib/areas-api";
 import { downloadSevaReportCsv, useSevaReport } from "@/lib/seva-report-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { getTodayIsoDate } from "@/lib/utils";
+import type { SevaRole } from "@/lib/api-types";
 
-const ROLES = [
+const ROLES: { value: "" | SevaRole; label: string }[] = [
   { value: "", label: "Any role" },
   { value: "SEVADAR", label: "Sevadar" },
-  { value: "LEAD", label: "Lead" },
-  { value: "COORDINATOR", label: "Coordinator" },
-  { value: "ASSISTANT_COORDINATOR", label: "Assistant coordinator" },
-] as const;
+  { value: "HEAD_SEVADAR", label: "Head Sevadar" },
+  { value: "SECOND_INCHARGE", label: "Second Incharge" },
+  { value: "RELIEF_SEVADAR", label: "Relief Sevadar" },
+  { value: "ASSISTANT_SECRETARY", label: "Assistant Secretary" },
+  { value: "TREASURER", label: "Treasurer" },
+  { value: "CONVENOR", label: "Convenor" },
+  { value: "SECRETARY", label: "Secretary" },
+  { value: "NATIONAL_TREASURER", label: "National Treasurer" },
+  { value: "CHAIRMAN", label: "Chairman" },
+  { value: "REPRESENTATIVE", label: "Representative" },
+  { value: "THIRD_INCHARGE", label: "Third Incharge" },
+];
 
 export default function SevaReportPage() {
   const router = useRouter();
@@ -37,11 +46,11 @@ export default function SevaReportPage() {
   const [search, setSearch] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");
   const [areaId, setAreaId] = React.useState("");
-  const [role, setRole] = React.useState("");
+  const [role, setRole] = React.useState<"" | SevaRole>("");
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
 
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const categoryOptions = React.useMemo(
     () => tree.map((c) => ({ value: c.id, label: c.name })),
     [tree],
@@ -72,6 +81,14 @@ export default function SevaReportPage() {
     } finally {
       setExporting(false);
     }
+  }
+
+  function clearAllFilters() {
+    setSearch("");
+    setCategoryId("");
+    setAreaId("");
+    setRole("");
+    setMoreOpen(false);
   }
 
   if (meLoading) {
@@ -180,6 +197,13 @@ export default function SevaReportPage() {
           >
             More filters
           </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
           <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${(summary.truncated ? summary.total_count : summary.row_count).toLocaleString()} results`
@@ -203,7 +227,12 @@ export default function SevaReportPage() {
               <select
                 style={inputStyle}
                 value={role}
-                onChange={(e) => setRole(e.target.value)}
+                onChange={(e) => {
+                  const selectedRole = ROLES.find(
+                    (option) => option.value === e.target.value,
+                  )?.value;
+                  if (selectedRole !== undefined) setRole(selectedRole);
+                }}
               >
                 {ROLES.map((r) => (
                   <option key={r.value || "any"} value={r.value}>

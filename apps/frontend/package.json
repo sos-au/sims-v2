@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit --incremental false",
-    "test": "npm run test:unit && npm run test:component",
+    "test": "npm run test:unit && npm run test:component --",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:component": "vitest run --config vitest.component.config.ts",
     "test:coverage": "npm run test:coverage:unit && npm run test:coverage:component",

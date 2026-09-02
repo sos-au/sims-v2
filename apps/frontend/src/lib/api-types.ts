@@ -25,11 +25,27 @@ export type SevaRecord = ApiSchema<"SevaRecord">;
 export type SevaCreate = ApiSchema<"SevaCreateBody">;
 export type SevaUpdate = ApiSchema<"SevaUpdateBody">;
 export type SevadarDetail = ApiSchema<"SevadarDetail">;
-export type SangatListItem = ApiSchema<"SangatListItem">;
-export type SangatListResponse = ApiSchema<"SangatListResponse">;
+export type SangatStatus =
+  | "ACTIVE"
+  | "INACTIVE"
+  | "LEFT_COUNTRY"
+  | "OPTOUT"
+  | "MOVED_INTERSTATE"
+  | "UNREACHABLE_BY_PHONE";
+export type SangatListItem = Omit<ApiSchema<"SangatListItem">, "status"> & {
+  status: SangatStatus;
+};
+export type SangatListResponse = Omit<
+  ApiSchema<"SangatListResponse">,
+  "items"
+> & {
+  items: SangatListItem[];
+};
 export type HouseholdSangat = ApiSchema<"HouseholdSangat">;
 export type FamilySangatRef = ApiSchema<"FamilySangatItem">;
-export type SangatDetail = ApiSchema<"SangatDetail">;
+export type SangatDetail = Omit<ApiSchema<"SangatDetail">, "status"> & {
+  status: SangatStatus;
+};
 export type FamilyItem = ApiSchema<"FamilyItem">;
 export type PhoneTreeFile = ApiSchema<"PhoneTreeFileRead">;
 export type WaitlistAllocation = ApiSchema<"WaitlistAllocation">;
@@ -115,7 +131,9 @@ export type RoleClone = ApiSchema<"RoleClone">;
 export type CertificateType = ApiSchema<"CertificateTypeRead">;
 export type CertificateTypeCreate = ApiSchema<"CertificateTypeCreate">;
 export type CertificateTypeUpdate = ApiSchema<"CertificateTypeUpdate">;
-export type SangatUpdate = ApiSchema<"SangatUpdate">;
+export type SangatUpdate = Omit<ApiSchema<"SangatUpdate">, "status"> & {
+  status?: SangatStatus | null;
+};
 export type SangatCreate = ApiSchema<"SangatCreate2">;
 export type WaitlistPatch = ApiSchema<"WaitlistEntryUpdate">;
 export type RotationCategory = ApiSchema<"CategoryOption">;

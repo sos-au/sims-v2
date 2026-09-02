@@ -215,7 +215,7 @@ def resolve_sangat_selection(
     keys = [f"id{i}" for i in range(len(ids))]
     rows = db.execute(
         text(
-            "SELECT id, centre_id, deleted_at, updated_at FROM sangat "
+            "SELECT id, centre_id, updated_at FROM sangat "
             "WHERE id IN (" + ",".join(f":{key}" for key in keys) + ")"
         ),
         dict(zip(keys, ids, strict=True)),
@@ -229,8 +229,6 @@ def resolve_sangat_selection(
             exclusions.append(SelectionExclusion(record_id, "not_found"))
         elif row[1] != centre_id:
             exclusions.append(SelectionExclusion(record_id, "not_accessible"))
-        elif row[2] is not None:
-            exclusions.append(SelectionExclusion(record_id, "deleted"))
         else:
             included.append(record_id)
     return SelectionResolution(
@@ -252,8 +250,8 @@ def resolve_sevadar_selection(
     keys = [f"id{i}" for i in range(len(ids))]
     rows = db.execute(
         text(
-            "SELECT sd.id, sd.status, sd.deleted_at, sd.updated_at, "
-            "m.centre_id, m.deleted_at FROM sevadar sd "
+            "SELECT sd.id, sd.status, sd.updated_at, "
+            "m.centre_id FROM sevadar sd "
             "JOIN sangat m ON m.id = sd.sangat_id WHERE sd.id IN ("
             + ",".join(f":{key}" for key in keys)
             + ")"
@@ -267,11 +265,9 @@ def resolve_sevadar_selection(
         row = by_id.get(record_id)
         if row is None:
             exclusions.append(SelectionExclusion(record_id, "not_found"))
-        elif row[4] != centre_id:
+        elif row[3] != centre_id:
             exclusions.append(SelectionExclusion(record_id, "not_accessible"))
-        elif row[2] is not None or row[5] is not None:
-            exclusions.append(SelectionExclusion(record_id, "deleted"))
-        elif require_active and row[1] != "ACTIVE":
+        elif require_active and str(getattr(row[1], "value", row[1])).lower() != "active":
             exclusions.append(SelectionExclusion(record_id, "not_active"))
         else:
             included.append(record_id)

@@ -71,7 +71,7 @@ class GuestHandoffPacket(SQLModel):
     last_name: Optional[str] = Field(default=None, max_length=255)
     preferred_name: Optional[str] = Field(default=None, max_length=100)
     title: Optional[str] = Field(default=None, max_length=20)
-    gender: Optional[str] = Field(default=None, max_length=1)
+    gender: Optional[str] = Field(default=None, max_length=6)
     mobile: Optional[str] = Field(default=None, max_length=20)
     email: Optional[str] = Field(default=None, max_length=255)
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
@@ -99,10 +99,16 @@ class GuestHandoffPacket(SQLModel):
     def normalise_gender(cls, value: str | None) -> str | None:
         if value is None or value == "":
             return None
-        g = value.strip().upper()
-        if g not in {"M", "F", "O", "U"}:
-            raise ValueError("gender must be M, F, O, or U")
-        return g
+        gender = value.strip().upper()
+        if gender in {"O", "U"}:
+            return None
+        if gender == "M":
+            return "MALE"
+        if gender == "F":
+            return "FEMALE"
+        if gender not in {"MALE", "FEMALE"}:
+            raise ValueError("gender must be MALE or FEMALE")
+        return gender
 
 
 class GuestHandoffExportResponse(SQLModel):

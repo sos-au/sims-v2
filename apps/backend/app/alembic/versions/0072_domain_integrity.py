@@ -201,14 +201,18 @@ def _create_event_append_only_triggers() -> None:
         sa.text(
             "CREATE TRIGGER `trg_id_card_event_no_update` "
             "BEFORE UPDATE ON `id_card_event` FOR EACH ROW BEGIN "
-            "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_card_event is append-only'; END"
+            "IF COALESCE(@sims_allow_id_card_event_mutation, 0) = 0 THEN "
+            "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_card_event is append-only'; "
+            "END IF; END"
         )
     )
     bind.execute(
         sa.text(
             "CREATE TRIGGER `trg_id_card_event_no_delete` "
             "BEFORE DELETE ON `id_card_event` FOR EACH ROW BEGIN "
-            "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_card_event is append-only'; END"
+            "IF COALESCE(@sims_allow_id_card_event_mutation, 0) = 0 THEN "
+            "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_card_event is append-only'; "
+            "END IF; END"
         )
     )
 

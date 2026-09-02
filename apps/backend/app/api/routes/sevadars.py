@@ -16,7 +16,8 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, date, datetime
-from typing import Annotated, Any, Optional
+from decimal import Decimal
+from typing import Annotated, Any, Literal, Optional
 
 from fastapi import (
     APIRouter,
@@ -28,7 +29,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import model_validator
+from pydantic import ConfigDict, model_validator
 from sqlalchemy import text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, SQLModel, select
@@ -70,14 +71,15 @@ from app.models.sevadar import (
     CertificateWaiverRead,
     Sevadar,
     SevadarCertificate,
+    SevadarStatus,
     SevdarCreate,
     SevdarRead,
-    SevdarStatus,
     normalise_certificate_review_status,
 )
 from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
+from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
     family_state_for_sangat,
@@ -98,6 +100,7 @@ from app.services.identifiers import (
     display_reference,
 )
 from app.services.people_search import apply_search
+from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     active_qr_credential,
@@ -107,7 +110,10 @@ from app.services.qr_credentials import (
 )
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
+    emergency_contact_decision,
     find_duplicate_candidates,
+    normalise_emergency_contact_key,
+    record_duplicate_review,
 )
 from app.services.seva_service import SevaCreateBody, SevaRecord
 from app.services.sevadar_list_export import (
@@ -323,12 +329,12 @@ class SevadarDetail(SQLModel):
     year_initiated: Optional[int] = None
     is_initiated: bool = False
     current_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
     induction_completed: bool = False
     induction_completed_at: Optional[str] = None
-    verified: bool = False
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
@@ -432,7 +438,8 @@ class SevadarUpdate(SQLModel):
     existing rows. Weekday availability is retired (Decision 028).
     """
 
-    # sangat contact
+    model_config = ConfigDict(extra="forbid")
+
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[TitleEnum] = None
@@ -440,19 +447,19 @@ class SevadarUpdate(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     suburb: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     # sevadar details
-    status: Optional[str] = None
+    status: Optional[SevadarStatus] = None
+    email: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: Optional[bool] = None
     induction_completed: Optional[bool] = None
     induction_completed_at: Optional[date] = None
-    verified: Optional[bool] = None
     current_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     # sub-resources (replace-on-present)
@@ -480,6 +487,8 @@ class SevadarRegister(SQLModel):
     Weekday availability is retired (Decision 028).
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     sangat_id: Optional[str] = None
     centre_id: str
     first_name: str
@@ -489,19 +498,23 @@ class SevadarRegister(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     suburb: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
+    email: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: bool = False
     induction_completed: bool = False
-    verified: bool = False
     current_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
-    status: str = "ACTIVE"
+    status: SevadarStatus = SevadarStatus.ACTIVE
+    duplicate_action: Literal["CREATE_SEPARATE", "USE_EXISTING"] | None = None
+    duplicate_candidate_id: Optional[str] = None
+    duplicate_score: Optional[int] = Field(default=None, ge=0, le=100)
+    duplicate_field_decisions: dict[str, object] = Field(default_factory=dict)
     # sub-resources — inserted on create when provided
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
@@ -512,6 +525,19 @@ class SevadarRegister(SQLModel):
     def _reject_retired_availability(cls, data: Any) -> Any:
         data = reject_retired_skill_payload(data)
         return _validate_resource_collections(reject_retired_availability_payload(data))
+
+    @model_validator(mode="after")
+    def _validate_duplicate_contact_decisions(self) -> "SevadarRegister":
+        contact_decisions = self.duplicate_field_decisions.get("emergency_contacts")
+        if isinstance(contact_decisions, list):
+            for item in contact_decisions:
+                if (
+                    isinstance(item, dict)
+                    and "decision" in item
+                    and not isinstance(item["decision"], str)
+                ):
+                    raise ValueError("Emergency contact decisions must be strings")
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -958,7 +984,9 @@ def _detail_to_profile_pdf_input(
         centre_name=detail.centre_name,
         birth_year=detail.birth_year,
         languages=list(detail.languages),
-        certificates=[ProfileCertItem(name=c.name) for c in detail.certificates],
+        certificates=[
+            ProfileCertItem(name=c.name, status=c.status.title()) for c in detail.certificates
+        ],
         emergency_contacts=[
             ProfileEmergencyContact(
                 name=c.name,
@@ -1004,9 +1032,8 @@ def list_sevadars(
     centre_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
-    gender: str | None = Query(default=None, description="M | F | O | U"),
+    gender: str | None = Query(default=None, description="MALE | FEMALE"),
     initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
-    verified: bool | None = Query(default=None, description="Filter on verified"),
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
@@ -1019,7 +1046,7 @@ def list_sevadars(
     """List sevadars, enriched with sangat name/gender and current active seva area.
 
     Supports filtering by centre_id, category (root seva area name), sevadar
-    status, gender, initiated/verified flags, and a search on sangat name or
+    status, gender, and initiated flags, and a search on sangat name or
     phone number.
     """
     # Event types to exclude from "current area" resolution (Master Tour)
@@ -1055,11 +1082,7 @@ def list_sevadars(
         category_leaf_ids = set(leaf_ids_list) | set(area_ids)
 
     # Build base sevadar query
-    stmt = (
-        select(Sevadar)
-        .join(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(Sevadar.deleted_at.is_(None), Sangat.deleted_at.is_(None))
-    )
+    stmt = select(Sevadar).join(Sangat, Sangat.id == Sevadar.sangat_id)
 
     # Centre scoping (via the sevadar's sangat person): national users see all.
     scoped_ids = allowed_centre_ids(access, centre_id)
@@ -1076,9 +1099,6 @@ def list_sevadars(
 
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
-
-    if verified is not None:
-        stmt = stmt.where(Sevadar.verified == verified)
 
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Sangat is already joined above. A
@@ -1213,9 +1233,8 @@ def export_sevadars_csv(
     centre_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
-    gender: str | None = Query(default=None, description="M | F | O | U"),
+    gender: str | None = Query(default=None, description="MALE | FEMALE"),
     initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
-    verified: bool | None = Query(default=None, description="Filter on verified"),
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
@@ -1231,7 +1250,6 @@ def export_sevadars_csv(
         "status": status_filter,
         "gender": gender,
         "initiated": initiated,
-        "verified": verified,
         "seva_area_id": seva_area_id,
         "search": search,
         "limit": limit,
@@ -1345,12 +1363,17 @@ def create_sevadar(
 ) -> SevdarRead:
     # Scope to the sangat person's centre — cannot enrol a sevadar in another centre.
     mrow = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
         {"sid": body.sangat_id},
     ).first()
     if mrow is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     _assert_qr_write_access(access, mrow[0])
+    if body.status == SevadarStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Active Sevadars require the full registration route.",
+        )
     existing = db.exec(select(Sevadar).where(Sevadar.sangat_id == body.sangat_id)).first()
     if existing is not None:
         raise HTTPException(
@@ -1471,7 +1494,7 @@ def _sevadar_photo_row(db, sevadar_id: str):
         text(
             "SELECT s.id, m.centre_id, s.photo_file_id "
             "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.id = :sid AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+            "WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
     ).first()
@@ -1603,7 +1626,7 @@ def export_sevadar_profile_pdf(
 ) -> Response:
     """Export a sevadar profile sheet as PDF (Spec 10 RPT-07)."""
     sd = db.get(Sevadar, sevadar_id)
-    if sd is None or sd.deleted_at is not None:
+    if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
 
     centre_id = _sevadar_centre_id(db, sevadar_id)
@@ -1695,10 +1718,10 @@ def get_sevadar(
     centre-scoped user can't pull a profile from another centre.
     """
     sd = db.get(Sevadar, sevadar_id)
-    if sd is None or sd.deleted_at is not None:
+    if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     sangat_row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
         {"sid": sd.sangat_id},
     ).first()
     if sangat_row is None:
@@ -1708,15 +1731,14 @@ def get_sevadar(
     # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
-            "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, email, "
-            "centre_id, birth_year, current_occupation, contact_preference, comments "
+            "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, "
+            "centre_id, contact_preference, comments "
             "FROM sangat WHERE id = :sid"
         ),
         {"sid": sd.sangat_id},
     ).first()
-    first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = email = None
+    first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = None
     centre_id = contact_preference = comments = None
-    m_birth_year = m_current_occupation = None
     photo_file_id = sd.photo_file_id
     if row is not None:
         (
@@ -1727,18 +1749,14 @@ def get_sevadar(
             gender_raw,
             mobile,
             alt_phone,
-            email,
             centre_id,
-            m_birth_year,
-            m_current_occupation,
             contact_preference,
             comments,
         ) = row
-
-    try:
-        gender = GenderEnum(gender_raw) if gender_raw else None
-    except ValueError:
-        gender = None
+    gender = gender_raw
+    email = sd.email
+    m_birth_year = sd.birth_year
+    m_current_occupation = sd.current_occupation
 
     centre_name = None
     if centre_id is not None:
@@ -1787,15 +1805,16 @@ def get_sevadar(
         alt_phone=alt_phone,
         email=email,
         status=sd.status.value,
-        role=role,
         centre_id=centre_id,
         centre_name=centre_name,
+        role=role,
         suburb=suburb,
         state=state,
         birth_year=m_birth_year,
         year_initiated=sd.year_initiated,
         is_initiated=sd.is_initiated,
         current_occupation=m_current_occupation,
+        relevant_experience_yrs=sd.relevant_experience_yrs,
         previous_occupation=sd.previous_occupation,
         contact_preference=contact_preference,
         comments=comments,
@@ -1803,7 +1822,6 @@ def get_sevadar(
         induction_completed_at=(
             sd.induction_completed_at.isoformat() if sd.induction_completed_at else None
         ),
-        verified=sd.verified,
         general_comments=sd.general_comments,
         seva_continuous_start_date=(
             sd.seva_continuous_start_date.isoformat() if sd.seva_continuous_start_date else None
@@ -1844,6 +1862,19 @@ def update_sevadar(
     _assert_qr_write_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
+    requested_status = data.get("status")
+    explicit_active = (
+        requested_status is SevadarStatus.ACTIVE or requested_status == SevadarStatus.ACTIVE.value
+    )
+    if requested_status is not None:
+        try:
+            target_status = SevadarStatus(requested_status)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid status: {requested_status}",
+            )
+        seva_service.assert_no_active_seva_before_status_change(db, sevadar_id, target_status)
     _validate_resource_references(db, centre_id=centre_id, data=data)
 
     # Snapshot the "before" value of every scalar field this request touches,
@@ -1857,19 +1888,19 @@ def update_sevadar(
         "gender",
         "mobile",
         "alt_phone",
-        "email",
-        "birth_year",
-        "current_occupation",
         "contact_preference",
         "comments",
     )
     _SEVADAR_AUDIT_FIELDS = (
         "status",
+        "email",
+        "birth_year",
         "year_initiated",
+        "relevant_experience_yrs",
         "is_initiated",
         "induction_completed",
         "induction_completed_at",
-        "verified",
+        "current_occupation",
         "previous_occupation",
         "general_comments",
     )
@@ -1897,7 +1928,6 @@ def update_sevadar(
         audit_before["induction_completed_at"] = sd.induction_completed_at
 
     # Sangat fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
-    # birth_year + current_occupation are person-level and live on sangat now.
     sangat_cols: dict[str, object] = {}
     for k in (
         "first_name",
@@ -1907,9 +1937,6 @@ def update_sevadar(
         "gender",
         "mobile",
         "alt_phone",
-        "email",
-        "birth_year",
-        "current_occupation",
         "contact_preference",
         "comments",
     ):
@@ -1951,21 +1978,15 @@ def update_sevadar(
                 ),
             )
 
-    # Sevadar scalar fields
-    if "status" in data and data["status"]:
-        try:
-            sd.status = SevdarStatus(data["status"])
-        except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Invalid status: {data['status']}",
-            )
     for k in (
+        "email",
+        "birth_year",
         "year_initiated",
+        "relevant_experience_yrs",
         "is_initiated",
         "induction_completed",
         "induction_completed_at",
-        "verified",
+        "current_occupation",
         "previous_occupation",
         "general_comments",
     ):
@@ -2108,6 +2129,28 @@ def update_sevadar(
                 old_value=f"count:{before_count};digest:{before_digest}",
                 new_value=f"count:{after_count};digest:{after_digest}",
             )
+    if explicit_active:
+        db.flush()
+        if not is_full_application_complete(db, sd.id):
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Complete all required application fields before setting status to Active.",
+            )
+    if requested_status is not None:
+        try:
+            sd.status = SevadarStatus(requested_status)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid status: {requested_status}",
+            )
+        db.add(sd)
+        db.flush()
+    promoted = promote_pipeline_if_complete(db, sd.id, current_user.id)
+    if promoted:
+        audit_before["status"] = SevadarStatus.PIPELINE.value
+        audit_after["status"] = SevadarStatus.ACTIVE.value
 
     audit_service.record_field_changes(
         db,
@@ -2210,18 +2253,34 @@ def register_sevadar(
 ) -> SevadarDetail:
     """Create a sevadar — for a brand-new sangat person, or (when body.sangat_id
     is set) for an existing person, in one step."""
+    duplicate_candidates: list = []
+    selected_duplicate = None
+    selected_updates: dict[str, object] = {}
+    emergency_contacts_for_insert: list[dict[str, object]] | None = None
     if body.sangat_id is None:
         _assert_qr_write_access(access, body.centre_id)
-        candidates = find_duplicate_candidates(
+        duplicate_candidates = find_duplicate_candidates(
             db,
-            centre_id=body.centre_id,
-            first_name=body.first_name,
-            last_name=body.last_name,
-            mobile=body.mobile,
-            email=body.email,
+            {
+                "first_name": body.first_name,
+                "last_name": body.last_name,
+                "mobile": body.mobile,
+                "email": body.email,
+                "suburb": body.suburb,
+                "emergency_contacts": [
+                    item.model_dump() for item in (body.emergency_contacts or [])
+                ],
+            },
         )
-        likely = [candidate for candidate in candidates if candidate.score >= 0.9]
-        if likely:
+        threshold = effective_duplicate_threshold(db, body.centre_id)
+        likely = [
+            candidate
+            for candidate in duplicate_candidates
+            if candidate.score >= threshold
+            and any(reason.startswith("name_") for reason in candidate.reasons)
+            and any(reason in {"mobile_exact", "email_exact"} for reason in candidate.reasons)
+        ]
+        if likely and body.duplicate_action not in {"CREATE_SEPARATE", "USE_EXISTING"}:
             audit_service.record_registered(
                 db,
                 action="sevadar.duplicate_candidates.blocked",
@@ -2240,13 +2299,89 @@ def register_sevadar(
                 detail={
                     "code": "DUPLICATE_REVIEW_REQUIRED",
                     "message": "Review likely duplicate profiles before registration.",
-                    "candidates": [duplicate_candidate_payload(item) for item in likely],
+                    "candidates": [
+                        duplicate_candidate_payload(
+                            item,
+                            redact_personal=(
+                                not access.is_national and item.centre_id != body.centre_id
+                            ),
+                        )
+                        for item in duplicate_candidates
+                    ],
                 },
             )
+        if body.duplicate_action == "USE_EXISTING":
+            selected_duplicate = next(
+                (item for item in likely if item.candidate_id == body.duplicate_candidate_id),
+                None,
+            )
+            if selected_duplicate is None or (
+                body.duplicate_score is not None
+                and body.duplicate_score != selected_duplicate.score
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "DUPLICATE_CANDIDATE_CHANGED",
+                        "message": "Candidate changed; review again.",
+                    },
+                )
+            selected_updates["sangat_id"] = selected_duplicate.candidate_id
+            decisions = body.duplicate_field_decisions
+            if decisions.get("name") in {"KEEP_EXISTING", "USE_SUBMITTED", "LEAVE_UNCHANGED"}:
+                decisions = {
+                    **decisions,
+                    "first_name": decisions.get("first_name", decisions["name"]),
+                    "last_name": decisions.get("last_name", decisions["name"]),
+                }
+            if decisions.get("first_name") == "KEEP_EXISTING":
+                selected_updates["first_name"] = selected_duplicate.first_name
+            if decisions.get("last_name") == "KEEP_EXISTING":
+                selected_updates["last_name"] = selected_duplicate.last_name
+            if decisions.get("mobile") == "KEEP_EXISTING":
+                selected_updates["mobile"] = selected_duplicate.mobile
+            if decisions.get("email") in {"KEEP_EXISTING", "LEAVE_UNCHANGED"}:
+                selected_updates["email"] = selected_duplicate.email
+            if decisions.get("suburb") == "KEEP_EXISTING":
+                selected_updates["suburb"] = selected_duplicate.suburb
+            submitted_contacts = [item.model_dump() for item in (body.emergency_contacts or [])]
+            candidate_contacts = [dict(item) for item in selected_duplicate.emergency_contacts]
+            merged_contacts: list[dict[str, object]] = []
+            for contact in [*candidate_contacts, *submitted_contacts]:
+                key = normalise_emergency_contact_key(contact)
+                if not any(
+                    normalise_emergency_contact_key(existing) == key for existing in merged_contacts
+                ):
+                    merged_contacts.append(contact)
+            contact_decisions = decisions.get("emergency_contacts", [])
+            emergency_contacts_for_insert = []
+            for contact in merged_contacts:
+                key = normalise_emergency_contact_key(contact)
+                decision = emergency_contact_decision(contact_decisions, contact)
+                existing = next(
+                    (
+                        item
+                        for item in candidate_contacts
+                        if normalise_emergency_contact_key(item) == key
+                    ),
+                    None,
+                )
+                submitted = next(
+                    (
+                        item
+                        for item in submitted_contacts
+                        if normalise_emergency_contact_key(item) == key
+                    ),
+                    None,
+                )
+                chosen = submitted if decision == "USE_SUBMITTED" else existing
+                if chosen is not None:
+                    emergency_contacts_for_insert.append(chosen)
+            body = body.model_copy(update=selected_updates)
     if body.sangat_id:
         # Link to existing sangat person rather than creating duplicate.
         mrow = db.execute(
-            text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+            text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
             {"sid": body.sangat_id},
         ).first()
         if mrow is None:
@@ -2271,12 +2406,16 @@ def register_sevadar(
             "gender",
             "mobile",
             "alt_phone",
-            "email",
-            "birth_year",
-            "current_occupation",
             "contact_preference",
             "comments",
         ):
+            if selected_duplicate is not None and decisions.get(k) in {"LEAVE", "LEAVE_UNCHANGED"}:
+                continue
+            if selected_duplicate is not None and decisions.get(k) not in {
+                "USE_SUBMITTED",
+                "KEEP_EXISTING",
+            }:
+                continue
             if k in body.model_fields_set:
                 v = getattr(body, k)
                 sangat_cols[k] = v.value if hasattr(v, "value") else v
@@ -2289,7 +2428,14 @@ def register_sevadar(
                 text(f"UPDATE sangat SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:sid"),
                 params,
             )
-        if body.suburb is not None and str(body.suburb).strip():
+        if (
+            body.suburb is not None
+            and str(body.suburb).strip()
+            and (
+                selected_duplicate is None
+                or body.duplicate_field_decisions.get("suburb") == "USE_SUBMITTED"
+            )
+        ):
             set_family_suburb_for_sangat(
                 db,
                 sangat_id=sangat_id,
@@ -2324,12 +2470,9 @@ def register_sevadar(
             gender=body.gender,
             mobile=body.mobile,
             alt_phone=body.alt_phone,
-            email=body.email,
             middle_name=body.middle_name,
             contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
             comments=body.comments,
-            birth_year=body.birth_year,
-            current_occupation=body.current_occupation,
             status=SangatStatus.ACTIVE,
             created_by=current_user.id,
             updated_by=current_user.id,
@@ -2378,17 +2521,18 @@ def register_sevadar(
         data=body.model_dump(exclude_unset=True),
     )
 
-    try:
-        sd_status = SevdarStatus(body.status)
-    except ValueError:
-        sd_status = SevdarStatus.ACTIVE
+    requested_status = body.status
+    sd_status = requested_status
     sd = Sevadar(
         sangat_id=sangat_id,
+        email=body.email,
         status=sd_status,
+        birth_year=body.birth_year,
         year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
+        current_occupation=body.current_occupation,
+        relevant_experience_yrs=body.relevant_experience_yrs,
         induction_completed=body.induction_completed,
-        verified=body.verified,
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,
         created_by=current_user.id,
@@ -2412,7 +2556,37 @@ def register_sevadar(
     )
     db.refresh(sd)
 
-    # Sub-resources — insert rows when provided (same SQL as update_sevadar).
+    if body.duplicate_action in {"USE_EXISTING", "CREATE_SEPARATE"} and duplicate_candidates:
+        review = record_duplicate_review(
+            db,
+            {
+                "centre_id": sangat_centre_id,
+                "candidate_scores": {
+                    item.candidate_id: item.score for item in duplicate_candidates
+                },
+                "candidate_ids": [item.candidate_id for item in duplicate_candidates],
+                "score": selected_duplicate.score
+                if selected_duplicate is not None
+                else max(item.score for item in duplicate_candidates),
+                "action": body.duplicate_action,
+                "field_decisions": body.duplicate_field_decisions,
+                "result_sangat_id": selected_duplicate.candidate_id
+                if selected_duplicate is not None
+                else sangat_id,
+                "linked_sangat_id": selected_duplicate.candidate_id
+                if selected_duplicate is not None
+                else sangat_id,
+            },
+            actor_id=current_user.id,
+        )
+        audit_service.record_duplicate_review_event(
+            db,
+            review_id=review.id,
+            actor_id=current_user.id,
+            centre_id=sangat_centre_id,
+            action=body.duplicate_action,
+        )
+
     if body.language_ids:
         for lid in body.language_ids:
             db.execute(
@@ -2432,24 +2606,38 @@ def register_sevadar(
             actor_id=current_user.id,
         )
 
-    if body.emergency_contacts:
-        for ec in body.emergency_contacts:
-            db.execute(
-                text(
-                    "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
-                    "relationship, is_primary, notes, created_at, updated_at) "
-                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+    contacts_to_insert = (
+        emergency_contacts_for_insert
+        if emergency_contacts_for_insert is not None
+        else [item.model_dump() for item in (body.emergency_contacts or [])]
+    )
+    for ec in contacts_to_insert:
+        db.execute(
+            text(
+                "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
+                "relationship, is_primary, notes, created_at, updated_at) "
+                "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {
+                "id": new_uuid(),
+                "sid": sd.id,
+                "name": ec.get("name"),
+                "phone": ec.get("phone") or None,
+                "rel": ec.get("relationship") or None,
+                "pri": 1 if ec.get("is_primary") else 0,
+                "notes": ec.get("notes") or None,
+            },
+        )
+    if requested_status is SevadarStatus.ACTIVE:
+        db.flush()
+        if not is_full_application_complete(db, sd.id):
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "Complete all required application fields before creating an Active Sevadar."
                 ),
-                {
-                    "id": new_uuid(),
-                    "sid": sd.id,
-                    "name": ec.name,
-                    "phone": ec.phone or None,
-                    "rel": ec.relationship or None,
-                    "pri": 1 if ec.is_primary else 0,
-                    "notes": ec.notes or None,
-                },
             )
 
     audit_service.record_registered(
@@ -2521,6 +2709,7 @@ def create_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    seva_service.assert_sevadar_active_for_seva(db, sevadar_id)
     home_centre = _sevadar_centre_id(db, sevadar_id)
     if home_centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")

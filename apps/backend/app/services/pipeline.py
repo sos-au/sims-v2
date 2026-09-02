@@ -1,0 +1,364 @@
+"""Sangat waitlist and Sevadar Pipeline lifecycle rules."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from sqlalchemy import text
+from sqlmodel import Session, select
+
+from app.core.time import centre_today, utc_now_naive
+from app.models.base import new_uuid
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
+from app.services import audit_service
+
+
+class PipelineError(ValueError):
+    """Base error for an invalid Sangat-to-Pipeline transition."""
+
+
+class BlockedSevadarError(PipelineError):
+    """A blocked Sevadar cannot be converted to Pipeline."""
+
+
+class MissingPipelineFieldsError(PipelineError):
+    """A waitlist conversion does not contain its required three fields."""
+
+
+@dataclass(frozen=True)
+class WaitlistResult:
+    """Result of applying the default SATSANG waitlist checkbox."""
+
+    on_waitlist: bool
+    waitlist_entry_id: str | None
+    sevadar: Sevadar | None
+    outcome: str
+
+
+def _pipeline_values(
+    birth_year: int | None,
+    occupation: str | None,
+    email: str | None,
+) -> tuple[int | None, str | None, str | None]:
+    return (
+        birth_year,
+        occupation.strip() if isinstance(occupation, str) else occupation,
+        email.strip() if isinstance(email, str) else email,
+    )
+
+
+def _require_pipeline_values(
+    birth_year: int | None,
+    occupation: str | None,
+    email: str | None,
+) -> tuple[int, str, str]:
+    birth_year, occupation, email = _pipeline_values(birth_year, occupation, email)
+    missing = []
+    if birth_year is None:
+        missing.append("birth_year")
+    if not occupation:
+        missing.append("current_occupation")
+    if not email:
+        missing.append("email")
+    if missing:
+        raise MissingPipelineFieldsError(
+            "Complete these waitlist fields before adding the person: " + ", ".join(missing)
+        )
+    assert birth_year is not None
+    assert occupation
+    assert email
+    return birth_year, occupation, email
+
+
+def _active_seva_exists(db: Session, sevadar_id: str) -> bool:
+    return (
+        db.execute(
+            text(
+                "SELECT 1 FROM seva WHERE sevadar_id = :sid "
+                "AND status = 'ACTIVE' AND deleted_at IS NULL LIMIT 1"
+            ),
+            {"sid": sevadar_id},
+        ).first()
+        is not None
+    )
+
+
+def _satsang_type_id(db: Session) -> str | None:
+    row = db.execute(text("SELECT id FROM waitlist_type WHERE code = 'SATSANG' LIMIT 1")).first()
+    return row[0] if row else None
+
+
+def _next_position(db: Session, centre_id: str, waitlist_type_id: str) -> int:
+    row = db.execute(
+        text(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM waitlist_entry "
+            "WHERE centre_id = :cid AND waitlist_type_id = :tid AND deleted_at IS NULL"
+        ),
+        {"cid": centre_id, "tid": waitlist_type_id},
+    ).first()
+    return int(row[0]) if row else 1
+
+
+def _activate_default_waitlist(
+    db: Session,
+    *,
+    sangat_id: str,
+    centre_id: str,
+    actor_id: str,
+    waitlist_type_id: str,
+) -> str:
+    existing = db.execute(
+        text(
+            "SELECT id, deleted_at FROM waitlist_entry "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid LIMIT 1"
+        ),
+        {"sid": sangat_id, "tid": waitlist_type_id},
+    ).first()
+    if existing is not None:
+        if existing[1] is not None:
+            db.execute(
+                text(
+                    "UPDATE waitlist_entry SET deleted_at = NULL, removed_at = NULL, "
+                    "position = :position, status = 'WAITING', updated_by = :actor, "
+                    "updated_at = CURRENT_TIMESTAMP WHERE id = :id"
+                ),
+                {
+                    "id": existing[0],
+                    "position": _next_position(db, centre_id, waitlist_type_id),
+                    "actor": actor_id,
+                },
+            )
+        return existing[0]
+
+    entry_id = new_uuid()
+    db.execute(
+        text(
+            "INSERT INTO waitlist_entry "
+            "(id, sangat_id, waitlist_type_id, centre_id, position, status, "
+            "original_waitlisted_at, created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, :sid, :tid, :cid, :position, 'WAITING', :today, "
+            ":actor, CURRENT_TIMESTAMP, :actor, CURRENT_TIMESTAMP)"
+        ),
+        {
+            "id": entry_id,
+            "sid": sangat_id,
+            "tid": waitlist_type_id,
+            "cid": centre_id,
+            "position": _next_position(db, centre_id, waitlist_type_id),
+            "today": centre_today(db, centre_id),
+            "actor": actor_id,
+        },
+    )
+    audit_service.record_registered(
+        db,
+        action="waitlist.create",
+        entity_type="waitlist_entry",
+        entity_id=entry_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="sangat_id",
+        old_value=None,
+        new_value=sangat_id,
+        reason="sangat_on_waitlist",
+    )
+    return entry_id
+
+
+def _clear_default_waitlist(
+    db: Session,
+    *,
+    sangat_id: str,
+    actor_id: str,
+    waitlist_type_id: str,
+) -> str | None:
+    now = utc_now_naive()
+    active = db.execute(
+        text(
+            "SELECT id, centre_id FROM waitlist_entry "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid AND deleted_at IS NULL"
+        ),
+        {"sid": sangat_id, "tid": waitlist_type_id},
+    ).all()
+    if not active:
+        return None
+    db.execute(
+        text(
+            "UPDATE waitlist_entry SET deleted_at = :now, removed_at = :now, "
+            "status = 'REMOVED', updated_by = :actor, updated_at = :now "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid AND deleted_at IS NULL"
+        ),
+        {"now": now, "sid": sangat_id, "tid": waitlist_type_id, "actor": actor_id},
+    )
+    for entry_id, centre_id in active:
+        audit_service.record_registered(
+            db,
+            action="waitlist.remove",
+            entity_type="waitlist_entry",
+            entity_id=entry_id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+            field="deleted_at",
+            old_value=None,
+            new_value=now,
+            reason="sangat_off_waitlist",
+        )
+    return active[0][0]
+
+
+def create_pipeline_for_sangat(
+    db: Session,
+    sangat_id: str,
+    centre_id: str,
+    birth_year: int | None,
+    occupation: str | None,
+    email: str | None,
+    actor_id: str,
+) -> Sevadar:
+    """Create or update the single linked Pipeline record for a Sangat person."""
+    sangat = db.get(Sangat, sangat_id)
+    if sangat is None or sangat.centre_id != centre_id:
+        raise PipelineError("Sangat person does not belong to this centre.")
+    birth_year, occupation, email = _require_pipeline_values(birth_year, occupation, email)
+    sevadar = db.exec(select(Sevadar).where(Sevadar.sangat_id == sangat_id)).first()
+    if sevadar is None:
+        sevadar = Sevadar(
+            sangat_id=sangat_id,
+            status=SevadarStatus.PIPELINE,
+            birth_year=birth_year,
+            current_occupation=occupation,
+            email=email,
+            created_by=actor_id,
+            updated_by=actor_id,
+        )
+        db.add(sevadar)
+        db.flush()
+        return sevadar
+    if sevadar.status is SevadarStatus.BLOCKED:
+        raise BlockedSevadarError("Blocked Sevadar cannot be converted to Pipeline.")
+    if not _active_seva_exists(db, sevadar.id):
+        sevadar.status = SevadarStatus.PIPELINE
+    sevadar.birth_year = birth_year
+    sevadar.current_occupation = occupation
+    sevadar.email = email
+    sevadar.updated_by = actor_id
+    db.add(sevadar)
+    db.flush()
+    return sevadar
+
+
+def apply_waitlist_checkbox(
+    db: Session,
+    sangat_id: str,
+    centre_id: str,
+    on_waitlist: bool,
+    pipeline_fields: dict[str, Any] | None,
+    actor_id: str,
+) -> WaitlistResult:
+    """Apply only the default SATSANG waitlist and its Pipeline conversion."""
+    type_id = _satsang_type_id(db)
+    if type_id is None:
+        raise PipelineError("The default SATSANG waitlist is not configured.")
+    sangat = db.get(Sangat, sangat_id)
+    if sangat is None or sangat.centre_id != centre_id:
+        raise PipelineError("Sangat person does not belong to this centre.")
+    fields = pipeline_fields or {}
+    if not on_waitlist:
+        entry_id = _clear_default_waitlist(
+            db, sangat_id=sangat_id, actor_id=actor_id, waitlist_type_id=type_id
+        )
+        sevadar = db.exec(select(Sevadar).where(Sevadar.sangat_id == sangat_id)).first()
+        return WaitlistResult(False, entry_id, sevadar, "Waitlist removed")
+    sevadar = db.exec(select(Sevadar).where(Sevadar.sangat_id == sangat_id)).first()
+    retained_active = sevadar is not None and _active_seva_exists(db, sevadar.id)
+    if sevadar is not None and sevadar.status is SevadarStatus.BLOCKED:
+        raise BlockedSevadarError("Blocked Sevadar cannot be converted.")
+    if sevadar is None or not _active_seva_exists(db, sevadar.id):
+        birth_year = fields.get("birth_year", sevadar.birth_year if sevadar else None)
+        occupation = fields.get(
+            "current_occupation",
+            fields.get("occupation", sevadar.current_occupation if sevadar else None),
+        )
+        email = fields.get("email", sevadar.email if sevadar else None)
+        sevadar = create_pipeline_for_sangat(
+            db,
+            sangat_id,
+            centre_id,
+            birth_year,
+            occupation,
+            email,
+            actor_id,
+        )
+    else:
+        for field, value in (
+            ("birth_year", fields.get("birth_year")),
+            ("current_occupation", fields.get("current_occupation", fields.get("occupation"))),
+            ("email", fields.get("email")),
+        ):
+            if value is not None:
+                setattr(sevadar, field, value.strip() if isinstance(value, str) else value)
+        sevadar.updated_by = actor_id
+        db.add(sevadar)
+        db.flush()
+    entry_id = _activate_default_waitlist(
+        db,
+        sangat_id=sangat_id,
+        centre_id=centre_id,
+        actor_id=actor_id,
+        waitlist_type_id=type_id,
+    )
+    outcome = (
+        "Added to seva waitlist; existing Active status retained"
+        if retained_active
+        else "Added to seva waitlist as Pipeline"
+    )
+    return WaitlistResult(True, entry_id, sevadar, outcome)
+
+
+def is_full_application_complete(db: Session, sevadar_id: str) -> bool:
+    """Return whether all fields needed for an Active Sevadar are complete."""
+    row = db.execute(
+        text(
+            "SELECT s.centre_id, s.title, s.gender, s.first_name, s.last_name, s.mobile, "
+            "d.birth_year, d.current_occupation, d.email "
+            "FROM sevadar d JOIN sangat s ON s.id = d.sangat_id "
+            "WHERE d.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    if row is None or any(
+        value is None or (isinstance(value, str) and not value.strip()) for value in row
+    ):
+        return False
+    birth_year = row[6]
+    if not isinstance(birth_year, int):
+        return False
+    if date.today().year - birth_year < 14:
+        parent = db.execute(
+            text(
+                "SELECT 1 FROM emergency_contact WHERE sevadar_id = :sid "
+                "AND relationship IN ('PARENT', 'GUARDIAN') "
+                "AND name IS NOT NULL AND TRIM(name) <> '' "
+                "AND phone IS NOT NULL AND TRIM(phone) <> '' LIMIT 1"
+            ),
+            {"sid": sevadar_id},
+        ).first()
+        if parent is None:
+            return False
+    return True
+
+
+def promote_pipeline_if_complete(db: Session, sevadar_id: str, actor_id: str) -> bool:
+    """Promote a complete Pipeline record after a later profile update."""
+    sevadar = db.get(Sevadar, sevadar_id)
+    if sevadar is None or sevadar.status is not SevadarStatus.PIPELINE:
+        return False
+    if not is_full_application_complete(db, sevadar_id):
+        return False
+    sevadar.status = SevadarStatus.ACTIVE
+    sevadar.updated_by = actor_id
+    db.add(sevadar)
+    db.flush()
+    return True

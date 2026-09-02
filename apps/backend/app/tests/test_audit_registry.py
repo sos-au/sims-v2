@@ -99,6 +99,8 @@ def test_core_domain_actions_are_covered() -> None:
         "sevadar.register",
         "attendance.record",
         "attendance.checkout",
+        "attendance.void",
+        "attendance.correct",
         "sangat_attendance.create",
         "sangat_attendance.update",
         "waitlist.create",

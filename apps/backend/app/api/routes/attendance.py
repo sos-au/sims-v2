@@ -38,6 +38,7 @@ from app.core.time import as_utc, centre_timezone, utc_now
 from app.models.attendance import (
     AreaCount,
     AttendanceCaptureMethod,
+    AttendanceCorrectRequest,
     AttendanceCreate,
     AttendanceDashboard,
     AttendanceListResponse,
@@ -46,6 +47,7 @@ from app.models.attendance import (
     AttendanceSource,
     AttendanceSummary,
     AttendanceTodayStatus,
+    AttendanceVoidRequest,
     MonthCount,
     SevadarAttendance,
     SevadarCount,
@@ -92,12 +94,12 @@ def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
         )
     lock_clause = " FOR UPDATE" if dialect != "sqlite" else ""
     row = db.execute(
-        text("SELECT id, status, deleted_at FROM sevadar WHERE id = :sid" + lock_clause),
+        text("SELECT id, status FROM sevadar WHERE id = :sid" + lock_clause),
         {"sid": sevadar_id},
     ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
-    if row.status != "ACTIVE" or row.deleted_at is not None:
+    if row.status != "Active":
         raise HTTPException(
             status_code=409,
             detail="Sevadar is not active",
@@ -539,6 +541,150 @@ def checkout_attendance(
     return _record(out)
 
 
+def _require_reason(reason: str) -> str:
+    stripped = reason.strip()
+    if not stripped:
+        raise HTTPException(status_code=422, detail="reason is required")
+    return stripped
+
+
+def _active_attendance(
+    db: SessionDep,
+    *,
+    sevadar_id: str,
+    attendance_id: str,
+) -> SevadarAttendance:
+    row = db.get(SevadarAttendance, attendance_id)
+    if row is None or row.sevadar_id != sevadar_id:
+        raise HTTPException(status_code=404, detail="Attendance record not found")
+    if row.deleted_at is not None:
+        raise HTTPException(status_code=409, detail="Attendance record is already void")
+    return row
+
+
+@router.post(
+    "/{sevadar_id}/attendance/{attendance_id}/void",
+    dependencies=[Depends(require_permission("attendance.delete"))],
+)
+def void_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    attendance_id: str,
+    body: AttendanceVoidRequest,
+) -> AttendanceRecord:
+    """Void one attendance row. Original provenance is preserved; row is excluded from counts."""
+    reason = _require_reason(body.reason)
+    row = _active_attendance(db, sevadar_id=sevadar_id, attendance_id=attendance_id)
+    assert_centre_access(access, row.centre_id)
+    if "attendance.delete" not in access.permissions_for(row.centre_id):
+        raise HTTPException(status_code=403, detail="Requires permission: attendance.delete")
+    lock_active_sevadar(db, sevadar_id)
+    now = utc_now()
+    row.deleted_at = now
+    row.void_reason = reason
+    row.updated_by = current_user.id
+    audit_service.record_registered(
+        db,
+        action="attendance.void",
+        entity_type="sevadar_attendance",
+        entity_id=row.id,
+        actor_id=current_user.id,
+        centre_id=row.centre_id,
+        field="deleted_at",
+        old_value=None,
+        new_value=now.isoformat(),
+        reason=reason,
+    )
+    db.commit()
+    return _attendance_record(db, row.id)
+
+
+@router.post(
+    "/{sevadar_id}/attendance/{attendance_id}/correct",
+    dependencies=[Depends(require_permission("attendance.write"))],
+)
+def correct_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    attendance_id: str,
+    body: AttendanceCorrectRequest,
+) -> AttendanceRecord:
+    """Supersede one attendance row with corrected times linked to the original."""
+    reason = _require_reason(body.reason)
+    row = _active_attendance(db, sevadar_id=sevadar_id, attendance_id=attendance_id)
+    assert_centre_access(access, row.centre_id)
+    if "attendance.write" not in access.permissions_for(row.centre_id):
+        raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
+    lock_active_sevadar(db, sevadar_id)
+
+    centre_tz = centre_timezone(db, row.centre_id)
+    start_source = (
+        body.start_time if body.start_time is not None else (row.event_time or row.start_time)
+    )
+    end_source = (
+        body.end_time if body.end_time is not None else (row.event_end_time or row.end_time)
+    )
+    try:
+        start_time, event_time, business_day = _event_values(start_source, centre_tz)
+        if end_source is not None:
+            end_time, event_end_time, _ = _event_values(end_source, centre_tz)
+        else:
+            end_time, event_end_time = None, None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if event_end_time is not None and event_end_time < event_time:
+        raise HTTPException(status_code=422, detail="End time must not precede start time")
+
+    now = utc_now()
+    row.deleted_at = now
+    row.updated_by = current_user.id
+    replacement = SevadarAttendance(
+        sevadar_id=sevadar_id,
+        centre_id=row.centre_id,
+        seva_area_id=row.seva_area_id,
+        scheduled_time=row.scheduled_time,
+        start_time=start_time,
+        end_time=end_time,
+        event_time=event_time,
+        event_end_time=event_end_time,
+        business_day=business_day,
+        source=AttendanceSource.MANUAL,
+        capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+        provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
+        recorded_at=now,
+        manual_reason=reason,
+        corrects_attendance_id=row.id,
+        created_by=current_user.id,
+    )
+    db.add(replacement)
+    db.flush()
+    row.superseded_by_id = replacement.id
+    audit_service.record_registered(
+        db,
+        action="attendance.correct",
+        entity_type="sevadar_attendance",
+        entity_id=replacement.id,
+        actor_id=current_user.id,
+        centre_id=row.centre_id,
+        field="corrects_attendance_id",
+        old_value={"attendance_id": row.id, "event_time": row.event_time},
+        new_value={
+            "attendance_id": replacement.id,
+            "event_time": event_time,
+            "event_end_time": event_end_time,
+        },
+        reason=reason,
+    )
+    db.commit()
+    return _attendance_record(db, replacement.id)
+
+
 # ---------------------------------------------------------------------------
 # Dashboard — aggregated attendance across a centre / period
 # ---------------------------------------------------------------------------
@@ -593,7 +739,7 @@ def _attendance_where(
             "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
             "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
             "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' AND s.deleted_at IS NULL "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
             "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
             "OR (leaf.depth = 0 AND leaf.name = :cat)))"
         )

@@ -18,7 +18,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import { useEvents } from "@/lib/events-api";
 import { useCreateSeva, useUpdateSeva } from "@/lib/seva-api";
-import type { SevaAreaNode, SevaRecord } from "@/lib/api-types";
+import type { SevaAreaNode, SevaRecord, SevaRole } from "@/lib/api-types";
 import { useCentre } from "@/components/centre-context";
 import { getTodayIsoDate } from "@/lib/utils";
 
@@ -30,11 +30,19 @@ import { getTodayIsoDate } from "@/lib/utils";
 const EXCLUDED_NAMES = new Set(["Attendance Register", "Master Tour"]);
 
 /** Role options: ground label -> enum value. */
-const ROLE_OPTIONS: { value: string; label: string }[] = [
+const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "SEVADAR", label: "Sevadar" },
-  { value: "COORDINATOR", label: "Coordinator" },
-  { value: "ASSISTANT_COORDINATOR", label: "Second Incharge" },
-  { value: "LEAD", label: "Head Sevadar" },
+  { value: "HEAD_SEVADAR", label: "Head Sevadar" },
+  { value: "SECOND_INCHARGE", label: "Second Incharge" },
+  { value: "RELIEF_SEVADAR", label: "Relief Sevadar" },
+  { value: "ASSISTANT_SECRETARY", label: "Assistant Secretary" },
+  { value: "TREASURER", label: "Treasurer" },
+  { value: "CONVENOR", label: "Convenor" },
+  { value: "SECRETARY", label: "Secretary" },
+  { value: "NATIONAL_TREASURER", label: "National Treasurer" },
+  { value: "CHAIRMAN", label: "Chairman" },
+  { value: "REPRESENTATIVE", label: "Representative" },
+  { value: "THIRD_INCHARGE", label: "Third Incharge" },
 ];
 
 /** Mirrors COMMENTS_MAX_LENGTH in app/services/seva_service.py. */
@@ -90,7 +98,8 @@ export function SevaDialog({
   timeZone?: string;
   seva?: SevaRecord | null;
 }) {
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { centreId } = useCentre();
+  const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -183,7 +192,7 @@ function SevaDialogBody({
   const [categoryId, setCategoryId] = React.useState(initial.categoryId);
   const [areaId, setAreaId] = React.useState(initial.areaId);
   const [leafId, setLeafId] = React.useState(initial.leafId);
-  const [role, setRole] = React.useState(initial.role);
+  const [role, setRole] = React.useState<SevaRole>(initial.role as SevaRole);
   const [startDate, setStartDate] = React.useState(initial.startDate);
   const [startDateTouched, setStartDateTouched] = React.useState(false);
   const [endDate, setEndDate] = React.useState(initial.endDate);
@@ -431,7 +440,12 @@ function SevaDialogBody({
             <select
               style={inputStyle}
               value={role}
-              onChange={(e) => setRole(e.target.value)}
+              onChange={(e) => {
+                const selectedRole = ROLE_OPTIONS.find(
+                  (option) => option.value === e.target.value,
+                )?.value;
+                if (selectedRole !== undefined) setRole(selectedRole);
+              }}
             >
               {ROLE_OPTIONS.map((r) => (
                 <option key={r.value} value={r.value}>

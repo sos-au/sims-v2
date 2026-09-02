@@ -2,15 +2,39 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
+from app.api.routes.sevadars import SevadarRegister
 from app.main import MAX_SEVADAR_JSON_BYTES
 from app.models.centre import Centre
+from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+
+
+def test_malformed_emergency_contact_decision_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        SevadarRegister.model_validate(
+            {
+                "centre_id": "centre-1",
+                "first_name": "Synthetic",
+                "duplicate_field_decisions": {
+                    "emergency_contacts": [
+                        {
+                            "contact": {"name": "Alex", "phone": "0400333444"},
+                            "decision": [],
+                        }
+                    ]
+                },
+            }
+        )
+
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -53,20 +77,23 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
             "first_name": "Amrita",
             "middle_name": "Kaur",
             "last_name": "Singh",
-            "title": "Dr",
-            "gender": "F",
+            "title": "OTHER",
+            "gender": "FEMALE",
             "suburb": "Carlton",
             "contact_preference": "NO",
             "comments": "Call after 6 pm",
+            "mobile": "0400000000",
+            "birth_year": 1990,
+            "email": "amrita@example.com",
             "current_occupation": "Nurse",
-            "status": "ACTIVE",
+            "status": "Active",
         },
     )
 
     assert response.status_code == 201, response.text
     assert response.headers["cache-control"] == "no-store"
     created = response.json()
-    assert created["title"] == "Dr"
+    assert created["title"] == "OTHER"
     assert created["middle_name"] == "Kaur"
     assert created["contact_preference"] == "NO"
     assert created["comments"] == "Call after 6 pm"
@@ -79,7 +106,9 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
 
     assert profile.status_code == 200, profile.text
     data = profile.json()
-    assert data["title"] == "Dr"
+    assert data["centre_id"] == centre.id
+    assert data["centre_name"] == "Melbourne"
+    assert data["title"] == "OTHER"
     assert data["middle_name"] == "Kaur"
     assert data["contact_preference"] == "NO"
     assert data["comments"] == "Call after 6 pm"
@@ -98,12 +127,113 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
 
     direct_response = authz_client.post(
         f"{API}/sevadars",
-        json={"sangat_id": sangat.id, "status": "ACTIVE"},
+        json={"sangat_id": sangat.id, "status": "Pipeline"},
     )
 
     assert direct_response.status_code == 201, direct_response.text
     assert direct_response.headers["cache-control"] == "no-store"
+    assert direct_response.json()["status"] == "Pipeline"
     assert len(direct_response.json()["qr_code"]) >= 32
+
+    active_sangat = Sangat(centre_id=centre.id, first_name="Direct Active")
+    session.add(active_sangat)
+    session.commit()
+    active_response = authz_client.post(
+        f"{API}/sevadars",
+        json={"sangat_id": active_sangat.id, "status": "Active"},
+    )
+    assert active_response.status_code == 422, active_response.text
+    assert "full registration route" in active_response.json()["detail"]
+
+
+def test_duplicate_use_existing_honours_leave_unchanged_suburb(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Existing",
+        last_name="Person",
+        mobile="0400000000",
+    )
+    family = Family(centre_id=centre.id, suburb="Oldtown")
+    session.add_all([sangat, family])
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=sangat.id))
+    session.commit()
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Existing",
+            "last_name": "Person",
+            "mobile": "0400000000",
+            "email": "submitted@example.com",
+            "suburb": "Newtown",
+            "status": "Pipeline",
+            "duplicate_action": "USE_EXISTING",
+            "duplicate_candidate_id": sangat.id,
+            "duplicate_score": 90,
+            "duplicate_field_decisions": {
+                "name": "LEAVE_UNCHANGED",
+                "mobile": "LEAVE_UNCHANGED",
+                "email": "LEAVE_UNCHANGED",
+                "suburb": "LEAVE_UNCHANGED",
+                "emergency_contacts": {},
+            },
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["email"] is None
+    assert response.json()["sangat_id"] == sangat.id
+    assert response.json()["suburb"] == "Oldtown"
+
+
+def test_duplicate_registration_redacts_cross_centre_details(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    other = Centre(name="Other Centre", code="OTH")
+    session.add(other)
+    session.flush()
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    candidate = Sangat(
+        centre_id=other.id,
+        first_name="Cross",
+        last_name="Centre",
+        mobile="0400 111 222",
+    )
+    session.add(candidate)
+    session.commit()
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Cross",
+            "last_name": "Centre",
+            "mobile": "0400111222",
+            "suburb": "Carlton",
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    payload = next(
+        item
+        for item in response.json()["detail"]["candidates"]
+        if item["candidate_id"] == candidate.id
+    )
+    assert payload["centre_id"] == other.id
+    assert payload["first_name"] is None
+    assert payload["mobile"] is None
 
 
 def test_sevadar_chunked_request_body_is_bounded(client):
@@ -126,3 +256,98 @@ def test_sevadar_document_upload_is_not_json_bounded(client):
     )
 
     assert response.status_code == 401
+
+
+def test_complete_direct_application_creates_active_sevadar(authz_client, session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Complete",
+            "last_name": "Application",
+            "title": "OTHER",
+            "gender": "FEMALE",
+            "mobile": "0400000000",
+            "suburb": "Carlton",
+            "birth_year": 1990,
+            "current_occupation": "Engineer",
+            "email": "complete@example.com",
+            "status": "Active",
+            "emergency_contacts": [],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "Active"
+
+
+def test_manual_active_update_requires_complete_under_fourteen_application(
+    authz_client, session: Session
+):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    created = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Young",
+            "last_name": "Applicant",
+            "title": "OTHER",
+            "gender": "FEMALE",
+            "mobile": "0400000000",
+            "suburb": "Carlton",
+            "birth_year": date.today().year - 10,
+            "current_occupation": "Student",
+            "email": "young@example.com",
+            "status": "Pipeline",
+        },
+    )
+    assert created.status_code == 201, created.text
+    sevadar_id = created.json()["id"]
+
+    rejected = authz_client.patch(f"{API}/sevadars/{sevadar_id}", json={"status": "Active"})
+    assert rejected.status_code == 422, rejected.text
+    assert "required application fields" in rejected.json()["detail"]
+    assert authz_client.get(f"{API}/sevadars/{sevadar_id}").json()["status"] == "Pipeline"
+
+    completed = authz_client.patch(
+        f"{API}/sevadars/{sevadar_id}",
+        json={
+            "status": "Active",
+            "emergency_contacts": [
+                {
+                    "name": "Parent Applicant",
+                    "phone": "0400000001",
+                    "relationship": "PARENT",
+                }
+            ],
+        },
+    )
+
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "Active"
+
+
+def test_direct_active_registration_rejects_incomplete_application(authz_client, session: Session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Incomplete",
+            "last_name": "Applicant",
+            "status": "Active",
+            "suburb": "Carlton",
+        },
+    )
+    assert response.status_code == 422, response.text

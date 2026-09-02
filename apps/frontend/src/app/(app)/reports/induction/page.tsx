@@ -63,6 +63,11 @@ export default function InductionReportPage() {
     }
   }
 
+  function clearAllFilters() {
+    setSearch("");
+    setInductionStatus("");
+  }
+
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -145,6 +150,13 @@ export default function InductionReportPage() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
           <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${summary.row_count.toLocaleString()} results`

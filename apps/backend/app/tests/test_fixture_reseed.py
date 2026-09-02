@@ -23,6 +23,7 @@ def test_demo_seed_remaps_old_event_and_seva_together(migrated_session) -> None:
     )
     category = SevaArea(
         id=fixture_id("seva-area", "community-seva"),
+        parent_centre_id=centre_id,
         event_type_id=old_event_type.id,
         name="Community Seva",
         code="REGS.COMMUNITY",
@@ -30,6 +31,7 @@ def test_demo_seed_remaps_old_event_and_seva_together(migrated_session) -> None:
     )
     area = SevaArea(
         id=fixture_id("seva-area", "kitchen"),
+        parent_centre_id=centre_id,
         event_type_id=old_event_type.id,
         parent_id=category.id,
         name="Kitchen",
@@ -37,6 +39,7 @@ def test_demo_seed_remaps_old_event_and_seva_together(migrated_session) -> None:
         depth=1,
     )
     leaf = SevaArea(
+        parent_centre_id=centre_id,
         event_type_id=old_event_type.id,
         parent_id=area.id,
         name="Kitchen",
@@ -71,7 +74,7 @@ def test_demo_seed_remaps_old_event_and_seva_together(migrated_session) -> None:
         sevadar_id=sevadar.id,
         event_id=event.id,
         seva_area_id=leaf.id,
-        role=SevaRole.LEAD,
+        role=SevaRole.RELIEF_SEVADAR,
         status=SevaStatus.ACTIVE,
     )
     migrated_session.add(sangat)

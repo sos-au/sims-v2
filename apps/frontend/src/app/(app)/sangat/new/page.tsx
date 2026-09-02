@@ -12,12 +12,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
+import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import {
   useCreateSangat,
   useFamilies,
   uploadFamilyPhoneTree,
   type SangatCreate,
 } from "@/lib/sangat-api";
+import {
+  type DuplicateCandidate,
+  type DuplicateReviewInput,
+  useDuplicateCandidates,
+} from "@/lib/duplicate-matching-api";
 import { queryKeys } from "@/lib/query-keys";
 import { familyOptionLabel } from "@/lib/family-utils";
 import type {
@@ -67,6 +73,18 @@ export default function AddSangatPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
   const queryClient = useQueryClient();
+  const [duplicateCandidate, setDuplicateCandidate] =
+    React.useState<DuplicateCandidate | null>(null);
+  const [duplicateCandidates, setDuplicateCandidates] = React.useState<
+    DuplicateCandidate[]
+  >([]);
+  const [duplicateConflict, setDuplicateConflict] = React.useState<
+    string | null
+  >(null);
+  const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(
+    null,
+  );
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const create = useCreateSangat();
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
     null,
@@ -103,21 +121,33 @@ export default function AddSangatPage() {
   const familySelectDisabled =
     familyLookupError || (familyLookupPending && familyOptions.length === 0);
 
-  const [form, setForm] = React.useState<
-    Omit<SangatCreate, "family_id" | "family"> & {
-      family_mode: FamilyMode;
-      family_id: string;
-      new_suburb: string;
-    }
-  >({
+  type SangatCreateForm = Omit<
+    SangatCreate,
+    "family_id" | "family" | "waitlist"
+  > & {
+    waitlist: {
+      on_waitlist: boolean;
+      email?: string | null;
+      birth_year?: number | null;
+      current_occupation?: string | null;
+    };
+    family_mode: FamilyMode;
+    family_id: string;
+    new_suburb: string;
+  };
+  const [form, setForm] = React.useState<SangatCreateForm>({
     centre_id: "",
     first_name: "",
     last_name: "",
-    gender: "U",
+    gender: null,
     mobile: "",
     alt_phone: "",
-    email: "",
-    on_waitlist: false,
+    waitlist: {
+      on_waitlist: false,
+      email: "",
+      birth_year: null,
+      current_occupation: "",
+    },
     family_mode: "new",
     family_id: "",
     new_suburb: "",
@@ -125,24 +155,70 @@ export default function AddSangatPage() {
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+  const setWaitlist = (patch: Partial<SangatCreateForm["waitlist"]>) =>
+    setForm((f) => ({ ...f, waitlist: { ...f.waitlist, ...patch } }));
 
   const selectedFamilyForCentre =
     selectedFamily?.centre_id === centreId ? selectedFamily : null;
   const familyMode = selectedFamilyForCentre ? form.family_mode : "new";
   const familyId = selectedFamilyForCentre ? form.family_id : "";
+  const duplicateLookup = React.useMemo(() => {
+    if (!centreId) return null;
+    const values = [
+      form.first_name,
+      form.last_name,
+      form.mobile,
+      form.waitlist.email,
+      selectedFamilyForCentre?.suburb ?? form.new_suburb,
+    ]
+      .map((value) => value?.trim())
+      .filter(Boolean);
+    if (!values.length) return null;
+    return {
+      centre_id: centreId,
+      first_name: form.first_name,
+      last_name: form.last_name,
+      mobile: form.mobile,
+      email: form.waitlist.email,
+      suburb: selectedFamilyForCentre?.suburb ?? form.new_suburb,
+    };
+  }, [
+    centreId,
+    form.first_name,
+    form.last_name,
+    form.mobile,
+    form.new_suburb,
+    form.waitlist.email,
+    selectedFamilyForCentre?.suburb,
+  ]);
+  const { data: liveDuplicateCandidates = [] } =
+    useDuplicateCandidates(duplicateLookup);
 
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
+    (!form.waitlist.on_waitlist ||
+      (!!form.waitlist.email?.trim() &&
+        form.waitlist.birth_year != null &&
+        !!form.waitlist.current_occupation?.trim())) &&
     (familyMode === "new"
       ? !!(form.new_suburb ?? "").trim()
       : !familyLookupError && !!familyId);
   const onSave = () => {
+    setSubmitError(null);
     if (!centreId) return toast.error("Select a centre first");
     if (familyMode === "existing" && familyLookupError)
       return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
+    if (form.waitlist.on_waitlist && !form.waitlist.email?.trim())
+      return toast.error("Email is required for the seva waitlist");
+    if (form.waitlist.on_waitlist && form.waitlist.birth_year == null)
+      return toast.error("Birth year is required for the seva waitlist");
+    if (form.waitlist.on_waitlist && !form.waitlist.current_occupation?.trim())
+      return toast.error(
+        "Current occupation is required for the seva waitlist",
+      );
     if (familyMode === "existing" && !familyId)
       return toast.error("Select an existing family");
     if (familyMode === "new" && !(form.new_suburb ?? "").trim())
@@ -155,19 +231,19 @@ export default function AddSangatPage() {
       gender: form.gender,
       mobile: form.mobile,
       alt_phone: form.alt_phone,
-      email: form.email,
       title: form.title,
       middle_name: form.middle_name,
       contact_preference: form.contact_preference,
       comments: form.comments,
-      birth_year: form.birth_year,
-      current_occupation: form.current_occupation,
-      on_waitlist: form.on_waitlist,
+      duplicate_field_decisions: {},
+      waitlist: form.waitlist.on_waitlist
+        ? form.waitlist
+        : { on_waitlist: false },
       ...(familyMode === "existing"
         ? { family_id: familyId }
         : { family: { suburb: form.new_suburb.trim() } }),
     };
-
+    setPendingBody(body);
     create.mutate(body, {
       onSuccess: (data) => {
         if (pendingPhoneTree && data.family_id) {
@@ -198,12 +274,52 @@ export default function AddSangatPage() {
         router.push(`/sangat/${data.id}`);
       },
       onError: (error) => {
-        const detail = (error as { response?: { data?: { detail?: string } } })
-          ?.response?.data?.detail;
+        const detail = (
+          error as {
+            response?: { data?: { detail?: unknown } };
+          }
+        )?.response?.data?.detail;
+        if (
+          detail &&
+          typeof detail === "object" &&
+          "code" in detail &&
+          (detail as { code?: string }).code === "DUPLICATE_REVIEW_REQUIRED"
+        ) {
+          const candidates =
+            (detail as { candidates?: DuplicateCandidate[] }).candidates ?? [];
+          setDuplicateCandidates(candidates);
+          setDuplicateCandidate(candidates[0] ?? null);
+          setDuplicateConflict(null);
+          return;
+        }
+        setSubmitError(
+          typeof detail === "string"
+            ? detail
+            : "Could not create sangat person. Check the fields and try again.",
+        );
         toast.error(
           typeof detail === "string"
             ? detail
             : "Could not create sangat person",
+        );
+      },
+    });
+  };
+  const confirmDuplicateReview = (review: DuplicateReviewInput) => {
+    if (!pendingBody) return;
+    const nextBody = {
+      ...pendingBody,
+      duplicate_action: review.action,
+      duplicate_candidate_id: review.result_sangat_id,
+      duplicate_score: review.score,
+      duplicate_field_decisions: review.field_decisions,
+    } as SangatCreate;
+    setDuplicateCandidate(null);
+    create.mutate(nextBody, {
+      onSuccess: (data) => router.push(`/sangat/${data.id}`),
+      onError: () => {
+        setDuplicateConflict(
+          "The candidate changed. Review the current comparison.",
         );
       },
     });
@@ -239,6 +355,22 @@ export default function AddSangatPage() {
               : "Save"}
         </button>
       </div>
+      {submitError && (
+        <div className="task8-form-error" role="alert">
+          <Icon
+            name="warning"
+            style={{ width: 16, height: 16, flexShrink: 0 }}
+          />
+          <p>{submitError}</p>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onSave}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       <div
         className="row"
@@ -260,13 +392,44 @@ export default function AddSangatPage() {
         Matching centre, name and mobile blocks duplicate creation on save.
       </div>
 
+      {liveDuplicateCandidates.length > 0 && (
+        <div
+          role="status"
+          className="card col"
+          style={{
+            gap: 8,
+            padding: "12px 14px",
+            marginBottom: 14,
+            maxWidth: 720,
+          }}
+        >
+          <strong>Live duplicate matches</strong>
+          <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+            Review these possible matches before saving.
+          </span>
+          {liveDuplicateCandidates.map((item) => (
+            <div
+              key={item.candidate_id}
+              className="row"
+              style={{ justifyContent: "space-between" }}
+            >
+              <span>
+                {[item.first_name, item.last_name].filter(Boolean).join(" ") ||
+                  "Candidate"}
+                {" — "}
+                {item.centre_name || item.centre_id || "Centre"}
+              </span>
+              <strong>{item.score}/100</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div
         className="card col"
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Title">
             <select
               style={inputStyle}
@@ -276,11 +439,10 @@ export default function AddSangatPage() {
               }
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
+              <option value="MR">Mr</option>
+              <option value="MRS">Mrs</option>
+              <option value="MS">Ms</option>
+              <option value="OTHER">Other</option>
             </select>
           </Field>
           <Field label="First name" required>
@@ -297,7 +459,7 @@ export default function AddSangatPage() {
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Family name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -307,27 +469,13 @@ export default function AddSangatPage() {
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? "U"}
+              value={form.gender ?? ""}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
+              <option value="">—</option>
+              <option value="MALE">Male</option>
+              <option value="FEMALE">Female</option>
             </select>
-          </Field>
-          <Field label="Birth year">
-            <input
-              style={inputStyle}
-              type="number"
-              value={form.birth_year ?? ""}
-              onChange={(e) =>
-                set(
-                  "birth_year",
-                  e.target.value ? Number(e.target.value) : undefined,
-                )
-              }
-            />
           </Field>
         </div>
 
@@ -338,15 +486,6 @@ export default function AddSangatPage() {
                 style={inputStyle}
                 value={form.mobile ?? ""}
                 onChange={(e) => set("mobile", e.target.value)}
-              />
-            </Field>
-          </div>
-          <div style={{ flex: "1 1 200px" }}>
-            <Field label="Email">
-              <input
-                style={inputStyle}
-                value={form.email ?? ""}
-                onChange={(e) => set("email", e.target.value)}
               />
             </Field>
           </div>
@@ -514,21 +653,68 @@ export default function AddSangatPage() {
         <label className="row" style={{ gap: 8, alignItems: "center" }}>
           <input
             type="checkbox"
-            checked={!!form.on_waitlist}
-            onChange={(e) => set("on_waitlist", e.target.checked)}
+            checked={form.waitlist.on_waitlist}
+            onChange={(e) => setWaitlist({ on_waitlist: e.target.checked })}
           />
           <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
         </label>
-
-        <Field label="Current occupation">
-          <input
-            style={inputStyle}
-            value={form.current_occupation ?? ""}
-            onChange={(e) => set("current_occupation", e.target.value)}
-            placeholder="e.g. Engineer"
-          />
-        </Field>
+        {form.waitlist.on_waitlist && (
+          <div className="task8-pipeline-details">
+            <strong>Pipeline details</strong>
+            <Field label="Email" required>
+              <input
+                style={inputStyle}
+                type="email"
+                value={form.waitlist.email ?? ""}
+                onChange={(e) => setWaitlist({ email: e.target.value })}
+              />
+            </Field>
+            <Field label="Birth year" required>
+              <input
+                style={inputStyle}
+                type="number"
+                value={form.waitlist.birth_year ?? ""}
+                onChange={(e) =>
+                  setWaitlist({
+                    birth_year: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+            </Field>
+            <Field label="Current occupation" required>
+              <input
+                style={inputStyle}
+                value={form.waitlist.current_occupation ?? ""}
+                onChange={(e) =>
+                  setWaitlist({ current_occupation: e.target.value })
+                }
+              />
+            </Field>
+          </div>
+        )}
       </div>
+      <DuplicateReviewDialog
+        open={duplicateCandidate !== null}
+        candidate={duplicateCandidate}
+        candidates={duplicateCandidates}
+        submitted={{
+          first_name: form.first_name,
+          last_name: form.last_name,
+          mobile: form.mobile,
+          email: form.waitlist.email,
+          suburb:
+            familyMode === "new"
+              ? form.new_suburb
+              : selectedFamilyForCentre?.suburb,
+        }}
+        centreId={centreId || ""}
+        onOpenChange={(open) => {
+          if (!open) setDuplicateCandidate(null);
+        }}
+        onConfirm={confirmDuplicateReview}
+        submitting={create.isPending}
+        conflictMessage={duplicateConflict}
+      />
     </div>
   );
 }

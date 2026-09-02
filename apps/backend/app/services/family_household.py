@@ -9,6 +9,7 @@ from sqlmodel import Session
 from app.models.base import new_uuid
 from app.models.centre import AustralianState
 from app.services import audit_service
+from app.services.people_search import build_search_clauses
 
 
 def normalize_suburb(suburb: str | None) -> str:
@@ -32,6 +33,58 @@ def suburb_contains_param(suburb: str | None) -> str | None:
 def suburb_contains_sql(*, family_alias: str = "f", param: str = "suburb") -> str:
     """SQL predicate: family suburb contains ``:param`` (case-insensitive)."""
     return f"LOWER(TRIM({family_alias}.suburb)) LIKE :{param}"
+
+
+def family_search_where_parts(
+    search: str | None,
+    *,
+    family_alias: str = "f",
+    member_alias: str = "m_search",
+    prefix: str = "fs",
+) -> tuple[list[str], dict]:
+    """SQL WHERE fragments for family list/export search.
+
+    A family matches when every token matches its suburb (case-insensitive, AND)
+    or when one active sangat member matches every token (name + phone semantics
+    from :mod:`app.services.people_search`, AND on the same row).
+    """
+    fragments: list[str] = []
+    params: dict = {}
+    search_term = (search or "").strip()
+    if not search_term:
+        return fragments, params
+    if len(search_term) > 100:
+        raise ValueError("search must be 100 characters or fewer")
+
+    tokens = search_term.split()
+    suburb_parts: list[str] = []
+    for index, token in enumerate(tokens):
+        suburb_key = f"{prefix}sub{index}"
+        params[suburb_key] = f"%{token.lower()}%"
+        suburb_parts.append(f"LOWER(TRIM(COALESCE({family_alias}.suburb, ''))) LIKE :{suburb_key}")
+    suburb_clause = " AND ".join(suburb_parts)
+
+    member_frags, member_params = build_search_clauses(
+        search_term,
+        alias=member_alias,
+        phone_cols=["mobile", "alt_phone"],
+        prefix=prefix,
+    )
+    member_clause = " AND ".join(member_frags) if member_frags else "1=0"
+    params.update(member_params)
+
+    fragments.append(
+        f"(({suburb_clause}) OR EXISTS ("
+        "SELECT 1 FROM family_sangat fm_search "
+        f"JOIN sangat {member_alias} ON {member_alias}.id = fm_search.sangat_id "
+        f"AND {member_alias}.status = 'ACTIVE' "
+        f"AND {member_alias}.centre_id = {family_alias}.centre_id "
+        f"WHERE fm_search.family_id = {family_alias}.id "
+        f"AND {member_clause}"
+        "))"
+    )
+
+    return fragments, params
 
 
 def parse_optional_state(state: str | AustralianState | None) -> str | None:

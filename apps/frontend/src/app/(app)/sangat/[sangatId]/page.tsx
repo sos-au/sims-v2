@@ -15,19 +15,14 @@ import { fileUrl } from "@/lib/api";
 import { auditLogHref } from "@/lib/audit-display";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
+import { SANGAT_STATUS_LABELS } from "@/lib/sangat-api";
 import {
   familyOptionLabel,
   householdDisplayLabel,
   surnameFromMembers,
 } from "@/lib/family-utils";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
-
-const STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  DECEASED: "Deceased",
-  MOVED: "Moved",
-};
+import PersonDeleteDialog from "@/components/person-delete-dialog";
 
 function fmtPhone(p?: string | null) {
   if (!p) return "—";
@@ -79,6 +74,8 @@ export default function SangatProfilePage() {
   const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
+  const [showDelete, setShowDelete] = React.useState(false);
+  const canDelete = canInCentre("person.delete", m?.centre_id);
   const [newSuburb, setNewSuburb] = React.useState("");
   if (!m) {
     return (
@@ -157,12 +154,6 @@ export default function SangatProfilePage() {
                 }}
               >
                 {householdLabel && <span>{householdLabel}</span>}
-                {m.age != null && (
-                  <>
-                    <span>·</span>
-                    <span>{m.age} yrs</span>
-                  </>
-                )}
                 {m.suburb && (
                   <>
                     <span>·</span>
@@ -180,7 +171,9 @@ export default function SangatProfilePage() {
                     Community sangat
                   </Badge>
                 )}
-                <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
+                <Badge kind="gray">
+                  {SANGAT_STATUS_LABELS[m.status] ?? m.status}
+                </Badge>
               </div>
             </div>
             <div className="row sangat-profile-actions" style={{ gap: 8 }}>
@@ -218,6 +211,15 @@ export default function SangatProfilePage() {
                   Sevadar profile
                 </Link>
               )}
+              {canDelete && (
+                <button
+                  className="btn btn-sm sangat-profile-delete"
+                  type="button"
+                  onClick={() => setShowDelete(true)}
+                >
+                  Delete permanently
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -234,7 +236,6 @@ export default function SangatProfilePage() {
           <Row label="Gender" value={m.gender ?? "—"} />
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
-          <Row label="Email" value={m.email || "—"} icon="mail" />
           <Row label="Suburb" value={m.suburb ?? "—"} icon="mapPin" />
           <Row
             label="Contact pref."
@@ -421,6 +422,13 @@ export default function SangatProfilePage() {
           )}
         </div>
       </div>
+      <PersonDeleteDialog
+        open={showDelete}
+        type="SANGAT"
+        personId={m.id}
+        onOpenChange={setShowDelete}
+        onComplete={() => router.push("/sangat")}
+      />
     </div>
   );
 }

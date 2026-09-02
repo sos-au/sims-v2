@@ -31,13 +31,34 @@ _NAVY = "1F3864"
 _GRAY = "595959"
 
 _ROLE_LABEL = {
-    "LEAD": "Head",
-    "ASSISTANT_COORDINATOR": "2nd In-Charge",
-    "COORDINATOR": "Coordinator",
+    "HEAD_SEVADAR": "Head",
+    "SECOND_INCHARGE": "2nd In-Charge",
+    "THIRD_INCHARGE": "3rd In-Charge",
+    "RELIEF_SEVADAR": "Relief Sevadar",
+    "ASSISTANT_SECRETARY": "Assistant Secretary",
+    "TREASURER": "Treasurer",
+    "CONVENOR": "Convenor",
+    "SECRETARY": "Secretary",
+    "NATIONAL_TREASURER": "National Treasurer",
+    "CHAIRMAN": "Chairman",
+    "REPRESENTATIVE": "Representative",
     "SEVADAR": "Sevadar",
 }
-_LEAD_ROLES = {"LEAD", "ASSISTANT_COORDINATOR"}
-_ROLE_RANK = {"LEAD": 0, "ASSISTANT_COORDINATOR": 1, "COORDINATOR": 2, "SEVADAR": 3}
+_LEAD_ROLES = {"HEAD_SEVADAR", "SECOND_INCHARGE", "THIRD_INCHARGE"}
+_ROLE_RANK = {
+    "HEAD_SEVADAR": 0,
+    "SECOND_INCHARGE": 1,
+    "THIRD_INCHARGE": 2,
+    "CONVENOR": 3,
+    "SECRETARY": 4,
+    "ASSISTANT_SECRETARY": 5,
+    "NATIONAL_TREASURER": 6,
+    "TREASURER": 7,
+    "CHAIRMAN": 8,
+    "REPRESENTATIVE": 9,
+    "RELIEF_SEVADAR": 10,
+    "SEVADAR": 11,
+}
 
 
 # Matches the rotation board's filter-chip grouping exactly (areas-api.ts
@@ -277,7 +298,7 @@ def _build_heads_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None
             it.get("mobile"),
             it.get("email"),
         ]
-        bold = {3, 4} if it.get("role") == "LEAD" else set()
+        bold = {3, 4} if it.get("role") == "HEAD_SEVADAR" else set()
         _write_row(ws, row, values, _YELLOW, st, bold_cols=bold)
         row += 1
     if not yellow_rows:
@@ -330,7 +351,7 @@ def _write_header_and_rows(ws, row, headers, st, section_title, fill_hex, groupe
     for area, its in grouped_items:
         its_sorted = sorted(its, key=lambda it: _ROLE_RANK.get(_final_role(it), 9))
         for i, it in enumerate(its_sorted):
-            bold = {3, 4, 5, 6, 7} if _final_role(it) == "LEAD" else set()
+            bold = {3, 4, 5, 6, 7} if _final_role(it) == "HEAD_SEVADAR" else set()
             _write_row(ws, row, row_fn(area, it, i), fill_hex, st, bold_cols=bold)
             row += 1
     return row

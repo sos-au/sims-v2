@@ -60,6 +60,7 @@ export default function SevadarAttendanceReportPage() {
 
   const filters = {
     centreId,
+    search: search.trim() || null,
     dateFrom: dateFrom || null,
     dateTo: dateTo || null,
     year: year ? Number(year) : null,
@@ -85,6 +86,17 @@ export default function SevadarAttendanceReportPage() {
     }
   }
 
+  function clearAllFilters() {
+    setSearch("");
+    setDateFrom(firstOfMonth());
+    setDateTo(todayIso());
+    setYear("");
+    setQuarter("");
+    setWeekday("");
+    setWeekendOnly(false);
+    setMoreOpen(false);
+  }
+
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -102,10 +114,7 @@ export default function SevadarAttendanceReportPage() {
   }
 
   const allRows = data?.rows ?? [];
-  const q = search.trim().toLowerCase();
-  const rows = q
-    ? allRows.filter((r) => r.sevadar_name.toLowerCase().includes(q))
-    : allRows;
+  const rows = allRows;
   const summary = data?.summary;
 
   return (
@@ -173,6 +182,13 @@ export default function SevadarAttendanceReportPage() {
             onClick={() => setMoreOpen((v) => !v)}
           >
             More filters
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
           </button>
           <span className="muted list-toolbar-results">
             {summary

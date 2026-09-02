@@ -33,6 +33,7 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.rotation import RotationCycle, RotationProposal
 from app.models.sangat import ContactPreference, GenderEnum, Sangat
+from app.models.sevadar import Sevadar
 from app.models.user import User
 from app.models.waitlist import (
     ContactMethod,
@@ -199,7 +200,7 @@ def _require_waitlist_create_relationships(db: SessionDep, body: WaitlistEntryCr
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Centre is inactive"
         )
     sangat = db.get(Sangat, body.sangat_id)
-    if sangat is None or sangat.deleted_at is not None:
+    if sangat is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     if sangat.centre_id != body.centre_id:
         raise HTTPException(
@@ -269,10 +270,10 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     mrow = db.execute(
         text(
-            "SELECT m.first_name, m.last_name, m.gender, m.mobile, m.email, m.birth_year, "
+            "SELECT m.first_name, m.last_name, m.gender, m.mobile, sd.email, sd.birth_year, "
             "sd.photo_file_id, m.contact_preference FROM sangat m "
-            "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
-            "WHERE m.id = :sid AND m.deleted_at IS NULL"
+            "LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
+            "WHERE m.id = :sid"
         ),
         {"sid": entry.sangat_id},
     ).first()
@@ -311,7 +312,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     suburb = sub_row[0] if sub_row else None
 
     sev_row = db.execute(
-        text("SELECT id FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
+        text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
         {"sid": entry.sangat_id},
     ).first()
     sevadar_id = sev_row[0] if sev_row else None
@@ -475,7 +476,9 @@ def list_waitlist(
         stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
-            WaitlistEntry.sangat_id.in_(select(Sangat.id).where(Sangat.birth_year == birth_year))
+            WaitlistEntry.sangat_id.in_(
+                select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year)
+            )
         )
 
     # Name + phone search — join sangat (1:1 via sangat_id, no fan-out) and apply
@@ -499,10 +502,10 @@ def list_waitlist(
 
     # Distinct sangat years-of-birth (centre-scoped) for birth-year picker.
     by_stmt = (
-        select(Sangat.birth_year)
-        .join(WaitlistEntry, WaitlistEntry.sangat_id == Sangat.id)
+        select(Sevadar.birth_year)
+        .join(WaitlistEntry, WaitlistEntry.sangat_id == Sevadar.sangat_id)
         .where(WaitlistEntry.deleted_at.is_(None))
-        .where(Sangat.birth_year.is_not(None))
+        .where(Sevadar.birth_year.is_not(None))
         .distinct()
     )
     if scoped_ids is not None:
@@ -520,14 +523,13 @@ def list_waitlist(
         placeholders = ",".join(f"'{sid}'" for sid in entry_sangat_ids)
         mrows = db.execute(
             text(
-                f"SELECT m.id, m.first_name, m.last_name, m.gender, m.birth_year, "
+                f"SELECT m.id, m.first_name, m.last_name, m.gender, sd.birth_year, "
                 f"sd.photo_file_id, "
                 f"EXISTS (SELECT 1 FROM sevadar sv WHERE sv.sangat_id = m.id "
-                f"AND sv.deleted_at IS NULL) AS is_sevadar, "
+                f") AS is_sevadar, "
                 f"m.contact_preference "
                 f"FROM sangat m LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
-                f"AND sd.deleted_at IS NULL "
-                f"WHERE m.deleted_at IS NULL AND m.id IN ({placeholders})"
+                f"WHERE m.id IN ({placeholders})"
             )
         ).all()
         for mrow in mrows:
@@ -1002,10 +1004,7 @@ def update_waitlist_entry(
                 detail="contact_preference must be YES, NO or UNSPECIFIED",
             )
         pref_row = db.execute(
-            text(
-                "SELECT centre_id, contact_preference FROM sangat "
-                "WHERE id = :sid AND deleted_at IS NULL"
-            ),
+            text("SELECT centre_id, contact_preference FROM sangat WHERE id = :sid"),
             {"sid": entry.sangat_id},
         ).first()
         if pref_row is None:
@@ -1023,7 +1022,7 @@ def update_waitlist_entry(
                 text(
                     "UPDATE sangat SET contact_preference = :cp, updated_by = :uid, "
                     "updated_at = CURRENT_TIMESTAMP WHERE id = :sid "
-                    "AND centre_id = :cid AND deleted_at IS NULL "
+                    "AND centre_id = :cid "
                     "AND contact_preference = :old_cp"
                 ),
                 {
@@ -1037,8 +1036,7 @@ def update_waitlist_entry(
             if updated.rowcount != 1:
                 current_pref = db.execute(
                     text(
-                        "SELECT contact_preference FROM sangat "
-                        "WHERE id = :sid AND centre_id = :cid AND deleted_at IS NULL"
+                        "SELECT contact_preference FROM sangat WHERE id = :sid AND centre_id = :cid"
                     ),
                     {"sid": entry.sangat_id, "cid": entry.centre_id},
                 ).scalar_one_or_none()

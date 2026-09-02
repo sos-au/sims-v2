@@ -1,0 +1,264 @@
+"use client";
+
+import * as React from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  PERSON_DELETION_REASONS,
+  useDeletePerson,
+  usePersonDeletionPreflight,
+  useRetryPersonDeletion,
+  type PersonDeletionRequest,
+} from "@/lib/person-deletion-api";
+
+type Props = {
+  open: boolean;
+  type: "SANGAT" | "SEVADAR";
+  personId: string;
+  onOpenChange: (open: boolean) => void;
+  onComplete?: () => void;
+};
+
+type DeletionError = {
+  response?: { data?: { detail?: { operation_id?: string } } };
+};
+
+export function PersonDeleteDialog(props: Props) {
+  const resetKey = `${props.open ? "open" : "closed"}:${props.type}:${props.personId}`;
+  return <PersonDeleteDialogContent key={resetKey} {...props} />;
+}
+
+function PersonDeleteDialogContent({
+  open,
+  type,
+  personId,
+  onOpenChange,
+  onComplete,
+}: Props) {
+  const [confirmed, setConfirmed] = React.useState(false);
+  const [returned, setReturned] = React.useState<boolean | null>(null);
+  const [selected, setSelected] = React.useState<string[]>([]);
+  const [reason, setReason] = React.useState("");
+  const preflight = usePersonDeletionPreflight(type, personId, open, returned);
+  const deletion = useDeletePerson();
+  const retry = useRetryPersonDeletion();
+  const data = preflight.data;
+  const requiresCardReturn = Boolean(
+    data?.required_confirmations.includes("ID_CARDS") ||
+    data?.blockers.some((item) => item.code === "RECENT_CARD_ATTENDANCE"),
+  );
+  const confirmationsComplete = Boolean(
+    data &&
+    data.required_confirmations.every((item) => selected.includes(item)),
+  );
+  const canSubmit = Boolean(
+    data &&
+    data.blockers.length === 0 &&
+    confirmationsComplete &&
+    confirmed &&
+    (!requiresCardReturn || returned === true) &&
+    !deletion.isPending,
+  );
+
+  const submit = () => {
+    if (!data || !canSubmit) return;
+    const request: PersonDeletionRequest = {
+      confirmed,
+      confirmations: selected,
+      physical_card_returned: requiresCardReturn ? returned : null,
+      reason_code: reason
+        ? (reason as PersonDeletionRequest["reason_code"])
+        : null,
+    };
+    deletion.mutate({ type, id: personId, request }, { onSuccess: onComplete });
+  };
+
+  const operationId =
+    deletion.data?.operation_id ||
+    (deletion.error as DeletionError | null)?.response?.data?.detail
+      ?.operation_id;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="task8-dialog task8-delete-dialog">
+        <DialogHeader>
+          <DialogTitle>
+            Delete {type === "SANGAT" ? "Sangat person" : "Sevadar"} permanently
+          </DialogTitle>
+          <DialogDescription>
+            This removes the listed profile data. The action cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="task8-dialog-body">
+          {preflight.isPending && (
+            <p className="task8-dialog-status">Loading deletion preflight…</p>
+          )}
+          {preflight.isError && (
+            <div className="task8-error" role="alert">
+              <p>The deletion preflight could not be loaded.</p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void preflight.refetch()}
+              >
+                Retry preflight
+              </button>
+            </div>
+          )}
+          {data && (
+            <>
+              <div className="task8-delete-groups" aria-label="Deletion counts">
+                {data.groups.map((group) => (
+                  <details key={group.key}>
+                    <summary>
+                      {group.key}: {group.count}
+                    </summary>
+                    {group.details.length > 0 && (
+                      <ul>
+                        {group.details.map((detail, index) => (
+                          <li key={index}>
+                            {Object.values(detail).join(" — ")}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </details>
+                ))}
+              </div>
+              {data.blockers.map((blocker) => (
+                <p className="task8-error" role="alert" key={blocker.code}>
+                  {blocker.message}
+                </p>
+              ))}
+              {data.review_request_id && (
+                <p className="task8-dialog-status" role="status">
+                  Duplicate review {data.review_request_id}:{" "}
+                  {data.review_request_status || "pending"}
+                  {data.review_request_action
+                    ? ` (${data.review_request_action})`
+                    : ""}
+                </p>
+              )}
+              {data.required_confirmations.map((confirmation) => (
+                <label className="task8-check-row" key={confirmation}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(confirmation)}
+                    onChange={(event) =>
+                      setSelected((current) =>
+                        event.target.checked
+                          ? [...current, confirmation]
+                          : current.filter((item) => item !== confirmation),
+                      )
+                    }
+                  />
+                  <span>
+                    Confirm {confirmation.toLowerCase().replaceAll("_", " ")}
+                  </span>
+                </label>
+              ))}
+              {requiresCardReturn && (
+                <fieldset className="task8-fieldset">
+                  <legend>Physical card return</legend>
+                  <label className="task8-check-row">
+                    <input
+                      type="radio"
+                      name="card-return"
+                      checked={returned === true}
+                      onChange={() => setReturned(true)}
+                    />{" "}
+                    <span>Returned</span>
+                  </label>
+                  <label className="task8-check-row">
+                    <input
+                      type="radio"
+                      name="card-return"
+                      checked={returned === false}
+                      onChange={() => setReturned(false)}
+                    />{" "}
+                    <span>Not returned</span>
+                  </label>
+                </fieldset>
+              )}
+              <label className="task8-field">
+                <span>Reason (optional)</span>
+                <select
+                  aria-label="Reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                >
+                  <option value="">No reason provided</option>
+                  {PERSON_DELETION_REASONS.map((code) => (
+                    <option key={code} value={code}>
+                      {code.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="task8-check-row">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                />{" "}
+                <span>I understand this permanently deletes the record.</span>
+              </label>
+            </>
+          )}
+        </div>
+        <DialogFooter className="task8-dialog-footer">
+          {operationId && (
+            <p className="task8-dialog-status" role="status">
+              Operation {operationId} is pending physical purge.
+            </p>
+          )}
+          {(deletion.error || retry.error) && (
+            <p className="task8-error" role="alert">
+              {operationId
+                ? "Deletion did not finish. Retry the physical purge below."
+                : "Deletion request failed before a purge operation was created. Retry the deletion request."}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={submit}
+            disabled={!canSubmit}
+          >
+            {deletion.isPending
+              ? "Deleting…"
+              : deletion.error && !operationId
+                ? "Retry deletion"
+                : "Delete permanently"}
+          </button>
+          {operationId && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() =>
+                retry.mutate(operationId, { onSuccess: onComplete })
+              }
+              disabled={retry.isPending}
+            >
+              {retry.isPending ? "Retrying…" : "Retry purge"}
+            </button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default PersonDeleteDialog;
