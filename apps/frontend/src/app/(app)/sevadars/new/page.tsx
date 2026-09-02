@@ -266,7 +266,7 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     current_occupation: "",
     relevant_experience_yrs: null,
     general_comments: "",
-    status: "Pipeline",
+    status: "Active",
   };
 }
 
