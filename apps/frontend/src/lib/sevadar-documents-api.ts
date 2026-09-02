@@ -135,7 +135,6 @@ export function useSevadarDocumentChecklist(sevadarId: string | undefined) {
         Array<{
           document_type_id: string;
           document_type_name: string;
-          document_type_code?: string | null;
           is_required: boolean;
           requires_expiry: boolean;
           status: string;

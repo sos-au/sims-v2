@@ -43,11 +43,18 @@ from app.models.sangat import (
     TitleEnum,
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
-from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_area import (
+    MASTER_TOUR_EVENT_TYPE_CODE,
+    REGULAR_SEVA_EVENT_TYPE_CODE,
+    Event,
+    EventType,
+    SevaArea,
+)
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
 from app.services.audit_append_only import audit_log_mutation_window
+from app.services.centre_codes import allocate_centre_code
 from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.qr_credentials import digest_token, legacy_card_number
 from app.services.seva_service import EXCLUDED_AREA_NAMES
@@ -60,48 +67,15 @@ INVALID_DEMAND_COUNT_ERRORS = (InvalidOperation, TypeError, ValueError)
 # Mapping helpers
 # ---------------------------------------------------------------------------
 
-CENTRE_CODES = {
-    "Sydney": "SYD",
-    "Melbourne": "MEL",
-    "Melbourne Property": "MELP",
-    "Perth": "PER",
-    "Adelaide": "ADL",
-    "Brisbane": "BNE",
-    "Darwin": "DRW",
-    "Hobart": "HBA",
-    "Launceston": "LST",
-    "Berry": "BER",
-    "Coffs Harbour": "COF",
-    "Griffith": "GRI",
-    "Newcastle": "NEW",
-    "Canberra": "CAN",
-}
 
-
-def allocate_centre_code(name: str, used: set[str]) -> str:
-    """Return a unique centre code up to 10 characters."""
-    preferred = CENTRE_CODES.get(name)
-    candidates: list[str] = []
-    if preferred:
-        candidates.append(preferred)
-    initials = "".join(part[0] for part in name.split() if part).upper()
-    if initials:
-        candidates.append(initials[:10])
-    compact = "".join(character for character in name.upper() if character.isalnum())
-    if compact:
-        candidates.append(compact[:3])
-        candidates.append(compact[:10])
-    for candidate in candidates:
-        if candidate and candidate not in used:
-            used.add(candidate)
-            return candidate
-    base = (preferred or compact[:3] or "CTR")[:7]
-    for suffix in range(2, 100):
-        candidate = f"{base}{suffix}"[:10]
-        if candidate not in used:
-            used.add(candidate)
-            return candidate
-    raise RuntimeError(f"unable to allocate unique centre code for {name!r}")
+def canonical_event_type_code(value: object) -> str:
+    canonical = str(value).strip().casefold()
+    return {
+        "regs": REGULAR_SEVA_EVENT_TYPE_CODE,
+        "regular_seva": REGULAR_SEVA_EVENT_TYPE_CODE,
+        "mastr": MASTER_TOUR_EVENT_TYPE_CODE,
+        "master_tour": MASTER_TOUR_EVENT_TYPE_CODE,
+    }.get(canonical, str(value)[:20])
 
 
 def parse_date(v):
@@ -331,26 +305,37 @@ def main():
             "SELECT field_value, short_description FROM configmgmt_codes "
             "WHERE field_name='Event Type'"
         ):
+            source_code = str(r["field_value"])
+            canonical_code = canonical_event_type_code(source_code)
+            existing_id = et_map.get(source_code) or et_map.get(canonical_code)
+            if existing_id is not None:
+                et_map[source_code] = existing_id
+                continue
             eid = new_id()
-            et_map[r["field_value"]] = eid
+            et_map[source_code] = eid
+            et_map[canonical_code] = eid
             db.add(
-                EventType(
-                    id=eid, code=r["field_value"][:20], name=r["short_description"], is_active=True
-                )
+                EventType(id=eid, code=canonical_code, name=r["short_description"], is_active=True)
             )
         db.commit()
 
         def ensure_et(fv):
-            if fv not in et_map:
+            source_code = str(fv)
+            canonical_code = canonical_event_type_code(source_code)
+            if source_code not in et_map and canonical_code not in et_map:
                 eid = new_id()
-                et_map[fv] = eid
+                et_map[source_code] = eid
+                et_map[canonical_code] = eid
                 db.add(
                     EventType(
-                        id=eid, code=str(fv)[:20], name=code_desc.get(fv, str(fv)), is_active=True
+                        id=eid,
+                        code=canonical_code,
+                        name=code_desc.get(fv, source_code),
+                        is_active=True,
                     )
                 )
                 db.commit()
-            return et_map[fv]
+            return et_map[source_code] if source_code in et_map else et_map[canonical_code]
 
         # --- Seva-area hierarchy (category > area > sub-area) ---
         cat_nodes = {}  # (et_fv, cat_fv) -> uuid

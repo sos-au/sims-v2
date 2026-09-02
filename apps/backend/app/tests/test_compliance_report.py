@@ -15,7 +15,6 @@ from app.models.sangat import Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.services.compliance_report import WWCC_CERTIFICATE_CODE
 
 API = "/api/v1/reports/compliance"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -94,7 +93,7 @@ def test_compliance_report_induction_and_wwcc(authz_client, session: Session) ->
     wwcc = CertificateType(
         centre_id=centre.id,
         name="Working With Children Certificate",
-        code=WWCC_CERTIFICATE_CODE,
+        code="WWCC",
         requires_expiry=True,
         show_on_report=True,
     )
@@ -125,12 +124,16 @@ def test_compliance_report_induction_and_wwcc(authz_client, session: Session) ->
 
     response = authz_client.get(
         API,
-        params={"centre_id": centre.id, "lead_days": 30},
+        params={
+            "centre_id": centre.id,
+            "certificate_type_id": wwcc.id,
+            "lead_days": 30,
+        },
     )
     assert response.status_code == 200, response.text
     body = response.json()
     summary = body["summary"]
-    assert summary["certificate_code"] == "WWCC"
+    assert summary["certificate_type_id"] == wwcc.id
     assert summary["induction_incomplete"] >= 1
     assert summary["certificate_expired"] == 1
     assert summary["certificate_expiring"] == 1
@@ -154,13 +157,13 @@ def test_compliance_report_induction_and_wwcc(authz_client, session: Session) ->
 
     summary_only = authz_client.get(
         f"{API}/summary",
-        params={"centre_id": centre.id},
+        params={"centre_id": centre.id, "certificate_type_id": wwcc.id},
     )
     assert summary_only.status_code == 200, summary_only.text
     assert summary_only.json()["certificate_expired"] == 1
 
 
-def test_compliance_report_filters_by_certificate_code(authz_client, session: Session) -> None:
+def test_compliance_report_filters_by_certificate_type_id(authz_client, session: Session) -> None:
     centre = _make_centre(session, "BNE")
     user = _make_user(session, "compliance-multi-cert")
     _assign(session, user, centre.id)
@@ -172,7 +175,7 @@ def test_compliance_report_filters_by_certificate_code(authz_client, session: Se
     wwcc = CertificateType(
         centre_id=centre.id,
         name="Working With Children",
-        code=WWCC_CERTIFICATE_CODE,
+        code="WWCC",
         requires_expiry=True,
     )
     driver = CertificateType(
@@ -200,20 +203,17 @@ def test_compliance_report_filters_by_certificate_code(authz_client, session: Se
     session.commit()
 
     driver_report = authz_client.get(
-        API,
-        params={"centre_id": centre.id, "certificate_code": "DRIVER"},
+        API, params={"centre_id": centre.id, "certificate_type_id": driver.id}
     )
     assert driver_report.status_code == 200, driver_report.text
     driver_body = driver_report.json()
-    assert driver_body["summary"]["certificate_code"] == "DRIVER"
+    assert driver_body["summary"]["certificate_type_id"] == driver.id
     assert driver_body["summary"]["certificate_expired"] == 1
     assert len(driver_body["certificate_rows"]) == 1
     assert driver_body["certificate_rows"][0]["status"] == "EXPIRED"
-    assert driver_body["certificate_rows"][0]["certificate_type_code"] == "DRIVER"
 
     wwcc_report = authz_client.get(
-        API,
-        params={"centre_id": centre.id, "certificate_code": "WWCC"},
+        API, params={"centre_id": centre.id, "certificate_type_id": wwcc.id}
     )
     assert wwcc_report.status_code == 200, wwcc_report.text
     assert wwcc_report.json()["summary"]["certificate_valid"] == 1
@@ -256,7 +256,7 @@ def test_compliance_filters_apply_before_limit_and_ignore_deleted_sevadars(
     certificate_type = CertificateType(
         centre_id=centre.id,
         name="Working With Children Certificate",
-        code=WWCC_CERTIFICATE_CODE,
+        code="WWCC",
         requires_expiry=True,
         show_on_report=True,
     )
@@ -289,11 +289,14 @@ def test_compliance_filters_apply_before_limit_and_ignore_deleted_sevadars(
     assert induction.status_code == 200, induction.text
     assert [row["first_name"] for row in induction.json()["induction_rows"]] == ["ZComplete"]
     assert induction.json()["summary"]["induction_incomplete"] == 1
+    assert induction.json()["certificate_rows"] == []
+    assert induction.json()["summary"]["certificate_missing"] == 0
 
     expired = authz_client.get(
         API,
         params={
             "centre_id": centre.id,
+            "certificate_type_id": certificate_type.id,
             "certificate_status": "EXPIRED",
             "limit": 1,
         },
@@ -302,7 +305,9 @@ def test_compliance_filters_apply_before_limit_and_ignore_deleted_sevadars(
     assert [row["first_name"] for row in expired.json()["certificate_rows"]] == ["AIncomplete"]
 
 
-def test_certificate_codes_are_unique_per_centre(authz_client, session: Session) -> None:
+def test_certificate_type_codes_are_generated_uniquely_per_centre(
+    authz_client, session: Session
+) -> None:
     centre = _make_centre(session, "PERM")
     user = _make_user(session, "certificate-catalogue")
     _assign(session, user, centre.id)
@@ -310,14 +315,16 @@ def test_certificate_codes_are_unique_per_centre(authz_client, session: Session)
 
     first = authz_client.post(
         "/api/v1/certificate-types",
-        json={"centre_id": centre.id, "name": "Working With Children", "code": "wwcc"},
+        json={"centre_id": centre.id, "name": "First Aid"},
     )
     assert first.status_code == 201, first.text
-    duplicate = authz_client.post(
+    second = authz_client.post(
         "/api/v1/certificate-types",
-        json={"centre_id": centre.id, "name": "Duplicate Code", "code": "WWCC"},
+        json={"centre_id": centre.id, "name": "First-Aid"},
     )
-    assert duplicate.status_code == 409, duplicate.text
+    assert second.status_code == 201, second.text
+    assert first.json()["code"] == "FIRST_AID"
+    assert second.json()["code"] == "FIRST_AID_2"
 
 
 def test_compliance_export_has_provenance_and_neutralises_formula_values(

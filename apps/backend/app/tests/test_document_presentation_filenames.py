@@ -102,7 +102,6 @@ def test_document_download_uses_presentation_filename(authz_client, session: Ses
         json={
             "centre_id": centre.id,
             "name": "Police Check",
-            "code": "police_check",
             "is_required": True,
         },
     )
@@ -133,7 +132,7 @@ def test_document_replace_bumps_presentation_version(authz_client, session: Sess
 
     dtype = authz_client.post(
         f"{API}/sevadar-document-types",
-        json={"centre_id": centre.id, "name": "Seva App", "code": "SEVA_APP"},
+        json={"centre_id": centre.id, "name": "Seva App"},
     )
     assert dtype.status_code == 201, dtype.text
     type_id = dtype.json()["id"]
@@ -236,7 +235,7 @@ def test_document_download_uses_human_ref_when_legacy_id_missing(
 
     dtype = authz_client.post(
         f"{API}/sevadar-document-types",
-        json={"centre_id": centre.id, "name": "Seva Application", "code": "SEVA_APP"},
+        json={"centre_id": centre.id, "name": "Seva Application"},
     )
     assert dtype.status_code == 201, dtype.text
     type_id = dtype.json()["id"]
@@ -251,4 +250,6 @@ def test_document_download_uses_human_ref_when_legacy_id_missing(
 
     served = authz_client.get(f"{API}/files/{file_id}")
     assert served.status_code == 200, served.text
-    assert 'filename="SVD-000008-seva-app-v01.pdf"' in served.headers.get("Content-Disposition", "")
+    assert 'filename="SVD-000008-seva-application-v01.pdf"' in served.headers.get(
+        "Content-Disposition", ""
+    )

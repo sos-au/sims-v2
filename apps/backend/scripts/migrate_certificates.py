@@ -7,7 +7,6 @@ written to the v2 database.
 from __future__ import annotations
 
 import os
-import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime
@@ -17,6 +16,7 @@ from sqlalchemy import Connection, text
 
 from app.core.database import create_configured_engine
 from app.models.base import new_uuid
+from app.services.catalogue_codes import canonical_catalogue_code
 
 MAX_CERTIFICATE_CODE_LENGTH = 32
 
@@ -26,14 +26,11 @@ def stable_certificate_code(
     legacy_id: int,
     used_codes: Mapping[str, int],
 ) -> str:
-    """Build deterministic, bounded codes for imported certificate types."""
-    compact_name = re.sub(r"[^A-Z0-9]", "", (name or "").upper())
-    if compact_name == "WWCC" or "WORKINGWITHCHILDREN" in compact_name:
-        base = "WWCC"
-    else:
-        base = re.sub(r"[^A-Z0-9]+", "_", (name or "").upper()).strip("_")
-        base = base or f"CERT_{legacy_id}"
-        base = base[:MAX_CERTIFICATE_CODE_LENGTH].rstrip("_")
+    base = canonical_catalogue_code(
+        name or f"CERT_{legacy_id}",
+        certificate=True,
+        fallback=f"CERT_{legacy_id}",
+    )
 
     if base not in used_codes or used_codes[base] == legacy_id:
         return base

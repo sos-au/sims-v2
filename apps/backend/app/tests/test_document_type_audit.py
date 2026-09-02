@@ -47,7 +47,7 @@ def test_document_type_create_and_update_persist_audit_evidence(
 
     created = authz_client.post(
         "/api/v1/sevadar-document-types",
-        json={"centre_id": centre.id, "name": "Working With Children Check", "code": "WWCC"},
+        json={"centre_id": centre.id, "name": "Working With Children Check"},
     )
     assert created.status_code == 201, created.text
     type_id = created.json()["id"]
@@ -62,7 +62,7 @@ def test_document_type_create_and_update_persist_audit_evidence(
     assert create_rows[0].entity_type == "sevadar_document_type"
     assert create_rows[0].field == "catalogue"
     assert "'catalogue_label': 'Working With Children Check'" in create_rows[0].new_value
-    assert "'code': 'WWCC'" in create_rows[0].new_value
+    assert "'code': 'WORKING_WITH_CHILDREN_CHECK'" in create_rows[0].new_value
     assert "'is_required': False" in create_rows[0].new_value
     assert "'allows_multiple': False" in create_rows[0].new_value
 
@@ -83,7 +83,7 @@ def test_document_type_create_and_update_persist_audit_evidence(
     outside = _make_centre(session, "OUT")
     denied = authz_client.post(
         "/api/v1/sevadar-document-types",
-        json={"centre_id": outside.id, "name": "Outside", "code": "OUT"},
+        json={"centre_id": outside.id, "name": "Outside"},
     )
     assert denied.status_code == 403
 
@@ -94,7 +94,6 @@ def test_document_type_create_and_update_persist_audit_evidence(
         json={
             "centre_id": managed_elsewhere.id,
             "name": "Coordinator cannot manage this",
-            "code": "COORD",
         },
     )
     assert permission_denied.status_code == 403
@@ -117,7 +116,6 @@ def test_document_type_create_and_update_persist_audit_evidence(
         json={
             "centre_id": centre.id,
             "name": "Working With Children Check",
-            "code": "WWCC",
         },
     )
     assert duplicate.status_code == 409

@@ -35,7 +35,6 @@ export default function DocumentTypesPage() {
   const { data: types = [], isLoading } = useDocumentTypes(centreId, true);
   const create = useCreateDocumentType();
   const [name, setName] = React.useState("");
-  const [code, setCode] = React.useState("");
   const [isRequired, setIsRequired] = React.useState(false);
   const [requiresExpiry, setRequiresExpiry] = React.useState(false);
 
@@ -69,7 +68,6 @@ export default function DocumentTypesPage() {
       {
         centre_id: centreId,
         name: name.trim(),
-        code: code.trim() || null,
         is_required: isRequired,
         requires_expiry: requiresExpiry,
         allows_multiple: false,
@@ -78,7 +76,6 @@ export default function DocumentTypesPage() {
         onSuccess: () => {
           toast.success("Document type added");
           setName("");
-          setCode("");
           setIsRequired(false);
           setRequiresExpiry(false);
         },
@@ -119,13 +116,6 @@ export default function DocumentTypesPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <input
-            type="text"
-            placeholder="Code (optional)"
-            style={{ ...inputStyle, width: 140 }}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
           <label className="row" style={{ gap: 6, fontSize: 13 }}>
             <input
               type="checkbox"
@@ -157,7 +147,6 @@ export default function DocumentTypesPage() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Code</th>
               <th>Required</th>
               <th>Expiry</th>
               <th>Active</th>
@@ -167,14 +156,14 @@ export default function DocumentTypesPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={6} className="faint" style={{ padding: 16 }}>
+                <td colSpan={5} className="faint" style={{ padding: 16 }}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && types.length === 0 && (
               <tr>
-                <td colSpan={6} className="faint" style={{ padding: 16 }}>
+                <td colSpan={5} className="faint" style={{ padding: 16 }}>
                   No document types yet.
                 </td>
               </tr>
@@ -195,7 +184,6 @@ function DocumentTypeRow({
   type: {
     id: string;
     name: string;
-    code?: string | null;
     is_required: boolean;
     requires_expiry?: boolean;
     is_active: boolean;
@@ -231,9 +219,6 @@ function DocumentTypeRow({
   return (
     <tr>
       <td style={{ fontWeight: 600 }}>{type.name}</td>
-      <td className="faint" style={{ fontFamily: "monospace", fontSize: 12 }}>
-        {type.code || "—"}
-      </td>
       <td>
         <button
           className="btn btn-ghost btn-sm"

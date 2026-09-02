@@ -45,8 +45,8 @@ INSERT INTO centre (id, name, code, state, street_address, suburb, postcode, is_
 
 -- event_type: 2 rows
 INSERT INTO event_type (id, code, name, is_active, created_by, created_at, updated_by, updated_at) VALUES
-('3a220216-e868-43f1-aef7-e39152df7894', 'REGS', 'Regular Seva', 1, NULL, '2026-07-26 15:42:18.280011', NULL, '2026-07-26 15:42:18.280064'),
-('567c900d-4425-45b4-8dbf-fd9764daf944', 'MASTR', 'Master Tour', 1, NULL, '2026-07-26 15:42:18.280758', NULL, '2026-07-26 15:42:18.280789');
+('3a220216-e868-43f1-aef7-e39152df7894', 'regular_seva', 'Regular Seva', 1, NULL, '2026-07-26 15:42:18.280011', NULL, '2026-07-26 15:42:18.280064'),
+('567c900d-4425-45b4-8dbf-fd9764daf944', 'master_tour', 'Master Tour', 1, NULL, '2026-07-26 15:42:18.280758', NULL, '2026-07-26 15:42:18.280789');
 
 -- seva_area: 215 rows
 INSERT INTO seva_area (id, parent_id, event_type_id, name, code, depth, is_active, created_by, created_at, updated_by, updated_at) VALUES

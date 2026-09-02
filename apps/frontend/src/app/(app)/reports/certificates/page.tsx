@@ -23,7 +23,6 @@ import {
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { formatDisplayDate } from "@/lib/utils";
 
-const DEFAULT_CERTIFICATE_CODE = "WWCC";
 const CERTS_TAB = "Certs & Languages";
 
 const CERT_STATUSES = [
@@ -49,37 +48,34 @@ export default function CertificateReportPage() {
   const canRead = can("reports.certificate.read");
 
   const [search, setSearch] = React.useState("");
-  const [certificateCode, setCertificateCode] = React.useState(
-    DEFAULT_CERTIFICATE_CODE,
-  );
+  const [certificateTypeId, setCertificateTypeId] = React.useState("");
   const [certificateStatus, setCertificateStatus] = React.useState("");
   const [leadDays, setLeadDays] = React.useState(30);
   const [exporting, setExporting] = React.useState(false);
 
   const { data: certTypes = [] } = useCertificateTypes(centreId);
-  const codedCertTypes = React.useMemo(
-    () => certTypes.filter((t) => t.is_active && t.code),
+  const activeCertTypes = React.useMemo(
+    () => certTypes.filter((t) => t.is_active),
     [certTypes],
   );
-  const resolvedCertificateCode = React.useMemo(() => {
-    if (codedCertTypes.length === 0) {
-      return certificateCode || DEFAULT_CERTIFICATE_CODE;
+  const resolvedCertificateTypeId = React.useMemo(() => {
+    if (activeCertTypes.some((t) => t.id === certificateTypeId)) {
+      return certificateTypeId;
     }
-    if (codedCertTypes.some((t) => t.code === certificateCode)) {
-      return certificateCode;
-    }
-    const wwcc = codedCertTypes.find(
-      (t) => t.code === DEFAULT_CERTIFICATE_CODE,
+    return (
+      activeCertTypes.find((t) => t.show_on_report)?.id ??
+      activeCertTypes[0]?.id ??
+      ""
     );
-    return wwcc?.code ?? codedCertTypes[0].code ?? DEFAULT_CERTIFICATE_CODE;
-  }, [certificateCode, codedCertTypes]);
+  }, [activeCertTypes, certificateTypeId]);
 
   const filters = {
     centreId,
-    certificateCode: resolvedCertificateCode,
+    certificateTypeId: resolvedCertificateTypeId,
     leadDays,
     certificateStatus: certificateStatus || null,
   };
+
   const { data, isLoading, isError, refetch } = useCertificateReport(
     filters,
     canRead,
@@ -99,7 +95,7 @@ export default function CertificateReportPage() {
 
   function clearAllFilters() {
     setSearch("");
-    setCertificateCode(DEFAULT_CERTIFICATE_CODE);
+    setCertificateTypeId("");
     setCertificateStatus("");
     setLeadDays(30);
   }
@@ -149,14 +145,14 @@ export default function CertificateReportPage() {
           </h1>
           <p className="subtitle">
             {centre?.name ?? "Centre"} — certificate expiry for the selected
-            certificate type (matched by stable code).
+            certificate type.
           </p>
         </div>
         <Can permission="reports.certificate.export" centreId={centreId}>
           <button
             type="button"
             className="btn btn-ghost"
-            disabled={exporting || isLoading}
+            disabled={exporting || isLoading || !resolvedCertificateTypeId}
             onClick={() => void onExport()}
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
@@ -177,19 +173,17 @@ export default function CertificateReportPage() {
           </div>
           <select
             className="toolbar-select"
-            value={resolvedCertificateCode}
-            onChange={(e) => setCertificateCode(e.target.value)}
-            disabled={codedCertTypes.length === 0}
+            aria-label="Certificate type"
+            value={resolvedCertificateTypeId}
+            onChange={(e) => setCertificateTypeId(e.target.value)}
+            disabled={activeCertTypes.length === 0}
           >
-            {codedCertTypes.length === 0 ? (
-              <option value={resolvedCertificateCode}>
-                No coded certificate types
-              </option>
+            {activeCertTypes.length === 0 ? (
+              <option value="">No certificate types configured</option>
             ) : (
-              codedCertTypes.map((t) => (
-                <option key={t.id} value={t.code ?? ""}>
+              activeCertTypes.map((t) => (
+                <option key={t.id} value={t.id}>
                   {t.name}
-                  {t.code ? ` (${t.code})` : ""}
                 </option>
               ))
             )}

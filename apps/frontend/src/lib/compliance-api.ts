@@ -17,7 +17,7 @@ export type { ComplianceReportResponse, ComplianceReportSummary };
 
 export interface ComplianceFilters {
   centreId: string | null;
-  certificateCode?: string;
+  certificateTypeId?: string;
   leadDays?: number;
   inductionStatus?: string | null;
   certificateStatus?: string | null;
@@ -26,7 +26,9 @@ export interface ComplianceFilters {
 function filterParams(p: ComplianceFilters) {
   return {
     ...(p.centreId ? { centre_id: p.centreId } : {}),
-    certificate_code: p.certificateCode ?? "WWCC",
+    ...(p.certificateTypeId
+      ? { certificate_type_id: p.certificateTypeId }
+      : {}),
     lead_days: p.leadDays ?? 30,
     ...(p.inductionStatus ? { induction_status: p.inductionStatus } : {}),
     ...(p.certificateStatus ? { certificate_status: p.certificateStatus } : {}),
@@ -37,12 +39,12 @@ export function useComplianceReport(p: ComplianceFilters, enabled = true) {
   return useQuery({
     queryKey: queryKeys.compliance(
       p.centreId,
-      p.certificateCode ?? "WWCC",
+      p.certificateTypeId ?? "",
       p.leadDays ?? 30,
       p.inductionStatus ?? "",
       p.certificateStatus ?? "",
     ),
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && !!p.centreId && !!p.certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ComplianceReportResponse>(
@@ -53,16 +55,24 @@ export function useComplianceReport(p: ComplianceFilters, enabled = true) {
     },
   });
 }
-
-export function useComplianceSummary(centreId: string | null, enabled = true) {
+export function useComplianceSummary(
+  centreId: string | null,
+  certificateTypeId: string | null,
+  enabled = true,
+) {
   return useQuery({
-    queryKey: queryKeys.complianceSummary(centreId),
-    enabled: enabled && !!centreId,
+    queryKey: queryKeys.complianceSummary(centreId, certificateTypeId ?? ""),
+    enabled: enabled && !!centreId && !!certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ComplianceReportSummary>(
         "/api/v1/reports/compliance/summary",
-        { params: { centre_id: centreId } },
+        {
+          params: {
+            centre_id: centreId,
+            certificate_type_id: certificateTypeId,
+          },
+        },
       );
       return data;
     },

@@ -65,17 +65,19 @@ class SevadarDocument(AuditBase, table=True):
 
 
 class SevadarDocumentTypeCreate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     centre_id: str
     name: str
-    code: Optional[str] = None
     is_required: bool = False
     allows_multiple: bool = False
     requires_expiry: bool = False
 
 
 class SevadarDocumentTypeUpdate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     name: Optional[str] = None
-    code: Optional[str] = None
     is_required: Optional[bool] = None
     allows_multiple: Optional[bool] = None
     requires_expiry: Optional[bool] = None
@@ -116,7 +118,6 @@ class DocumentWaiverCreate(SQLModel):
 class DocumentChecklistItem(SQLModel):
     document_type_id: str
     document_type_name: str
-    document_type_code: Optional[str] = None
     is_required: bool
     requires_expiry: bool
     status: str  # missing | present | expired | waived

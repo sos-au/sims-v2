@@ -63,7 +63,9 @@ def _minimal_pdf() -> bytes:
     )
 
 
-def test_document_type_codes_unique_per_centre(authz_client, session: Session) -> None:
+def test_document_type_codes_are_generated_uniquely_per_centre(
+    authz_client, session: Session
+) -> None:
     centre = _make_centre(session)
     user = _make_user(session)
     _assign(session, user, centre.id)
@@ -71,16 +73,17 @@ def test_document_type_codes_unique_per_centre(authz_client, session: Session) -
 
     r1 = authz_client.post(
         f"{API}/sevadar-document-types",
-        json={"centre_id": centre.id, "name": "Police Check", "code": "police_check"},
+        json={"centre_id": centre.id, "name": "Police Check"},
     )
     assert r1.status_code == 201, r1.text
     assert r1.json()["code"] == "POLICE_CHECK"
 
     r2 = authz_client.post(
         f"{API}/sevadar-document-types",
-        json={"centre_id": centre.id, "name": "Other", "code": "POLICE_CHECK"},
+        json={"centre_id": centre.id, "name": "Police-Check"},
     )
-    assert r2.status_code == 409
+    assert r2.status_code == 201, r2.text
+    assert r2.json()["code"] == "POLICE_CHECK_2"
 
 
 def test_upload_replaces_active_slot_when_not_allows_multiple(
@@ -97,7 +100,6 @@ def test_upload_replaces_active_slot_when_not_allows_multiple(
         json={
             "centre_id": centre.id,
             "name": "Induction Form",
-            "code": "INDUCTION",
             "is_required": True,
             "allows_multiple": False,
         },
@@ -142,7 +144,6 @@ def test_document_checklist_missing_present_expired_waived(authz_client, session
         json={
             "centre_id": centre.id,
             "name": "Police Check",
-            "code": "POLICE",
             "is_required": True,
             "requires_expiry": True,
         },
@@ -155,8 +156,8 @@ def test_document_checklist_missing_present_expired_waived(authz_client, session
     rows = checklist.json()
     assert len(rows) == 1
     assert rows[0]["status"] == "missing"
-    assert rows[0]["document_type_code"] == "POLICE"
-
+    assert rows[0]["document_type_name"] == "Police Check"
+    assert "document_type_code" not in rows[0]
     pdf = _minimal_pdf()
     past = (date.today() - timedelta(days=3)).isoformat()
     uploaded = authz_client.post(

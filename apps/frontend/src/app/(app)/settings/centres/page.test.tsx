@@ -150,7 +150,7 @@ describe("CentresPage", () => {
     await user.click(
       screen.getByRole("button", { name: "Edit Launceston Satellite" }),
     );
-    expect(screen.getByLabelText("Centre code")).toHaveAttribute("readonly");
+    expect(screen.queryByLabelText("Centre code")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Parent centre"), sydney.id);
     await user.click(screen.getByRole("button", { name: "Save centre" }));
 
@@ -162,17 +162,21 @@ describe("CentresPage", () => {
       }),
     });
     expect(updateMutateAsync.mock.calls[0][0].body).not.toHaveProperty("code");
+    expect(updateMutateAsync.mock.calls[0][0].body).not.toHaveProperty(
+      "timezone",
+    );
   });
 
   it("renders API validation errors without throwing", async () => {
     createMutateAsync.mockRejectedValueOnce({
-      response: { data: { detail: [{ msg: "Code is already in use" }] } },
+      response: {
+        data: { detail: [{ msg: "Centre name is already in use" }] },
+      },
     });
     const user = userEvent.setup();
     renderPage();
 
     await user.type(screen.getByLabelText("Centre name"), "Brisbane");
-    await user.type(screen.getByLabelText("Centre code"), "BNE");
     await user.selectOptions(
       screen.getByLabelText("Catalogue source"),
       sydney.id,
@@ -180,7 +184,7 @@ describe("CentresPage", () => {
     await user.click(screen.getByRole("button", { name: "Create centre" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Code is already in use",
+      "Centre name is already in use",
     );
   });
   it("requires a catalogue source when creating a new parent", async () => {
@@ -189,23 +193,23 @@ describe("CentresPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Add centre" }));
     await user.type(screen.getByLabelText("Centre name"), "Brisbane");
-    await user.type(screen.getByLabelText("Centre code"), "BNE");
     await user.selectOptions(
       screen.getByLabelText("Catalogue source"),
       sydney.id,
     );
-    await user.selectOptions(screen.getByLabelText("State"), "QLD");
+    await user.selectOptions(
+      screen.getByLabelText("State or territory"),
+      "QLD",
+    );
     await user.click(screen.getByRole("button", { name: "Create centre" }));
 
     expect(createMutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Brisbane",
-        code: "BNE",
         classification: "SATSANG",
         hierarchy_role: "PARENT",
         parent_centre_id: null,
         state: "QLD",
-        timezone: "Australia/Brisbane",
         catalogue_source_centre_id: sydney.id,
       }),
     );

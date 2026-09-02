@@ -42,7 +42,6 @@ def _read(db: SessionDep, rule: CheckInRule) -> CheckInRuleRead:
         rule_type=rule.rule_type,
         certificate_type_id=rule.certificate_type_id,
         certificate_type_name=certificate_type.name if certificate_type else None,
-        certificate_type_code=certificate_type.code if certificate_type else None,
         is_active=rule.is_active,
         effective_from=rule.effective_from,
         effective_to=rule.effective_to,

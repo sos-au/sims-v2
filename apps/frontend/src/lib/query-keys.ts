@@ -320,7 +320,7 @@ export const queryKeys = {
     ] as const,
   compliance: (
     centreId: string | null,
-    certificateCode: string,
+    certificateTypeId: string,
     leadDays: number,
     inductionStatus: string,
     certificateStatus: string,
@@ -328,25 +328,25 @@ export const queryKeys = {
     [
       "compliance-report",
       centreId,
-      certificateCode,
+      certificateTypeId,
       leadDays,
       inductionStatus,
       certificateStatus,
     ] as const,
-  complianceSummary: (centreId: string | null) =>
-    ["compliance-summary", centreId] as const,
+  complianceSummary: (centreId: string | null, certificateTypeId: string) =>
+    ["compliance-summary", centreId, certificateTypeId] as const,
   inductionReport: (centreId: string | null, inductionStatus: string) =>
     ["induction-report", centreId, inductionStatus] as const,
   certificateReport: (
     centreId: string | null,
-    certificateCode: string,
+    certificateTypeId: string,
     leadDays: number,
     certificateStatus: string,
   ) =>
     [
       "certificate-report",
       centreId,
-      certificateCode,
+      certificateTypeId,
       leadDays,
       certificateStatus,
     ] as const,

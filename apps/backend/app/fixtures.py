@@ -62,6 +62,10 @@ from app.models.waitlist import (
     WaitlistType,
 )
 from app.services.auth import seed_rbac
+from app.services.catalogue_codes import (
+    generate_certificate_type_code,
+    generate_document_type_code,
+)
 from app.services.id_card_paper_print import create_default_template
 from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.local_auth import (
@@ -71,7 +75,6 @@ from app.services.local_auth import (
     canonical_username,
     validate_password_policy,
 )
-from app.services.presentation_filenames import slug_type_code
 from app.services.qr_credentials import digest_token, legacy_card_number
 from app.services.seva_area_taxonomy import (
     generate_event_type_code,
@@ -521,15 +524,21 @@ def _seed_legacy_catalogues(
         for row in payload["certificates"]:
             source_id = str(row["id"])
             certificate_id = fixture_id("legacy-certificate", f"{centre_code}:{source_id}")
+            certificate_code = generate_certificate_type_code(
+                session,
+                str(row["name"]),
+                centre_id,
+                exclude_id=certificate_id,
+            )
             certificate = session.get(CertificateType, certificate_id) or CertificateType(
                 id=certificate_id,
                 centre_id=centre_id,
                 name=str(row["name"]),
-                code=f"LEGACY-CERT-{source_id}",
+                code=certificate_code,
             )
             certificate.centre_id = centre_id
             certificate.name = str(row["name"])
-            certificate.code = f"LEGACY-CERT-{source_id}"
+            certificate.code = certificate_code
             certificate.requires_id_number = bool(row.get("requires_id"))
             certificate.requires_expiry = bool(row.get("requires_exp_dt"))
             certificate.show_on_report = bool(row.get("add_to_seva_report"))
@@ -540,18 +549,22 @@ def _seed_legacy_catalogues(
         for row in payload["documents"]:
             source_id = str(row["id"])
             doc_name = str(row["doc_name"])
-            # Stable presentation codes (Plan 09b): slug of name, not LEGACY-DOC-{id}.
-            code = slug_type_code(None, doc_name).replace("-", "_").upper()
             document_id = fixture_id("legacy-document-type", f"{centre_code}:{source_id}")
+            document_code = generate_document_type_code(
+                session,
+                doc_name,
+                centre_id,
+                exclude_id=document_id,
+            )
             document = session.get(SevadarDocumentType, document_id) or SevadarDocumentType(
                 id=document_id,
                 centre_id=centre_id,
                 name=doc_name,
-                code=code,
+                code=document_code,
             )
             document.centre_id = centre_id
             document.name = doc_name
-            document.code = code
+            document.code = document_code
             document.is_required = False
             document.allows_multiple = False
             document.requires_expiry = False
