@@ -2205,8 +2205,7 @@ export interface paths {
          * @description Update seva fields. Serves both "edit" and "finish".
          *
          *     Body (all optional): ``seva_area_id``, ``role``, ``start_date``,
-         *     ``end_date``, ``status``, ``comments``. Role/status are validated against
-         *     the enums; a blank comment clears the stored one.
+         *     ``end_date``, ``status``. Role/status are validated against the enums.
          */
         patch: operations["update_seva_api_v1_seva__seva_id__patch"];
         trace?: never;
@@ -6637,8 +6636,6 @@ export interface components {
          * @description Create body — Spec 06 requires an explicit Event (no auto-pick by name).
          */
         SevaCreateBody: {
-            /** Comments */
-            comments?: string | null;
             /** Event Id */
             event_id: string;
             /** @default SEVADAR */
@@ -6719,8 +6716,6 @@ export interface components {
             area?: string | null;
             /** Category */
             category?: string | null;
-            /** Comments */
-            comments?: string | null;
             /** End Date */
             end_date?: string | null;
             /** Event Id */
@@ -6837,8 +6832,6 @@ export interface components {
         SevaStatus: "ACTIVE" | "INACTIVE" | "CLOSED";
         /** SevaUpdateBody */
         SevaUpdateBody: {
-            /** Comments */
-            comments?: string | null;
             /** End Date */
             end_date?: string | null;
             role?: components["schemas"]["SevaRole"] | null;

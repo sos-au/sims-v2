@@ -219,8 +219,7 @@ def update_seva(
     """Update seva fields. Serves both "edit" and "finish".
 
     Body (all optional): ``seva_area_id``, ``role``, ``start_date``,
-    ``end_date``, ``status``, ``comments``. Role/status are validated against
-    the enums; a blank comment clears the stored one.
+    ``end_date``, ``status``. Role/status are validated against the enums.
     """
     seva = db.get(Seva, seva_id)
     if seva is None:
