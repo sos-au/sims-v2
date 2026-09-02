@@ -4,7 +4,6 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import Index, text
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
 
 from app.core.time import UTCDateTime
@@ -17,12 +16,6 @@ class CycleStatus(str, Enum):
     IN_REVIEW = "IN_REVIEW"
     CONFIRMED = "CONFIRMED"
     COMPLETE = "COMPLETE"
-
-
-#: Cycle states that still occupy the centre/category/year slot. A cycle in any
-#: other state is finished and no longer blocks creating the next one.
-OPEN_CYCLE_STATUSES: tuple[CycleStatus, ...] = (CycleStatus.DRAFT, CycleStatus.IN_REVIEW)
-OPEN_CYCLE_PREDICATE = "status IN ('DRAFT', 'IN_REVIEW')"
 
 
 class ProposalAction(str, Enum):
@@ -52,18 +45,7 @@ class RecommendedAction(str, Enum):
 class RotationCycle(AuditBase, table=True):
     __tablename__ = "rotation_cycle"
     __table_args__ = (
-        # Only one *open* cycle per centre/category/year. Once a cycle reaches a
-        # terminal state (CONFIRMED or COMPLETE) a further cycle may be created
-        # for the same year.
-        Index(
-            "uq_rotation_cycle_open",
-            "centre_id",
-            "category_area_id",
-            "cycle_year",
-            unique=True,
-            sqlite_where=text(OPEN_CYCLE_PREDICATE),
-            postgresql_where=text(OPEN_CYCLE_PREDICATE),
-        ),
+        UniqueConstraint("centre_id", "category_area_id", "cycle_year", name="uq_rotation_cycle"),
     )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
