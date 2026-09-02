@@ -7,7 +7,7 @@
  *
  * Covers every editable part of the profile:
  *  - Personal details (incl. suburb)
- *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
+ *  - Sevadar details (occupations, year initiated, status, init/induction, comments)
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Certificates    (repeatable rows, sent with review state)
  */
@@ -223,7 +223,7 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     title: sevadar.title ? (sevadar.title as Title) : null,
     middle_name: sevadar.middle_name ?? "",
     last_name: sevadar.last_name ?? "",
-    gender: (sevadar.gender ?? "U") as Gender,
+    gender: (sevadar.gender ?? "") as Gender,
     mobile: sevadar.mobile ?? "",
     alt_phone: sevadar.alt_phone ?? "",
     email: sevadar.email ?? "",
@@ -231,14 +231,14 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     contact_preference: (sevadar.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
     comments: sevadar.comments ?? "",
-    status: sevadar.status,
+    status: sevadar.status as SevadarUpdate["status"],
     birth_year: sevadar.birth_year ?? null,
     year_initiated: sevadar.year_initiated ?? null,
     is_initiated: sevadar.is_initiated ?? false,
     induction_completed: sevadar.induction_completed ?? false,
     induction_completed_at: sevadar.induction_completed_at ?? null,
-    verified: sevadar.verified ?? false,
     current_occupation: sevadar.current_occupation ?? "",
+    relevant_experience_yrs: sevadar.relevant_experience_yrs ?? null,
     general_comments: sevadar.general_comments ?? "",
   };
 }
@@ -311,6 +311,7 @@ function EditSevadarForm({
   const [contacts, setContacts] = React.useState<ContactRow[]>(() =>
     sevadarContactRows(s),
   );
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   // Under-14 emphasis: a parent/guardian contact is expected.
   const displayTimeZone =
@@ -351,6 +352,7 @@ function EditSevadarForm({
     setContacts((cur) => cur.filter((r) => r.key !== key));
 
   const onSave = async () => {
+    setSubmitError(null);
     const payload: SevadarUpdate = {
       ...form,
       title: form.title || null,
@@ -376,7 +378,10 @@ function EditSevadarForm({
     try {
       saved = await update.mutateAsync(payload);
     } catch {
-      toast.error("Could not save changes");
+      const message =
+        "Could not save changes. Check the required fields and try again.";
+      setSubmitError(message);
+      toast.error(message);
       return;
     }
 
@@ -418,16 +423,22 @@ function EditSevadarForm({
           return fileId ? { ...r, file: null, existing_file_id: fileId } : r;
         }),
       );
-      toast.error(`Saved, but could not upload: ${failed.join(", ")}`);
+      const message = `Saved, but could not upload: ${failed.join(", ")}. Retry below.`;
+      setSubmitError(message);
+      toast.error(message);
       return;
     }
 
-    toast.success("Sevadar updated");
+    toast.success(
+      saved.status === "Active"
+        ? "Application complete — Sevadar is now Active"
+        : "Sevadar updated",
+    );
     router.push(`/sevadars/${sevadarId}`);
   };
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href={`/sevadars/${sevadarId}`}>
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to
@@ -444,15 +455,29 @@ function EditSevadarForm({
           </h1>
         </div>
       </div>
+      {submitError && (
+        <div className="task8-form-error" role="alert">
+          <Icon
+            name="warning"
+            style={{ width: 16, height: 16, flexShrink: 0 }}
+          />
+          <p>{submitError}</p>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onSave}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Title">
             <select
               style={inputStyle}
@@ -462,11 +487,10 @@ function EditSevadarForm({
               }
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
+              <option value="MR">Mr</option>
+              <option value="MRS">Mrs</option>
+              <option value="MS">Ms</option>
+              <option value="OTHER">Other</option>
             </select>
           </Field>
           <Field label="First name">
@@ -483,7 +507,7 @@ function EditSevadarForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Family name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -493,13 +517,12 @@ function EditSevadarForm({
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? "U"}
+              value={form.gender ?? ""}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
+              <option value="">—</option>
+              <option value="MALE">Male</option>
+              <option value="FEMALE">Female</option>
             </select>
           </Field>
           <Field label="Birth year">
@@ -573,9 +596,7 @@ function EditSevadarForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sevadar details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <div style={{ alignSelf: "end", width: "100%" }}>
             <Toggle
               label="Is initiated"
@@ -600,13 +621,15 @@ function EditSevadarForm({
           <Field label="Status">
             <select
               style={inputStyle}
-              value={form.status ?? "ACTIVE"}
+              value={form.status ?? "Pipeline"}
               onChange={(e) => set("status", e.target.value)}
             >
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="BLOCKED">Blocked</option>
-              <option value="PENDING">Pending</option>
+              <option value="Active">Active</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="On Break">On Break</option>
+              <option value="Pipeline">Pipeline</option>
+              <option value="Closed">Closed</option>
+              <option value="Blocked">Blocked</option>
             </select>
           </Field>
           <Field label="Current occupation">
@@ -614,6 +637,21 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.current_occupation ?? ""}
               onChange={(e) => set("current_occupation", e.target.value)}
+            />
+          </Field>
+          <Field label="Relevant work experience (years)">
+            <input
+              style={inputStyle}
+              type="number"
+              min={0}
+              step="0.1"
+              value={form.relevant_experience_yrs ?? ""}
+              onChange={(e) =>
+                set(
+                  "relevant_experience_yrs",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
             />
           </Field>
         </div>
@@ -630,12 +668,6 @@ function EditSevadarForm({
             label="Induction completed"
             checked={!!form.induction_completed}
             onChange={(v) => set("induction_completed", v)}
-            style={{ width: "100%" }}
-          />
-          <Toggle
-            label="Verified"
-            checked={!!form.verified}
-            onChange={(v) => set("verified", v)}
             style={{ width: "100%" }}
           />
         </div>
@@ -735,12 +767,7 @@ function EditSevadarForm({
             {certs.map((row) => (
               <div
                 key={row.key}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr 1.7fr auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
+                className="task8-repeatable-grid task8-certificate-grid"
               >
                 <Field label="Certificate type">
                   <select
@@ -930,15 +957,7 @@ function EditSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {contacts.map((row) => (
-              <div
-                key={row.key}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr auto auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
-              >
+              <div key={row.key} className="task8-repeatable-grid">
                 <Field label="Name">
                   <input
                     style={inputStyle}

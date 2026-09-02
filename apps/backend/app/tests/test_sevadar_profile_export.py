@@ -5,17 +5,20 @@ from __future__ import annotations
 import hashlib
 import re
 import zlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 from sqlmodel import Session, select
 
+from app.api.routes.sevadars import SevadarUpdate
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.seva import Seva, SevaStatus
+from app.models.seva_area import Event, EventType, SevaArea
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.sevadar_profile_pdf import (
@@ -65,13 +68,16 @@ def _make_sevadar(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
-        email=email,
-        gender=GenderEnum.F,
-        birth_year=1990,
+        gender=GenderEnum.FEMALE,
     )
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1990)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        email=email,
+        birth_year=1990,
+    )
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -175,6 +181,33 @@ def test_profile_pdf_layout_contains_v1_section_markers() -> None:
     assert b"LiberationSans" in body
 
 
+def test_profile_pdf_includes_expired_certificate_status() -> None:
+    data = SevadarProfilePdfInput(
+        sevadar_id="SVD-EXPIRED-1",
+        first_name="Asha",
+        last_name="Expired",
+        mobile=None,
+        email=None,
+        suburb=None,
+        state=None,
+        centre_name="Hobart",
+        birth_year=None,
+        languages=[],
+        certificates=[ProfileCertItem(name="WWCC", status="Expired")],
+        emergency_contacts=[],
+        current_occupation=None,
+        relevant_experience_yrs=None,
+        seva_history=[],
+        reference_year=2026,
+    )
+    body = render_sevadar_profile_pdf(
+        data,
+        generated_at=datetime(2026, 8, 10, 12, 0, tzinfo=UTC),
+        display_timezone=ZoneInfo("Australia/Hobart"),
+    )
+    assert b"Expired" in body
+
+
 def test_profile_pdf_accepts_jpeg_photo() -> None:
     jpeg = (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
@@ -224,3 +257,131 @@ def test_profile_pdf_accepts_jpeg_photo() -> None:
     assert b"/Subtype /Image" in body
     content = _pdf_content_bytes(body)
     assert len(re.findall(rb"510\.24 [-\d.]+ re f", content)) == 3
+
+
+def test_sevadar_update_accepts_relevant_experience() -> None:
+    update = SevadarUpdate(relevant_experience_yrs=4.5)
+    assert update.relevant_experience_yrs == 4.5
+
+
+def test_sangat_detail_does_not_expose_sevadar_owned_fields(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "OWN")
+    user = _make_user(session, "ownership-check")
+    _assign(session, user, centre.id)
+    sevadar = _make_sevadar(session, centre.id)
+
+    event_type = EventType(code="OWN-ET", name="Ownership test event")
+    category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Seva category",
+        code="CATEGORY",
+        depth=0,
+    )
+    area = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=category.id,
+        event_type_id=event_type.id,
+        name="Seva area",
+        code="AREA",
+        depth=1,
+    )
+    event = Event(
+        centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Ownership test seva",
+    )
+    session.add_all([event_type, category, area, event])
+    session.add(
+        Seva(
+            sevadar_id=sevadar.id,
+            event_id=event.id,
+            seva_area_id=area.id,
+            start_date=date(2026, 1, 1),
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    response = authz_client.get(f"/api/v1/sangat/{sevadar.sangat_id}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["seva_area"] == "Seva category · Seva area"
+    summary = body["sevadar"]
+    assert "email" not in summary
+    assert "birth_year" not in summary
+    assert "current_occupation" not in summary
+
+
+def test_sangat_detail_skips_deleted_active_seva_for_area_label(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "DEL")
+    user = _make_user(session, "deleted-seva")
+    _assign(session, user, centre.id)
+    sevadar = _make_sevadar(session, centre.id)
+
+    event_type = EventType(code="DEL-ET", name="Deleted Seva test event")
+    category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Valid category",
+        code="VALID-CATEGORY",
+        depth=0,
+    )
+    valid_area = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=category.id,
+        event_type_id=event_type.id,
+        name="Valid area",
+        code="VALID-AREA",
+        depth=1,
+    )
+    deleted_category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Deleted category",
+        code="DELETED-CATEGORY",
+        depth=0,
+    )
+    deleted_area = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=deleted_category.id,
+        event_type_id=event_type.id,
+        name="Deleted area",
+        code="DELETED-AREA",
+        depth=1,
+    )
+    event = Event(
+        centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Deleted Seva test event",
+    )
+    session.add_all([event_type, category, valid_area, deleted_category, deleted_area, event])
+    session.add_all(
+        [
+            Seva(
+                sevadar_id=sevadar.id,
+                event_id=event.id,
+                seva_area_id=deleted_area.id,
+                status=SevaStatus.ACTIVE,
+                start_date=date(2026, 2, 1),
+                deleted_at=datetime(2026, 2, 2),
+            ),
+            Seva(
+                sevadar_id=sevadar.id,
+                event_id=event.id,
+                seva_area_id=valid_area.id,
+                status=SevaStatus.ACTIVE,
+                start_date=date(2026, 1, 1),
+            ),
+        ]
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    response = authz_client.get(f"/api/v1/sangat/{sevadar.sangat_id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["seva_area"] == "Valid category · Valid area"

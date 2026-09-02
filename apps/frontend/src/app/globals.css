@@ -151,6 +151,16 @@
   --warn-tint: oklch(0.94 0.04 75);
   --danger: oklch(0.55 0.15 25);
   --danger-tint: oklch(0.955 0.025 25);
+  /* Field Sheet tokens also style dialogs rendered through document.body. */
+  --field-ink: #1c3039;
+  --field-ink-soft: #4e6873;
+  --field-paper: #eef5f5;
+  --field-surface: #ffffff;
+  --field-rule: #c9dadd;
+  --field-teal: #2a7f88;
+  --field-teal-dark: #174b57;
+  --field-teal-wash: #e2f0f0;
+  --field-ring: #bfe0e1;
 
   --shadow-sm:
     0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02 262 / 0.05);
@@ -2039,15 +2049,6 @@ h2.sec,
 
 /* The Field Sheet system: cool paper, graphite records and teal action. */
 .field-sheet {
-  --field-ink: #1c3039;
-  --field-ink-soft: #4e6873;
-  --field-paper: #eef5f5;
-  --field-surface: #ffffff;
-  --field-rule: #c9dadd;
-  --field-teal: #2a7f88;
-  --field-teal-dark: #174b57;
-  --field-teal-wash: #e2f0f0;
-  --field-ring: #bfe0e1;
   color: var(--field-ink);
   background: var(--field-paper);
 }
@@ -2766,6 +2767,16 @@ h2.sec,
   background: var(--field-teal-wash);
   border-color: var(--field-teal);
 }
+.field-sheet-profile .sangat-profile-delete {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+.field-sheet-profile .sangat-profile-delete:hover {
+  border-color: var(--danger);
+  color: #ffffff;
+  background: var(--danger);
+}
 .field-sheet-profile .sangat-profile-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3193,7 +3204,8 @@ h2.sec,
   }
   .field-sheet-profile .sangat-profile-actions {
     width: 100%;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     padding-top: 2px;
   }
   .field-sheet-profile .wl-detail-hero {
@@ -3240,5 +3252,392 @@ h2.sec,
   .field-sheet-profile .sevadar-profile-tabs .tab {
     padding: 10px 12px;
     font-size: 13px;
+  }
+}
+.task8-dialog {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: min(760px, calc(100vh - 2rem));
+  max-width: min(720px, calc(100% - 2rem));
+  overflow: hidden;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid var(--field-rule);
+  border-radius: 4px;
+  background: var(--field-surface);
+  color: var(--field-ink);
+  box-shadow: var(--shadow-lg);
+}
+.task8-dialog [data-slot="dialog-title"] {
+  color: var(--field-ink);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.task8-dialog [data-slot="dialog-description"] {
+  color: var(--field-ink-soft);
+  line-height: 1.5;
+}
+.task8-dialog-body {
+  display: grid;
+  min-height: 0;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.task8-dialog-status {
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.task8-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklch, var(--danger) 38%, var(--field-rule));
+  border-radius: 3px;
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 80%, var(--field-ink));
+  font-size: 13px;
+  line-height: 1.45;
+}
+.task8-error p {
+  margin: 0;
+}
+.task8-dialog .task8-error .btn {
+  flex: 0 0 auto;
+  color: var(--field-teal-dark);
+  border-color: var(--field-rule);
+}
+.task8-delete-groups {
+  display: grid;
+  gap: 6px;
+}
+.task8-delete-groups details {
+  border: 1px solid var(--field-rule);
+  border-radius: 3px;
+  background: #fcfefe;
+}
+.task8-delete-groups summary {
+  padding: 10px 12px;
+  color: var(--field-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.task8-delete-groups ul {
+  margin: 0;
+  padding: 0 14px 10px 30px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+}
+.task8-check-row,
+.task8-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.task8-check-row input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--field-teal);
+}
+.task8-field {
+  display: grid;
+  align-items: stretch;
+  gap: 6px;
+}
+.task8-field > span,
+.task8-fieldset legend {
+  color: var(--field-teal-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+.task8-field select,
+.task8-dialog select {
+  min-height: 38px;
+  border: 1px solid #afc9cc;
+  border-radius: 3px;
+  background: #fcfefe;
+  color: var(--field-ink);
+  padding: 7px 10px;
+}
+.task8-fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--field-rule);
+  border-radius: 3px;
+}
+.task8-dialog-footer {
+  align-items: center;
+  gap: 8px;
+}
+.task8-dialog-footer .task8-dialog-status,
+.task8-dialog-footer .task8-error {
+  margin-right: auto;
+}
+.task8-dialog .btn-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+.task8-dialog .btn-danger:hover {
+  border-color: color-mix(in oklch, var(--danger) 80%, #000);
+  background: color-mix(in oklch, var(--danger) 80%, #000);
+}
+.task8-dialog :is(button, input, select, summary):focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  .task8-dialog {
+    max-height: calc(100vh - 1rem);
+    max-width: calc(100% - 1rem);
+    padding: 18px;
+  }
+  .task8-dialog-footer {
+    align-items: stretch;
+  }
+  .task8-dialog-footer .task8-dialog-status,
+  .task8-dialog-footer .task8-error {
+    margin-right: 0;
+  }
+  .task8-dialog-footer .btn {
+    width: 100%;
+  }
+  .task8-error {
+    flex-direction: column;
+  }
+}
+.task8-duplicate-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.task8-duplicate-summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--field-rule);
+  background: #fcfefe;
+}
+.task8-duplicate-summary strong,
+.task8-duplicate-heading {
+  color: var(--field-teal-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+.task8-duplicate-summary span {
+  color: var(--field-ink);
+  font-weight: 600;
+}
+.task8-duplicate-table {
+  display: grid;
+  border: 1px solid var(--field-rule);
+  background: #fcfefe;
+}
+.task8-duplicate-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.5fr) minmax(
+      170px,
+      1fr
+    );
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--field-rule);
+}
+.task8-duplicate-row:last-child {
+  border-bottom: 0;
+}
+.task8-duplicate-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--field-ink);
+}
+.task8-duplicate-value-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.task8-duplicate-mobile-label {
+  display: none;
+}
+
+.task8-duplicate-heading {
+  background: var(--field-teal-wash);
+}
+.task8-duplicate-row select,
+.task8-duplicate-contact select {
+  min-height: 34px;
+  min-width: 0;
+  border: 1px solid #afc9cc;
+  border-radius: 3px;
+  padding: 5px 8px;
+  background: #fff;
+  color: var(--field-ink);
+}
+.task8-duplicate-contacts {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+.task8-duplicate-contacts > strong {
+  color: var(--field-teal-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+.task8-duplicate-contact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--field-rule);
+  background: #fcfefe;
+  color: var(--field-ink);
+}
+.task8-duplicate-contact > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task8-form-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px;
+}
+.task8-repeatable-grid {
+  display: grid !important;
+  grid-template-columns: minmax(180px, 1.6fr) repeat(3, minmax(120px, 1fr)) auto !important;
+  gap: 10px;
+  align-items: end;
+}
+.task8-repeatable-grid.task8-certificate-grid {
+  grid-template-columns:
+    minmax(140px, 1.3fr) repeat(3, minmax(96px, 1fr))
+    minmax(100px, auto) auto !important;
+}
+.task8-pipeline-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--field-rule);
+  border-radius: 3px;
+  background: var(--field-teal-wash);
+}
+.task8-pipeline-details > strong {
+  grid-column: 1 / -1;
+  color: var(--field-teal-dark);
+  font-size: 13px;
+}
+.task8-form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklch, var(--danger) 38%, var(--field-rule));
+  border-radius: 3px;
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 80%, var(--field-ink));
+  font-size: 13px;
+  line-height: 1.45;
+}
+.task8-form-error p {
+  margin: 0;
+}
+.task8-catalogue-row {
+  min-width: 0;
+}
+.task8-catalogue-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.task8-catalogue-children {
+  min-width: 0;
+}
+.task8-catalogue-row.is-inactive {
+  opacity: 0.65;
+}
+.task8-catalogue-row .task8-action-error {
+  margin: 8px 0 0 30px;
+}
+.task8-action-error {
+  color: color-mix(in oklch, var(--danger) 80%, var(--field-ink));
+  font-size: 12.5px;
+}
+
+@media (max-width: 720px) {
+  .task8-duplicate-summary,
+  .task8-form-grid,
+  .task8-pipeline-details {
+    grid-template-columns: 1fr !important;
+  }
+  .task8-duplicate-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .task8-duplicate-heading {
+    display: none;
+  }
+  .task8-duplicate-value-pair {
+    display: grid;
+    gap: 3px;
+  }
+  .task8-duplicate-value-pair > span[aria-hidden="true"] {
+    display: none;
+  }
+  .task8-duplicate-mobile-label {
+    display: inline-block;
+    min-width: 72px;
+    margin-right: 6px;
+    color: var(--field-teal-dark);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .task8-repeatable-grid.task8-certificate-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .task8-duplicate-contact {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .task8-duplicate-contact select {
+    width: 100%;
+  }
+  .task8-repeatable-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .task8-catalogue-row > .row:first-child {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .task8-catalogue-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .task8-catalogue-actions .btn,
+  .task8-catalogue-actions select {
+    flex: 1 1 auto;
+  }
+  .task8-catalogue-row .task8-action-error {
+    margin-left: 0;
   }
 }

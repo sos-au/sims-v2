@@ -190,9 +190,8 @@ def build_seva_report(
 
     where = [
         "s.deleted_at IS NULL",
-        "sv.deleted_at IS NULL",
-        "m.deleted_at IS NULL",
         "s.status = 'ACTIVE'",
+        "m.status = 'ACTIVE'",
     ]
     params: dict[str, Any] = {"lim": limit}
 
@@ -268,7 +267,7 @@ def build_seva_report(
             s.start_date AS start_date,
             sv.seva_continuous_start_date AS seva_since,
             m.mobile AS mobile,
-            m.email AS email
+            sv.email AS email
         FROM seva s
         JOIN sevadar sv ON sv.id = s.sevadar_id
         JOIN sangat m ON m.id = sv.sangat_id
@@ -439,6 +438,7 @@ def _certificates_for_report(
             JOIN certificate_type ct ON ct.id = sc.certificate_type_id
             WHERE sc.sevadar_id IN ({", ".join(sevadar_placeholders)})
               AND m.centre_id IN ({", ".join(centre_placeholders)})
+              AND m.status = 'ACTIVE'
               AND ct.id IN ({", ".join(type_placeholders)})
         ) ranked
         WHERE row_number = 1

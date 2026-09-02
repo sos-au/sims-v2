@@ -11,11 +11,13 @@ from app.api.routes import (
     centres,
     certificate_types,
     check_in_policy,
+    duplicate_matching,
     events,
     files,
     hosted_guests,
     id_cards,
     identifiers,
+    person_deletion,
     qr_credentials,
     reports_allocation,
     reports_attendance,
@@ -46,6 +48,7 @@ api_router.include_router(centres.router)
 api_router.include_router(events.router)
 api_router.include_router(bulk_operations.router)
 api_router.include_router(sangat.router)
+api_router.include_router(duplicate_matching.router)
 api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)
 api_router.include_router(hosted_guests.router)
@@ -77,3 +80,4 @@ api_router.include_router(sevadar_documents.router)
 api_router.include_router(certificate_types.router)
 api_router.include_router(check_in_policy.router)
 api_router.include_router(tour.router)
+api_router.include_router(person_deletion.router)

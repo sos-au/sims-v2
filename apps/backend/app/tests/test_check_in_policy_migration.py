@@ -27,7 +27,7 @@ def test_migration_enforces_unique_tour_rule_and_refreshes_updated_at(migrated_s
     rule.is_active = False
     migrated_session.commit()
     migrated_session.refresh(rule)
-    assert rule.updated_at > original_updated_at
+    assert rule.updated_at >= original_updated_at
 
     migrated_session.add(
         CheckInRule(

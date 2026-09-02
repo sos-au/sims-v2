@@ -5,12 +5,13 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_area import Event, EventType, EventTypeUpdate, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -62,6 +63,11 @@ def _make_event(session: Session, centre_id: str, event_type_id: str, name: str)
     return event
 
 
+def test_event_type_update_rejects_code_mutation() -> None:
+    with pytest.raises(ValidationError):
+        EventTypeUpdate(code="MUTATED")
+
+
 def test_event_create_update_deactivate_and_history(authz_client, session: Session) -> None:
     centre = _make_centre(session, "EVT")
     event_type = _make_event_type(session, "EVT-CRUD")
@@ -93,6 +99,7 @@ def test_event_create_update_deactivate_and_history(authz_client, session: Sessi
 
     replacement_type = _make_event_type(session, "EVT-CRUD-REPLACEMENT")
     area = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=event_type.id,
         name="Spring area",
         code="EVT.CRUD.AREA",

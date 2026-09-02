@@ -163,8 +163,6 @@ def build_attendance_register_export_rows(
 
     where = [
         "att.deleted_at IS NULL",
-        "sv.deleted_at IS NULL",
-        "m.deleted_at IS NULL",
     ]
     params: dict[str, Any] = {"lim": limit}
 
@@ -196,7 +194,6 @@ def build_attendance_register_export_rows(
             "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
             "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
             "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND s.deleted_at IS NULL "
             "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
             "OR (leaf.depth = 0 AND leaf.name = :cat)))"
         )

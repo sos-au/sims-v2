@@ -133,7 +133,7 @@ def test_legacy_import_accepts_later_migration_revision() -> None:
         scripts, "0095_coordinator_event_read", "0094_sangat_attendance_drop_event"
     )
     assert migrate_sangat_attendance._is_at_or_after(
-        scripts, "0115_sevadar_attendance_corrections", "0094_sangat_attendance_drop_event"
+        scripts, "0120_sevadar_attendance_corrections", "0094_sangat_attendance_drop_event"
     )
 
 

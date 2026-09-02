@@ -132,7 +132,12 @@ def build_family_export_rows(
 
     search_term = (search or "").strip()
     if search_term:
-        search_parts, search_params = family_search_where_parts(search)
+        search_parts, search_params = family_search_where_parts(
+            search_term,
+            family_alias="f",
+            member_alias="m_search",
+            prefix="search",
+        )
         where_parts.extend(search_parts)
         params.update(search_params)
 
@@ -161,8 +166,9 @@ def build_family_export_rows(
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
-            f"AND m.deleted_at IS NULL AND m.centre_id = f.centre_id "
-            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
+            f"AND m.centre_id = f.centre_id "
+            f"AND m.status = 'ACTIVE' "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         ),
@@ -170,9 +176,7 @@ def build_family_export_rows(
     ).all()
 
     members_map: dict[str, list[str]] = {fid: [] for fid in family_ids}
-    member_comments_map: dict[str, list[tuple[str, str | None]]] = {
-        fid: [] for fid in family_ids
-    }
+    member_comments_map: dict[str, list[tuple[str, str | None]]] = {fid: [] for fid in family_ids}
     sevadar_counts: dict[str, int] = {fid: 0 for fid in family_ids}
     for mr in sangat_rows:
         fid, first_name, last_name, comments, is_sv = mr

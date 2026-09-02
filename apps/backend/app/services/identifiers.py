@@ -178,11 +178,9 @@ def _search_aliases(
             "AND a.entity_type IN (" + type_placeholders + ") "
             "AND a.valid_from <= :now AND (a.valid_to IS NULL OR a.valid_to > :now) "
             f"AND a.external_id {match_sql} "
-            "AND ((a.entity_type = 'sangat' AND m.centre_id = :centre_id "
-            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL) "
+            "AND ((a.entity_type = 'sangat' AND m.centre_id = :centre_id) "
             "OR (a.entity_type = 'family' AND f.centre_id = :centre_id) "
-            "OR (a.entity_type = 'sevadar' AND m.centre_id = :centre_id "
-            "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL AND m.deleted_at IS NULL)) "
+            "OR (a.entity_type = 'sevadar' AND m.centre_id = :centre_id)) "
             "ORDER BY a.entity_type, a.entity_uuid LIMIT :limit"
         ),
         params,
@@ -232,15 +230,13 @@ def _has_alias_collision(
                 else "AND a.external_id = :term COLLATE BINARY "
             )
             + "AND ((a.entity_type = 'sangat' AND EXISTS (SELECT 1 FROM sangat m "
-            "WHERE m.id = a.entity_uuid AND m.centre_id = :centre_id "
-            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL)) "
+            "WHERE m.id = a.entity_uuid AND m.centre_id = :centre_id) "
             "OR (a.entity_type = 'family' AND EXISTS (SELECT 1 FROM family f "
             "WHERE f.id = a.entity_uuid AND f.centre_id = :centre_id)) "
             "OR (a.entity_type = 'sevadar' AND EXISTS (SELECT 1 FROM sevadar s "
             "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = a.entity_uuid "
-            "AND m.centre_id = :centre_id AND s.status = 'ACTIVE' "
-            "AND s.deleted_at IS NULL AND m.deleted_at IS NULL))) "
-            "LIMIT 2"
+            "AND m.centre_id = :centre_id AND s.status = 'Active'))))"
+            " LIMIT 2"
         ),
         params,
     ).all()
@@ -260,16 +256,12 @@ def _search_people(
     dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
     name_sql = _person_name_sql(dialect)
     if entity_type == "sangat":
-        source = (
-            "FROM sangat m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
-            "AND m.deleted_at IS NULL"
-        )
+        source = "FROM sangat m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
         entity_id = "m.id"
     else:
         source = (
             "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE m.centre_id = :centre_id AND s.status = 'ACTIVE' "
-            "AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+            "WHERE m.centre_id = :centre_id AND s.status = 'Active' "
         )
         entity_id = "s.id"
     rows = db.execute(
@@ -465,11 +457,11 @@ def _active_key(
 
 def _entity_centre_id(db: Session, entity_type: str, entity_uuid: str) -> str | None:
     statements = {
-        "sangat": "SELECT centre_id FROM sangat WHERE id = :entity_uuid AND deleted_at IS NULL",
+        "sangat": "SELECT centre_id FROM sangat WHERE id = :entity_uuid",
         "family": "SELECT centre_id FROM family WHERE id = :entity_uuid",
         "sevadar": (
             "SELECT m.centre_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.id = :entity_uuid AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+            "WHERE s.id = :entity_uuid"
         ),
     }
     statement = statements.get(entity_type)
@@ -481,15 +473,9 @@ def _entity_centre_id(db: Session, entity_type: str, entity_uuid: str) -> str | 
 
 def _entity_is_resolvable(db: Session, entity_type: str, entity_uuid: str) -> bool:
     statements = {
-        "sangat": (
-            "SELECT 1 FROM sangat WHERE id = :entity_uuid AND status = 'ACTIVE' "
-            "AND deleted_at IS NULL"
-        ),
+        "sangat": ("SELECT 1 FROM sangat WHERE id = :entity_uuid AND status = 'ACTIVE'"),
         "family": "SELECT 1 FROM family WHERE id = :entity_uuid",
-        "sevadar": (
-            "SELECT 1 FROM sevadar WHERE id = :entity_uuid "
-            "AND status = 'ACTIVE' AND deleted_at IS NULL"
-        ),
+        "sevadar": ("SELECT 1 FROM sevadar WHERE id = :entity_uuid AND status = 'Active'"),
     }
     statement = statements.get(entity_type)
     if statement is None:
@@ -653,14 +639,11 @@ def ensure_human_references(db: Session, *, writer_id: str, created_by: str | No
     """Backfill missing human refs for current centre-owned domain records."""
     created = 0
     entity_queries = {
-        "sangat": (
-            "SELECT id FROM sangat WHERE centre_id = :centre_id AND deleted_at IS NULL ORDER BY id"
-        ),
+        "sangat": ("SELECT id FROM sangat WHERE centre_id = :centre_id ORDER BY id"),
         "family": "SELECT id FROM family WHERE centre_id = :centre_id ORDER BY id",
         "sevadar": (
             "SELECT s.id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE m.centre_id = :centre_id AND s.deleted_at IS NULL "
-            "AND m.deleted_at IS NULL ORDER BY s.id"
+            "WHERE m.centre_id = :centre_id AND s.status = 'Active' ORDER BY s.id"
         ),
     }
     for centre in db.exec(select(Centre)).all():

@@ -13,12 +13,13 @@ from app.api.routes.rotation import (
     intake_waitlist,
     submit_feedback,
 )
+from app.api.routes.seva_areas import list_event_types, list_seva_areas, update_seva_area
 from app.api.routes.waitlist import WaitlistEntryUpdate, add_to_waitlist, update_waitlist_entry
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.rotation import LeadFeedbackCreate, RotationCycle, RotationProposal
 from app.models.sangat import Sangat
-from app.models.seva_area import EventType, SevaArea
+from app.models.seva_area import EventType, SevaArea, SevaAreaUpdate
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import (
@@ -43,6 +44,7 @@ def _world(session: Session) -> dict[str, object]:
     session.add_all([sangat_a, sangat_b, waitlist_type, event_type])
     session.flush()
     category = SevaArea(
+        parent_centre_id=centre_a.id,
         event_type_id=event_type.id,
         name="Auth Category",
         code="AUTH.CATEGORY",
@@ -156,3 +158,62 @@ def test_rotation_rejects_foreign_waitlist_entry_and_feedback_person(session: Se
             ),
         )
     assert feedback_mismatch.value.status_code == 409
+
+
+def test_seva_area_collection_selector_scope_and_reorder(session: Session) -> None:
+    centre = Centre(name="Catalogue Centre", code="CATALOGUE")
+    event_type = EventType(code="CATALOGUE-ET", name="Catalogue event type")
+    session.add_all([centre, event_type])
+    session.commit()
+    session.refresh(centre)
+    session.refresh(event_type)
+    first = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="First",
+        code="CATALOGUE.FIRST",
+        depth=0,
+        sort_order=0,
+    )
+    second = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Second",
+        code="CATALOGUE.SECOND",
+        depth=0,
+        sort_order=0,
+    )
+    session.add_all([first, second])
+    session.commit()
+    session.refresh(first)
+    session.refresh(second)
+    user = _user(session, "catalogue-admin", centre.id)
+    access = get_effective_access(session, user.id)
+
+    areas = list_seva_areas(
+        db=session,
+        current_user=user,
+        access=access,
+        centre_id=centre.id,
+        category=None,
+        event_type=None,
+        depth=None,
+        flat=False,
+        include_inactive=False,
+    )
+    assert [area.id for area in areas] == [first.id, second.id]
+    assert [option.id for option in list_event_types(db=session, current_user=user)] == [
+        event_type.id
+    ]
+
+    updated = update_seva_area(
+        db=session,
+        current_user=user,
+        access=access,
+        area_id=second.id,
+        body=SevaAreaUpdate(reorder="up"),
+    )
+    session.refresh(first)
+    session.refresh(second)
+    assert updated.id == second.id
+    assert second.sort_order < first.sort_order

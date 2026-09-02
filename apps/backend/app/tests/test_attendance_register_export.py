@@ -15,7 +15,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -57,7 +57,7 @@ def _make_sevadar(
     session.flush()
     sd = Sevadar(
         sangat_id=sangat.id,
-        status=SevdarStatus.ACTIVE,
+        status=SevadarStatus.ACTIVE,
         legacy_sevadar_id=legacy_id,
     )
     session.add(sd)

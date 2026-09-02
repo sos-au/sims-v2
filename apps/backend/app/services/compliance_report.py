@@ -182,7 +182,7 @@ def _induction_rows(
     if centre_ids is not None and len(centre_ids) == 0:
         return []
     params: dict = {"lim": limit}
-    where = ["m.deleted_at IS NULL", "sd.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
+    where = ["sd.status = 'Active'"]
     if centre_ids is not None:
         placeholders = ", ".join(f":c{i}" for i, _ in enumerate(centre_ids))
         where.append(f"m.centre_id IN ({placeholders})")
@@ -242,7 +242,7 @@ def _certificate_rows(
     if centre_ids is not None and len(centre_ids) == 0:
         return []
     params: dict = {"lim": limit, "code": certificate_code}
-    where = ["m.deleted_at IS NULL", "sd.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
+    where = ["sd.status = 'Active'"]
     if centre_ids is not None:
         placeholders = ", ".join(f":c{i}" for i, _ in enumerate(centre_ids))
         where.append(f"m.centre_id IN ({placeholders})")
@@ -372,7 +372,7 @@ def _summary_counts(
             "SUM(CASE WHEN sd.induction_completed = 1 "
             "AND sd.induction_completed_at IS NOT NULL THEN 1 ELSE 0 END) "
             "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
-            "WHERE m.deleted_at IS NULL AND sd.deleted_at IS NULL AND sd.status = 'ACTIVE'"
+            "WHERE sd.status = 'Active'"
             f"{centre_where}"
         ),
         params,
@@ -397,7 +397,7 @@ def _summary_counts(
             "WHERE sc2.sevadar_id = sd.id AND sc2.certificate_type_id = ct.id "
             "ORDER BY (sc2.expiry_date IS NULL), sc2.expiry_date DESC, sc2.created_at DESC "
             "LIMIT 1) "
-            "WHERE m.deleted_at IS NULL AND sd.deleted_at IS NULL AND sd.status = 'ACTIVE'"
+            "WHERE sd.status = 'Active'"
             f"{centre_where}) "
             "SELECT "
             "SUM(CASE WHEN ct_id IS NULL OR sc_id IS NULL THEN 1 ELSE 0 END), "

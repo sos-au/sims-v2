@@ -13,7 +13,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
@@ -52,7 +52,7 @@ def _make_sangat(
     last_name: str = "Person",
     mobile: str = "0400111222",
     email: str = "person@example.com",
-    gender: GenderEnum = GenderEnum.F,
+    gender: GenderEnum = GenderEnum.FEMALE,
     as_sevadar: bool = False,
 ) -> Sangat:
     sangat = Sangat(
@@ -60,14 +60,19 @@ def _make_sangat(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
-        email=email,
         gender=gender,
-        birth_year=1990,
     )
     session.add(sangat)
     session.flush()
     if as_sevadar:
-        session.add(Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1990))
+        session.add(
+            Sevadar(
+                sangat_id=sangat.id,
+                status=SevadarStatus.ACTIVE,
+                email=email,
+                birth_year=1990,
+            )
+        )
     session.commit()
     session.refresh(sangat)
     return sangat

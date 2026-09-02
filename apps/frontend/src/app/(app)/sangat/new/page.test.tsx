@@ -66,6 +66,9 @@ describe("Sangat creation form", () => {
     expect(
       screen.queryByRole("button", { name: /change photo/i }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("Email")).not.toBeInTheDocument();
+    expect(screen.queryByText("Birth year")).not.toBeInTheDocument();
+    expect(screen.queryByText("Current occupation")).not.toBeInTheDocument();
   });
 
   it("enables save after first name and suburb are provided", async () => {
@@ -100,6 +103,62 @@ describe("Sangat creation form", () => {
       expect.objectContaining({
         first_name: "Amar",
         family: { suburb: "Beas" },
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("shows and submits Pipeline fields only when waitlist is selected", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    await user.type(
+      screen.getByText("First name").closest("label")!.querySelector("input")!,
+      "Amar",
+    );
+    await user.type(
+      screen.getByText("Suburb").closest("label")!.querySelector("input")!,
+      "Beas",
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: /add to seva waitlist/i }),
+    );
+    expect(screen.getByText("Pipeline details")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.type(
+      screen.getByText("Email").closest("label")!.querySelector("input")!,
+      "amar@example.com",
+    );
+    await user.type(
+      screen.getByText("Birth year").closest("label")!.querySelector("input")!,
+      "1990",
+    );
+    await user.type(
+      screen
+        .getByText("Current occupation")
+        .closest("label")!
+        .querySelector("input")!,
+      "Engineer",
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        waitlist: {
+          on_waitlist: true,
+          email: "amar@example.com",
+          birth_year: 1990,
+          current_occupation: "Engineer",
+        },
       }),
       expect.any(Object),
     );

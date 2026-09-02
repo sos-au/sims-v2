@@ -48,9 +48,9 @@ def _current_master_ids(db: Session, after_id: str | None, batch_size: int = 100
         text(
             "SELECT f.id FROM file f "
             "JOIN sevadar s ON s.id = f.entity_id AND s.photo_file_id = f.id "
-            "JOIN sangat m ON m.id = s.sangat_id AND m.deleted_at IS NULL "
+            "JOIN sangat m ON m.id = s.sangat_id "
             "WHERE f.entity_type = 'sevadar' AND f.document_type = 'profile_photo' "
-            "AND f.variant = 'master' AND f.deleted_at IS NULL AND s.deleted_at IS NULL "
+            "AND f.variant = 'master' AND f.deleted_at IS NULL "
             "AND (:after_id IS NULL OR f.id > :after_id) "
             "ORDER BY f.id LIMIT :limit"
         ),
@@ -192,7 +192,7 @@ def _collect_candidates(
 
 def _sevadar_points_to_master(db: Session, master: File) -> bool:
     row = db.execute(
-        text("SELECT photo_file_id FROM sevadar WHERE id = :sevadar_id AND deleted_at IS NULL"),
+        text("SELECT photo_file_id FROM sevadar WHERE id = :sevadar_id"),
         {"sevadar_id": master.entity_id},
     ).first()
     return bool(row and row[0] == master.id)

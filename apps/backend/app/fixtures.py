@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.core.database import engine
 from app.models.base import AuditBase
-from app.models.centre import AustralianState, Centre
+from app.models.centre import AustralianState, Centre, CentreClassification, CentreHierarchyRole
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
 from app.models.id_card import IdCardTemplate
@@ -50,7 +50,7 @@ from app.models.sangat import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Language, Sevadar, SevdarStatus
+from app.models.sevadar import CertificateType, Language, Sevadar, SevadarStatus
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
@@ -141,10 +141,7 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
                 "last_name",
                 "preferred_name",
                 "gender",
-                "birth_year",
-                "current_occupation",
                 "mobile",
-                "email",
                 "contact_preference",
                 "comments",
                 "address",
@@ -155,8 +152,6 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             raise ValueError("additional demo Sangat key is not synthetic")
         if not str(row["first_name"]).strip() or not str(row["last_name"]).strip():
             raise ValueError("additional demo Sangat name is empty")
-        if not str(row["current_occupation"]).strip():
-            raise ValueError("additional demo Sangat occupation is empty")
         if not str(row["comments"]).startswith("Synthetic demo profile"):
             raise ValueError("additional demo Sangat comment is not synthetic")
         address = row.get("address")
@@ -165,7 +160,6 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
         _require_allowed_fields(address, {"suburb", "state", "postcode"}, f"{row['key']} address")
         if not all(str(address[field]).strip() for field in ("suburb", "state", "postcode")):
             raise ValueError("additional demo Sangat address is not synthetic")
-        _assert_demo_email(row.get("email"), f"synthetic Sangat {row['key']}")
         _assert_demo_phone(row.get("mobile"), f"synthetic Sangat {row['key']}")
     for row in payload["families"]:
         _require_allowed_fields(
@@ -192,12 +186,13 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
                 "key",
                 "sangat_key",
                 "legacy_sevadar_id",
+                "email",
+                "birth_year",
                 "status",
                 "year_initiated",
                 "is_initiated",
                 "current_occupation",
                 "induction_completed",
-                "verified",
                 "qr_code",
             },
             f"synthetic Sevadar {row['key']}",
@@ -206,8 +201,9 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             raise ValueError("additional demo Sevadar reference is not synthetic")
         if not str(row.get("current_occupation", "")).strip():
             raise ValueError("additional demo Sevadar occupation is empty")
+        _assert_demo_email(row.get("email"), f"synthetic Sevadar {row['key']}")
         if row.get("qr_code") and not str(row["qr_code"]).startswith("DEMO-SYNTHETIC-"):
-            raise ValueError("additional demo Sevadar QR code is not synthetic")
+            raise ValueError("additional demo QR code is not synthetic")
 
 
 def _require_allowed_fields(row: dict[str, Any], allowed: set[str], label: str) -> None:
@@ -601,6 +597,14 @@ def _seed_legacy_event_types_and_areas(
         for row in payload["seva_area_details"]
         if row.get("event_type_id")
     )
+    parent_centre = session.exec(
+        select(Centre)
+        .where(Centre.hierarchy_role == CentreHierarchyRole.PARENT)
+        .order_by(Centre.id)
+    ).first()
+    if parent_centre is None:
+        raise RuntimeError("reference fixture requires a Satsang parent centre")
+    catalogue_owner_id = parent_centre.id
     event_type_ids: dict[str, str] = {}
     for code in sorted(type_codes):
         event_type_id = fixture_id("legacy-event-type", code)
@@ -638,11 +642,13 @@ def _seed_legacy_event_types_and_areas(
             category_id = fixture_id("legacy-seva-category", f"{event_type_code}:{category_code}")
             category = session.get(SevaArea, category_id) or SevaArea(
                 id=category_id,
+                parent_centre_id=catalogue_owner_id,
                 event_type_id=event_type_ids[event_type_code],
                 name=category_names.get(category_code, category_code),
                 code=f"{event_type_code}.{category_code}",
                 depth=0,
             )
+            category.parent_centre_id = catalogue_owner_id
             category.event_type_id = event_type_ids[event_type_code]
             category.name = category_names.get(category_code, category_code)
             category.code = f"{event_type_code}.{category_code}"
@@ -658,12 +664,14 @@ def _seed_legacy_event_types_and_areas(
         area_id = fixture_id("legacy-seva-area", f"{event_type_code}:{category_code}:{area_code}")
         area = session.get(SevaArea, area_id) or SevaArea(
             id=area_id,
+            parent_centre_id=catalogue_owner_id,
             parent_id=category_id,
             event_type_id=event_type_ids[event_type_code],
             name=area_names.get(area_code, area_code),
             code=f"{event_type_code}.{category_code}.{area_code}",
             depth=1,
         )
+        area.parent_centre_id = catalogue_owner_id
         area.parent_id = category_id
         area.event_type_id = event_type_ids[event_type_code]
         area.name = area_names.get(area_code, area_code)
@@ -682,6 +690,7 @@ def _seed_legacy_event_types_and_areas(
         sub_area_id = fixture_id("legacy-seva-sub-area", source_id)
         sub_area = session.get(SevaArea, sub_area_id) or SevaArea(
             id=sub_area_id,
+            parent_centre_id=catalogue_owner_id,
             parent_id=area_ids[(event_type_code, category_code, area_code)],
             event_type_id=event_type_ids[event_type_code],
             name=str(row["seva_sub_area"]),
@@ -696,6 +705,16 @@ def _seed_legacy_event_types_and_areas(
         sub_area.is_active = _legacy_status_active(row.get("status_id"))
         _set_audit(sub_area)
         session.add(sub_area)
+    session.flush()
+    from app.services.catalogue_scope import clone_parent_catalogue
+
+    for target in session.exec(
+        select(Centre).where(
+            Centre.hierarchy_role == CentreHierarchyRole.PARENT,
+            Centre.id != catalogue_owner_id,
+        )
+    ).all():
+        clone_parent_catalogue(session, catalogue_owner_id, target.id, FIXTURE_MARKER)
     session.flush()
     return event_type_ids
 
@@ -810,12 +829,24 @@ def seed_reference_data(session: Session) -> dict[str, int]:
     seed_rbac(session.connection())
     payload = _read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
     count = 0
-    for row in payload["centres"]:
+    centre_rows = payload["centres"]
+    satellite_parents = {
+        "hobart-satellite": "melbourne",
+        "launceston-satellite": "melbourne",
+        "darwin-satellite": "sydney",
+    }
+    for row in centre_rows:
         centre_id = fixture_id("centre", row["key"])
         centre = session.get(Centre, centre_id) or Centre(id=centre_id)
         centre.name = row["name"]
         centre.code = row["code"]
         centre.state = AustralianState(row["state"])
+        centre.classification = CentreClassification.SATSANG
+        parent_key = satellite_parents.get(row["key"])
+        centre.hierarchy_role = (
+            CentreHierarchyRole.SATELLITE if parent_key else CentreHierarchyRole.PARENT
+        )
+        centre.parent_centre_id = fixture_id("centre", parent_key) if parent_key else None
         centre.street_address = row.get("street_address")
         centre.suburb = row.get("suburb")
         centre.postcode = row.get("postcode")
@@ -958,11 +989,8 @@ def _seed_sangats(
         sangat.preferred_name = row.get("preferred_name")
         sangat.gender = GenderEnum(row["gender"])
         sangat.title = row.get("title")
-        sangat.birth_year = row.get("birth_year")
-        sangat.current_occupation = row.get("current_occupation")
         sangat.mobile = row.get("mobile")
         sangat.alt_phone = row.get("alt_phone")
-        sangat.email = row.get("email")
         sangat.status = SangatStatus(row.get("status", SangatStatus.ACTIVE.value))
         sangat.contact_preference = ContactPreference(row["contact_preference"])
         sangat.comments = row.get("comments")
@@ -1039,6 +1067,17 @@ def _seed_families(
 def _seed_event_types_and_areas(
     session: Session, payload: dict[str, Any]
 ) -> tuple[dict[str, str], dict[str, str]]:
+    catalogue_owner = session.exec(
+        select(Centre)
+        .where(
+            Centre.classification == CentreClassification.SATSANG,
+            Centre.hierarchy_role == CentreHierarchyRole.PARENT,
+        )
+        .order_by(Centre.id)
+    ).first()
+    if catalogue_owner is None:
+        raise RuntimeError("reference fixture requires a Satsang parent centre")
+    catalogue_owner_id = catalogue_owner.id
     event_type_ids: dict[str, str] = {}
     event_type_codes: dict[str, str] = {}
     for row in payload["event_types"]:
@@ -1078,11 +1117,13 @@ def _seed_event_types_and_areas(
             area_id = fixture_id("seva-area", row["key"])
             area = session.get(SevaArea, area_id) or SevaArea(
                 id=area_id,
+                parent_centre_id=catalogue_owner_id,
                 event_type_id=event_type_id,
                 name=row["name"],
                 code=row["code"],
             )
             parent_key = row.get("parent_key")
+            area.parent_centre_id = catalogue_owner_id
             area.parent_id = area_ids[parent_key] if parent_key else None
             area.event_type_id = event_type_id
             area.name = row["name"]
@@ -1241,7 +1282,8 @@ def _seed_sevadars(
         )
         sevadar.sangat_id = sangat_ids[row["sangat_key"]]
         sevadar.legacy_sevadar_id = row.get("legacy_sevadar_id")
-        sevadar.status = SevdarStatus(row["status"])
+        sevadar.email = row.get("email")
+        sevadar.status = SevadarStatus(row["status"])
         sevadar.birth_year = row.get("birth_year")
         sevadar.year_initiated = row.get("year_initiated")
         sevadar.is_initiated = row.get("is_initiated", False)
@@ -1250,8 +1292,6 @@ def _seed_sevadars(
         sevadar.induction_completed_at = _parse_date(row.get("induction_completed_at"))
         sevadar.general_comments = row.get("general_comments")
         sevadar.seva_continuous_start_date = _parse_date(row.get("seva_continuous_start_date"))
-        sevadar.verified = row.get("verified", False)
-        sevadar.last_verified_at = _parse_date(row.get("last_verified_at"))
         _set_audit(sevadar)
         session.add(sevadar)
         sevadar_ids[row["key"]] = sevadar_id

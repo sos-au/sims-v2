@@ -16,14 +16,23 @@ import type {
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useSevaAreaTree(category = "Satsang", eventType?: string) {
+export function useSevaAreaTree(
+  category = "Satsang",
+  eventType?: string,
+  centreId?: string | null,
+) {
   return useQuery({
-    queryKey: queryKeys.areas.tree(category, eventType ?? ""),
+    queryKey: [
+      ...queryKeys.areas.tree(category, eventType ?? ""),
+      centreId ?? "",
+    ],
+    enabled: !!centreId,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
         params: {
           category,
+          centre_id: centreId,
           ...(eventType ? { event_type: eventType } : {}),
         },
       });
@@ -43,8 +52,11 @@ const HIDDEN_AREAS = new Set(["Kitchen/Tea", "Hall Set Up"]);
  * them instead of lumping everyone under one combined button. The generic
  * "Ushering" leaf under it is unused/empty and is dropped from the list.
  */
-export function useAreaNames(category = "Satsang"): string[] {
-  const { data } = useSevaAreaTree(category);
+export function useAreaNames(
+  category = "Satsang",
+  centreId?: string | null,
+): string[] {
+  const { data } = useSevaAreaTree(category, undefined, centreId);
   const root = data?.[0];
   const areas = (root?.children ?? []).filter((a) => !HIDDEN_AREAS.has(a.name));
   return areas.flatMap((a) =>
@@ -83,8 +95,11 @@ function leafOptions(nodes: SevaAreaNode[], parentName?: string): AreaOption[] {
  * picker options. Leaf ids are the `proposed_seva_area_id` values the API
  * expects. Sorted by display name.
  */
-export function useSevaAreaOptions(category = "Satsang"): AreaOption[] {
-  const { data } = useSevaAreaTree(category);
+export function useSevaAreaOptions(
+  category = "Satsang",
+  centreId?: string | null,
+): AreaOption[] {
+  const { data } = useSevaAreaTree(category, undefined, centreId);
   const root = data?.[0];
   if (!root) return [];
   return leafOptions(root.children ?? []).sort((a, b) =>
@@ -94,16 +109,26 @@ export function useSevaAreaOptions(category = "Satsang"): AreaOption[] {
 
 /**
  * Full seva-area tree (ALL categories) for the dependent picker in the seva
- * dialog. Returns every depth-0 root with nested `.children`. The picker walks
- * category -> area -> sub-area (leaf) and excludes admin noise.
+ * dialog. The picker walks category -> area -> sub-area (leaf) and excludes
+ * admin noise.
  */
-export function useSevaAreaFullTree(eventType?: string) {
+export function useSevaAreaFullTree(
+  eventType?: string,
+  centreId?: string | null,
+) {
   return useQuery({
-    queryKey: queryKeys.areas.full(eventType ?? ""),
+    queryKey: [
+      ...queryKeys.areas.full(eventType ?? ""),
+      centreId === undefined ? "" : centreId,
+    ],
+    enabled: centreId === undefined || !!centreId,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
-        params: eventType ? { event_type: eventType } : undefined,
+        params: {
+          ...(centreId ? { centre_id: centreId } : {}),
+          ...(eventType ? { event_type: eventType } : {}),
+        },
       });
       return data;
     },
@@ -114,10 +139,9 @@ export interface AreaGroup {
   category: string;
   areas: AreaOption[];
 }
-
 /** All leaf seva-areas grouped by category — for a grouped seva-area filter. */
-export function useSevaAreaGroups(): AreaGroup[] {
-  const { data } = useSevaAreaFullTree();
+export function useSevaAreaGroups(centreId?: string | null): AreaGroup[] {
+  const { data } = useSevaAreaFullTree(undefined, centreId);
   if (!data) return [];
   // The tree can contain duplicate depth-0 roots (e.g. two "Administration");
   // merge same-named categories so each optgroup key stays unique.
@@ -141,18 +165,18 @@ export function useSevaAreaGroups(): AreaGroup[] {
 
 // ---------------------------------------------------------------------------
 // Admin management (Settings → Seva areas) — create/edit/deactivate nodes.
-// Seva areas are a shared, org-wide taxonomy (not centre-scoped), gated
-// behind the `seva_area.manage` permission (NATIONAL_ADMIN only).
+// Catalogues belong to the selected parent centre and are scoped by permission.
 // ---------------------------------------------------------------------------
 
-/** Full tree including inactive nodes, for the admin management page. */
-export function useSevaAreaAdminTree() {
+/** Full tree for the selected centre's parent catalogue, including inactive nodes. */
+export function useSevaAreaAdminTree(centreId?: string | null) {
   return useQuery({
-    queryKey: queryKeys.areas.admin,
+    queryKey: [...queryKeys.areas.admin, centreId ?? ""],
+    enabled: !!centreId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
-        params: { include_inactive: true },
+        params: { centre_id: centreId, include_inactive: true },
       });
       return data;
     },
@@ -174,10 +198,21 @@ export function useEventTypes(enabled = true) {
   });
 }
 
+export interface ScopedSevaAreaCreateBody extends SevaAreaCreateBody {
+  parent_centre_id: string;
+  sort_order?: number;
+}
+
+export interface ScopedSevaAreaUpdateBody extends SevaAreaUpdateBody {
+  parent_id?: string | null;
+  sort_order?: number;
+  reorder?: "up" | "down";
+}
+
 export function useCreateSevaArea() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevaAreaCreateBody) => {
+    mutationFn: async (body: ScopedSevaAreaCreateBody) => {
       const { data } = await api.post<SevaAreaNode>("/api/v1/seva-areas", body);
       return data;
     },
@@ -188,7 +223,7 @@ export function useCreateSevaArea() {
 export function useUpdateSevaArea(areaId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevaAreaUpdateBody) => {
+    mutationFn: async (body: ScopedSevaAreaUpdateBody) => {
       const { data } = await api.patch<SevaAreaNode>(
         `/api/v1/seva-areas/${areaId}`,
         body,

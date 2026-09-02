@@ -30,11 +30,8 @@
       "first_name": "Mira",
       "last_name": "Bedi",
       "preferred_name": "Mira",
-      "gender": "F",
-      "birth_year": 1982,
-      "current_occupation": "Operations analyst",
+      "gender": "FEMALE",
       "mobile": "+61491570006",
-      "email": "mira.bedi@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Melbourne sevadar profile.",
       "address": {
@@ -49,10 +46,8 @@
       "first_name": "Nikhil",
       "last_name": "Bedi",
       "preferred_name": "Nik",
-      "gender": "M",
-      "birth_year": 2001,
+      "gender": "MALE",
       "mobile": "+61491570007",
-      "email": "nikhil.bedi@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Melbourne waitlist profile.",
       "address": {
@@ -67,11 +62,8 @@
       "first_name": "Asha",
       "last_name": "Iyer",
       "preferred_name": "Asha",
-      "gender": "F",
-      "birth_year": 1985,
-      "current_occupation": "First aid trainer",
+      "gender": "FEMALE",
       "mobile": "+61491570008",
-      "email": "asha.iyer@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Melbourne rotation profile.",
       "address": {
@@ -86,11 +78,8 @@
       "first_name": "Arun",
       "last_name": "Mehta",
       "preferred_name": "Arun",
-      "gender": "M",
-      "birth_year": 1976,
-      "current_occupation": "Teacher",
+      "gender": "MALE",
       "mobile": "+61491570009",
-      "email": "arun.mehta@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Sydney sevadar profile.",
       "address": {
@@ -105,11 +94,8 @@
       "first_name": "Leela",
       "last_name": "Shah",
       "preferred_name": "Leela",
-      "gender": "F",
-      "birth_year": 1968,
-      "current_occupation": "Nurse",
+      "gender": "FEMALE",
       "mobile": "+61491570010",
-      "email": "leela.shah@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Hobart satellite family and sevadar profile.",
       "address": {
@@ -124,10 +110,8 @@
       "first_name": "Dev",
       "last_name": "Shah",
       "preferred_name": "Dev",
-      "gender": "M",
-      "birth_year": 1996,
+      "gender": "MALE",
       "mobile": "+61491570011",
-      "email": "dev.shah@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Hobart satellite family profile.",
       "address": {
@@ -142,10 +126,8 @@
       "first_name": "Kiran",
       "last_name": "Rao",
       "preferred_name": "Kiran",
-      "gender": "O",
-      "birth_year": 1989,
+      "gender": "MALE",
       "mobile": "+61491570012",
-      "email": "kiran.rao@example.invalid",
       "contact_preference": "UNSPECIFIED",
       "comments": "Synthetic Launceston satellite waitlist profile.",
       "address": {
@@ -160,11 +142,8 @@
       "first_name": "Sohan",
       "last_name": "Gill",
       "preferred_name": "Sohan",
-      "gender": "M",
-      "birth_year": 1979,
-      "current_occupation": "Electrician",
+      "gender": "MALE",
       "mobile": "+61491570013",
-      "email": "sohan.gill@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Darwin satellite sevadar profile.",
       "address": {
@@ -179,10 +158,8 @@
       "first_name": "Priya",
       "last_name": "Nair",
       "preferred_name": "Priya",
-      "gender": "F",
-      "birth_year": 1992,
+      "gender": "FEMALE",
       "mobile": "+61491570014",
-      "email": "priya.nair@example.invalid",
       "contact_preference": "YES",
       "comments": "Synthetic Sydney waitlist profile.",
       "address": {
@@ -201,8 +178,14 @@
       "postcode": "3072",
       "comments": "Synthetic Melbourne family and phone-tree sample.",
       "sangats": [
-        {"sangat_key": "mel-bedi-mira", "relationship": "SELF"},
-        {"sangat_key": "mel-bedi-nikhil", "relationship": "CHILD"}
+        {
+          "sangat_key": "mel-bedi-mira",
+          "relationship": "SELF"
+        },
+        {
+          "sangat_key": "mel-bedi-nikhil",
+          "relationship": "CHILD"
+        }
       ]
     },
     {
@@ -213,8 +196,14 @@
       "postcode": "7000",
       "comments": "Synthetic satellite family and phone-tree sample under Melbourne.",
       "sangats": [
-        {"sangat_key": "hba-shah-leela", "relationship": "SELF"},
-        {"sangat_key": "hba-shah-dev", "relationship": "CHILD"}
+        {
+          "sangat_key": "hba-shah-leela",
+          "relationship": "SELF"
+        },
+        {
+          "sangat_key": "hba-shah-dev",
+          "relationship": "CHILD"
+        }
       ]
     },
     {
@@ -224,7 +213,12 @@
       "state": "VIC",
       "postcode": "3058",
       "comments": "Synthetic one-person Melbourne household (Decision 031).",
-      "sangats": [{"sangat_key": "mel-iyer-asha", "relationship": "SELF"}]
+      "sangats": [
+        {
+          "sangat_key": "mel-iyer-asha",
+          "relationship": "SELF"
+        }
+      ]
     },
     {
       "key": "syd-mehta-family",
@@ -233,7 +227,12 @@
       "state": "NSW",
       "postcode": "2150",
       "comments": "Synthetic one-person Sydney household (Decision 031).",
-      "sangats": [{"sangat_key": "syd-mehta-arun", "relationship": "SELF"}]
+      "sangats": [
+        {
+          "sangat_key": "syd-mehta-arun",
+          "relationship": "SELF"
+        }
+      ]
     },
     {
       "key": "lst-rao-family",
@@ -242,7 +241,12 @@
       "state": "TAS",
       "postcode": "7250",
       "comments": "Synthetic one-person Launceston household (Decision 031).",
-      "sangats": [{"sangat_key": "lst-rao-kiran", "relationship": "SELF"}]
+      "sangats": [
+        {
+          "sangat_key": "lst-rao-kiran",
+          "relationship": "SELF"
+        }
+      ]
     },
     {
       "key": "drw-gill-family",
@@ -251,7 +255,12 @@
       "state": "NT",
       "postcode": "0800",
       "comments": "Synthetic one-person Darwin household (Decision 031).",
-      "sangats": [{"sangat_key": "drw-gill-sohan", "relationship": "SELF"}]
+      "sangats": [
+        {
+          "sangat_key": "drw-gill-sohan",
+          "relationship": "SELF"
+        }
+      ]
     },
     {
       "key": "syd-nair-family",
@@ -260,7 +269,12 @@
       "state": "NSW",
       "postcode": "2148",
       "comments": "Synthetic one-person Sydney waitlist household (Decision 031).",
-      "sangats": [{"sangat_key": "syd-nair-priya", "relationship": "SELF"}]
+      "sangats": [
+        {
+          "sangat_key": "syd-nair-priya",
+          "relationship": "SELF"
+        }
+      ]
     }
   ],
   "event_types": [
@@ -326,7 +340,7 @@
       "key": "mel-bedi-mira",
       "sangat_key": "mel-bedi-mira",
       "legacy_sevadar_id": 9001,
-      "status": "ACTIVE",
+      "status": "Active",
       "year_initiated": 2008,
       "is_initiated": true,
       "current_occupation": "Operations analyst",
@@ -334,14 +348,14 @@
       "induction_completed_at": "2026-01-10",
       "qr_code": "DEMO-MEL-9001",
       "seva_continuous_start_date": "2024-02-01",
-      "verified": true,
-      "last_verified_at": "2026-07-01"
+      "email": "mira.bedi@example.invalid",
+      "birth_year": 1980
     },
     {
       "key": "syd-mehta-arun",
       "sangat_key": "syd-mehta-arun",
       "legacy_sevadar_id": 9002,
-      "status": "ACTIVE",
+      "status": "Active",
       "year_initiated": 2002,
       "is_initiated": true,
       "current_occupation": "Teacher",
@@ -349,14 +363,14 @@
       "induction_completed_at": "2026-01-12",
       "qr_code": "DEMO-SYD-9002",
       "seva_continuous_start_date": "2022-03-01",
-      "verified": true,
-      "last_verified_at": "2026-07-01"
+      "email": "arun.mehta@example.invalid",
+      "birth_year": 1981
     },
     {
       "key": "hba-shah-leela",
       "sangat_key": "hba-shah-leela",
       "legacy_sevadar_id": 9003,
-      "status": "ACTIVE",
+      "status": "Active",
       "year_initiated": 1998,
       "is_initiated": true,
       "current_occupation": "Nurse",
@@ -364,14 +378,14 @@
       "induction_completed_at": "2026-01-15",
       "qr_code": "DEMO-HBA-9003",
       "seva_continuous_start_date": "2023-05-01",
-      "verified": true,
-      "last_verified_at": "2026-07-01"
+      "email": "leela.shah@example.invalid",
+      "birth_year": 1982
     },
     {
       "key": "mel-iyer-asha",
       "sangat_key": "mel-iyer-asha",
       "legacy_sevadar_id": 9004,
-      "status": "ACTIVE",
+      "status": "Active",
       "year_initiated": 2014,
       "is_initiated": true,
       "current_occupation": "First aid trainer",
@@ -379,8 +393,8 @@
       "induction_completed_at": "2026-01-18",
       "qr_code": "DEMO-MEL-9004",
       "seva_continuous_start_date": "2025-04-01",
-      "verified": true,
-      "last_verified_at": "2026-07-01"
+      "email": "asha.iyer@example.invalid",
+      "birth_year": 1983
     }
   ],
   "seva_assignments": [
@@ -389,7 +403,7 @@
       "sevadar_key": "mel-bedi-mira",
       "event_key": "mel-sunday-satsang",
       "seva_area_key": "kitchen",
-      "role": "LEAD",
+      "role": "RELIEF_SEVADAR",
       "start_date": "2026-02-01"
     },
     {
@@ -397,7 +411,7 @@
       "sevadar_key": "syd-mehta-arun",
       "event_key": "syd-sunday-satsang",
       "seva_area_key": "audio",
-      "role": "COORDINATOR",
+      "role": "HEAD_SEVADAR",
       "start_date": "2026-02-01"
     },
     {
@@ -518,7 +532,7 @@
       "current_seva_area_key": "kitchen",
       "current_seva_start_date": "2026-02-01",
       "proposed_seva_area_key": "kitchen",
-      "proposed_role": "LEAD",
+      "proposed_role": "RELIEF_SEVADAR",
       "action": "KEEP",
       "from_waitlist": false,
       "status": "DRAFT",

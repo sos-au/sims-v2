@@ -61,9 +61,7 @@ def family_search_where_parts(
     for index, token in enumerate(tokens):
         suburb_key = f"{prefix}sub{index}"
         params[suburb_key] = f"%{token.lower()}%"
-        suburb_parts.append(
-            f"LOWER(TRIM(COALESCE({family_alias}.suburb, ''))) LIKE :{suburb_key}"
-        )
+        suburb_parts.append(f"LOWER(TRIM(COALESCE({family_alias}.suburb, ''))) LIKE :{suburb_key}")
     suburb_clause = " AND ".join(suburb_parts)
 
     member_frags, member_params = build_search_clauses(
@@ -79,7 +77,7 @@ def family_search_where_parts(
         f"(({suburb_clause}) OR EXISTS ("
         "SELECT 1 FROM family_sangat fm_search "
         f"JOIN sangat {member_alias} ON {member_alias}.id = fm_search.sangat_id "
-        f"AND {member_alias}.deleted_at IS NULL "
+        f"AND {member_alias}.status = 'ACTIVE' "
         f"AND {member_alias}.centre_id = {family_alias}.centre_id "
         f"WHERE fm_search.family_id = {family_alias}.id "
         f"AND {member_clause}"

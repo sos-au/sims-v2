@@ -45,6 +45,7 @@ def _sqlite_foreign_keys_disabled(connection):
 def _restore_sqlite_triggers(connection) -> None:
     if connection.dialect.name != "sqlite":
         return
+    _drop_rebuild_triggers(connection)
     import_module(
         "app.alembic.versions.0092_sevadar_operational_placement"
     )._create_sqlite_triggers()
@@ -57,6 +58,7 @@ def _restore_sqlite_triggers(connection) -> None:
 def _restore_mysql_triggers(connection) -> None:
     if connection.dialect.name != "mysql":
         return
+    _drop_rebuild_triggers(connection)
     module = import_module("app.alembic.versions.0092_sevadar_operational_placement")
     module._create_mysql_triggers()
     updated_at = import_module("app.alembic.versions.0049_updated_at_authority")

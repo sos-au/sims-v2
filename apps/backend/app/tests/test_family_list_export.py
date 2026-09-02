@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import Session, select
@@ -14,8 +13,8 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sangat import GenderEnum, Sangat, SangatStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
@@ -58,13 +57,12 @@ def _make_sangat(
         first_name=first_name,
         last_name="Person",
         mobile="0400111222",
-        gender=GenderEnum.F,
-        birth_year=1990,
+        gender=GenderEnum.FEMALE,
     )
     session.add(sangat)
     session.flush()
     if as_sevadar:
-        session.add(Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1990))
+        session.add(Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1990))
     session.commit()
     session.refresh(sangat)
     return sangat
@@ -224,7 +222,7 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
     )
     member = _make_sangat(session, centre.id, "Asha")
     deleted = _make_sangat(session, centre.id, "Deleted")
-    deleted.deleted_at = datetime.now(UTC)
+    deleted.status = SangatStatus.INACTIVE
     foreign = _make_sangat(session, other_centre.id, "Foreign")
     link_sangat_to_family(
         session,

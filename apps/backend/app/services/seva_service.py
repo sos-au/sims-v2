@@ -28,12 +28,52 @@ from sqlmodel import SQLModel, select
 
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.sevadar_centre import assert_sevadar_may_operate_at
 
 # Administrative seva-area names excluded from the management list (same set the
 # sevadar seva-history view excludes).
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
+
+
+def assert_sevadar_active_for_seva(db, sevadar_id: str) -> None:
+    """Reject Active Seva unless the linked Sevadar is Active."""
+    sevadar = db.get(Sevadar, sevadar_id)
+    if sevadar is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Sevadar not found.",
+        )
+    if sevadar.status is not SevadarStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Only Active Sevadars may receive Active Seva.",
+        )
+
+
+def assert_no_active_seva_before_status_change(
+    db, sevadar_id: str, target_status: SevadarStatus | str
+) -> None:
+    """Reject a non-Active Sevadar status while Active Seva exists."""
+    target_value = (
+        target_status.value if isinstance(target_status, SevadarStatus) else target_status
+    )
+    if target_value == SevadarStatus.ACTIVE.value:
+        return
+    active_seva = db.exec(
+        select(Seva).where(
+            Seva.sevadar_id == sevadar_id,
+            Seva.status == SevaStatus.ACTIVE,
+            Seva.deleted_at.is_(None),
+        )
+    ).first()
+    if active_seva is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A Sevadar with active Seva cannot be changed to a non-Active status.",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -62,13 +102,13 @@ class SevaCreateBody(SQLModel):
 
     event_id: str
     seva_area_id: str
-    role: str = SevaRole.SEVADAR.value
+    role: SevaRole = SevaRole.SEVADAR
     start_date: Optional[date] = None
 
 
 class SevaUpdateBody(SQLModel):
     seva_area_id: Optional[str] = None
-    role: Optional[str] = None
+    role: Optional[SevaRole] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     status: Optional[str] = None
@@ -125,7 +165,7 @@ def _to_record(db, seva: Seva) -> SevaRecord:
     )
 
 
-def _parse_role(value: str) -> SevaRole:
+def _parse_role(value: str | SevaRole) -> SevaRole:
     try:
         return SevaRole(value)
     except ValueError:
@@ -152,6 +192,16 @@ def _require_leaf_area(db, seva_area_id: str) -> SevaArea:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="seva_area_id not found.",
         )
+    if not leaf.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id is inactive.",
+        )
+    if leaf.depth != 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id must reference a depth-2 leaf.",
+        )
     return leaf
 
 
@@ -169,6 +219,11 @@ def _require_assignable_event(db, event_id: str, *, sevadar_id: str, leaf: SevaA
             detail="Event is inactive.",
         )
     assert_sevadar_may_operate_at(db, sevadar_id=sevadar_id, centre_id=event.centre_id)
+    if leaf.parent_centre_id != resolve_catalogue_centre(db, event.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seva area belongs to a different centre catalogue.",
+        )
     if event.event_type_id != leaf.event_type_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -179,10 +234,25 @@ def _require_assignable_event(db, event_id: str, *, sevadar_id: str, leaf: SevaA
 
 def _assert_event_area_compatible(db, event_id: str, area: SevaArea) -> None:
     event = db.get(Event, event_id)
-    if event is None or event.event_type_id != area.event_type_id:
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="event_id not found.",
+        )
+    if not area.is_active or area.depth != 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id must reference an active depth-2 leaf.",
+        )
+    if event.event_type_id != area.event_type_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Event and seva area must share a compatible event type.",
+        )
+    if area.parent_centre_id != resolve_catalogue_centre(db, event.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seva area belongs to a different centre catalogue.",
         )
 
 
@@ -218,6 +288,7 @@ def create_seva_for_sevadar(
     active, at the sevadar's home or an active placement centre, and share the
     leaf's event type.
     """
+    assert_sevadar_active_for_seva(db, sevadar_id)
     leaf = _require_leaf_area(db, body.seva_area_id)
     role = _parse_role(body.role)
     event = _require_assignable_event(db, body.event_id, sevadar_id=sevadar_id, leaf=leaf)
@@ -281,7 +352,10 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
     if "role" in data and data["role"] is not None:
         seva.role = _parse_role(data["role"])
     if "status" in data and data["status"] is not None:
-        seva.status = _parse_status(data["status"])
+        next_status = _parse_status(data["status"])
+        if next_status is SevaStatus.ACTIVE:
+            assert_sevadar_active_for_seva(db, seva.sevadar_id)
+        seva.status = next_status
     if "start_date" in data:
         seva.start_date = data["start_date"]
     if "end_date" in data:

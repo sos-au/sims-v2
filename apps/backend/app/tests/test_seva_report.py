@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-from datetime import UTC, date, datetime
+from datetime import date
 
 import pytest
 from sqlmodel import Session, select
@@ -14,10 +14,10 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import Sangat, SangatAddress, TitleEnum
+from app.models.sangat import Sangat, SangatAddress, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
+from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import seva_report as seva_report_service
@@ -50,15 +50,31 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
 
 
 def _taxonomy(
-    session: Session, suffix: str = "A"
+    session: Session, parent_centre_id: str, suffix: str = "A"
 ) -> tuple[EventType, SevaArea, SevaArea, SevaArea]:
     et = EventType(code=f"ET-{suffix}", name=f"Type {suffix}")
-    cat = SevaArea(event_type_id=et.id, name="Property", code=f"CAT.{suffix}", depth=0)
+    cat = SevaArea(
+        parent_centre_id=parent_centre_id,
+        event_type_id=et.id,
+        name="Property",
+        code=f"CAT.{suffix}",
+        depth=0,
+    )
     area = SevaArea(
-        event_type_id=et.id, parent_id=cat.id, name="Kitchen", code=f"AREA.{suffix}", depth=1
+        parent_centre_id=parent_centre_id,
+        event_type_id=et.id,
+        parent_id=cat.id,
+        name="Kitchen",
+        code=f"AREA.{suffix}",
+        depth=1,
     )
     leaf = SevaArea(
-        event_type_id=et.id, parent_id=area.id, name="Dishwash", code=f"LEAF.{suffix}", depth=2
+        parent_centre_id=parent_centre_id,
+        event_type_id=et.id,
+        parent_id=area.id,
+        name="Dishwash",
+        code=f"LEAF.{suffix}",
+        depth=2,
     )
     session.add_all([et, cat, area, leaf])
     session.commit()
@@ -83,8 +99,6 @@ def _make_sevadar(
         last_name=last_name,
         title=title,
         mobile=mobile,
-        email=email,
-        birth_year=1985,
     )
     session.add(sangat)
     session.flush()
@@ -97,7 +111,12 @@ def _make_sevadar(
             is_primary=True,
         )
     )
-    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1985)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        birth_year=1985,
+        email=email,
+    )
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -108,7 +127,7 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     centre = _make_centre(session)
     user = _make_user(session, "seva-rpt-admin")
     _assign(session, user, centre.id)
-    et, cat, area, leaf = _taxonomy(session)
+    et, cat, area, leaf = _taxonomy(session, centre.id)
     event = Event(centre_id=centre.id, event_type_id=et.id, name="Weekly", is_active=True)
     session.add(event)
     session.flush()
@@ -124,7 +143,7 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
             sevadar_id=sd.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.LEAD,
+            role=SevaRole.RELIEF_SEVADAR,
             status=SevaStatus.ACTIVE,
             start_date=date(2024, 1, 15),
         )
@@ -187,14 +206,14 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     assert body["certificate_columns"] == ["First Aid", "Working With Children"]
     row = body["rows"][0]
     assert row["serial_no"] == 1
-    assert row["title"] == "Mr"
+    assert row["title"] == "MR"
     assert row["first_name"] == "Asha"
     assert row["last_name"] == "Worker"
     assert row["suburb"] == "Richmond"
     assert row["category_name"].upper() == "PROPERTY"
     assert row["area_name"].upper() == "KITCHEN"
     assert row["team_name"] == "Dishwash"
-    assert row["role"] == "LEAD"
+    assert row["role"] == "RELIEF_SEVADAR"
     assert row["in_seva_since"] == "1 March 2020"
     assert row["mobile"] == "0400123456"
     assert row["email"] == "worker@example.com"
@@ -209,9 +228,14 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
     centre = _make_centre(session, "FLT")
     user = _make_user(session, "seva-flt")
     _assign(session, user, centre.id)
-    et, cat, area, leaf = _taxonomy(session, "F")
+    et, cat, area, leaf = _taxonomy(session, centre.id, "F")
     other_leaf = SevaArea(
-        event_type_id=et.id, parent_id=area.id, name="Prep", code="LEAF.PREP", depth=2
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        parent_id=area.id,
+        name="Prep",
+        code="LEAF.PREP",
+        depth=2,
     )
     session.add(other_leaf)
     session.flush()
@@ -225,7 +249,7 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
             sevadar_id=a.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.LEAD,
+            role=SevaRole.RELIEF_SEVADAR,
             status=SevaStatus.ACTIVE,
         )
     )
@@ -255,7 +279,13 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
     assert by_cat.status_code == 200
     assert by_cat.json()["summary"]["row_count"] == 2
 
-    wrong_cat = SevaArea(event_type_id=et.id, name="Other", code="CAT.OTHER", depth=0)
+    wrong_cat = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        name="Other",
+        code="CAT.OTHER",
+        depth=0,
+    )
     session.add(wrong_cat)
     session.commit()
     combined = authz_client.get(
@@ -287,7 +317,8 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
     deleted = _make_sevadar(session, centre.id, "Deleted")
     deleted_sangat = session.get(Sangat, deleted.sangat_id)
     assert deleted_sangat is not None
-    deleted_sangat.deleted_at = datetime.now(UTC)
+    deleted_sangat.status = SangatStatus.INACTIVE
+    session.add(deleted_sangat)
     session.add(
         Seva(
             sevadar_id=deleted.id,
@@ -306,7 +337,7 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     centre = _make_centre(session, "CSV")
     user = _make_user(session, "seva-csv")
     _assign(session, user, centre.id)
-    et, _cat, _area, leaf = _taxonomy(session, "C")
+    et, _cat, _area, leaf = _taxonomy(session, centre.id, "C")
     event = Event(centre_id=centre.id, event_type_id=et.id, name="=Evt", is_active=True)
     session.add(event)
     session.flush()
@@ -380,7 +411,7 @@ def test_export_denied_without_export_perm(authz_client, session: Session) -> No
     centre = _make_centre(session, "DN")
     admin = _make_user(session, "seva-dn-admin")
     _assign(session, admin, centre.id)
-    et, _cat, _area, leaf = _taxonomy(session, "D")
+    et, _cat, _area, leaf = _taxonomy(session, centre.id, "D")
     event = Event(centre_id=centre.id, event_type_id=et.id, name="E", is_active=True)
     session.add(event)
     session.flush()

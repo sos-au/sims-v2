@@ -67,7 +67,6 @@ def test_duplicate_review_blocks_new_sangat_without_attachment(
         first_name="Asha",
         last_name="Kaur",
         mobile="0400 111 222",
-        email="asha@example.invalid",
     )
     session.add(existing)
     session.commit()
@@ -96,10 +95,12 @@ def test_duplicate_review_blocks_new_sangat_without_attachment(
             "first_name": "Asha",
             "last_name": "Kaur",
             "mobile": "0400111222",
-            "email": "asha@example.invalid",
             "family": {"suburb": "Carlton"},
         },
     )
     assert create.status_code == 409, create.text
-    assert "same first name, last name and mobile" in create.json()["detail"]
+    assert (
+        create.json()["detail"]["message"]
+        == "Review likely duplicate profiles before creating a new person."
+    )
     assert session.exec(select(Sangat).where(Sangat.centre_id == centre.id)).all() == [existing]
