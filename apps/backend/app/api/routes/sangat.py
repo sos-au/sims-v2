@@ -62,6 +62,7 @@ from app.services import audit_service
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
+    family_search_where_parts,
     link_sangat_to_family,
     require_family_in_centre,
     set_family_suburb_for_sangat,
@@ -226,6 +227,8 @@ class SangatUpdate(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
+    # Household address is owned by the linked family.
+    suburb: Optional[str] = None
 
     status: Optional[str] = None
     comments: Optional[str] = None
@@ -1637,6 +1640,14 @@ def update_sangat(
             },
             actor_id=current_user.id,
         )
+    if data.get("suburb") is not None:
+        set_family_suburb_for_sangat(
+            db,
+            sangat_id=sangat_id,
+            centre_id=sangat_centre_id,
+            suburb=data["suburb"],
+            actor_id=current_user.id,
+        )
 
     audit_service.record_field_changes(
         db,
@@ -2124,31 +2135,14 @@ def list_families(
     search_term = (search or "").strip()
     search_limit_sql = ""
     if search_term:
-        token_keys: list[str] = []
-        for index, token in enumerate(search_term.split()):
-            key = f"search{index}"
-            token_keys.append(key)
-            params[key] = f"%{token.lower()}%"
-        suburb_match = " AND ".join(
-            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
+        search_parts, search_params = family_search_where_parts(
+            search_term,
+            family_alias="f",
+            member_alias="m_search",
+            prefix="search",
         )
-        member_match = " AND ".join(
-            "("
-            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
-            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
-            ")"
-            for key in token_keys
-        )
-        where_parts.append(
-            f"(({suburb_match}) OR EXISTS ("
-            "SELECT 1 FROM family_sangat fm_search "
-            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.centre_id = f.centre_id "
-            "AND m_search.status = 'ACTIVE' "
-            "WHERE fm_search.family_id = f.id "
-            f"AND {member_match}"
-            "))"
-        )
+        where_parts.extend(search_parts)
+        params.update(search_params)
 
     family_limit = limit if limit is not None else (50 if search_term else None)
     if family_limit is not None:

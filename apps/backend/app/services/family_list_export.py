@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.family_household import family_search_where_parts
 from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
@@ -131,31 +132,14 @@ def build_family_export_rows(
 
     search_term = (search or "").strip()
     if search_term:
-        token_keys: list[str] = []
-        for index, token in enumerate(search_term.split()):
-            key = f"search{index}"
-            token_keys.append(key)
-            params[key] = f"%{token.lower()}%"
-        suburb_match = " AND ".join(
-            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
+        search_parts, search_params = family_search_where_parts(
+            search_term,
+            family_alias="f",
+            member_alias="m_search",
+            prefix="search",
         )
-        member_match = " AND ".join(
-            "("
-            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
-            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
-            ")"
-            for key in token_keys
-        )
-        where_parts.append(
-            f"(({suburb_match}) OR EXISTS ("
-            "SELECT 1 FROM family_sangat fm_search "
-            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.centre_id = f.centre_id "
-            "AND m_search.status = 'ACTIVE' "
-            "WHERE fm_search.family_id = f.id "
-            f"AND {member_match}"
-            "))"
-        )
+        where_parts.extend(search_parts)
+        params.update(search_params)
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
     family_rows = db.execute(

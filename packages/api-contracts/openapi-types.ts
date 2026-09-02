@@ -6551,6 +6551,8 @@ export interface components {
             mobile?: string | null;
             /** Status */
             status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
             waitlist?: components["schemas"]["SangatWaitlistPayload"] | null;
         };

@@ -5311,7 +5311,7 @@
           "gender": {
             "anyOf": [
               {
-                "maxLength": 1,
+                "maxLength": 6,
                 "type": "string"
               },
               {
@@ -10747,6 +10747,17 @@
               }
             ],
             "title": "Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
           },
           "title": {
             "anyOf": [

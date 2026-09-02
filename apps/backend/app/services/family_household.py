@@ -77,7 +77,7 @@ def family_search_where_parts(
         f"(({suburb_clause}) OR EXISTS ("
         "SELECT 1 FROM family_sangat fm_search "
         f"JOIN sangat {member_alias} ON {member_alias}.id = fm_search.sangat_id "
-        f"AND {member_alias}.deleted_at IS NULL "
+        f"AND {member_alias}.status = 'ACTIVE' "
         f"AND {member_alias}.centre_id = {family_alias}.centre_id "
         f"WHERE fm_search.family_id = {family_alias}.id "
         f"AND {member_clause}"
