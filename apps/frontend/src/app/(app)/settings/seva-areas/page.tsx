@@ -64,11 +64,24 @@ export function groupCategoriesByEventType(
 }
 
 export default function SevaAreasPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centres, centreId } = useCentre();
   const { canInCentre, isLoading: meLoading } = useCurrentUser();
   const canManage = !!centreId && canInCentre("seva_area.manage", centreId);
   const { data: tree = [], isLoading } = useSevaAreaAdminTree(centreId);
   const { data: eventTypes = [] } = useEventTypes(!!centreId);
+  const catalogueOwner =
+    centre?.hierarchy_role === "SATELLITE" && centre.parent_centre_id
+      ? centres.find((item) => item.id === centre.parent_centre_id)
+      : centre;
+  const catalogueOwnerName =
+    catalogueOwner?.name ??
+    (centre?.hierarchy_role === "SATELLITE"
+      ? "the parent centre"
+      : "the selected centre");
+  const catalogueDescription =
+    centre?.hierarchy_role === "SATELLITE"
+      ? `Using ${catalogueOwnerName}'s catalogue. Categories are managed by the parent centre.`
+      : `Parent catalogue for ${catalogueOwnerName}. Satellites use this catalogue directly.`;
   const create = useCreateSevaArea();
   const [name, setName] = React.useState("");
   const [eventTypeId, setEventTypeId] = React.useState("");
@@ -143,8 +156,7 @@ export default function SevaAreasPage() {
           <div className="eyebrow">Settings</div>
           <h1 className="title">Seva areas</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Parent catalogue for {centre?.name ?? "the selected centre"}.
-            Satellites use this catalogue directly.
+            {catalogueDescription}
           </p>
         </div>
       </div>

@@ -9,6 +9,7 @@ const useSevaAreaAdminTree = vi.fn();
 const useEventTypes = vi.fn();
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
+const useCentre = vi.fn();
 
 vi.mock("@/lib/areas-api", () => ({
   useSevaAreaAdminTree: () => useSevaAreaAdminTree(),
@@ -18,7 +19,7 @@ vi.mock("@/lib/areas-api", () => ({
 }));
 
 vi.mock("@/components/centre-context", () => ({
-  useCentre: () => ({ centre: { name: "Test Centre" }, centreId: "centre-1" }),
+  useCentre: () => useCentre(),
 }));
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
@@ -104,6 +105,24 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  useCentre.mockReset();
+  useCentre.mockReturnValue({
+    centre: {
+      id: "centre-1",
+      name: "Test Centre",
+      hierarchy_role: "PARENT",
+      parent_centre_id: null,
+    },
+    centres: [
+      {
+        id: "centre-1",
+        name: "Test Centre",
+        hierarchy_role: "PARENT",
+        parent_centre_id: null,
+      },
+    ],
+    centreId: "centre-1",
+  });
   useSevaAreaAdminTree.mockReset();
   useSevaAreaAdminTree.mockReturnValue({ data: tree, isLoading: false });
   useEventTypes.mockReset();
@@ -156,6 +175,31 @@ describe("SevaAreasPage", () => {
         .getAllByText("Property")
         .filter((element) => element.tagName === "SPAN"),
     ).toHaveLength(1);
+  });
+  it("explains which parent catalogue a satellite uses", () => {
+    const parent = {
+      id: "centre-1",
+      name: "Melbourne",
+      hierarchy_role: "PARENT",
+      parent_centre_id: null,
+    };
+    const satellite = {
+      id: "centre-2",
+      name: "Launceston Satellite",
+      hierarchy_role: "SATELLITE",
+      parent_centre_id: "centre-1",
+    };
+    useCentre.mockReturnValue({
+      centre: satellite,
+      centres: [parent, satellite],
+      centreId: satellite.id,
+    });
+    renderPage();
+    expect(
+      screen.getByText(
+        "Using Melbourne's catalogue. Categories are managed by the parent centre.",
+      ),
+    ).toBeVisible();
   });
   it("uses a bottom-aligned responsive creation grid", () => {
     renderPage();
