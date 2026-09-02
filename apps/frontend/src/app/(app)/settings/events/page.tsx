@@ -8,13 +8,11 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useEventTypes } from "@/lib/areas-api";
 import {
   useCreateEvent,
-  useCreateEventType,
-  useEventTypesAdmin,
   useEvents,
   useUpdateEvent,
-  useUpdateEventType,
   type EventRecord,
 } from "@/lib/events-api";
+
 interface EventDraft {
   name: string;
   eventTypeId: string;
@@ -52,20 +50,9 @@ function errorDetail(error: unknown, fallback: string): string {
 
 export default function EventsPage() {
   const { centre, centreId } = useCentre();
-  const {
-    can,
-    canInCentre,
-    isNational,
-    isLoading: meLoading,
-  } = useCurrentUser();
-  const canManageEventTypes = isNational && can("event_type.manage");
-  const eventTypesAdmin = useEventTypesAdmin(canManageEventTypes);
-  const updateEventType = useUpdateEventType();
-  const createEventType = useCreateEventType();
-  const [newEventTypeName, setNewEventTypeName] = React.useState("");
-  const { data: eventTypes = [] } = useEventTypes(
-    canInCentre("event.read", centreId),
-  );
+  const { canInCentre, isLoading: meLoading } = useCurrentUser();
+  const canRead = canInCentre("event.read", centreId);
+  const canWrite = canInCentre("event.write", centreId);
   const [includeInactive, setIncludeInactive] = React.useState(false);
   const [pagination, setPagination] = React.useState<{
     centreId: string | null;
@@ -82,8 +69,6 @@ export default function EventsPage() {
   const isEditing = editingEventId !== null && editingCentreId === centreId;
   const formDraft = editingEventId !== null && !isEditing ? emptyDraft : draft;
 
-  const canRead = canInCentre("event.read", centreId);
-  const canWrite = canInCentre("event.write", centreId);
   const eventsQuery = useEvents(
     centreId,
     includeInactive,
@@ -91,6 +76,7 @@ export default function EventsPage() {
     page * PAGE_SIZE,
     PAGE_SIZE,
   );
+  const { data: eventTypes = [] } = useEventTypes(canRead);
   const createEvent = useCreateEvent(centreId);
   const updateEvent = useUpdateEvent(centreId);
   const events = eventsQuery.data ?? [];
@@ -180,23 +166,6 @@ export default function EventsPage() {
     }
   }
 
-  async function saveEventType(event: React.FormEvent) {
-    event.preventDefault();
-    if (!newEventTypeName.trim()) {
-      toast.error("Enter event type name");
-      return;
-    }
-    try {
-      await createEventType.mutateAsync({
-        name: newEventTypeName.trim(),
-      });
-      setNewEventTypeName("");
-      toast.success("Event type created");
-    } catch (error: unknown) {
-      toast.error(errorDetail(error, "Could not create event type"));
-    }
-  }
-
   return (
     <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
@@ -221,72 +190,6 @@ export default function EventsPage() {
           Show inactive
         </label>
       </div>
-      {canManageEventTypes && (
-        <section className="card card-pad" style={{ marginBottom: 18 }}>
-          <div className="sec" style={{ marginBottom: 10 }}>
-            Event types
-          </div>
-          <p className="faint" style={{ fontSize: 12, marginBottom: 10 }}>
-            Global event types are editable by National Admin only.
-          </p>
-          <form
-            onSubmit={saveEventType}
-            className="row"
-            style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}
-          >
-            <input
-              aria-label="New event type name"
-              placeholder="Name"
-              style={{ ...inputStyle, width: 220 }}
-              value={newEventTypeName}
-              onChange={(event) => setNewEventTypeName(event.target.value)}
-            />
-            <button
-              className="btn btn-primary btn-sm"
-              type="submit"
-              disabled={createEventType.isPending}
-            >
-              Create event type
-            </button>
-          </form>
-          {(eventTypesAdmin.data ?? []).map((eventType) => (
-            <div
-              key={eventType.id}
-              className="row"
-              style={{ gap: 8, alignItems: "center", marginTop: 6 }}
-            >
-              <span style={{ flex: 1 }}>{eventType.name}</span>
-              {!eventType.is_active && <span className="faint">Inactive</span>}
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                onClick={() => {
-                  const name = window.prompt("Event type name", eventType.name);
-                  if (name?.trim())
-                    updateEventType.mutate({
-                      eventTypeId: eventType.id,
-                      body: { name: name.trim() },
-                    });
-                }}
-              >
-                Rename
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                onClick={() =>
-                  updateEventType.mutate({
-                    eventTypeId: eventType.id,
-                    body: { is_active: !eventType.is_active },
-                  })
-                }
-              >
-                {eventType.is_active ? "Deactivate" : "Reactivate"}
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
 
       {canWrite && (
         <>

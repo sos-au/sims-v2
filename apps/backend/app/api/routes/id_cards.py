@@ -640,16 +640,18 @@ def issue_card(
     body: IdCardCreate,
 ) -> IdCardDetail:
     sevadar = db.get(Sevadar, body.sevadar_id)
-    if sevadar is None:
+    if sevadar is None or sevadar.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     centre_row = db.execute(
-        text("SELECT centre_id, status FROM sangat WHERE id = :sid"),
+        text("SELECT centre_id, status, deleted_at FROM sangat WHERE id = :sid"),
         {"sid": sevadar.sangat_id},
     ).first()
     if centre_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     allowed_centre_ids_for_permission(access, "id_cards.write", centre_row[0])
-    if centre_row[1] != "ACTIVE" or sevadar.status.value != "Active":
+    if centre_row[2] is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    if centre_row[1] != "ACTIVE" or sevadar.status.value != "ACTIVE":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Only active sevadars may have ID cards"
         )

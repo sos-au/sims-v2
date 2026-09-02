@@ -14,7 +14,6 @@
  * honest note where the per-criterion grid would be.
  */
 import { Icon } from "@/components/icon";
-import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -40,8 +39,7 @@ export function FeedbackPanel({
 }) {
   const update = useUpdateProposal(cycleId);
   const finalise = useFinaliseProposal(cycleId);
-  const { centreId } = useCentre();
-  const areaOptions = useSevaAreaOptions("Satsang", centreId);
+  const areaOptions = useSevaAreaOptions("Satsang");
   const M = ACTION_META;
   const name = fullName(p.first_name, p.last_name);
   const fb = p.feedback;

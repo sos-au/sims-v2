@@ -63,6 +63,7 @@ export const queryKeys = {
       status: string,
       gender: string,
       initiated: boolean | string,
+      verified: boolean | string,
       sevaAreaId: string,
       offset: number,
       limit: number,
@@ -75,6 +76,7 @@ export const queryKeys = {
         status,
         gender,
         initiated,
+        verified,
         sevaAreaId,
         offset,
         limit,
@@ -161,7 +163,6 @@ export const queryKeys = {
   },
   attendanceReport: (
     centreId: string | null,
-    search: string,
     dateFrom: string,
     dateTo: string,
     year: number | string,
@@ -174,7 +175,6 @@ export const queryKeys = {
     [
       "sevadar-attendance-report",
       centreId,
-      search,
       dateFrom,
       dateTo,
       year,

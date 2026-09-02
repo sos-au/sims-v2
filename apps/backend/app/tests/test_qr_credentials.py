@@ -14,7 +14,7 @@ from app.models.qr_credential import (
 )
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.qr_credentials import (
@@ -49,7 +49,7 @@ def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)

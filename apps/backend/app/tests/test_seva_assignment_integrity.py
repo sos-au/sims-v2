@@ -15,15 +15,8 @@ from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
-from app.services.seva_service import (
-    SevaCreateBody,
-    SevaUpdateBody,
-    assert_no_active_seva_before_status_change,
-    assert_sevadar_active_for_seva,
-    create_seva_for_sevadar,
-    update_seva,
-)
+from app.models.sevadar import Sevadar
+from app.services.seva_service import SevaUpdateBody, update_seva
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
@@ -47,20 +40,8 @@ def _world(session: Session) -> _World:
     centre_b = Centre(name="Centre B", code="ASSIGN-B")
     type_a = EventType(code="ASSIGN-A", name="Assignment A")
     type_b = EventType(code="ASSIGN-B", name="Assignment B")
-    area_a = SevaArea(
-        parent_centre_id=centre_a.id,
-        event_type_id=type_a.id,
-        name="Area A",
-        code="ASSIGN.AREA.A",
-        depth=2,
-    )
-    area_b = SevaArea(
-        parent_centre_id=centre_b.id,
-        event_type_id=type_b.id,
-        name="Area B",
-        code="ASSIGN.AREA.B",
-        depth=2,
-    )
+    area_a = SevaArea(event_type_id=type_a.id, name="Area A", code="ASSIGN.AREA.A", depth=2)
+    area_b = SevaArea(event_type_id=type_b.id, name="Area B", code="ASSIGN.AREA.B", depth=2)
     session.add_all([centre_a, centre_b, type_a, type_b, area_a, area_b])
     session.commit()
 
@@ -174,78 +155,3 @@ def test_service_rejects_event_type_mismatch_on_area_update(migrated_session: Se
     migrated_session.rollback()
     migrated_session.refresh(row)
     assert row.seva_area_id == world.area_a.id
-
-
-def test_active_seva_requires_active_sevadar(migrated_session: Session) -> None:
-    world = _world(migrated_session)
-    with pytest.raises(HTTPException) as error:
-        assert_sevadar_active_for_seva(migrated_session, world.sevadar_a.id)
-    assert error.value.status_code == 422
-    assert "Active Sevadar" in error.value.detail
-
-
-def test_active_seva_is_allowed_for_active_sevadar(migrated_session: Session) -> None:
-    world = _world(migrated_session)
-    world.sevadar_a.status = SevadarStatus.ACTIVE
-    migrated_session.add(world.sevadar_a)
-    migrated_session.commit()
-
-    assert_sevadar_active_for_seva(migrated_session, world.sevadar_a.id)
-
-
-def test_active_seva_cannot_be_created_for_pipeline_sevadar(
-    migrated_session: Session,
-) -> None:
-    world = _world(migrated_session)
-    with pytest.raises(HTTPException) as error:
-        create_seva_for_sevadar(
-            migrated_session,
-            world.sevadar_a.id,
-            SevaCreateBody(event_id=world.event_a.id, seva_area_id=world.area_a.id),
-            current_user_id="actor",
-        )
-    assert error.value.status_code == 422
-    assert "Active Sevadar" in error.value.detail
-
-
-def test_sevadar_with_active_seva_cannot_be_demoted(migrated_session: Session) -> None:
-    world = _world(migrated_session)
-    world.sevadar_a.status = SevadarStatus.ACTIVE
-    migrated_session.add(world.sevadar_a)
-    migrated_session.add(_valid_assignment(world))
-    migrated_session.commit()
-
-    with pytest.raises(HTTPException) as error:
-        assert_no_active_seva_before_status_change(
-            migrated_session,
-            world.sevadar_a.id,
-            SevadarStatus.ON_BREAK,
-        )
-    assert error.value.status_code == 422
-    assert "active Seva" in error.value.detail
-
-
-def test_seva_activation_requires_active_sevadar(migrated_session: Session) -> None:
-    world = _world(migrated_session)
-    row = _valid_assignment(world)
-    row.status = SevaStatus.INACTIVE
-    migrated_session.add(row)
-    migrated_session.commit()
-
-    with pytest.raises(HTTPException) as error:
-        update_seva(
-            migrated_session,
-            row.id,
-            SevaUpdateBody(status=SevaStatus.ACTIVE.value),
-            current_user_id="actor",
-        )
-    assert error.value.status_code == 422
-    assert "Active Sevadar" in error.value.detail
-
-
-def test_seva_request_roles_expose_approved_enum() -> None:
-    create_role = SevaCreateBody.model_json_schema()["properties"]["role"]
-    update_role = SevaUpdateBody.model_json_schema()["properties"]["role"]
-
-    assert create_role["$ref"] == "#/$defs/SevaRole"
-    assert update_role["anyOf"][0]["$ref"] == "#/$defs/SevaRole"

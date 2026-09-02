@@ -51,7 +51,7 @@ def _make_sangat(session: Session, centre_id: str, first_name: str) -> Sangat:
         first_name=first_name,
         last_name="Waiter",
         mobile="0400333444",
-        gender=GenderEnum.FEMALE,
+        gender=GenderEnum.F,
         birth_year=1991,
         email="wait@example.com",
     )

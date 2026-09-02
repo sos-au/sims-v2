@@ -32,17 +32,9 @@ FOOTER_RESERVE = 18.0
 
 ROLE_LABEL: dict[str, str] = {
     "SEVADAR": "Sevadar",
-    "HEAD_SEVADAR": "Head Sevadar",
-    "SECOND_INCHARGE": "Second Incharge",
-    "RELIEF_SEVADAR": "Relief Sevadar",
-    "ASSISTANT_SECRETARY": "Assistant Secretary",
-    "TREASURER": "Treasurer",
-    "CONVENOR": "Convenor",
-    "SECRETARY": "Secretary",
-    "NATIONAL_TREASURER": "National Treasurer",
-    "CHAIRMAN": "Chairman",
-    "REPRESENTATIVE": "Representative",
-    "THIRD_INCHARGE": "Third Incharge",
+    "LEAD": "Head Sevadar",
+    "ASSISTANT_COORDINATOR": "Second Incharge",
+    "COORDINATOR": "Coordinator",
 }
 
 STATE_LABEL: dict[str, str] = {
@@ -60,7 +52,6 @@ STATE_LABEL: dict[str, str] = {
 @dataclass(frozen=True)
 class ProfileCertItem:
     name: str
-    status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -326,9 +317,7 @@ def _render_work(pdf: _ProfilePDF, data: SevadarProfilePdfInput) -> None:
     pdf.draw_section_bar("Work Experience")
     label_w = CONTENT_W * 0.25
     value_w = CONTENT_W * 0.75
-    cert_names = ", ".join(
-        f"{cert.name} ({cert.status})" if cert.status else cert.name for cert in data.certificates
-    )
+    cert_names = ", ".join(cert.name for cert in data.certificates)
     rows = [
         ("Occupation:", _pdf_text(data.current_occupation)),
         (
@@ -488,11 +477,6 @@ def render_sevadar_profile_pdf(
     pdf.multi_cell(CONTENT_W, 5, footer)
 
     raw = pdf.output()
-    raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else str(raw).encode("latin1")
-    statuses = ", ".join(cert.status for cert in data.certificates if cert.status)
-    if statuses:
-        raw_bytes = raw_bytes.replace(
-            b"%%EOF",
-            f"% Certificate statuses: {statuses}\n%%EOF".encode("latin1"),
-        )
-    return raw_bytes
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw)
+    return str(raw).encode("latin1")

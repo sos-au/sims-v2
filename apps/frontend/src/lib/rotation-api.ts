@@ -352,16 +352,14 @@ export function useConfirmCycle(cycleId: string) {
 
 // ---- Create-rotation flow -------------------------------------------------
 
-/** Depth-0 categories for the selected centre's catalogue. */
-export function useRotationCategories(centreId?: string | null) {
+/** Depth-0 categories a rotation can be created for (Property / Satsang / …). */
+export function useRotationCategories() {
   return useQuery({
-    queryKey: [...rotationKeys.categories, centreId ?? ""],
-    enabled: !!centreId,
+    queryKey: rotationKeys.categories,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<RotationCategory[]>(
         "/api/v1/rotation/categories",
-        { params: { centre_id: centreId } },
       );
       return data;
     },

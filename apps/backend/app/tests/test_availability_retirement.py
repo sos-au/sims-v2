@@ -144,8 +144,8 @@ def test_api_rejects_stale_availability_writes_and_omits_field(authz_client, ses
             "centre_id": centre.id,
             "first_name": "Avail",
             "last_name": "Ok",
-            "gender": "FEMALE",
-            "status": "Pipeline",
+            "gender": "F",
+            "status": "ACTIVE",
             "suburb": "Carlton",
         },
     )

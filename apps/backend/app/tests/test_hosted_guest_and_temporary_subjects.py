@@ -27,7 +27,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarProfileKind, SevadarStatus
+from app.models.sevadar import Sevadar, SevadarProfileKind, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import guest_handoff as guest_service
@@ -56,32 +56,16 @@ def _world(session: Session) -> _World:
     session.add_all([centre_a, centre_b, type_b])
     session.commit()
 
-    cat_b = SevaArea(
-        event_type_id=type_b.id,
-        parent_centre_id=centre_b.id,
-        name="Cat B",
-        code="HST.CAT.B",
-        depth=0,
-    )
+    cat_b = SevaArea(event_type_id=type_b.id, name="Cat B", code="HST.CAT.B", depth=0)
     session.add(cat_b)
     session.commit()
     mid_b = SevaArea(
-        event_type_id=type_b.id,
-        parent_centre_id=centre_b.id,
-        name="Mid B",
-        code="HST.MID.B",
-        depth=1,
-        parent_id=cat_b.id,
+        event_type_id=type_b.id, name="Mid B", code="HST.MID.B", depth=1, parent_id=cat_b.id
     )
     session.add(mid_b)
     session.commit()
     area_b = SevaArea(
-        event_type_id=type_b.id,
-        parent_centre_id=centre_b.id,
-        name="Area B",
-        code="HST.AREA.B",
-        depth=2,
-        parent_id=mid_b.id,
+        event_type_id=type_b.id, name="Area B", code="HST.AREA.B", depth=2, parent_id=mid_b.id
     )
     event_b = Event(centre_id=centre_b.id, event_type_id=type_b.id, name="Event B", is_active=True)
     sangat_a = Sangat(
@@ -90,7 +74,7 @@ def _world(session: Session) -> _World:
     session.add_all([area_b, event_b, sangat_a])
     session.commit()
 
-    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevadarStatus.ACTIVE)
+    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevdarStatus.ACTIVE)
     session.add(sevadar_a)
     session.commit()
     return _World(
@@ -210,46 +194,6 @@ def test_guest_handoff_import_enables_local_seva_and_qr(migrated_session: Sessio
         )
     assert blocked.value.status_code == 422
     assert "home-centre" in str(blocked.value.detail).lower()
-
-
-def test_end_hosted_guest_rejects_active_seva(migrated_session: Session) -> None:
-    """Ending a visit must not close a Sevadar with active Seva."""
-    world = _world(migrated_session)
-    actor = _actor(migrated_session, world.centre_a.id, world.centre_b.id)
-    placement = placement_service.create_placement(
-        migrated_session,
-        sevadar_id=world.sevadar_a.id,
-        body=PlacementCreate(centre_id=world.centre_b.id, reason="active visit"),
-        actor_id=actor,
-    )
-    export = guest_service.export_placement_handoff(
-        migrated_session, sevadar_id=world.sevadar_a.id, placement_id=placement.id
-    )
-    imported = guest_service.import_hosted_guest(
-        migrated_session,
-        body=HostedGuestImportRequest(packet=export.packet, ops_centre_id=world.centre_b.id),
-        actor_id=actor,
-    )
-    create_seva_for_sevadar(
-        migrated_session,
-        sevadar_id=imported.local_sevadar_id,
-        body=SevaCreateBody(
-            event_id=world.event_b.id,
-            seva_area_id=world.area_b.id,
-            role=SevaRole.SEVADAR,
-        ),
-        current_user_id=actor,
-    )
-
-    with pytest.raises(HTTPException) as blocked:
-        guest_service.end_hosted_guest(migrated_session, profile_id=imported.id, actor_id=actor)
-
-    assert blocked.value.status_code == 422
-    assert "active Seva" in str(blocked.value.detail)
-    migrated_session.rollback()
-    local = migrated_session.get(Sevadar, imported.local_sevadar_id)
-    assert local is not None
-    assert local.status is SevadarStatus.ACTIVE
 
 
 def test_end_hosted_guest_allows_reimport(migrated_session: Session) -> None:

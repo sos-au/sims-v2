@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import Session, select
@@ -13,8 +14,8 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import GenderEnum, Sangat, SangatStatus
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sangat import GenderEnum, Sangat
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
@@ -57,12 +58,13 @@ def _make_sangat(
         first_name=first_name,
         last_name="Person",
         mobile="0400111222",
-        gender=GenderEnum.FEMALE,
+        gender=GenderEnum.F,
+        birth_year=1990,
     )
     session.add(sangat)
     session.flush()
     if as_sevadar:
-        session.add(Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1990))
+        session.add(Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1990))
     session.commit()
     session.refresh(sangat)
     return sangat
@@ -154,46 +156,6 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert "'rows': 1" in audits[0].new_value
 
 
-def test_export_includes_sangat_member_comments(authz_client, session: Session) -> None:
-    centre = _make_centre(session, "CMT")
-    user = _make_user(session, "exp03-member-comments")
-    _assign(session, user, centre.id)
-
-    alpha = _make_sangat(session, centre.id, "Asha")
-    alpha.comments = "Needs follow-up"
-    beta = _make_sangat(session, centre.id, "Beta")
-    family_id = create_family(
-        session,
-        centre_id=centre.id,
-        suburb="Footscray",
-        state="VIC",
-        actor_id=user.id,
-    )
-    link_sangat_to_family(
-        session,
-        sangat_id=alpha.id,
-        family_id=family_id,
-        actor_id=user.id,
-        centre_id=centre.id,
-    )
-    link_sangat_to_family(
-        session,
-        sangat_id=beta.id,
-        family_id=family_id,
-        actor_id=user.id,
-        centre_id=centre.id,
-    )
-    session.commit()
-
-    authz_client.set_user(user)
-    resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Foot"})
-    assert resp.status_code == 200, resp.text
-
-    rows = [row for row in csv.reader(io.StringIO(resp.text)) if row and not row[0].startswith("#")]
-    header_idx = next(i for i, row in enumerate(rows) if row[0] == "Family ID")
-    assert rows[header_idx + 1][8] == "Asha Person: Needs follow-up"
-
-
 def test_export_denied_without_permission(authz_client, session: Session) -> None:
     centre = _make_centre(session, "DEN")
     user = _make_user(session, "exp03-viewer")
@@ -222,7 +184,7 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
     )
     member = _make_sangat(session, centre.id, "Asha")
     deleted = _make_sangat(session, centre.id, "Deleted")
-    deleted.status = SangatStatus.INACTIVE
+    deleted.deleted_at = datetime.now(UTC)
     foreign = _make_sangat(session, other_centre.id, "Foreign")
     link_sangat_to_family(
         session,

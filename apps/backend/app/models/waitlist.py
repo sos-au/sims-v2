@@ -4,7 +4,6 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-from pydantic import ConfigDict
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
 
 from app.core.time import UTCDateTime
@@ -152,8 +151,6 @@ class WaitlistContactAttempt(AuditBase, table=True):
 
 
 class WaitlistEntryCreate(SQLModel):
-    model_config = ConfigDict(extra="forbid")
-
     sangat_id: str
     waitlist_type_id: str
     centre_id: str
@@ -162,16 +159,6 @@ class WaitlistEntryCreate(SQLModel):
     transport_mode: Optional[TransportMode] = None
     wednesday_available: Optional[bool] = None
     notes: Optional[str] = None
-
-
-class PipelineFields(SQLModel):
-    """The three Sevadar fields collected when joining the default waitlist."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
-    email: Optional[str] = None
 
 
 class WaitlistEntryRead(SQLModel):

@@ -18,9 +18,8 @@ from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.models.base import AuditBase
-from app.models.seva_area import REGULAR_SEVA_EVENT_TYPE_CODE
 
-SANGAT_ATTENDANCE_EVENT_TYPE_CODE = REGULAR_SEVA_EVENT_TYPE_CODE
+SANGAT_ATTENDANCE_EVENT_TYPE_CODE = "REGS"
 SANGAT_ATTENDANCE_EVENT_NAME_TOKEN = "satsang"
 
 

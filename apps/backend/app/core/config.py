@@ -95,9 +95,6 @@ class Settings(BaseSettings):
     AZURE_STORAGE_CONNECTION_STRING: str = ""  # used when STORAGE_BACKEND=azure
     AZURE_STORAGE_CONTAINER: str = "sims-files"
 
-    # Deletion safety window for attendance recorded against physical cards.
-    CARD_ATTENDANCE_WINDOW_DAYS: int = 90
-
     @property
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]

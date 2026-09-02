@@ -24,7 +24,7 @@ from app.models.id_card import (
 )
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import id_card_badgy
@@ -119,7 +119,7 @@ def _make_sevadar_with_photo(
     sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Print")
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, legacy_sevadar_id=9001)
+    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, legacy_sevadar_id=9001)
     session.add(sd)
     session.flush()
     if with_photo:
@@ -433,7 +433,7 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
     sevadar = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
     sangat = session.get(Sangat, sevadar.sangat_id)
     assert sangat is not None
-    sangat.gender = GenderEnum.FEMALE
+    sangat.gender = GenderEnum.F
     session.add(sangat)
     session.commit()
 
@@ -442,7 +442,7 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
     candidate = next(
         item for item in candidates.json()["items"] if item["sevadar_id"] == sevadar.id
     )
-    assert candidate["gender"] == "FEMALE"
+    assert candidate["gender"] == "F"
     assert candidate["has_photo"] is False
 
     missing_reason = authz_client.post(

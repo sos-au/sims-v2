@@ -10,12 +10,17 @@ from app.core.time import utc_now
 from app.models.seva_area import Event, SevaArea
 from app.models.seva_demand import SevaDemand, SevaDemandCreate, SevaDemandRead, SevaDemandUpdate
 from app.services import audit_service
-from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.seva_service import EXCLUDED_AREA_NAMES
+
+# Legacy ATTE family codes (e.g. REGS.ADMTN.ATTE) excluded alongside name match.
+_EXCLUDED_AREA_CODE_MARKERS = ("ATTE",)
 
 
 def _is_excluded_area(area: SevaArea) -> bool:
-    return area.name in EXCLUDED_AREA_NAMES
+    if area.name in EXCLUDED_AREA_NAMES:
+        return True
+    code = (area.code or "").upper()
+    return any(marker in code for marker in _EXCLUDED_AREA_CODE_MARKERS)
 
 
 def _has_active_children(db: Session, area_id: str) -> bool:
@@ -44,7 +49,7 @@ def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
     if _is_excluded_area(leaf):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Attendance Register areas cannot have seva demand.",
+            detail="Attendance Register / ATTE areas cannot have seva demand.",
         )
     node = leaf
     seen: set[str] = set()
@@ -98,16 +103,11 @@ def _assert_active_event(event: Event) -> None:
         )
 
 
-def _assert_event_area_compatible(event: Event, leaf: SevaArea, db: Session) -> None:
+def _assert_event_area_compatible(event: Event, leaf: SevaArea) -> None:
     if event.event_type_id != leaf.event_type_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Event and seva area must share a compatible event type.",
-        )
-    if leaf.parent_centre_id != resolve_catalogue_centre(db, event.centre_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Seva area belongs to a different centre catalogue.",
         )
 
 
@@ -244,7 +244,7 @@ def create_seva_demand(
         )
     event = require_event(db, body.event_id)
     leaf = _require_assignable_leaf(db, body.seva_area_id)
-    _assert_event_area_compatible(event, leaf, db)
+    _assert_event_area_compatible(event, leaf)
 
     if _find_active_demand(db, event_id=body.event_id, seva_area_id=body.seva_area_id):
         raise HTTPException(

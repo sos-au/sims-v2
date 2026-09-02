@@ -6,7 +6,6 @@
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
-import type { SevaRole } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -63,7 +62,7 @@ export interface SevaReportFilters {
   categoryId?: string | null;
   areaId?: string | null;
   subAreaId?: string | null;
-  role?: SevaRole | null;
+  role?: string | null;
   eventId?: string | null;
   limit?: number;
 }

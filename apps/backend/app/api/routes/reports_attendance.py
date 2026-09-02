@@ -36,7 +36,6 @@ router = APIRouter(prefix="/reports/attendance", tags=["reports-attendance"])
 
 class SevadarAttendanceReportFilters(BaseModel):
     centre_id: str | None = None
-    search: str | None = Field(default=None, max_length=100)
     date_from: date | None = None
     date_to: date | None = None
     year: int | None = Field(default=None, ge=1900, le=2100)
@@ -55,7 +54,6 @@ class SevadarAttendanceReportFilters(BaseModel):
 def _build_kwargs(filters: SevadarAttendanceReportFilters) -> dict:
     return {
         "centre_id": filters.centre_id,
-        "search": filters.search,
         "date_from": filters.date_from,
         "date_to": filters.date_to,
         "year": filters.year,
@@ -137,7 +135,6 @@ def export_sevadar_attendance_report(
             filter_scope=freeze_filter_scope(
                 allowed_centres=audit_centres,
                 date_from=start,
-                search=filters.search,
                 date_to=end,
                 year=filters.year,
                 quarter=filters.quarter,
@@ -158,7 +155,6 @@ def export_sevadar_attendance_report(
             filter_scope=freeze_filter_scope(
                 allowed_centres={filters.centre_id},
                 date_from=filters.date_from,
-                search=filters.search,
                 date_to=filters.date_to,
                 year=filters.year,
                 quarter=filters.quarter,
@@ -189,7 +185,6 @@ def export_sevadar_attendance_report(
                 allowed_centres=None if scoped is None else set(scoped),
                 date_from=start,
                 date_to=end,
-                search=filters.search,
                 year=filters.year,
                 quarter=filters.quarter,
                 weekday=filters.weekday,

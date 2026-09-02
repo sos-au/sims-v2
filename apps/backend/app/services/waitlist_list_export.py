@@ -23,7 +23,6 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.rotation import RotationCycle, RotationProposal
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
@@ -179,6 +178,7 @@ def build_waitlist_export_rows(
         .join(Sangat, Sangat.id == WaitlistEntry.sangat_id)
         .where(
             WaitlistEntry.deleted_at.is_(None),
+            Sangat.deleted_at.is_(None),
             Sangat.centre_id == WaitlistEntry.centre_id,
         )
     )
@@ -207,9 +207,7 @@ def build_waitlist_export_rows(
         stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
-            WaitlistEntry.sangat_id.in_(
-                select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year)
-            )
+            WaitlistEntry.sangat_id.in_(select(Sangat.id).where(Sangat.birth_year == birth_year))
         )
     if search:
         stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
@@ -225,9 +223,8 @@ def build_waitlist_export_rows(
     sid_params = {f"s{i}": sid for i, sid in enumerate(entry_sangat_ids)}
     mrows = db.execute(
         text(
-            f"SELECT s.id, s.first_name, s.last_name, s.gender, sv.birth_year "
-            f"FROM sangat s LEFT JOIN sevadar sv ON sv.sangat_id = s.id "
-            f"WHERE s.id IN ({placeholders})"
+            f"SELECT id, first_name, last_name, gender, birth_year "
+            f"FROM sangat WHERE id IN ({placeholders})"
         ),
         sid_params,
     ).all()

@@ -501,91 +501,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/duplicate-matching/candidates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Candidates */
-        post: operations["candidates_api_v1_duplicate_matching_candidates_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/duplicate-matching/reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Review */
-        post: operations["create_review_api_v1_duplicate_matching_reviews_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/duplicate-matching/threshold": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Threshold */
-        get: operations["read_threshold_api_v1_duplicate_matching_threshold_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/duplicate-matching/threshold/centres/{centre_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Centre Threshold */
-        put: operations["update_centre_threshold_api_v1_duplicate_matching_threshold_centres__centre_id__put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/duplicate-matching/threshold/global": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Global Threshold */
-        put: operations["update_global_threshold_api_v1_duplicate_matching_threshold_global_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -602,41 +517,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/events/event-types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Event Type Admin */
-        get: operations["list_event_type_admin_api_v1_events_event_types_get"];
-        put?: never;
-        /** Create Event Type */
-        post: operations["create_event_type_api_v1_events_event_types_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/events/event-types/{event_type_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Event Type */
-        patch: operations["update_event_type_api_v1_events_event_types__event_type_id__patch"];
         trace?: never;
     };
     "/api/v1/events/{event_id}": {
@@ -1078,76 +958,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/person-deletion/operations/{operation_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Retry Deletion */
-        post: operations["retry_deletion_api_v1_person_deletion_operations__operation_id__retry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/person-deletion/reviews/{review_id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Resolve Deletion Review */
-        post: operations["resolve_deletion_review_api_v1_person_deletion_reviews__review_id__resolve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/person-deletion/sangat/{sangat_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preflight Sangat Deletion */
-        get: operations["preflight_sangat_deletion_api_v1_person_deletion_sangat__sangat_id__get"];
-        put?: never;
-        /** Delete Sangat */
-        post: operations["delete_sangat_api_v1_person_deletion_sangat__sangat_id__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/person-deletion/sevadar/{sevadar_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preflight Sevadar Deletion */
-        get: operations["preflight_sevadar_deletion_api_v1_person_deletion_sevadar__sevadar_id__get"];
-        put?: never;
-        /** Delete Sevadar */
-        post: operations["delete_sevadar_api_v1_person_deletion_sevadar__sevadar_id__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/qr-credentials/check-in": {
         parameters: {
             query?: never;
@@ -1544,7 +1354,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Categories */
+        /**
+         * List Categories
+         * @description Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
+         *
+         *     Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
+         *     to the master-tour module, not centre rotation, and would only confuse the picker.
+         */
         get: operations["list_categories_api_v1_rotation_categories_get"];
         put?: never;
         post?: never;
@@ -2046,8 +1862,8 @@ export interface paths {
          * @description Update an existing sangat person's contact / status fields.
          *
          *     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-         *     mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
-         *     updates the linked family (Decision 031).
+         *     mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
+         *     owned by the family (Decision 031).
          */
         patch: operations["update_sangat_api_v1_sangat__sangat_id__patch"];
         trace?: never;
@@ -2079,7 +1895,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Seva Areas */
+        /**
+         * List Seva Areas
+         * @description Return the seva area tree.
+         *
+         *     By default returns depth-0 categories with their full nested children
+         *     (selectin-loaded via the relationship).  Use ?flat=true for a flat list,
+         *     ?depth=0 for categories only, or ?category=Satsang to restrict to one subtree.
+         */
         get: operations["list_seva_areas_api_v1_seva_areas_get"];
         put?: never;
         /** Create Seva Area */
@@ -2097,7 +1920,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Event Types */
+        /**
+         * List Event Types
+         * @description All event types, for the new-category picker.
+         */
         get: operations["list_event_types_api_v1_seva_areas_event_types_get"];
         put?: never;
         post?: never;
@@ -2257,7 +2083,7 @@ export interface paths {
          * @description List sevadars, enriched with sangat name/gender and current active seva area.
          *
          *     Supports filtering by centre_id, category (root seva area name), sevadar
-         *     status, gender, and initiated flags, and a search on sangat name or
+         *     status, gender, initiated/verified flags, and a search on sangat name or
          *     phone number.
          */
         get: operations["list_sevadars_api_v1_sevadars_get"];
@@ -2493,46 +2319,6 @@ export interface paths {
         get: operations["attendance_today_api_v1_sevadars__sevadar_id__attendance_today_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/correct": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Correct Attendance
-         * @description Supersede one attendance row with corrected times linked to the original.
-         */
-        post: operations["correct_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__correct_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Void Attendance
-         * @description Void one attendance row. Original provenance is preserved; row is excluded from counts.
-         */
-        post: operations["void_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__void_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3448,18 +3234,6 @@ export interface components {
          */
         AttendanceCaptureMethod: "CARD_SCAN" | "MANUAL_ENTRY" | "IMPORT";
         /**
-         * AttendanceCorrectRequest
-         * @description Supersede an attendance row with corrected times.
-         */
-        AttendanceCorrectRequest: {
-            /** End Time */
-            end_time?: string | null;
-            /** Reason */
-            reason: string;
-            /** Start Time */
-            start_time?: string | null;
-        };
-        /**
          * AttendanceCreate
          * @description Record manual attendance input for a sevadar.
          */
@@ -3739,14 +3513,6 @@ export interface components {
             /** Status */
             status: string;
         };
-        /**
-         * AttendanceVoidRequest
-         * @description Void an attendance row — mandatory reason, append-only audit.
-         */
-        AttendanceVoidRequest: {
-            /** Reason */
-            reason: string;
-        };
         /** AuditLogListResponse */
         AuditLogListResponse: {
             /** Items */
@@ -3943,20 +3709,12 @@ export interface components {
             /** Name */
             name: string;
         };
-        /**
-         * CentreClassification
-         * @enum {string}
-         */
-        CentreClassification: "SATSANG" | "CONSTRUCTION_SITE";
         /** CentreCreate */
         CentreCreate: {
-            /** Catalogue Source Centre Id */
-            catalogue_source_centre_id?: string | null;
-            /** @default SATSANG */
-            classification: components["schemas"]["CentreClassification"];
+            /** @default PARENT */
+            centre_type: components["schemas"]["CentreType"];
             /** Code */
             code: string;
-            hierarchy_role?: components["schemas"]["CentreHierarchyRole"] | null;
             /** Name */
             name: string;
             /** Notes */
@@ -3984,17 +3742,11 @@ export interface components {
              */
             reason: string;
         };
-        /**
-         * CentreHierarchyRole
-         * @enum {string}
-         */
-        CentreHierarchyRole: "PARENT" | "SATELLITE";
         /** CentreRead */
         CentreRead: {
-            classification: components["schemas"]["CentreClassification"];
+            centre_type: components["schemas"]["CentreType"];
             /** Code */
             code: string;
-            hierarchy_role: components["schemas"]["CentreHierarchyRole"] | null;
             /** Id */
             id: string;
             /** Is Active */
@@ -4017,12 +3769,16 @@ export interface components {
             /** Topology Version */
             topology_version: number;
         };
+        /**
+         * CentreType
+         * @enum {string}
+         */
+        CentreType: "PARENT" | "SATELLITE";
         /** CentreUpdate */
         CentreUpdate: {
-            classification?: components["schemas"]["CentreClassification"] | null;
+            centre_type?: components["schemas"]["CentreType"] | null;
             /** Code */
             code?: string | null;
-            hierarchy_role?: components["schemas"]["CentreHierarchyRole"] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -4520,38 +4276,6 @@ export interface components {
              */
             total_proposals: number;
         };
-        /** DeletionBlocker */
-        DeletionBlocker: {
-            /** Code */
-            code: string;
-            /** Details */
-            details?: {
-                [key: string]: unknown;
-            }[];
-            /** Message */
-            message: string;
-        };
-        /** DeletionGroup */
-        DeletionGroup: {
-            /** Count */
-            count: number;
-            /** Details */
-            details?: {
-                [key: string]: unknown;
-            }[];
-            /** Key */
-            key: string;
-        };
-        /**
-         * DeletionOperationStatus
-         * @enum {string}
-         */
-        DeletionOperationStatus: "STAGED" | "DB_COMMITTED_PENDING_PURGE" | "COMPLETE" | "PURGE_FAILED";
-        /**
-         * DeletionType
-         * @enum {string}
-         */
-        DeletionType: "SANGAT" | "SEVADAR";
         /** DocumentChecklistItem */
         DocumentChecklistItem: {
             /** Document Id */
@@ -4584,16 +4308,8 @@ export interface components {
         DuplicateCandidateRead: {
             /** Candidate Id */
             candidate_id: string;
-            /** Centre Id */
-            centre_id?: string | null;
-            /** Centre Name */
-            centre_name?: string | null;
             /** Email */
             email?: string | null;
-            /** Emergency Contacts */
-            emergency_contacts?: {
-                [key: string]: unknown;
-            }[];
             /** First Name */
             first_name?: string | null;
             /** Last Name */
@@ -4604,10 +4320,6 @@ export interface components {
             reasons: string[];
             /** Score */
             score: number;
-            /** Status */
-            status?: string | null;
-            /** Suburb */
-            suburb?: string | null;
         };
         /** DuplicateCandidateRequest */
         DuplicateCandidateRequest: {
@@ -4615,10 +4327,6 @@ export interface components {
             centre_id: string;
             /** Email */
             email?: string | null;
-            /** Emergency Contacts */
-            emergency_contacts?: {
-                [key: string]: unknown;
-            }[];
             /** Exclude Sangat Id */
             exclude_sangat_id?: string | null;
             /** First Name */
@@ -4627,73 +4335,6 @@ export interface components {
             last_name?: string | null;
             /** Mobile */
             mobile?: string | null;
-            /** Name */
-            name?: string | null;
-            /** Suburb */
-            suburb?: string | null;
-        };
-        /** DuplicateMatchRequest */
-        DuplicateMatchRequest: {
-            /** Centre Id */
-            centre_id: string;
-            /** Email */
-            email?: string | null;
-            /** Emergency Contacts */
-            emergency_contacts?: {
-                [key: string]: unknown;
-            }[];
-            /** Exclude Sangat Id */
-            exclude_sangat_id?: string | null;
-            /** First Name */
-            first_name?: string | null;
-            /** Last Name */
-            last_name?: string | null;
-            /** Mobile */
-            mobile?: string | null;
-            /** Name */
-            name?: string | null;
-            /** Suburb */
-            suburb?: string | null;
-        };
-        /** DuplicateReviewRequest */
-        DuplicateReviewRequest: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "USE_EXISTING" | "CREATE_SEPARATE";
-            /** Candidate Ids */
-            candidate_ids: string[];
-            /** Candidate Scores */
-            candidate_scores?: {
-                [key: string]: number;
-            };
-            /** Centre Id */
-            centre_id: string;
-            /** Field Decisions */
-            field_decisions?: {
-                [key: string]: unknown;
-            };
-            /** Linked Sangat Id */
-            linked_sangat_id?: string | null;
-            /** Result Sangat Id */
-            result_sangat_id?: string | null;
-            /** Score */
-            score: number;
-        };
-        /** DuplicateThresholdRead */
-        DuplicateThresholdRead: {
-            /** Centre Id */
-            centre_id?: string | null;
-            /** Source */
-            source: string;
-            /** Threshold */
-            threshold: number;
-        };
-        /** DuplicateThresholdUpdate */
-        DuplicateThresholdUpdate: {
-            /** Threshold */
-            threshold: number;
         };
         /** EmergencyContactEdit */
         EmergencyContactEdit: {
@@ -4764,11 +4405,6 @@ export interface components {
             /** Start Date */
             start_date: string | null;
         };
-        /** EventTypeCreate */
-        EventTypeCreate: {
-            /** Name */
-            name: string;
-        };
         /** EventTypeOption */
         EventTypeOption: {
             /** Code */
@@ -4777,24 +4413,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-        };
-        /** EventTypeRead */
-        EventTypeRead: {
-            /** Code */
-            code: string;
-            /** Id */
-            id: string;
-            /** Is Active */
-            is_active: boolean;
-            /** Name */
-            name: string;
-        };
-        /** EventTypeUpdate */
-        EventTypeUpdate: {
-            /** Is Active */
-            is_active?: boolean | null;
-            /** Name */
-            name?: string | null;
         };
         /** EventUpdate */
         EventUpdate: {
@@ -4923,7 +4541,7 @@ export interface components {
          * GenderEnum
          * @enum {string}
          */
-        GenderEnum: "MALE" | "FEMALE";
+        GenderEnum: "M" | "F" | "O" | "U";
         /** GenerateProposalsResponse */
         GenerateProposalsResponse: {
             /** Created */
@@ -5746,51 +5364,6 @@ export interface components {
              */
             requires_totp: boolean;
         };
-        /** PersonDeletionPreflight */
-        PersonDeletionPreflight: {
-            /** Blockers */
-            blockers?: components["schemas"]["DeletionBlocker"][];
-            /** Centre Id */
-            centre_id?: string | null;
-            /** Groups */
-            groups?: components["schemas"]["DeletionGroup"][];
-            /** Required Confirmations */
-            required_confirmations?: string[];
-            /** Review Request Action */
-            review_request_action?: string | null;
-            /** Review Request Id */
-            review_request_id?: string | null;
-            /** Review Request Status */
-            review_request_status?: string | null;
-            /** Subject Id */
-            subject_id: string;
-            subject_type: components["schemas"]["DeletionType"];
-        };
-        /**
-         * PersonDeletionReason
-         * @enum {string}
-         */
-        PersonDeletionReason: "DUPLICATE_RECORD" | "DATA_CORRECTION" | "SUBJECT_REQUEST" | "DECEASED" | "MIGRATION_CLEANUP" | "OTHER";
-        /** PersonDeletionRequest */
-        PersonDeletionRequest: {
-            /** Confirmations */
-            confirmations?: string[];
-            /**
-             * Confirmed
-             * @default false
-             */
-            confirmed: boolean;
-            /** Physical Card Returned */
-            physical_card_returned?: boolean | null;
-            reason_code?: components["schemas"]["PersonDeletionReason"] | null;
-        };
-        /** PersonDeletionResponse */
-        PersonDeletionResponse: {
-            /** Operation Id */
-            operation_id: string;
-            preflight: components["schemas"]["PersonDeletionPreflight"];
-            status: components["schemas"]["DeletionOperationStatus"];
-        };
         /** PhoneTreeFileRead */
         PhoneTreeFileRead: {
             /** File Id */
@@ -5963,14 +5536,6 @@ export interface components {
          * @enum {string}
          */
         ReconciliationDecisionType: "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "REJECTED" | "UNDO";
-        /** ReviewResolution */
-        ReviewResolution: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "PERSON_DELETE_REVIEW_RESOLVED" | "PERSON_DELETE_APPROVED";
-        };
         /** RoleArchive */
         RoleArchive: {
             /** Reason */
@@ -6376,25 +5941,25 @@ export interface components {
         /**
          * SangatCreate2
          * @description Create a brand-new sangat person (Add sangat form).
+         *
+         *     Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
+         *     app.models.sangat. Requires joining an existing family or creating one with
+         *     suburb (Decision 031).
          */
         SangatCreate2: {
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
             /** Centre Id */
             centre_id: string;
             /** Comments */
             comments?: string | null;
             contact_preference?: components["schemas"]["ContactPreference"] | null;
-            /** Duplicate Action */
-            duplicate_action?: ("CREATE_SEPARATE" | "USE_EXISTING") | null;
-            /** Duplicate Candidate Id */
-            duplicate_candidate_id?: string | null;
-            /** Duplicate Field Decisions */
-            duplicate_field_decisions?: {
-                [key: string]: unknown;
-            };
-            /** Duplicate Score */
-            duplicate_score?: number | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             family?: components["schemas"]["FamilyCreateInline"] | null;
             /** Family Id */
             family_id?: string | null;
@@ -6407,8 +5972,12 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /**
+             * On Waitlist
+             * @default false
+             */
+            on_waitlist: boolean;
             title?: components["schemas"]["TitleEnum"] | null;
-            waitlist?: components["schemas"]["SangatWaitlistPayload"] | null;
         } & ({
             /** @enum {unknown} */
             family?: never;
@@ -6420,14 +5989,22 @@ export interface components {
         });
         /** SangatDetail */
         SangatDetail: {
+            /** Age */
+            age?: number | null;
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
             /** Centre Id */
             centre_id?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
             contact_preference?: string | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             /** Family Id */
             family_id?: string | null;
             /** Family Label */
@@ -6463,7 +6040,6 @@ export interface components {
             photo_url?: string | null;
             /** Seva Area */
             seva_area?: string | null;
-            sevadar?: components["schemas"]["SangatSevadarSummary"] | null;
             /** Sevadar Human Ref */
             sevadar_human_ref?: string | null;
             /** Sevadar Id */
@@ -6479,6 +6055,8 @@ export interface components {
         };
         /** SangatListItem */
         SangatListItem: {
+            /** Age */
+            age?: number | null;
             /** Family Id */
             family_id?: string | null;
             /** Family Label */
@@ -6515,29 +6093,28 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** SangatSevadarSummary */
-        SangatSevadarSummary: {
-            /**
-             * Has Active Seva
-             * @default false
-             */
-            has_active_seva: boolean;
-            /** Id */
-            id: string;
-            /** Status */
-            status: string;
-        };
         /**
          * SangatUpdate
          * @description Editable fields on a sangat person (contact + status).
+         *
+         *     All optional — only fields present in the request are updated. Mirrors
+         *     SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
+         *     legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+         *     is owned by the family (Decision 031) — use family assign/create to change it.
          */
         SangatUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
             contact_preference?: string | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             /** First Name */
             first_name?: string | null;
             gender?: components["schemas"]["GenderEnum"] | null;
@@ -6547,39 +6124,24 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** On Waitlist */
+            on_waitlist?: boolean | null;
             /** Status */
             status?: string | null;
-            /** Suburb */
-            suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-            waitlist?: components["schemas"]["SangatWaitlistPayload"] | null;
         };
         /**
-         * SangatWaitlistPayload
-         * @description Default SATSANG waitlist checkbox and its Sevadar-owned fields.
+         * SevaAreaCreate
+         * @description Create a new node. ``event_type_id`` is required only for a new
+         *     depth-0 category — a new area/sub-area inherits its parent's event type.
          */
-        SangatWaitlistPayload: {
-            /** Birth Year */
-            birth_year?: number | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
-            /** On Waitlist */
-            on_waitlist: boolean;
-        };
-        /** SevaAreaCreate */
         SevaAreaCreate: {
             /** Event Type Id */
             event_type_id?: string | null;
             /** Name */
             name: string;
-            /** Parent Centre Id */
-            parent_centre_id?: string | null;
             /** Parent Id */
             parent_id?: string | null;
-            /** Sort Order */
-            sort_order?: number | null;
         };
         /** SevaAreaRead */
         SevaAreaRead: {
@@ -6600,12 +6162,8 @@ export interface components {
             is_active: boolean;
             /** Name */
             name: string;
-            /** Parent Centre Id */
-            parent_centre_id: string;
             /** Parent Id */
             parent_id: string | null;
-            /** Sort Order */
-            sort_order: number;
         };
         /** SevaAreaSummary */
         SevaAreaSummary: {
@@ -6624,12 +6182,6 @@ export interface components {
             is_active?: boolean | null;
             /** Name */
             name?: string | null;
-            /** Parent Id */
-            parent_id?: string | null;
-            /** Reorder */
-            reorder?: ("up" | "down") | null;
-            /** Sort Order */
-            sort_order?: number | null;
         };
         /**
          * SevaCreateBody
@@ -6638,8 +6190,11 @@ export interface components {
         SevaCreateBody: {
             /** Event Id */
             event_id: string;
-            /** @default SEVADAR */
-            role: components["schemas"]["SevaRole"];
+            /**
+             * Role
+             * @default SEVADAR
+             */
+            role: string;
             /** Seva Area Id */
             seva_area_id: string;
             /** Start Date */
@@ -6824,7 +6379,7 @@ export interface components {
          * SevaRole
          * @enum {string}
          */
-        SevaRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE";
+        SevaRole: "SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD";
         /**
          * SevaStatus
          * @enum {string}
@@ -6834,7 +6389,8 @@ export interface components {
         SevaUpdateBody: {
             /** End Date */
             end_date?: string | null;
-            role?: components["schemas"]["SevaRole"] | null;
+            /** Role */
+            role?: string | null;
             /** Seva Area Id */
             seva_area_id?: string | null;
             /** Start Date */
@@ -7011,8 +6567,6 @@ export interface components {
             qr_code?: string | null;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
-            /** Relevant Experience Yrs */
-            relevant_experience_yrs?: string | null;
             /** Role */
             role?: string | null;
             /** Sangat Human Ref */
@@ -7034,6 +6588,11 @@ export interface components {
             suburb?: string | null;
             /** Title */
             title?: string | null;
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
             /** Year Initiated */
             year_initiated?: number | null;
         };
@@ -7187,16 +6746,6 @@ export interface components {
             contact_preference?: components["schemas"]["ContactPreference"] | null;
             /** Current Occupation */
             current_occupation?: string | null;
-            /** Duplicate Action */
-            duplicate_action?: ("CREATE_SEPARATE" | "USE_EXISTING") | null;
-            /** Duplicate Candidate Id */
-            duplicate_candidate_id?: string | null;
-            /** Duplicate Field Decisions */
-            duplicate_field_decisions?: {
-                [key: string]: unknown;
-            };
-            /** Duplicate Score */
-            duplicate_score?: number | null;
             /** Email */
             email?: string | null;
             /** Emergency Contacts */
@@ -7226,23 +6775,24 @@ export interface components {
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
-            /** Relevant Experience Yrs */
-            relevant_experience_yrs?: number | string | null;
             /** Sangat Id */
             sangat_id?: string | null;
-            /** @default Active */
-            status: components["schemas"]["SevadarStatus"];
+            /**
+             * Status
+             * @default ACTIVE
+             */
+            status: string;
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
             /** Year Initiated */
             year_initiated?: number | null;
         };
-        /**
-         * SevadarStatus
-         * @enum {string}
-         */
-        SevadarStatus: "Active" | "Cancelled" | "On Break" | "Pipeline" | "Closed" | "Blocked";
         /**
          * SevadarUpdate
          * @description Editable fields across the whole sevadar profile.
@@ -7288,12 +6838,13 @@ export interface components {
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
-            /** Relevant Experience Yrs */
-            relevant_experience_yrs?: number | string | null;
-            status?: components["schemas"]["SevadarStatus"] | null;
+            /** Status */
+            status?: string | null;
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
+            /** Verified */
+            verified?: boolean | null;
             /** Year Initiated */
             year_initiated?: number | null;
         };
@@ -7303,8 +6854,6 @@ export interface components {
             birth_year?: number | null;
             /** Current Occupation */
             current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             /** General Comments */
             general_comments?: string | null;
             /**
@@ -7325,8 +6874,8 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
-            /** @default Pipeline */
-            status: components["schemas"]["SevadarStatus"];
+            /** @default PENDING */
+            status: components["schemas"]["SevdarStatus"];
             /** Year Initiated */
             year_initiated?: number | null;
         };
@@ -7336,8 +6885,6 @@ export interface components {
             birth_year: number | null;
             /** Current Occupation */
             current_occupation: string | null;
-            /** Email */
-            email?: string | null;
             /** General Comments */
             general_comments: string | null;
             /** Human Ref */
@@ -7350,6 +6897,8 @@ export interface components {
             induction_completed_at?: string | null;
             /** Is Initiated */
             is_initiated: boolean;
+            /** Last Verified At */
+            last_verified_at: string | null;
             /** Legacy Sevadar Id */
             legacy_sevadar_id?: number | null;
             /** Previous Occupation */
@@ -7371,10 +6920,17 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date: string | null;
-            status: components["schemas"]["SevadarStatus"];
+            status: components["schemas"]["SevdarStatus"];
+            /** Verified */
+            verified: boolean;
             /** Year Initiated */
             year_initiated: number | null;
         };
+        /**
+         * SevdarStatus
+         * @enum {string}
+         */
+        SevdarStatus: "ACTIVE" | "INACTIVE" | "BLOCKED" | "PENDING";
         /** SuburbOption */
         SuburbOption: {
             /** Name */
@@ -7519,7 +7075,7 @@ export interface components {
          * TitleEnum
          * @enum {string}
          */
-        TitleEnum: "MR" | "MRS" | "MS" | "OTHER";
+        TitleEnum: "Mr" | "Mrs" | "Ms" | "Dr" | "Other";
         /**
          * TourCanonicalisationVersion
          * @enum {string}
@@ -9165,175 +8721,6 @@ export interface operations {
             };
         };
     };
-    candidates_api_v1_duplicate_matching_candidates_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DuplicateMatchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_review_api_v1_duplicate_matching_reviews_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DuplicateReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_threshold_api_v1_duplicate_matching_threshold_get: {
-        parameters: {
-            query?: {
-                centre_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DuplicateThresholdRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_centre_threshold_api_v1_duplicate_matching_threshold_centres__centre_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                centre_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DuplicateThresholdUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DuplicateThresholdRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_global_threshold_api_v1_duplicate_matching_threshold_global_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DuplicateThresholdUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DuplicateThresholdRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_events_api_v1_events_get: {
         parameters: {
             query?: {
@@ -9391,105 +8778,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_event_type_admin_api_v1_events_event_types_get: {
-        parameters: {
-            query?: {
-                include_inactive?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventTypeRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_event_type_api_v1_events_event_types_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventTypeCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventTypeRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_event_type_api_v1_events_event_types__event_type_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                event_type_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventTypeUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventTypeRead"];
                 };
             };
             /** @description Validation Error */
@@ -9573,7 +8861,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                /** @description Search by suburb, family member name or phone (digits) */
+                /** @description Search by suburb or active family member name */
                 search?: string | null;
                 limit?: number | null;
             };
@@ -9607,7 +8895,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                /** @description Search by suburb, family member name or phone (digits) */
+                /** @description Search by suburb or active family member name */
                 search?: string | null;
                 limit?: number;
             };
@@ -10438,208 +9726,6 @@ export interface operations {
             };
         };
     };
-    retry_deletion_api_v1_person_deletion_operations__operation_id__retry_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                operation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resolve_deletion_review_api_v1_person_deletion_reviews__review_id__resolve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                review_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewResolution"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preflight_sangat_deletion_api_v1_person_deletion_sangat__sangat_id__get: {
-        parameters: {
-            query?: {
-                physical_card_returned?: boolean | null;
-            };
-            header?: never;
-            path: {
-                sangat_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonDeletionPreflight"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_sangat_api_v1_person_deletion_sangat__sangat_id__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sangat_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonDeletionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonDeletionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preflight_sevadar_deletion_api_v1_person_deletion_sevadar__sevadar_id__get: {
-        parameters: {
-            query?: {
-                physical_card_returned?: boolean | null;
-            };
-            header?: never;
-            path: {
-                sevadar_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonDeletionPreflight"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_sevadar_api_v1_person_deletion_sevadar__sevadar_id__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sevadar_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonDeletionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonDeletionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     check_in_qr_api_v1_qr_credentials_check_in_post: {
         parameters: {
             query?: never;
@@ -10995,7 +10081,6 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                search?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 year?: number | null;
@@ -11035,7 +10120,6 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                search?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 year?: number | null;
@@ -11328,7 +10412,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
-                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE") | null;
+                role?: ("SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD") | null;
                 event_id?: string | null;
                 limit?: number;
             };
@@ -11365,7 +10449,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
-                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE") | null;
+                role?: ("SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD") | null;
                 event_id?: string | null;
                 limit?: number;
             };
@@ -11569,9 +10653,7 @@ export interface operations {
     };
     list_categories_api_v1_rotation_categories_get: {
         parameters: {
-            query?: {
-                centre_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -11585,15 +10667,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryOption"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -12229,10 +11302,10 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 search?: string | null;
-                /** @description MALE | FEMALE */
-                gender?: string | null;
                 /** @description all | sevadars | non_sevadars */
                 filter?: string | null;
+                /** @description M | F | O | U */
+                gender?: string | null;
                 status?: string | null;
                 /** @description Case-insensitive contains match on household suburb */
                 suburb?: string | null;
@@ -12539,10 +11612,10 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 search?: string | null;
-                /** @description MALE | FEMALE */
-                gender?: string | null;
                 /** @description all | sevadars | non_sevadars */
                 filter?: string | null;
+                /** @description M | F | O | U */
+                gender?: string | null;
                 status?: string | null;
                 /** @description Case-insensitive contains match on household suburb */
                 suburb?: string | null;
@@ -12681,11 +11754,15 @@ export interface operations {
     list_seva_areas_api_v1_seva_areas_get: {
         parameters: {
             query?: {
-                centre_id?: string | null;
+                /** @description Filter to this category name (depth-0) */
                 category?: string | null;
+                /** @description Filter by event_type code */
                 event_type?: string | null;
+                /** @description Return only nodes at this depth (0=categories) */
                 depth?: number | null;
+                /** @description Return flat list instead of nested tree */
                 flat?: boolean;
+                /** @description Include inactive nodes */
                 include_inactive?: boolean;
             };
             header?: never;
@@ -13176,10 +12253,12 @@ export interface operations {
                 /** @description Category name e.g. 'Satsang' */
                 category?: string | null;
                 status?: string | null;
-                /** @description MALE | FEMALE */
+                /** @description M | F | O | U */
                 gender?: string | null;
                 /** @description Filter on is_initiated */
                 initiated?: boolean | null;
+                /** @description Filter on verified */
+                verified?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
                 /** @description Search by name or phone (digits) */
@@ -13437,10 +12516,12 @@ export interface operations {
                 /** @description Category name e.g. 'Satsang' */
                 category?: string | null;
                 status?: string | null;
-                /** @description MALE | FEMALE */
+                /** @description M | F | O | U */
                 gender?: string | null;
                 /** @description Filter on is_initiated */
                 initiated?: boolean | null;
+                /** @description Filter on verified */
+                verified?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
                 /** @description Search by name or phone (digits) */
@@ -13715,78 +12796,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceTodayStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    correct_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__correct_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sevadar_id: string;
-                attendance_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceCorrectRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceRecord"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    void_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__void_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sevadar_id: string;
-                attendance_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceVoidRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceRecord"];
                 };
             };
             /** @description Validation Error */

@@ -77,7 +77,6 @@ def test_export_formula_neutralised(authz_client, session: Session) -> None:
     event.name = "=1+1"
     session.add(event)
     leaf = SevaArea(
-        parent_centre_id=centre.id,
         event_type_id=et.id,
         parent_id=area.id,
         name="@CMD|drop",
@@ -141,7 +140,6 @@ def test_export_checksum_and_frozen_filters(authz_client, session: Session) -> N
 def test_export_total_matches_summary(authz_client, session: Session) -> None:
     centre, _et, _cat, area, leaf, event, user = _world(session, "TT")
     leaf2 = SevaArea(
-        parent_centre_id=centre.id,
         event_type_id=event.event_type_id,
         parent_id=area.id,
         name="Leaf TT2",

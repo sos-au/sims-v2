@@ -34,9 +34,9 @@ from app.models.sevadar import (
     Sevadar,
     SevadarCertificate,
     SevadarProfileKind,
-    SevadarStatus,
+    SevdarStatus,
 )
-from app.services import audit_service, seva_service
+from app.services import audit_service
 from app.services.files import set_sevadar_photo
 from app.services.identifiers import IdentifierAliasConflict, create_external_alias
 from app.services.presentation_filenames import (
@@ -252,7 +252,7 @@ def build_handoff_packet(
     row = db.execute(
         text(
             "SELECT s.first_name, s.last_name, s.preferred_name, s.title, s.gender, "
-            "s.mobile, sd.email, sd.birth_year, sd.photo_file_id, "
+            "s.mobile, s.email, s.birth_year, sd.photo_file_id, "
             "sd.is_initiated, sd.year_initiated "
             "FROM sevadar sd JOIN sangat s ON s.id = sd.sangat_id WHERE sd.id = :sid"
         ),
@@ -311,7 +311,7 @@ def export_placement_handoff(
     placement_id: str,
 ) -> GuestHandoffExportResponse:
     sevadar = db.get(Sevadar, sevadar_id)
-    if sevadar is None:
+    if sevadar is None or sevadar.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     if sevadar.profile_kind == SevadarProfileKind.HOSTED_GUEST.value:
         raise HTTPException(
@@ -485,6 +485,8 @@ def import_hosted_guest(
         title=_parse_title(packet.title),
         gender=_parse_gender(packet.gender),
         mobile=packet.mobile,
+        email=packet.email,
+        birth_year=packet.birth_year,
         status=SangatStatus.ACTIVE,
         created_by=actor_id,
         updated_by=actor_id,
@@ -494,12 +496,12 @@ def import_hosted_guest(
 
     sevadar = Sevadar(
         sangat_id=sangat.id,
-        email=packet.email,
-        status=SevadarStatus.ACTIVE,
+        status=SevdarStatus.ACTIVE,
         profile_kind=SevadarProfileKind.HOSTED_GUEST.value,
         is_initiated=packet.is_initiated,
         year_initiated=packet.year_initiated,
         birth_year=packet.birth_year,
+        verified=False,
         created_by=actor_id,
         updated_by=actor_id,
     )
@@ -662,12 +664,6 @@ def end_hosted_guest(
             detail="Hosted guest is not active",
         )
 
-    sevadar = db.get(Sevadar, row.local_sevadar_id)
-    if sevadar is not None:
-        seva_service.assert_no_active_seva_before_status_change(
-            db, sevadar.id, SevadarStatus.CLOSED
-        )
-
     now = ended_at or utc_now()
     if now.tzinfo is not None:
         now = now.replace(tzinfo=None)
@@ -676,8 +672,9 @@ def end_hosted_guest(
     row.updated_by = actor_id
     db.add(row)
 
+    sevadar = db.get(Sevadar, row.local_sevadar_id)
     if sevadar is not None:
-        sevadar.status = SevadarStatus.CLOSED
+        sevadar.status = SevdarStatus.INACTIVE
         sevadar.updated_by = actor_id
         db.add(sevadar)
 

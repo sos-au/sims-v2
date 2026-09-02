@@ -19,14 +19,12 @@ import {
   useUpdateSangat,
   useFamilies,
   useAssignFamily,
-  SANGAT_STATUS_OPTIONS,
   type SangatUpdate,
 } from "@/lib/sangat-api";
 import type {
   ContactPreference,
   Gender,
   SangatDetail,
-  SangatStatus,
   Title,
 } from "@/lib/api-types";
 import {
@@ -94,19 +92,17 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     last_name: sangat.last_name ?? "",
     title: sangat.title ? (sangat.title as Title) : null,
     middle_name: sangat.middle_name ?? "",
-    gender: (sangat.gender ?? "") as Gender,
+    gender: (sangat.gender ?? "U") as Gender,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
+    email: sangat.email ?? "",
     status: sangat.status,
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
     comments: sangat.comments ?? "",
-    waitlist: {
-      on_waitlist: sangat.on_waitlist,
-      email: undefined,
-      birth_year: undefined,
-      current_occupation: undefined,
-    },
+    birth_year: sangat.birth_year ?? null,
+    current_occupation: sangat.current_occupation ?? "",
+    on_waitlist: sangat.on_waitlist,
   };
 }
 
@@ -119,7 +115,6 @@ function EditSangatForm({
 }) {
   const router = useRouter();
   const update = useUpdateSangat(sangatId);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const { centre, centreId } = useCentre();
   const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(sangatId);
@@ -128,13 +123,9 @@ function EditSangatForm({
   const [form, setForm] = React.useState<SangatUpdate>(() =>
     sangatToForm(sangat),
   );
+
   const set = <K extends keyof SangatUpdate>(k: K, v: SangatUpdate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-  const setWaitlist = (patch: Partial<NonNullable<SangatUpdate["waitlist"]>>) =>
-    setForm((f) => ({
-      ...f,
-      waitlist: { ...f.waitlist, ...patch } as SangatUpdate["waitlist"],
-    }));
 
   const householdLabel = householdDisplayLabel({
     surname: surnameFromMembers([
@@ -149,43 +140,19 @@ function EditSangatForm({
   const displayName = [firstName, middleName, lastName].some(Boolean)
     ? fullName(firstName, lastName, middleName)
     : "Sangat";
+
   const onSave = () => {
-    setSubmitError(null);
-    const waitlist = form.waitlist;
-    const requiresPipelineFields =
-      waitlist?.on_waitlist &&
-      !sangat.sevadar?.has_active_seva &&
-      !sangat.sevadar;
-    if (requiresPipelineFields && !waitlist?.email?.trim())
-      return toast.error("Email is required for the seva waitlist");
-    if (requiresPipelineFields && waitlist?.birth_year == null)
-      return toast.error("Birth year is required for the seva waitlist");
-    if (requiresPipelineFields && !waitlist?.current_occupation?.trim())
-      return toast.error(
-        "Current occupation is required for the seva waitlist",
-      );
     update.mutate(form, {
-      onSuccess: (data) => {
-        if (!waitlist?.on_waitlist) {
-          toast.success("Removed from seva waitlist");
-        } else {
-          toast.success(
-            data?.sevadar?.status === "Pipeline"
-              ? "Added to seva waitlist as Pipeline"
-              : "Added to seva waitlist",
-          );
-        }
+      onSuccess: () => {
+        toast.success("Sangat person updated");
         router.push(`/sangat/${sangatId}`);
       },
       onError: (error) => {
         const detail = (error as { response?: { data?: { detail?: string } } })
           ?.response?.data?.detail;
-        const message =
-          typeof detail === "string"
-            ? detail
-            : "Could not save changes. Check the fields and try again.";
-        setSubmitError(message);
-        toast.error(message);
+        toast.error(
+          typeof detail === "string" ? detail : "Could not save changes",
+        );
       },
     });
   };
@@ -205,28 +172,14 @@ function EditSangatForm({
           <h1 className="title">{displayName}</h1>
         </div>
       </div>
-      {submitError && (
-        <div className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          <p>{submitError}</p>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onSave}
-          >
-            Try again
-          </button>
-        </div>
-      )}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
-        <div className="task8-form-grid">
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
           <Field label="Title">
             <select
               style={inputStyle}
@@ -236,10 +189,11 @@ function EditSangatForm({
               }
             >
               <option value="">—</option>
-              <option value="MR">Mr</option>
-              <option value="MRS">Mrs</option>
-              <option value="MS">Ms</option>
-              <option value="OTHER">Other</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
             </select>
           </Field>
           <Field label="First name">
@@ -256,7 +210,7 @@ function EditSangatForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Family name">
+          <Field label="Last name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -266,12 +220,13 @@ function EditSangatForm({
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? ""}
+              value={form.gender ?? "U"}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="">—</option>
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
+              <option value="M">Male</option>
+              <option value="F">Female</option>
+              <option value="O">Other</option>
+              <option value="U">Unspecified</option>
             </select>
           </Field>
           <Field label="Household suburb">
@@ -296,6 +251,13 @@ function EditSangatForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
+          <Field label="Email">
+            <input
+              style={inputStyle}
+              value={form.email ?? ""}
+              onChange={(e) => set("email", e.target.value)}
+            />
+          </Field>
         </div>
       </div>
 
@@ -303,18 +265,19 @@ function EditSangatForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sangat status
         </h2>
-        <div className="task8-form-grid">
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
           <Field label="Status">
             <select
               style={inputStyle}
               value={form.status ?? "ACTIVE"}
-              onChange={(e) => set("status", e.target.value as SangatStatus)}
+              onChange={(e) => set("status", e.target.value)}
             >
-              {SANGAT_STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+              <option value="DECEASED">Deceased</option>
+              <option value="MOVED">Moved</option>
             </select>
           </Field>
           <Field label="Contact preference">
@@ -345,7 +308,9 @@ function EditSangatForm({
           Seva waitlist
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Place this sangat person on the Satsang seva waitlist.
+          Place this sangat person on the Satsang seva waitlist. Capture their
+          year of birth and current occupation so callers can prioritise during
+          rotation.
         </p>
         <label
           className="row"
@@ -353,44 +318,43 @@ function EditSangatForm({
         >
           <input
             type="checkbox"
-            checked={!!form.waitlist?.on_waitlist}
-            onChange={(e) => setWaitlist({ on_waitlist: e.target.checked })}
+            checked={!!form.on_waitlist}
+            onChange={(e) => set("on_waitlist", e.target.checked)}
             style={{ width: 16, height: 16, accentColor: "var(--indigo-600)" }}
           />
           <span style={{ fontSize: 14, color: "var(--ink)", fontWeight: 600 }}>
             On the seva waitlist
           </span>
         </label>
-        {form.waitlist?.on_waitlist && (
-          <div className="task8-pipeline-details">
-            <strong style={{ fontSize: 13 }}>Pipeline details</strong>
-            <Field label="Email">
+        {form.on_waitlist && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 16,
+              marginTop: 16,
+            }}
+          >
+            <Field label="Year of birth">
               <input
-                style={inputStyle}
-                type="email"
-                value={form.waitlist.email ?? ""}
-                onChange={(e) => setWaitlist({ email: e.target.value })}
-              />
-            </Field>
-            <Field label="Birth year">
-              <input
-                style={inputStyle}
                 type="number"
-                value={form.waitlist.birth_year ?? ""}
+                style={inputStyle}
+                value={form.birth_year ?? ""}
                 onChange={(e) =>
-                  setWaitlist({
-                    birth_year: e.target.value ? Number(e.target.value) : null,
-                  })
+                  set(
+                    "birth_year",
+                    e.target.value ? Number(e.target.value) : null,
+                  )
                 }
+                placeholder="e.g. 1985"
               />
             </Field>
             <Field label="Current occupation">
               <input
                 style={inputStyle}
-                value={form.waitlist.current_occupation ?? ""}
-                onChange={(e) =>
-                  setWaitlist({ current_occupation: e.target.value })
-                }
+                value={form.current_occupation ?? ""}
+                onChange={(e) => set("current_occupation", e.target.value)}
+                placeholder="e.g. Engineer"
               />
             </Field>
           </div>

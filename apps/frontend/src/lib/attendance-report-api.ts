@@ -47,7 +47,6 @@ export interface SevadarAttendanceReportResponse {
 
 export interface AttendanceReportFilters {
   centreId: string | null;
-  search?: string | null;
   dateFrom?: string | null;
   dateTo?: string | null;
   year?: number | null;
@@ -61,7 +60,6 @@ export interface AttendanceReportFilters {
 function filterParams(p: AttendanceReportFilters) {
   return {
     ...(p.centreId ? { centre_id: p.centreId } : {}),
-    ...(p.search?.trim() ? { search: p.search.trim() } : {}),
     ...(p.dateFrom ? { date_from: p.dateFrom } : {}),
     ...(p.dateTo ? { date_to: p.dateTo } : {}),
     ...(p.year != null ? { year: p.year } : {}),
@@ -80,7 +78,6 @@ export function useSevadarAttendanceReport(
   return useQuery({
     queryKey: queryKeys.attendanceReport(
       p.centreId,
-      p.search ?? "",
       p.dateFrom ?? "",
       p.dateTo ?? "",
       p.year ?? "",

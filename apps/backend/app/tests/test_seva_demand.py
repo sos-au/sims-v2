@@ -55,7 +55,6 @@ def _taxonomy(
     session: Session,
     *,
     suffix: str,
-    parent_centre_id: str,
     event_type_code: str | None = None,
     leaf_name: str = "Kitchen",
     leaf_code: str | None = None,
@@ -65,14 +64,12 @@ def _taxonomy(
         name=f"Event type {suffix}",
     )
     category = SevaArea(
-        parent_centre_id=parent_centre_id,
         event_type_id=et.id,
         name=f"Category {suffix}",
         code=f"CAT.{suffix}",
         depth=0,
     )
     area = SevaArea(
-        parent_centre_id=parent_centre_id,
         event_type_id=et.id,
         parent_id=category.id,
         name=f"Area {suffix}",
@@ -80,7 +77,6 @@ def _taxonomy(
         depth=1,
     )
     leaf = SevaArea(
-        parent_centre_id=parent_centre_id,
         event_type_id=et.id,
         parent_id=area.id,
         name=leaf_name,
@@ -120,7 +116,7 @@ def _make_event(
 
 def _fixture_pair(session: Session, suffix: str = "A") -> tuple[Centre, Event, SevaArea, User]:
     centre = _make_centre(session, f"C{suffix}", f"Centre {suffix}")
-    et, leaf = _taxonomy(session, suffix=suffix, parent_centre_id=centre.id)
+    et, leaf = _taxonomy(session, suffix=suffix)
     event = _make_event(session, centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}")
     user = _make_user(session, email=f"admin{suffix.lower()}@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
@@ -182,15 +178,8 @@ def test_terminal_depth1_area_accepted(authz_client, session: Session) -> None:
     """Two-level taxonomy: depth-1 with no children is an assignable leaf (matches seva)."""
     centre = _make_centre(session, "TD1", "Terminal D1")
     et = EventType(code="ET-TD1", name="Type TD1")
-    category = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        name="Cat TD1",
-        code="CAT.TD1",
-        depth=0,
-    )
+    category = SevaArea(event_type_id=et.id, name="Cat TD1", code="CAT.TD1", depth=0)
     area = SevaArea(
-        parent_centre_id=centre.id,
         event_type_id=et.id,
         parent_id=category.id,
         name="Kitchen",
@@ -222,7 +211,6 @@ def test_attendance_register_rejected(authz_client, session: Session) -> None:
     et = session.get(EventType, event.event_type_id)
     assert et is not None
     atte = SevaArea(
-        parent_centre_id=centre.id,
         event_type_id=et.id,
         name="Attendance Register",
         code=f"REGS.ADMTN.ATTE.{centre.code}",
@@ -242,9 +230,7 @@ def test_attendance_register_rejected(authz_client, session: Session) -> None:
 def test_event_type_mismatch_rejected(authz_client, session: Session) -> None:
     centre, event, _leaf, user = _fixture_pair(session, "M")
     authz_client.set_user(user)
-    other_et, other_leaf = _taxonomy(
-        session, suffix="M2", event_type_code="ET-M2", parent_centre_id=centre.id
-    )
+    other_et, other_leaf = _taxonomy(session, suffix="M2", event_type_code="ET-M2")
     assert other_et.id != event.event_type_id
     resp = authz_client.post(
         API,
@@ -298,7 +284,7 @@ def test_parent_sees_satellite_demand(authz_client, session: Session) -> None:
         centre_type=CentreType.SATELLITE,
         parent_centre_id=parent.id,
     )
-    et, leaf = _taxonomy(session, suffix="PS", parent_centre_id=parent.id)
+    et, leaf = _taxonomy(session, suffix="PS")
     event = _make_event(session, centre_id=sat.id, event_type_id=et.id, name="Sat Event")
     sat_admin = _make_user(session, email="sat@sims.org.au")
     _assign(session, sat_admin, Role.CENTRE_ADMIN, centre_id=sat.id)

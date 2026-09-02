@@ -32,20 +32,7 @@ from app.services.seva_report import (
 
 router = APIRouter(prefix="/reports/seva", tags=["reports-seva"])
 
-SevaRoleFilter = Literal[
-    "SEVADAR",
-    "HEAD_SEVADAR",
-    "SECOND_INCHARGE",
-    "RELIEF_SEVADAR",
-    "ASSISTANT_SECRETARY",
-    "TREASURER",
-    "CONVENOR",
-    "SECRETARY",
-    "NATIONAL_TREASURER",
-    "CHAIRMAN",
-    "REPRESENTATIVE",
-    "THIRD_INCHARGE",
-]
+SevaRoleFilter = Literal["SEVADAR", "COORDINATOR", "ASSISTANT_COORDINATOR", "LEAD"]
 
 
 class SevaReportFilters(BaseModel):

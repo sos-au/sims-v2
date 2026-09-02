@@ -10,7 +10,7 @@ from app.models.id_card import IdCard, IdCardStatus
 from app.models.qr_credential import QrCredential, QrCredentialKind
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -46,7 +46,7 @@ def _make_sevadar(session: Session, centre_id: str, first_name: str = "Card") ->
     session.flush()
     sd = Sevadar(
         sangat_id=sangat.id,
-        status=SevadarStatus.ACTIVE,
+        status=SevdarStatus.ACTIVE,
         legacy_sevadar_id=4242,
     )
     session.add(sd)

@@ -42,7 +42,7 @@ from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva_area import Event, EventType
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import attendance_reconciliation
@@ -72,14 +72,11 @@ def _world(session: Session) -> tuple[Centre, str, Sevadar]:
         first_name="Asha",
         last_name="Singh",
         mobile="0400000001",
+        email="asha@example.invalid",
     )
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(
-        sangat_id=sangat.id,
-        status=SevadarStatus.ACTIVE,
-        email="asha@example.invalid",
-    )
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     session.add(sevadar)
     session.commit()
     return centre, user.id, sevadar
@@ -303,7 +300,7 @@ def test_decision_rejects_target_from_other_centre(migrated_session: Session) ->
     other_sangat = Sangat(centre_id=other.id, first_name="Other")
     migrated_session.add(other_sangat)
     migrated_session.flush()
-    other_sevadar = Sevadar(sangat_id=other_sangat.id, status=SevadarStatus.ACTIVE)
+    other_sevadar = Sevadar(sangat_id=other_sangat.id, status=SevdarStatus.ACTIVE)
     migrated_session.add(other_sevadar)
     migrated_session.commit()
     batch = attendance_reconciliation.create_import_batch(

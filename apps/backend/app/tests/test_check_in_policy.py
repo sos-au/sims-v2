@@ -16,7 +16,7 @@ from app.models.sevadar import (
     CertificateType,
     Sevadar,
     SevadarCertificate,
-    SevadarStatus,
+    SevdarStatus,
 )
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -33,7 +33,7 @@ def _sevadar(session: Session, code: str) -> tuple[Centre, Sevadar]:
     sangat = Sangat(centre_id=centre.id, first_name="Test", last_name="Sevadar")
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)
@@ -83,7 +83,6 @@ def test_tour_gate_requires_active_current_assignment(session: Session) -> None:
     centre, sevadar = _sevadar(session, "GATE-TOUR")
     event_type = EventType(code="TOUR", name="Tour")
     area = SevaArea(
-        parent_centre_id=centre.id,
         event_type=event_type,
         name="Tour seva",
         code="GATE-TOUR-AREA",

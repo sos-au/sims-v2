@@ -26,7 +26,7 @@ from app.models.rotation import (
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
 
@@ -142,8 +142,10 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
             Seva.seva_area_id.in_(list(all_leaf_ids)),
             Event.centre_id == cycle.centre_id,
             Sangat.centre_id == cycle.centre_id,
+            Sangat.deleted_at.is_(None),
             Sangat.status == SangatStatus.ACTIVE,
-            Sevadar.status == SevadarStatus.ACTIVE,
+            Sevadar.deleted_at.is_(None),
+            Sevadar.status == SevdarStatus.ACTIVE,
         )
     )
 
@@ -245,7 +247,8 @@ def _fetch_sangat_basic(
             "SELECT m.first_name, m.last_name, m.gender, sv.photo_file_id, "
             "sv.id IS NOT NULL "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
-            "WHERE m.id = :sid"
+            "AND sv.deleted_at IS NULL "
+            "WHERE m.id = :sid AND m.deleted_at IS NULL"
         ),
         {"sid": sangat_id},
     ).first()
@@ -374,8 +377,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     caller_comments: list[str] = []
     if proposal.from_waitlist:
         mrow = db.execute(
-            text("SELECT sd.birth_year FROM sevadar sd WHERE sd.sangat_id = :sid"),
-            {"sid": proposal.sangat_id},
+            text("SELECT birth_year FROM sangat WHERE id = :sid"), {"sid": proposal.sangat_id}
         ).first()
         if mrow and mrow[0]:
             age = date.today().year - int(mrow[0])

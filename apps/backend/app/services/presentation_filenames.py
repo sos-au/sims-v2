@@ -118,7 +118,7 @@ def resolve_sevadar_presentation_number(db: Session, sevadar_id: str) -> str | N
     from app.models.identifier_alias import IdentifierType
 
     sevadar = db.execute(
-        text("SELECT legacy_sevadar_id FROM sevadar WHERE id = :id"),
+        text("SELECT legacy_sevadar_id FROM sevadar WHERE id = :id AND deleted_at IS NULL"),
         {"id": sevadar_id},
     ).first()
     if sevadar is None:

@@ -79,13 +79,6 @@ class SevadarAttendance(AuditBase, table=True):
         default=None, max_length=255, nullable=True, index=True
     )
     manual_reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
-    void_reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
-    superseded_by_id: Optional[str] = Field(
-        default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True
-    )
-    corrects_attendance_id: Optional[str] = Field(
-        default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True
-    )
     deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
 
@@ -143,20 +136,6 @@ class AttendanceCreate(SQLModel):
     # Ops centre for the check-in; defaults to home when omitted.
     centre_id: Optional[str] = Field(default=None, max_length=36)
     manual_reason: Optional[str] = Field(default=None, max_length=500)
-
-
-class AttendanceVoidRequest(SQLModel):
-    """Void an attendance row — mandatory reason, append-only audit."""
-
-    reason: str = Field(max_length=500)
-
-
-class AttendanceCorrectRequest(SQLModel):
-    """Supersede an attendance row with corrected times."""
-
-    reason: str = Field(max_length=500)
-    start_time: Optional[datetime] = None
-    end_time: Optional[datetime] = None
 
 
 class AttendanceTodayStatus(SQLModel):

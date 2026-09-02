@@ -26,7 +26,7 @@ from app.models.attendance import (
 )
 from app.models.centre import Centre
 from app.models.sangat import Sangat
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.auth import EffectiveAccess
@@ -165,7 +165,7 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
     sangat = Sangat(centre_id=centre.id, first_name="Attendance")
     migrated_session.add(sangat)
     migrated_session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     migrated_session.add(sevadar)
     migrated_session.commit()
 
@@ -204,7 +204,7 @@ def test_attendance_api_rejects_ambiguous_centre_local_time(
     sangat = Sangat(centre_id=centre.id, first_name="DST")
     migrated_session.add(sangat)
     migrated_session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     migrated_session.add(sevadar)
     migrated_session.commit()
 
@@ -309,7 +309,6 @@ def test_legacy_import_rolls_back_delete_when_conversion_fails(monkeypatch) -> N
                         mob="1",
                         timezone="Australia/Melbourne",
                         state="VIC",
-                        centre_id="centre-1",
                     )
                 ]
             if "FROM seva_area" in query:

@@ -173,7 +173,7 @@ def test_centre_admin_cannot_create_national_custom_role(migrated_client, migrat
     assert response.status_code == 403
 
 
-def test_centre_role_accepts_centre_scoped_permission(migrated_client, migrated_session):
+def test_centre_role_rejects_national_only_permission(migrated_client, migrated_session):
     centre = Centre(name="Scoped Role Centre", code="SCOPED-ROLE")
     migrated_session.add(centre)
     migrated_session.commit()
@@ -186,14 +186,14 @@ def test_centre_role_accepts_centre_scoped_permission(migrated_client, migrated_
         headers={"x-csrf-token": csrf},
         json={
             "label": "Scoped taxonomy manager",
-            "description": "This remains centre scoped.",
+            "description": "This must remain national scope.",
             "permission_codes": ["seva_area.manage"],
-            "reason": "Verify centre-scoped permission boundary.",
+            "reason": "Verify national-only permission boundary.",
             "owner_centre_id": centre.id,
         },
     )
 
-    assert response.status_code == 201, response.text
+    assert response.status_code == 422, response.text
 
 
 def test_mixed_scope_user_needs_national_management_permission(migrated_client, migrated_session):

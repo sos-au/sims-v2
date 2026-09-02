@@ -97,13 +97,6 @@ export default function CertificateReportPage() {
     }
   }
 
-  function clearAllFilters() {
-    setSearch("");
-    setCertificateCode(DEFAULT_CERTIFICATE_CODE);
-    setCertificateStatus("");
-    setLeadDays(30);
-  }
-
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -215,13 +208,6 @@ export default function CertificateReportPage() {
               onChange={(e) => setLeadDays(Number(e.target.value) || 0)}
             />
           </Field>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={clearAllFilters}
-          >
-            Clear All
-          </button>
           <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${summary.row_count.toLocaleString()} results`

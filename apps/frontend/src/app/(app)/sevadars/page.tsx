@@ -47,27 +47,19 @@ const CATEGORIES = [
   "Spiritual",
   "National",
 ];
-const STATUSES = [
-  "All",
-  "Active",
-  "Cancelled",
-  "On Break",
-  "Pipeline",
-  "Closed",
-  "Blocked",
-];
+const STATUSES = ["All", "ACTIVE", "INACTIVE", "BLOCKED", "PENDING"];
 const STATUS_LABEL: Record<string, string> = {
   All: "All",
-  Active: "Active",
-  Cancelled: "Cancelled",
-  "On Break": "On Break",
-  Pipeline: "Pipeline",
-  Closed: "Closed",
-  Blocked: "Blocked",
+  ACTIVE: "Active",
+  INACTIVE: "Inactive",
+  BLOCKED: "Blocked",
+  PENDING: "Pending",
 };
 const GENDER_OPTS = [
-  { value: "MALE", label: "Male" },
-  { value: "FEMALE", label: "Female" },
+  { value: "M", label: "Male" },
+  { value: "F", label: "Female" },
+  { value: "O", label: "Other" },
+  { value: "U", label: "Unspecified" },
 ];
 const YES_NO_OPTS = [
   { value: "true", label: "Yes" },
@@ -87,13 +79,13 @@ function fmtPhone(p?: string | null) {
 
 function statusBadge(s: string) {
   const label = STATUS_LABEL[s] ?? s;
-  if (s === "Active")
+  if (s === "ACTIVE")
     return (
       <Badge kind="gray" dot="var(--indigo)">
         {label}
       </Badge>
     );
-  if (s === "Blocked")
+  if (s === "BLOCKED")
     return (
       <Badge kind="gray" dot="var(--danger)">
         {label}
@@ -115,6 +107,7 @@ export default function SevadarsPage() {
   const [status, setStatus] = React.useState("All");
   const [gender, setGender] = React.useState("");
   const [initiated, setInitiated] = React.useState("");
+  const [verified, setVerified] = React.useState("");
   const [sevaAreaId, setSevaAreaId] = React.useState("");
   const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState(0);
@@ -122,11 +115,12 @@ export default function SevadarsPage() {
     key: "",
     ids: EMPTY_SELECTION,
   });
-  const areaGroups = useSevaAreaGroups(centreId);
+  const areaGroups = useSevaAreaGroups();
   const activeFilterCount =
     (cat !== "All" ? 1 : 0) +
     (gender ? 1 : 0) +
     (initiated ? 1 : 0) +
+    (verified ? 1 : 0) +
     (sevaAreaId ? 1 : 0);
 
   React.useEffect(() => {
@@ -141,6 +135,7 @@ export default function SevadarsPage() {
     status,
     gender: gender || undefined,
     initiated: initiated === "" ? null : initiated === "true",
+    verified: verified === "" ? null : verified === "true",
     sevaAreaId: sevaAreaId || undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
@@ -154,6 +149,7 @@ export default function SevadarsPage() {
     status,
     gender,
     initiated,
+    verified,
     sevaAreaId,
     page,
   ].join("|");
@@ -194,6 +190,7 @@ export default function SevadarsPage() {
           status,
           gender: gender || undefined,
           initiated: initiated === "" ? null : initiated === "true",
+          verified: verified === "" ? null : verified === "true",
           sevaAreaId: sevaAreaId || undefined,
           search: debounced || undefined,
         }),
@@ -498,6 +495,23 @@ export default function SevadarsPage() {
                   value={initiated}
                   onChange={(e) => {
                     setInitiated(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All</option>
+                  {YES_NO_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Verified">
+                <select
+                  style={inputStyle}
+                  value={verified}
+                  onChange={(e) => {
+                    setVerified(e.target.value);
                     setPage(0);
                   }}
                 >

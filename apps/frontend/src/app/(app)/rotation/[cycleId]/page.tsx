@@ -42,7 +42,7 @@ export default function RotationBoardPage() {
   const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId);
   const { data: proposals = [], isLoading: propsLoading } =
     useProposals(cycleId);
-  const areaNames = useAreaNames("Satsang", cycle?.centre_id ?? centre?.id);
+  const areaNames = useAreaNames("Satsang");
   const confirmCycle = useConfirmCycle(cycleId);
   const finaliseAll = useFinaliseAllProposals(cycleId);
   const removeAllocated = useBulkRemoveWaitlist();
@@ -171,11 +171,7 @@ export default function RotationBoardPage() {
       return false;
     if (leadersOnly) {
       const role = p.proposed_role ?? p.role; // effective role for the proposed team
-      return (
-        role === "HEAD_SEVADAR" ||
-        role === "SECOND_INCHARGE" ||
-        role === "THIRD_INCHARGE"
-      );
+      return role === "LEAD" || role === "ASSISTANT_COORDINATOR";
     }
     return true;
   });

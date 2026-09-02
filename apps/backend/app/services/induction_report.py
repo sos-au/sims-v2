@@ -114,7 +114,7 @@ def build_induction_report(
     rows: list[InductionReportRow] = []
     if centre_ids is None or len(centre_ids) > 0:
         params: dict[str, object] = {"lim": limit}
-        where = ["sd.status = 'Active'"]
+        where = ["m.deleted_at IS NULL", "sd.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
         if centre_ids is not None:
             placeholders = ", ".join(f":c{i}" for i, _ in enumerate(centre_ids))
             where.append(f"m.centre_id IN ({placeholders})")

@@ -15,7 +15,7 @@ from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -53,8 +53,8 @@ def _make_sevadar(
     last_name: str = "Worker",
     mobile: str = "0400123456",
     email: str = "worker@example.com",
-    gender: GenderEnum = GenderEnum.FEMALE,
-    status: SevadarStatus = SevadarStatus.ACTIVE,
+    gender: GenderEnum = GenderEnum.F,
+    status: SevdarStatus = SevdarStatus.ACTIVE,
     legacy_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
@@ -62,13 +62,14 @@ def _make_sevadar(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
+        email=email,
         gender=gender,
+        birth_year=1985,
     )
     session.add(sangat)
     session.flush()
     sd = Sevadar(
         sangat_id=sangat.id,
-        email=email,
         status=status,
         birth_year=1985,
         legacy_sevadar_id=legacy_id,
@@ -86,28 +87,10 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
 
     et = EventType(code="ET-EXP", name="Regular")
-    cat = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        name="Property",
-        code="CAT.EXP",
-        depth=0,
-    )
-    area = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        parent_id=cat.id,
-        name="Kitchen",
-        code="AREA.EXP",
-        depth=1,
-    )
+    cat = SevaArea(event_type_id=et.id, name="Property", code="CAT.EXP", depth=0)
+    area = SevaArea(event_type_id=et.id, parent_id=cat.id, name="Kitchen", code="AREA.EXP", depth=1)
     leaf = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        parent_id=area.id,
-        name="Dishwash",
-        code="LEAF.EXP",
-        depth=2,
+        event_type_id=et.id, parent_id=area.id, name="Dishwash", code="LEAF.EXP", depth=2
     )
     session.add_all([et, cat, area, leaf])
     session.flush()
@@ -119,7 +102,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         session, centre.id, "=Asha", last_name="Alpha", email="+x@ex.com", legacy_id=101
     )
     beta = _make_sevadar(
-        session, centre.id, "Beta", last_name="Inactive", status=SevadarStatus.ON_BREAK
+        session, centre.id, "Beta", last_name="Inactive", status=SevdarStatus.INACTIVE
     )
     _make_sevadar(session, other.id, "Other", last_name="Centre")
     session.add(
@@ -127,14 +110,14 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
             sevadar_id=alpha.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.RELIEF_SEVADAR,
+            role=SevaRole.LEAD,
             status=SevaStatus.ACTIVE,
         )
     )
     session.commit()
 
     authz_client.set_user(user)
-    resp = authz_client.get(API, params={"centre_id": centre.id, "status": "Active"})
+    resp = authz_client.get(API, params={"centre_id": centre.id, "status": "ACTIVE"})
     assert resp.status_code == 200, resp.text
     body = resp.content
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
@@ -163,6 +146,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         "Sub-area",
         "In seva since",
         "Initiated",
+        "Verified",
         "Sevadar ID",
     ]
     rows = data_rows[header_idx + 1 :]
@@ -174,7 +158,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert rows[0][9].upper() == "PROPERTY"
     assert rows[0][10].upper() == "KITCHEN"
     assert rows[0][11] == "Dishwash"
-    assert rows[0][7] == "RELIEF_SEVADAR"
+    assert rows[0][7] == "LEAD"
     assert beta.id not in {r[-1] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.export")).all()

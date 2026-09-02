@@ -53,13 +53,8 @@ from app.models.rotation import (
 )
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import SevaRole
-from app.models.seva_area import (
-    REGULAR_SEVA_EVENT_TYPE_CODE,
-    EventType,
-    SevaArea,
-)
+from app.models.seva_area import SevaArea
 from app.services import audit_service
-from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.final_rotation_sheet import (
     _items_for_area,
@@ -180,16 +175,6 @@ def _assert_area_in_cycle(db: SessionDep, *, area_id: str, cycle: RotationCycle)
     area = db.get(SevaArea, area_id)
     if area is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva area not found")
-    if area.depth != 2:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Seva area must be a depth-2 leaf.",
-        )
-    if area.parent_centre_id != resolve_catalogue_centre(db, cycle.centre_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Seva area belongs to a different centre catalogue.",
-        )
     visited: set[str] = set()
     current = area
     while current is not None:
@@ -223,36 +208,18 @@ def _validate_proposal_areas(db: SessionDep, *, cycle: RotationCycle, body) -> N
     response_model=list[CategoryOption],
     dependencies=[Depends(require_permission("rotation.read"))],
 )
-def list_categories(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    centre_id: str | None = Query(default=None),
-) -> list[CategoryOption]:
-    del current_user
-    if centre_id is not None:
-        allowed_centre_ids_for_permission(access, "rotation.read", centre_id)
-        owners = {resolve_catalogue_centre(db, centre_id)}
-    elif access.is_national:
-        owners = None
-    else:
-        allowed = allowed_centre_ids_for_permission(access, "rotation.read")
-        owners = {resolve_catalogue_centre(db, item) for item in allowed or []}
-    stmt = (
+def list_categories(*, db: SessionDep, current_user: CurrentUser) -> list[CategoryOption]:
+    """Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
+
+    Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
+    to the master-tour module, not centre rotation, and would only confuse the picker.
+    """
+    areas = db.exec(
         select(SevaArea)
-        .join(EventType, SevaArea.event_type_id == EventType.id)
-        .where(
-            SevaArea.depth == 0,
-            EventType.code == REGULAR_SEVA_EVENT_TYPE_CODE,
-        )
-    )
-    if owners is not None:
-        if not owners:
-            return []
-        stmt = stmt.where(SevaArea.parent_centre_id.in_(owners))
-    areas = db.exec(stmt.order_by(SevaArea.name, SevaArea.id)).all()
-    return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas if a.is_active]
+        .where(SevaArea.depth == 0, SevaArea.code.like("REGS.%"))
+        .order_by(SevaArea.name)
+    ).all()
+    return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas]
 
 
 @router.post(
@@ -266,19 +233,13 @@ def create_cycle(
 ) -> CycleSummary:
     """Create a new RotationCycle.  auto-generates `name` if absent."""
     assert_centre_access(access, body.centre_id)
+    # Validate category_area_id is depth-0
     cat_area = db.get(SevaArea, body.category_area_id)
     if cat_area is None or cat_area.depth != 0:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="category_area_id must reference a depth-0 (category) seva_area.",
         )
-    if cat_area.parent_centre_id != resolve_catalogue_centre(db, body.centre_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="category_area_id belongs to a different centre catalogue.",
-        )
-    if not cat_area.is_active:
-        raise HTTPException(status_code=422, detail="Category is inactive")
 
     # Auto-generate name
     from app.models.centre import Centre
@@ -486,7 +447,10 @@ def add_proposal(
     _validate_proposal_areas(db, cycle=cycle, body=body)
 
     sangat = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sangat_id AND status = 'ACTIVE'"),
+        text(
+            "SELECT centre_id FROM sangat "
+            "WHERE id = :sangat_id AND deleted_at IS NULL AND status = 'ACTIVE'"
+        ),
         {"sangat_id": body.sangat_id},
     ).first()
     if sangat is None:
@@ -590,6 +554,7 @@ def intake_waitlist(
             WaitlistEntry.deleted_at.is_(None),
             WaitlistEntry.centre_id == cycle.centre_id,
             Sangat.centre_id == cycle.centre_id,
+            Sangat.deleted_at.is_(None),
             Sangat.status == SangatStatus.ACTIVE,
         )
     )
@@ -1017,9 +982,9 @@ def download_feedback_form(
         "m.title title, m.first_name fn, m.last_name ln "
         "FROM rotation_proposal p "
         "JOIN sangat m ON m.id = p.sangat_id "
-        "AND m.status = 'ACTIVE' "
+        "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
         "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
-        "AND sd.status = 'Active' "
+        "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
         "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
         "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
         "AND alias.valid_from <= CURRENT_TIMESTAMP "
@@ -1072,11 +1037,7 @@ def _final_rotation_items(db: SessionDep, cycle_id: str) -> list[dict]:
     if sangat_ids:
         placeholders = ", ".join(f":s{i}" for i in range(len(sangat_ids)))
         rows = db.execute(
-            text(
-                f"SELECT s.id, s.title, s.mobile, sd.email "
-                f"FROM sangat s LEFT JOIN sevadar sd ON sd.sangat_id = s.id "
-                f"WHERE s.id IN ({placeholders})"
-            ),
+            text(f"SELECT id, title, mobile, email FROM sangat WHERE id IN ({placeholders})"),
             {f"s{i}": sid for i, sid in enumerate(sangat_ids)},
         ).all()
         sangat_rows = {str(r[0]): {"title": r[1], "mobile": r[2], "email": r[3]} for r in rows}
@@ -1247,9 +1208,9 @@ def upload_feedback(
             "alias.external_id human_ref, sd.legacy_sevadar_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
-            "AND m.status = 'ACTIVE' "
+            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
             "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
-            "AND sd.status = 'Active' "
+            "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
             "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
             "AND alias.valid_from <= CURRENT_TIMESTAMP "

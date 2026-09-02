@@ -158,6 +158,8 @@ def build_seva_assignment_export_rows(
 
     where = [
         "s.deleted_at IS NULL",
+        "sv.deleted_at IS NULL",
+        "m.deleted_at IS NULL",
     ]
     params: dict[str, Any] = {"lim": limit}
 

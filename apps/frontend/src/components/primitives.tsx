@@ -318,18 +318,10 @@ export function fullName(
 
 /** Map the seva role enum to the labels used on the ground. */
 const ROLE_LABELS: Record<string, string> = {
+  LEAD: "Head Sevadar",
+  ASSISTANT_COORDINATOR: "Second Incharge",
+  COORDINATOR: "Coordinator",
   SEVADAR: "Sevadar",
-  HEAD_SEVADAR: "Head Sevadar",
-  SECOND_INCHARGE: "Second Incharge",
-  RELIEF_SEVADAR: "Relief Sevadar",
-  ASSISTANT_SECRETARY: "Assistant Secretary",
-  TREASURER: "Treasurer",
-  CONVENOR: "Convenor",
-  SECRETARY: "Secretary",
-  NATIONAL_TREASURER: "National Treasurer",
-  CHAIRMAN: "Chairman",
-  REPRESENTATIVE: "Representative",
-  THIRD_INCHARGE: "Third Incharge",
 };
 
 export function roleLabel(role: string | null | undefined): string {
@@ -340,8 +332,8 @@ export function roleLabel(role: string | null | undefined): string {
 /** True for leadership roles worth highlighting in a list. */
 export function isLeadRole(role: string | null | undefined): boolean {
   return (
-    role === "HEAD_SEVADAR" ||
-    role === "SECOND_INCHARGE" ||
-    role === "THIRD_INCHARGE"
+    role === "LEAD" ||
+    role === "ASSISTANT_COORDINATOR" ||
+    role === "COORDINATOR"
   );
 }

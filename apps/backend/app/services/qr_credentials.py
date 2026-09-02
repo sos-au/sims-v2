@@ -379,8 +379,8 @@ def _credential_entity_is_resolvable(
         text(
             "SELECT 1 FROM sevadar AS s JOIN sangat AS m ON m.id = s.sangat_id "
             "WHERE s.id = :sevadar_id "
-            "AND s.status = 'Active' "
-            "AND m.status = 'ACTIVE'"
+            "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL "
+            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL"
         ),
         {"sevadar_id": credential.sevadar_id},
     ).first()

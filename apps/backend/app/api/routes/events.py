@@ -17,19 +17,9 @@ from app.models.sangat_attendance import (
     SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
 )
 from app.models.seva import Seva
-from app.models.seva_area import (
-    Event,
-    EventCreate,
-    EventRead,
-    EventType,
-    EventTypeCreate,
-    EventTypeRead,
-    EventTypeUpdate,
-    EventUpdate,
-)
+from app.models.seva_area import Event, EventCreate, EventRead, EventType, EventUpdate
 from app.models.seva_demand import SevaDemand
 from app.services import audit_service
-from app.services.seva_area_taxonomy import generate_event_type_code
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -65,71 +55,6 @@ def _validate_update_dates(event: Event, updates: dict) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Event end date must not be before start date",
         )
-
-
-@router.get(
-    "/event-types",
-    response_model=list[EventTypeRead],
-    dependencies=[Depends(require_permission("event.read"))],
-)
-def list_event_type_admin(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    include_inactive: bool = False,
-) -> list[EventTypeRead]:
-    del current_user
-    if "event_type.manage" not in access.permissions_for(None):
-        raise HTTPException(status_code=403, detail="Requires permission: event_type.manage")
-    stmt = select(EventType)
-    if not include_inactive:
-        stmt = stmt.where(EventType.is_active == True)  # noqa: E712
-    return [EventTypeRead.model_validate(row, from_attributes=True) for row in db.exec(stmt).all()]
-
-
-@router.post(
-    "/event-types",
-    response_model=EventTypeRead,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("event_type.manage"))],
-)
-def create_event_type(
-    *, db: SessionDep, current_user: CurrentUser, body: EventTypeCreate
-) -> EventTypeRead:
-    name = body.name.strip()
-    if not name:
-        raise HTTPException(status_code=422, detail="Event type name is required")
-    row = EventType(
-        code=generate_event_type_code(db, name),
-        name=name,
-        created_by=current_user.id,
-    )
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return EventTypeRead.model_validate(row, from_attributes=True)
-
-
-@router.patch(
-    "/event-types/{event_type_id}",
-    response_model=EventTypeRead,
-    dependencies=[Depends(require_permission("event_type.manage"))],
-)
-def update_event_type(
-    *, db: SessionDep, current_user: CurrentUser, event_type_id: str, body: EventTypeUpdate
-) -> EventTypeRead:
-    row = db.get(EventType, event_type_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Event type not found")
-    updates = body.model_dump(exclude_unset=True)
-    for field, value in updates.items():
-        setattr(row, field, value.strip() if isinstance(value, str) else value)
-    row.updated_by = current_user.id
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return EventTypeRead.model_validate(row, from_attributes=True)
 
 
 @router.get(

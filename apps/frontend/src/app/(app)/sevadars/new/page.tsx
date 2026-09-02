@@ -7,7 +7,7 @@
  * At full parity with the Edit form — every editable part of the profile is
  * captured here, just starting blank (no seeding):
  *  - Personal details (incl. suburb)
- *  - Sevadar details (occupations, year initiated, status, init/induction, comments)
+ *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  *  - Emergency contacts (repeatable rows, sent as {name, phone, relationship, is_primary})
@@ -17,7 +17,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
-import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import {
@@ -26,10 +25,6 @@ import {
   useCertTypeCatalog,
   type SevadarRegister,
 } from "@/lib/people-api";
-import type {
-  DuplicateCandidate,
-  DuplicateReviewInput,
-} from "@/lib/duplicate-matching-api";
 import { useSangat } from "@/lib/sangat-api";
 import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
 import type { SangatDetail } from "@/lib/api-types";
@@ -97,49 +92,6 @@ function blankContactRow(relationship = ""): ContactRow {
     phone: "",
     relationship,
     is_primary: false,
-  };
-}
-function isDuplicateCandidate(value: unknown): value is DuplicateCandidate {
-  if (value === null || typeof value !== "object") return false;
-  return (
-    "candidate_id" in value &&
-    typeof value.candidate_id === "string" &&
-    "score" in value &&
-    typeof value.score === "number" &&
-    "emergency_contacts" in value &&
-    Array.isArray(value.emergency_contacts)
-  );
-}
-
-function duplicateReviewDetail(error: unknown): {
-  code: string | null;
-  candidates: DuplicateCandidate[];
-} | null {
-  if (error === null || typeof error !== "object" || !("response" in error)) {
-    return null;
-  }
-  const response = error.response;
-  if (
-    response === null ||
-    typeof response !== "object" ||
-    !("data" in response)
-  ) {
-    return null;
-  }
-  const data = response.data;
-  if (data === null || typeof data !== "object" || !("detail" in data)) {
-    return null;
-  }
-  const detail = data.detail;
-  if (detail === null || typeof detail !== "object") return null;
-  const code =
-    "code" in detail && typeof detail.code === "string" ? detail.code : null;
-  const rawCandidates = "candidates" in detail ? detail.candidates : null;
-  return {
-    code,
-    candidates: Array.isArray(rawCandidates)
-      ? rawCandidates.filter(isDuplicateCandidate)
-      : [],
   };
 }
 
@@ -254,19 +206,19 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     title: prefill?.title ? (prefill.title as Title) : null,
     middle_name: prefill?.middle_name ?? "",
     last_name: prefill?.last_name ?? "",
-    gender: (prefill?.gender ?? "") as Gender,
+    gender: (prefill?.gender ?? "U") as Gender,
     mobile: prefill?.mobile ?? "",
     alt_phone: prefill?.alt_phone ?? "",
-    email: "",
+    email: prefill?.email ?? "",
     suburb: prefill?.suburb ?? "",
-    birth_year: null,
+    birth_year: prefill?.birth_year ?? null,
     year_initiated: null,
     is_initiated: false,
     induction_completed: false,
-    current_occupation: "",
-    relevant_experience_yrs: null,
+    verified: false,
+    current_occupation: prefill?.current_occupation ?? "",
     general_comments: "",
-    status: "Active",
+    status: "ACTIVE",
   };
 }
 
@@ -299,17 +251,6 @@ function AddSevadarForm({
   const [langIds, setLangIds] = React.useState<string[]>([]);
   const [certs, setCerts] = React.useState<CertRow[]>([]);
   const [contacts, setContacts] = React.useState<ContactRow[]>([]);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
-  const [duplicateCandidate, setDuplicateCandidate] =
-    React.useState<DuplicateCandidate | null>(null);
-  const [duplicateCandidates, setDuplicateCandidates] = React.useState<
-    DuplicateCandidate[]
-  >([]);
-  const [duplicateConflict, setDuplicateConflict] = React.useState<
-    string | null
-  >(null);
-  const [pendingRegistration, setPendingRegistration] =
-    React.useState<SevadarRegister | null>(null);
 
   // Under-14 emphasis: a parent/guardian contact is expected.
   const age =
@@ -352,8 +293,6 @@ function AddSevadarForm({
     (!!sangatId || !!(form.suburb ?? "").trim());
 
   const onSave = () => {
-    setSubmitError(null);
-    setDuplicateConflict(null);
     if (!centreId) return toast.error("Select a centre first");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
@@ -380,64 +319,20 @@ function AddSevadarForm({
           is_primary: r.is_primary,
         })),
     };
-    setPendingRegistration(payload);
     register.mutate(payload, {
       onSuccess: (data) => {
-        toast.success(
-          data.status === "Active"
-            ? "Application complete — Sevadar is Active"
-            : "Sevadar created as Pipeline",
-        );
+        toast.success("Sevadar created");
         router.push(`/sevadars/${data.id}`);
       },
       onError: (err: unknown) => {
-        const detail = duplicateReviewDetail(err);
-        if (detail?.code === "DUPLICATE_REVIEW_REQUIRED") {
-          setDuplicateCandidates(detail.candidates);
-          setDuplicateCandidate(detail.candidates[0] ?? null);
-          setDuplicateConflict(null);
-          return;
-        }
-        const message =
-          registrationErrorMessage(err) ??
-          "Could not create sevadar. Check the required fields and try again.";
-        setSubmitError(message);
-        toast.error(message);
-      },
-    });
-  };
-
-  const confirmDuplicateReview = (review: DuplicateReviewInput) => {
-    if (!pendingRegistration) return;
-    const nextPayload: SevadarRegister = {
-      ...pendingRegistration,
-      duplicate_action: review.action,
-      duplicate_candidate_id: review.result_sangat_id,
-      duplicate_score: review.score,
-      duplicate_field_decisions: review.field_decisions,
-    };
-    register.mutate(nextPayload, {
-      onSuccess: (data) => {
-        setDuplicateCandidate(null);
-        setDuplicateConflict(null);
-        toast.success(
-          data.status === "Active"
-            ? "Application complete — Sevadar is Active"
-            : "Sevadar created as Pipeline",
-        );
-        router.push(`/sevadars/${data.id}`);
-      },
-      onError: (err: unknown) => {
-        setDuplicateConflict(
-          registrationErrorMessage(err) ??
-            "The candidate changed. Review the current comparison.",
-        );
+        const message = registrationErrorMessage(err);
+        if (message) toast.error(message);
       },
     });
   };
 
   return (
-    <div className="page fade-in field-sheet field-sheet-form">
+    <div className="page fade-in">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link
           className="btn btn-ghost btn-sm"
@@ -463,29 +358,15 @@ function AddSevadarForm({
           </p>
         </div>
       </div>
-      {submitError && (
-        <div className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          <p>{submitError}</p>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onSave}
-          >
-            Try again
-          </button>
-        </div>
-      )}
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
-        <div className="task8-form-grid">
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
           <Field label="Title">
             <select
               style={inputStyle}
@@ -495,10 +376,11 @@ function AddSevadarForm({
               }
             >
               <option value="">—</option>
-              <option value="MR">Mr</option>
-              <option value="MRS">Mrs</option>
-              <option value="MS">Ms</option>
-              <option value="OTHER">Other</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
             </select>
           </Field>
           <Field label="First name" required>
@@ -515,7 +397,7 @@ function AddSevadarForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Family name">
+          <Field label="Last name">
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
@@ -525,12 +407,13 @@ function AddSevadarForm({
           <Field label="Gender">
             <select
               style={inputStyle}
-              value={form.gender ?? ""}
+              value={form.gender ?? "U"}
               onChange={(e) => set("gender", e.target.value as Gender)}
             >
-              <option value="">—</option>
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
+              <option value="M">Male</option>
+              <option value="F">Female</option>
+              <option value="O">Other</option>
+              <option value="U">Unspecified</option>
             </select>
           </Field>
           <Field label="Birth year">
@@ -583,7 +466,9 @@ function AddSevadarForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sevadar details
         </h2>
-        <div className="task8-form-grid">
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
           <div style={{ alignSelf: "end", width: "100%" }}>
             <Toggle
               label="Is initiated"
@@ -608,15 +493,13 @@ function AddSevadarForm({
           <Field label="Status">
             <select
               style={inputStyle}
-              value={form.status ?? "Pipeline"}
+              value={form.status ?? "ACTIVE"}
               onChange={(e) => set("status", e.target.value)}
             >
-              <option value="Active">Active</option>
-              <option value="Cancelled">Cancelled</option>
-              <option value="On Break">On Break</option>
-              <option value="Pipeline">Pipeline</option>
-              <option value="Closed">Closed</option>
-              <option value="Blocked">Blocked</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+              <option value="BLOCKED">Blocked</option>
+              <option value="PENDING">Pending</option>
             </select>
           </Field>
           <Field label="Current occupation">
@@ -626,28 +509,26 @@ function AddSevadarForm({
               onChange={(e) => set("current_occupation", e.target.value)}
             />
           </Field>
-          <Field label="Relevant work experience (years)">
-            <input
-              style={inputStyle}
-              type="number"
-              min={0}
-              step="0.1"
-              value={form.relevant_experience_yrs ?? ""}
-              onChange={(e) =>
-                set(
-                  "relevant_experience_yrs",
-                  e.target.value ? Number(e.target.value) : null,
-                )
-              }
-            />
-          </Field>
         </div>
 
-        <div className="task8-form-grid">
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 12,
+            marginTop: 16,
+          }}
+        >
           <Toggle
             label="Induction completed"
             checked={!!form.induction_completed}
             onChange={(v) => set("induction_completed", v)}
+            style={{ width: "100%" }}
+          />
+          <Toggle
+            label="Verified"
+            checked={!!form.verified}
+            onChange={(v) => set("verified", v)}
             style={{ width: "100%" }}
           />
         </div>
@@ -737,7 +618,15 @@ function AddSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {certs.map((row) => (
-              <div key={row.key} className="task8-repeatable-grid">
+              <div
+                key={row.key}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr auto",
+                  gap: 10,
+                  alignItems: "end",
+                }}
+              >
                 <Field label="Certificate type">
                   <select
                     style={inputStyle}
@@ -863,7 +752,15 @@ function AddSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {contacts.map((row) => (
-              <div key={row.key} className="task8-repeatable-grid">
+              <div
+                key={row.key}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1.6fr 1fr 1fr auto auto",
+                  gap: 10,
+                  alignItems: "end",
+                }}
+              >
                 <Field label="Name">
                   <input
                     style={inputStyle}
@@ -933,37 +830,6 @@ function AddSevadarForm({
           </div>
         )}
       </div>
-
-      <DuplicateReviewDialog
-        open={duplicateCandidate !== null}
-        candidate={duplicateCandidate}
-        candidates={duplicateCandidates}
-        submitted={{
-          first_name: form.first_name,
-          last_name: form.last_name,
-          mobile: form.mobile,
-          email: form.email,
-          suburb: form.suburb,
-          emergency_contacts: contacts
-            .filter((row) => row.name.trim())
-            .map((row) => ({
-              name: row.name.trim(),
-              phone: row.phone.trim() || null,
-              relationship: row.relationship || null,
-              is_primary: row.is_primary,
-            })),
-        }}
-        centreId={centreId || ""}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDuplicateCandidate(null);
-            setDuplicateConflict(null);
-          }
-        }}
-        onConfirm={confirmDuplicateReview}
-        submitting={register.isPending}
-        conflictMessage={duplicateConflict}
-      />
 
       {/* sticky footer */}
       <div

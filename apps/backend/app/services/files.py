@@ -446,7 +446,7 @@ def set_sevadar_photo(
         old_id = _sevadar_photo_file_id(db, sevadar_id)
         update_sql = (
             "UPDATE sevadar SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
-            "WHERE id = :sid"
+            "WHERE id = :sid AND deleted_at IS NULL"
         )
         update_params = {"fid": f.id, "by": by, "now": utc_now_naive(), "sid": sevadar_id}
         if expected_old_id is not None or require_expected_old:
@@ -502,7 +502,7 @@ def clear_sevadar_photo(
         updated = db.execute(
             text(
                 "UPDATE sevadar SET updated_by = :by, updated_at = :now "
-                "WHERE id = :sid AND photo_file_id IS NULL"
+                "WHERE id = :sid AND deleted_at IS NULL AND photo_file_id IS NULL"
             ),
             {"by": by, "now": utc_now_naive(), "sid": sevadar_id},
         )
@@ -545,7 +545,7 @@ def retire_file_if_not_current(db: Session, file_id: str, sevadar_id: str, by: s
             "WHERE (id = :file_id OR source_file_id = :file_id) "
             "AND deleted_at IS NULL "
             "AND NOT EXISTS (SELECT 1 FROM sevadar WHERE id = :sevadar_id "
-            "AND photo_file_id = :file_id)"
+            "AND photo_file_id = :file_id AND deleted_at IS NULL)"
         ),
         {"now": utc_now_naive(), "by": by, "file_id": file_id, "sevadar_id": sevadar_id},
     )
@@ -567,7 +567,8 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
                 "AND created_at < :cutoff "
                 "AND NOT EXISTS ("
                 "SELECT 1 FROM sevadar s "
-                "WHERE s.id = file.entity_id "
+                "JOIN sangat m ON m.id = s.sangat_id AND m.deleted_at IS NULL "
+                "WHERE s.id = file.entity_id AND s.deleted_at IS NULL "
                 "AND (s.photo_file_id = file.id OR s.photo_file_id = file.source_file_id)"
                 ")"
             ),

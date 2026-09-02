@@ -18,9 +18,9 @@ _ASSETS = {
 
 
 def source_for_gender(gender: str | None) -> str:
-    if gender == "MALE":
+    if gender == "M":
         return PLACEHOLDER_MALE
-    if gender == "FEMALE":
+    if gender == "F":
         return PLACEHOLDER_FEMALE
     return PLACEHOLDER_NEUTRAL
 

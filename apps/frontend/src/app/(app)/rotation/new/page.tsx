@@ -67,7 +67,7 @@ function Row({ label, value }: { label: string; value: string }) {
 export default function NewRotationPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
-  const { data: categories = [] } = useRotationCategories(centreId);
+  const { data: categories = [] } = useRotationCategories();
   const createCycle = useCreateCycle();
 
   const [step, setStep] = React.useState(0);

@@ -11,7 +11,6 @@ import type {
   FamilyItem,
   SangatCreate,
   SangatDetail,
-  SangatStatus,
   SangatUpdate,
   SangatListResponse,
   PhoneTreeFile,
@@ -19,22 +18,9 @@ import type {
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
-export type { SangatCreate, SangatStatus, SangatUpdate } from "@/lib/api-types";
+export type { SangatCreate, SangatUpdate } from "@/lib/api-types";
 
 export type SangatFilter = "all" | "sevadars" | "non_sevadars";
-
-export const SANGAT_STATUS_LABELS: Record<SangatStatus, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  LEFT_COUNTRY: "Left country",
-  OPTOUT: "Opted out",
-  MOVED_INTERSTATE: "Moved interstate",
-  UNREACHABLE_BY_PHONE: "Unreachable by phone",
-};
-
-export const SANGAT_STATUS_OPTIONS = (
-  Object.entries(SANGAT_STATUS_LABELS) as [SangatStatus, string][]
-).map(([value, label]) => ({ value, label }));
 
 function invalidatePhoneTreeCaches(
   qc: ReturnType<typeof useQueryClient>,
@@ -57,9 +43,6 @@ export function useCreateSangat() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
       qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
-      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
-      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
-      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
       qc.invalidateQueries({ queryKey: queryKeys.familySuburbsAll });
     },
   });
@@ -107,7 +90,7 @@ export function useSangats(params: {
   search?: string;
   filter?: SangatFilter;
   gender?: string;
-  status?: SangatStatus;
+  status?: string;
   suburb?: string;
   onWaitlist?: boolean | null;
   offset?: number;
@@ -146,7 +129,7 @@ export function useSangats(params: {
           ...(search ? { search } : {}),
           ...(filter !== "all" ? { filter } : {}),
           ...(gender ? { gender } : {}),
-          ...(status ? { status } : {}),
+          ...(status && status !== "All" ? { status } : {}),
           ...(suburb ? { suburb } : {}),
           ...(onWaitlist != null ? { on_waitlist: onWaitlist } : {}),
           offset,
@@ -158,12 +141,13 @@ export function useSangats(params: {
   });
 }
 
+/** Download sangat people matching the current list filters (Spec 10 EXP-02). */
 export async function downloadSangatListCsv(params: {
   centreId?: string | null;
   search?: string;
   filter?: SangatFilter;
   gender?: string;
-  status?: SangatStatus;
+  status?: string;
   suburb?: string;
   onWaitlist?: boolean | null;
 }): Promise<void> {

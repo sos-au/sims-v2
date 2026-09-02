@@ -1,11 +1,13 @@
 """Sangat and SangatAddress models."""
 
+from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Optional
 
 import sqlalchemy as sa
 from sqlmodel import Field, Relationship, SQLModel
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 from app.models.centre import AustralianState
 
@@ -14,24 +16,25 @@ if TYPE_CHECKING:
 
 
 class GenderEnum(str, Enum):
-    MALE = "MALE"
-    FEMALE = "FEMALE"
+    M = "M"
+    F = "F"
+    O = "O"  # noqa: E741
+    U = "U"
 
 
 class TitleEnum(str, Enum):
-    MR = "MR"
-    MRS = "MRS"
-    MS = "MS"
-    OTHER = "OTHER"
+    MR = "Mr"
+    MRS = "Mrs"
+    MS = "Ms"
+    DR = "Dr"
+    OTHER = "Other"
 
 
 class SangatStatus(str, Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
-    LEFT_COUNTRY = "LEFT_COUNTRY"
-    OPTOUT = "OPTOUT"
-    MOVED_INTERSTATE = "MOVED_INTERSTATE"
-    UNREACHABLE_BY_PHONE = "UNREACHABLE_BY_PHONE"
+    DECEASED = "DECEASED"
+    MOVED = "MOVED"
 
 
 class ContactPreference(str, Enum):
@@ -71,13 +74,18 @@ class Sangat(AuditBase, table=True):
             nullable=True,
         ),
     )
+    # Person-level facts (single source of truth; sevadar reads/writes reroute here)
+    birth_year: Optional[int] = Field(default=None, nullable=True)
+    current_occupation: Optional[str] = Field(default=None, max_length=100)
     mobile: Optional[str] = Field(default=None, max_length=20)
     alt_phone: Optional[str] = Field(default=None, max_length=20)
+    email: Optional[str] = Field(default=None, max_length=255)
     status: SangatStatus = Field(default=SangatStatus.ACTIVE, nullable=False)
     contact_preference: ContactPreference = Field(
         default=ContactPreference.UNSPECIFIED, nullable=False
     )
     comments: Optional[str] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
     # Relationships
     addresses: list["SangatAddress"] = Relationship(back_populates="sangat")
@@ -131,6 +139,7 @@ class SangatCreate(SQLModel):
     title: Optional[TitleEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
+    email: Optional[str] = None
     status: SangatStatus = SangatStatus.ACTIVE
     contact_preference: ContactPreference = ContactPreference.UNSPECIFIED
     comments: Optional[str] = None
@@ -147,6 +156,7 @@ class SangatRead(SQLModel):
     title: Optional[TitleEnum]
     mobile: Optional[str]
     alt_phone: Optional[str]
+    email: Optional[str]
     status: SangatStatus
     contact_preference: ContactPreference
     comments: Optional[str]

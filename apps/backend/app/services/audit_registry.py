@@ -817,21 +817,6 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Block very likely duplicate sevadar registration",
         ),
         _action(
-            "duplicate_review.record",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Record a duplicate review decision",
-        ),
-        _action(
-            "person.delete",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Record a permanent person deletion",
-        ),
-        _action(
-            "duplicate_match_threshold.update",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Change duplicate matching threshold",
-        ),
-        _action(
             "sevadar.certificate_waive",
             event_class=AuditEventClass.SECURITY_DECISION,
             description="Approve a sevadar certificate check-in waiver",
@@ -940,16 +925,6 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             "attendance.checkout",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Close open sevadar attendance session",
-        ),
-        _action(
-            "attendance.void",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Void sevadar attendance record",
-        ),
-        _action(
-            "attendance.correct",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Correct sevadar attendance via superseding row",
         ),
         _action(
             "sangat_attendance.create",
@@ -1722,16 +1697,6 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("attendance.checkout",),
     ),
     CoverageEntry(
-        site="app.api.routes.attendance:void_attendance",
-        status=CoverageStatus.COVERED,
-        action_codes=("attendance.void",),
-    ),
-    CoverageEntry(
-        site="app.api.routes.attendance:correct_attendance",
-        status=CoverageStatus.COVERED,
-        action_codes=("attendance.correct",),
-    ),
-    CoverageEntry(
         site="app.api.routes.sangat_attendance:create_sangat_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("sangat_attendance.create",),
@@ -1767,8 +1732,6 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "sangat.duplicate_candidates.review",
             "sangat.duplicate_candidates.blocked",
-            "duplicate_review.record",
-            "duplicate_match_threshold.update",
         ),
     ),
     CoverageEntry(

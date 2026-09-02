@@ -22,7 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, EventType, SevaArea
+from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
@@ -35,7 +35,7 @@ STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
-EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
+EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
 
 CSV_COLUMNS = [
     "Legacy ID",
@@ -52,6 +52,7 @@ CSV_COLUMNS = [
     "Sub-area",
     "In seva since",
     "Initiated",
+    "Verified",
     "Sevadar ID",
 ]
 
@@ -81,6 +82,7 @@ class SevadarExportRow:
     sub_area: str | None
     in_seva_since: str | None
     initiated: bool
+    verified: bool
     sevadar_id: str
 
 
@@ -105,6 +107,7 @@ def freeze_filter_scope(
     status: str | None,
     gender: str | None,
     initiated: bool | None,
+    verified: bool | None,
     seva_area_id: str | None,
     search: str | None,
     limit: int,
@@ -117,6 +120,7 @@ def freeze_filter_scope(
         "status": status,
         "gender": gender,
         "initiated": initiated,
+        "verified": verified,
         "seva_area_id": seva_area_id,
         "search": search,
         "limit": limit,
@@ -190,6 +194,7 @@ def build_sevadar_export_rows(
     status: str | None = None,
     gender: str | None = None,
     initiated: bool | None = None,
+    verified: bool | None = None,
     seva_area_id: str | None = None,
     search: str | None = None,
     limit: int = 10000,
@@ -246,6 +251,8 @@ def build_sevadar_export_rows(
         stmt = stmt.where(Sangat.gender == gender)
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
+    if verified is not None:
+        stmt = stmt.where(Sevadar.verified == verified)
 
     stmt = apply_search(
         stmt,
@@ -280,12 +287,11 @@ def build_sevadar_export_rows(
     )
 
     sangat_ids = [sd.sangat_id for sd in sevadars]
-    sevadar_emails = {sd.sangat_id: sd.email for sd in sevadars}
     placeholders = ",".join(f":s{i}" for i in range(len(sangat_ids)))
     params = {f"s{i}": sid for i, sid in enumerate(sangat_ids)}
     sangat_rows = db.execute(
         text(
-            f"SELECT id, first_name, last_name, gender, centre_id, mobile "
+            f"SELECT id, first_name, last_name, gender, centre_id, mobile, email "
             f"FROM sangat WHERE id IN ({placeholders})"
         ),
         params,
@@ -297,7 +303,7 @@ def build_sevadar_export_rows(
             "gender": row[3],
             "centre_id": row[4],
             "mobile": row[5],
-            "email": sevadar_emails.get(row[0]),
+            "email": row[6],
         }
         for row in sangat_rows
     }
@@ -327,7 +333,7 @@ def build_sevadar_export_rows(
                 last_name=info["last_name"],
                 gender=gender_val,
                 mobile=info["mobile"],
-                email=sd.email,
+                email=info["email"],
                 status=sd.status.value,
                 role=role,
                 centre_name=centres.get(info["centre_id"], info["centre_id"] or ""),
@@ -340,6 +346,7 @@ def build_sevadar_export_rows(
                     else None
                 ),
                 initiated=bool(sd.is_initiated),
+                verified=bool(sd.verified),
                 sevadar_id=display_reference(sevadar_refs.get(sd.id), sd.legacy_sevadar_id),
             )
         )
@@ -379,6 +386,7 @@ def render_sevadar_list_csv(
                 csv_neutralise(row.sub_area),
                 csv_neutralise(row.in_seva_since),
                 "Yes" if row.initiated else "No",
+                "Yes" if row.verified else "No",
                 csv_neutralise(row.sevadar_id),
             ]
         )
@@ -417,6 +425,7 @@ def build_sevadar_list_export(
     status: str | None = None,
     gender: str | None = None,
     initiated: bool | None = None,
+    verified: bool | None = None,
     seva_area_id: str | None = None,
     search: str | None = None,
     limit: int = 10000,
@@ -432,6 +441,7 @@ def build_sevadar_list_export(
         status=status,
         gender=gender,
         initiated=initiated,
+        verified=verified,
         seva_area_id=seva_area_id,
         search=search,
         limit=limit,
@@ -445,6 +455,7 @@ def build_sevadar_list_export(
         status=status,
         gender=gender,
         initiated=initiated,
+        verified=verified,
         seva_area_id=seva_area_id,
         search=search,
         limit=limit,

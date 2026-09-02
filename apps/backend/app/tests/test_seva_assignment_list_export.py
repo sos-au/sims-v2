@@ -16,7 +16,7 @@ from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -60,14 +60,14 @@ def _make_sevadar(
         last_name=last_name,
         mobile="0400123456",
         email="worker@example.com",
-        gender=GenderEnum.FEMALE,
+        gender=GenderEnum.F,
         birth_year=1985,
     )
     session.add(sangat)
     session.flush()
     sd = Sevadar(
         sangat_id=sangat.id,
-        status=SevadarStatus.ACTIVE,
+        status=SevdarStatus.ACTIVE,
         birth_year=1985,
         legacy_sevadar_id=legacy_id,
     )
@@ -84,28 +84,10 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
 
     et = EventType(code="ET-SAX", name="Regular")
-    cat = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        name="Property",
-        code="CAT.SAX",
-        depth=0,
-    )
-    area = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        parent_id=cat.id,
-        name="Kitchen",
-        code="AREA.SAX",
-        depth=1,
-    )
+    cat = SevaArea(event_type_id=et.id, name="Property", code="CAT.SAX", depth=0)
+    area = SevaArea(event_type_id=et.id, parent_id=cat.id, name="Kitchen", code="AREA.SAX", depth=1)
     leaf = SevaArea(
-        parent_centre_id=centre.id,
-        event_type_id=et.id,
-        parent_id=area.id,
-        name="Dishwash",
-        code="LEAF.SAX",
-        depth=2,
+        event_type_id=et.id, parent_id=area.id, name="Dishwash", code="LEAF.SAX", depth=2
     )
     session.add_all([et, cat, area, leaf])
     session.flush()
@@ -122,7 +104,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
             sevadar_id=alpha.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.RELIEF_SEVADAR,
+            role=SevaRole.LEAD,
             status=SevaStatus.ACTIVE,
             start_date=date(2024, 1, 10),
             comments="+note",
@@ -140,13 +122,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         )
     )
     other_et = EventType(code="ET-OTH", name="Other")
-    other_leaf = SevaArea(
-        parent_centre_id=other.id,
-        event_type_id=other_et.id,
-        name="Misc",
-        code="LEAF.OTH",
-        depth=0,
-    )
+    other_leaf = SevaArea(event_type_id=other_et.id, name="Misc", code="LEAF.OTH", depth=0)
     session.add_all([other_et, other_leaf])
     session.flush()
     other_event = Event(
@@ -193,7 +169,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][6].upper() == "PROPERTY"
     assert by_name["'=Asha"][7].upper() == "KITCHEN"
     assert by_name["'=Asha"][8] == "Dishwash"
-    assert by_name["'=Asha"][9] == "RELIEF_SEVADAR"
+    assert by_name["'=Asha"][9] == "LEAD"
     assert by_name["'=Asha"][10] == "ACTIVE"
     assert by_name["'=Asha"][14] == "'+note"
     assert by_name["Beta"][10] == "CLOSED"

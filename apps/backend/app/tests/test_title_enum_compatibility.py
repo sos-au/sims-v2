@@ -22,7 +22,7 @@ def test_sangat_title_reads_legacy_persisted_value(migrated_session):
         text("SELECT title FROM sangat WHERE id = :id"),
         {"id": sangat.id},
     ).scalar_one()
-    assert stored_title == "MR"
+    assert stored_title == "Mr"
 
     migrated_session.expire_all()
 

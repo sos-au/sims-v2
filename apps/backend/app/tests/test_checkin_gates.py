@@ -9,7 +9,7 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.check_in import CheckInGateStatus, CheckInRule, CheckInRuleType
 from app.models.sangat import Sangat
-from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
+from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
 from app.services.check_in_policy import evaluate_check_in_gates
 
 pytestmark = pytest.mark.unit
@@ -22,7 +22,7 @@ def test_requires_expiry_has_pending_expired_and_waived_outcomes(session: Sessio
     sangat = Sangat(centre_id=centre.id, first_name="Gate", last_name="Person")
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     certificate_type = CertificateType(
         centre_id=centre.id,
         name="Working With Children",

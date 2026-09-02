@@ -9,7 +9,7 @@ from sqlalchemy import inspect
 
 from app.models.centre import Centre
 from app.models.sangat import Sangat
-from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
+from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
 
 pytestmark = pytest.mark.integration
 
@@ -38,7 +38,7 @@ def test_certificate_verification_state_round_trips_on_migrated_sqlite(
     )
     migrated_session.add(sangat)
     migrated_session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
     migrated_session.add(sevadar)
     migrated_session.flush()
     certificate_type = CertificateType(

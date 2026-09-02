@@ -11,10 +11,6 @@ import io
 from typing import BinaryIO, Iterator
 
 
-def _is_missing_blob_error(exc: Exception) -> bool:
-    return getattr(exc, "status_code", None) == 404
-
-
 class AzureBlobStorage:
     def __init__(self, connection_string: str, container: str) -> None:
         if not connection_string:
@@ -66,29 +62,8 @@ class AzureBlobStorage:
     def delete(self, key: str) -> None:
         try:
             self._blob(key).delete_blob()
-        except Exception as exc:
-            if not _is_missing_blob_error(exc):
-                raise
-
-    def move(self, source_key: str, destination_key: str) -> None:
-        source = self._blob(source_key)
-        destination = self._blob(destination_key)
-        try:
-            properties = source.get_blob_properties()
-            downloader = source.download_blob()
-            destination.upload_blob(
-                downloader.chunks(),
-                overwrite=True,
-                content_settings=properties.content_settings,
-            )
-            try:
-                source.delete_blob()
-            except Exception:
-                self.delete(destination_key)
-                raise
-        except Exception:
-            self.delete(destination_key)
-            raise
+        except Exception:  # noqa: BLE001 — missing blob is not an error
+            pass
 
     def exists(self, key: str) -> bool:
         return self._blob(key).exists()

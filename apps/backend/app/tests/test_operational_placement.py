@@ -17,7 +17,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import operational_placement as placement_service
@@ -48,55 +48,23 @@ def _world(session: Session) -> _World:
     session.add_all([centre_a, centre_b, type_a, type_b])
     session.commit()
 
-    cat_a = SevaArea(
-        parent_centre_id=centre_a.id,
-        event_type_id=type_a.id,
-        name="Cat A",
-        code="PLC.CAT.A",
-        depth=0,
-    )
-    cat_b = SevaArea(
-        parent_centre_id=centre_b.id,
-        event_type_id=type_b.id,
-        name="Cat B",
-        code="PLC.CAT.B",
-        depth=0,
-    )
+    cat_a = SevaArea(event_type_id=type_a.id, name="Cat A", code="PLC.CAT.A", depth=0)
+    cat_b = SevaArea(event_type_id=type_b.id, name="Cat B", code="PLC.CAT.B", depth=0)
     session.add_all([cat_a, cat_b])
     session.commit()
     mid_a = SevaArea(
-        parent_centre_id=centre_a.id,
-        event_type_id=type_a.id,
-        name="Mid A",
-        code="PLC.MID.A",
-        depth=1,
-        parent_id=cat_a.id,
+        event_type_id=type_a.id, name="Mid A", code="PLC.MID.A", depth=1, parent_id=cat_a.id
     )
     mid_b = SevaArea(
-        parent_centre_id=centre_b.id,
-        event_type_id=type_b.id,
-        name="Mid B",
-        code="PLC.MID.B",
-        depth=1,
-        parent_id=cat_b.id,
+        event_type_id=type_b.id, name="Mid B", code="PLC.MID.B", depth=1, parent_id=cat_b.id
     )
     session.add_all([mid_a, mid_b])
     session.commit()
     area_a = SevaArea(
-        parent_centre_id=centre_a.id,
-        event_type_id=type_a.id,
-        name="Area A",
-        code="PLC.AREA.A",
-        depth=2,
-        parent_id=mid_a.id,
+        event_type_id=type_a.id, name="Area A", code="PLC.AREA.A", depth=2, parent_id=mid_a.id
     )
     area_b = SevaArea(
-        parent_centre_id=centre_b.id,
-        event_type_id=type_b.id,
-        name="Area B",
-        code="PLC.AREA.B",
-        depth=2,
-        parent_id=mid_b.id,
+        event_type_id=type_b.id, name="Area B", code="PLC.AREA.B", depth=2, parent_id=mid_b.id
     )
     session.add_all([area_a, area_b])
     session.commit()
@@ -107,7 +75,7 @@ def _world(session: Session) -> _World:
     session.add_all([event_a, event_b, sangat_a])
     session.commit()
 
-    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevadarStatus.ACTIVE)
+    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevdarStatus.ACTIVE)
     session.add(sevadar_a)
     session.commit()
     return _World(

@@ -26,7 +26,6 @@ from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
-from app.models.duplicate_review import DuplicateReview  # noqa: F401
 from app.models.family import Family, FamilySangat  # noqa: F401
 from app.models.file import File  # noqa: F401
 from app.models.hosted_guest import HostedGuestProfile  # noqa: F401
@@ -45,14 +44,6 @@ from app.models.legacy_configuration import LegacyConfigurationCode  # noqa: F40
 from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
 from app.models.operational_placement import SevadarOperationalPlacement  # noqa: F401
-from app.models.person_deletion import (  # noqa: F401
-    DeletionBlocker,
-    DeletionGroup,
-    DeletionOperation,
-    DeletionOperationStatus,
-    DeletionType,
-    PersonDeletionPreflight,
-)
 from app.models.qr_credential import QrCredential  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
@@ -71,7 +62,6 @@ from app.models.sevadar import (  # noqa: F401
 )
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
 from app.models.suburb import Suburb  # noqa: F401
-from app.models.system_setting import SystemSetting  # noqa: F401
 from app.models.tour import (  # noqa: F401
     TourCycle,
     TourCycleAction,
