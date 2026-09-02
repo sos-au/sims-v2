@@ -30,6 +30,7 @@ from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.sevadar_centre import assert_sevadar_may_operate_at
 
 # Administrative seva-area names excluded from the management list (same set the
@@ -191,6 +192,16 @@ def _require_leaf_area(db, seva_area_id: str) -> SevaArea:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="seva_area_id not found.",
         )
+    if not leaf.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id is inactive.",
+        )
+    if leaf.depth != 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id must reference a depth-2 leaf.",
+        )
     return leaf
 
 
@@ -208,6 +219,11 @@ def _require_assignable_event(db, event_id: str, *, sevadar_id: str, leaf: SevaA
             detail="Event is inactive.",
         )
     assert_sevadar_may_operate_at(db, sevadar_id=sevadar_id, centre_id=event.centre_id)
+    if leaf.parent_centre_id != resolve_catalogue_centre(db, event.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seva area belongs to a different centre catalogue.",
+        )
     if event.event_type_id != leaf.event_type_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -218,10 +234,25 @@ def _require_assignable_event(db, event_id: str, *, sevadar_id: str, leaf: SevaA
 
 def _assert_event_area_compatible(db, event_id: str, area: SevaArea) -> None:
     event = db.get(Event, event_id)
-    if event is None or event.event_type_id != area.event_type_id:
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="event_id not found.",
+        )
+    if not area.is_active or area.depth != 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id must reference an active depth-2 leaf.",
+        )
+    if event.event_type_id != area.event_type_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Event and seva area must share a compatible event type.",
+        )
+    if area.parent_centre_id != resolve_catalogue_centre(db, event.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seva area belongs to a different centre catalogue.",
         )
 
 

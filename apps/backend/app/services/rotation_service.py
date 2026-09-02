@@ -374,7 +374,8 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     caller_comments: list[str] = []
     if proposal.from_waitlist:
         mrow = db.execute(
-            text("SELECT birth_year FROM sangat WHERE id = :sid"), {"sid": proposal.sangat_id}
+            text("SELECT sd.birth_year FROM sevadar sd WHERE sd.sangat_id = :sid"),
+            {"sid": proposal.sangat_id},
         ).first()
         if mrow and mrow[0]:
             age = date.today().year - int(mrow[0])

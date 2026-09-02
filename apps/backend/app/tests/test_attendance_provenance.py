@@ -309,6 +309,7 @@ def test_legacy_import_rolls_back_delete_when_conversion_fails(monkeypatch) -> N
                         mob="1",
                         timezone="Australia/Melbourne",
                         state="VIC",
+                        centre_id="centre-1",
                     )
                 ]
             if "FROM seva_area" in query:

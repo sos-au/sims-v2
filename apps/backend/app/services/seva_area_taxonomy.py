@@ -68,6 +68,19 @@ def ensure_default_leaf_for_area(
     existing = active_child(db, area.id)
     if existing is not None:
         return existing
+    default_code = f"{area.code}.DEFAULT"
+    existing_default = db.exec(
+        select(SevaArea).where(
+            SevaArea.parent_centre_id == area.parent_centre_id,
+            SevaArea.parent_id == area.id,
+            SevaArea.code == default_code,
+        )
+    ).first()
+    if existing_default is not None:
+        existing_default.is_active = True
+        existing_default.updated_by = actor_id
+        db.add(existing_default)
+        return existing_default
     leaf = SevaArea(
         parent_centre_id=area.parent_centre_id,
         parent_id=area.id,

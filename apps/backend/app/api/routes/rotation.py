@@ -176,6 +176,11 @@ def _assert_area_in_cycle(db: SessionDep, *, area_id: str, cycle: RotationCycle)
     area = db.get(SevaArea, area_id)
     if area is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva area not found")
+    if area.depth != 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Seva area must be a depth-2 leaf.",
+        )
     if area.parent_centre_id != resolve_catalogue_centre(db, cycle.centre_id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

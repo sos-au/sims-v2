@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Any, Iterator
 
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import NoSuchTableError
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -69,8 +70,10 @@ def _group(key: str, count: int, details: list[dict[str, Any]] | None = None) ->
 def _available_columns(db: Session, table: str) -> set[str]:
     try:
         return {column["name"] for column in inspect(db.connection()).get_columns(table)}
-    except Exception:
+    except NoSuchTableError:
         return set()
+    except Exception as exc:
+        raise RuntimeError(f"Could not inspect deletion table: {table}") from exc
 
 
 def _ids(db: Session, table: str, column: str, values: str | list[str]) -> list[str]:

@@ -8,7 +8,6 @@ instantiate this class). It's only required when STORAGE_BACKEND=azure.
 from __future__ import annotations
 
 import io
-import time
 from typing import BinaryIO, Iterator
 
 
@@ -74,24 +73,19 @@ class AzureBlobStorage:
     def move(self, source_key: str, destination_key: str) -> None:
         source = self._blob(source_key)
         destination = self._blob(destination_key)
-        destination.start_copy_from_url(source.url)
-        deadline = time.monotonic() + 30
         try:
-            while True:
-                copy = destination.get_blob_properties().copy
-                status = str(getattr(copy, "status", "")).lower()
-                if status == "success":
-                    try:
-                        source.delete_blob()
-                    except Exception:
-                        self.delete(destination_key)
-                        raise
-                    return
-                if status in {"failed", "aborted"}:
-                    raise RuntimeError(f"Azure blob copy failed with status {status}")
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("Azure blob copy did not complete within 30 seconds")
-                time.sleep(0.1)
+            properties = source.get_blob_properties()
+            downloader = source.download_blob()
+            destination.upload_blob(
+                downloader.chunks(),
+                overwrite=True,
+                content_settings=properties.content_settings,
+            )
+            try:
+                source.delete_blob()
+            except Exception:
+                self.delete(destination_key)
+                raise
         except Exception:
             self.delete(destination_key)
             raise
