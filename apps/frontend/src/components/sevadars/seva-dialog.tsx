@@ -3,7 +3,8 @@
 /**
  * Add / Edit seva — Dialog with explicit Event context (Spec 06), then a
  * dependent taxonomy picker (Category -> Area -> Sub-area leaf) filtered by
- * that event's type. Role, start date, and — in edit mode — end date + status.
+ * that event's type. Role, start date, comments, and — in edit mode — end
+ * date + status.
  *
  * Create posts ``event_id`` + leaf ``seva_area_id``. Edit keeps the existing
  * event (read-only) and only allows area changes within that event type.
@@ -43,6 +44,9 @@ const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "REPRESENTATIVE", label: "Representative" },
   { value: "THIRD_INCHARGE", label: "Third Incharge" },
 ];
+
+/** Mirrors COMMENTS_MAX_LENGTH in app/services/seva_service.py. */
+const COMMENTS_MAX_LENGTH = 500;
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "ACTIVE", label: "Active" },
@@ -123,6 +127,7 @@ export function initialSelection(
     return {
       areaId: "",
       categoryId: "",
+      comments: "",
       endDate: "",
       leafId: "",
       role: "SEVADAR",
@@ -152,6 +157,7 @@ export function initialSelection(
   return {
     areaId,
     categoryId,
+    comments: seva.comments ?? "",
     endDate: seva.end_date ?? "",
     leafId: seva.seva_area_id,
     role: seva.role,
@@ -191,6 +197,7 @@ function SevaDialogBody({
   const [startDateTouched, setStartDateTouched] = React.useState(false);
   const [endDate, setEndDate] = React.useState(initial.endDate);
   const [statusVal, setStatusVal] = React.useState(initial.statusVal);
+  const [comments, setComments] = React.useState(initial.comments);
   const effectiveStartDate = !isEdit && !startDateTouched ? today : startDate;
 
   const selectedEvent = events.find((ev) => ev.id === eventId) ?? null;
@@ -277,6 +284,7 @@ function SevaDialogBody({
             start_date: effectiveStartDate || null,
             end_date: endDate || null,
             status: statusVal,
+            comments: comments.trim() || null,
           },
         },
         {
@@ -295,6 +303,7 @@ function SevaDialogBody({
           seva_area_id: leafId,
           role,
           start_date: effectiveStartDate || null,
+          comments: comments.trim() || null,
         },
         {
           onSuccess: () => {
@@ -492,6 +501,24 @@ function SevaDialogBody({
               </select>
             </Field>
           )}
+
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Field label="Comments">
+              <textarea
+                style={{ ...inputStyle, minHeight: 72, resize: "vertical" }}
+                value={comments}
+                maxLength={COMMENTS_MAX_LENGTH}
+                placeholder="Optional note about this seva"
+                onChange={(e) => setComments(e.target.value)}
+              />
+              <span
+                className="muted"
+                style={{ fontSize: 11.5, alignSelf: "flex-end" }}
+              >
+                {comments.length}/{COMMENTS_MAX_LENGTH}
+              </span>
+            </Field>
+          </div>
         </div>
       </div>
 

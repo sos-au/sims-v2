@@ -11086,6 +11086,18 @@
       "SevaCreateBody": {
         "description": "Create body \u2014 Spec 06 requires an explicit Event (no auto-pick by name).",
         "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
           "event_id": {
             "title": "Event Id",
             "type": "string"
@@ -11398,6 +11410,17 @@
               }
             ],
             "title": "Category"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
           },
           "end_date": {
             "anyOf": [
@@ -11831,6 +11854,18 @@
       },
       "SevaUpdateBody": {
         "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
           "end_date": {
             "anyOf": [
               {
@@ -25906,7 +25941,7 @@
         ]
       },
       "patch": {
-        "description": "Update seva fields. Serves both \"edit\" and \"finish\".\n\nBody (all optional): ``seva_area_id``, ``role``, ``start_date``,\n``end_date``, ``status``. Role/status are validated against the enums.",
+        "description": "Update seva fields. Serves both \"edit\" and \"finish\".\n\nBody (all optional): ``seva_area_id``, ``role``, ``start_date``,\n``end_date``, ``status``, ``comments``. Role/status are validated against\nthe enums; a blank comment clears the stored one.",
         "operationId": "update_seva_api_v1_seva__seva_id__patch",
         "parameters": [
           {
