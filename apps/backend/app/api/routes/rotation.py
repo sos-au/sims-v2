@@ -25,7 +25,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
-from sqlmodel import SQLModel, select
+from sqlmodel import SQLModel, col, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -39,6 +39,7 @@ from app.api.deps import (
 )
 from app.core.time import utc_now
 from app.models.rotation import (
+    OPEN_CYCLE_STATUSES,
     CycleStatus,
     LeadFeedbackCreate,
     ProposalAction,
@@ -276,18 +277,24 @@ def create_cycle(
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
 
-    # Check unique constraint
+    # Only an unfinished cycle blocks the slot. Once the previous cycle is
+    # CONFIRMED (or COMPLETE) another cycle may run in the same year.
     existing = db.exec(
         select(RotationCycle).where(
             RotationCycle.centre_id == body.centre_id,
             RotationCycle.category_area_id == body.category_area_id,
             RotationCycle.cycle_year == body.cycle_year,
+            col(RotationCycle.status).in_(OPEN_CYCLE_STATUSES),
         )
     ).first()
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A rotation cycle already exists for this centre/category/year.",
+            detail=(
+                f"Rotation cycle '{existing.name}' is still "
+                f"{existing.status.value} for this centre/category/year. "
+                "Confirm it before starting another."
+            ),
         )
 
     name = body.name or f"{centre.name} {cat_area.name} {body.cycle_year} Rotation"
