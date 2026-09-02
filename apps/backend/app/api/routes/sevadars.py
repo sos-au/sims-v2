@@ -62,7 +62,12 @@ from app.models.operational_placement import (
 )
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_area import (
+    MASTER_TOUR_EVENT_TYPE_CODE,
+    Event,
+    EventType,
+    SevaArea,
+)
 from app.models.sevadar import (
     CertificateReviewStatus,
     CertificateType,
@@ -146,10 +151,10 @@ router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 # Seva that is administrative/non-operational noise — excluded when resolving a
 # sevadar's "current area" for list/table views:
 #   - "Attendance Register" is an auto-created admin seva (~1.6k sevadars carry it)
-#   - any seva under the "Master Tour" (MASTR) event type is master seva, not
-#     a real ongoing area
+#   - any seva under the Master Tour event type is master seva, not a real
+#     ongoing area
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
-EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 _SEVADAR_RESOURCE_SPECS = (
     ("language_ids", "sevadar_language", ("language_id",)),
     (

@@ -314,11 +314,16 @@ def test_reference_seed_imports_legacy_non_person_configuration(session: Session
         fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
     )
 
-    assert len(session.exec(select(LegacyConfigurationCode)).all()) == len(payload["codes"])
+    assert session.exec(select(LegacyConfigurationCode)).all() == []
     assert len(session.exec(select(CertificateType)).all()) == len(payload["certificates"]) * 6
     assert len(session.exec(select(SevadarDocumentType)).all()) == len(payload["documents"]) * 6
     assert session.exec(select(Centre).where(Centre.code == "ADL")).one().name == "Adelaide"
-    assert session.exec(select(EventType).where(EventType.code == "MASTR")).one()
+    assert session.exec(select(EventType).where(EventType.code == "master_tour")).one()
+    event_type_codes = {row.code for row in session.exec(select(EventType)).all()}
+    assert event_type_codes == {"master_tour", "regular_seva"}
+    area_codes = {row.code for row in session.exec(select(SevaArea)).all()}
+    assert "MASTR.ADMTN" not in area_codes
+    assert "REGS.ADMTN" not in area_codes
     assert session.exec(select(Event).where(Event.name == "Regular Satsang Melbourne")).one()
     historical_event = session.exec(
         select(Event).where(Event.name == "Master Tour Sydney 1996")

@@ -62,7 +62,6 @@ export default function EventsPage() {
   const eventTypesAdmin = useEventTypesAdmin(canManageEventTypes);
   const updateEventType = useUpdateEventType();
   const createEventType = useCreateEventType();
-  const [newEventTypeCode, setNewEventTypeCode] = React.useState("");
   const [newEventTypeName, setNewEventTypeName] = React.useState("");
   const { data: eventTypes = [] } = useEventTypes(
     canInCentre("event.read", centreId),
@@ -183,16 +182,14 @@ export default function EventsPage() {
 
   async function saveEventType(event: React.FormEvent) {
     event.preventDefault();
-    if (!newEventTypeCode.trim() || !newEventTypeName.trim()) {
-      toast.error("Enter event type code and name");
+    if (!newEventTypeName.trim()) {
+      toast.error("Enter event type name");
       return;
     }
     try {
       await createEventType.mutateAsync({
-        code: newEventTypeCode.trim(),
         name: newEventTypeName.trim(),
       });
-      setNewEventTypeCode("");
       setNewEventTypeName("");
       toast.success("Event type created");
     } catch (error: unknown) {
@@ -238,13 +235,6 @@ export default function EventsPage() {
             style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}
           >
             <input
-              aria-label="New event type code"
-              placeholder="Code"
-              style={{ ...inputStyle, width: 140 }}
-              value={newEventTypeCode}
-              onChange={(event) => setNewEventTypeCode(event.target.value)}
-            />
-            <input
               aria-label="New event type name"
               placeholder="Name"
               style={{ ...inputStyle, width: 220 }}
@@ -265,7 +255,6 @@ export default function EventsPage() {
               className="row"
               style={{ gap: 8, alignItems: "center", marginTop: 6 }}
             >
-              <code>{eventType.code}</code>
               <span style={{ flex: 1 }}>{eventType.name}</span>
               {!eventType.is_active && <span className="faint">Inactive</span>}
               <button

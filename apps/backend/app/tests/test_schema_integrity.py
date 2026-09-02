@@ -71,6 +71,135 @@ def test_live_domain_values_match_approved_contract() -> None:
     assert {value.value for value in SevaStatus} == {"ACTIVE", "INACTIVE", "CLOSED"}
 
 
+def test_reference_code_migration_canonicalises_taxonomy(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'canonical-references.db'}"
+    _run_migrations(db_url, "0120_sevadar_attendance_corrections")
+
+    engine = create_engine(db_url)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO centre (id, name, code, created_at, updated_at) "
+                "VALUES ('centre-reference', 'Reference Centre', 'REF', "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO legacy_configuration_code "
+                "(id, field_name, field_value, sequence, created_at, updated_at) "
+                "VALUES ('legacy-code', 'Event Type', 'REGS', 1, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO event_type "
+                "(id, code, name, is_active, created_at, updated_at) "
+                "VALUES (:id, :code, :name, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            [
+                {"id": "event-regular", "code": "REGS", "name": "Satsang"},
+                {"id": "event-master", "code": "MASTR", "name": "Satsang"},
+            ],
+        )
+        connection.execute(
+            text(
+                "INSERT INTO seva_area "
+                "(id, parent_centre_id, parent_id, event_type_id, name, code, depth, "
+                "sort_order, is_active, created_at, updated_at) "
+                "VALUES (:id, 'centre-reference', :parent_id, :event_type_id, :name, "
+                ":code, :depth, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            [
+                {
+                    "id": "category-regular",
+                    "parent_id": None,
+                    "event_type_id": "event-regular",
+                    "name": "Administration",
+                    "code": "REGS.ADMTN",
+                    "depth": 0,
+                },
+                {
+                    "id": "area-raw",
+                    "parent_id": "category-regular",
+                    "event_type_id": "event-regular",
+                    "name": "EXTCTR",
+                    "code": "REGS.ADMTN.EXTCTR",
+                    "depth": 1,
+                },
+                {
+                    "id": "area-regular",
+                    "parent_id": "category-regular",
+                    "event_type_id": "event-regular",
+                    "name": "Accounting",
+                    "code": "REGS.ADMTN.ACCO",
+                    "depth": 1,
+                },
+                {
+                    "id": "category-master",
+                    "parent_id": None,
+                    "event_type_id": "event-master",
+                    "name": "Administration",
+                    "code": "MASTR.ADMTN",
+                    "depth": 0,
+                },
+            ],
+        )
+    engine.dispose()
+
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url)
+    with engine.connect() as connection:
+        event_types = connection.execute(text("SELECT id, code FROM event_type ORDER BY id")).all()
+        areas = connection.execute(
+            text(
+                "SELECT id, code FROM seva_area "
+                "WHERE id IN ('area-regular', 'category-master', 'category-regular') "
+                "ORDER BY id"
+            )
+        ).all()
+        raw_area = connection.execute(
+            text("SELECT name, code FROM seva_area WHERE id = 'area-raw'")
+        ).one()
+        legacy_codes = connection.execute(text("SELECT id FROM legacy_configuration_code")).all()
+        updated_at_triggers = (
+            connection.execute(
+                text(
+                    "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+                    "AND name IN ("
+                    "'trg_event_type_updated_at', "
+                    "'trg_event_type_updated_at_not_null', "
+                    "'trg_seva_area_updated_at', "
+                    "'trg_seva_area_updated_at_not_null'"
+                    ")"
+                )
+            )
+            .scalars()
+            .all()
+        )
+    engine.dispose()
+
+    assert event_types == [
+        ("event-master", "master_tour"),
+        ("event-regular", "regular_seva"),
+    ]
+    assert areas == [
+        ("area-regular", "regular_seva.administration.accounting"),
+        ("category-master", "master_tour.administration"),
+        ("category-regular", "regular_seva.administration"),
+    ]
+    assert legacy_codes == []
+    assert set(updated_at_triggers) == {
+        "trg_event_type_updated_at",
+        "trg_event_type_updated_at_not_null",
+        "trg_seva_area_updated_at",
+        "trg_seva_area_updated_at_not_null",
+    }
+    assert raw_area == ("Unlabelled area", "regular_seva.administration.unlabelled_area")
+
+
 def test_domain_migration_maps_legacy_sangat_values(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'legacy-domain.db'}"
     _run_migrations(db_url, "0114_merge_certificate_and_role_heads")

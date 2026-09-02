@@ -10,7 +10,11 @@ from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.services.seva_area_taxonomy import backfill_default_leaves, ensure_default_leaf_for_area
+from app.services.seva_area_taxonomy import (
+    backfill_default_leaves,
+    ensure_default_leaf_for_area,
+    generate_seva_area_code,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
@@ -68,6 +72,32 @@ def test_create_area_auto_creates_same_named_leaf(authz_client, session: Session
     assert leaf is not None
     assert leaf.depth == 2
     assert leaf.name == "Kitchen"
+
+
+def test_generate_seva_area_code_uses_canonical_name_reference(session: Session) -> None:
+    from app.models.centre import Centre
+
+    centre = Centre(name="Canonical Centre", code="CANONICAL")
+    event_type = EventType(code="regular_seva", name="Regular Seva")
+    category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Administration",
+        code="regular_seva.administration",
+        depth=0,
+    )
+    session.add_all([centre, event_type, category])
+    session.commit()
+
+    assert (
+        generate_seva_area_code(
+            session,
+            "Audio Visual",
+            category.code,
+            centre.id,
+        )
+        == "regular_seva.administration.audio_visual"
+    )
 
 
 def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:

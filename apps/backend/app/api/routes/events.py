@@ -29,6 +29,7 @@ from app.models.seva_area import (
 )
 from app.models.seva_demand import SevaDemand
 from app.services import audit_service
+from app.services.seva_area_taxonomy import generate_event_type_code
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -96,9 +97,14 @@ def list_event_type_admin(
 def create_event_type(
     *, db: SessionDep, current_user: CurrentUser, body: EventTypeCreate
 ) -> EventTypeRead:
-    if db.exec(select(EventType).where(EventType.code == body.code)).first() is not None:
-        raise HTTPException(status_code=409, detail="Event type code already exists")
-    row = EventType(code=body.code.strip(), name=body.name.strip(), created_by=current_user.id)
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Event type name is required")
+    row = EventType(
+        code=generate_event_type_code(db, name),
+        name=name,
+        created_by=current_user.id,
+    )
     db.add(row)
     db.commit()
     db.refresh(row)

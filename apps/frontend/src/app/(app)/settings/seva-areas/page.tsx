@@ -64,11 +64,24 @@ export function groupCategoriesByEventType(
 }
 
 export default function SevaAreasPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centres, centreId } = useCentre();
   const { canInCentre, isLoading: meLoading } = useCurrentUser();
   const canManage = !!centreId && canInCentre("seva_area.manage", centreId);
   const { data: tree = [], isLoading } = useSevaAreaAdminTree(centreId);
   const { data: eventTypes = [] } = useEventTypes(!!centreId);
+  const catalogueOwner =
+    centre?.hierarchy_role === "SATELLITE" && centre.parent_centre_id
+      ? centres.find((item) => item.id === centre.parent_centre_id)
+      : centre;
+  const catalogueOwnerName =
+    catalogueOwner?.name ??
+    (centre?.hierarchy_role === "SATELLITE"
+      ? "the parent centre"
+      : "the selected centre");
+  const catalogueDescription =
+    centre?.hierarchy_role === "SATELLITE"
+      ? `Using ${catalogueOwnerName}'s catalogue. Categories are managed by the parent centre.`
+      : `Parent catalogue for ${catalogueOwnerName}. Satellites use this catalogue directly.`;
   const create = useCreateSevaArea();
   const [name, setName] = React.useState("");
   const [eventTypeId, setEventTypeId] = React.useState("");
@@ -143,53 +156,54 @@ export default function SevaAreasPage() {
           <div className="eyebrow">Settings</div>
           <h1 className="title">Seva areas</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Parent catalogue for {centre?.name ?? "the selected centre"}.
-            Satellites use this catalogue directly.
+            {catalogueDescription}
           </p>
         </div>
       </div>
       <form
         onSubmit={handleCreateCategory}
         className="card card-pad task8-catalogue-create"
-        style={{ marginBottom: 18 }}
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+          gap: 12,
+          alignItems: "end",
+          marginBottom: 18,
+        }}
       >
-        <div
-          className="row"
-          style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <label className="task8-field">
-            <span>Category name</span>
-            <input
-              type="text"
-              placeholder="e.g. Langar"
-              style={{ ...inputStyle, width: 220 }}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label className="task8-field">
-            <span>Event type</span>
-            <select
-              style={inputStyle}
-              value={eventTypeId}
-              onChange={(e) => setEventTypeId(e.target.value)}
-            >
-              <option value="">Event type…</option>
-              {eventTypes.map((et) => (
-                <option key={et.id} value={et.id}>
-                  {et.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="btn btn-primary"
-            type="submit"
-            disabled={create.isPending}
+        <label className="task8-field">
+          <span>Category name</span>
+          <input
+            type="text"
+            placeholder="e.g. Langar"
+            style={{ ...inputStyle, height: 38, width: "100%" }}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label className="task8-field">
+          <span>Event type</span>
+          <select
+            style={{ ...inputStyle, height: 38, width: "100%" }}
+            value={eventTypeId}
+            onChange={(e) => setEventTypeId(e.target.value)}
           >
-            {create.isPending ? "Adding…" : "Add category"}
-          </button>
-        </div>
+            <option value="">Event type…</option>
+            {eventTypes.map((et) => (
+              <option key={et.id} value={et.id}>
+                {et.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="btn btn-primary"
+          type="submit"
+          disabled={create.isPending}
+          style={{ height: 38, justifySelf: "start" }}
+        >
+          {create.isPending ? "Adding…" : "Add category"}
+        </button>
       </form>
       {createError && (
         <p className="task8-form-error" role="alert">
@@ -353,7 +367,6 @@ function SevaAreaNodeRow({
               {node.name}
             </span>
           )}
-          <code className="faint">{node.code}</code>
           {!node.is_active && <span className="faint">Inactive</span>}
         </div>
         <div
@@ -401,7 +414,7 @@ function SevaAreaNodeRow({
             <option value="">No parent</option>
             {parentOptions.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {candidate.name} ({candidate.code})
+                {candidate.name}
               </option>
             ))}
           </select>

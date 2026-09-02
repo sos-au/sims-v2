@@ -18,6 +18,8 @@ interface CentreContextValue {
   centreId: string | null;
   setCentre: (c: Centre) => void;
   isLoading: boolean;
+  isError: boolean;
+  refetch: () => Promise<unknown>;
 }
 
 const CentreContext = React.createContext<CentreContextValue | null>(null);
@@ -30,7 +32,12 @@ async function fetchCentres(): Promise<Centre[]> {
 }
 
 export function CentreProvider({ children }: { children: React.ReactNode }) {
-  const { data: centres = [], isLoading } = useQuery({
+  const {
+    data: centres = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: queryKeys.centres,
     queryFn: fetchCentres,
     staleTime: CACHE_POLICY.reference,
@@ -60,6 +67,8 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     centreId,
     setCentre,
     isLoading,
+    isError,
+    refetch,
   };
 
   return (

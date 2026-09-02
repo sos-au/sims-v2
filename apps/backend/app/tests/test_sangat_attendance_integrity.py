@@ -336,7 +336,7 @@ def test_migration_refuses_duplicate_centre_days(tmp_path: Path) -> None:
     try:
         with Session(engine) as session:
             centre = _centre(session)
-            event_type = EventType(code="REGS", name="Satsang")
+            event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)
             session.flush()
             now = datetime(2026, 8, 1)
@@ -630,7 +630,7 @@ def test_migration_preserves_populated_rows(tmp_path: Path) -> None:
         with Session(engine) as session:
             centre = _centre(session)
             centre_id = centre.id
-            event_type = EventType(code="REGS", name="Satsang")
+            event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)
             session.flush()
             event_row = Event(
@@ -698,7 +698,7 @@ def test_migration_rejects_mismatched_event_scope(tmp_path: Path) -> None:
         with Session(engine) as session:
             centre = _centre(session)
             other = _centre(session, "Sydney", "SYD")
-            event_type = EventType(code="REGS", name="Satsang")
+            event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)
             session.flush()
             event_row = Event(
