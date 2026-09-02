@@ -168,6 +168,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "family.export",
     "waitlist.export",
     "attendance.export",
+    "attendance.delete",
     "rotation.export",
     "sangat_attendance.export",
     "id_cards.revoke",

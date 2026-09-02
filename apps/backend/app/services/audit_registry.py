@@ -942,6 +942,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Close open sevadar attendance session",
         ),
         _action(
+            "attendance.void",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Void sevadar attendance record",
+        ),
+        _action(
+            "attendance.correct",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Correct sevadar attendance via superseding row",
+        ),
+        _action(
             "sangat_attendance.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create congregation headcount row",
@@ -1710,6 +1720,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.attendance:checkout_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.checkout",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:void_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.void",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:correct_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.correct",),
     ),
     CoverageEntry(
         site="app.api.routes.sangat_attendance:create_sangat_attendance",

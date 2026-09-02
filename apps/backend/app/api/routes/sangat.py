@@ -62,6 +62,8 @@ from app.services import audit_service
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
+    family_search_where_parts,
+    family_suburb_for_sangat,
     link_sangat_to_family,
     require_family_in_centre,
     set_family_suburb_for_sangat,
@@ -226,6 +228,7 @@ class SangatUpdate(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
+
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
@@ -1529,8 +1532,8 @@ def update_sangat(
     """Update an existing sangat person's contact / status fields.
 
     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
-    owned by the family (Decision 031).
+    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+    updates the linked family (Decision 031).
     """
     exists = db.execute(
         text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
@@ -1954,7 +1957,7 @@ def export_families_csv(
     search: Optional[str] = Query(
         default=None,
         max_length=100,
-        description="Search by suburb or active family member name",
+        description="Search by suburb, family member name or phone (digits)",
     ),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
@@ -2103,7 +2106,7 @@ def list_families(
     search: Optional[str] = Query(
         default=None,
         max_length=100,
-        description="Search by suburb or active family member name",
+        description="Search by suburb, family member name or phone (digits)",
     ),
     limit: Optional[int] = Query(default=None, ge=1, le=200),
 ) -> list[FamilyItem]:

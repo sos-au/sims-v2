@@ -154,6 +154,46 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert "'rows': 1" in audits[0].new_value
 
 
+def test_export_includes_sangat_member_comments(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "CMT")
+    user = _make_user(session, "exp03-member-comments")
+    _assign(session, user, centre.id)
+
+    alpha = _make_sangat(session, centre.id, "Asha")
+    alpha.comments = "Needs follow-up"
+    beta = _make_sangat(session, centre.id, "Beta")
+    family_id = create_family(
+        session,
+        centre_id=centre.id,
+        suburb="Footscray",
+        state="VIC",
+        actor_id=user.id,
+    )
+    link_sangat_to_family(
+        session,
+        sangat_id=alpha.id,
+        family_id=family_id,
+        actor_id=user.id,
+        centre_id=centre.id,
+    )
+    link_sangat_to_family(
+        session,
+        sangat_id=beta.id,
+        family_id=family_id,
+        actor_id=user.id,
+        centre_id=centre.id,
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Foot"})
+    assert resp.status_code == 200, resp.text
+
+    rows = [row for row in csv.reader(io.StringIO(resp.text)) if row and not row[0].startswith("#")]
+    header_idx = next(i for i, row in enumerate(rows) if row[0] == "Family ID")
+    assert rows[header_idx + 1][8] == "Asha Person: Needs follow-up"
+
+
 def test_export_denied_without_permission(authz_client, session: Session) -> None:
     centre = _make_centre(session, "DEN")
     user = _make_user(session, "exp03-viewer")
