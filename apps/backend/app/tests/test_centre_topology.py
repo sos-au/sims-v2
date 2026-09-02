@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.models.centre import (
@@ -13,7 +14,7 @@ from app.models.centre import (
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.services.catalogue_scope import resolve_catalogue_centre
+from app.services.catalogue_scope import resolve_catalogue_centre, validate_centre_topology
 
 API = "/api/v1/centres"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -61,6 +62,41 @@ def test_centre_update_rejects_self_parent_and_parent_with_satellites(
         },
     )
     assert classification_change.status_code == 409
+
+
+def test_validate_topology_rejects_satellite_self_parent_and_existing_children(
+    session: Session,
+) -> None:
+    parent = Centre(name="Direct Parent", code="DIRECT-P")
+    child = Centre(
+        name="Direct Child",
+        code="DIRECT-C",
+        hierarchy_role=CentreHierarchyRole.SATELLITE,
+        parent_centre_id=parent.id,
+    )
+    alternate_parent = Centre(name="Alternate Parent", code="DIRECT-A")
+    session.add_all([parent, child, alternate_parent])
+    session.commit()
+
+    with pytest.raises(HTTPException) as self_parent:
+        validate_centre_topology(
+            session,
+            CentreClassification.SATSANG,
+            CentreHierarchyRole.SATELLITE,
+            parent.id,
+            centre_id=parent.id,
+        )
+    assert self_parent.value.status_code == 422
+
+    with pytest.raises(HTTPException) as existing_children:
+        validate_centre_topology(
+            session,
+            CentreClassification.SATSANG,
+            CentreHierarchyRole.SATELLITE,
+            alternate_parent.id,
+            centre_id=parent.id,
+        )
+    assert existing_children.value.status_code == 409
 
 
 def test_satellite_deactivation_increments_topology_version(authz_client, session: Session) -> None:

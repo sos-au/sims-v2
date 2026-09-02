@@ -62,6 +62,19 @@ def validate_centre_topology(
                 detail="Parent centres must not have a parent centre.",
             )
         return
+    if centre_id is not None and parent_centre_id == centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A centre must not be its own parent.",
+        )
+    if (
+        centre_id is not None
+        and db.exec(select(Centre).where(Centre.parent_centre_id == centre_id)).first() is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot change a parent centre to a satellite while satellite centres exist.",
+        )
     if parent_centre_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
