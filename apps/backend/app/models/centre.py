@@ -3,6 +3,7 @@
 import re
 from enum import Enum
 from typing import Any, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import field_validator, model_validator
 from sqlalchemy import CheckConstraint
@@ -45,6 +46,14 @@ _STATE_TIMEZONES = {
     "TAS": "Australia/Hobart",
     "NT": "Australia/Darwin",
 }
+
+
+def _validate_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("Timezone must be a valid IANA timezone.") from exc
+    return value
 
 
 def _normalise_centre_code(value: str) -> str:
@@ -136,6 +145,11 @@ class CentreCreate(SQLModel):
     def normalise_code(cls, value: str) -> str:
         return _normalise_centre_code(value)
 
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return _validate_timezone(value)
+
     @model_validator(mode="after")
     def validate_topology_shape(self) -> "CentreCreate":
         _validate_topology_shape(self.classification, self.hierarchy_role, self.parent_centre_id)
@@ -168,6 +182,13 @@ class CentreUpdate(SQLModel):
     @classmethod
     def normalise_code(cls, value: str | None) -> str | None:
         return _normalise_centre_code(value) if value is not None else None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("Timezone must not be null.")
+        return _validate_timezone(value)
 
 
 class CentreDeactivateRequest(SQLModel):

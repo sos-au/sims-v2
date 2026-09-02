@@ -1,13 +1,13 @@
 """Centre endpoints and centre catalogue setup."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
-    allowed_centre_ids,
     allowed_centre_ids_for_permission,
     assert_centre_access,
     assert_centre_permission,
@@ -15,6 +15,7 @@ from app.api.deps import (
 )
 from app.models.centre import (
     Centre,
+    CentreClassification,
     CentreCreate,
     CentreDeactivateRequest,
     CentreRead,
@@ -33,15 +34,20 @@ router = APIRouter(prefix="/centres", tags=["centres"])
 @router.get(
     "",
     response_model=list[CentreRead],
-    dependencies=[Depends(require_permission("centre.read"))],
+    dependencies=[Depends(require_permission("centre.read", "centre.write"))],
 )
 def list_centres(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess
 ) -> list[CentreRead]:
     del current_user
     stmt = select(Centre).where(Centre.is_active == True)  # noqa: E712
-    ids = allowed_centre_ids(access)
+    centre_permissions = {"centre.read", "centre.write"}
+    global_permissions = centre_permissions & access.permissions_for(None)
+    ids = None if global_permissions else sorted(access.centre_ids)
     if ids is not None:
+        ids = [
+            centre_id for centre_id in ids if centre_permissions & access.permissions_for(centre_id)
+        ]
         if not ids:
             return []
         stmt = stmt.where(Centre.id.in_(ids))
@@ -58,9 +64,18 @@ def list_centres(
 def create_centre(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: CentreCreate
 ) -> CentreRead:
+    source_id = body.catalogue_source_centre_id
+    if (
+        body.hierarchy_role is not None
+        and body.hierarchy_role.value == "PARENT"
+        and "centre.write" not in access.permissions_for(None)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only national users can create parent centres.",
+        )
     if body.parent_centre_id:
         allowed_centre_ids_for_permission(access, "centre.write", body.parent_centre_id)
-    source_id = body.catalogue_source_centre_id
     if body.hierarchy_role is not None and body.hierarchy_role.value == "PARENT" and not source_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -68,11 +83,37 @@ def create_centre(
         )
     if source_id:
         allowed_centre_ids_for_permission(access, "centre.write", source_id)
+    if (
+        body.classification == CentreClassification.CONSTRUCTION_SITE
+        and "centre.write" not in access.permissions_for(None)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only national users can create construction sites.",
+        )
     validate_centre_topology(db, body.classification, body.hierarchy_role, body.parent_centre_id)
+    if db.exec(select(Centre).where(Centre.code == body.code)).first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A centre with this code already exists.",
+        )
     values = body.model_dump(exclude={"catalogue_source_centre_id"})
     centre = Centre(**values, created_by=current_user.id, updated_by=current_user.id)
     db.add(centre)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        detail = str(exc.orig or exc).lower()
+        if not any(
+            marker in detail
+            for marker in ("centre.code", "uq_centre_code", "centre_code_key", "duplicate key")
+        ):
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A centre with this code already exists.",
+        ) from exc
     if source_id:
         clone_parent_catalogue(db, source_id, centre.id, current_user.id)
     id_card_paper_print.create_default_template(db, centre_id=centre.id, actor_id=current_user.id)
@@ -121,6 +162,7 @@ def _centre_values(centre: Centre) -> dict[str, object]:
         "suburb": centre.suburb,
         "postcode": centre.postcode,
         "is_active": centre.is_active,
+        "notes": centre.notes,
     }
 
 
@@ -137,6 +179,20 @@ def _update_centre(
     centre = db.get(Centre, centre_id)
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+
+    if "code" in updates:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Centre code is immutable after publication.",
+        )
+
+    if ("classification" in updates and updates["classification"] != centre.classification) or (
+        "hierarchy_role" in updates and updates["hierarchy_role"] != centre.hierarchy_role
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Centre classification and hierarchy role are immutable after publication.",
+        )
 
     candidate_classification = updates.get("classification", centre.classification)
     candidate_role = updates.get("hierarchy_role", centre.hierarchy_role)

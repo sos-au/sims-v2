@@ -27,6 +27,13 @@ const CARDS: SettingsCard[] = [
     perm: null as string | null,
   },
   {
+    href: "/settings/centres",
+    icon: "columns",
+    title: "Centres",
+    desc: "Manage centre details and parent or satellite catalogue ownership.",
+    perm: ["centre.read", "centre.write"],
+  },
+  {
     href: "/settings/users",
     icon: "people",
     title: "User management",
