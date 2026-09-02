@@ -53,7 +53,6 @@ class CheckInRuleRead(SQLModel):
     rule_type: CheckInRuleType
     certificate_type_id: Optional[str] = None
     certificate_type_name: Optional[str] = None
-    certificate_type_code: Optional[str] = None
     is_active: bool
     effective_from: Optional[date] = None
     effective_to: Optional[date] = None

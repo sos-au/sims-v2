@@ -3954,8 +3954,6 @@ export interface components {
             catalogue_source_centre_id?: string | null;
             /** @default SATSANG */
             classification: components["schemas"]["CentreClassification"];
-            /** Code */
-            code: string;
             hierarchy_role?: components["schemas"]["CentreHierarchyRole"] | null;
             /** Name */
             name: string;
@@ -3970,11 +3968,6 @@ export interface components {
             street_address?: string | null;
             /** Suburb */
             suburb?: string | null;
-            /**
-             * Timezone
-             * @default Australia/Melbourne
-             */
-            timezone: string;
         };
         /** CentreDeactivateRequest */
         CentreDeactivateRequest: {
@@ -4020,8 +4013,6 @@ export interface components {
         /** CentreUpdate */
         CentreUpdate: {
             classification?: components["schemas"]["CentreClassification"] | null;
-            /** Code */
-            code?: string | null;
             hierarchy_role?: components["schemas"]["CentreHierarchyRole"] | null;
             /** Is Active */
             is_active?: boolean | null;
@@ -4038,8 +4029,6 @@ export interface components {
             street_address?: string | null;
             /** Suburb */
             suburb?: string | null;
-            /** Timezone */
-            timezone?: string | null;
         };
         /** CertEdit */
         CertEdit: {
@@ -4109,8 +4098,6 @@ export interface components {
         CertificateReportRow: {
             /** Centre Id */
             centre_id: string;
-            /** Certificate Type Code */
-            certificate_type_code?: string | null;
             /** Certificate Type Id */
             certificate_type_id?: string | null;
             /** Certificate Type Name */
@@ -4146,10 +4133,10 @@ export interface components {
             as_of: string;
             /** Centre Id */
             centre_id?: string | null;
-            /** Certificate Code */
-            certificate_code: string;
             /** Certificate Status */
             certificate_status?: string | null;
+            /** Certificate Type Id */
+            certificate_type_id: string;
             /** Expired */
             expired: number;
             /** Expiring */
@@ -4174,8 +4161,6 @@ export interface components {
         CertificateTypeCreate: {
             /** Centre Id */
             centre_id: string;
-            /** Code */
-            code?: string | null;
             /** Name */
             name: string;
             /**
@@ -4215,8 +4200,6 @@ export interface components {
         };
         /** CertificateTypeUpdate */
         CertificateTypeUpdate: {
-            /** Code */
-            code?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -4289,8 +4272,6 @@ export interface components {
         CheckInRuleRead: {
             /** Centre Id */
             centre_id: string;
-            /** Certificate Type Code */
-            certificate_type_code?: string | null;
             /** Certificate Type Id */
             certificate_type_id?: string | null;
             /** Certificate Type Name */
@@ -4331,8 +4312,6 @@ export interface components {
         ComplianceCertificateRow: {
             /** Centre Id */
             centre_id: string;
-            /** Certificate Type Code */
-            certificate_type_code?: string | null;
             /** Certificate Type Id */
             certificate_type_id?: string | null;
             /** Certificate Type Name */
@@ -4398,8 +4377,6 @@ export interface components {
              * Format: date
              */
             as_of: string;
-            /** Certificate Code */
-            certificate_code: string;
             /** Certificate Expired */
             certificate_expired: number;
             /** Certificate Expiring */
@@ -4408,6 +4385,8 @@ export interface components {
             certificate_missing: number;
             /** Certificate None */
             certificate_none: number;
+            /** Certificate Type Id */
+            certificate_type_id?: string | null;
             /** Certificate Valid */
             certificate_valid: number;
             /** Induction Complete */
@@ -4556,8 +4535,6 @@ export interface components {
         DocumentChecklistItem: {
             /** Document Id */
             document_id?: string | null;
-            /** Document Type Code */
-            document_type_code?: string | null;
             /** Document Type Id */
             document_type_id: string;
             /** Document Type Name */
@@ -7073,8 +7050,6 @@ export interface components {
             allows_multiple: boolean;
             /** Centre Id */
             centre_id: string;
-            /** Code */
-            code?: string | null;
             /**
              * Is Required
              * @default false
@@ -7111,8 +7086,6 @@ export interface components {
         SevadarDocumentTypeUpdate: {
             /** Allows Multiple */
             allows_multiple?: boolean | null;
-            /** Code */
-            code?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Is Required */
@@ -11074,9 +11047,9 @@ export interface operations {
     };
     get_certificate_report_api_v1_reports_certificates_get: {
         parameters: {
-            query?: {
+            query: {
                 centre_id?: string | null;
-                certificate_code?: string;
+                certificate_type_id: string;
                 lead_days?: number;
                 certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
                 as_of?: string | null;
@@ -11110,9 +11083,9 @@ export interface operations {
     };
     export_certificate_report_api_v1_reports_certificates_export_get: {
         parameters: {
-            query?: {
+            query: {
                 centre_id?: string | null;
-                certificate_code?: string;
+                certificate_type_id: string;
                 lead_days?: number;
                 certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
                 as_of?: string | null;
@@ -11149,7 +11122,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                certificate_code?: string;
+                certificate_type_id?: string | null;
                 lead_days?: number;
                 induction_status?: ("COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE") | null;
                 certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
@@ -11186,7 +11159,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                certificate_code?: string;
+                certificate_type_id?: string | null;
                 lead_days?: number;
                 induction_status?: ("COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE") | null;
                 certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
@@ -11223,7 +11196,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                certificate_code?: string;
+                certificate_type_id?: string | null;
                 lead_days?: number;
             };
             header?: never;

@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from app.core.time import centre_today
 from app.models.check_in import CheckInGateRead, CheckInGateStatus, CheckInRuleType
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 
 
 def _rule_is_effective(row: Any, today: date) -> bool:
@@ -91,14 +92,19 @@ def _tour_gate(db: Session, sevadar_id: str, centre_id: str, today: date) -> Che
             "JOIN event_type et ON et.id = e.event_type_id "
             "WHERE s.sevadar_id = :sid AND e.centre_id = :cid "
             "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL AND e.is_active = 1 "
-            "AND et.code = 'TOUR' AND et.is_active = 1 "
+            "AND et.code = :tour_event_type_code AND et.is_active = 1 "
             "AND (e.start_date IS NULL OR e.start_date <= :today) "
             "AND (e.end_date IS NULL OR e.end_date >= :today) "
             "AND (s.start_date IS NULL OR s.start_date <= :today) "
             "AND (s.end_date IS NULL OR s.end_date >= :today) "
             "LIMIT 1"
         ),
-        {"sid": sevadar_id, "cid": centre_id, "today": today},
+        {
+            "sid": sevadar_id,
+            "cid": centre_id,
+            "today": today,
+            "tour_event_type_code": MASTER_TOUR_EVENT_TYPE_CODE,
+        },
     ).first()
     if assignment:
         return CheckInGateRead(

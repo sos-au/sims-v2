@@ -164,17 +164,19 @@ class SevadarCertificate(AuditBase, table=True):
 
 
 class CertificateTypeCreate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     centre_id: str = Field(min_length=1, max_length=36)
     name: str = Field(min_length=1, max_length=100)
-    code: Optional[str] = Field(default=None, min_length=1, max_length=32)
     requires_id_number: bool = False
     requires_expiry: bool = False
     show_on_report: bool = False
 
 
 class CertificateTypeUpdate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
-    code: Optional[str] = Field(default=None, min_length=1, max_length=32)
     requires_id_number: Optional[bool] = None
     requires_expiry: Optional[bool] = None
     show_on_report: Optional[bool] = None

@@ -19,37 +19,24 @@ import type {
 } from "@/lib/api-types";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
-const STATE_OPTIONS: AustralianState[] = [
-  "NSW",
-  "VIC",
-  "WA",
-  "SA",
-  "QLD",
-  "ACT",
-  "TAS",
-  "NT",
+const STATE_OPTIONS: { value: AustralianState; label: string }[] = [
+  { value: "NSW", label: "New South Wales" },
+  { value: "VIC", label: "Victoria" },
+  { value: "QLD", label: "Queensland" },
+  { value: "SA", label: "South Australia" },
+  { value: "WA", label: "Western Australia" },
+  { value: "TAS", label: "Tasmania" },
+  { value: "NT", label: "Northern Territory" },
+  { value: "ACT", label: "Australian Capital Territory" },
 ];
-
-const STATE_TIMEZONES: Record<AustralianState, string> = {
-  NSW: "Australia/Sydney",
-  VIC: "Australia/Melbourne",
-  WA: "Australia/Perth",
-  SA: "Australia/Adelaide",
-  QLD: "Australia/Brisbane",
-  ACT: "Australia/Sydney",
-  TAS: "Australia/Hobart",
-  NT: "Australia/Darwin",
-};
 
 interface CentreDraft {
   name: string;
-  code: string;
   classification: CentreClassification;
   hierarchyRole: CentreHierarchyRole;
   parentCentreId: string;
   catalogueSourceCentreId: string;
   state: AustralianState | "";
-  timezone: string;
   streetAddress: string;
   suburb: string;
   postcode: string;
@@ -58,13 +45,11 @@ interface CentreDraft {
 
 const emptyDraft: CentreDraft = {
   name: "",
-  code: "",
   classification: "SATSANG",
   hierarchyRole: "PARENT",
   parentCentreId: "",
   catalogueSourceCentreId: "",
   state: "",
-  timezone: "Australia/Melbourne",
   streetAddress: "",
   suburb: "",
   postcode: "",
@@ -80,13 +65,11 @@ function createDraft(canCreateParent: boolean): CentreDraft {
 function draftFromCentre(centre: Centre): CentreDraft {
   return {
     name: centre.name,
-    code: centre.code,
     classification: centre.classification,
     hierarchyRole: centre.hierarchy_role ?? "PARENT",
     parentCentreId: centre.parent_centre_id ?? "",
     catalogueSourceCentreId: "",
     state: centre.state ?? "",
-    timezone: centre.timezone,
     streetAddress: centre.street_address ?? "",
     suburb: centre.suburb ?? "",
     postcode: centre.postcode ?? "",
@@ -153,7 +136,6 @@ function buildCreateBody(draft: CentreDraft): CentreCreate {
   const hierarchyRole = isSatsang ? draft.hierarchyRole : null;
   return {
     name: draft.name.trim(),
-    code: draft.code.trim(),
     classification: draft.classification,
     hierarchy_role: hierarchyRole,
     parent_centre_id:
@@ -161,7 +143,6 @@ function buildCreateBody(draft: CentreDraft): CentreCreate {
     catalogue_source_centre_id:
       hierarchyRole === "PARENT" ? draft.catalogueSourceCentreId || null : null,
     state: draft.state || null,
-    timezone: draft.timezone.trim() || "Australia/Melbourne",
     street_address: textOrNull(draft.streetAddress),
     suburb: textOrNull(draft.suburb),
     postcode: textOrNull(draft.postcode),
@@ -179,7 +160,6 @@ function buildUpdateBody(draft: CentreDraft): CentreUpdate {
     parent_centre_id:
       hierarchyRole === "SATELLITE" ? draft.parentCentreId || null : null,
     state: draft.state || null,
-    timezone: draft.timezone.trim() || "Australia/Melbourne",
     street_address: textOrNull(draft.streetAddress),
     suburb: textOrNull(draft.suburb),
     postcode: textOrNull(draft.postcode),
@@ -302,11 +282,7 @@ export default function CentresPage() {
   }
 
   function changeState(value: AustralianState | "") {
-    setDraft((current) => ({
-      ...current,
-      state: value,
-      timezone: value ? STATE_TIMEZONES[value] : current.timezone,
-    }));
+    setDraft((current) => ({ ...current, state: value }));
     setFormError(null);
   }
 
@@ -323,8 +299,8 @@ export default function CentresPage() {
 
   async function saveCentre(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft.name.trim() || !draft.code.trim()) {
-      setFormError("Enter a centre name and code.");
+    if (!draft.name.trim()) {
+      setFormError("Enter a centre name.");
       return;
     }
     if (
@@ -447,23 +423,6 @@ export default function CentresPage() {
                 onChange={(event) => updateDraft("name", event.target.value)}
               />
             </Field>
-            <Field
-              label="Centre code"
-              hint={
-                isEditing
-                  ? "Immutable after publication"
-                  : "Unique operational code"
-              }
-            >
-              <input
-                aria-label="Centre code"
-                style={inputStyle}
-                value={draft.code}
-                readOnly={isEditing}
-                required
-                onChange={(event) => updateDraft("code", event.target.value)}
-              />
-            </Field>
             <Field label="Classification">
               <select
                 aria-label="Classification"
@@ -546,32 +505,22 @@ export default function CentresPage() {
                   </select>
                 </Field>
               )}
-            <Field label="State">
+            <Field label="State or territory">
               <select
-                aria-label="State"
+                aria-label="State or territory"
                 style={inputStyle}
                 value={draft.state}
                 onChange={(event) =>
                   changeState(event.target.value as AustralianState | "")
                 }
               >
-                <option value="">Select state</option>
+                <option value="">Select state or territory</option>
                 {STATE_OPTIONS.map((state) => (
-                  <option key={state} value={state}>
-                    {state}
+                  <option key={state.value} value={state.value}>
+                    {state.label}
                   </option>
                 ))}
               </select>
-            </Field>
-            <Field label="Timezone">
-              <input
-                aria-label="Timezone"
-                style={inputStyle}
-                value={draft.timezone}
-                onChange={(event) =>
-                  updateDraft("timezone", event.target.value)
-                }
-              />
             </Field>
             <Field label="Street address">
               <input

@@ -1,8 +1,7 @@
 """Time helpers and UTC persistence type."""
 
-from __future__ import annotations
-
 from datetime import UTC, date, datetime
+from enum import Enum
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import DateTime, text
@@ -20,6 +19,11 @@ _STATE_TIMEZONES = {
     "TAS": "Australia/Hobart",
     "NT": "Australia/Darwin",
 }
+
+
+def timezone_for_state(state: str | Enum | None) -> str:
+    value = state.value if isinstance(state, Enum) else state
+    return _STATE_TIMEZONES.get(value, "Australia/Melbourne")
 
 
 class UTCDateTime(TypeDecorator[datetime]):

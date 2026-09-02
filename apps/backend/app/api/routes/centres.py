@@ -13,6 +13,7 @@ from app.api.deps import (
     assert_centre_permission,
     require_permission,
 )
+from app.core.time import timezone_for_state
 from app.models.centre import (
     Centre,
     CentreClassification,
@@ -26,6 +27,7 @@ from app.services.catalogue_scope import (
     clone_parent_catalogue,
     validate_centre_topology,
 )
+from app.services.centre_codes import generate_centre_code
 from app.services.centre_topology import assert_can_deactivate
 
 router = APIRouter(prefix="/centres", tags=["centres"])
@@ -92,12 +94,9 @@ def create_centre(
             detail="Only national users can create construction sites.",
         )
     validate_centre_topology(db, body.classification, body.hierarchy_role, body.parent_centre_id)
-    if db.exec(select(Centre).where(Centre.code == body.code)).first() is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A centre with this code already exists.",
-        )
     values = body.model_dump(exclude={"catalogue_source_centre_id"})
+    values["code"] = generate_centre_code(db, body.name)
+    values["timezone"] = timezone_for_state(body.state)
     centre = Centre(**values, created_by=current_user.id, updated_by=current_user.id)
     db.add(centre)
     try:
@@ -259,6 +258,8 @@ def update_centre(
     body: CentreUpdate,
 ) -> CentreRead:
     updates = body.model_dump(exclude_unset=True)
+    if "state" in updates:
+        updates["timezone"] = timezone_for_state(updates["state"])
     if not updates:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

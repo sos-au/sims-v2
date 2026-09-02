@@ -43,6 +43,7 @@ from app.models.sevadar_document import (
     SevadarDocumentTypeUpdate,
 )
 from app.services import audit_service
+from app.services.catalogue_codes import generate_document_type_code
 from app.services.files import ingest_document, soft_delete_file
 
 router = APIRouter(tags=["sevadar-documents"])
@@ -57,13 +58,6 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
         {"sid": sevadar_id},
     ).first()
     return row[0] if row else None
-
-
-def _normalise_code(code: str | None) -> str | None:
-    if code is None:
-        return None
-    stripped = code.strip().upper()
-    return stripped or None
 
 
 def _type_read(dt: SevadarDocumentType) -> SevadarDocumentTypeRead:
@@ -137,23 +131,13 @@ def create_document_type(
     body: SevadarDocumentTypeCreate,
 ) -> SevadarDocumentTypeRead:
     allowed_centre_ids_for_permission(access, "document_type.manage", body.centre_id)
-    code = _normalise_code(body.code)
+    code = generate_document_type_code(db, body.name, body.centre_id)
     existing = db.execute(
         text("SELECT id FROM sevadar_document_type WHERE name = :n AND centre_id = :cid"),
         {"n": body.name, "cid": body.centre_id},
     ).first()
-    if existing is None and code is not None:
-        existing = db.execute(
-            text(
-                "SELECT id FROM sevadar_document_type "
-                "WHERE centre_id = :cid AND UPPER(code) = :code"
-            ),
-            {"cid": body.centre_id, "code": code},
-        ).first()
     if existing:
-        raise HTTPException(
-            status_code=409, detail="A document type with this name or code already exists"
-        )
+        raise HTTPException(status_code=409, detail="A document type with this name already exists")
     dt = SevadarDocumentType(
         centre_id=body.centre_id,
         name=body.name,
@@ -213,21 +197,6 @@ def update_document_type(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document type not found")
     allowed_centre_ids_for_permission(access, "document_type.manage", dt.centre_id)
     data = body.model_dump(exclude_unset=True)
-    if "code" in data:
-        data["code"] = _normalise_code(data["code"])
-        code = data["code"]
-        if code is not None:
-            clash = db.execute(
-                text(
-                    "SELECT id FROM sevadar_document_type "
-                    "WHERE centre_id = :cid AND UPPER(code) = :code AND id != :id"
-                ),
-                {"cid": dt.centre_id, "code": code, "id": type_id},
-            ).first()
-            if clash:
-                raise HTTPException(
-                    status_code=409, detail="A document type with this code already exists."
-                )
     before = {
         "name": dt.name,
         "code": dt.code,
@@ -264,7 +233,7 @@ def update_document_type(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A document type with this code already exists.",
+            detail="A document type with these settings already exists.",
         ) from None
     db.refresh(dt)
     return _type_read(dt)
@@ -380,7 +349,7 @@ def sevadar_document_checklist(
 
     types = db.execute(
         text(
-            "SELECT id, name, code, is_required, requires_expiry FROM sevadar_document_type "
+            "SELECT id, name, is_required, requires_expiry FROM sevadar_document_type "
             "WHERE centre_id = :cid AND is_active = 1 ORDER BY name"
         ),
         {"cid": centre_id},
@@ -405,7 +374,6 @@ def sevadar_document_checklist(
                 DocumentChecklistItem(
                     document_type_id=dt.id,
                     document_type_name=dt.name,
-                    document_type_code=dt.code,
                     is_required=bool(dt.is_required),
                     requires_expiry=bool(dt.requires_expiry),
                     status=status_value,
@@ -434,7 +402,6 @@ def sevadar_document_checklist(
             DocumentChecklistItem(
                 document_type_id=dt.id,
                 document_type_name=dt.name,
-                document_type_code=dt.code,
                 is_required=bool(dt.is_required),
                 requires_expiry=bool(dt.requires_expiry),
                 status=status_value,

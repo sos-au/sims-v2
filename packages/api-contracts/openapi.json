@@ -1888,10 +1888,6 @@
             "$ref": "#/components/schemas/CentreClassification",
             "default": "SATSANG"
           },
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
           "hierarchy_role": {
             "anyOf": [
               {
@@ -1970,16 +1966,10 @@
               }
             ],
             "title": "Suburb"
-          },
-          "timezone": {
-            "default": "Australia/Melbourne",
-            "title": "Timezone",
-            "type": "string"
           }
         },
         "required": [
-          "name",
-          "code"
+          "name"
         ],
         "title": "CentreCreate",
         "type": "object"
@@ -2142,17 +2132,6 @@
               }
             ]
           },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
-          },
           "hierarchy_role": {
             "anyOf": [
               {
@@ -2249,17 +2228,6 @@
               }
             ],
             "title": "Suburb"
-          },
-          "timezone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timezone"
           }
         },
         "title": "CentreUpdate",
@@ -2471,17 +2439,6 @@
             "title": "Centre Id",
             "type": "string"
           },
-          "certificate_type_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Certificate Type Code"
-          },
           "certificate_type_id": {
             "anyOf": [
               {
@@ -2618,10 +2575,6 @@
             ],
             "title": "Centre Id"
           },
-          "certificate_code": {
-            "title": "Certificate Code",
-            "type": "string"
-          },
           "certificate_status": {
             "anyOf": [
               {
@@ -2632,6 +2585,10 @@
               }
             ],
             "title": "Certificate Status"
+          },
+          "certificate_type_id": {
+            "title": "Certificate Type Id",
+            "type": "string"
           },
           "expired": {
             "title": "Expired",
@@ -2670,7 +2627,7 @@
           "missing",
           "none",
           "lead_days",
-          "certificate_code",
+          "certificate_type_id",
           "as_of"
         ],
         "title": "CertificateReportSummary",
@@ -2685,25 +2642,13 @@
         "type": "string"
       },
       "CertificateTypeCreate": {
+        "additionalProperties": false,
         "properties": {
           "centre_id": {
             "maxLength": 36,
             "minLength": 1,
             "title": "Centre Id",
             "type": "string"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "maxLength": 32,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
           },
           "name": {
             "maxLength": 100,
@@ -2789,20 +2734,8 @@
         "type": "object"
       },
       "CertificateTypeUpdate": {
+        "additionalProperties": false,
         "properties": {
-          "code": {
-            "anyOf": [
-              {
-                "maxLength": 32,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
-          },
           "is_active": {
             "anyOf": [
               {
@@ -3028,17 +2961,6 @@
             "title": "Centre Id",
             "type": "string"
           },
-          "certificate_type_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Certificate Type Code"
-          },
           "certificate_type_id": {
             "anyOf": [
               {
@@ -3179,17 +3101,6 @@
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
-          },
-          "certificate_type_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Certificate Type Code"
           },
           "certificate_type_id": {
             "anyOf": [
@@ -3427,10 +3338,6 @@
             "title": "As Of",
             "type": "string"
           },
-          "certificate_code": {
-            "title": "Certificate Code",
-            "type": "string"
-          },
           "certificate_expired": {
             "title": "Certificate Expired",
             "type": "integer"
@@ -3446,6 +3353,17 @@
           "certificate_none": {
             "title": "Certificate None",
             "type": "integer"
+          },
+          "certificate_type_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Id"
           },
           "certificate_valid": {
             "title": "Certificate Valid",
@@ -3478,7 +3396,6 @@
           "certificate_missing",
           "certificate_none",
           "lead_days",
-          "certificate_code",
           "as_of"
         ],
         "title": "ComplianceReportSummary",
@@ -3889,17 +3806,6 @@
               }
             ],
             "title": "Document Id"
-          },
-          "document_type_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Document Type Code"
           },
           "document_type_id": {
             "title": "Document Type Id",
@@ -12703,6 +12609,7 @@
         "type": "object"
       },
       "SevadarDocumentTypeCreate": {
+        "additionalProperties": false,
         "properties": {
           "allows_multiple": {
             "default": false,
@@ -12712,17 +12619,6 @@
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
           },
           "is_required": {
             "default": false,
@@ -12801,6 +12697,7 @@
         "type": "object"
       },
       "SevadarDocumentTypeUpdate": {
+        "additionalProperties": false,
         "properties": {
           "allows_multiple": {
             "anyOf": [
@@ -12812,17 +12709,6 @@
               }
             ],
             "title": "Allows Multiple"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
           },
           "is_active": {
             "anyOf": [
@@ -21869,13 +21755,12 @@
           },
           {
             "in": "query",
-            "name": "certificate_code",
-            "required": false,
+            "name": "certificate_type_id",
+            "required": true,
             "schema": {
-              "default": "WWCC",
-              "maxLength": 32,
+              "maxLength": 36,
               "minLength": 1,
-              "title": "Certificate Code",
+              "title": "Certificate Type Id",
               "type": "string"
             }
           },
@@ -21995,13 +21880,12 @@
           },
           {
             "in": "query",
-            "name": "certificate_code",
-            "required": false,
+            "name": "certificate_type_id",
+            "required": true,
             "schema": {
-              "default": "WWCC",
-              "maxLength": 32,
+              "maxLength": 36,
               "minLength": 1,
-              "title": "Certificate Code",
+              "title": "Certificate Type Id",
               "type": "string"
             }
           },
@@ -22125,14 +22009,20 @@
           },
           {
             "in": "query",
-            "name": "certificate_code",
+            "name": "certificate_type_id",
             "required": false,
             "schema": {
-              "default": "WWCC",
-              "maxLength": 32,
-              "minLength": 1,
-              "title": "Certificate Code",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Certificate Type Id"
             }
           },
           {
@@ -22272,14 +22162,20 @@
           },
           {
             "in": "query",
-            "name": "certificate_code",
+            "name": "certificate_type_id",
             "required": false,
             "schema": {
-              "default": "WWCC",
-              "maxLength": 32,
-              "minLength": 1,
-              "title": "Certificate Code",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Certificate Type Id"
             }
           },
           {
@@ -22421,14 +22317,20 @@
           },
           {
             "in": "query",
-            "name": "certificate_code",
+            "name": "certificate_type_id",
             "required": false,
             "schema": {
-              "default": "WWCC",
-              "maxLength": 32,
-              "minLength": 1,
-              "title": "Certificate Code",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Certificate Type Id"
             }
           },
           {

@@ -161,7 +161,6 @@ def test_viewer_cannot_write_but_admin_can(authz_client, session):
         f"{API}/centres",
         json={
             "name": "New",
-            "code": "NEW",
             "hierarchy_role": "PARENT",
             "catalogue_source_centre_id": centre.id,
         },
@@ -175,7 +174,6 @@ def test_viewer_cannot_write_but_admin_can(authz_client, session):
         f"{API}/centres",
         json={
             "name": "New",
-            "code": "NEW",
             "hierarchy_role": "PARENT",
             "catalogue_source_centre_id": centre.id,
         },

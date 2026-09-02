@@ -15,7 +15,6 @@ from app.models.sangat import Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.services.certificate_report import WWCC_CERTIFICATE_CODE
 
 API = "/api/v1/reports/certificates"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -69,7 +68,7 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     wwcc = CertificateType(
         centre_id=centre.id,
         name="Working With Children Certificate",
-        code=WWCC_CERTIFICATE_CODE,
+        code="WWCC",
         requires_expiry=True,
         show_on_report=True,
     )
@@ -98,11 +97,18 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     )
     session.commit()
 
-    response = authz_client.get(API, params={"centre_id": centre.id, "lead_days": 30})
+    response = authz_client.get(
+        API,
+        params={
+            "centre_id": centre.id,
+            "certificate_type_id": wwcc.id,
+            "lead_days": 30,
+        },
+    )
     assert response.status_code == 200, response.text
     body = response.json()
     summary = body["summary"]
-    assert summary["certificate_code"] == "WWCC"
+    assert summary["certificate_type_id"] == wwcc.id
     assert summary["expired"] == 1
     assert summary["expiring"] == 1
     assert summary["valid"] == 1
@@ -116,7 +122,7 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     assert {row["centre_id"] for row in body["rows"]} == {centre.id}
 
 
-def test_certificate_report_filters_by_certificate_code(authz_client, session: Session) -> None:
+def test_certificate_report_filters_by_certificate_type_id(authz_client, session: Session) -> None:
     centre = _make_centre(session, "CER2")
     user = _make_user(session, "certificate-multi")
     _assign(session, user, centre.id)
@@ -125,9 +131,7 @@ def test_certificate_report_filters_by_certificate_code(authz_client, session: S
     today = date.today()
     sevadar = _make_sevadar(session, centre.id, "Driver")
 
-    wwcc = CertificateType(
-        centre_id=centre.id, name="Working With Children", code=WWCC_CERTIFICATE_CODE
-    )
+    wwcc = CertificateType(centre_id=centre.id, name="Working With Children", code="WWCC")
     driver = CertificateType(centre_id=centre.id, name="Drivers Licence", code="DRIVER")
     session.add_all([wwcc, driver])
     session.flush()
@@ -148,11 +152,11 @@ def test_certificate_report_filters_by_certificate_code(authz_client, session: S
     session.commit()
 
     driver_report = authz_client.get(
-        API, params={"centre_id": centre.id, "certificate_code": "DRIVER"}
+        API, params={"centre_id": centre.id, "certificate_type_id": driver.id}
     )
     assert driver_report.status_code == 200, driver_report.text
     driver_body = driver_report.json()
-    assert driver_body["summary"]["certificate_code"] == "DRIVER"
+    assert driver_body["summary"]["certificate_type_id"] == driver.id
     assert driver_body["summary"]["expired"] == 1
     assert len(driver_body["rows"]) == 1
     assert driver_body["rows"][0]["status"] == "EXPIRED"
@@ -162,14 +166,28 @@ def test_certificate_report_requires_permission(authz_client, session: Session) 
     centre = _make_centre(session, "CER3")
     user = _make_user(session, "certificate-viewer-only")
     _assign(session, user, centre.id, Role.VIEWER)
+    certificate_type = CertificateType(
+        centre_id=centre.id, name="Working With Children Certificate", code="WWCC"
+    )
+    session.add(certificate_type)
+    session.commit()
     authz_client.set_user(user)
 
     # VIEWER has reports.certificate.read via READ_PERMISSIONS
-    ok = authz_client.get(API, params={"centre_id": centre.id})
+    ok = authz_client.get(
+        API,
+        params={"centre_id": centre.id, "certificate_type_id": certificate_type.id},
+    )
     assert ok.status_code == 200, ok.text
 
-    denied = authz_client.get(f"{API}/export", params={"centre_id": centre.id})
+    denied = authz_client.get(
+        f"{API}/export",
+        params={"centre_id": centre.id, "certificate_type_id": certificate_type.id},
+    )
     assert denied.status_code in {401, 403}
+
+    missing_type = authz_client.get(API, params={"centre_id": centre.id})
+    assert missing_type.status_code == 422
 
 
 def test_certificate_export_has_provenance(authz_client, session: Session) -> None:
@@ -178,10 +196,20 @@ def test_certificate_export_has_provenance(authz_client, session: Session) -> No
     _assign(session, user, centre.id)
     authz_client.set_user(user)
     _make_sevadar(session, centre.id, "=Formula")
+    certificate_type = CertificateType(
+        centre_id=centre.id, name="Working With Children Certificate", code="WWCC"
+    )
+    session.add(certificate_type)
+    session.commit()
 
     response = authz_client.get(
         f"{API}/export",
-        params={"centre_id": centre.id, "as_of": "2026-01-15", "limit": 1},
+        params={
+            "centre_id": centre.id,
+            "certificate_type_id": certificate_type.id,
+            "as_of": "2026-01-15",
+            "limit": 1,
+        },
     )
     assert response.status_code == 200, response.text
     assert response.headers["X-Checksum-SHA256"] == hashlib.sha256(response.content).hexdigest()

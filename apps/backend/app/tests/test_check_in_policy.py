@@ -10,7 +10,12 @@ from app.models.check_in import CheckInGateStatus, CheckInRule, CheckInRuleType,
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva
-from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_area import (
+    MASTER_TOUR_EVENT_TYPE_CODE,
+    Event,
+    EventType,
+    SevaArea,
+)
 from app.models.sevadar import (
     CertificateReviewStatus,
     CertificateType,
@@ -81,7 +86,7 @@ def test_certificate_gate_blocks_until_valid_certificate_exists(session: Session
 
 def test_tour_gate_requires_active_current_assignment(session: Session) -> None:
     centre, sevadar = _sevadar(session, "GATE-TOUR")
-    event_type = EventType(code="TOUR", name="Tour")
+    event_type = EventType(code=MASTER_TOUR_EVENT_TYPE_CODE, name="Tour")
     area = SevaArea(
         parent_centre_id=centre.id,
         event_type=event_type,

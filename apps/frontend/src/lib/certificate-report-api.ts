@@ -19,7 +19,7 @@ export type { CertificateReportResponse, CertificateReportSummary };
 
 export interface CertificateReportFilters {
   centreId: string | null;
-  certificateCode?: string;
+  certificateTypeId: string;
   leadDays?: number;
   certificateStatus?: string | null;
 }
@@ -27,7 +27,7 @@ export interface CertificateReportFilters {
 function filterParams(p: CertificateReportFilters) {
   return {
     ...(p.centreId ? { centre_id: p.centreId } : {}),
-    certificate_code: p.certificateCode ?? "WWCC",
+    certificate_type_id: p.certificateTypeId,
     lead_days: p.leadDays ?? 30,
     ...(p.certificateStatus ? { certificate_status: p.certificateStatus } : {}),
   };
@@ -40,11 +40,11 @@ export function useCertificateReport(
   return useQuery({
     queryKey: queryKeys.certificateReport(
       p.centreId,
-      p.certificateCode ?? "WWCC",
+      p.certificateTypeId ?? "",
       p.leadDays ?? 30,
       p.certificateStatus ?? "",
     ),
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && !!p.centreId && !!p.certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<CertificateReportResponse>(

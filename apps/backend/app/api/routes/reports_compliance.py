@@ -19,7 +19,6 @@ from app.api.deps import (
 )
 from app.models.centre import Centre
 from app.services.compliance_report import (
-    WWCC_CERTIFICATE_CODE,
     ComplianceReportResponse,
     ComplianceReportSummary,
     build_compliance_export,
@@ -36,7 +35,7 @@ CertStatusFilter = Literal["VALID", "EXPIRING", "EXPIRED", "MISSING", "NONE"]
 
 class ComplianceReportFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
-    certificate_code: str = Field(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32)
+    certificate_type_id: str | None = Field(default=None, min_length=1, max_length=36)
     lead_days: int = Field(default=30, ge=0, le=365)
     induction_status: InductionStatusFilter | None = None
     certificate_status: CertStatusFilter | None = None
@@ -46,7 +45,7 @@ class ComplianceReportFilters(BaseModel):
 
 class ComplianceSummaryFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
-    certificate_code: str = Field(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32)
+    certificate_type_id: str | None = Field(default=None, min_length=1, max_length=36)
     lead_days: int = Field(default=30, ge=0, le=365)
 
 
@@ -67,7 +66,7 @@ def get_compliance_report(
             db,
             allowed_centres=allowed,
             centre_id=filters.centre_id,
-            certificate_code=filters.certificate_code,
+            certificate_type_id=filters.certificate_type_id,
             lead_days=filters.lead_days,
             induction_status_filter=filters.induction_status,
             certificate_status_filter=filters.certificate_status,
@@ -99,7 +98,7 @@ def get_compliance_summary(
             db,
             allowed_centres=allowed,
             centre_id=filters.centre_id,
-            certificate_code=filters.certificate_code,
+            certificate_type_id=filters.certificate_type_id,
             lead_days=filters.lead_days,
             limit=10000,
         )
@@ -132,7 +131,7 @@ def export_compliance_report(
     filter_scope = freeze_filter_scope(
         allowed_centres=None if access.is_national else set(access.centre_ids),
         centre_id=filters.centre_id,
-        certificate_code=filters.certificate_code,
+        certificate_type_id=filters.certificate_type_id,
         lead_days=filters.lead_days,
         induction_status=filters.induction_status,
         certificate_status=filters.certificate_status,
@@ -187,7 +186,7 @@ def export_compliance_report(
             actor_id=current_user.id,
             allowed_centres=allowed,
             centre_id=filters.centre_id,
-            certificate_code=filters.certificate_code,
+            certificate_type_id=filters.certificate_type_id,
             lead_days=filters.lead_days,
             induction_status_filter=filters.induction_status,
             certificate_status_filter=filters.certificate_status,

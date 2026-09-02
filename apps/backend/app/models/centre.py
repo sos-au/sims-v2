@@ -3,12 +3,12 @@
 import re
 from enum import Enum
 from typing import Any, Optional
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import field_validator, model_validator
 from sqlalchemy import CheckConstraint
 from sqlmodel import Field, SQLModel
 
+from app.core.time import timezone_for_state
 from app.models.base import AuditBase
 
 
@@ -35,25 +35,6 @@ class CentreHierarchyRole(str, Enum):
 
 # Kept for model-only callers while request schemas use separate topology fields.
 CentreType = CentreHierarchyRole
-
-_STATE_TIMEZONES = {
-    "VIC": "Australia/Melbourne",
-    "NSW": "Australia/Sydney",
-    "ACT": "Australia/Sydney",
-    "QLD": "Australia/Brisbane",
-    "SA": "Australia/Adelaide",
-    "WA": "Australia/Perth",
-    "TAS": "Australia/Hobart",
-    "NT": "Australia/Darwin",
-}
-
-
-def _validate_timezone(value: str) -> str:
-    try:
-        ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValueError("Timezone must be a valid IANA timezone.") from exc
-    return value
 
 
 def _normalise_centre_code(value: str) -> str:
@@ -109,8 +90,7 @@ class Centre(AuditBase, table=True):
         ):
             data["hierarchy_role"] = CentreHierarchyRole.PARENT
         if "timezone" not in data and data.get("state") is not None:
-            state = getattr(data["state"], "value", data["state"])
-            data["timezone"] = _STATE_TIMEZONES.get(state, "Australia/Melbourne")
+            data["timezone"] = timezone_for_state(data["state"])
         super().__init__(**data)
 
     @field_validator("code")
@@ -128,27 +108,15 @@ class CentreCreate(SQLModel):
     model_config = {"extra": "forbid"}
 
     name: str
-    code: str
     state: Optional[AustralianState] = None
     classification: CentreClassification = CentreClassification.SATSANG
     hierarchy_role: Optional[CentreHierarchyRole] = None
     parent_centre_id: Optional[str] = None
     catalogue_source_centre_id: Optional[str] = None
-    timezone: str = "Australia/Melbourne"
     street_address: Optional[str] = None
     suburb: Optional[str] = None
     postcode: Optional[str] = None
     notes: Optional[str] = None
-
-    @field_validator("code")
-    @classmethod
-    def normalise_code(cls, value: str) -> str:
-        return _normalise_centre_code(value)
-
-    @field_validator("timezone")
-    @classmethod
-    def validate_timezone(cls, value: str) -> str:
-        return _validate_timezone(value)
 
     @model_validator(mode="after")
     def validate_topology_shape(self) -> "CentreCreate":
@@ -156,9 +124,8 @@ class CentreCreate(SQLModel):
         return self
 
     def __init__(self, **data: Any) -> None:
-        if "timezone" not in data and data.get("state") is not None:
-            state = getattr(data["state"], "value", data["state"])
-            data["timezone"] = _STATE_TIMEZONES.get(state, "Australia/Melbourne")
+        if "state" in data and data["state"] is not None:
+            data["state"] = getattr(data["state"], "value", data["state"])
         super().__init__(**data)
 
 
@@ -166,29 +133,15 @@ class CentreUpdate(SQLModel):
     model_config = {"extra": "forbid"}
 
     name: Optional[str] = None
-    code: Optional[str] = None
     state: Optional[AustralianState] = None
     classification: Optional[CentreClassification] = None
     hierarchy_role: Optional[CentreHierarchyRole] = None
     parent_centre_id: Optional[str] = None
-    timezone: Optional[str] = None
     street_address: Optional[str] = None
     suburb: Optional[str] = None
     postcode: Optional[str] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
-
-    @field_validator("code")
-    @classmethod
-    def normalise_code(cls, value: str | None) -> str | None:
-        return _normalise_centre_code(value) if value is not None else None
-
-    @field_validator("timezone")
-    @classmethod
-    def validate_timezone(cls, value: str | None) -> str:
-        if value is None:
-            raise ValueError("Timezone must not be null.")
-        return _validate_timezone(value)
 
 
 class CentreDeactivateRequest(SQLModel):

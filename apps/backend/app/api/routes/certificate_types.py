@@ -33,6 +33,7 @@ from app.models.sevadar import (
     CertificateTypeUpdate,
 )
 from app.services import audit_service
+from app.services.catalogue_codes import generate_certificate_type_code
 
 router = APIRouter(tags=["certificate-types"])
 
@@ -108,19 +109,14 @@ def create_certificate_type(
     body: CertificateTypeCreate,
 ) -> CertificateTypeRead:
     allowed_centre_ids_for_permission(access, "certificate_type.manage", body.centre_id)
-    code = body.code.strip().upper() if body.code and body.code.strip() else None
+    code = generate_certificate_type_code(db, body.name, body.centre_id)
     existing = db.execute(
         text("SELECT id FROM certificate_type WHERE name = :n AND centre_id = :cid"),
         {"n": body.name, "cid": body.centre_id},
     ).first()
-    if existing is None and code is not None:
-        existing = db.execute(
-            text("SELECT id FROM certificate_type WHERE centre_id = :cid AND UPPER(code) = :code"),
-            {"cid": body.centre_id, "code": code},
-        ).first()
     if existing:
         raise HTTPException(
-            status_code=409, detail="A certificate type with this name or code already exists"
+            status_code=409, detail="A certificate type with this name already exists"
         )
     ct = CertificateType(
         centre_id=body.centre_id,
@@ -183,22 +179,6 @@ def update_certificate_type(
         )
     allowed_centre_ids_for_permission(access, "certificate_type.manage", ct.centre_id)
     data = body.model_dump(exclude_unset=True)
-    if "code" in data and data["code"] is not None:
-        raw = str(data["code"]).strip()
-        data["code"] = raw.upper() if raw else None
-    if data.get("code") is not None:
-        conflict = db.execute(
-            text(
-                "SELECT id FROM certificate_type "
-                "WHERE centre_id = :cid AND UPPER(code) = :code AND id != :id"
-            ),
-            {"cid": ct.centre_id, "code": data["code"], "id": ct.id},
-        ).first()
-        if conflict is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A certificate type with this code already exists.",
-            )
     before = {
         "name": ct.name,
         "code": ct.code,
@@ -235,7 +215,7 @@ def update_certificate_type(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A certificate type with this code already exists.",
+            detail="A certificate type with these settings already exists.",
         ) from exc
     db.refresh(ct)
     return _to_read(ct)

@@ -24,7 +24,6 @@ from app.api.deps import (
 )
 from app.models.centre import Centre
 from app.services.certificate_report import (
-    WWCC_CERTIFICATE_CODE,
     CertificateReportResponse,
     build_certificate_export,
     build_certificate_report,
@@ -39,7 +38,7 @@ CertStatusFilter = Literal["VALID", "EXPIRING", "EXPIRED", "MISSING", "NONE"]
 
 class CertificateReportFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
-    certificate_code: str = Field(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32)
+    certificate_type_id: str = Field(min_length=1, max_length=36)
     lead_days: int = Field(default=30, ge=0, le=365)
     certificate_status: CertStatusFilter | None = None
     as_of: date | None = None
@@ -49,7 +48,7 @@ class CertificateReportFilters(BaseModel):
 def _build_kwargs(filters: CertificateReportFilters) -> dict:
     return {
         "centre_id": filters.centre_id,
-        "certificate_code": filters.certificate_code,
+        "certificate_type_id": filters.certificate_type_id,
         "lead_days": filters.lead_days,
         "certificate_status_filter": filters.certificate_status,
         "as_of": filters.as_of,
