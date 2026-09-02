@@ -727,3 +727,61 @@ left `_alembic_tmp_sangat` empty; no persistent rows were deleted.
 - Existing foreign-key, trigger, enum, fresh-schema, and revision-order code
   remains unchanged.
 - No Docker volume teardown or persistent-data deletion was used.
+
+## Migration 0115 writer-lock review follow-up
+
+The recovery guard now starts a SQLite write transaction with the established
+no-op `UPDATE` before counting or dropping `_alembic_tmp_sangat`. The existing
+empty/non-empty recovery checks remain unchanged, and a concurrency regression
+confirms that a writer starting after the count begins is blocked until the
+empty table is dropped.
+
+### TDD red
+
+```text
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q -k domain_contracts_recovery_locks_before_count
+F                                                                        [100%]
+...
+E           assert not True
+E            +  where True = wait(timeout=0.2)
+E            +    where wait = <threading.Event at 0x110bb5f90: set>.wait
+...
+1 failed
+```
+
+The failure showed that the concurrent writer completed during the count
+window, which reproduced the review finding.
+
+### TDD green and checks
+
+```text
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q -k domain_contracts_recovery_locks_before_count
+.                                                                        [100%]
+1 passed
+
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q -k 'domain_contracts and (stale_sangat_batch_table or recovery_locks_before_count)'
+...                                                                      [100%]
+3 passed
+
+uv run --locked ruff check app/alembic/versions/0115_domain_contracts.py app/tests/test_schema_integrity.py
+All checks passed!
+
+uv run --locked ruff format --check app/alembic/versions/0115_domain_contracts.py app/tests/test_schema_integrity.py
+2 files already formatted
+
+uv run --locked mypy app/alembic/versions/0115_domain_contracts.py app/tests/test_schema_integrity.py
+Success: no issues found in 2 source files
+```
+
+### Self-review
+
+- The no-op `UPDATE "_alembic_tmp_sangat" SET id = id WHERE 1 = 0` runs after
+  existence detection and before the count or drop.
+- The lock is SQLite-only because the recovery helper is called only from the
+  SQLite branch; non-SQLite migration behaviour is unchanged.
+- Non-empty temporary tables still raise the existing `RuntimeError` and are
+  never dropped. Existing Sangat-row preservation remains covered.
+- The concurrency regression verifies that a late writer cannot insert between
+  the count and drop.
+- No legacy enum conversion, persistent-volume teardown, migration-ID change,
+  or unrelated source change was made.

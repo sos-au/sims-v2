@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -396,15 +398,16 @@ def test_domain_contracts_recovers_empty_stale_sangat_batch_table(tmp_path: Path
             text(
                 "INSERT INTO sangat "
                 "(id, centre_id, status, contact_preference, created_at, updated_at) "
-                "VALUES (:id, :centre_id, 'ACTIVE', 'UNSPECIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "VALUES (:id, :centre_id, 'ACTIVE', 'UNSPECIFIED', "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {"id": sangat_id, "centre_id": centre.id},
         )
         session.execute(
             text(
                 'CREATE TABLE "_alembic_tmp_sangat" ('
-                'id VARCHAR(36) NOT NULL PRIMARY KEY, '
-                'updated_at DATETIME NOT NULL)'
+                "id VARCHAR(36) NOT NULL PRIMARY KEY, "
+                "updated_at DATETIME NOT NULL)"
             )
         )
         session.commit()
@@ -427,19 +430,82 @@ def test_domain_contracts_recovers_empty_stale_sangat_batch_table(tmp_path: Path
     try:
         with Session(engine) as session:
             assert session.execute(text("SELECT COUNT(*) FROM sangat")).scalar_one() == 1
-            assert session.execute(
-                text("SELECT id FROM sangat")
-            ).scalar_one() == sangat_id
-            assert session.execute(
-                text(
-                    "SELECT COUNT(*) FROM sqlite_master "
-                    "WHERE type = 'table' AND name = '_alembic_tmp_sangat'"
-                )
-            ).scalar_one() == 0
+            assert session.execute(text("SELECT id FROM sangat")).scalar_one() == sangat_id
+            assert (
+                session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM sqlite_master "
+                        "WHERE type = 'table' AND name = '_alembic_tmp_sangat'"
+                    )
+                ).scalar_one()
+                == 0
+            )
     finally:
         engine.dispose()
 
 
+def test_domain_contracts_recovery_locks_before_count(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'domain-contracts-lock.db'}"
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                'CREATE TABLE "_alembic_tmp_sangat" ('
+                "id VARCHAR(36) NOT NULL PRIMARY KEY, "
+                "updated_at DATETIME NOT NULL)"
+            )
+        )
+
+    writer_started = threading.Event()
+    writer_finished = threading.Event()
+    writer_errors: list[Exception] = []
+
+    def insert_after_count_starts() -> None:
+        try:
+            with engine.begin() as writer:
+                writer_started.set()
+                writer.execute(
+                    text(
+                        'INSERT INTO "_alembic_tmp_sangat" (id, updated_at) '
+                        "VALUES ('late-row', CURRENT_TIMESTAMP)"
+                    )
+                )
+        except Exception as exc:
+            writer_errors.append(exc)
+        finally:
+            writer_finished.set()
+
+    writer_thread: threading.Thread | None = None
+
+    def start_writer_before_count(
+        _connection, _cursor, statement, _parameters, _context, _executemany
+    ) -> None:
+        nonlocal writer_thread
+        if statement == 'SELECT COUNT(*) FROM "_alembic_tmp_sangat"' and writer_thread is None:
+            writer_thread = threading.Thread(target=insert_after_count_starts)
+            writer_thread.start()
+            assert writer_started.wait(timeout=2)
+            assert not writer_finished.wait(timeout=0.2)
+
+    recovery = engine.connect()
+    event.listen(recovery, "before_cursor_execute", start_writer_before_count)
+    try:
+        migration = importlib.import_module("app.alembic.versions.0115_domain_contracts")
+        migration._recover_stale_sangat_temp_table(recovery)
+        recovery.commit()
+    finally:
+        event.remove(recovery, "before_cursor_execute", start_writer_before_count)
+        recovery.rollback()
+        recovery.close()
+        if writer_thread is not None:
+            writer_thread.join(timeout=5)
+        engine.dispose()
+
+    assert writer_thread is not None
+    assert not writer_thread.is_alive()
+    assert writer_errors
+    assert "no such table" in str(writer_errors[0]).lower()
 
 
 def test_domain_contracts_rejects_non_empty_stale_sangat_batch_table(tmp_path: Path) -> None:
@@ -452,8 +518,8 @@ def test_domain_contracts_rejects_non_empty_stale_sangat_batch_table(tmp_path: P
         session.execute(
             text(
                 'CREATE TABLE "_alembic_tmp_sangat" ('
-                'id VARCHAR(36) NOT NULL PRIMARY KEY, '
-                'updated_at DATETIME NOT NULL)'
+                "id VARCHAR(36) NOT NULL PRIMARY KEY, "
+                "updated_at DATETIME NOT NULL)"
             )
         )
         session.execute(
@@ -482,12 +548,14 @@ def test_domain_contracts_rejects_non_empty_stale_sangat_batch_table(tmp_path: P
     event.listen(engine, "connect", configure_sqlite_connection)
     try:
         with Session(engine) as session:
-            assert session.execute(
-                text('SELECT COUNT(*) FROM "_alembic_tmp_sangat"')
-            ).scalar_one() == 1
-            assert session.execute(
-                text("SELECT version_num FROM alembic_version")
-            ).scalar_one() == "0114_merge_certificate_and_role_heads"
+            assert (
+                session.execute(text('SELECT COUNT(*) FROM "_alembic_tmp_sangat"')).scalar_one()
+                == 1
+            )
+            assert (
+                session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0114_merge_certificate_and_role_heads"
+            )
     finally:
         engine.dispose()
 
