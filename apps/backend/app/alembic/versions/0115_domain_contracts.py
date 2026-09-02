@@ -53,6 +53,23 @@ SEVA_ROLE = sa.Enum(
 )
 
 
+def _normalise_legacy_sangat_values(bind) -> None:
+    bind.execute(
+        sa.text(
+            "UPDATE sangat SET "
+            "gender = CASE gender "
+            "WHEN 'M' THEN 'MALE' WHEN 'F' THEN 'FEMALE' "
+            "WHEN 'O' THEN NULL WHEN 'U' THEN NULL ELSE gender END, "
+            "title = CASE title "
+            "WHEN 'Mr' THEN 'MR' WHEN 'Mrs' THEN 'MRS' WHEN 'Ms' THEN 'MS' "
+            "WHEN 'Dr' THEN 'OTHER' WHEN 'Other' THEN 'OTHER' ELSE title END, "
+            "status = CASE status "
+            "WHEN 'DECEASED' THEN 'INACTIVE' "
+            "WHEN 'MOVED' THEN 'MOVED_INTERSTATE' ELSE status END"
+        )
+    )
+
+
 def _recover_stale_sangat_temp_table(bind) -> None:
     temp_table = "_alembic_tmp_sangat"
     exists = bind.execute(
@@ -79,18 +96,45 @@ def upgrade() -> None:
         bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{trigger_name}"'))
     trigger_module = None
     foreign_keys_enabled = True
+    check_constraints_enabled = True
     if sqlite:
         trigger_module = import_module("app.alembic.versions.0052_seva_assignment_integrity")
         trigger_module._drop_triggers(bind)
         foreign_keys_enabled = bool(bind.exec_driver_sql("PRAGMA foreign_keys").scalar())
+        check_constraints_enabled = bool(
+            bind.exec_driver_sql("PRAGMA ignore_check_constraints").scalar()
+        )
         bind.exec_driver_sql("PRAGMA foreign_keys = OFF")
+        bind.exec_driver_sql("PRAGMA ignore_check_constraints = ON")
     try:
         if sqlite:
             _recover_stale_sangat_temp_table(bind)
+        else:
+            op.alter_column(
+                "sangat",
+                "gender",
+                existing_type=sa.Enum("M", "F", "O", "U", name="genderenum"),
+                type_=sa.String(length=32),
+            )
+            op.alter_column(
+                "sangat",
+                "title",
+                existing_type=sa.Enum("Mr", "Mrs", "Ms", "Dr", "Other", name="titleenum"),
+                type_=sa.String(length=32),
+            )
+            op.alter_column(
+                "sangat",
+                "status",
+                existing_type=sa.Enum(
+                    "ACTIVE", "INACTIVE", "DECEASED", "MOVED", name="memberstatus"
+                ),
+                type_=sa.String(length=32),
+            )
+        _normalise_legacy_sangat_values(bind)
         with op.batch_alter_table("sangat", recreate="always") as batch:
-            batch.alter_column("gender", existing_type=sa.String(), type_=SANGAT_GENDER)
-            batch.alter_column("title", existing_type=sa.String(), type_=SANGAT_TITLE)
-            batch.alter_column("status", existing_type=sa.String(), type_=SANGAT_STATUS)
+            batch.alter_column("gender", existing_type=sa.String(length=32), type_=SANGAT_GENDER)
+            batch.alter_column("title", existing_type=sa.String(length=32), type_=SANGAT_TITLE)
+            batch.alter_column("status", existing_type=sa.String(length=32), type_=SANGAT_STATUS)
             batch.drop_column("email")
             batch.drop_column("birth_year")
             batch.drop_column("current_occupation")
@@ -127,8 +171,10 @@ def upgrade() -> None:
         )
     finally:
         if sqlite:
+            bind.exec_driver_sql(
+                f"PRAGMA ignore_check_constraints = {1 if check_constraints_enabled else 0}"
+            )
             bind.exec_driver_sql(f"PRAGMA foreign_keys = {1 if foreign_keys_enabled else 0}")
-            assert trigger_module is not None
             trigger_module._create_sqlite_triggers()
             updated_at_module = import_module("app.alembic.versions.0049_updated_at_authority")
             updated_at_module._apply(strict=True)

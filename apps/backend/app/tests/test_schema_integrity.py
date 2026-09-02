@@ -71,6 +71,76 @@ def test_live_domain_values_match_approved_contract() -> None:
     assert {value.value for value in SevaStatus} == {"ACTIVE", "INACTIVE", "CLOSED"}
 
 
+def test_domain_migration_maps_legacy_sangat_values(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'legacy-domain.db'}"
+    _run_migrations(db_url, "0114_merge_certificate_and_role_heads")
+
+    engine = create_engine(db_url)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO centre (id, name, code, created_at, updated_at) "
+                "VALUES (:id, :name, :code, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {"id": "legacy-centre", "name": "Legacy Centre", "code": "LEGACY"},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO sangat "
+                "(id, centre_id, first_name, last_name, gender, title, status, "
+                "created_at, updated_at) "
+                "VALUES (:id, 'legacy-centre', :first_name, 'Person', :gender, :title, :status, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            [
+                {
+                    "id": "legacy-male",
+                    "first_name": "Legacy Male",
+                    "gender": "M",
+                    "title": "Mr",
+                    "status": "ACTIVE",
+                },
+                {
+                    "id": "legacy-female",
+                    "first_name": "Legacy Female",
+                    "gender": "F",
+                    "title": "Mrs",
+                    "status": "DECEASED",
+                },
+                {
+                    "id": "legacy-other",
+                    "first_name": "Legacy Other",
+                    "gender": "O",
+                    "title": "Dr",
+                    "status": "MOVED",
+                },
+                {
+                    "id": "legacy-unknown",
+                    "first_name": "Legacy Unknown",
+                    "gender": "U",
+                    "title": "Other",
+                    "status": "INACTIVE",
+                },
+            ],
+        )
+    engine.dispose()
+
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url)
+    with engine.connect() as connection:
+        values = connection.execute(
+            text("SELECT gender, title, status FROM sangat ORDER BY id")
+        ).all()
+    engine.dispose()
+    assert values == [
+        ("FEMALE", "MRS", "INACTIVE"),
+        ("MALE", "MR", "ACTIVE"),
+        (None, "OTHER", "MOVED_INTERSTATE"),
+        (None, "OTHER", "INACTIVE"),
+    ]
+
+
 def test_person_schema_does_not_expose_sevadar_owned_fields() -> None:
     assert {"email", "birth_year", "current_occupation"}.isdisjoint(SangatCreate2.model_fields)
     assert "email" in SevadarRegister.model_fields
