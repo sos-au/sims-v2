@@ -2,9 +2,8 @@
 
 /**
  * Finish (close) an active seva — a small confirm Dialog with an end-date
- * picker and an optional comment. Confirms => PATCH {status: 'CLOSED',
- * end_date, comments}. The list refreshes via the mutation's query
- * invalidation.
+ * picker. Confirms => PATCH {status: 'CLOSED', end_date}. The list refreshes
+ * via the mutation's query invalidation.
  */
 import * as React from "react";
 import { toast } from "sonner";
@@ -19,9 +18,6 @@ import { getTodayIsoDate } from "@/lib/utils";
 function todayISO(timeZone?: string): string {
   return getTodayIsoDate(timeZone);
 }
-
-/** Mirrors COMMENTS_MAX_LENGTH in app/services/seva_service.py. */
-const COMMENTS_MAX_LENGTH = 500;
 
 export function FinishSevaDialog({
   open,
@@ -66,7 +62,6 @@ function FinishSevaDialogBody({
   const today = todayISO(timeZone ?? centre?.timezone);
   const [endDate, setEndDate] = React.useState(() => today);
   const [dateTouched, setDateTouched] = React.useState(false);
-  const [comments, setComments] = React.useState(seva?.comments ?? "");
   const effectiveEndDate = dateTouched ? endDate : today;
 
   const areaLabel = seva
@@ -90,7 +85,6 @@ function FinishSevaDialogBody({
         body: {
           status: "CLOSED",
           end_date: effectiveEndDate,
-          comments: comments.trim() || null,
         },
       },
       {
@@ -164,31 +158,6 @@ function FinishSevaDialogBody({
               setEndDate(e.target.value);
             }}
           />
-        </label>
-
-        <label className="col" style={{ gap: 6, marginTop: 14 }}>
-          <span
-            style={{
-              fontSize: 12.5,
-              fontWeight: 700,
-              color: "var(--ink-soft)",
-            }}
-          >
-            Comments
-          </span>
-          <textarea
-            style={{ ...inputStyle, minHeight: 72, resize: "vertical" }}
-            value={comments}
-            maxLength={COMMENTS_MAX_LENGTH}
-            placeholder="Optional note about why this seva is closing"
-            onChange={(e) => setComments(e.target.value)}
-          />
-          <span
-            className="muted"
-            style={{ fontSize: 11.5, alignSelf: "flex-end" }}
-          >
-            {comments.length}/{COMMENTS_MAX_LENGTH}
-          </span>
         </label>
       </div>
 
