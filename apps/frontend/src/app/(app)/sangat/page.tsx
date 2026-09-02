@@ -48,10 +48,8 @@ const EMPTY_SELECTION = new Set<string>();
 const FAMILY_SEARCH_LIMIT = 50;
 
 const GENDER_OPTS = [
-  { value: "M", label: "Male" },
-  { value: "F", label: "Female" },
-  { value: "O", label: "Other" },
-  { value: "U", label: "Unspecified" },
+  { value: "MALE", label: "Male" },
+  { value: "FEMALE", label: "Female" },
 ];
 const STATUS_OPTS = SANGAT_STATUS_OPTIONS;
 const WAITLIST_OPTS = [

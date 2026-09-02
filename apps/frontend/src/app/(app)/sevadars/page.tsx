@@ -66,10 +66,8 @@ const STATUS_LABEL: Record<string, string> = {
   Blocked: "Blocked",
 };
 const GENDER_OPTS = [
-  { value: "M", label: "Male" },
-  { value: "F", label: "Female" },
-  { value: "O", label: "Other" },
-  { value: "U", label: "Unspecified" },
+  { value: "MALE", label: "Male" },
+  { value: "FEMALE", label: "Female" },
 ];
 const YES_NO_OPTS = [
   { value: "true", label: "Yes" },

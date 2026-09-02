@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import {
@@ -25,6 +26,10 @@ import {
   useCertTypeCatalog,
   type SevadarRegister,
 } from "@/lib/people-api";
+import type {
+  DuplicateCandidate,
+  DuplicateReviewInput,
+} from "@/lib/duplicate-matching-api";
 import { useSangat } from "@/lib/sangat-api";
 import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
 import type { SangatDetail } from "@/lib/api-types";
@@ -92,6 +97,49 @@ function blankContactRow(relationship = ""): ContactRow {
     phone: "",
     relationship,
     is_primary: false,
+  };
+}
+function isDuplicateCandidate(value: unknown): value is DuplicateCandidate {
+  if (value === null || typeof value !== "object") return false;
+  return (
+    "candidate_id" in value &&
+    typeof value.candidate_id === "string" &&
+    "score" in value &&
+    typeof value.score === "number" &&
+    "emergency_contacts" in value &&
+    Array.isArray(value.emergency_contacts)
+  );
+}
+
+function duplicateReviewDetail(error: unknown): {
+  code: string | null;
+  candidates: DuplicateCandidate[];
+} | null {
+  if (error === null || typeof error !== "object" || !("response" in error)) {
+    return null;
+  }
+  const response = error.response;
+  if (
+    response === null ||
+    typeof response !== "object" ||
+    !("data" in response)
+  ) {
+    return null;
+  }
+  const data = response.data;
+  if (data === null || typeof data !== "object" || !("detail" in data)) {
+    return null;
+  }
+  const detail = data.detail;
+  if (detail === null || typeof detail !== "object") return null;
+  const code =
+    "code" in detail && typeof detail.code === "string" ? detail.code : null;
+  const rawCandidates = "candidates" in detail ? detail.candidates : null;
+  return {
+    code,
+    candidates: Array.isArray(rawCandidates)
+      ? rawCandidates.filter(isDuplicateCandidate)
+      : [],
   };
 }
 
@@ -252,6 +300,16 @@ function AddSevadarForm({
   const [certs, setCerts] = React.useState<CertRow[]>([]);
   const [contacts, setContacts] = React.useState<ContactRow[]>([]);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [duplicateCandidate, setDuplicateCandidate] =
+    React.useState<DuplicateCandidate | null>(null);
+  const [duplicateCandidates, setDuplicateCandidates] = React.useState<
+    DuplicateCandidate[]
+  >([]);
+  const [duplicateConflict, setDuplicateConflict] = React.useState<
+    string | null
+  >(null);
+  const [pendingRegistration, setPendingRegistration] =
+    React.useState<SevadarRegister | null>(null);
 
   // Under-14 emphasis: a parent/guardian contact is expected.
   const age =
@@ -295,6 +353,7 @@ function AddSevadarForm({
 
   const onSave = () => {
     setSubmitError(null);
+    setDuplicateConflict(null);
     if (!centreId) return toast.error("Select a centre first");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
@@ -321,6 +380,7 @@ function AddSevadarForm({
           is_primary: r.is_primary,
         })),
     };
+    setPendingRegistration(payload);
     register.mutate(payload, {
       onSuccess: (data) => {
         toast.success(
@@ -331,11 +391,47 @@ function AddSevadarForm({
         router.push(`/sevadars/${data.id}`);
       },
       onError: (err: unknown) => {
+        const detail = duplicateReviewDetail(err);
+        if (detail?.code === "DUPLICATE_REVIEW_REQUIRED") {
+          setDuplicateCandidates(detail.candidates);
+          setDuplicateCandidate(detail.candidates[0] ?? null);
+          setDuplicateConflict(null);
+          return;
+        }
         const message =
           registrationErrorMessage(err) ??
           "Could not create sevadar. Check the required fields and try again.";
         setSubmitError(message);
         toast.error(message);
+      },
+    });
+  };
+
+  const confirmDuplicateReview = (review: DuplicateReviewInput) => {
+    if (!pendingRegistration) return;
+    const nextPayload: SevadarRegister = {
+      ...pendingRegistration,
+      duplicate_action: review.action,
+      duplicate_candidate_id: review.result_sangat_id,
+      duplicate_score: review.score,
+      duplicate_field_decisions: review.field_decisions,
+    };
+    register.mutate(nextPayload, {
+      onSuccess: (data) => {
+        setDuplicateCandidate(null);
+        setDuplicateConflict(null);
+        toast.success(
+          data.status === "Active"
+            ? "Application complete — Sevadar is Active"
+            : "Sevadar created as Pipeline",
+        );
+        router.push(`/sevadars/${data.id}`);
+      },
+      onError: (err: unknown) => {
+        setDuplicateConflict(
+          registrationErrorMessage(err) ??
+            "The candidate changed. Review the current comparison.",
+        );
       },
     });
   };
@@ -837,6 +933,37 @@ function AddSevadarForm({
           </div>
         )}
       </div>
+
+      <DuplicateReviewDialog
+        open={duplicateCandidate !== null}
+        candidate={duplicateCandidate}
+        candidates={duplicateCandidates}
+        submitted={{
+          first_name: form.first_name,
+          last_name: form.last_name,
+          mobile: form.mobile,
+          email: form.email,
+          suburb: form.suburb,
+          emergency_contacts: contacts
+            .filter((row) => row.name.trim())
+            .map((row) => ({
+              name: row.name.trim(),
+              phone: row.phone.trim() || null,
+              relationship: row.relationship || null,
+              is_primary: row.is_primary,
+            })),
+        }}
+        centreId={centreId || ""}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDuplicateCandidate(null);
+            setDuplicateConflict(null);
+          }
+        }}
+        onConfirm={confirmDuplicateReview}
+        submitting={register.isPending}
+        conflictMessage={duplicateConflict}
+      />
 
       {/* sticky footer */}
       <div
