@@ -53,6 +53,27 @@ SEVA_ROLE = sa.Enum(
 )
 
 
+def _recover_stale_sangat_temp_table(bind) -> None:
+    temp_table = "_alembic_tmp_sangat"
+    exists = bind.execute(
+        sa.text(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type = 'table' AND name = :table_name"
+        ),
+        {"table_name": temp_table},
+    ).scalar()
+    if exists is None:
+        return
+
+    row_count = bind.execute(sa.text(f'SELECT COUNT(*) FROM "{temp_table}"')).scalar_one()
+    if row_count:
+        raise RuntimeError(
+            "Cannot resume 0115 domain contracts: "
+            f"{temp_table} contains {row_count} row(s)"
+        )
+    bind.exec_driver_sql(f'DROP TABLE "{temp_table}"')
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     sqlite = bind.dialect.name == "sqlite"
@@ -66,6 +87,8 @@ def upgrade() -> None:
         foreign_keys_enabled = bool(bind.exec_driver_sql("PRAGMA foreign_keys").scalar())
         bind.exec_driver_sql("PRAGMA foreign_keys = OFF")
     try:
+        if sqlite:
+            _recover_stale_sangat_temp_table(bind)
         with op.batch_alter_table("sangat", recreate="always") as batch:
             batch.alter_column("gender", existing_type=sa.String(), type_=SANGAT_GENDER)
             batch.alter_column("title", existing_type=sa.String(), type_=SANGAT_TITLE)

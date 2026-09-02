@@ -651,3 +651,79 @@ exit 0
 Residual adjudication: resolved. Suburb and phone values now render below
 their matching headers. The focused regression and scoped frontend checks
 pass. No residual Sangat table alignment defect remains.
+
+## Migration 0115 stale temporary-table recovery
+
+### TDD red
+
+Command:
+
+```text
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q -k domain_contracts_recovers_empty_stale_sangat_batch_table
+```
+
+Result before the migration guard:
+
+```text
+1 failed
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) table _alembic_tmp_sangat already exists
+```
+
+### TDD green
+
+Commands:
+
+```text
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q -k domain_contracts_recovers_empty_stale_sangat_batch_table
+1 passed
+
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q -k 'domain_contracts and stale_sangat_batch_table'
+2 passed
+
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests/test_schema_integrity.py -q
+16 passed
+
+uv run --locked --env-file .env.test alembic heads
+0119_person_delete_triggers (head)
+
+DB_URL=sqlite:////tmp/sims-0115-recovery-fresh.db APP_ENV=test uv run --locked --env-file .env.test alembic upgrade head
+DB_URL=sqlite:////tmp/sims-0115-recovery-fresh.db APP_ENV=test uv run --locked --env-file .env.test alembic current
+0119_person_delete_triggers (head)
+```
+
+The regression starts at `0114_merge_certificate_and_role_heads`, inserts one
+real Sangat row, creates an empty `_alembic_tmp_sangat`, and confirms 0115
+removes only the stale empty table while preserving the row. A second
+regression confirms a non-empty stale table raises
+`RuntimeError` and remains at revision 0114 with its row intact.
+
+### Docker recovery
+
+The pre-change Docker backend log reported:
+
+```text
+Running upgrade 0114_merge_certificate_and_role_heads -> 0115_domain_contracts
+sqlite3.OperationalError: table _alembic_tmp_sangat already exists
+```
+
+Command after the guard:
+
+```text
+docker compose run --rm --no-deps backend sh -c 'uv run --locked alembic upgrade head'
+```
+
+The stale-table collision no longer occurred. The existing volume still has
+39 Sangat rows and `alembic_version=0114_merge_certificate_and_role_heads`.
+The run then stopped on an unrelated pre-existing legacy-data incompatibility:
+`sqlite3.IntegrityError: CHECK constraint failed: genderenum` for stored
+gender values `F` (12), `M` (12), `O` (8), and `U` (7). The failed attempt
+left `_alembic_tmp_sangat` empty; no persistent rows were deleted.
+
+### Self-review
+
+- Guard is SQLite-only and runs inside the existing recovery `try/finally`.
+- It checks table existence, counts rows, drops only an empty fixed-name
+  Alembic table, and fails loudly for non-empty state.
+- Existing foreign-key, trigger, enum, fresh-schema, and revision-order code
+  remains unchanged.
+- No Docker volume teardown or persistent-data deletion was used.

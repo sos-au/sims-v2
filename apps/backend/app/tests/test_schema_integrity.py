@@ -26,7 +26,7 @@ from app.models.seva import SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevdarRead
-from app.tests.conftest import _run_migrations
+from app.tests.conftest import _run_migrations, insert_historical_centre
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
@@ -381,6 +381,115 @@ def test_sangat_rename_migrates_alias_entity_type_and_active_key(tmp_path: Path)
             os.environ.pop("DB_URL", None)
         else:
             os.environ["DB_URL"] = previous_db_url
+
+
+def test_domain_contracts_recovers_empty_stale_sangat_batch_table(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'domain-contracts-stale-temp.db'}"
+    _run_migrations(db_url, "0114_merge_certificate_and_role_heads")
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    sangat_id = new_uuid()
+    with Session(engine) as session:
+        centre = insert_historical_centre(session, name="Melbourne", code="MEL")
+        session.execute(
+            text(
+                "INSERT INTO sangat "
+                "(id, centre_id, status, contact_preference, created_at, updated_at) "
+                "VALUES (:id, :centre_id, 'ACTIVE', 'UNSPECIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {"id": sangat_id, "centre_id": centre.id},
+        )
+        session.execute(
+            text(
+                'CREATE TABLE "_alembic_tmp_sangat" ('
+                'id VARCHAR(36) NOT NULL PRIMARY KEY, '
+                'updated_at DATETIME NOT NULL)'
+            )
+        )
+        session.commit()
+    engine.dispose()
+
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        command.upgrade(config, "0115_domain_contracts")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            assert session.execute(text("SELECT COUNT(*) FROM sangat")).scalar_one() == 1
+            assert session.execute(
+                text("SELECT id FROM sangat")
+            ).scalar_one() == sangat_id
+            assert session.execute(
+                text(
+                    "SELECT COUNT(*) FROM sqlite_master "
+                    "WHERE type = 'table' AND name = '_alembic_tmp_sangat'"
+                )
+            ).scalar_one() == 0
+    finally:
+        engine.dispose()
+
+
+
+
+def test_domain_contracts_rejects_non_empty_stale_sangat_batch_table(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'domain-contracts-non-empty-temp.db'}"
+    _run_migrations(db_url, "0114_merge_certificate_and_role_heads")
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        session.execute(
+            text(
+                'CREATE TABLE "_alembic_tmp_sangat" ('
+                'id VARCHAR(36) NOT NULL PRIMARY KEY, '
+                'updated_at DATETIME NOT NULL)'
+            )
+        )
+        session.execute(
+            text(
+                'INSERT INTO "_alembic_tmp_sangat" (id, updated_at) '
+                "VALUES ('stale-row', CURRENT_TIMESTAMP)"
+            )
+        )
+        session.commit()
+    engine.dispose()
+
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        with pytest.raises(RuntimeError, match="_alembic_tmp_sangat contains 1 row"):
+            command.upgrade(config, "0115_domain_contracts")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            assert session.execute(
+                text('SELECT COUNT(*) FROM "_alembic_tmp_sangat"')
+            ).scalar_one() == 1
+            assert session.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one() == "0114_merge_certificate_and_role_heads"
+    finally:
+        engine.dispose()
 
 
 def test_updated_at_integrity_migration_rolls_back_and_reapplies(tmp_path: Path) -> None:
