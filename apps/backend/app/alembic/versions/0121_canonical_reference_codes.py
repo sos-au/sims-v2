@@ -40,11 +40,26 @@ def _reference_for_name(name: str, prefix: str | None, used: set[str]) -> str:
     return candidate
 
 
+def _reserved_event_type_code(value: str) -> str | None:
+    legacy_code = _canonical_reference(value)
+    return {
+        "regs": "regular_seva",
+        "regular_seva": "regular_seva",
+        "mastr": "master_tour",
+        "master_tour": "master_tour",
+    }.get(legacy_code)
+
+
 def _canonicalise_rows(bind) -> None:
     legacy_area_codes = {
         str(row[0]): str(row[1])
         for row in bind.execute(sa.text("SELECT id, code FROM seva_area")).all()
     }
+    legacy_event_type_codes = {
+        str(row[0]): str(row[1])
+        for row in bind.execute(sa.text("SELECT id, code FROM event_type")).all()
+    }
+
     legacy_default_ids = {
         area_id for area_id, code in legacy_area_codes.items() if code.upper().endswith(".DEFAULT")
     }
@@ -57,10 +72,22 @@ def _canonicalise_rows(bind) -> None:
             {"code": f"__canonical_event_type_{row['id']}", "id": row["id"]},
         )
 
-    event_type_codes: dict[str, str] = {}
-    event_type_used: set[str] = set()
+    reserved_event_type_codes: dict[str, str] = {}
+    reserved_event_type_used: set[str] = set()
     for row in event_type_rows:
-        code = _reference_for_name(str(row["name"]), None, event_type_used)
+        reserved_code = _reserved_event_type_code(legacy_event_type_codes.get(str(row["id"]), ""))
+        if reserved_code is not None and reserved_code not in reserved_event_type_used:
+            reserved_event_type_codes[str(row["id"])] = reserved_code
+            reserved_event_type_used.add(reserved_code)
+
+    event_type_codes: dict[str, str] = {}
+    event_type_used = set(reserved_event_type_used)
+    for row in event_type_rows:
+        code = reserved_event_type_codes.get(str(row["id"]))
+        if code is None:
+            code = _reference_for_name(str(row["name"]), None, event_type_used)
+        else:
+            event_type_used.add(code)
         bind.execute(
             sa.text("UPDATE event_type SET code = :code WHERE id = :id"),
             {"code": code, "id": row["id"]},

@@ -99,8 +99,8 @@ def test_reference_code_migration_canonicalises_taxonomy(tmp_path: Path) -> None
                 "VALUES (:id, :code, :name, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             [
-                {"id": "event-regular", "code": "REGS", "name": "Regular Seva"},
-                {"id": "event-master", "code": "MASTR", "name": "Master Tour"},
+                {"id": "event-regular", "code": "REGS", "name": "Satsang"},
+                {"id": "event-master", "code": "MASTR", "name": "Satsang"},
             ],
         )
         connection.execute(
