@@ -2046,8 +2046,8 @@ export interface paths {
          * @description Update an existing sangat person's contact / status fields.
          *
          *     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-         *     mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
-         *     owned by the family (Decision 031).
+         *     mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+         *     updates the linked family (Decision 031).
          */
         patch: operations["update_sangat_api_v1_sangat__sangat_id__patch"];
         trace?: never;
@@ -2493,6 +2493,46 @@ export interface paths {
         get: operations["attendance_today_api_v1_sevadars__sevadar_id__attendance_today_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct Attendance
+         * @description Supersede one attendance row with corrected times linked to the original.
+         */
+        post: operations["correct_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__correct_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void Attendance
+         * @description Void one attendance row. Original provenance is preserved; row is excluded from counts.
+         */
+        post: operations["void_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__void_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3408,6 +3448,18 @@ export interface components {
          */
         AttendanceCaptureMethod: "CARD_SCAN" | "MANUAL_ENTRY" | "IMPORT";
         /**
+         * AttendanceCorrectRequest
+         * @description Supersede an attendance row with corrected times.
+         */
+        AttendanceCorrectRequest: {
+            /** End Time */
+            end_time?: string | null;
+            /** Reason */
+            reason: string;
+            /** Start Time */
+            start_time?: string | null;
+        };
+        /**
          * AttendanceCreate
          * @description Record manual attendance input for a sevadar.
          */
@@ -3686,6 +3738,14 @@ export interface components {
             start_time?: string | null;
             /** Status */
             status: string;
+        };
+        /**
+         * AttendanceVoidRequest
+         * @description Void an attendance row — mandatory reason, append-only audit.
+         */
+        AttendanceVoidRequest: {
+            /** Reason */
+            reason: string;
         };
         /** AuditLogListResponse */
         AuditLogListResponse: {
@@ -9513,7 +9573,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                /** @description Search by suburb or active family member name */
+                /** @description Search by suburb, family member name or phone (digits) */
                 search?: string | null;
                 limit?: number | null;
             };
@@ -9547,7 +9607,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                /** @description Search by suburb or active family member name */
+                /** @description Search by suburb, family member name or phone (digits) */
                 search?: string | null;
                 limit?: number;
             };
@@ -13655,6 +13715,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceTodayStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__correct_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                attendance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceCorrectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                attendance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceVoidRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRecord"];
                 };
             };
             /** @description Validation Error */
