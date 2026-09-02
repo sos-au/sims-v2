@@ -61,9 +61,7 @@ def family_search_where_parts(
     for index, token in enumerate(tokens):
         suburb_key = f"{prefix}sub{index}"
         params[suburb_key] = f"%{token.lower()}%"
-        suburb_parts.append(
-            f"LOWER(TRIM(COALESCE({family_alias}.suburb, ''))) LIKE :{suburb_key}"
-        )
+        suburb_parts.append(f"LOWER(TRIM(COALESCE({family_alias}.suburb, ''))) LIKE :{suburb_key}")
     suburb_clause = " AND ".join(suburb_parts)
 
     member_frags, member_params = build_search_clauses(
