@@ -63,13 +63,45 @@ INVALID_DEMAND_COUNT_ERRORS = (InvalidOperation, TypeError, ValueError)
 CENTRE_CODES = {
     "Sydney": "SYD",
     "Melbourne": "MEL",
+    "Melbourne Property": "MELP",
     "Perth": "PER",
     "Adelaide": "ADL",
     "Brisbane": "BNE",
     "Darwin": "DRW",
     "Hobart": "HBA",
     "Launceston": "LST",
+    "Berry": "BER",
+    "Coffs Harbour": "COF",
+    "Griffith": "GRI",
+    "Newcastle": "NEW",
+    "Canberra": "CAN",
 }
+
+
+def allocate_centre_code(name: str, used: set[str]) -> str:
+    """Return a unique centre code up to 10 characters."""
+    preferred = CENTRE_CODES.get(name)
+    candidates: list[str] = []
+    if preferred:
+        candidates.append(preferred)
+    initials = "".join(part[0] for part in name.split() if part).upper()
+    if initials:
+        candidates.append(initials[:10])
+    compact = "".join(character for character in name.upper() if character.isalnum())
+    if compact:
+        candidates.append(compact[:3])
+        candidates.append(compact[:10])
+    for candidate in candidates:
+        if candidate and candidate not in used:
+            used.add(candidate)
+            return candidate
+    base = (preferred or compact[:3] or "CTR")[:7]
+    for suffix in range(2, 100):
+        candidate = f"{base}{suffix}"[:10]
+        if candidate not in used:
+            used.add(candidate)
+            return candidate
+    raise RuntimeError(f"unable to allocate unique centre code for {name!r}")
 
 
 def parse_date(v):
@@ -269,6 +301,7 @@ def main():
             FROM configmgmt_centre c
             LEFT JOIN configmgmt_address a ON a.address_id = c.centre_address_id
         """).fetchall()
+        centre_codes_used: set[str] = set()
         for r in rows:
             cid = new_id()
             name = r["centre_name"].strip().title()
@@ -279,7 +312,7 @@ def main():
                 Centre(
                     id=cid,
                     name=name,
-                    code=CENTRE_CODES.get(name, name[:3].upper()),
+                    code=allocate_centre_code(name, centre_codes_used),
                     state=AustralianState(state) if state else None,
                     street_address=r["street_address"],
                     suburb=r["suburb"],

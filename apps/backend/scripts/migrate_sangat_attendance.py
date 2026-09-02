@@ -91,14 +91,23 @@ def _rows_to_insert(session: Session, rows: list[dict[str, Any]]) -> list[dict[s
 
 
 def _is_at_or_after(scripts: ScriptDirectory, current_revision: str, required: str) -> bool:
-    revision = scripts.get_revision(current_revision)
-    while revision is not None:
+    pending = [current_revision]
+    visited: set[str] = set()
+    while pending:
+        revision_id = pending.pop()
+        if revision_id in visited:
+            continue
+        visited.add(revision_id)
+        revision = scripts.get_revision(revision_id)
+        if revision is None:
+            continue
         if revision.revision == required:
             return True
         down_revision = revision.down_revision
         if isinstance(down_revision, tuple):
-            return required in down_revision
-        revision = scripts.get_revision(down_revision) if down_revision else None
+            pending.extend(down_revision)
+        elif down_revision:
+            pending.append(down_revision)
     return False
 
 

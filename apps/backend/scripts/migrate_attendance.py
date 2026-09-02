@@ -84,7 +84,7 @@ def event_values(value: object, timezone: ZoneInfo) -> tuple[datetime | None, da
 def main() -> None:
     lite = sqlite3.connect("legacy_db.sqlite3")
     lite.row_factory = sqlite3.Row
-    inserted = skipped = 0
+    inserted = skipped = duplicate_skipped = 0
 
     try:
         # --- legacy lookup maps --------------------------------------------
@@ -109,16 +109,19 @@ def main() -> None:
             # Resolve each sevadar timezone once, before bounded row batching.
             new_by_key: dict[tuple[str, str, str], set[str]] = defaultdict(set)
             timezone_by_sid: dict[str, ZoneInfo] = {}
+            centre_by_sid: dict[str, str] = {}
             for r in s.execute(
                 text(
-                    "SELECT sv.id sid, m.first_name fn, m.last_name ln, m.mobile mob, "
-                    "c.timezone, c.state FROM sevadar sv "
+                    "SELECT sv.id sid, m.centre_id centre_id, m.first_name fn, "
+                    "m.last_name ln, m.mobile mob, c.timezone, c.state "
+                    "FROM sevadar sv "
                     "JOIN sangat m ON m.id = sv.sangat_id "
                     "LEFT JOIN centre c ON c.id = m.centre_id"
                 )
             ):
                 new_by_key[key(r.fn, r.ln, r.mob)].add(r.sid)
                 timezone_by_sid[r.sid] = centre_timezone(r.timezone, r.state)
+                centre_by_sid[r.sid] = r.centre_id
 
             # migrate_legacy stamped leaf area codes as SAD{legacy detail id}.
             code_to_area = {
@@ -131,15 +134,17 @@ def main() -> None:
 
                 ins = text(
                     "INSERT INTO sevadar_attendance "
-                    "(id, sevadar_id, seva_area_id, scheduled_time, start_time, end_time, "
+                    "(id, sevadar_id, centre_id, seva_area_id, scheduled_time, start_time, "
+                    "end_time, "
                     "event_time, event_end_time, business_day, source, capture_method, "
                     "provenance_confidence, recorded_at, import_batch_id, created_at, updated_at) "
-                    "VALUES (:id, :sid, :area, :sch, :st, :en, :event_time, :event_end_time, "
-                    ":business_day, 'LEGACY', 'IMPORT', 'UNKNOWN', :recorded_at, "
+                    "VALUES (:id, :sid, :centre_id, :area, :sch, :st, :en, :event_time, "
+                    ":event_end_time, :business_day, 'LEGACY', 'IMPORT', 'UNKNOWN', :recorded_at, "
                     ":import_batch_id, :created_at, :updated_at)"
                 )
                 batch_size = 5000
                 rows: list[dict[str, object]] = []
+                open_session_keys: set[tuple[str, date]] = set()
                 recorded_at = datetime.now(UTC).replace(tzinfo=None)
                 import_batch_id = new_uuid()
 
@@ -160,10 +165,17 @@ def main() -> None:
                     scheduled_time, _ = event_values(r["scheduled_time"], timezone)
                     event_time, business_day = event_values(r["start_time"], timezone)
                     event_end_time, _ = event_values(r["end_time"], timezone)
+                    if business_day is not None and event_end_time is None:
+                        open_key = (sid, business_day)
+                        if open_key in open_session_keys:
+                            duplicate_skipped += 1
+                            continue
+                        open_session_keys.add(open_key)
                     rows.append(
                         {
                             "id": new_uuid(),
                             "sid": sid,
+                            "centre_id": centre_by_sid[sid],
                             "area": code_to_area.get(f"SAD{seva_team.get(r['seva_id'])}"),
                             "sch": scheduled_time,
                             "st": event_time,
@@ -194,6 +206,7 @@ def main() -> None:
 
     print(f"attendance migrated:  {inserted}")
     print(f"skipped (unresolved): {skipped}")
+    print(f"skipped (duplicate open session): {duplicate_skipped}")
 
 
 if __name__ == "__main__":

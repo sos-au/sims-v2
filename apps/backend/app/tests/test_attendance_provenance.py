@@ -304,6 +304,7 @@ def test_legacy_import_rolls_back_delete_when_conversion_fails(monkeypatch) -> N
                 return [
                     SimpleNamespace(
                         sid="new-sevadar-1",
+                        centre_id="centre-1",
                         fn="Ada",
                         ln="Lovelace",
                         mob="1",
