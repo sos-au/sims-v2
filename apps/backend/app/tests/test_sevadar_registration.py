@@ -127,12 +127,23 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
 
     direct_response = authz_client.post(
         f"{API}/sevadars",
-        json={"sangat_id": sangat.id, "status": "Active"},
+        json={"sangat_id": sangat.id, "status": "Pipeline"},
     )
 
     assert direct_response.status_code == 201, direct_response.text
     assert direct_response.headers["cache-control"] == "no-store"
+    assert direct_response.json()["status"] == "Pipeline"
     assert len(direct_response.json()["qr_code"]) >= 32
+
+    active_sangat = Sangat(centre_id=centre.id, first_name="Direct Active")
+    session.add(active_sangat)
+    session.commit()
+    active_response = authz_client.post(
+        f"{API}/sevadars",
+        json={"sangat_id": active_sangat.id, "status": "Active"},
+    )
+    assert active_response.status_code == 422, active_response.text
+    assert "full registration route" in active_response.json()["detail"]
 
 
 def test_duplicate_use_existing_honours_leave_unchanged_suburb(

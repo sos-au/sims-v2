@@ -1369,6 +1369,11 @@ def create_sevadar(
     if mrow is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     _assert_qr_write_access(access, mrow[0])
+    if body.status == SevadarStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Active Sevadars require the full registration route.",
+        )
     existing = db.exec(select(Sevadar).where(Sevadar.sangat_id == body.sangat_id)).first()
     if existing is not None:
         raise HTTPException(
