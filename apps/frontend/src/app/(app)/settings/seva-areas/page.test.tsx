@@ -47,8 +47,8 @@ function areaNode(
 }
 
 const eventTypes: EventTypeOption[] = [
-  { id: "et-regs", code: "LEGACY-REGS", name: "Regular Seva" },
-  { id: "et-mastr", code: "LEGACY-MASTR", name: "Master Tour" },
+  { id: "et-regs", code: "regular_seva", name: "Regular Seva" },
+  { id: "et-mastr", code: "master_tour", name: "Master Tour" },
 ];
 
 const tree: SevaAreaNode[] = [
@@ -133,6 +133,11 @@ describe("groupCategoriesByEventType", () => {
 });
 
 describe("SevaAreasPage", () => {
+  it("renders names without internal taxonomy references", () => {
+    renderPage();
+    expect(screen.queryByText("regular_seva")).not.toBeInTheDocument();
+    expect(screen.queryByText("master_tour")).not.toBeInTheDocument();
+  });
   it("renders event-type section headings for the admin tree", () => {
     renderPage();
     expect(
@@ -141,9 +146,48 @@ describe("SevaAreasPage", () => {
     expect(
       screen.getByRole("heading", { name: "Master Tour", level: 2 }),
     ).toBeVisible();
-    expect(screen.getAllByText("Administration")).toHaveLength(2);
-    expect(screen.getByText("Property")).toBeVisible();
+    expect(
+      screen
+        .getAllByText("Administration")
+        .filter((element) => element.tagName === "SPAN"),
+    ).toHaveLength(2);
+    expect(
+      screen
+        .getAllByText("Property")
+        .filter((element) => element.tagName === "SPAN"),
+    ).toHaveLength(1);
   });
+  it("uses a bottom-aligned responsive creation grid", () => {
+    renderPage();
+    const form = screen
+      .getByRole("button", { name: "Add category" })
+      .closest("form");
+    expect(form).not.toBeNull();
+    expect(form?.querySelector(":scope > .row")).toBeNull();
+    expect(form?.querySelectorAll(":scope > .task8-field")).toHaveLength(2);
+    expect(form?.style.display).toBe("grid");
+    expect(form?.style.alignItems).toBe("end");
+    expect(form?.style.gridTemplateColumns).toBe(
+      "repeat(auto-fit, minmax(160px, 1fr))",
+    );
+    expect(screen.getByPlaceholderText("e.g. Langar").style.width).toBe("100%");
+    expect(
+      screen.getByRole("combobox", { name: "Event type" }).style.width,
+    ).toBe("100%");
+    expect(
+      screen.getByRole("button", { name: "Add category" }).style.justifySelf,
+    ).toBe("start");
+    expect(screen.getByPlaceholderText("e.g. Langar").style.height).toBe(
+      "38px",
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Event type" }).style.height,
+    ).toBe("38px");
+    expect(
+      screen.getByRole("button", { name: "Add category" }).style.height,
+    ).toBe("38px");
+  });
+
   it("clears the create error after a successful retry", async () => {
     createMutate
       .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>

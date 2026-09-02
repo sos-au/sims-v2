@@ -22,7 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import EventType, SevaArea
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
@@ -35,7 +35,7 @@ STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
-EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 CSV_COLUMNS = [
     "Legacy ID",

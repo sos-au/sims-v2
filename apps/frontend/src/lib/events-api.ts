@@ -60,7 +60,7 @@ type EventTypeAdmin = EventTypeOption & { is_active: boolean };
 export function useCreateEventType() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { code: string; name: string }) => {
+    mutationFn: async (body: { name: string }) => {
       const { data } = await api.post<EventTypeAdmin>(
         "/api/v1/events/event-types",
         body,

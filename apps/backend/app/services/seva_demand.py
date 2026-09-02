@@ -13,15 +13,9 @@ from app.services import audit_service
 from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.seva_service import EXCLUDED_AREA_NAMES
 
-# Legacy ATTE family codes (e.g. REGS.ADMTN.ATTE) excluded alongside name match.
-_EXCLUDED_AREA_CODE_MARKERS = ("ATTE",)
-
 
 def _is_excluded_area(area: SevaArea) -> bool:
-    if area.name in EXCLUDED_AREA_NAMES:
-        return True
-    code = (area.code or "").upper()
-    return any(marker in code for marker in _EXCLUDED_AREA_CODE_MARKERS)
+    return area.name in EXCLUDED_AREA_NAMES
 
 
 def _has_active_children(db: Session, area_id: str) -> bool:
@@ -50,7 +44,7 @@ def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
     if _is_excluded_area(leaf):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Attendance Register / ATTE areas cannot have seva demand.",
+            detail="Attendance Register areas cannot have seva demand.",
         )
     node = leaf
     seen: set[str] = set()

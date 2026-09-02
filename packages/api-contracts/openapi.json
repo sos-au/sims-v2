@@ -4661,12 +4661,6 @@
       "EventTypeCreate": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "maxLength": 20,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4675,7 +4669,6 @@
           }
         },
         "required": [
-          "code",
           "name"
         ],
         "title": "EventTypeCreate",
@@ -4707,6 +4700,8 @@
       "EventTypeRead": {
         "properties": {
           "code": {
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Code",
             "type": "string"
           },
@@ -10906,6 +10901,8 @@
             "type": "array"
           },
           "code": {
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Code",
             "type": "string"
           },

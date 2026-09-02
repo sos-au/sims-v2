@@ -151,45 +151,47 @@ export default function SevaAreasPage() {
       <form
         onSubmit={handleCreateCategory}
         className="card card-pad task8-catalogue-create"
-        style={{ marginBottom: 18 }}
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+          gap: 12,
+          alignItems: "end",
+          marginBottom: 18,
+        }}
       >
-        <div
-          className="row"
-          style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <label className="task8-field">
-            <span>Category name</span>
-            <input
-              type="text"
-              placeholder="e.g. Langar"
-              style={{ ...inputStyle, width: 220 }}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label className="task8-field">
-            <span>Event type</span>
-            <select
-              style={inputStyle}
-              value={eventTypeId}
-              onChange={(e) => setEventTypeId(e.target.value)}
-            >
-              <option value="">Event type…</option>
-              {eventTypes.map((et) => (
-                <option key={et.id} value={et.id}>
-                  {et.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="btn btn-primary"
-            type="submit"
-            disabled={create.isPending}
+        <label className="task8-field">
+          <span>Category name</span>
+          <input
+            type="text"
+            placeholder="e.g. Langar"
+            style={{ ...inputStyle, height: 38, width: "100%" }}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label className="task8-field">
+          <span>Event type</span>
+          <select
+            style={{ ...inputStyle, height: 38, width: "100%" }}
+            value={eventTypeId}
+            onChange={(e) => setEventTypeId(e.target.value)}
           >
-            {create.isPending ? "Adding…" : "Add category"}
-          </button>
-        </div>
+            <option value="">Event type…</option>
+            {eventTypes.map((et) => (
+              <option key={et.id} value={et.id}>
+                {et.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="btn btn-primary"
+          type="submit"
+          disabled={create.isPending}
+          style={{ height: 38, justifySelf: "start" }}
+        >
+          {create.isPending ? "Adding…" : "Add category"}
+        </button>
       </form>
       {createError && (
         <p className="task8-form-error" role="alert">
@@ -353,7 +355,6 @@ function SevaAreaNodeRow({
               {node.name}
             </span>
           )}
-          <code className="faint">{node.code}</code>
           {!node.is_active && <span className="faint">Inactive</span>}
         </div>
         <div
@@ -401,7 +402,7 @@ function SevaAreaNodeRow({
             <option value="">No parent</option>
             {parentOptions.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {candidate.name} ({candidate.code})
+                {candidate.name}
               </option>
             ))}
           </select>

@@ -16,12 +16,14 @@ from app.models.base import AuditBase
 # ---------------------------------------------------------------------------
 # EventType
 # ---------------------------------------------------------------------------
+REGULAR_SEVA_EVENT_TYPE_CODE = "regular_seva"
+MASTER_TOUR_EVENT_TYPE_CODE = "master_tour"
 
 
 class EventType(AuditBase, table=True):
     __tablename__ = "event_type"
 
-    code: str = Field(max_length=20, unique=True, nullable=False, index=True)
+    code: str = Field(max_length=120, unique=True, nullable=False, index=True)
     name: str = Field(max_length=100, nullable=False)
     is_active: bool = Field(default=True, nullable=False)
 
@@ -51,7 +53,7 @@ class SevaArea(AuditBase, table=True):
         foreign_key="event_type.id", max_length=36, nullable=False, index=True
     )
     name: str = Field(max_length=100, nullable=False)
-    code: str = Field(max_length=30, nullable=False, index=True)
+    code: str = Field(max_length=120, nullable=False, index=True)
     depth: int = Field(default=0, nullable=False)
     sort_order: int = Field(default=0, nullable=False)
     is_active: bool = Field(default=True, nullable=False)
@@ -101,7 +103,7 @@ class SevaAreaRead(SQLModel):
     parent_id: Optional[str]
     event_type_id: str
     name: str
-    code: str
+    code: str = Field(min_length=1, max_length=120)
     depth: int
     sort_order: int
     is_active: bool
@@ -133,7 +135,7 @@ class SevaAreaUpdate(SQLModel):
 
 class EventTypeRead(SQLModel):
     id: str
-    code: str
+    code: str = Field(min_length=1, max_length=120)
     name: str
     is_active: bool
 
@@ -141,7 +143,6 @@ class EventTypeRead(SQLModel):
 class EventTypeCreate(SQLModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(min_length=1, max_length=20)
     name: str = Field(min_length=1, max_length=100)
 
 

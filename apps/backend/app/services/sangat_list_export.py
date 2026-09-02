@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
 from app.services.export_bounds import mark_limit_reached
@@ -122,7 +123,10 @@ def freeze_filter_scope(
 
 
 def _get_exclude_et_ids(db: Session) -> set[str]:
-    rows = db.execute(text("SELECT id FROM event_type WHERE code IN ('MASTR')")).all()
+    rows = db.execute(
+        text("SELECT id FROM event_type WHERE code = :code"),
+        {"code": MASTER_TOUR_EVENT_TYPE_CODE},
+    ).all()
     return {r[0] for r in rows}
 
 

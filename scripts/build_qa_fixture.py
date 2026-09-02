@@ -81,7 +81,7 @@ def expected_row_counts() -> dict[str, int]:
     counts["event"] += len(legacy["events"])
     counts["event_type"] += len(legacy_event_types)
     counts["seva_area"] += legacy_seva_areas * parent_centre_count
-    counts["legacy_configuration_code"] = len(legacy["codes"])
+    counts["legacy_configuration_code"] = 0
     counts["certificate_type"] = len(legacy["certificates"]) * len(centres["centres"])
     counts["sevadar_document_type"] = len(legacy["documents"]) * len(centres["centres"])
     return dict(sorted(counts.items()))

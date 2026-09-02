@@ -58,6 +58,7 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
@@ -358,7 +359,7 @@ class FamilyItem(SQLModel):
 
 # Seva noise exclusions (mirrors sevadars.py constants)
 _EXCLUDED_AREA_NAMES = {"Attendance Register"}
-_EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+_EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 
 def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> Optional[str]:
@@ -424,7 +425,10 @@ def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> O
 
 
 def _get_exclude_et_ids(db) -> set[str]:
-    rows = db.execute(text("SELECT id FROM event_type WHERE code IN ('MASTR')")).all()
+    rows = db.execute(
+        text("SELECT id FROM event_type WHERE code = :code"),
+        {"code": MASTER_TOUR_EVENT_TYPE_CODE},
+    ).all()
     return {r[0] for r in rows}
 
 

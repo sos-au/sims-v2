@@ -4766,8 +4766,6 @@ export interface components {
         };
         /** EventTypeCreate */
         EventTypeCreate: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
         };

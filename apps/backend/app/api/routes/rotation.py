@@ -53,7 +53,11 @@ from app.models.rotation import (
 )
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import SevaRole
-from app.models.seva_area import SevaArea
+from app.models.seva_area import (
+    REGULAR_SEVA_EVENT_TYPE_CODE,
+    EventType,
+    SevaArea,
+)
 from app.services import audit_service
 from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
@@ -235,7 +239,14 @@ def list_categories(
     else:
         allowed = allowed_centre_ids_for_permission(access, "rotation.read")
         owners = {resolve_catalogue_centre(db, item) for item in allowed or []}
-    stmt = select(SevaArea).where(SevaArea.depth == 0, SevaArea.code.like("REGS.%"))
+    stmt = (
+        select(SevaArea)
+        .join(EventType, SevaArea.event_type_id == EventType.id)
+        .where(
+            SevaArea.depth == 0,
+            EventType.code == REGULAR_SEVA_EVENT_TYPE_CODE,
+        )
+    )
     if owners is not None:
         if not owners:
             return []
