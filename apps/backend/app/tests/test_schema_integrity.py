@@ -865,3 +865,72 @@ def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: P
         assert datetime.fromisoformat(str(stored)) == future_timestamp
     finally:
         engine.dispose()
+
+
+def test_rotation_cycle_migration_restores_global_uniqueness(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'rotation-cycle-uniqueness.db'}"
+    _run_migrations(db_url, "0122_merge_rotation_and_canonical_heads")
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            centre = insert_historical_centre(
+                session,
+                name="Rotation Centre",
+                code="ROTATION",
+            )
+            session.execute(
+                text(
+                    "INSERT INTO event_type "
+                    "(id, code, name, is_active, created_at, updated_at) "
+                    "VALUES ('rotation-event', 'rotation', 'Rotation', 1, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
+            session.execute(
+                text(
+                    "INSERT INTO seva_area "
+                    "(id, parent_centre_id, event_type_id, name, code, depth, "
+                    "sort_order, is_active, created_at, updated_at) "
+                    "VALUES ('rotation-area', :centre_id, 'rotation-event', "
+                    "'Rotation', 'rotation', 0, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"centre_id": centre.id},
+            )
+            session.commit()
+
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO rotation_cycle "
+                    "(id, centre_id, category_area_id, name, cycle_year, status, "
+                    "created_at, updated_at) "
+                    "VALUES ('rotation-cycle-1', :centre_id, 'rotation-area', "
+                    "'Completed cycle', 2026, 'COMPLETE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"centre_id": centre.id},
+            )
+    finally:
+        engine.dispose()
+
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with pytest.raises(IntegrityError):
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "INSERT INTO rotation_cycle "
+                        "(id, centre_id, category_area_id, name, cycle_year, status, "
+                        "created_at, updated_at) "
+                        "VALUES ('rotation-cycle-2', :centre_id, 'rotation-area', "
+                        "'Second completed cycle', 2026, 'COMPLETE', "
+                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"centre_id": centre.id},
+                )
+    finally:
+        engine.dispose()
