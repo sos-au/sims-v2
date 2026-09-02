@@ -213,7 +213,7 @@ export default function SangatProfilePage() {
               )}
               {canDelete && (
                 <button
-                  className="btn btn-sm"
+                  className="btn btn-sm sangat-profile-delete"
                   type="button"
                   onClick={() => setShowDelete(true)}
                 >

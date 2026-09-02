@@ -2767,6 +2767,16 @@ h2.sec,
   background: var(--field-teal-wash);
   border-color: var(--field-teal);
 }
+.field-sheet-profile .sangat-profile-delete {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+.field-sheet-profile .sangat-profile-delete:hover {
+  border-color: var(--danger);
+  color: #ffffff;
+  background: var(--danger);
+}
 .field-sheet-profile .sangat-profile-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3194,7 +3204,8 @@ h2.sec,
   }
   .field-sheet-profile .sangat-profile-actions {
     width: 100%;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     padding-top: 2px;
   }
   .field-sheet-profile .wl-detail-hero {
@@ -3244,6 +3255,7 @@ h2.sec,
   }
 }
 .task8-dialog {
+  grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: min(760px, calc(100vh - 2rem));
   max-width: min(720px, calc(100% - 2rem));
   overflow: hidden;
