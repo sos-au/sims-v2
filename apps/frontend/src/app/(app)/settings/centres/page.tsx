@@ -437,15 +437,7 @@ export default function CentresPage() {
             )}
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-              gap: 14,
-              marginTop: 18,
-              alignItems: "end",
-            }}
-          >
+          <div className="task8-form-grid" style={{ marginTop: 18 }}>
             <Field label="Centre name">
               <input
                 aria-label="Centre name"
