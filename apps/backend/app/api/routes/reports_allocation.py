@@ -6,8 +6,6 @@ mutates demand or seva. Write methods are rejected by FastAPI method routing.
 
 from __future__ import annotations
 
-import json
-from datetime import UTC
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -28,6 +26,7 @@ from app.services.allocation_report_export import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.export_presentation import public_export_headers
 
 router = APIRouter(prefix="/reports/allocation", tags=["reports-allocation"])
 
@@ -98,6 +97,7 @@ def export_allocation_report(
                 else None
             ),
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=audit_centres,
                 event_id=filters.event_id,
                 category_id=filters.category_id,
@@ -114,6 +114,7 @@ def export_allocation_report(
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres={filters.centre_id},
                 event_id=filters.event_id,
                 category_id=filters.category_id,
@@ -134,6 +135,7 @@ def export_allocation_report(
             actor_id=current_user.id,
             centre_id=filters.centre_id,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=None if scoped is None else set(scoped),
                 event_id=filters.event_id,
                 category_id=filters.category_id,
@@ -168,18 +170,8 @@ def export_allocation_report(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
-        },
+        headers=public_export_headers(result),
     )

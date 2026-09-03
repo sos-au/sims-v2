@@ -23,25 +23,22 @@ from app.services.allocation_report import (
     AllocationReportResponse,
     build_allocation_report,
 )
+from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
 CLASSIFICATION = "TRANSIENT"
 
 CSV_COLUMNS = (
-    "event_id",
-    "event_name",
-    "centre_id",
-    "category_name",
-    "area_name",
-    "seva_area_id",
-    "seva_area_name",
-    "required_count",
-    "allocated",
-    "variance",
-    "status",
-    "sub_area_id",
-    "sub_area_name",
+    "Event",
+    "Centre",
+    "Category",
+    "Area",
+    "Sub-area",
+    "Required",
+    "Allocated",
+    "Variance",
+    "Status",
 )
 
 
@@ -67,6 +64,7 @@ def csv_neutralise(value: object) -> str:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     event_id: str | None,
@@ -75,16 +73,12 @@ def freeze_filter_scope(
     sub_area_id: str | None,
     limit: int = 1000,
 ) -> dict[str, Any]:
-    if allowed_centres is None:
-        centres: list[str] | None = None
-    else:
-        centres = sorted(allowed_centres)
     return {
-        "event_id": event_id,
-        "category_id": category_id,
-        "area_id": area_id,
-        "sub_area_id": sub_area_id,
-        "centre_ids": centres,
+        "centres": centre_scope(db, allowed_centres),
+        "event": event_name(db, event_id),
+        "category": seva_area_path(db, category_id),
+        "area": seva_area_path(db, area_id),
+        "sub_area": seva_area_path(db, sub_area_id),
         "limit": limit,
     }
 
@@ -92,6 +86,7 @@ def freeze_filter_scope(
 def render_allocation_csv(
     report: AllocationReportResponse,
     *,
+    centre_names: dict[str, str],
     generation_id: str,
     generated_at: datetime,
     filter_scope: dict[str, Any],
@@ -100,7 +95,6 @@ def render_allocation_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS allocation-gap report"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -109,19 +103,15 @@ def render_allocation_csv(
     for row in report.rows:
         writer.writerow(
             [
-                row.event_id,
                 csv_neutralise(row.event_name),
-                row.centre_id,
+                csv_neutralise(centre_names.get(row.centre_id, "")),
                 csv_neutralise(row.category_name),
                 csv_neutralise(row.area_name),
-                row.seva_area_id,
-                csv_neutralise(row.seva_area_name),
+                csv_neutralise(row.sub_area_name),
                 row.required_count,
                 row.allocated,
                 row.variance,
                 csv_neutralise(row.status),
-                row.sub_area_id,
-                csv_neutralise(row.sub_area_name),
             ]
         )
     summary = report.summary
@@ -132,14 +122,10 @@ def render_allocation_csv(
             "",
             "",
             "",
-            "",
-            "",
             summary.required_count,
             summary.allocated,
             summary.variance,
             csv_neutralise(summary.status),
-            "",
-            "",
         ]
     )
     return buf.getvalue().encode("utf-8")
@@ -162,6 +148,7 @@ def build_allocation_export(
     generated_at = datetime.now(UTC)
     stream_expires_at = generated_at + STREAM_TTL
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         event_id=event_id,
         category_id=category_id,
@@ -179,8 +166,13 @@ def build_allocation_export(
             sub_area_id=sub_area_id,
             limit=limit,
         )
+        centre_names = {
+            centre_id: centre_name(db, centre_id) or ""
+            for centre_id in {row.centre_id for row in report.rows}
+        }
         body = render_allocation_csv(
             report,
+            centre_names=centre_names,
             generation_id=generation_id,
             generated_at=generated_at,
             filter_scope=filter_scope,

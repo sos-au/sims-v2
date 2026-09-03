@@ -20,6 +20,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_no_uuid_in_download
 from app.services import seva_report as seva_report_service
 
 API = "/api/v1/reports/seva"
@@ -337,7 +338,7 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     centre = _make_centre(session, "CSV")
     user = _make_user(session, "seva-csv")
     _assign(session, user, centre.id)
-    et, _cat, _area, leaf = _taxonomy(session, centre.id, "C")
+    et, cat, area, leaf = _taxonomy(session, centre.id, "C")
     event = Event(centre_id=centre.id, event_type_id=et.id, name="=Evt", is_active=True)
     session.add(event)
     session.flush()
@@ -365,9 +366,14 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     session.commit()
 
     authz_client.set_user(user)
-    resp = authz_client.get(EXPORT, params={"centre_id": centre.id})
+    resp = authz_client.get(
+        EXPORT,
+        params={"centre_id": centre.id, "event_id": event.id},
+    )
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert "X-Generation-Id" not in resp.headers
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     text = body.decode("utf-8")
@@ -396,6 +402,13 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     data = rows[header_idx + 1]
     assert data[2].startswith("'") or not data[2].startswith("=")
     assert "'=CMD" in text or data[header.index("First Aid")].startswith("'")
+    assert centre.name in text
+    assert event.name in text
+    assert "PROPERTY" in text
+    assert "KITCHEN" in text
+    assert "Dishwash" in text
+    for identifier in (centre.id, event.id, cat.id, area.id, leaf.id):
+        assert identifier not in text
     assert data[header.index("First Aid Expiry")] in {"2/1/2028", "02/01/2028"}
 
     audits = session.exec(
