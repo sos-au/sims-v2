@@ -56,6 +56,7 @@ def _make_sangat(
     email: str = "person@example.com",
     gender: GenderEnum = GenderEnum.FEMALE,
     as_sevadar: bool = False,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sangat:
     sangat = Sangat(
         centre_id=centre_id,
@@ -73,6 +74,7 @@ def _make_sangat(
                 status=SevadarStatus.ACTIVE,
                 email=email,
                 birth_year=1990,
+                simsv1_sevadar_id=simsv1_sevadar_id,
             )
         )
     session.commit()
@@ -86,7 +88,14 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     user = _make_user(session, "exp02-admin")
     _assign(session, user, centre.id)
 
-    alpha = _make_sangat(session, centre.id, "=Asha", email="+x@ex.com", as_sevadar=True)
+    alpha = _make_sangat(
+        session,
+        centre.id,
+        "=Asha",
+        email="+x@ex.com",
+        as_sevadar=True,
+        simsv1_sevadar_id=421,
+    )
     family_id = create_family(
         session, centre_id=centre.id, suburb="Footscray", state="VIC", actor_id=user.id
     )
@@ -150,7 +159,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert rows[0][6] == "'+x@ex.com"
     assert rows[0][8] == centre.name
     assert rows[0][9] == "Footscray"
-    assert rows[0][11] == "Yes"
+    assert rows[0][13] == "#421"
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sangat.export")).all()
     assert len(audits) == 1

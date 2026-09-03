@@ -275,7 +275,8 @@ def build_sangat_export_rows(
             m.status,
             m.centre_id,
             sv.birth_year,
-            sv.id AS sevadar_id
+            sv.id AS sevadar_id,
+            sv.simsv1_sevadar_id
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -340,6 +341,7 @@ def build_sangat_export_rows(
             centre_id_row,
             birth_year,
             sevadar_id,
+            simsv1_sevadar_id,
         ) = row
         fam = sangat_family.get(sid)
         is_sevadar = sevadar_id is not None
@@ -359,7 +361,11 @@ def build_sangat_export_rows(
                 family_id=display_reference(family_refs.get(fam[0])) if fam else None,
                 is_sevadar=is_sevadar,
                 seva_area=seva_area,
-                sevadar_id=display_reference(sevadar_refs.get(sevadar_id)) if sevadar_id else None,
+                sevadar_id=(
+                    display_reference(sevadar_refs.get(sevadar_id), simsv1_sevadar_id)
+                    if sevadar_id
+                    else None
+                ),
                 on_waitlist=sid in on_waitlist_ids,
             )
         )
