@@ -104,15 +104,19 @@ def freeze_filter_scope(
         centres = sorted(scoped_centre_references)
     entity_reference = filters.entity_reference
     if entity_reference is None and filters.entity_id:
-        entity_reference = "[INTERNAL_REFERENCE]"
+        entity_reference = (
+            "Reference unavailable"
+            if _UUID_RE.search(filters.entity_id)
+            else "[INTERNAL_REFERENCE]"
+        )
     return {
         "entity_type": filters.entity_type,
-        "entity_reference": _redact_internal_uuid(entity_reference),
-        "centre_reference": _redact_internal_uuid(filters.centre_reference),
+        "entity_reference": _public_reference(entity_reference),
+        "centre_reference": _public_reference(filters.centre_reference),
         "event_class": filters.event_class,
         "action": filters.action,
         "source": filters.source,
-        "correlation_id": _redact_internal_uuid(filters.correlation_id),
+        "correlation_id": _public_reference(filters.correlation_id),
         "centre_references": centres,
         "limit": limit,
         "offset": offset,
@@ -183,12 +187,12 @@ def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, 
     ]
     if missing_sevadar_ids:
         placeholders = ", ".join(f":sid{index}" for index in range(len(missing_sevadar_ids)))
-        legacy_rows = db.execute(
-            text(f"SELECT id, legacy_sevadar_id FROM sevadar WHERE id IN ({placeholders})"),
+        simsv1_rows = db.execute(
+            text(f"SELECT id, simsv1_sevadar_id FROM sevadar WHERE id IN ({placeholders})"),
             {f"sid{index}": value for index, value in enumerate(missing_sevadar_ids)},
         ).all()
         references.update(
-            {("sevadar", row[0]): f"#{row[1]}" for row in legacy_rows if row[1] is not None}
+            {("sevadar", row[0]): f"#{row[1]}" for row in simsv1_rows if row[1] is not None}
         )
     centre_ids = list({row.entity_id for row in rows if row.entity_type == "centre"})
     if centre_ids:
@@ -196,7 +200,7 @@ def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, 
             {
                 ("centre", row[0]): row[1]
                 for row in db.exec(
-                    select(Centre.id, Centre.code).where(Centre.id.in_(centre_ids))
+                    select(Centre.id, Centre.name).where(Centre.id.in_(centre_ids))
                 ).all()
             }
         )
@@ -218,7 +222,7 @@ def centre_references_for_ids(db: Session, centre_ids: set[str]) -> set[str]:
         return set()
     return {
         row[1]
-        for row in db.exec(select(Centre.id, Centre.code).where(Centre.id.in_(centre_ids))).all()
+        for row in db.exec(select(Centre.id, Centre.name).where(Centre.id.in_(centre_ids))).all()
     }
 
 
@@ -228,7 +232,7 @@ def centre_reference_map_for_rows(db: Session, rows: list[Any]) -> dict[str, str
         return {}
     return {
         row[0]: row[1]
-        for row in db.exec(select(Centre.id, Centre.code).where(Centre.id.in_(centre_ids))).all()
+        for row in db.exec(select(Centre.id, Centre.name).where(Centre.id.in_(centre_ids))).all()
     }
 
 
@@ -275,19 +279,19 @@ def entity_id_for_reference(
             return aliases.pop()
     if entity_type in {None, "sevadar"} and cleaned.startswith("#"):
         try:
-            legacy_id = int(cleaned[1:])
+            simsv1_id = int(cleaned[1:])
         except ValueError:
-            legacy_id = None
-        if legacy_id is not None:
-            legacy_query = (
+            simsv1_id = None
+        if simsv1_id is not None:
+            simsv1_query = (
                 select(Sevadar.id)
                 .join(Sangat, Sangat.id == Sevadar.sangat_id)
-                .where(Sevadar.legacy_sevadar_id == legacy_id)
+                .where(Sevadar.simsv1_sevadar_id == simsv1_id)
             )
-            legacy_scope = scoped_centre_ids if centre_id is None else {centre_id}
-            if legacy_scope is not None:
-                legacy_query = legacy_query.where(Sangat.centre_id.in_(legacy_scope))
-            sevadars = db.exec(legacy_query.limit(2)).all()
+            simsv1_scope = scoped_centre_ids if centre_id is None else {centre_id}
+            if simsv1_scope is not None:
+                simsv1_query = simsv1_query.where(Sangat.centre_id.in_(simsv1_scope))
+            sevadars = db.exec(simsv1_query.limit(2)).all()
             if len(sevadars) == 1:
                 return sevadars[0]
     if entity_type == "waitlist_entry":
@@ -366,9 +370,13 @@ def row_to_read(
 ) -> AuditLogRead:
     old_value = _redact_internal_uuid(redact_value(row.field, row.old_value))
     new_value = _redact_internal_uuid(redact_value(row.field, row.new_value))
+    if entity_reference is None and _UUID_RE.search(row.entity_id or ""):
+        entity_reference = "Reference unavailable"
+    if centre_reference is None and _UUID_RE.search(row.centre_id or ""):
+        centre_reference = "Reference unavailable"
     return AuditLogRead(
         entity_type=row.entity_type,
-        entity_reference=_redact_internal_uuid(entity_reference),
+        entity_reference=_public_reference(entity_reference),
         action=row.action,
         event_class=row.event_class,
         source=row.source,
@@ -376,11 +384,11 @@ def row_to_read(
         field=row.field,
         old_value=old_value,
         new_value=new_value,
-        correlation_id=_redact_internal_uuid(row.correlation_id),
+        correlation_id=_public_reference(row.correlation_id),
         reason=_redact_internal_uuid(redact_reason(row.reason)),
         subject_version=row.subject_version,
         redaction_policy=row.redaction_policy,
-        centre_reference=_redact_internal_uuid(centre_reference),
+        centre_reference=_public_reference(centre_reference),
         actor_name=(row.actor_name or None),
         created_at=row.created_at,
     )
@@ -390,6 +398,11 @@ def _redact_internal_uuid(value: str | None) -> str | None:
     if value is None:
         return None
     return _UUID_RE.sub("[INTERNAL_REFERENCE]", value)
+
+def _public_reference(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return "Reference unavailable" if _UUID_RE.search(value) else value
 
 
 def select_sql(db: Session) -> str:
@@ -491,7 +504,6 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS audit evidence export"])
-    writer.writerow(["# generation_id", manifest["generation_id"]])
     writer.writerow(["# generated_at", manifest["generated_at"]])
     writer.writerow(["# classification", manifest["classification"]])
     writer.writerow(["# filter_scope", json.dumps(manifest["filter_scope"], sort_keys=True)])
@@ -595,7 +607,6 @@ def export_audit_evidence(
         for row in rows
     ]
     draft_manifest = {
-        "generation_id": generation_id,
         "generated_at": generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "classification": CLASSIFICATION,
         "filter_scope": filter_scope,

@@ -150,7 +150,7 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
     sangat = Sangat(centre_id=centre.id, first_name="Reference")
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, legacy_sevadar_id=42)
+    sevadar = Sevadar(sangat_id=sangat.id, simsv1_sevadar_id=42)
     session.add(sevadar)
     session.flush()
     create_external_alias(
@@ -195,7 +195,7 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
         row for row in response.json()["items"] if row["entity_reference"] == "SGT-REF-000001"
     )
     assert item["entity_reference"] == "SGT-REF-000001"
-    assert item["centre_reference"] == "REF"
+    assert item["centre_reference"] == "Reference Centre"
 
     legacy_response = client.get(
         f"{API}/audit-log",
@@ -242,7 +242,7 @@ def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, c
     assert response.status_code == 200, response.text
     item = next(row for row in response.json()["items"] if row["action"] == "user.password_reset")
     assert item["entity_reference"] == admin.username
-    assert item["centre_reference"] == "USR"
+    assert item["centre_reference"] == "User Reference Centre"
     assert admin.id not in response.text
 
     centre_response = client.get(
@@ -252,7 +252,7 @@ def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, c
     )
     assert centre_response.status_code == 200, centre_response.text
     centre_item = centre_response.json()["items"][0]
-    assert centre_item["entity_reference"] == "USR"
+    assert centre_item["entity_reference"] == "User Reference Centre"
     assert centre.id not in centre_response.text
 
 
@@ -282,8 +282,11 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     checksum = csv_resp.headers["X-Checksum-SHA256"]
     assert checksum == hashlib.sha256(csv_resp.content).hexdigest()
     assert csv_resp.headers["X-Classification"] == "INTERNAL_AUDIT_EVIDENCE"
-    assert csv_resp.headers["X-Generation-Id"].startswith("AUD-")
+    assert "X-Generation-Id" not in csv_resp.headers
     manifest = json.loads(csv_resp.headers["X-Manifest"])
+    assert "generation_id" not in csv_resp.content.decode()
+    assert "generation_id" not in csv_resp.headers["X-Manifest"]
+
     assert manifest["checksum_sha256"] == checksum
     assert manifest["row_count"] >= 1
     assert b"mfa.enrol" in csv_resp.content
@@ -300,6 +303,8 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert json_resp.headers["X-Checksum-SHA256"] == hashlib.sha256(json_resp.content).hexdigest()
     payload = json_resp.json()
     assert "manifest" in payload and "items" in payload
+    assert "generation_id" not in payload["manifest"]
+    assert "generation_id" not in payload
 
     exports = session.exec(select(AuditLog).where(AuditLog.action == "audit.log.export")).all()
     assert len(exports) >= 2
@@ -397,6 +402,57 @@ def test_export_omits_internal_uuid_entity_references(session: Session) -> None:
     assert internal_id.encode() not in result.body
     assert b'"entity_id"' not in result.body
     assert b'"centre_id"' not in result.body
+
+def test_export_uses_public_centre_names_and_unavailable_uuid_references(session: Session) -> None:
+    _add_actor(session)
+    centre = Centre(name="Public Centre Name", code="PCN", state="VIC")
+    session.add(centre)
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.NATIONAL_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None))
+    session.flush()
+    internal_id = "123e4567-e89b-12d3-a456-426614174000"
+    record_registered(
+        session,
+        action="centre.update",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id="actor-1",
+        centre_id=centre.id,
+        correlation_id=f"trace:{internal_id}",
+        field="reference",
+        new_value=f"linked:{internal_id}",
+    )
+    record_registered(
+        session,
+        action="centre.update",
+        entity_type="orphan",
+        entity_id=internal_id,
+        actor_id="actor-1",
+        centre_id=None,
+        correlation_id=internal_id,
+    )
+    session.commit()
+
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(),
+        scoped=None,
+        export_format="json",
+        limit=10,
+    )
+    payload = json.loads(result.body)
+    centre_item = next(item for item in payload["items"] if item["entity_type"] == "centre")
+    orphan_item = next(item for item in payload["items"] if item["entity_type"] == "orphan")
+    assert centre_item["entity_reference"] == "Public Centre Name"
+    assert centre_item["centre_reference"] == "Public Centre Name"
+    assert centre_item["correlation_id"] == "Reference unavailable"
+    assert orphan_item["entity_reference"] == "Reference unavailable"
+    assert orphan_item["correlation_id"] == "Reference unavailable"
+    assert "Public Centre Name" in result.body.decode()
+    assert "PCN" not in result.body.decode()
+    assert internal_id not in result.body.decode()
+    assert "generation_id" not in payload["manifest"]
 
 
 def test_export_csv_neutralises_formula_cells(session: Session) -> None:

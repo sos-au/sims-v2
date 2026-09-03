@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { auditLogHref, displayCorrelation } from "@/lib/audit-display";
 
 describe("audit display values", () => {
-  it("keeps correlation values visible", () => {
+  it("hides canonical UUID correlation values", () => {
     expect(displayCorrelation("0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21")).toBe(
-      "0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21",
+      "Reference unavailable",
     );
     expect(
       displayCorrelation("trace-0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21-suffix"),
