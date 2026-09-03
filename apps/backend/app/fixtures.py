@@ -67,7 +67,11 @@ from app.services.catalogue_codes import (
     generate_document_type_code,
 )
 from app.services.id_card_paper_print import create_default_template
-from app.services.identifiers import create_external_alias, ensure_human_references
+from app.services.identifiers import (
+    create_external_alias,
+    ensure_human_references,
+    format_simsv1_card_id,
+)
 from app.services.local_auth import (
     LOCAL_ISSUER,
     PASSWORD_ITERATIONS,
@@ -191,11 +195,11 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             {
                 "key",
                 "sangat_key",
-                "legacy_sevadar_id",
+                "simsv1_sevadar_id",
+                "simsv1_card_id",
                 "email",
                 "birth_year",
                 "status",
-                "year_initiated",
                 "is_initiated",
                 "current_occupation",
                 "induction_completed",
@@ -1328,11 +1332,18 @@ def _seed_sevadars(
             sangat_id=sangat_ids[row["sangat_key"]],
         )
         sevadar.sangat_id = sangat_ids[row["sangat_key"]]
-        sevadar.legacy_sevadar_id = row.get("legacy_sevadar_id")
+        centre_id = session.exec(
+            select(Sangat.centre_id).where(Sangat.id == sevadar.sangat_id)
+        ).one()
+        centre_state = session.exec(select(Centre.state).where(Centre.id == centre_id)).one()
+        sevadar.simsv1_sevadar_id = row.get("simsv1_sevadar_id")
+        sevadar.simsv1_card_id = row.get("simsv1_card_id") or format_simsv1_card_id(
+            centre_state,
+            sevadar.simsv1_sevadar_id,
+        )
         sevadar.email = row.get("email")
         sevadar.status = SevadarStatus(row["status"])
         sevadar.birth_year = row.get("birth_year")
-        sevadar.year_initiated = row.get("year_initiated")
         sevadar.is_initiated = row.get("is_initiated", False)
         sevadar.current_occupation = row.get("current_occupation")
         sevadar.induction_completed = row.get("induction_completed", False)

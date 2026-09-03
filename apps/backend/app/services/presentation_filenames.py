@@ -32,10 +32,10 @@ def slug_type_code(code: str | None, name: str | None = None) -> str:
     return slug or "doc"
 
 
-def format_sevadar_number(legacy_sevadar_id: int | None, *, min_width: int = 4) -> str:
+def format_sevadar_number(simsv1_sevadar_id: int | None, *, min_width: int = 4) -> str:
     """Zero-padded sevadar display number for presentation names."""
-    if legacy_sevadar_id is not None and legacy_sevadar_id >= 0:
-        text = str(legacy_sevadar_id)
+    if simsv1_sevadar_id is not None and simsv1_sevadar_id >= 0:
+        text = str(simsv1_sevadar_id)
         return text.zfill(max(min_width, len(text)))
     return "0000"
 
@@ -118,7 +118,7 @@ def resolve_sevadar_presentation_number(db: Session, sevadar_id: str) -> str | N
     from app.models.identifier_alias import IdentifierType
 
     sevadar = db.execute(
-        text("SELECT legacy_sevadar_id FROM sevadar WHERE id = :id"),
+        text("SELECT simsv1_sevadar_id FROM sevadar WHERE id = :id"),
         {"id": sevadar_id},
     ).first()
     if sevadar is None:

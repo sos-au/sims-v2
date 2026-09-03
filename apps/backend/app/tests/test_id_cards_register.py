@@ -47,7 +47,7 @@ def _make_sevadar(session: Session, centre_id: str, first_name: str = "Card") ->
     sd = Sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
-        legacy_sevadar_id=4242,
+        simsv1_sevadar_id=4242,
     )
     session.add(sd)
     session.commit()

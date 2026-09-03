@@ -339,9 +339,8 @@
     {
       "key": "mel-bedi-mira",
       "sangat_key": "mel-bedi-mira",
-      "legacy_sevadar_id": 9001,
+      "simsv1_sevadar_id": 9001,
       "status": "Active",
-      "year_initiated": 2008,
       "is_initiated": true,
       "current_occupation": "Operations analyst",
       "induction_completed": true,
@@ -354,9 +353,8 @@
     {
       "key": "syd-mehta-arun",
       "sangat_key": "syd-mehta-arun",
-      "legacy_sevadar_id": 9002,
+      "simsv1_sevadar_id": 9002,
       "status": "Active",
-      "year_initiated": 2002,
       "is_initiated": true,
       "current_occupation": "Teacher",
       "induction_completed": true,
@@ -369,9 +367,8 @@
     {
       "key": "hba-shah-leela",
       "sangat_key": "hba-shah-leela",
-      "legacy_sevadar_id": 9003,
+      "simsv1_sevadar_id": 9003,
       "status": "Active",
-      "year_initiated": 1998,
       "is_initiated": true,
       "current_occupation": "Nurse",
       "induction_completed": true,
@@ -384,9 +381,8 @@
     {
       "key": "mel-iyer-asha",
       "sangat_key": "mel-iyer-asha",
-      "legacy_sevadar_id": 9004,
+      "simsv1_sevadar_id": 9004,
       "status": "Active",
-      "year_initiated": 2014,
       "is_initiated": true,
       "current_occupation": "First aid trainer",
       "induction_completed": true,

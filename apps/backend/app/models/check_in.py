@@ -77,7 +77,8 @@ class CheckInGateRead(SQLModel):
 class CheckInPersonRead(SQLModel):
     display_name: str
     human_ref: Optional[str] = None
-    legacy_sevadar_id: Optional[int] = None
+    simsv1_sevadar_id: Optional[int] = None
+    simsv1_card_id: Optional[str] = None
     photo_url: Optional[str] = None
 
 

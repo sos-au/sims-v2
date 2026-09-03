@@ -60,6 +60,8 @@ def _make_sevadar(
     last_name: str = "Kaur",
     mobile: str | None = None,
     alt_phone: str | None = None,
+    simsv1_sevadar_id: int | None = None,
+    simsv1_card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -76,6 +78,8 @@ def _make_sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
         birth_year=1985,
+        simsv1_sevadar_id=simsv1_sevadar_id,
+        simsv1_card_id=simsv1_card_id,
     )
     session.add(sevadar)
     session.commit()
@@ -143,10 +147,32 @@ def test_list_search_still_matches_mobile(authz_client, session: Session) -> Non
         params={"centre_id": centre.id, "search": MOBILE},
     )
     assert resp.status_code == 200, resp.text
-
     returned = {item["id"] for item in resp.json()["items"]}
     assert returned == {match.id}
     assert other.id not in returned
+
+
+def test_list_search_matches_simsv1_number_and_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "ID1")
+    user = _make_admin(session, "simsv1-search-admin", centre.id)
+    match = _make_sevadar(
+        session,
+        centre.id,
+        "Simsv1",
+        simsv1_sevadar_id=42,
+        simsv1_card_id="342",
+    )
+    other = _make_sevadar(session, centre.id, "Other")
+
+    authz_client.set_user(user)
+    for search in ("42", "342"):
+        resp = authz_client.get(
+            LIST_API,
+            params={"centre_id": centre.id, "search": search},
+        )
+        assert resp.status_code == 200, resp.text
+        assert [item["id"] for item in resp.json()["items"]] == [match.id]
+        assert other.id not in {item["id"] for item in resp.json()["items"]}
 
 
 def test_export_search_matches_alt_phone(authz_client, session: Session) -> None:
@@ -161,9 +187,9 @@ def test_export_search_matches_alt_phone(authz_client, session: Session) -> None
 
     rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8"))))
     data_rows = [r for r in rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Legacy ID")
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMSv1_Sevadar_ID")
     body_rows = data_rows[header_idx + 1 :]
 
     # The trailing id column masks an unallocated human reference, so the row is
     # identified by name instead.
-    assert [r[1] for r in body_rows] == ["Harpreet"]
+    assert [r[2] for r in body_rows] == ["Harpreet"]

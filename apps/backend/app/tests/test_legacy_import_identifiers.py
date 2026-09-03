@@ -18,9 +18,15 @@ from scripts.migrate_legacy import (
     event_type_code_for_import,
     import_event_types,
     import_seva_area_catalogues,
+    simsv1_identifiers_for_import,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.regression]
+
+
+def test_legacy_sevadar_import_maps_numeric_id_and_v1_card_id() -> None:
+    assert simsv1_identifiers_for_import(9105, "VIC") == (9105, "39105")
+    assert simsv1_identifiers_for_import("not-numeric", "VIC") == (None, None)
 
 
 def test_reserved_event_type_aliases_are_canonical() -> None:

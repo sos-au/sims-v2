@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.api.routes.sangat import SangatCreate2
-from app.api.routes.sevadars import SevadarRegister
+from app.api.routes.sevadars import SevadarRegister, SevadarUpdate
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models import sevadar as sevadar_models
 from app.models.base import new_uuid
@@ -29,6 +29,17 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevdarRead
 from app.tests.conftest import _run_migrations, insert_historical_centre
+
+
+def test_live_sevadar_schema_uses_simsv1_ids_and_drops_year_initiated() -> None:
+    assert "legacy_sevadar_id" not in Sevadar.model_fields
+    assert "year_initiated" not in Sevadar.model_fields
+    assert "simsv1_sevadar_id" in Sevadar.model_fields
+    assert "simsv1_card_id" in Sevadar.model_fields
+    assert "year_initiated" not in SevadarRegister.model_fields
+    assert "year_initiated" not in SevadarUpdate.model_fields
+    assert "year_initiated" not in SevdarRead.model_fields
+
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 

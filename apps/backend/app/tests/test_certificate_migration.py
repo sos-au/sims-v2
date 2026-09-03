@@ -54,8 +54,8 @@ def test_sevadar_mapping_rejects_ambiguous_legacy_ids() -> None:
     with pytest.raises(RuntimeError, match="Ambiguous target sevadar mapping"):
         build_sevadar_map(
             [
-                {"legacy_sevadar_id": 42, "sid": "target-1", "centre_id": "centre-1"},
-                {"legacy_sevadar_id": 42, "sid": "target-2", "centre_id": "centre-1"},
+                {"simsv1_sevadar_id": 42, "sid": "target-1", "centre_id": "centre-1"},
+                {"simsv1_sevadar_id": 42, "sid": "target-2", "centre_id": "centre-1"},
             ]
         )
 
@@ -219,7 +219,7 @@ def test_certificate_migration_main_is_atomic_and_idempotent(
             conn.exec_driver_sql("CREATE TABLE sangat (id TEXT PRIMARY KEY, centre_id TEXT)")
             conn.exec_driver_sql(
                 "CREATE TABLE sevadar ("
-                "id TEXT PRIMARY KEY, sangat_id TEXT, legacy_sevadar_id INTEGER)"
+                "id TEXT PRIMARY KEY, sangat_id TEXT, simsv1_sevadar_id INTEGER)"
             )
             conn.exec_driver_sql(
                 "CREATE TABLE certificate_type ("

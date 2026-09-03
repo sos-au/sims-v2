@@ -117,12 +117,12 @@ def build_sevadar_map(rows: Iterable[Mapping[str, Any]]) -> dict[int, tuple[str,
     """Map unique legacy sevadar IDs to target IDs and centre IDs."""
     result: dict[int, tuple[str, str]] = {}
     for row in rows:
-        legacy_id = int(row["legacy_sevadar_id"])
+        simsv1_id = int(row["simsv1_sevadar_id"])
         current = (str(row["sid"]), str(row["centre_id"]))
-        existing = result.get(legacy_id)
+        existing = result.get(simsv1_id)
         if existing and existing != current:
-            raise RuntimeError(f"Ambiguous target sevadar mapping for legacy ID {legacy_id}")
-        result[legacy_id] = current
+            raise RuntimeError(f"Ambiguous target sevadar mapping for SIMS v1 ID {simsv1_id}")
+        result[simsv1_id] = current
     return result
 
 
@@ -258,9 +258,9 @@ def main(*, legacy_path: str = "/app/legacy_db.sqlite3", db_url: str | None = No
             sevadar_by_legacy_id = build_sevadar_map(
                 conn.execute(
                     text(
-                        "SELECT sv.id AS sid, sv.legacy_sevadar_id, m.centre_id "
+                        "SELECT sv.id AS sid, sv.simsv1_sevadar_id, m.centre_id "
                         "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id "
-                        "WHERE sv.legacy_sevadar_id IS NOT NULL"
+                        "WHERE sv.simsv1_sevadar_id IS NOT NULL"
                     )
                 ).mappings()
             )

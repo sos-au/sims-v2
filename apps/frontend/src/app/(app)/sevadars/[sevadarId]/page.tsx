@@ -330,7 +330,7 @@ export default function SevadarProfilePage() {
                 }}
               >
                 <span>
-                  {displayReference(s.human_ref, s.legacy_sevadar_id)}
+                  {displayReference(s.human_ref, s.simsv1_sevadar_id)}
                 </span>
                 {s.current_seva && (
                   <>
@@ -390,14 +390,14 @@ export default function SevadarProfilePage() {
               )}
               <CheckInButton sevadarId={s.id} />
               {canInCentre("audit.read", s.centre_id) &&
-                (s.human_ref || s.legacy_sevadar_id != null) && (
+                (s.human_ref || s.simsv1_sevadar_id != null) && (
                   <Link
                     className="btn btn-sm"
                     href={auditLogHref(
                       "sevadar",
                       s.human_ref ??
-                        (s.legacy_sevadar_id != null
-                          ? `#${s.legacy_sevadar_id}`
+                        (s.simsv1_sevadar_id != null
+                          ? `#${s.simsv1_sevadar_id}`
                           : null),
                     )}
                     style={{
@@ -622,6 +622,7 @@ function Overview({
           <Row label="Sangat comments" value={s.comments ?? "—"} />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
+          <Row label="SIMS v1 card ID" value={s.simsv1_card_id ?? "—"} />
         </Section>
 
         <div style={{ marginTop: 22 }}>
@@ -645,16 +646,7 @@ function Overview({
                 : "—"
             }
           />
-          <Row
-            label="Initiated"
-            value={
-              s.is_initiated
-                ? s.year_initiated
-                  ? `Yes · ${s.year_initiated}`
-                  : "Yes"
-                : "No"
-            }
-          />
+          <Row label="Initiated" value={s.is_initiated ? "Yes" : "No"} />
           <Row
             label="Induction completed"
             value={
@@ -1957,7 +1949,7 @@ function IdQr({
     if (!canvas) return;
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");
-    a.download = `sevadar-${displayReference(s.human_ref, s.legacy_sevadar_id)}-qr.png`;
+    a.download = `sevadar-${displayReference(s.human_ref, s.simsv1_sevadar_id)}-qr.png`;
     a.click();
   }
 
@@ -2053,8 +2045,13 @@ function IdQr({
                 }}
               >
                 {live?.card_code ??
-                  displayReference(s.human_ref, s.legacy_sevadar_id)}
+                  displayReference(s.human_ref, s.simsv1_sevadar_id)}
               </div>
+              {s.simsv1_card_id && (
+                <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
+                  SIMS v1 card ID: {s.simsv1_card_id}
+                </div>
+              )}
               <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
                 {centreName} · {s.current_seva?.category ?? "Sevadar"}
               </div>
