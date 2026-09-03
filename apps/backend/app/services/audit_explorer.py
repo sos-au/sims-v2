@@ -336,6 +336,9 @@ def entity_id_for_reference(
             if len(waitlist_ids) == 1:
                 return waitlist_ids[0]
     if entity_type in {None, "centre"}:
+        centre = db.exec(select(Centre.id).where(Centre.name == cleaned)).first()
+        if centre:
+            return centre
         centre = db.exec(select(Centre.id).where(Centre.code == cleaned)).first()
         if centre:
             return centre

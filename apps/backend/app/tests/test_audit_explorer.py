@@ -21,6 +21,7 @@ from app.models.user import User, UserCentreRole
 from app.services.audit_explorer import (
     AuditQueryFilters,
     _database_snapshot_at,
+    entity_id_for_reference,
     export_audit_evidence,
     is_investigative_list,
 )
@@ -231,6 +232,14 @@ def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, c
         centre_id=centre.id,
     )
     session.commit()
+    assert (
+        entity_id_for_reference(
+            session,
+            entity_type="centre",
+            reference="User Reference Centre",
+        )
+        == centre.id
+    )
 
     csrf = _login(client, admin.username)
     response = client.get(
@@ -247,7 +256,7 @@ def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, c
 
     centre_response = client.get(
         f"{API}/audit-log",
-        params={"entity_type": "centre", "entity_reference": "USR"},
+        params={"entity_type": "centre", "entity_reference": "User Reference Centre"},
         headers={"X-CSRF-Token": csrf},
     )
     assert centre_response.status_code == 200, centre_response.text
