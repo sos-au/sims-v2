@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import re
+import zlib
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
@@ -9,6 +12,8 @@ from typing import Callable
 from zipfile import BadZipFile, ZipFile
 
 import pytest
+from openpyxl import load_workbook
+from PIL import Image
 from sqlmodel import Session, select
 
 from app.main import app
@@ -18,7 +23,13 @@ from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
 from app.models.id_card import IdCardTemplate
-from app.models.rotation import CycleStatus, ProposalAction, ProposalStatus, RotationCycle, RotationProposal
+from app.models.rotation import (
+    CycleStatus,
+    ProposalAction,
+    ProposalStatus,
+    RotationCycle,
+    RotationProposal,
+)
 from app.models.sangat import Sangat, TitleEnum
 from app.models.sangat_attendance import SangatAttendance
 from app.models.seva import Seva
@@ -30,8 +41,6 @@ from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
 from app.storage import get_storage
 from app.tests.export_assertions import assert_no_uuid_in_download
-
-from PIL import Image
 
 API = "/api/v1"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -100,6 +109,7 @@ EXPECTED_DOWNLOAD_ROUTES = {
 class ExportCase:
     request: Callable[[object], object]
     expected_labels: tuple[str, ...]
+    expected_header_labels: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,24 +128,51 @@ class MatrixFixture:
     waitlist_type: WaitlistType
 
 
+def _header_payload(response) -> bytes:
+    return "\n".join(f"{key}:{value}" for key, value in response.headers.items()).encode()
+
+
 def _inspectable_payload(response) -> bytes:
-    chunks = [
-        "\n".join(f"{key}:{value}" for key, value in response.headers.items()).encode(),
-    ]
+    chunks: list[bytes] = []
 
     def collect(payload: bytes) -> None:
         chunks.append(payload)
+        decoded_pdf = []
+        for stream in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", payload, re.DOTALL):
+            raw_stream = stream.strip()
+            try:
+                decoded_pdf.append(zlib.decompress(raw_stream))
+                continue
+            except zlib.error:
+                pass
+            try:
+                decoded_pdf.append(zlib.decompress(base64.a85decode(raw_stream, adobe=True)))
+            except (ValueError, zlib.error):
+                continue
         try:
             archive = ZipFile(BytesIO(payload))
         except BadZipFile:
             return
         with archive:
+            names = archive.namelist()
+            if "xl/workbook.xml" in names:
+                workbook = load_workbook(BytesIO(payload), read_only=True, data_only=True)
+                for sheet in workbook.worksheets:
+                    chunks.extend(
+                        str(value).encode()
+                        for row in sheet.iter_rows(values_only=True)
+                        for value in row
+                        if value is not None
+                    )
+                workbook.close()
             for member in archive.infolist():
                 chunks.append(member.filename.encode())
                 collect(archive.read(member))
 
     collect(response.content)
     return b"\n".join(chunks)
+
+
 def _jpeg_bytes() -> bytes:
     buffer = BytesIO()
     Image.new("RGB", (800, 1000), color=(40, 80, 120)).save(buffer, format="JPEG")
@@ -401,6 +438,7 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
                 f"{API}/id-cards/paper-print",
                 json={"centre_id": f.centre.id, "sevadar_ids": [sid]},
             ),
+            (),
             ("MAT-ID-",),
         ),
         "id_card_badgy": ExportCase(
@@ -408,6 +446,7 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
                 f"{API}/id-cards/badgy-print",
                 json={"centre_id": f.centre.id, "sevadar_ids": [sid]},
             ),
+            ("Asha", "Matrix", "Matrix Centre"),
             ("MAT-ID-",),
         ),
         "allocation_report": ExportCase(
@@ -444,15 +483,18 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
         ),
         "rotation_feedback": ExportCase(
             lambda c: c.get(f"{API}/rotation/cycles/{f.cycle.id}/feedback-form"),
-            ("Matrix_Rotation",),
+            ("Asha", "Matrix"),
+            ("feedback_Matrix_Rotation_2026.xlsx",),
         ),
         "rotation_final": ExportCase(
             lambda c: c.get(f"{API}/rotation/cycles/{f.cycle.id}/final-rotations"),
-            ("final_rotations",),
+            ("Asha", "Matrix", "Matrix Area"),
+            ("final_rotations_2026.xlsx",),
         ),
         "rotation_final_zip": ExportCase(
             lambda c: c.get(f"{API}/rotation/cycles/{f.cycle.id}/final-rotations/zip"),
-            ("final_rotations",),
+            ("Asha", "Matrix", "Matrix Area"),
+            ("final_rotations_2026.zip",),
         ),
         "sangat_attendance": ExportCase(
             lambda c: c.get(f"{API}/sangat-attendance/export", params=report_params), (centre,)
@@ -484,6 +526,7 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
                 f"{API}/sevadars/bulk/profile-export",
                 json={"centre_id": f.centre.id, "ids": [f.sevadar.id]},
             ),
+            ("Matrix Certificate",),
             ("sevadar_profiles.zip",),
         ),
         "sevadar_list": ExportCase(
@@ -491,7 +534,9 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
             (*first_last, centre),
         ),
         "sevadar_profile": ExportCase(
-            lambda c: c.get(f"{API}/sevadars/{sid}/profile/export"), (public_ref,)
+            lambda c: c.get(f"{API}/sevadars/{sid}/profile/export"),
+            ("Matrix Certificate",),
+            ("sevadar-#314.pdf",),
         ),
         "waitlist": ExportCase(
             lambda c: c.get(f"{API}/waitlist/export", params=report_params),
@@ -507,31 +552,53 @@ def test_download_endpoint_public_identifiers(endpoint, authz_client, session: S
     response = case.request(authz_client)
     assert response.status_code == 200, response.text
     assert_no_uuid_in_download(response)
-    payload = _inspectable_payload(response)
+    header_payload = _header_payload(response)
+    body_payload = _inspectable_payload(response)
+    for label in case.expected_header_labels:
+        assert label.encode() in header_payload
     for label in case.expected_labels:
-        assert label.encode() in payload
+        assert label.encode() in body_payload
 
 
-def _is_download_route(path: str) -> bool:
-    return (
-        "/export" in path
-        or path.endswith("-export")
-        or path.endswith("/paper-print")
-        or path.endswith("/badgy-print")
-        or path.endswith("/feedback-form")
-        or path.endswith("/final-rotations")
-        or path.endswith("/final-rotations/zip")
-    )
+DOWNLOAD_MEDIA_TYPES = frozenset(
+    {
+        "text/csv",
+        "application/pdf",
+        "application/zip",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }
+)
+NON_DOWNLOAD_OPENAPI_PATHS = frozenset(
+    {
+        f"{API}/files/{{file_id}}",
+        f"{API}/id-cards/print-candidates",
+        f"{API}/rotation/cycles/{{cycle_id}}/feedback/upload",
+        f"{API}/sevadars/{{sevadar_id}}/photo",
+        f"{API}/sevadars/{{sevadar_id}}/certificates/{{certificate_id}}/evidence",
+    }
+)
+
+
+def _openapi_download_operations() -> set[tuple[str, str]]:
+    expected = set(EXPECTED_DOWNLOAD_ROUTES.values())
+    operations = set()
+    for path, definition in app.openapi()["paths"].items():
+        if path in NON_DOWNLOAD_OPENAPI_PATHS:
+            continue
+        for method, operation in definition.items():
+            if method not in {"get", "post"}:
+                continue
+            media_types = {
+                media_type
+                for response in operation.get("responses", {}).values()
+                for media_type in response.get("content", {})
+            }
+            if (method.upper(), path) in expected or media_types & DOWNLOAD_MEDIA_TYPES:
+                operations.add((method.upper(), path))
+    return operations
 
 
 def test_download_endpoint_inventory_is_complete() -> None:
-    actual_routes = {
-        (method.upper(), path)
-        for path, definition in app.openapi()["paths"].items()
-        if _is_download_route(path)
-        for method in definition
-        if method in {"get", "post"}
-    }
     expected_routes = set(EXPECTED_DOWNLOAD_ROUTES.values())
-    assert actual_routes == expected_routes
+    assert _openapi_download_operations() == expected_routes
     assert set(DOWNLOAD_ENDPOINTS) == set(EXPECTED_DOWNLOAD_ROUTES)
