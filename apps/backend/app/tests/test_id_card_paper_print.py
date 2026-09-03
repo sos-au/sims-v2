@@ -50,9 +50,9 @@ from app.services.id_card_paper_pdf import (
 from app.services.id_card_paper_print import _decrypt_qr_token
 from app.services.id_card_placeholders import PLACEHOLDER_FEMALE
 from app.services.pdf_fonts import bundled_pdf_font_paths
-from app.tests.export_assertions import assert_no_uuid_in_download
 from app.services.qr_payload import check_in_url
 from app.storage import get_storage
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/id-cards"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -586,9 +586,7 @@ def test_badgy_package_contains_template_rows_and_photos(authz_client, session: 
     assert row[1][1] == "Melbourne"
     assert row[1][2].startswith(r"C:\SIMS-CardPrint")
     assert f"{batch_number}-R01" in row[1][2]
-    batch = session.exec(
-        select(IdCardBatch).where(IdCardBatch.batch_number == batch_number)
-    ).one()
+    batch = session.exec(select(IdCardBatch).where(IdCardBatch.batch_number == batch_number)).one()
     batch_item = session.exec(
         select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)
     ).first()
@@ -702,6 +700,7 @@ def test_paper_and_badgy_outputs_reuse_one_batch_snapshot(authz_client, session:
     assert badgy.status_code == 200, badgy.text
     assert "x-id-card-batch-id" not in badgy.headers
     assert_no_uuid_in_download(badgy)
+
 
 def test_reuse_rejects_changed_source_print_data(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SNAP")

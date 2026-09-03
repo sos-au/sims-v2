@@ -27,7 +27,6 @@ from app.models.sevadar import (
 )
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
 from app.services.sevadar_profile_pdf import (
     ProfileCertItem,
     ProfileEmergencyContact,
@@ -35,6 +34,7 @@ from app.services.sevadar_profile_pdf import (
     SevadarProfilePdfInput,
     render_sevadar_profile_pdf,
 )
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 

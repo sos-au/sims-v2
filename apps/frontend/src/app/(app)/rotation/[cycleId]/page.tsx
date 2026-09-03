@@ -105,9 +105,7 @@ export default function RotationBoardPage() {
       const id = p.current_seva_area_id;
       if (!id) continue;
       const name =
-        p.current_area?.sub_area ??
-        p.current_area?.area ??
-        "Unknown seva area";
+        p.current_area?.sub_area ?? p.current_area?.area ?? "Unknown seva area";
       if (!byId.has(id)) byId.set(id, name);
     }
     return [...byId.entries()]

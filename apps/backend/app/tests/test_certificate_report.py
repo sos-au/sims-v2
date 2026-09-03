@@ -225,6 +225,7 @@ def test_certificate_export_has_provenance(authz_client, session: Session) -> No
     assert scope["centres"] == [centre.name]
     assert "'=Formula" in response.content.decode("utf-8")
 
+
 def test_certificate_export_uses_public_labels(authz_client, session: Session) -> None:
     centre = _make_centre(session, "PUBLIC")
     centre.name = "Melbourne Regional Centre"

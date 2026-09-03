@@ -978,9 +978,7 @@ def _detail_to_profile_pdf_input(
     photo_suffix: str = ".jpg",
 ) -> SevadarProfilePdfInput:
     public_reference = detail.human_ref or (
-        f"#{detail.simsv1_sevadar_id}"
-        if detail.simsv1_sevadar_id is not None
-        else "Unavailable"
+        f"#{detail.simsv1_sevadar_id}" if detail.simsv1_sevadar_id is not None else "Unavailable"
     )
     return SevadarProfilePdfInput(
         sevadar_id=public_reference,

@@ -127,6 +127,7 @@ class AttendanceRegisterExportResult:
     filename: str
     row_count: int
 
+
 def freeze_filter_scope(
     db: Session,
     *,

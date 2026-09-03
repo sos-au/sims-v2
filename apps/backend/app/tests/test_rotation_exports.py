@@ -10,14 +10,14 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
-from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
-from app.models.seva_area import EventType, SevaArea
-from app.models.sangat import Sangat
-from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.role_enum import Role
-from app.models.user import User, UserCentreRole
-from app.models.user import Role as RoleModel
 from app.models.identifier_alias import IdentifierType
+from app.models.role_enum import Role
+from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
+from app.models.sangat import Sangat
+from app.models.seva_area import EventType, SevaArea
+from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.identifiers import create_external_alias
 from app.tests.export_assertions import assert_no_uuid_in_download
 
@@ -119,7 +119,9 @@ def _download(client, url: str):
     return response
 
 
-def test_rotation_downloads_use_public_references_and_area_names(authz_client, session: Session) -> None:
+def test_rotation_downloads_use_public_references_and_area_names(
+    authz_client, session: Session
+) -> None:
     cycle, user_id, _centre_id = _make_export_fixture(session)
     user = session.get(User, user_id)
     authz_client.set_user(user)
@@ -139,7 +141,12 @@ def test_rotation_downloads_use_public_references_and_area_names(authz_client, s
 
     final = _download(authz_client, f"{API}/rotation/cycles/{cycle.id}/final-rotations")
     final_book = openpyxl.load_workbook(BytesIO(final.content), read_only=True, data_only=True)
-    final_values = [value for sheet in final_book.worksheets for row in sheet.iter_rows(values_only=True) for value in row]
+    final_values = [
+        value
+        for sheet in final_book.worksheets
+        for row in sheet.iter_rows(values_only=True)
+        for value in row
+    ]
     assert "Kitchen" in final_values
     assert "Garden" in final_values
 
@@ -147,7 +154,14 @@ def test_rotation_downloads_use_public_references_and_area_names(authz_client, s
     with ZipFile(BytesIO(archive.content)) as zipped:
         assert any(name.endswith(".xlsx") for name in zipped.namelist())
         for name in zipped.namelist():
-            workbook = openpyxl.load_workbook(BytesIO(zipped.read(name)), read_only=True, data_only=True)
-            values = [value for sheet in workbook.worksheets for row in sheet.iter_rows(values_only=True) for value in row]
+            workbook = openpyxl.load_workbook(
+                BytesIO(zipped.read(name)), read_only=True, data_only=True
+            )
+            values = [
+                value
+                for sheet in workbook.worksheets
+                for row in sheet.iter_rows(values_only=True)
+                for value in row
+            ]
             assert "Kitchen" in values
             assert "Garden" in values

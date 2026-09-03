@@ -726,10 +726,7 @@ def build_compliance_export(
         human_references=human_references,
         centre_names=_centre_names(
             db,
-            {
-                row.centre_id
-                for row in report.induction_rows + report.certificate_rows
-            },
+            {row.centre_id for row in report.induction_rows + report.certificate_rows},
         ),
     )
     generation_id = new_uuid()

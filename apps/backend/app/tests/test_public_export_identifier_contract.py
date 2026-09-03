@@ -148,7 +148,7 @@ def _inspectable_payload(response) -> bytes:
                 pass
             try:
                 decoded_pdf.append(zlib.decompress(base64.a85decode(raw_stream, adobe=True)))
-            except (ValueError, zlib.error):
+            except ValueError, zlib.error:
                 pass
         chunks.extend(decoded_pdf)
         try:
@@ -203,7 +203,6 @@ def _add_profile_photo(session: Session, sevadar: Sevadar, sangat: Sangat) -> No
     session.flush()
     sevadar.photo_file_id = photo.id
     session.add(sevadar)
-
 
 
 def _assign_national_admin(session: Session, user: User) -> None:

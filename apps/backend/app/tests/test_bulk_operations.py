@@ -252,8 +252,7 @@ def test_selected_profile_archive_contains_manifest(authz_client, session: Sessi
     assert all(name in names for name in manifest["included"])
     assert all(UUID_RE.search(name.encode()) is None for name in names)
     assert all(
-        UUID_RE.search(json.dumps(item).encode()) is None
-        for item in manifest.get("excluded", [])
+        UUID_RE.search(json.dumps(item).encode()) is None for item in manifest.get("excluded", [])
     )
     assert response.headers["X-Selection-Included"] == "2"
     assert session.exec(
@@ -378,6 +377,7 @@ def test_selected_csv_failure_is_audited(
         )
 
     assert session.exec(select(AuditLog).where(AuditLog.action == "sangat.export.failed")).all()
+
 
 def test_profile_archive_entry_names_cannot_escape_archive_root() -> None:
     name = archive_entry_name("../../profile.pdf")

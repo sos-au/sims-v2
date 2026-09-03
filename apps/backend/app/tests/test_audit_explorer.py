@@ -306,8 +306,7 @@ def test_centre_code_wins_name_collision(session: Session) -> None:
     session.commit()
 
     assert (
-        entity_id_for_reference(session, entity_type="centre", reference="SHARED")
-        == code_match.id
+        entity_id_for_reference(session, entity_type="centre", reference="SHARED") == code_match.id
     )
 
 
@@ -457,6 +456,7 @@ def test_export_omits_internal_uuid_entity_references(session: Session) -> None:
     assert internal_id.encode() not in result.body
     assert b'"entity_id"' not in result.body
     assert b'"centre_id"' not in result.body
+
 
 def test_export_uses_public_centre_names_and_unavailable_uuid_references(session: Session) -> None:
     _add_actor(session)

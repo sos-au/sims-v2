@@ -350,6 +350,7 @@ def test_compliance_export_has_provenance_and_neutralises_formula_values(
     assert scope["centres"] == [centre.name]
     assert "'=Formula" in response.content.decode("utf-8")
 
+
 def test_compliance_export_uses_public_labels(authz_client, session: Session) -> None:
     centre = _make_centre(session, "PUBLIC")
     centre.name = "Melbourne Regional Centre"

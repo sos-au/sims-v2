@@ -243,9 +243,7 @@ def build_id_card_export_rows(
     rows: list[IdCardExportRow] = []
     for r in raw_rows:
         sevadar_reference = sevadar_refs.get(r.sevadar_id) or (
-            f"#{r.simsv1_sevadar_id}"
-            if r.simsv1_sevadar_id is not None
-            else "Unavailable"
+            f"#{r.simsv1_sevadar_id}" if r.simsv1_sevadar_id is not None else "Unavailable"
         )
         rows.append(
             IdCardExportRow(

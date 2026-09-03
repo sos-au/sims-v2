@@ -413,6 +413,7 @@ def _redact_internal_uuid(value: str | None) -> str | None:
         return None
     return _UUID_RE.sub("[INTERNAL_REFERENCE]", value)
 
+
 def _public_reference(value: str | None) -> str | None:
     if value is None:
         return None

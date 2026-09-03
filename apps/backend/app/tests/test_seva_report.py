@@ -20,8 +20,8 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
 from app.services import seva_report as seva_report_service
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/reports/seva"
 EXPORT = f"{API}/export"
