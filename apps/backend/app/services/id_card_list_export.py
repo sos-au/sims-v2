@@ -32,6 +32,7 @@ _INTERNAL_UUID_GLOBAL = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
     re.IGNORECASE,
 )
+_INTERNAL_CARD_CODE = re.compile(r"^IDC-[0-9a-f]{12}(?:-[0-9a-f]{12})?$", re.IGNORECASE)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 CSV_COLUMNS = [
@@ -68,7 +69,7 @@ def _public_card_code(
     human_reference: str | None,
     simsv1_sevadar_id: int | None,
 ) -> str:
-    if _INTERNAL_UUID_GLOBAL.search(value):
+    if _INTERNAL_UUID_GLOBAL.search(value) or _INTERNAL_CARD_CODE.fullmatch(value):
         if human_reference:
             return f"IDC-{human_reference}"
         if simsv1_sevadar_id is not None:

@@ -114,7 +114,12 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert alpha_card is not None
     alpha_card.card_code = alpha_card.id
     alpha_card.replaces_id = alpha_card.id
+    beta_card = session.get(IdCard, created_b.json()["id"])
+    assert beta_card is not None
+    beta_card.card_code = "IDC-0123456789ab"
+    beta_card.replaces_id = beta_card.id
     session.add(alpha_card)
+    session.add(beta_card)
     session.commit()
     authz_client.set_user(user)
     resp = authz_client.get(API, params={"centre_id": centre.id})
@@ -151,7 +156,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][7] == "READY"
     assert by_name["'=Asha"][12] == "IDC-601"
     assert by_name["'=Asha"][14] == "'+note"
+    assert by_name["Beta"][0] == "Unavailable"
     assert by_name["Beta"][1] == "Unavailable"
+    assert by_name["Beta"][12] == "Unavailable"
     assert by_name["Beta"][14] == "permanent card"
     assert "Expires" not in data_rows[header_idx]
     assert other_sd.id not in {r[1] for r in rows}
