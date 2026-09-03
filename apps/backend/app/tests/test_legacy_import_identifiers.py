@@ -44,6 +44,15 @@ def test_import_event_type_code_handles_local_collision(session: Session) -> Non
     )
 
 
+def test_import_event_type_code_keeps_reserved_codes_for_aliases(
+    session: Session,
+) -> None:
+    assert event_type_code_for_import(session, "CUSTOM", "Regular Seva") == ("regular_seva_custom")
+    assert event_type_code_for_import(session, "CUSTOM_TOUR", "Master Tour") == (
+        "master_tour_custom"
+    )
+
+
 def test_event_type_import_reserves_aliases_before_custom_names(session: Session) -> None:
     rows = [
         {"field_value": "CUSTOM", "short_description": "Regular Seva"},

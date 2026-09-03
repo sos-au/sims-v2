@@ -101,7 +101,10 @@ def event_type_code_for_import(
     if reserved is not None:
         return reserved
     name = str(display_name or "").strip() or "Event type"
-    return generate_event_type_code(db, name)
+    candidate = generate_event_type_code(db, name)
+    if candidate in {REGULAR_SEVA_EVENT_TYPE_CODE, MASTER_TOUR_EVENT_TYPE_CODE}:
+        return generate_event_type_code(db, f"{name} custom")
+    return candidate
 
 
 def _description_for(code_desc: Mapping[object, object], value: object, fallback: str) -> str:
