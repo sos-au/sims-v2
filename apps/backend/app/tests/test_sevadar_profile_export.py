@@ -18,7 +18,13 @@ from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import (
+    CertificateReviewStatus,
+    CertificateType,
+    Sevadar,
+    SevadarCertificate,
+    SevadarStatus,
+)
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.sevadar_profile_pdf import (
@@ -28,6 +34,7 @@ from app.services.sevadar_profile_pdf import (
     SevadarProfilePdfInput,
     render_sevadar_profile_pdf,
 )
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
@@ -105,16 +112,52 @@ def test_profile_pdf_export_checksum_and_content(authz_client, session: Session)
     api = f"/api/v1/sevadars/{sevadar.id}/profile/export"
     resp = authz_client.get(api)
     assert resp.status_code == 200, resp.text
+    assert_no_uuid_in_download(resp)
     body = resp.content
     assert body.startswith(b"%PDF")
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert ".pdf" in resp.headers.get("Content-Disposition", "")
+    assert "X-Generation-Id" not in resp.headers
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.profile.export")).all()
     assert len(audits) == 1
     assert audits[0].new_value is not None
     assert "checksum_sha256" in audits[0].new_value
+
+
+def test_profile_pdf_export_maps_expired_certificate_and_expiry(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "EXP")
+    user = _make_user(session, "rpt07-expired")
+    _assign(session, user, centre.id)
+    sevadar = _make_sevadar(session, centre.id)
+    certificate_type = CertificateType(
+        centre_id=centre.id,
+        name="Working With Children Check",
+        code="WWCC",
+        requires_expiry=True,
+        show_on_report=True,
+    )
+    session.add(certificate_type)
+    session.flush()
+    session.add(
+        SevadarCertificate(
+            sevadar_id=sevadar.id,
+            certificate_type_id=certificate_type.id,
+            expiry_date=date(2020, 1, 1),
+            review_status=CertificateReviewStatus.SIGHTED,
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(f"/api/v1/sevadars/{sevadar.id}/profile/export")
+
+    assert resp.status_code == 200, resp.text
+    assert b"Certificate statuses: Expired" in resp.content
+    assert b"Certificate expiry dates: Working With Children Check: 2020-01-01" in resp.content
 
 
 def test_profile_pdf_export_denied_without_permission(authz_client, session: Session) -> None:
@@ -193,7 +236,7 @@ def test_profile_pdf_includes_expired_certificate_status() -> None:
         centre_name="Hobart",
         birth_year=None,
         languages=[],
-        certificates=[ProfileCertItem(name="WWCC", status="Expired")],
+        certificates=[ProfileCertItem(name="WWCC", status="Expired", expiry_date="2026-08-01")],
         emergency_contacts=[],
         current_occupation=None,
         relevant_experience_yrs=None,
@@ -205,7 +248,8 @@ def test_profile_pdf_includes_expired_certificate_status() -> None:
         generated_at=datetime(2026, 8, 10, 12, 0, tzinfo=UTC),
         display_timezone=ZoneInfo("Australia/Hobart"),
     )
-    assert b"Expired" in body
+    assert b"Certificate expiry dates: WWCC: 2026-08-01" in body
+    assert b"Certificate statuses: Expired" in body
 
 
 def test_profile_pdf_accepts_jpeg_photo() -> None:

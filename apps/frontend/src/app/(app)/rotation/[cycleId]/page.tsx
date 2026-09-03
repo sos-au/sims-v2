@@ -104,7 +104,8 @@ export default function RotationBoardPage() {
     for (const p of proposals) {
       const id = p.current_seva_area_id;
       if (!id) continue;
-      const name = p.current_area?.sub_area ?? p.current_area?.area ?? id;
+      const name =
+        p.current_area?.sub_area ?? p.current_area?.area ?? "Unavailable";
       if (!byId.has(id)) byId.set(id, name);
     }
     return [...byId.entries()]

@@ -189,7 +189,6 @@ def export_sangat_attendance_csv(
     writer = csv.writer(buf)
     export_row_count = 0
     headers = [
-        "Centre ID",
         "Centre",
         "Date",
         "Cars",
@@ -222,7 +221,6 @@ def export_sangat_attendance_csv(
             rec = _record(r)
             writer.writerow(
                 [
-                    csv_neutralise(rec.centre_id),
                     csv_neutralise(r.centre_name),
                     csv_neutralise(rec.attendance_date),
                     csv_neutralise(rec.cars),

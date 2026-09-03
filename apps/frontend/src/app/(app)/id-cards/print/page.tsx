@@ -144,9 +144,14 @@ export default function IdCardPaperPrintPage() {
           .toLowerCase();
         const ref = displayReference(
           c.sevadar_human_ref,
-          c.legacy_sevadar_id,
+          c.simsv1_sevadar_id,
         ).toLowerCase();
-        return name.includes(qLower) || ref.includes(qLower);
+        const simsv1CardId = (c.simsv1_card_id ?? "").toLowerCase();
+        return (
+          name.includes(qLower) ||
+          ref.includes(qLower) ||
+          simsv1CardId.includes(qLower)
+        );
       })
     : needsPrint;
   const total = filtered.length;
@@ -535,7 +540,7 @@ export default function IdCardPaperPrintPage() {
         <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
-            placeholder="Name, human reference or legacy ID…"
+            placeholder="Name, human reference, SIMS v1 ID or card ID…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -628,9 +633,14 @@ export default function IdCardPaperPrintPage() {
                           <div className="faint" style={{ fontSize: 12 }}>
                             {displayReference(
                               c.sevadar_human_ref,
-                              c.legacy_sevadar_id,
+                              c.simsv1_sevadar_id,
                             )}
                           </div>
+                          {c.simsv1_card_id && (
+                            <div className="faint" style={{ fontSize: 11 }}>
+                              SIMS v1 card ID: {c.simsv1_card_id}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>

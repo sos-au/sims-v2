@@ -33,7 +33,6 @@ export type GuestHandoffPacket = {
   email?: string | null;
   birth_year?: number | null;
   is_initiated?: boolean;
-  year_initiated?: number | null;
   certificates?: GuestHandoffCertificate[];
   photo_content_type?: string | null;
   photo_filename?: string | null;

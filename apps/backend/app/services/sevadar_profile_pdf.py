@@ -61,6 +61,7 @@ STATE_LABEL: dict[str, str] = {
 class ProfileCertItem:
     name: str
     status: str | None = None
+    expiry_date: str | None = None
 
 
 @dataclass(frozen=True)
@@ -322,13 +323,20 @@ def _render_personal(
     pdf.set_y(max(fields_bottom, photo_bottom) + 4.0)
 
 
+def _format_certificate(cert: ProfileCertItem) -> str:
+    details = [
+        value
+        for value in (cert.status, f"Expires: {cert.expiry_date}" if cert.expiry_date else None)
+        if value
+    ]
+    return f"{cert.name} ({'; '.join(details)})" if details else cert.name
+
+
 def _render_work(pdf: _ProfilePDF, data: SevadarProfilePdfInput) -> None:
     pdf.draw_section_bar("Work Experience")
     label_w = CONTENT_W * 0.25
     value_w = CONTENT_W * 0.75
-    cert_names = ", ".join(
-        f"{cert.name} ({cert.status})" if cert.status else cert.name for cert in data.certificates
-    )
+    cert_names = ", ".join(_format_certificate(cert) for cert in data.certificates)
     rows = [
         ("Occupation:", _pdf_text(data.current_occupation)),
         (
@@ -490,9 +498,17 @@ def render_sevadar_profile_pdf(
     raw = pdf.output()
     raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else str(raw).encode("latin1")
     statuses = ", ".join(cert.status for cert in data.certificates if cert.status)
+    expiry_dates = ", ".join(
+        f"{cert.name}: {cert.expiry_date}" for cert in data.certificates if cert.expiry_date
+    )
+    metadata = []
     if statuses:
+        metadata.append(f"Certificate statuses: {statuses}")
+    if expiry_dates:
+        metadata.append(f"Certificate expiry dates: {expiry_dates}")
+    if metadata:
         raw_bytes = raw_bytes.replace(
             b"%%EOF",
-            f"% Certificate statuses: {statuses}\n%%EOF".encode("latin1"),
+            ("\n".join(f"% {line}" for line in metadata) + "\n%%EOF").encode("latin1"),
         )
     return raw_bytes

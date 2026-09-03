@@ -21,7 +21,11 @@ from app.models.attendance_intake import (
 )
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.hosted_guest import HostedGuestImportRequest, HostedGuestProfile
+from app.models.hosted_guest import (
+    GuestHandoffPacket,
+    HostedGuestImportRequest,
+    HostedGuestProfile,
+)
 from app.models.operational_placement import PlacementCreate
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
@@ -290,7 +294,6 @@ def test_handoff_hash_survives_iso_z_round_trip(migrated_session: Session) -> No
     """Downloaded JSON uses …Z timestamps; re-import hash must still verify."""
     import json
 
-    from app.models.hosted_guest import GuestHandoffPacket
     from app.services.guest_handoff import compute_payload_hash, verify_packet_hash
 
     world = _world(migrated_session)
@@ -314,6 +317,30 @@ def test_handoff_hash_survives_iso_z_round_trip(migrated_session: Session) -> No
     restored = GuestHandoffPacket.model_validate(wire["packet"])
     assert compute_payload_hash(restored) == restored.payload_hash
     verify_packet_hash(restored)
+
+
+def test_handoff_hash_accepts_removed_optional_fields(migrated_session: Session) -> None:
+    world = _world(migrated_session)
+    actor = _actor(migrated_session, world.centre_a.id, world.centre_b.id)
+    placement = placement_service.create_placement(
+        migrated_session,
+        sevadar_id=world.sevadar_a.id,
+        body=PlacementCreate(centre_id=world.centre_b.id, reason="legacy hash"),
+        actor_id=actor,
+    )
+    packet = guest_service.export_placement_handoff(
+        migrated_session,
+        sevadar_id=world.sevadar_a.id,
+        placement_id=placement.id,
+    ).packet
+
+    legacy_body = packet.model_dump(exclude={"payload_hash"})
+    legacy_body["year_initiated"] = 2012
+    legacy_body["payload_hash"] = guest_service._payload_hash(legacy_body)
+    restored = GuestHandoffPacket.model_validate(legacy_body)
+
+    assert "year_initiated" not in GuestHandoffPacket.model_fields
+    guest_service.verify_packet_hash(restored)
 
 
 def test_temporary_subject_issue_card_and_check_in(migrated_session: Session) -> None:

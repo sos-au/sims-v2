@@ -13,8 +13,6 @@ lives in ``app.services.seva_service``.
 
 from __future__ import annotations
 
-import json
-from datetime import UTC
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -34,6 +32,7 @@ from app.api.deps import (
 from app.models.centre import Centre
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.services import seva_service
+from app.services.export_presentation import public_export_headers
 from app.services.seva_assignment_list_export import (
     build_seva_assignment_list_export,
     freeze_filter_scope,
@@ -114,6 +113,7 @@ def export_seva_assignments_csv(
                 else None
             ),
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=audit_centres,
                 **filter_kwargs,
             ),
@@ -127,6 +127,7 @@ def export_seva_assignments_csv(
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres={filters.centre_id},
                 **filter_kwargs,
             ),
@@ -143,6 +144,7 @@ def export_seva_assignments_csv(
             actor_id=current_user.id,
             centre_id=filters.centre_id,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=None if scoped is None else set(scoped),
                 **filter_kwargs,
             ),
@@ -170,20 +172,10 @@ def export_seva_assignments_csv(
             detail=str(exc),
         ) from exc
 
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
-        },
+        headers=public_export_headers(result),
     )
 
 

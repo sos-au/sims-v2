@@ -48,7 +48,10 @@ services:
       - frontend_next:/app/.next
     command: >
       sh -c 'if [ "$$SIMS_E2E_FRONTEND_MODE" = "production" ]; then
-      npm run build && exec npm run start -- --hostname 0.0.0.0;
+      npm run build && rm -rf .next/standalone/public .next/standalone/.next/static
+      && cp -R public .next/standalone/public
+      && cp -R .next/static .next/standalone/.next/static
+      && exec env HOSTNAME=0.0.0.0 node .next/standalone/server.js;
       else exec npm run dev -- --hostname 0.0.0.0; fi'
     depends_on:
       backend:

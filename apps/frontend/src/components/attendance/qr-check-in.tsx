@@ -420,7 +420,7 @@ function PreviewCard({
 }) {
   const reference = displayReference(
     preview.person.human_ref,
-    preview.person.legacy_sevadar_id,
+    preview.person.simsv1_sevadar_id,
   );
   return (
     <div
@@ -471,6 +471,11 @@ function PreviewCard({
           <span className="faint" style={{ fontSize: 12 }}>
             {reference} · {preview.credential_kind} card
           </span>
+          {preview.person.simsv1_card_id && (
+            <span className="faint" style={{ display: "block", fontSize: 12 }}>
+              SIMS v1 card ID: {preview.person.simsv1_card_id}
+            </span>
+          )}
         </div>
       </div>
       <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>

@@ -5,6 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from threading import Lock
 from typing import Any
 
@@ -21,6 +22,31 @@ from app.models.identifier_alias import (
 from app.services.people_search import _digits, _normalise_phone_sql
 
 ENTITY_PREFIXES = {"sangat": "SGT", "family": "FAM", "sevadar": "SVD"}
+
+SIMSV1_STATE_PREFIXES = {
+    "NSW": "2",
+    "VIC": "3",
+    "QLD": "4",
+    "SA": "5",
+    "WA": "6",
+    "TAS": "7",
+    "ACT": "25",
+    "NT": "0",
+}
+
+
+def format_simsv1_card_id(
+    state: str | Enum | None,
+    simsv1_sevadar_id: int | None,
+) -> str | None:
+    if state is None or simsv1_sevadar_id is None:
+        return None
+    state_value = state.value if isinstance(state, Enum) else state
+    state_code = str(state_value).strip().upper()
+    prefix = SIMSV1_STATE_PREFIXES.get(state_code, "99")
+    return f"{prefix}{simsv1_sevadar_id}"
+
+
 HUMAN_REF_SOURCE = "sims"
 SEARCH_ENTITY_TYPES = tuple(ENTITY_PREFIXES)
 SEARCH_WINDOW_SECONDS = 60
@@ -703,12 +729,15 @@ def current_human_references(
     return {alias.entity_uuid: alias.external_id for alias in aliases}
 
 
-def display_reference(human_reference: str | None, legacy_id: int | str | None = None) -> str:
+def display_reference(
+    human_reference: str | None,
+    simsv1_sevadar_id: int | str | None = None,
+) -> str:
     if human_reference:
         return human_reference
-    if legacy_id is not None:
-        return f"#{legacy_id}"
-    return "Internal reference"
+    if simsv1_sevadar_id is not None:
+        return f"#{simsv1_sevadar_id}"
+    return "Unavailable"
 
 
 def create_external_alias(

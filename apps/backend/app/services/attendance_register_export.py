@@ -23,6 +23,12 @@ from app.core.sql import duration_minutes_expr
 from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import (
+    centre_name,
+    centre_scope,
+    seva_area_path,
+    sevadar_reference,
+)
 from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
@@ -32,11 +38,10 @@ _INTERNAL_UUID_GLOBAL = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
     re.IGNORECASE,
 )
-
 CSV_COLUMNS = [
-    "Attendance ID",
     "Sevadar ID",
-    "Legacy ID",
+    "SIMSv1_Sevadar_ID",
+    "SIMSv1_Card_ID",
     "First Name",
     "Last Name",
     "Centre",
@@ -65,7 +70,7 @@ def csv_neutralise(value: Any) -> str:
 def _safe_card_reference(value: str | None) -> str | None:
     if value is None:
         return None
-    return _INTERNAL_UUID_GLOBAL.sub("Internal reference", value)
+    return _INTERNAL_UUID_GLOBAL.sub("Unavailable", value)
 
 
 def _as_iso_utc(value: datetime | str | None) -> str:
@@ -92,9 +97,9 @@ def _as_date(value: date | datetime | str | None) -> str:
 
 @dataclass(frozen=True)
 class AttendanceRegisterExportRow:
-    attendance_id: str
     sevadar_id: str
-    legacy_sevadar_id: int | None
+    simsv1_sevadar_id: int | None
+    simsv1_card_id: str | None
     first_name: str | None
     last_name: str | None
     centre_name: str
@@ -124,6 +129,7 @@ class AttendanceRegisterExportResult:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -135,12 +141,12 @@ def freeze_filter_scope(
     limit: int,
 ) -> dict[str, Any]:
     return {
-        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
-        "centre_id": centre_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
         "from": date_from,
         "to": date_to,
-        "seva_area_id": seva_area_id,
-        "sevadar_id": sevadar_id,
+        "seva_area": seva_area_path(db, seva_area_id),
+        "sevadar": sevadar_reference(db, sevadar_id),
         "category": category,
         "limit": limit,
     }
@@ -198,14 +204,14 @@ def build_attendance_register_export_rows(
             "OR (leaf.depth = 0 AND leaf.name = :cat)))"
         )
         params["cat"] = category
-
     duration = duration_minutes_expr("att.event_time", "att.event_end_time", db)
     wsql = " AND ".join(where)
+
     sql = f"""
         SELECT
-            att.id AS attendance_id,
             att.sevadar_id AS sevadar_id,
-            sv.legacy_sevadar_id AS legacy_sevadar_id,
+            sv.simsv1_sevadar_id AS simsv1_sevadar_id,
+            sv.simsv1_card_id AS simsv1_card_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
             ctr.name AS centre_name,
@@ -236,9 +242,9 @@ def build_attendance_register_export_rows(
         end = _as_iso_utc(r.end_time)
         rows.append(
             AttendanceRegisterExportRow(
-                attendance_id=r.attendance_id,
-                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.legacy_sevadar_id),
-                legacy_sevadar_id=r.legacy_sevadar_id,
+                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
+                simsv1_sevadar_id=r.simsv1_sevadar_id,
+                simsv1_card_id=r.simsv1_card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
@@ -267,7 +273,6 @@ def render_attendance_register_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS attendance register export"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -276,9 +281,9 @@ def render_attendance_register_csv(
     for row in rows:
         writer.writerow(
             [
-                csv_neutralise(row.attendance_id),
                 csv_neutralise(row.sevadar_id),
-                csv_neutralise(row.legacy_sevadar_id if row.legacy_sevadar_id is not None else ""),
+                csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
+                csv_neutralise(row.simsv1_card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.centre_name),
@@ -334,6 +339,7 @@ def build_attendance_register_export(
     centre_id_for_audit: str | None = None,
 ) -> AttendanceRegisterExportResult:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         date_from=date_from.isoformat() if date_from else None,
@@ -354,12 +360,6 @@ def build_attendance_register_export(
         category=category,
         limit=limit,
     )
-    if sevadar_id:
-        filter_scope["sevadar_id"] = display_reference(
-            current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar_id]).get(
-                sevadar_id
-            )
-        )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)

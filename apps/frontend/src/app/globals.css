@@ -3513,6 +3513,82 @@ h2.sec,
   gap: 10px;
   align-items: end;
 }
+
+.sevadar-contact-card {
+  margin-bottom: 16px;
+}
+.sevadar-contact-heading {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.sevadar-contact-help {
+  max-width: 72ch;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sevadar-contact-badge {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid
+    color-mix(in oklch, var(--field-teal) 45%, var(--field-rule));
+  border-radius: 999px;
+  color: var(--field-teal-dark);
+  background: var(--field-teal-wash);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sevadar-parent-contact-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.7fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--field-rule);
+  background: color-mix(
+    in oklch,
+    var(--field-paper) 82%,
+    var(--field-teal-wash)
+  );
+}
+.sevadar-parent-contact-slot {
+  display: flex;
+  min-height: 38px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  color: var(--field-ink);
+  font-size: 13px;
+}
+.sevadar-parent-contact-slot .faint {
+  font-size: 12px;
+}
+.sevadar-contact-error {
+  margin: 6px 0 0;
+}
+.sevadar-parent-contact-row > .sevadar-contact-error {
+  grid-column: 2 / -1;
+}
+.sevadar-other-contact-row {
+  min-width: 0;
+}
+.sevadar-contact-empty {
+  margin: 0;
+  font-size: 13px;
+}
+.sevadar-primary-contact {
+  align-items: center;
+  min-height: 38px;
+  gap: 7px;
+  cursor: pointer;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
 .task8-repeatable-grid.task8-certificate-grid {
   grid-template-columns:
     minmax(140px, 1.3fr) repeat(3, minmax(96px, 1fr))
@@ -3611,6 +3687,19 @@ h2.sec,
   }
   .task8-repeatable-grid {
     grid-template-columns: 1fr !important;
+  }
+  .sevadar-contact-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .sevadar-contact-heading .btn {
+    align-self: flex-start;
+  }
+  .sevadar-parent-contact-row {
+    grid-template-columns: 1fr;
+  }
+  .sevadar-parent-contact-row > .sevadar-contact-error {
+    grid-column: auto;
   }
 }
 

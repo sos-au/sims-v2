@@ -15,12 +15,14 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import text
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, SQLModel, select
 
 from app.core.time import centre_today
 from app.models.base import new_uuid
+from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
 from app.services.identifiers import current_human_references, display_reference
 
 STREAM_TTL = timedelta(hours=1)
@@ -34,7 +36,8 @@ CSV_COLUMNS = (
     "Centre",
     "First name",
     "Last name",
-    "Legacy sevadar ID",
+    "SIMSv1_Sevadar_ID",
+    "SIMSv1_Card_ID",
     "Status",
     "Induction completed",
     "Induction completed at",
@@ -47,7 +50,8 @@ class InductionReportRow(SQLModel):
     centre_id: str
     first_name: str | None = None
     last_name: str | None = None
-    legacy_sevadar_id: int | None = None
+    simsv1_sevadar_id: int | None = None
+    simsv1_card_id: str | None = None
     induction_completed: bool
     induction_completed_at: date | None = None
     status: InductionStatus
@@ -129,7 +133,8 @@ def build_induction_report(
         raw_rows = db.execute(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
-                "sd.legacy_sevadar_id, sd.induction_completed, sd.induction_completed_at "
+                "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+                "sd.induction_completed, sd.induction_completed_at "
                 "FROM sevadar sd "
                 "JOIN sangat m ON m.id = sd.sangat_id "
                 f"WHERE {' AND '.join(where)} "
@@ -139,8 +144,8 @@ def build_induction_report(
             params,
         ).all()
         for row in raw_rows:
-            completed = bool(row[6])
-            completed_at = row[7]
+            completed = bool(row[7])
+            completed_at = row[8]
             if isinstance(completed_at, str):
                 completed_at = date.fromisoformat(completed_at[:10])
             rows.append(
@@ -150,7 +155,8 @@ def build_induction_report(
                     centre_id=row[2],
                     first_name=row[3],
                     last_name=row[4],
-                    legacy_sevadar_id=row[5],
+                    simsv1_sevadar_id=row[5],
+                    simsv1_card_id=row[6],
                     induction_completed=completed,
                     induction_completed_at=completed_at,
                     status=induction_status(completed=completed, completed_at=completed_at),
@@ -175,6 +181,7 @@ def build_induction_report(
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -183,11 +190,22 @@ def freeze_filter_scope(
     limit: int,
 ) -> dict[str, Any]:
     return {
-        "effective_centres": (sorted(allowed_centres) if allowed_centres is not None else "ALL"),
-        "centre_id": centre_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
         "induction_status": induction_status_filter,
         "as_of": as_of.isoformat() if as_of else None,
         "limit": limit,
+    }
+
+
+def _centre_names(db: Session, centre_ids: set[str]) -> dict[str, str]:
+    if not centre_ids:
+        return {}
+    return {
+        centre_id: str(name) if name else UNAVAILABLE
+        for centre_id, name in db.exec(
+            select(Centre.id, Centre.name).where(Centre.id.in_(centre_ids))
+        ).all()
     }
 
 
@@ -219,7 +237,12 @@ def _safe_csv_value(value: object) -> object:
     return value
 
 
-def render_induction_report_csv(report: InductionReportResponse, *, human_references=None) -> bytes:
+def render_induction_report_csv(
+    report: InductionReportResponse,
+    *,
+    human_references=None,
+    centre_names: dict[str, str] | None = None,
+) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
 
@@ -230,7 +253,7 @@ def render_induction_report_csv(report: InductionReportResponse, *, human_refere
     for row in report.rows:
         sevadar_ref = display_reference(
             human_references.get(("sevadar", row.sevadar_id)) if human_references else None,
-            row.legacy_sevadar_id,
+            row.simsv1_sevadar_id,
         )
         sangat_ref = display_reference(
             human_references.get(("sangat", row.sangat_id)) if human_references else None
@@ -239,10 +262,11 @@ def render_induction_report_csv(report: InductionReportResponse, *, human_refere
             [
                 sevadar_ref,
                 sangat_ref,
-                row.centre_id,
+                (centre_names or {}).get(row.centre_id, UNAVAILABLE),
                 row.first_name or "",
                 row.last_name or "",
-                row.legacy_sevadar_id if row.legacy_sevadar_id is not None else "",
+                row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
+                row.simsv1_card_id or "",
                 row.status,
                 "1" if row.induction_completed else "0",
                 row.induction_completed_at.isoformat() if row.induction_completed_at else "",
@@ -274,6 +298,7 @@ def build_induction_export(
         limit=limit,
     )
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         induction_status_filter=induction_status_filter,
@@ -295,7 +320,11 @@ def build_induction_export(
             }
         )
 
-    body = render_induction_report_csv(report, human_references=human_references)
+    body = render_induction_report_csv(
+        report,
+        human_references=human_references,
+        centre_names=_centre_names(db, {row.centre_id for row in report.rows}),
+    )
     checksum = hashlib.sha256(body).hexdigest()
     filename = f"induction-compliance-report-{report.summary.as_of.isoformat()}.csv"
 

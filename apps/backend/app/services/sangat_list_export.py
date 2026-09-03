@@ -24,6 +24,11 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import (
+    UNAVAILABLE,
+    centre_name,
+    centre_scope,
+)
 from app.services.family_household import suburb_contains_param, suburb_contains_sql
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
@@ -94,6 +99,7 @@ class SangatExportResult:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -107,8 +113,8 @@ def freeze_filter_scope(
     selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     scope = {
-        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
-        "centre_id": centre_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
         "search": search,
         "filter": filter or "all",
         "gender": gender,
@@ -118,7 +124,7 @@ def freeze_filter_scope(
         "limit": limit,
     }
     if selection is not None:
-        scope["selection"] = selection
+        scope["selection"] = compact_selection_manifest(selection)
     return scope
 
 
@@ -269,7 +275,8 @@ def build_sangat_export_rows(
             m.status,
             m.centre_id,
             sv.birth_year,
-            sv.id AS sevadar_id
+            sv.id AS sevadar_id,
+            sv.simsv1_sevadar_id
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -334,6 +341,7 @@ def build_sangat_export_rows(
             centre_id_row,
             birth_year,
             sevadar_id,
+            simsv1_sevadar_id,
         ) = row
         fam = sangat_family.get(sid)
         is_sevadar = sevadar_id is not None
@@ -348,12 +356,16 @@ def build_sangat_export_rows(
                 mobile=mobile,
                 email=email,
                 status=sangat_status,
-                centre_name=centres.get(centre_id_row, centre_id_row or ""),
+                centre_name=centres.get(centre_id_row, UNAVAILABLE),
                 suburb=fam[1] if fam else None,
                 family_id=display_reference(family_refs.get(fam[0])) if fam else None,
                 is_sevadar=is_sevadar,
                 seva_area=seva_area,
-                sevadar_id=display_reference(sevadar_refs.get(sevadar_id)) if sevadar_id else None,
+                sevadar_id=(
+                    display_reference(sevadar_refs.get(sevadar_id), simsv1_sevadar_id)
+                    if sevadar_id
+                    else None
+                ),
                 on_waitlist=sid in on_waitlist_ids,
             )
         )
@@ -370,7 +382,6 @@ def render_sangat_list_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sangat list export"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -440,6 +451,7 @@ def build_sangat_list_export(
     commit: bool = True,
 ) -> SangatExportResult:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         search=search,

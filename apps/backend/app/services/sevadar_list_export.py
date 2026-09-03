@@ -27,6 +27,7 @@ from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope, seva_area_path
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
 
@@ -38,7 +39,8 @@ EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 CSV_COLUMNS = [
-    "Legacy ID",
+    "SIMSv1_Sevadar_ID",
+    "SIMSv1_Card_ID",
     "First Name",
     "Last Name",
     "Gender",
@@ -67,7 +69,8 @@ def csv_neutralise(value: Any) -> str:
 
 @dataclass(frozen=True)
 class SevadarExportRow:
-    legacy_sevadar_id: int | None
+    simsv1_sevadar_id: int | None
+    simsv1_card_id: str | None
     first_name: str | None
     last_name: str | None
     gender: str | None
@@ -98,6 +101,7 @@ class SevadarExportResult:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -111,18 +115,18 @@ def freeze_filter_scope(
     selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     scope = {
-        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
-        "centre_id": centre_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
         "category": category,
         "status": status,
         "gender": gender,
         "initiated": initiated,
-        "seva_area_id": seva_area_id,
+        "seva_area": seva_area_path(db, seva_area_id),
         "search": search,
         "limit": limit,
     }
     if selection is not None:
-        scope["selection"] = selection
+        scope["selection"] = compact_selection_manifest(selection)
     return scope
 
 
@@ -251,7 +255,7 @@ def build_sevadar_export_rows(
         stmt,
         search,
         phone_cols=["mobile", "alt_phone"],
-        numeric_id_col="sevadar.legacy_sevadar_id",
+        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.simsv1_card_id"],
     )
 
     if category_leaf_ids is not None:
@@ -322,7 +326,8 @@ def build_sevadar_export_rows(
         category_name, area_name, sub_area = _resolve_area_names(db, area_id)
         rows.append(
             SevadarExportRow(
-                legacy_sevadar_id=sd.legacy_sevadar_id,
+                simsv1_sevadar_id=sd.simsv1_sevadar_id,
+                simsv1_card_id=sd.simsv1_card_id,
                 first_name=info["first_name"],
                 last_name=info["last_name"],
                 gender=gender_val,
@@ -330,7 +335,7 @@ def build_sevadar_export_rows(
                 email=sd.email,
                 status=sd.status.value,
                 role=role,
-                centre_name=centres.get(info["centre_id"], info["centre_id"] or ""),
+                centre_name=centres.get(info["centre_id"], UNAVAILABLE),
                 category=category_name,
                 area=area_name,
                 sub_area=sub_area,
@@ -340,7 +345,7 @@ def build_sevadar_export_rows(
                     else None
                 ),
                 initiated=bool(sd.is_initiated),
-                sevadar_id=display_reference(sevadar_refs.get(sd.id), sd.legacy_sevadar_id),
+                sevadar_id=display_reference(sevadar_refs.get(sd.id), sd.simsv1_sevadar_id),
             )
         )
     return rows
@@ -356,7 +361,6 @@ def render_sevadar_list_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sevadar list export"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -365,7 +369,8 @@ def render_sevadar_list_csv(
     for row in rows:
         writer.writerow(
             [
-                csv_neutralise(row.legacy_sevadar_id if row.legacy_sevadar_id is not None else ""),
+                csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
+                csv_neutralise(row.simsv1_card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.gender),
@@ -426,6 +431,7 @@ def build_sevadar_list_export(
     commit: bool = True,
 ) -> SevadarExportResult:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         category=category,

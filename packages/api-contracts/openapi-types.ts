@@ -4112,12 +4112,14 @@ export interface components {
             id_number?: string | null;
             /** Last Name */
             last_name?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /**
              * Status
              * @enum {string}
@@ -4263,10 +4265,12 @@ export interface components {
             display_name: string;
             /** Human Ref */
             human_ref?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Photo Url */
             photo_url?: string | null;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
         };
         /** CheckInRuleRead */
         CheckInRuleRead: {
@@ -4326,12 +4330,14 @@ export interface components {
             id_number?: string | null;
             /** Last Name */
             last_name?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /**
              * Status
              * @enum {string}
@@ -4350,12 +4356,14 @@ export interface components {
             induction_completed_at?: string | null;
             /** Last Name */
             last_name?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /**
              * Status
              * @enum {string}
@@ -4995,8 +5003,8 @@ export interface components {
              * @default 1
              */
             version: number;
-            /** Year Initiated */
-            year_initiated?: number | null;
+        } & {
+            [key: string]: unknown;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -5147,8 +5155,6 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Photo Url */
             photo_url?: string | null;
             /** Qr Credential Id */
@@ -5165,6 +5171,10 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Last Name */
             sevadar_last_name?: string | null;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             status: components["schemas"]["IdCardStatus"];
         };
         /** IdCardEventRead */
@@ -5240,8 +5250,6 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Photo Url */
             photo_url?: string | null;
             /** Qr Credential Id */
@@ -5258,6 +5266,10 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Last Name */
             sevadar_last_name?: string | null;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             status: components["schemas"]["IdCardStatus"];
         };
         /** IdCardReplaceBody */
@@ -5451,12 +5463,14 @@ export interface components {
             induction_completed_at?: string | null;
             /** Last Name */
             last_name?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /**
              * Status
              * @enum {string}
@@ -5665,14 +5679,16 @@ export interface components {
             has_photo: boolean;
             /** Last Name */
             last_name?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Photo Url */
             photo_url?: string | null;
             /** Sevadar Human Ref */
             sevadar_human_ref?: string | null;
             /** Sevadar Id */
             sevadar_id: string;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
         };
         /** PaperPrintCandidateList */
         PaperPrintCandidateList: {
@@ -6855,6 +6871,10 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Name */
             sevadar_name: string;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /** Status */
             status: string;
             /** Suburb */
@@ -6964,8 +6984,6 @@ export interface components {
             languages: string[];
             /** Last Name */
             last_name?: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Middle Name */
             middle_name?: string | null;
             /**
@@ -7003,6 +7021,10 @@ export interface components {
              * @default []
              */
             seva_history: components["schemas"]["SevaHistoryItem"][];
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /** State */
             state?: string | null;
             /** Status */
@@ -7011,8 +7033,6 @@ export interface components {
             suburb?: string | null;
             /** Title */
             title?: string | null;
-            /** Year Initiated */
-            year_initiated?: number | null;
         };
         /** SevadarDocumentRead */
         SevadarDocumentRead: {
@@ -7109,8 +7129,6 @@ export interface components {
             id: string;
             /** Last Name */
             last_name: string | null;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Mobile */
             mobile?: string | null;
             /** Photo Url */
@@ -7123,6 +7141,10 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             /** Status */
             status: string;
         };
@@ -7208,8 +7230,6 @@ export interface components {
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-            /** Year Initiated */
-            year_initiated?: number | null;
         };
         /**
          * SevadarStatus
@@ -7267,8 +7287,6 @@ export interface components {
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-            /** Year Initiated */
-            year_initiated?: number | null;
         };
         /** SevdarCreate */
         SevdarCreate: {
@@ -7300,8 +7318,6 @@ export interface components {
             seva_continuous_start_date?: string | null;
             /** @default Pipeline */
             status: components["schemas"]["SevadarStatus"];
-            /** Year Initiated */
-            year_initiated?: number | null;
         };
         /** SevdarRead */
         SevdarRead: {
@@ -7323,8 +7339,6 @@ export interface components {
             induction_completed_at?: string | null;
             /** Is Initiated */
             is_initiated: boolean;
-            /** Legacy Sevadar Id */
-            legacy_sevadar_id?: number | null;
             /** Previous Occupation */
             previous_occupation: string | null;
             /**
@@ -7344,9 +7358,11 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date: string | null;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
             status: components["schemas"]["SevadarStatus"];
-            /** Year Initiated */
-            year_initiated: number | null;
         };
         /** SuburbOption */
         SuburbOption: {
@@ -9921,7 +9937,6 @@ export interface operations {
             /** @description Badgy workstation ZIP containing XLSX and card photos */
             200: {
                 headers: {
-                    "X-Id-Card-Batch-Id"?: string;
                     "X-Id-Card-Batch-Number"?: string;
                     "X-Id-Card-Item-Count"?: number;
                     "X-Id-Card-Output-Checksum"?: string;

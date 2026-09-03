@@ -10,7 +10,7 @@ describe("displayReference", () => {
     expect(displayReference(null, 42)).toBe("#42");
   });
 
-  it("does not fall back to internal IDs", () => {
-    expect(displayReference()).toBe("—");
+  it("uses the explicit fallback when no reference exists", () => {
+    expect(displayReference()).toBe("Unavailable");
   });
 });

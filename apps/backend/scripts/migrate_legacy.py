@@ -56,13 +56,26 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.centre_codes import allocate_centre_code
-from app.services.identifiers import create_external_alias, ensure_human_references
+from app.services.identifiers import (
+    create_external_alias,
+    ensure_human_references,
+    format_simsv1_card_id,
+)
 from app.services.qr_credentials import digest_token, legacy_card_number
 from app.services.seva_area_taxonomy import generate_event_type_code, generate_seva_area_code
 from app.services.seva_service import EXCLUDED_AREA_NAMES
 
 SQLITE_PATH = os.environ.get("LEGACY_DB", "/app/legacy_db.sqlite3")
 INVALID_DEMAND_COUNT_ERRORS = (InvalidOperation, TypeError, ValueError)
+
+
+def simsv1_identifiers_for_import(
+    source_id: object,
+    centre_state: object,
+) -> tuple[int | None, str | None]:
+    simsv1_sevadar_id = int(source_id) if str(source_id).isdigit() else None
+    return simsv1_sevadar_id, format_simsv1_card_id(centre_state, simsv1_sevadar_id)
+
 
 # ---------------------------------------------------------------------------
 # Mapping helpers
@@ -513,6 +526,9 @@ def main():
                 )
             )
         db.commit()
+        target_centre_state = {
+            centre_map[source_id]: state for source_id, state in centre_state.items()
+        }
         counts["centre"] = len(centre_map)
 
         # --- Event types and local catalogues ---
@@ -656,7 +672,7 @@ def main():
         qr_seen: set[tuple[str, str]] = set()
         for i, r in enumerate(
             lite.execute("""
-            SELECT id, person_id, status_id, birth_year, year_initiated, initiated,
+            SELECT id, person_id, status_id, birth_year, initiated,
                    current_occupation, previous_occupation, relevant_experience,
                    induction_completed, qr_code, general_comments, email
             FROM sevamgmt_sevadar
@@ -685,17 +701,20 @@ def main():
                 qr = None
             else:
                 qr_seen.add(qr_key)
-            legacy_id = int(r["id"]) if str(r["id"]).isdigit() else None
+            simsv1_sevadar_id, simsv1_card_id = simsv1_identifiers_for_import(
+                r["id"],
+                target_centre_state.get(centre_id),
+            )
             issued_at = datetime.now(UTC)
             db.add(
                 Sevadar(
                     id=sid,
                     sangat_id=sangat_map[r["person_id"]],
-                    legacy_sevadar_id=legacy_id,
+                    simsv1_sevadar_id=simsv1_sevadar_id,
+                    simsv1_card_id=simsv1_card_id,
                     status=map_sevadar_status(r["status_id"]),
                     email=r["email"],
                     birth_year=r["birth_year"],
-                    year_initiated=r["year_initiated"],
                     is_initiated=bool(r["initiated"]),
                     current_occupation=r["current_occupation"],
                     previous_occupation=r["previous_occupation"],
@@ -755,7 +774,7 @@ def main():
                         "derived_from": "CARD_CODE",
                     },
                 )
-            if legacy_id is not None:
+            if simsv1_sevadar_id is not None:
                 db.flush()
                 create_external_alias(
                     db,
@@ -763,7 +782,7 @@ def main():
                     namespace="sevadar",
                     identifier_type=IdentifierType.LEGACY,
                     entity_type="sevadar",
-                    external_id=str(legacy_id),
+                    external_id=str(simsv1_sevadar_id),
                     site_scope=centre_id,
                     entity_uuid=sid,
                     source_row=str(r["id"]),

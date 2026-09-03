@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 from datetime import date
 
 import pytest
@@ -18,6 +19,7 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
 from app.services.family_household import create_family, link_sangat_to_family
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/waitlist/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -73,6 +75,11 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         session.add(wl_type)
         session.commit()
         session.refresh(wl_type)
+    caller = _make_user(session, "amelia-caller")
+    caller.first_name = "Amelia"
+    caller.last_name = "Caller"
+    session.add(caller)
+    session.commit()
 
     alpha = _make_sangat(session, centre.id, "=Asha")
     family_id = create_family(
@@ -99,6 +106,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
             notes="+call",
             wednesday_available=True,
             is_available=True,
+            assigned_caller_id=caller.id,
         )
     )
     session.add(
@@ -124,9 +132,29 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.commit()
 
     authz_client.set_user(user)
-    resp = authz_client.get(API, params={"centre_id": centre.id})
+    resp = authz_client.get(
+        API,
+        params={
+            "centre_id": centre.id,
+            "waitlist_type_id": wl_type.id,
+            "assigned_caller_id": caller.id,
+        },
+    )
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
+    scope = json.loads(resp.headers["X-Filter-Scope"])
+    assert scope["centres"] == [centre.name]
+    assert scope["selected_centre"] == centre.name
+    assert scope["waitlist_type"] == "Satsang"
+    assert scope["assigned_caller"] == "Amelia Caller"
+    assert "waitlist_type_id" not in scope
+    assert "assigned_caller_id" not in scope
+    assert "allowed_centres" not in scope
+    assert "centre_id" not in scope
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "waitlist_list.csv" in resp.headers.get("Content-Disposition", "")
@@ -139,19 +167,20 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Queue #")
     assert data_rows[header_idx][0:6] == [
         "Queue #",
-        "Entry ID",
         "Sangat ID",
         "First Name",
         "Last Name",
         "Gender",
+        "Birth Year",
     ]
+    assert "Entry ID" not in data_rows[header_idx]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 1
-    assert rows[0][3] == "'=Asha"
-    assert rows[0][7] == "Footscray"
-    assert rows[0][8] == centre.name
-    assert rows[0][9] == "WAITING"
-    assert rows[0][17] == "'+call"
+    assert rows[0][2] == "'=Asha"
+    assert rows[0][6] == "Footscray"
+    assert rows[0][7] == centre.name
+    assert rows[0][8] == "WAITING"
+    assert rows[0][16] == "'+call"
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "waitlist.export")).all()
     assert len(audits) == 1

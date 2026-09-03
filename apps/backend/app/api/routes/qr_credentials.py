@@ -91,8 +91,8 @@ def _preview_credential(
 def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
     row = db.execute(
         text(
-            "SELECT s.legacy_sevadar_id, m.first_name, m.last_name, m.preferred_name, "
-            "s.photo_file_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
+            "SELECT s.simsv1_sevadar_id, s.simsv1_card_id, m.first_name, m.last_name, "
+            "m.preferred_name, s.photo_file_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
@@ -109,7 +109,8 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
     return CheckInPersonRead(
         display_name=name or "Unnamed sevadar",
         human_ref=references.get(sevadar_id),
-        legacy_sevadar_id=row.legacy_sevadar_id,
+        simsv1_sevadar_id=row.simsv1_sevadar_id,
+        simsv1_card_id=row.simsv1_card_id,
         photo_url=photo_url(row.photo_file_id),
     )
 

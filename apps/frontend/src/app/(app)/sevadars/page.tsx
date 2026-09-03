@@ -631,7 +631,7 @@ export default function SevadarsPage() {
                           )}
                         </div>
                         <div className="faint" style={{ fontSize: 12 }}>
-                          {displayReference(s.human_ref, s.legacy_sevadar_id)}
+                          {displayReference(s.human_ref, s.simsv1_sevadar_id)}
                         </div>
                       </div>
                     </div>

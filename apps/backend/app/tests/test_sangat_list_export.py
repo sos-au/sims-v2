@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 
 import pytest
 from sqlmodel import Session, select
@@ -17,6 +18,7 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/sangat/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -54,6 +56,7 @@ def _make_sangat(
     email: str = "person@example.com",
     gender: GenderEnum = GenderEnum.FEMALE,
     as_sevadar: bool = False,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sangat:
     sangat = Sangat(
         centre_id=centre_id,
@@ -71,6 +74,7 @@ def _make_sangat(
                 status=SevadarStatus.ACTIVE,
                 email=email,
                 birth_year=1990,
+                simsv1_sevadar_id=simsv1_sevadar_id,
             )
         )
     session.commit()
@@ -84,7 +88,14 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     user = _make_user(session, "exp02-admin")
     _assign(session, user, centre.id)
 
-    alpha = _make_sangat(session, centre.id, "=Asha", email="+x@ex.com", as_sevadar=True)
+    alpha = _make_sangat(
+        session,
+        centre.id,
+        "=Asha",
+        email="+x@ex.com",
+        as_sevadar=True,
+        simsv1_sevadar_id=421,
+    )
     family_id = create_family(
         session, centre_id=centre.id, suburb="Footscray", state="VIC", actor_id=user.id
     )
@@ -103,6 +114,15 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     resp = authz_client.get(API, params={"centre_id": centre.id, "filter": "sevadars"})
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert "Melbourne Regional Centre" in resp.text or centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
+    scope = json.loads(resp.headers["X-Filter-Scope"])
+    assert scope["centres"] == [centre.name]
+    assert scope["selected_centre"] == centre.name
+    assert "allowed_centres" not in scope
+    assert "centre_id" not in scope
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "sangat_list.csv" in resp.headers.get("Content-Disposition", "")
@@ -133,13 +153,13 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     ]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 1
-    assert rows[0][0] == "Internal reference"
+    assert rows[0][0] == "Unavailable"
     assert alpha.id not in text
     assert rows[0][1] == "'=Asha"
     assert rows[0][6] == "'+x@ex.com"
     assert rows[0][8] == centre.name
     assert rows[0][9] == "Footscray"
-    assert rows[0][11] == "Yes"
+    assert rows[0][13] == "#421"
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sangat.export")).all()
     assert len(audits) == 1

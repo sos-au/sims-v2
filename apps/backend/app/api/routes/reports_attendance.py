@@ -6,8 +6,7 @@ Read-only report under /reports/attendance. CSV export requires
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, date
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -22,6 +21,7 @@ from app.api.deps import (
     require_totp_assurance,
 )
 from app.models.centre import Centre
+from app.services.export_presentation import public_export_headers
 from app.services.sevadar_attendance_report import (
     SevadarAttendanceReportResponse,
     build_sevadar_attendance_export,
@@ -135,7 +135,9 @@ def export_sevadar_attendance_report(
                 else None
             ),
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=audit_centres,
+                centre_id=filters.centre_id,
                 date_from=start,
                 search=filters.search,
                 date_to=end,
@@ -156,7 +158,9 @@ def export_sevadar_attendance_report(
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres={filters.centre_id},
+                centre_id=filters.centre_id,
                 date_from=filters.date_from,
                 search=filters.search,
                 date_to=filters.date_to,
@@ -186,7 +190,9 @@ def export_sevadar_attendance_report(
             actor_id=current_user.id,
             centre_id=filters.centre_id,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=None if scoped is None else set(scoped),
+                centre_id=filters.centre_id,
                 date_from=start,
                 date_to=end,
                 search=filters.search,
@@ -221,18 +227,8 @@ def export_sevadar_attendance_report(
             detail=str(exc),
         ) from exc
 
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
-        },
+        headers=public_export_headers(result),
     )

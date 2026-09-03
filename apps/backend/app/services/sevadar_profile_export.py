@@ -91,7 +91,7 @@ def load_profile_photo_bytes(db: Session, photo_file_id: str | None) -> tuple[by
 
 
 def freeze_filter_scope(*, sevadar_id: str) -> dict[str, Any]:
-    return {"sevadar_id": sevadar_id}
+    return {"sevadar": sevadar_id}
 
 
 def record_export_denied(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 from datetime import date
 
 import pytest
@@ -19,6 +20,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/seva/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -52,7 +54,7 @@ def _make_sevadar(
     first_name: str,
     *,
     last_name: str = "Worker",
-    legacy_id: int | None = None,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -69,7 +71,7 @@ def _make_sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
         birth_year=1985,
-        legacy_sevadar_id=legacy_id,
+        simsv1_sevadar_id=simsv1_sevadar_id,
     )
     session.add(sd)
     session.commit()
@@ -113,7 +115,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.add(event)
     session.flush()
 
-    alpha = _make_sevadar(session, centre.id, "=Asha", last_name="Alpha", legacy_id=501)
+    alpha = _make_sevadar(session, centre.id, "=Asha", last_name="Alpha", simsv1_sevadar_id=501)
     beta = _make_sevadar(session, centre.id, "Beta", last_name="Closed")
     other_sd = _make_sevadar(session, other.id, "Other", last_name="Centre")
 
@@ -169,6 +171,17 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     resp = authz_client.get(API, params={"centre_id": centre.id})
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
+    scope = json.loads(resp.headers["X-Filter-Scope"])
+    assert scope["centres"] == [centre.name]
+    assert scope["selected_centre"] == centre.name
+    assert "allowed_centres" not in scope
+    assert "centre_id" not in scope
+    assert "seva_area_id" not in scope
+    assert "event_id" not in scope
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "seva_assignment_list.csv" in resp.headers.get("Content-Disposition", "")
@@ -177,12 +190,12 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
     assert all_rows[0][0].startswith("# SIMS")
-    data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Seva ID")
+    data_rows = [r for r in all_rows if r and not str(r[0]).startswith("# ")]
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Sevadar ID")
     assert data_rows[header_idx][:6] == [
-        "Seva ID",
         "Sevadar ID",
-        "Legacy ID",
+        "SIMSv1_Sevadar_ID",
+        "SIMSv1_Card_ID",
         "First Name",
         "Last Name",
         "Centre",
@@ -195,9 +208,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][8] == "Dishwash"
     assert by_name["'=Asha"][9] == "RELIEF_SEVADAR"
     assert by_name["'=Asha"][10] == "ACTIVE"
+    assert by_name["'=Asha"][13] == "Weekly"
     assert by_name["'=Asha"][14] == "'+note"
     assert by_name["Beta"][10] == "CLOSED"
-    assert other_sd.id not in {r[1] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "seva.export")).all()
     assert len(audits) == 1

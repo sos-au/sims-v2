@@ -4,5 +4,5 @@ export function displayReference(
 ): string {
   if (humanRef) return humanRef;
   if (legacyId != null) return `#${legacyId}`;
-  return "—";
+  return "Unavailable";
 }

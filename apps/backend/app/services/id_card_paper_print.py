@@ -235,7 +235,8 @@ def list_paper_print_candidates(
     if q:
         where.append(
             "(m.first_name LIKE :q OR m.last_name LIKE :q "
-            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q OR EXISTS ("
+            f"OR {cast_text_expr('sd.simsv1_sevadar_id', db)} LIKE :q "
+            "OR sd.simsv1_card_id LIKE :q OR EXISTS ("
             "SELECT 1 FROM external_identifier_alias alias "
             "WHERE alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = sd.id "
@@ -256,7 +257,8 @@ def list_paper_print_candidates(
     ).scalar_one()
     rows = db.execute(
         text(
-            "SELECT sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, sd.photo_file_id, "
+            "SELECT sd.id, m.first_name, m.last_name, sd.simsv1_sevadar_id, "
+            "sd.simsv1_card_id, sd.photo_file_id, "
             "m.gender, "
             "EXISTS ("
             "  SELECT 1 FROM qr_credential q "
@@ -281,11 +283,12 @@ def list_paper_print_candidates(
             sevadar_human_ref=sevadar_refs.get(row[0]),
             first_name=row[1],
             last_name=row[2],
-            gender=str(row[5]) if row[5] is not None else None,
-            legacy_sevadar_id=row[3],
-            photo_url=_photo_url(row[4]),
-            has_photo=bool(row[4]),
-            has_active_qr=bool(row[6]),
+            gender=str(row[6]) if row[6] is not None else None,
+            simsv1_sevadar_id=row[3],
+            simsv1_card_id=row[4],
+            photo_url=_photo_url(row[5]),
+            has_photo=bool(row[5]),
+            has_active_qr=bool(row[7]),
         )
         for row in rows
     ]
@@ -902,7 +905,7 @@ def prepare_print_batch(
                 human_reference=current_human_references(
                     db, entity_type="sevadar", entity_uuids=[sevadar.id]
                 ).get(sevadar.id),
-                legacy_id=sevadar.legacy_sevadar_id,
+                simsv1_sevadar_id=sevadar.simsv1_sevadar_id,
             )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

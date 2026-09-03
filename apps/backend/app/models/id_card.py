@@ -200,7 +200,8 @@ class IdCardRead(SQLModel):
     comments: Optional[str] = None
     sevadar_first_name: Optional[str] = None
     sevadar_last_name: Optional[str] = None
-    legacy_sevadar_id: Optional[int] = None
+    simsv1_sevadar_id: Optional[int] = None
+    simsv1_card_id: Optional[str] = None
     photo_url: Optional[str] = None
 
 
@@ -368,7 +369,8 @@ class PaperPrintCandidate(SQLModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     gender: Optional[str] = None
-    legacy_sevadar_id: Optional[int] = None
+    simsv1_sevadar_id: Optional[int] = None
+    simsv1_card_id: Optional[str] = None
     photo_url: Optional[str] = None
     has_photo: bool = False
     has_active_qr: bool = False

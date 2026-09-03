@@ -372,7 +372,6 @@ export async function printDownloadErrorMessage(
 }
 
 export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
-  batchId: string;
   itemCount: number;
   skippedMissingPhoto: number;
   placeholderCount: number;
@@ -392,7 +391,6 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
     a.click();
     URL.revokeObjectURL(url);
     return {
-      batchId: res.headers["x-id-card-batch-id"] ?? "",
       itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
       skippedMissingPhoto: Number(
         res.headers["x-id-card-skipped-missing-photo"] ?? 0,
@@ -408,7 +406,6 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
 }
 
 export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
-  batchId: string;
   itemCount: number;
   skippedMissingPhoto: number;
   placeholderCount: number;
@@ -429,7 +426,6 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
     a.click();
     URL.revokeObjectURL(url);
     return {
-      batchId: res.headers["x-id-card-batch-id"] ?? "",
       itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
       skippedMissingPhoto: Number(
         res.headers["x-id-card-skipped-missing-photo"] ?? 0,

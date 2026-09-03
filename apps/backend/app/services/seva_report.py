@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.sangat import TitleEnum
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -150,6 +151,7 @@ def format_cert_expiry(expiry: date | datetime | str | None) -> str:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -160,15 +162,14 @@ def freeze_filter_scope(
     event_id: str | None,
     limit: int,
 ) -> dict[str, Any]:
-    centres = None if allowed_centres is None else sorted(allowed_centres)
     return {
-        "centre_ids": centres,
-        "centre_id": centre_id,
-        "category_id": category_id,
-        "area_id": area_id,
-        "sub_area_id": sub_area_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
+        "category": seva_area_path(db, category_id),
+        "area": seva_area_path(db, area_id),
+        "sub_area": seva_area_path(db, sub_area_id),
         "role": role,
-        "event_id": event_id,
+        "event": event_name(db, event_id),
         "limit": limit,
     }
 
@@ -463,7 +464,6 @@ def render_seva_report_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS seva report"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -568,6 +568,7 @@ def build_seva_export(
     generated_at = datetime.now(UTC)
     stream_expires_at = generated_at + STREAM_TTL
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         category_id=category_id,

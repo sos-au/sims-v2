@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 
 import pytest
 from sqlmodel import Session, select
@@ -18,6 +19,7 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/families/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -116,6 +118,15 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Foot"})
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
+    scope = json.loads(resp.headers["X-Filter-Scope"])
+    assert scope["centres"] == [centre.name]
+    assert scope["selected_centre"] == centre.name
+    assert "allowed_centres" not in scope
+    assert "centre_id" not in scope
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "family_list.csv" in resp.headers.get("Content-Disposition", "")
@@ -139,7 +150,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     ]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 1
-    assert rows[0][0] == "Internal reference"
+    assert rows[0][0] == "Unavailable"
     assert family_id not in text
     assert rows[0][1] == "'=Footscray"
     assert rows[0][4] == centre.name
@@ -188,6 +199,10 @@ def test_export_includes_sangat_member_comments(authz_client, session: Session) 
     authz_client.set_user(user)
     resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Foot"})
     assert resp.status_code == 200, resp.text
+    assert_no_uuid_in_download(resp)
+    assert centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
 
     rows = [row for row in csv.reader(io.StringIO(resp.text)) if row and not row[0].startswith("#")]
     header_idx = next(i for i, row in enumerate(rows) if row[0] == "Family ID")
@@ -239,10 +254,14 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
     resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Asha Person"})
 
     assert resp.status_code == 200, resp.text
+    assert_no_uuid_in_download(resp)
+    assert centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
     rows = [row for row in csv.reader(io.StringIO(resp.text)) if row and not row[0].startswith("#")]
     header_idx = next(i for i, row in enumerate(rows) if row[0] == "Family ID")
     assert rows[header_idx + 1] == [
-        "Internal reference",
+        "Unavailable",
         "Elsewhere",
         "VIC",
         "",

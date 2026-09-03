@@ -15,6 +15,7 @@ from app.models.role_enum import Role
 from app.models.seva import SevaStatus
 from app.models.seva_area import SevaArea
 from app.services.allocation_report_export import csv_neutralise
+from app.tests.export_assertions import assert_no_uuid_in_download
 from app.tests.test_allocation_report import (
     _add_demand,
     _add_seva,
@@ -99,13 +100,12 @@ def test_export_formula_neutralised(authz_client, session: Session) -> None:
     assert "'@CMD|drop" in text
     # Raw formula cells must not appear unquoted as a CSV field start
     reader = csv.reader(io.StringIO(text))
-    data_rows = [r for r in reader if r and not r[0].startswith("#") and r[0] != "event_id"]
+    data_rows = [r for r in reader if r and not r[0].startswith("#") and r[0] != "Event"]
     for row in data_rows:
-        if len(row) < 7:
+        if len(row) < 5:
             continue
-        assert not row[1].startswith("=")
-        # seva_area_name is after category_name + area_name (v1 taxonomy columns)
-        assert not row[6].startswith("@")
+        assert not row[0].startswith("=")
+        assert not row[4].startswith("@")
 
 
 def test_export_checksum_and_frozen_filters(authz_client, session: Session) -> None:
@@ -124,18 +124,26 @@ def test_export_checksum_and_frozen_filters(authz_client, session: Session) -> N
     resp = authz_client.get(EXPORT, params=params)
     assert resp.status_code == 200
     body = resp.content
+    assert_no_uuid_in_download(resp)
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "X-Generated-At" in resp.headers
-    assert "X-Generation-Id" in resp.headers
+    assert "X-Generation-Id" not in resp.headers
     assert "X-Stream-Expires-At" in resp.headers
     scope = json.loads(resp.headers["X-Filter-Scope"])
-    assert scope["event_id"] == event.id
-    assert scope["category_id"] == category.id
-    assert scope["area_id"] == area.id
-    assert scope["sub_area_id"] == leaf.id
-    assert _centre.id in (scope["centre_ids"] or [])
-    assert f'"event_id": "{event.id}"' in body.decode("utf-8") or event.id in body.decode("utf-8")
+    assert scope == {
+        "centres": [_centre.name],
+        "event": event.name,
+        "category": category.name,
+        "area": f"{category.name} / {area.name}",
+        "sub_area": f"{category.name} / {area.name} / {leaf.name}",
+        "limit": 1000,
+    }
+    text = body.decode("utf-8")
+    for label in (event.name, _centre.name, category.name, area.name, leaf.name):
+        assert label in text
+    for identifier in (event.id, _centre.id, category.id, area.id, leaf.id):
+        assert identifier not in text
 
 
 def test_export_total_matches_summary(authz_client, session: Session) -> None:
@@ -176,12 +184,24 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
     assert export.status_code == 200
     rows = list(csv.reader(io.StringIO(export.content.decode("utf-8"))))
     total = next(r for r in rows if len(r) > 1 and r[1] == "TOTAL")
-    # Columns: event_id, event_name, centre_id, category_name, area_name,
-    # seva_area_id, seva_area_name, required_count, allocated, variance, status
-    assert int(total[7]) == report["summary"]["required_count"]
-    assert int(total[8]) == report["summary"]["allocated"]
-    assert int(total[9]) == report["summary"]["variance"]
-    assert total[10] == report["summary"]["status"]
+    # Columns: Event, Centre, Category, Area, Sub-area, Required,
+    # Allocated, Variance, Status
+    assert int(total[5]) == report["summary"]["required_count"]
+    assert int(total[6]) == report["summary"]["allocated"]
+    assert int(total[7]) == report["summary"]["variance"]
+    assert total[8] == report["summary"]["status"]
+    header = next(r for r in rows if r and r[0] == "Event")
+    assert header == [
+        "Event",
+        "Centre",
+        "Category",
+        "Area",
+        "Sub-area",
+        "Required",
+        "Allocated",
+        "Variance",
+        "Status",
+    ]
 
 
 def test_export_success_audit_correlates_checksum(authz_client, session: Session) -> None:
@@ -192,17 +212,18 @@ def test_export_success_audit_correlates_checksum(authz_client, session: Session
     authz_client.set_user(user)
     resp = authz_client.get(EXPORT)
     assert resp.status_code == 200
-    generation_id = resp.headers["X-Generation-Id"]
+    assert_no_uuid_in_download(resp)
     checksum = resp.headers["X-Checksum-SHA256"]
     audits = session.exec(
         select(AuditLog).where(
             AuditLog.entity_type == "allocation_report_export",
-            AuditLog.entity_id == generation_id,
+            AuditLog.created_by == user.id,
             AuditLog.action == "reports.allocation.export",
         )
     ).all()
     assert len(audits) == 1
+    assert audits[0].entity_id
     assert audits[0].new_value == checksum
     assert audits[0].created_by == user.id
     scope = json.loads(audits[0].old_value or "{}")
-    assert "event_id" in scope
+    assert scope["event"] is None

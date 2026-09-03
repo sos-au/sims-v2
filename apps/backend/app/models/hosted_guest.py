@@ -6,7 +6,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-from pydantic import field_validator
+from pydantic import ConfigDict, field_validator
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -60,6 +60,10 @@ class GuestHandoffPacket(SQLModel):
     (no shared storage/URL) can recreate a local profile photo on import.
     """
 
+    # Unknown packet keys remain available for version-1 hash verification.
+    # Imports use declared fields.
+    model_config = ConfigDict(extra="allow")
+
     version: int = Field(default=1, ge=1, le=1)
     handoff_id: str = Field(min_length=1, max_length=36)
     home_sevadar_id: str = Field(min_length=1, max_length=36)
@@ -76,7 +80,6 @@ class GuestHandoffPacket(SQLModel):
     email: Optional[str] = Field(default=None, max_length=255)
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
     is_initiated: bool = False
-    year_initiated: Optional[int] = Field(default=None, ge=1900, le=2100)
     certificates: list[GuestHandoffCertificate] = Field(default_factory=list)
     # Optional embedded profile photo (portable; not a URL).
     photo_content_type: Optional[str] = Field(default=None, max_length=100)

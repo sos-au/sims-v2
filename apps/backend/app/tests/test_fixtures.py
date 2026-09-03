@@ -107,6 +107,24 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
     }
 
 
+def test_demo_seed_derives_simsv1_card_id_from_centre_state(session: Session):
+    seed_demo_data(session)
+    sevadar = session.exec(
+        select(Sevadar).where(Sevadar.sangat_id == sangat_fixture_id("synthetic-02"))
+    ).one()
+
+    assert sevadar.simsv1_sevadar_id == 9102
+    assert sevadar.simsv1_card_id == "39102"
+
+
+def test_additional_profiles_reject_removed_year_field():
+    payload = fixtures._read_fixture(fixtures.SYNTHETIC_PROFILES_FIXTURE)
+    payload["sevadars"][0]["year_initiated"] = 2020
+
+    with pytest.raises(ValueError, match="unexpected fields"):
+        fixtures._validate_synthetic_profile_payload(payload)
+
+
 def test_demo_seed_reuses_legacy_family_link(session: Session):
     seed_reference_data(session)
     sangat_ids = [sangat_fixture_id("mel-bedi-mira"), sangat_fixture_id("mel-bedi-nikhil")]
@@ -216,7 +234,7 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
         == "harpreet.kaur@example.invalid"
     )
     assert (
-        session.exec(select(Sevadar).where(Sevadar.legacy_sevadar_id == 9130)).one().status.value
+        session.exec(select(Sevadar).where(Sevadar.simsv1_sevadar_id == 9130)).one().status.value
         == "Blocked"
     )
 

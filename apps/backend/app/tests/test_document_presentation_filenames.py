@@ -47,12 +47,16 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
 
 
 def _make_sevadar(
-    session: Session, centre_id: str, first_name: str, *, legacy_id: int | None = 123
+    session: Session, centre_id: str, first_name: str, *, simsv1_sevadar_id: int | None = 123
 ) -> Sevadar:
     sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Test")
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, legacy_sevadar_id=legacy_id)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        simsv1_sevadar_id=simsv1_sevadar_id,
+    )
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -95,7 +99,7 @@ def test_document_download_uses_presentation_filename(authz_client, session: Ses
     user = _make_user(session)
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id, "Asha", legacy_id=123)
+    sd = _make_sevadar(session, centre.id, "Asha", simsv1_sevadar_id=123)
 
     dtype = authz_client.post(
         f"{API}/sevadar-document-types",
@@ -128,7 +132,7 @@ def test_document_replace_bumps_presentation_version(authz_client, session: Sess
     user = _make_user(session, "p3-replace")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id, "Bala", legacy_id=45)
+    sd = _make_sevadar(session, centre.id, "Bala", simsv1_sevadar_id=45)
 
     dtype = authz_client.post(
         f"{API}/sevadar-document-types",
@@ -164,7 +168,7 @@ def test_certificate_evidence_download_uses_presentation_filename(
     user = _make_user(session, "p3-cert")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id, "Chet", legacy_id=123)
+    sd = _make_sevadar(session, centre.id, "Chet", simsv1_sevadar_id=123)
 
     ct = CertificateType(
         centre_id=centre.id,
@@ -207,7 +211,7 @@ def test_document_download_uses_human_ref_when_legacy_id_missing(
     user = _make_user(session, "p3-href")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id, "Dev", legacy_id=None)
+    sd = _make_sevadar(session, centre.id, "Dev", simsv1_sevadar_id=None)
 
     session.add(
         ExternalIdentifierAlias(

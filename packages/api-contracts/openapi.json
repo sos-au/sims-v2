@@ -2517,7 +2517,26 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -2526,15 +2545,7 @@
                 "type": "null"
               }
             ],
-            "title": "Legacy Sevadar Id"
-          },
-          "sangat_id": {
-            "title": "Sangat Id",
-            "type": "string"
-          },
-          "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "enum": [
@@ -2926,17 +2937,6 @@
             ],
             "title": "Human Ref"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "photo_url": {
             "anyOf": [
               {
@@ -2947,6 +2947,28 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
           }
         },
         "required": [
@@ -3180,7 +3202,26 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -3189,15 +3230,7 @@
                 "type": "null"
               }
             ],
-            "title": "Legacy Sevadar Id"
-          },
-          "sangat_id": {
-            "title": "Sangat Id",
-            "type": "string"
-          },
-          "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "enum": [
@@ -3264,7 +3297,26 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -3273,15 +3325,7 @@
                 "type": "null"
               }
             ],
-            "title": "Legacy Sevadar Id"
-          },
-          "sangat_id": {
-            "title": "Sangat Id",
-            "type": "string"
-          },
-          "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "enum": [
@@ -5163,6 +5207,7 @@
         "type": "object"
       },
       "GuestHandoffPacket": {
+        "additionalProperties": true,
         "description": "Portable guest visit record exchanged between centre deployments.\n\nPhoto bytes travel as base64 inside the packet so separate SIMS instances\n(no shared storage/URL) can recreate a local profile photo on import.",
         "properties": {
           "birth_year": {
@@ -5411,19 +5456,6 @@
             "minimum": 1.0,
             "title": "Version",
             "type": "integer"
-          },
-          "year_initiated": {
-            "anyOf": [
-              {
-                "maximum": 2100.0,
-                "minimum": 1900.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year Initiated"
           }
         },
         "required": [
@@ -5913,17 +5945,6 @@
             "title": "Issued At",
             "type": "string"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "photo_url": {
             "anyOf": [
               {
@@ -6004,6 +6025,28 @@
               }
             ],
             "title": "Sevadar Last Name"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "$ref": "#/components/schemas/IdCardStatus"
@@ -6238,17 +6281,6 @@
             "title": "Issued At",
             "type": "string"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "photo_url": {
             "anyOf": [
               {
@@ -6329,6 +6361,28 @@
               }
             ],
             "title": "Sevadar Last Name"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "$ref": "#/components/schemas/IdCardStatus"
@@ -6975,7 +7029,26 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -6984,15 +7057,7 @@
                 "type": "null"
               }
             ],
-            "title": "Legacy Sevadar Id"
-          },
-          "sangat_id": {
-            "title": "Sangat Id",
-            "type": "string"
-          },
-          "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "enum": [
@@ -7604,17 +7669,6 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "photo_url": {
             "anyOf": [
               {
@@ -7640,6 +7694,28 @@
           "sevadar_id": {
             "title": "Sevadar Id",
             "type": "string"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
           }
         },
         "required": [
@@ -11922,6 +11998,28 @@
             "title": "Sevadar Name",
             "type": "string"
           },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -12292,17 +12390,6 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "middle_name": {
             "anyOf": [
               {
@@ -12439,6 +12526,28 @@
             "title": "Seva History",
             "type": "array"
           },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
+          },
           "state": {
             "anyOf": [
               {
@@ -12475,17 +12584,6 @@
               }
             ],
             "title": "Title"
-          },
-          "year_initiated": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year Initiated"
           }
         },
         "required": [
@@ -12821,17 +12919,6 @@
             ],
             "title": "Last Name"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "mobile": {
             "anyOf": [
               {
@@ -12890,6 +12977,28 @@
               }
             ],
             "title": "Seva Continuous Start Date"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
           },
           "status": {
             "title": "Status",
@@ -13219,17 +13328,6 @@
                 "type": "null"
               }
             ]
-          },
-          "year_initiated": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year Initiated"
           }
         },
         "required": [
@@ -13519,17 +13617,6 @@
                 "type": "null"
               }
             ]
-          },
-          "year_initiated": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year Initiated"
           }
         },
         "title": "SevadarUpdate",
@@ -13637,17 +13724,6 @@
           "status": {
             "$ref": "#/components/schemas/SevadarStatus",
             "default": "Pipeline"
-          },
-          "year_initiated": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year Initiated"
           }
         },
         "required": [
@@ -13737,17 +13813,6 @@
             "title": "Is Initiated",
             "type": "boolean"
           },
-          "legacy_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy Sevadar Id"
-          },
           "previous_occupation": {
             "anyOf": [
               {
@@ -13825,10 +13890,18 @@
             ],
             "title": "Seva Continuous Start Date"
           },
-          "status": {
-            "$ref": "#/components/schemas/SevadarStatus"
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
           },
-          "year_initiated": {
+          "simsv1_sevadar_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -13837,7 +13910,10 @@
                 "type": "null"
               }
             ],
-            "title": "Year Initiated"
+            "title": "Simsv1 Sevadar Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SevadarStatus"
           }
         },
         "required": [
@@ -13845,7 +13921,6 @@
           "sangat_id",
           "status",
           "birth_year",
-          "year_initiated",
           "is_initiated",
           "current_occupation",
           "previous_occupation",
@@ -19640,11 +19715,6 @@
             },
             "description": "Badgy workstation ZIP containing XLSX and card photos",
             "headers": {
-              "X-Id-Card-Batch-Id": {
-                "schema": {
-                  "type": "string"
-                }
-              },
               "X-Id-Card-Batch-Number": {
                 "schema": {
                   "type": "string"

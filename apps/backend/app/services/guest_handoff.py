@@ -253,7 +253,7 @@ def build_handoff_packet(
         text(
             "SELECT s.first_name, s.last_name, s.preferred_name, s.title, s.gender, "
             "s.mobile, sd.email, sd.birth_year, sd.photo_file_id, "
-            "sd.is_initiated, sd.year_initiated "
+            "sd.is_initiated "
             "FROM sevadar sd JOIN sangat s ON s.id = sd.sangat_id WHERE sd.id = :sid"
         ),
         {"sid": sevadar_id},
@@ -288,7 +288,6 @@ def build_handoff_packet(
         "email": row[6],
         "birth_year": row[7],
         "is_initiated": bool(row[9]),
-        "year_initiated": row[10],
         "certificates": [c.model_dump() for c in certificates],
         "photo_content_type": photo["photo_content_type"],
         "photo_filename": photo["photo_filename"],
@@ -498,7 +497,6 @@ def import_hosted_guest(
         status=SevadarStatus.ACTIVE,
         profile_kind=SevadarProfileKind.HOSTED_GUEST.value,
         is_initiated=packet.is_initiated,
-        year_initiated=packet.year_initiated,
         birth_year=packet.birth_year,
         created_by=actor_id,
         updated_by=actor_id,

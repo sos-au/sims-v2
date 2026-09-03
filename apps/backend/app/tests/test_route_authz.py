@@ -485,7 +485,7 @@ def test_feedback_roster_keeps_legacy_uuid_prefix_matching() -> None:
     row = SimpleNamespace(
         mid="0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21",
         human_ref="SVD-MEL-000001",
-        legacy_sevadar_id=None,
+        simsv1_sevadar_id=None,
     )
 
     by_reference, by_prefix = _feedback_roster_indexes([row])

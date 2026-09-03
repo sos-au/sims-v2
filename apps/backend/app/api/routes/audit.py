@@ -290,7 +290,7 @@ def list_audit_log(
         ),
         centre_id=query.centre_id,
         centre_reference=(
-            db.get(Centre, requested_centre_id).code if requested_centre_id else None
+            db.get(Centre, requested_centre_id).name if requested_centre_id else None
         ),
         event_class=query.event_class,
         action=query.action,
@@ -399,7 +399,7 @@ def export_audit_log(
         ),
         centre_id=query.centre_id,
         centre_reference=(
-            db.get(Centre, requested_centre_id).code if requested_centre_id else None
+            db.get(Centre, requested_centre_id).name if requested_centre_id else None
         ),
         event_class=query.event_class,
         action=query.action,
@@ -434,7 +434,6 @@ def export_audit_log(
     headers = {
         "Content-Disposition": f'attachment; filename="{result.filename}"',
         "X-Checksum-SHA256": result.checksum_sha256,
-        "X-Generation-Id": result.generation_id,
         "X-Generated-At": result.generated_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "X-Classification": result.classification,
         "X-Row-Count": str(result.row_count),

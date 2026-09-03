@@ -105,14 +105,14 @@ def display_card_code(
     card_code: str,
     *,
     human_reference: str | None = None,
-    legacy_id: int | None = None,
+    simsv1_sevadar_id: int | None = None,
 ) -> str:
     if not _LEGACY_UUID_CARD_CODE.fullmatch(card_code):
         return card_code
     if human_reference:
         return f"IDC-{human_reference}"
-    if legacy_id is not None:
-        return f"IDC-{legacy_id}"
+    if simsv1_sevadar_id is not None:
+        return f"IDC-{simsv1_sevadar_id}"
     return "IDC-INTERNAL"
 
 
@@ -122,21 +122,23 @@ def _to_read(
     *,
     first_name: str | None = None,
     last_name: str | None = None,
-    legacy_sevadar_id: int | None = None,
+    simsv1_sevadar_id: int | None = None,
+    simsv1_card_id: str | None = None,
     sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
 ) -> IdCardRead:
     if first_name is None:
         row = db.execute(
             text(
-                "SELECT m.first_name, m.last_name, sd.legacy_sevadar_id, sd.photo_file_id "
+                "SELECT m.first_name, m.last_name, sd.simsv1_sevadar_id, "
+                "sd.simsv1_card_id, sd.photo_file_id "
                 "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
                 "WHERE sd.id = :sid"
             ),
             {"sid": card.sevadar_id},
         ).first()
         if row:
-            first_name, last_name, legacy_sevadar_id, photo_file_id = row
+            first_name, last_name, simsv1_sevadar_id, simsv1_card_id, photo_file_id = row
     if sevadar_human_ref is None:
         sevadar_human_ref = current_human_references(
             db,
@@ -151,7 +153,7 @@ def _to_read(
         card_code=display_card_code(
             card.card_code,
             human_reference=sevadar_human_ref,
-            legacy_id=legacy_sevadar_id,
+            simsv1_sevadar_id=simsv1_sevadar_id,
         ),
         status=_status(card.status),
         issued_at=card.issued_at,
@@ -164,7 +166,8 @@ def _to_read(
         comments=card.comments,
         sevadar_first_name=first_name,
         sevadar_last_name=last_name,
-        legacy_sevadar_id=legacy_sevadar_id,
+        simsv1_sevadar_id=simsv1_sevadar_id,
+        simsv1_card_id=simsv1_card_id,
         photo_url=_photo_url(photo_file_id),
     )
 
@@ -227,8 +230,8 @@ def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
     ).first()
     if alias is not None and alias.external_id:
         return str(alias.external_id)
-    if sevadar.legacy_sevadar_id is not None:
-        return f"IDC-{sevadar.legacy_sevadar_id}"
+    if sevadar.simsv1_sevadar_id is not None:
+        return f"IDC-{sevadar.simsv1_sevadar_id}"
     human_ref = current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar.id]).get(
         sevadar.id
     )
@@ -647,11 +650,12 @@ def list_id_cards(
         params["status"] = status_filter.value
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
-        legacy_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.legacy_sevadar_id", db)], db)
+        simsv1_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.simsv1_sevadar_id", db)], db)
         where.append(
             "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
-            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q "
-            f"OR {legacy_card_code} LIKE :q OR EXISTS ("
+            f"OR {cast_text_expr('sd.simsv1_sevadar_id', db)} LIKE :q "
+            "OR sd.simsv1_card_id LIKE :q "
+            f"OR {simsv1_card_code} LIKE :q OR EXISTS ("
             "SELECT 1 FROM external_identifier_alias alias "
             "WHERE alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = c.sevadar_id "
@@ -674,7 +678,8 @@ def list_id_cards(
     ).scalar_one()
     rows = db.execute(
         text(
-            "SELECT c.id, sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, sd.photo_file_id "
+            "SELECT c.id, sd.id, m.first_name, m.last_name, sd.simsv1_sevadar_id, "
+            "sd.simsv1_card_id, sd.photo_file_id "
             "FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "
@@ -700,8 +705,9 @@ def list_id_cards(
                 card,
                 first_name=row[2],
                 last_name=row[3],
-                legacy_sevadar_id=row[4],
-                photo_file_id=row[5],
+                simsv1_sevadar_id=row[4],
+                simsv1_card_id=row[5],
+                photo_file_id=row[6],
                 sevadar_human_ref=sevadar_refs.get(row[1]),
             )
         )

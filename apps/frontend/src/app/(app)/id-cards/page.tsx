@@ -343,7 +343,7 @@ export default function IdCardsPage() {
                             <div className="faint" style={{ fontSize: 11 }}>
                               {displayReference(
                                 c.sevadar_human_ref,
-                                c.legacy_sevadar_id,
+                                c.simsv1_sevadar_id,
                               )}
                             </div>
                           </div>
@@ -352,6 +352,11 @@ export default function IdCardsPage() {
                     </td>
                     <td>
                       <code style={{ fontSize: 12.5 }}>{c.card_code}</code>
+                      {c.simsv1_card_id && (
+                        <div className="faint" style={{ fontSize: 11 }}>
+                          SIMS v1 card ID: {c.simsv1_card_id}
+                        </div>
+                      )}
                     </td>
                     <td className="faint" style={{ fontSize: 13 }}>
                       {formatDisplayDate(c.issued_at.slice(0, 10)) ?? "—"}

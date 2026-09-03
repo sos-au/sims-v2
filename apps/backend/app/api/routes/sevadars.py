@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Optional
 
@@ -85,6 +85,7 @@ from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.duplicate_matching import effective_duplicate_threshold
+from app.services.export_presentation import public_export_headers
 from app.services.family_household import (
     create_family,
     family_state_for_sangat,
@@ -102,7 +103,6 @@ from app.services.files import photo_url as _photo_url
 from app.services.identifiers import (
     allocate_human_reference_for_request,
     current_human_references,
-    display_reference,
 )
 from app.services.people_search import apply_search
 from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
@@ -291,7 +291,8 @@ class SevadarListItem(SQLModel):
     human_ref: Optional[str] = None
     sangat_id: str
     sangat_human_ref: Optional[str] = None
-    legacy_sevadar_id: Optional[int] = None
+    simsv1_sevadar_id: Optional[int] = None
+    simsv1_card_id: Optional[str] = None
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
@@ -314,7 +315,8 @@ class SevadarDetail(SQLModel):
     human_ref: Optional[str] = None
     sangat_id: str
     sangat_human_ref: Optional[str] = None
-    legacy_sevadar_id: Optional[int] = None
+    simsv1_sevadar_id: Optional[int] = None
+    simsv1_card_id: Optional[str] = None
     profile_kind: str = "PERMANENT"
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -331,7 +333,6 @@ class SevadarDetail(SQLModel):
     suburb: Optional[str] = None
     state: Optional[str] = None
     birth_year: Optional[int] = None
-    year_initiated: Optional[int] = None
     is_initiated: bool = False
     current_occupation: Optional[str] = None
     relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
@@ -459,7 +460,6 @@ class SevadarUpdate(SQLModel):
     status: Optional[SevadarStatus] = None
     email: Optional[str] = None
     birth_year: Optional[int] = None
-    year_initiated: Optional[int] = None
     is_initiated: Optional[bool] = None
     induction_completed: Optional[bool] = None
     induction_completed_at: Optional[date] = None
@@ -508,7 +508,6 @@ class SevadarRegister(SQLModel):
     comments: Optional[str] = None
     email: Optional[str] = None
     birth_year: Optional[int] = None
-    year_initiated: Optional[int] = None
     is_initiated: bool = False
     induction_completed: bool = False
     current_occupation: Optional[str] = None
@@ -978,8 +977,11 @@ def _detail_to_profile_pdf_input(
     photo_bytes: bytes | None = None,
     photo_suffix: str = ".jpg",
 ) -> SevadarProfilePdfInput:
+    public_reference = detail.human_ref or (
+        f"#{detail.simsv1_sevadar_id}" if detail.simsv1_sevadar_id is not None else "Unavailable"
+    )
     return SevadarProfilePdfInput(
-        sevadar_id=display_reference(detail.human_ref, detail.legacy_sevadar_id),
+        sevadar_id=public_reference,
         first_name=detail.first_name,
         last_name=detail.last_name,
         mobile=detail.mobile,
@@ -990,7 +992,12 @@ def _detail_to_profile_pdf_input(
         birth_year=detail.birth_year,
         languages=list(detail.languages),
         certificates=[
-            ProfileCertItem(name=c.name, status=c.status.title()) for c in detail.certificates
+            ProfileCertItem(
+                name=c.name,
+                status=c.status.title(),
+                expiry_date=c.expiry_date,
+            )
+            for c in detail.certificates
         ],
         emergency_contacts=[
             ProfileEmergencyContact(
@@ -1107,12 +1114,12 @@ def list_sevadars(
 
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Sangat is already joined above. A
-    # numeric token also matches the old (legacy Django) sevadar id.
+    # historical SIMS v1 Sevadar ID and card ID.
     stmt = apply_search(
         stmt,
         search,
         phone_cols=["mobile", "alt_phone"],
-        numeric_id_col="sevadar.legacy_sevadar_id",
+        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.simsv1_card_id"],
     )
 
     if category_leaf_ids is not None:
@@ -1199,7 +1206,8 @@ def list_sevadars(
                 human_ref=sevadar_refs.get(sd.id),
                 sangat_id=sd.sangat_id,
                 sangat_human_ref=sangat_refs.get(sd.sangat_id),
-                legacy_sevadar_id=sd.legacy_sevadar_id,
+                simsv1_sevadar_id=sd.simsv1_sevadar_id,
+                simsv1_card_id=sd.simsv1_card_id,
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
@@ -1276,6 +1284,7 @@ def export_sevadars_csv(
                 else None
             ),
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=audit_centres,
                 **filter_kwargs,
             ),
@@ -1289,6 +1298,7 @@ def export_sevadars_csv(
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres={centre_id},
                 **filter_kwargs,
             ),
@@ -1305,6 +1315,7 @@ def export_sevadars_csv(
             actor_id=current_user.id,
             centre_id=centre_id,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=None if scoped is None else set(scoped),
                 **filter_kwargs,
             ),
@@ -1332,19 +1343,11 @@ def export_sevadars_csv(
             detail=str(exc),
         ) from exc
 
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+            **public_export_headers(result),
             "Cache-Control": "no-store",
             "Pragma": "no-cache",
             "Expires": "0",
@@ -1692,19 +1695,12 @@ def export_sevadar_profile_pdf(
             detail=str(exc),
         ) from exc
 
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+            **public_export_headers(result),
+            "Cache-Control": "no-store",
         },
     )
 
@@ -1799,7 +1795,8 @@ def get_sevadar(
             entity_type="sangat",
             entity_uuids=[sd.sangat_id],
         ).get(sd.sangat_id),
-        legacy_sevadar_id=sd.legacy_sevadar_id,
+        simsv1_sevadar_id=sd.simsv1_sevadar_id,
+        simsv1_card_id=sd.simsv1_card_id,
         profile_kind=getattr(sd, "profile_kind", None) or "PERMANENT",
         first_name=first_name,
         last_name=last_name,
@@ -1816,7 +1813,6 @@ def get_sevadar(
         suburb=suburb,
         state=state,
         birth_year=m_birth_year,
-        year_initiated=sd.year_initiated,
         is_initiated=sd.is_initiated,
         current_occupation=m_current_occupation,
         relevant_experience_yrs=sd.relevant_experience_yrs,
@@ -1900,7 +1896,6 @@ def update_sevadar(
         "status",
         "email",
         "birth_year",
-        "year_initiated",
         "relevant_experience_yrs",
         "is_initiated",
         "induction_completed",
@@ -1986,7 +1981,6 @@ def update_sevadar(
     for k in (
         "email",
         "birth_year",
-        "year_initiated",
         "relevant_experience_yrs",
         "is_initiated",
         "induction_completed",
@@ -2533,7 +2527,6 @@ def register_sevadar(
         email=body.email,
         status=sd_status,
         birth_year=body.birth_year,
-        year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
         current_occupation=body.current_occupation,
         relevant_experience_yrs=body.relevant_experience_yrs,

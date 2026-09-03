@@ -49,7 +49,7 @@ def build_search_clauses(
     alias: str,
     phone_cols: Optional[list[str]] = None,
     prefix: str = "sw",
-    numeric_id_col: Optional[str] = None,
+    numeric_id_cols: Optional[list[str]] = None,
 ) -> tuple[list[str], dict]:
     """Build AND-ed SQL search predicates for the raw-SQL list endpoints.
 
@@ -65,16 +65,12 @@ def build_search_clauses(
         ``["mobile"]``.
     prefix:
         Bind-parameter name prefix, kept unique per call site.
-    numeric_id_col:
-        An extra fully-qualified numeric column (e.g.
-        ``"sevadar.legacy_sevadar_id"``) to OR into a digit token's match —
-        lets a search box double as an id lookup. Omit for callers with no
-         such column (sangat, waitlist).
-
-    Returns ``(fragments, params)`` — each fragment is a parenthesised boolean
-    expression to be joined with ``AND``; ``params`` holds the bound values.
+    numeric_id_cols:
+        Extra fully-qualified identifier columns to OR into a digit token's
+        match. Omit for callers with no identifier lookup.
     """
     phone_cols = phone_cols or ["mobile"]
+    numeric_id_cols = numeric_id_cols or []
     fragments: list[str] = []
     params: dict = {}
     if not search:
@@ -92,8 +88,10 @@ def build_search_clauses(
             ors = " OR ".join(
                 f"{_normalise_phone_sql(f'{alias}.{col}')} LIKE :{key}" for col in phone_cols
             )
-            if numeric_id_col:
-                ors += f" OR CAST({numeric_id_col} AS CHAR) LIKE :{key}"
+            if numeric_id_cols:
+                ors += " OR " + " OR ".join(
+                    f"CAST({column} AS CHAR) LIKE :{key}" for column in numeric_id_cols
+                )
             fragments.append(f"({ors})")
         else:
             params[key] = f"%{token}%"
@@ -106,17 +104,14 @@ def apply_search(
     search: Optional[str],
     *,
     phone_cols: Optional[list[str]] = None,
-    numeric_id_col: Optional[str] = None,
+    numeric_id_cols: Optional[list[str]] = None,
 ):
-    """Append the name+phone search predicates to a SQLModel ``select`` stmt.
-
-    The statement must already join the ``sangat`` table (SQLAlchemy emits its
-    ``__tablename__`` — ``sangat`` — into the SQL, which ``text()`` fragments
-    reference). Phone columns are matched on ``sangat`` unless qualified. See
-    :func:`build_search_clauses` for ``numeric_id_col``.
-    """
+    """Append the name+phone+identifier predicates to a SQLModel statement."""
     fragments, params = build_search_clauses(
-        search, alias="sangat", phone_cols=phone_cols, numeric_id_col=numeric_id_col
+        search,
+        alias="sangat",
+        phone_cols=phone_cols,
+        numeric_id_cols=numeric_id_cols,
     )
     for frag in fragments:
         stmt = stmt.where(text(frag))

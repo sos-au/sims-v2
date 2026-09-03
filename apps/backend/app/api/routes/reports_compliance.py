@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, date
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -26,6 +25,7 @@ from app.services.compliance_report import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.export_presentation import public_export_headers
 
 router = APIRouter(prefix="/reports/compliance", tags=["reports-compliance"])
 
@@ -129,6 +129,7 @@ def export_compliance_report(
     filters: Annotated[ComplianceReportFilters, Depends()],
 ) -> Response:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=None if access.is_national else set(access.centre_ids),
         centre_id=filters.centre_id,
         certificate_type_id=filters.certificate_type_id,
@@ -151,7 +152,17 @@ def export_compliance_report(
             reason="reports.compliance.export",
         )
         raise
-    filter_scope["effective_centres"] = sorted(scoped) if scoped is not None else "ALL"
+    filter_scope = freeze_filter_scope(
+        db,
+        allowed_centres=None if scoped is None else set(scoped),
+        centre_id=filters.centre_id,
+        certificate_type_id=filters.certificate_type_id,
+        lead_days=filters.lead_days,
+        induction_status=filters.induction_status,
+        certificate_status=filters.certificate_status,
+        as_of=filters.as_of,
+        limit=filters.limit,
+    )
     if filters.centre_id is not None and db.get(Centre, filters.centre_id) is None:
         record_export_denied(
             db,
@@ -198,18 +209,8 @@ def export_compliance_report(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
-        },
+        headers=public_export_headers(result),
     )

@@ -7,16 +7,17 @@
  * At full parity with the Edit form — every editable part of the profile is
  * captured here, just starting blank (no seeding):
  *  - Personal details (incl. suburb)
- *  - Sevadar details (occupations, year initiated, status, init/induction, comments)
+ *  - Sevadar details (status, initiation, induction, occupations, comments)
+ *  - Parent and other emergency contacts (normalised to emergency contacts)
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
- *  - Emergency contacts (repeatable rows, sent as {name, phone, relationship, is_primary})
  */
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fields";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
@@ -34,6 +35,13 @@ import { useSangat } from "@/lib/sangat-api";
 import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
 import type { SangatDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
+import {
+  buildEmergencyContactPayload,
+  hasContactContent,
+  newContactRow,
+  parentContactError,
+  type ContactRow,
+} from "@/lib/sevadar-contact-utils";
 import { getTodayIsoDate } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
@@ -68,37 +76,6 @@ function blankCertRow(): CertRow {
   };
 }
 
-/** Relationship enum options for an emergency contact (value = UPPERCASE enum). */
-const RELATIONSHIPS: { value: string; label: string }[] = [
-  { value: "PARENT", label: "Parent" },
-  { value: "SPOUSE", label: "Spouse" },
-  { value: "SIBLING", label: "Sibling" },
-  { value: "CHILD", label: "Child" },
-  { value: "FAMILY", label: "Family" },
-  { value: "FRIEND", label: "Friend" },
-  { value: "OTHER", label: "Other" },
-];
-
-/** One editable emergency-contact row in local form state. */
-interface ContactRow {
-  key: string;
-  name: string;
-  phone: string;
-  relationship: string;
-  is_primary: boolean;
-}
-
-let contactKeySeq = 0;
-function blankContactRow(relationship = ""): ContactRow {
-  contactKeySeq += 1;
-  return {
-    key: `contact-${contactKeySeq}`,
-    name: "",
-    phone: "",
-    relationship,
-    is_primary: false,
-  };
-}
 function isDuplicateCandidate(value: unknown): value is DuplicateCandidate {
   if (value === null || typeof value !== "object") return false;
   return (
@@ -260,7 +237,6 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     email: "",
     suburb: prefill?.suburb ?? "",
     birth_year: null,
-    year_initiated: null,
     is_initiated: false,
     induction_completed: false,
     current_occupation: "",
@@ -298,7 +274,10 @@ function AddSevadarForm({
   );
   const [langIds, setLangIds] = React.useState<string[]>([]);
   const [certs, setCerts] = React.useState<CertRow[]>([]);
-  const [contacts, setContacts] = React.useState<ContactRow[]>([]);
+  const [parentContacts, setParentContacts] = React.useState<ContactRow[]>(
+    () => [newContactRow("PARENT"), newContactRow("PARENT")],
+  );
+  const [otherContacts, setOtherContacts] = React.useState<ContactRow[]>([]);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [duplicateCandidate, setDuplicateCandidate] =
     React.useState<DuplicateCandidate | null>(null);
@@ -311,12 +290,14 @@ function AddSevadarForm({
   const [pendingRegistration, setPendingRegistration] =
     React.useState<SevadarRegister | null>(null);
 
-  // Under-14 emphasis: a parent/guardian contact is expected.
   const age =
     form.birth_year != null
       ? Number(getTodayIsoDate(centre?.timezone).slice(0, 4)) - form.birth_year
       : null;
   const isUnder14 = age != null && age < 14;
+  const parentRequired = isUnder14 && form.status === "Active";
+  const showParentContacts =
+    isUnder14 || parentContacts.some((row) => hasContactContent(row));
 
   const set = (k: keyof SevadarRegister, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -334,18 +315,21 @@ function AddSevadarForm({
   const removeCert = (key: string) =>
     setCerts((cur) => cur.filter((r) => r.key !== key));
 
-  const setContact = (key: string, patch: Partial<ContactRow>) =>
-    setContacts((cur) =>
-      cur.map((r) => (r.key === key ? { ...r, ...patch } : r)),
+  const setParentContact = (key: string, patch: Partial<ContactRow>) =>
+    setParentContacts((cur) =>
+      cur.map((row) => (row.key === key ? { ...row, ...patch } : row)),
     );
 
-  // Default a new row's relationship to PARENT for under-14s, otherwise unset.
-  const addContact = () =>
-    setContacts((cur) => [...cur, blankContactRow(isUnder14 ? "PARENT" : "")]);
+  const setOtherContact = (key: string, patch: Partial<ContactRow>) =>
+    setOtherContacts((cur) =>
+      cur.map((row) => (row.key === key ? { ...row, ...patch } : row)),
+    );
 
-  const removeContact = (key: string) =>
-    setContacts((cur) => cur.filter((r) => r.key !== key));
+  const addOtherContact = () =>
+    setOtherContacts((cur) => [...cur, newContactRow()]);
 
+  const removeOtherContact = (key: string) =>
+    setOtherContacts((cur) => cur.filter((row) => row.key !== key));
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
@@ -357,6 +341,17 @@ function AddSevadarForm({
     if (!centreId) return toast.error("Select a centre first");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
+
+    const parentError = parentContacts
+      .map((row, index) =>
+        parentContactError(row, parentRequired && index === 0, index + 1),
+      )
+      .find(Boolean);
+    if (parentError) return toast.error(parentError);
+    if (otherContacts.some((row) => !row.name.trim() && row.phone.trim())) {
+      return toast.error("Enter a name for each other emergency contact.");
+    }
+
     const payload: SevadarRegister = {
       ...form,
       title: form.title || null,
@@ -371,14 +366,10 @@ function AddSevadarForm({
           expiry_date: r.expiry_date || null,
           review_status: r.review_status,
         })),
-      emergency_contacts: contacts
-        .filter((r) => r.name.trim())
-        .map((r) => ({
-          name: r.name.trim(),
-          phone: r.phone.trim() || null,
-          relationship: r.relationship || null,
-          is_primary: r.is_primary,
-        })),
+      emergency_contacts: buildEmergencyContactPayload([
+        ...parentContacts,
+        ...otherContacts,
+      ]),
     };
     setPendingRegistration(payload);
     register.mutate(payload, {
@@ -577,8 +568,19 @@ function AddSevadarForm({
           </Field>
         </div>
       </div>
+      {/* 2. Parent and other emergency contacts */}
 
-      {/* 2. Sevadar details */}
+      <SevadarContactFields
+        parentContacts={parentContacts}
+        otherContacts={otherContacts}
+        showParentContacts={showParentContacts}
+        parentRequired={parentRequired}
+        onParentChange={setParentContact}
+        onOtherChange={setOtherContact}
+        onAddOther={addOtherContact}
+        onRemoveOther={removeOtherContact}
+      />
+      {/* 3. Sevadar details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sevadar details
@@ -592,19 +594,6 @@ function AddSevadarForm({
               style={{ width: "100%" }}
             />
           </div>
-          <Field label="Year initiated">
-            <input
-              style={inputStyle}
-              type="number"
-              value={form.year_initiated ?? ""}
-              onChange={(e) =>
-                set(
-                  "year_initiated",
-                  e.target.value ? Number(e.target.value) : null,
-                )
-              }
-            />
-          </Field>
           <Field label="Status">
             <select
               style={inputStyle}
@@ -668,7 +657,7 @@ function AddSevadarForm({
         </div>
       </div>
 
-      {/* Languages */}
+      {/* 4. Languages */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Languages
@@ -811,129 +800,6 @@ function AddSevadarForm({
         )}
       </div>
 
-      {/* 7. Emergency contacts */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ justifyContent: "space-between", marginBottom: 4 }}
-        >
-          <h2 className="sec" style={{ fontSize: 14 }}>
-            Emergency contacts
-          </h2>
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={addContact}
-          >
-            <Icon name="plus" /> Add contact
-          </button>
-        </div>
-        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
-          Who to reach in an emergency. Mark the main person as primary.
-        </p>
-
-        {isUnder14 && (
-          <div
-            className="row"
-            style={{
-              gap: 8,
-              alignItems: "center",
-              padding: "8px 12px",
-              marginBottom: 14,
-              borderRadius: 9,
-              fontSize: 12.5,
-              fontWeight: 600,
-              color: "var(--warn-ink, var(--ink))",
-              background: "var(--warn-tint, var(--surface-2))",
-              border: "1px solid var(--warn-tint, var(--line))",
-            }}
-          >
-            <Icon
-              name="warning"
-              style={{ width: 15, height: 15, flexShrink: 0 }}
-            />
-            Under 14 — a parent/guardian contact is required.
-          </div>
-        )}
-
-        {contacts.length === 0 ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No emergency contacts yet. Use “Add contact” to record one.
-          </p>
-        ) : (
-          <div className="col" style={{ gap: 12 }}>
-            {contacts.map((row) => (
-              <div key={row.key} className="task8-repeatable-grid">
-                <Field label="Name">
-                  <input
-                    style={inputStyle}
-                    value={row.name}
-                    onChange={(e) =>
-                      setContact(row.key, { name: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="Phone">
-                  <input
-                    style={inputStyle}
-                    value={row.phone}
-                    onChange={(e) =>
-                      setContact(row.key, { phone: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="Relationship">
-                  <select
-                    style={inputStyle}
-                    value={row.relationship}
-                    onChange={(e) =>
-                      setContact(row.key, { relationship: e.target.value })
-                    }
-                  >
-                    <option value="">Select…</option>
-                    {RELATIONSHIPS.map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <label
-                  className="row"
-                  style={{
-                    gap: 7,
-                    height: 38,
-                    alignItems: "center",
-                    cursor: "pointer",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: "var(--ink-soft)",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={row.is_primary}
-                    onChange={(e) =>
-                      setContact(row.key, { is_primary: e.target.checked })
-                    }
-                  />
-                  Primary
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => removeContact(row.key)}
-                  aria-label="Remove contact"
-                  style={{ height: 38 }}
-                >
-                  <Icon name="x" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
       <DuplicateReviewDialog
         open={duplicateCandidate !== null}
         candidate={duplicateCandidate}
@@ -944,14 +810,10 @@ function AddSevadarForm({
           mobile: form.mobile,
           email: form.email,
           suburb: form.suburb,
-          emergency_contacts: contacts
-            .filter((row) => row.name.trim())
-            .map((row) => ({
-              name: row.name.trim(),
-              phone: row.phone.trim() || null,
-              relationship: row.relationship || null,
-              is_primary: row.is_primary,
-            })),
+          emergency_contacts: buildEmergencyContactPayload([
+            ...parentContacts,
+            ...otherContacts,
+          ]),
         }}
         centreId={centreId || ""}
         onOpenChange={(open) => {

@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
 from app.services.family_household import family_search_where_parts
 from app.services.identifiers import current_human_references, display_reference
 
@@ -92,6 +93,7 @@ class FamilyExportResult:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -99,8 +101,8 @@ def freeze_filter_scope(
     limit: int,
 ) -> dict[str, Any]:
     return {
-        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
-        "centre_id": centre_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
         "search": search,
         "limit": limit,
     }
@@ -204,7 +206,7 @@ def build_family_export_rows(
                 suburb=suburb,
                 state=state_raw,
                 postcode=postcode,
-                centre_name=centres.get(f_centre_id, f_centre_id or ""),
+                centre_name=centres.get(f_centre_id, UNAVAILABLE),
                 sangat_count=len(members),
                 sevadar_count=sevadar_counts.get(fid, 0),
                 members="; ".join(members),
@@ -227,7 +229,6 @@ def render_family_list_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS family list export"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -283,6 +284,7 @@ def build_family_list_export(
     centre_id_for_audit: str | None = None,
 ) -> FamilyExportResult:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         search=search,
