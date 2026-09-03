@@ -22,6 +22,12 @@ from app.models.base import new_uuid
 from app.models.seva_area import SevaArea
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import (
+    centre_name,
+    centre_scope,
+    event_name,
+    seva_area_path,
+)
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
 
@@ -30,9 +36,9 @@ STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 CSV_COLUMNS = [
-    "Seva ID",
     "Sevadar ID",
-    "Legacy ID",
+    "SIMSv1_Sevadar_ID",
+    "SIMSv1_Card_ID",
     "First Name",
     "Last Name",
     "Centre",
@@ -69,9 +75,9 @@ def _as_date(value: date | datetime | str | None) -> date | None:
 
 @dataclass(frozen=True)
 class SevaAssignmentExportRow:
-    seva_id: str
     sevadar_id: str
-    legacy_sevadar_id: int | None
+    simsv1_sevadar_id: int | None
+    simsv1_card_id: str | None
     first_name: str | None
     last_name: str | None
     centre_name: str
@@ -100,6 +106,7 @@ class SevaAssignmentExportResult:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -112,13 +119,13 @@ def freeze_filter_scope(
     limit: int,
 ) -> dict[str, Any]:
     return {
-        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
-        "centre_id": centre_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
         "category": category,
         "status": status,
         "role": role,
-        "seva_area_id": seva_area_id,
-        "event_id": event_id,
+        "seva_area": seva_area_path(db, seva_area_id),
+        "event": event_name(db, event_id),
         "search": search,
         "limit": limit,
     }
@@ -206,7 +213,12 @@ def build_seva_assignment_export_rows(
         )
 
     if search:
-        frags, sparams = build_search_clauses(search, alias="m", phone_cols=["mobile", "alt_phone"])
+        frags, sparams = build_search_clauses(
+            search,
+            alias="m",
+            phone_cols=["mobile", "alt_phone"],
+            numeric_id_cols=["sv.simsv1_sevadar_id", "sv.simsv1_card_id"],
+        )
         where.extend(frags)
         params.update(sparams)
 
@@ -215,7 +227,8 @@ def build_seva_assignment_export_rows(
         SELECT
             s.id AS seva_id,
             sv.id AS sevadar_id,
-            sv.legacy_sevadar_id AS legacy_sevadar_id,
+            sv.simsv1_sevadar_id AS simsv1_sevadar_id,
+            sv.simsv1_card_id AS simsv1_card_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
             c.name AS centre_name,
@@ -258,9 +271,9 @@ def build_seva_assignment_export_rows(
         end = _as_date(r.end_date)
         rows.append(
             SevaAssignmentExportRow(
-                seva_id=r.seva_id,
-                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.legacy_sevadar_id),
-                legacy_sevadar_id=r.legacy_sevadar_id,
+                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
+                simsv1_sevadar_id=r.simsv1_sevadar_id,
+                simsv1_card_id=r.simsv1_card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
@@ -288,7 +301,6 @@ def render_seva_assignment_list_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS seva assignment list export"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -297,9 +309,9 @@ def render_seva_assignment_list_csv(
     for row in rows:
         writer.writerow(
             [
-                csv_neutralise(row.seva_id),
                 csv_neutralise(row.sevadar_id),
-                csv_neutralise(row.legacy_sevadar_id if row.legacy_sevadar_id is not None else ""),
+                csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
+                csv_neutralise(row.simsv1_card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.centre_name),
@@ -355,6 +367,7 @@ def build_seva_assignment_list_export(
     centre_id_for_audit: str | None = None,
 ) -> SevaAssignmentExportResult:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         category=category,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 
 import pytest
 from sqlmodel import Session, select
@@ -18,6 +19,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/sevadars/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -55,7 +57,7 @@ def _make_sevadar(
     email: str = "worker@example.com",
     gender: GenderEnum = GenderEnum.FEMALE,
     status: SevadarStatus = SevadarStatus.ACTIVE,
-    legacy_id: int | None = None,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -71,7 +73,7 @@ def _make_sevadar(
         email=email,
         status=status,
         birth_year=1985,
-        legacy_sevadar_id=legacy_id,
+        simsv1_sevadar_id=simsv1_sevadar_id,
     )
     session.add(sd)
     session.commit()
@@ -116,7 +118,12 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.flush()
 
     alpha = _make_sevadar(
-        session, centre.id, "=Asha", last_name="Alpha", email="+x@ex.com", legacy_id=101
+        session,
+        centre.id,
+        "=Asha",
+        last_name="Alpha",
+        email="+x@ex.com",
+        simsv1_sevadar_id=101,
     )
     beta = _make_sevadar(
         session, centre.id, "Beta", last_name="Inactive", status=SevadarStatus.ON_BREAK
@@ -137,6 +144,17 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     resp = authz_client.get(API, params={"centre_id": centre.id, "status": "Active"})
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
+    scope = json.loads(resp.headers["X-Filter-Scope"])
+    assert scope["centres"] == [centre.name]
+    assert scope["selected_centre"] == centre.name
+    assert "allowed_centres" not in scope
+    assert "centre_id" not in scope
+    assert "seva_area_id" not in scope
+    assert scope["seva_area"] is None
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "sevadar_list.csv" in resp.headers.get("Content-Disposition", "")
@@ -146,10 +164,11 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     all_rows = list(reader)
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Legacy ID")
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMSv1_Sevadar_ID")
     header = data_rows[header_idx]
     assert header == [
-        "Legacy ID",
+        "SIMSv1_Sevadar_ID",
+        "SIMSv1_Card_ID",
         "First Name",
         "Last Name",
         "Gender",
@@ -167,14 +186,14 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     ]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 1
-    assert rows[0][1] == "'=Asha"
-    assert rows[0][5] == "'+x@ex.com"
+    assert rows[0][2] == "'=Asha"
+    assert rows[0][6] == "'+x@ex.com"
     assert rows[0][0] == "101"
-    assert rows[0][8] == centre.name
-    assert rows[0][9].upper() == "PROPERTY"
-    assert rows[0][10].upper() == "KITCHEN"
-    assert rows[0][11] == "Dishwash"
-    assert rows[0][7] == "RELIEF_SEVADAR"
+    assert rows[0][9] == centre.name
+    assert rows[0][10].upper() == "PROPERTY"
+    assert rows[0][11].upper() == "KITCHEN"
+    assert rows[0][12] == "Dishwash"
+    assert rows[0][8] == "RELIEF_SEVADAR"
     assert beta.id not in {r[-1] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.export")).all()

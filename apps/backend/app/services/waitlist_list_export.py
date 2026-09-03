@@ -27,6 +27,13 @@ from app.models.sevadar import Sevadar
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import (
+    UNAVAILABLE,
+    centre_name,
+    centre_scope,
+    user_name,
+    waitlist_type_name,
+)
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
 
@@ -36,7 +43,6 @@ _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 CSV_COLUMNS = [
     "Queue #",
-    "Entry ID",
     "Sangat ID",
     "First Name",
     "Last Name",
@@ -74,7 +80,6 @@ def _yes_no(value: bool | None) -> str:
 @dataclass(frozen=True)
 class WaitlistExportRow:
     queue_no: int
-    entry_id: str
     sangat_id: str
     first_name: str | None
     last_name: str | None
@@ -107,6 +112,7 @@ class WaitlistExportResult:
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -122,14 +128,14 @@ def freeze_filter_scope(
     limit: int,
 ) -> dict[str, Any]:
     return {
-        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
-        "centre_id": centre_id,
-        "waitlist_type_id": waitlist_type_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
+        "waitlist_type": waitlist_type_name(db, waitlist_type_id),
         "status": status,
         "wednesday_available": wednesday_available,
         "is_available": is_available,
         "transport_mode": transport_mode,
-        "assigned_caller_id": assigned_caller_id,
+        "assigned_caller": user_name(db, assigned_caller_id),
         "search": search,
         "year": year,
         "birth_year": birth_year,
@@ -305,14 +311,13 @@ def build_waitlist_export_rows(
         rows.append(
             WaitlistExportRow(
                 queue_no=queue_no,
-                entry_id=entry.id,
                 sangat_id=display_reference(sangat_refs.get(entry.sangat_id)),
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
                 birth_year=birth_year_val,
                 suburb=suburb_lookup.get(entry.sangat_id),
-                centre_name=centres.get(entry.centre_id, entry.centre_id),
+                centre_name=centres.get(entry.centre_id, UNAVAILABLE),
                 status=entry.status.value,
                 wednesday_available=entry.wednesday_available,
                 is_available=entry.is_available,
@@ -339,7 +344,6 @@ def render_waitlist_list_csv(
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS waitlist list export"])
-    writer.writerow(["# generation_id", generation_id])
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
@@ -349,7 +353,6 @@ def render_waitlist_list_csv(
         writer.writerow(
             [
                 row.queue_no,
-                csv_neutralise(row.entry_id),
                 csv_neutralise(row.sangat_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
@@ -412,6 +415,7 @@ def build_waitlist_list_export(
     centre_id_for_audit: str | None = None,
 ) -> WaitlistExportResult:
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         waitlist_type_id=waitlist_type_id,

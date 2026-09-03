@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 
 import pytest
 from sqlmodel import Session, select
@@ -17,6 +18,7 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/sangat/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -103,6 +105,15 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     resp = authz_client.get(API, params={"centre_id": centre.id, "filter": "sevadars"})
     assert resp.status_code == 200, resp.text
     body = resp.content
+    assert_no_uuid_in_download(resp)
+    assert "Melbourne Regional Centre" in resp.text or centre.name in resp.text
+    assert centre.id not in resp.text
+    assert "x-generation-id" not in resp.headers
+    scope = json.loads(resp.headers["X-Filter-Scope"])
+    assert scope["centres"] == [centre.name]
+    assert scope["selected_centre"] == centre.name
+    assert "allowed_centres" not in scope
+    assert "centre_id" not in scope
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     assert "sangat_list.csv" in resp.headers.get("Content-Disposition", "")

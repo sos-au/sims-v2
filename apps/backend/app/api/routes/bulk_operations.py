@@ -154,7 +154,6 @@ def _export_headers(result: Any, resolution: SelectionResolution) -> dict[str, s
         "Content-Disposition": f'attachment; filename="{result.filename}"',
         "X-Checksum-SHA256": result.checksum_sha256,
         "X-Generated-At": generated,
-        "X-Generation-Id": result.generation_id,
         "X-Classification": result.classification,
         "X-Stream-Expires-At": expires,
         "X-Selection-Revision": resolution.selection_input_revision,

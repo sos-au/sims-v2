@@ -28,6 +28,7 @@ from app.models.user import Role as RoleModel
 from app.services import id_card_paper_print, privileged_assurance
 from app.services.bulk_operations import archive_entry_name
 from app.services.mfa_totp import ASSURANCE_PASSWORD
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -112,6 +113,9 @@ def test_selected_csv_exports_are_bounded_and_scope_checked(authz_client, sessio
     )
 
     assert response.status_code == 200, response.text
+    assert_no_uuid_in_download(response)
+    assert "X-Generation-Id" not in response.headers
+    assert response.headers["X-Selection-Revision"]
     assert response.headers["X-Selection-Included"] == "1"
     assert response.headers["X-Selection-Excluded"] == "2"
     assert "Included" in response.text
