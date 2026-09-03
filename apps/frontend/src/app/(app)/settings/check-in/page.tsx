@@ -173,8 +173,7 @@ export default function CheckInSettingsPage() {
                 <span className="settings-policy-copy">
                   <strong>{certificate.name}</strong>
                   <span className="settings-help">
-                    {certificate.code ? `${certificate.code} · ` : ""}Missing or
-                    expired records block check-in.
+                    Missing or expired records block check-in.
                   </span>
                 </span>
               </label>
