@@ -16,6 +16,7 @@ from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/id-cards/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -48,7 +49,7 @@ def _make_sevadar(
     centre_id: str,
     first_name: str,
     *,
-    legacy_id: int | None = None,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -60,7 +61,7 @@ def _make_sevadar(
     sd = Sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
-        legacy_sevadar_id=legacy_id,
+        simsv1_sevadar_id=simsv1_sevadar_id,
     )
     session.add(sd)
     session.commit()
@@ -75,9 +76,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
     authz_client.set_user(user)
 
-    alpha = _make_sevadar(session, centre.id, "=Asha", legacy_id=601)
-    beta = _make_sevadar(session, centre.id, "Beta", legacy_id=602)
-    other_sd = _make_sevadar(session, other.id, "Other", legacy_id=603)
+    alpha = _make_sevadar(session, centre.id, "=Asha", simsv1_sevadar_id=601)
+    beta = _make_sevadar(session, centre.id, "Beta", simsv1_sevadar_id=602)
+    other_sd = _make_sevadar(session, other.id, "Other", simsv1_sevadar_id=603)
 
     created_a = authz_client.post(
         "/api/v1/id-cards",
@@ -108,6 +109,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     authz_client.set_user(user)
     resp = authz_client.get(API, params={"centre_id": centre.id})
     assert resp.status_code == 200, resp.text
+    assert_no_uuid_in_download(resp)
     body = resp.content
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
@@ -118,25 +120,29 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     all_rows = list(reader)
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Card ID")
-    assert data_rows[header_idx][:6] == [
-        "Card ID",
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Card Code")
+    assert data_rows[header_idx][:7] == [
         "Card Code",
         "Sevadar ID",
-        "Legacy ID",
+        "SIMSv1_Sevadar_ID",
+        "SIMSv1_Card_ID",
         "First Name",
         "Last Name",
+        "Centre",
     ]
+    assert "Replaces Card Code" in data_rows[header_idx]
+    assert "Replaced By Card Code" in data_rows[header_idx]
+    assert "Card ID" not in data_rows[header_idx]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 2
     by_name = {r[4]: r for r in rows}
-    assert by_name["'=Asha"][1] == "IDC-601"
+    assert by_name["'=Asha"][0] == "IDC-601"
     assert by_name["'=Asha"][6] == centre.name
     assert by_name["'=Asha"][7] == "READY"
     assert by_name["'=Asha"][14] == "'+note"
     assert by_name["Beta"][14] == "permanent card"
     assert "Expires" not in data_rows[header_idx]
-    assert other_sd.id not in {r[2] for r in rows}
+    assert other_sd.id not in {r[1] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "id_cards.export")).all()
     assert len(audits) == 1

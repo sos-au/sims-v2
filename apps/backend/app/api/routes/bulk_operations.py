@@ -462,6 +462,7 @@ def _profile_archive_entries(
     entries: list[tuple[str, bytes]] = []
     excluded = [public_exclusion(item) for item in resolution.exclusions]
     rendered_bytes = 0
+    unavailable_sequence = 0
     for sevadar_id in resolution.included_ids:
         try:
             centre_id = _sevadar_centre_id(db, sevadar_id)
@@ -473,7 +474,7 @@ def _profile_archive_entries(
             )
             sd = db.get(Sevadar, sevadar_id)
             if sd is None:
-                excluded.append({"id": sevadar_id, "reason": "not_found"})
+                excluded.append({"id": "<redacted>", "reason": "not_found"})
                 continue
             photo_file_id = db.execute(
                 text("SELECT photo_file_id FROM sevadar WHERE id = :sid"),
@@ -495,20 +496,25 @@ def _profile_archive_entries(
                 )
             except Exception:
                 logger.exception("Profile PDF render failed", extra={"sevadar_id": sevadar_id})
-                excluded.append({"id": sevadar_id, "reason": "render_failed"})
+                excluded.append({"id": "<redacted>", "reason": "render_failed"})
                 continue
             rendered_bytes += len(body)
             if rendered_bytes > MAX_PROFILE_ARCHIVE_BYTES:
                 raise ProfileArchiveLimitError("Profile archive exceeds the 25 MB limit.")
-            entries.append((archive_entry_name(profile_pdf_filename(profile), sevadar_id), body))
+            if profile.sevadar_id == "Unavailable":
+                unavailable_sequence += 1
+                profile_name = f"profile-{unavailable_sequence:03d}.pdf"
+            else:
+                profile_name = profile_pdf_filename(profile)
+            entries.append((archive_entry_name(profile_name), body))
         except ProfileArchiveLimitError:
             raise
         except HTTPException:
-            excluded.append({"id": sevadar_id, "reason": "render_failed"})
+            excluded.append({"id": "<redacted>", "reason": "render_failed"})
         except ValueError:
-            excluded.append({"id": sevadar_id, "reason": "render_failed"})
+            excluded.append({"id": "<redacted>", "reason": "render_failed"})
         except RuntimeError:
-            excluded.append({"id": sevadar_id, "reason": "render_failed"})
+            excluded.append({"id": "<redacted>", "reason": "render_failed"})
     return entries, excluded
 
 
@@ -701,7 +707,6 @@ def export_selected_sevadar_profiles(
             "X-Stream-Expires-At": (generated_at + PROFILE_STREAM_TTL)
             .astimezone(UTC)
             .strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "X-Generation-Id": generation_id,
             "X-Classification": "TRANSIENT",
             "X-Selection-Revision": resolution.selection_input_revision,
             "X-Selection-Included": str(len(entries)),

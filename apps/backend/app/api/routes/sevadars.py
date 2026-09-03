@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Optional
 
@@ -103,7 +103,6 @@ from app.services.files import photo_url as _photo_url
 from app.services.identifiers import (
     allocate_human_reference_for_request,
     current_human_references,
-    display_reference,
 )
 from app.services.people_search import apply_search
 from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
@@ -978,8 +977,13 @@ def _detail_to_profile_pdf_input(
     photo_bytes: bytes | None = None,
     photo_suffix: str = ".jpg",
 ) -> SevadarProfilePdfInput:
+    public_reference = detail.human_ref or (
+        f"#{detail.simsv1_sevadar_id}"
+        if detail.simsv1_sevadar_id is not None
+        else "Unavailable"
+    )
     return SevadarProfilePdfInput(
-        sevadar_id=display_reference(detail.human_ref, detail.simsv1_sevadar_id),
+        sevadar_id=public_reference,
         first_name=detail.first_name,
         last_name=detail.last_name,
         mobile=detail.mobile,
@@ -1693,19 +1697,12 @@ def export_sevadar_profile_pdf(
             detail=str(exc),
         ) from exc
 
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+            **public_export_headers(result),
+            "Cache-Control": "no-store",
         },
     )
 

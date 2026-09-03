@@ -38,9 +38,16 @@ class SelectionResolution:
         }
 
 
-def public_exclusion(item: SelectionExclusion) -> dict[str, str]:
-    if item.reason in {"not_accessible", "not_found"}:
-        return {"id": "<redacted>", "reason": "not_available"}
+def public_exclusion(
+    item: SelectionExclusion,
+    *,
+    reference: str | None = None,
+    redact_id: bool = False,
+) -> dict[str, str]:
+    if reference:
+        return {"reference": reference, "reason": item.reason}
+    if redact_id or item.reason in {"not_accessible", "not_found"}:
+        return {"id": "<redacted>", "reason": item.reason if redact_id else "not_available"}
     return {"id": item.record_id, "reason": item.reason}
 
 
@@ -285,6 +292,11 @@ def build_profile_archive(
     manifest: dict[str, object],
 ) -> bytes:
     output = io.BytesIO()
+    names = {"manifest.json"}
+    for filename, _ in entries:
+        if filename in names:
+            raise ValueError(f"Duplicate profile archive member name: {filename}")
+        names.add(filename)
     with ZipFile(output, mode="w", compression=ZIP_DEFLATED) as archive:
         archive.writestr(
             "manifest.json",
@@ -300,8 +312,6 @@ def build_profile_archive(
     return result
 
 
-def archive_entry_name(profile_name: str, record_id: str) -> str:
+def archive_entry_name(profile_name: str) -> str:
     safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", profile_name)
-    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", record_id)
-    stem = safe_name.removesuffix(".pdf") or "profile"
-    return f"{stem}-{safe_id or 'record'}.pdf"
+    return safe_name if safe_name.endswith(".pdf") else f"{safe_name or 'profile'}.pdf"

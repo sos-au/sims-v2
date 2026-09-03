@@ -28,7 +28,7 @@ from app.models.user import Role as RoleModel
 from app.services import id_card_paper_print, privileged_assurance
 from app.services.bulk_operations import archive_entry_name
 from app.services.mfa_totp import ASSURANCE_PASSWORD
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import UUID_RE, assert_no_uuid_in_download
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -241,12 +241,20 @@ def test_selected_profile_archive_contains_manifest(authz_client, session: Sessi
     )
 
     assert response.status_code == 200, response.text
+    assert_no_uuid_in_download(response)
+    assert "X-Generation-Id" not in response.headers
     with ZipFile(io.BytesIO(response.content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
-        names = set(archive.namelist())
+        names = archive.namelist()
+    assert "selection_input_revision" in manifest
     assert len(manifest["included"]) == 2
     assert manifest["excluded"] == [{"id": "<redacted>", "reason": "not_available"}]
     assert all(name in names for name in manifest["included"])
+    assert all(UUID_RE.search(name.encode()) is None for name in names)
+    assert all(
+        UUID_RE.search(json.dumps(item).encode()) is None
+        for item in manifest.get("excluded", [])
+    )
     assert response.headers["X-Selection-Included"] == "2"
     assert session.exec(
         select(AuditLog).where(AuditLog.entity_type == "sevadar_profile_bulk_export")
@@ -346,7 +354,9 @@ def test_profile_render_failure_excludes_only_failed_profile(
     )
 
     assert response.status_code == 422
-    assert response.json()["detail"]["excluded"] == [{"id": sevadar.id, "reason": "render_failed"}]
+    assert response.json()["detail"]["excluded"] == [
+        {"id": "<redacted>", "reason": "render_failed"}
+    ]
 
 
 def test_selected_csv_failure_is_audited(
@@ -369,9 +379,8 @@ def test_selected_csv_failure_is_audited(
 
     assert session.exec(select(AuditLog).where(AuditLog.action == "sangat.export.failed")).all()
 
-
 def test_profile_archive_entry_names_cannot_escape_archive_root() -> None:
-    name = archive_entry_name("../../profile.pdf", "../../record")
+    name = archive_entry_name("../../profile.pdf")
     assert "/" not in name
     assert "\\" not in name
 
