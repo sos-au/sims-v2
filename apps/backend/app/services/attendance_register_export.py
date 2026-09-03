@@ -70,7 +70,7 @@ def csv_neutralise(value: Any) -> str:
 def _safe_card_reference(value: str | None) -> str | None:
     if value is None:
         return None
-    return _INTERNAL_UUID_GLOBAL.sub("Internal reference", value)
+    return _INTERNAL_UUID_GLOBAL.sub("Unavailable", value)
 
 
 def _as_iso_utc(value: datetime | str | None) -> str:

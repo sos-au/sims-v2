@@ -708,7 +708,7 @@ def display_reference(human_reference: str | None, legacy_id: int | str | None =
         return human_reference
     if legacy_id is not None:
         return f"#{legacy_id}"
-    return "Internal reference"
+    return "Unavailable"
 
 
 def create_external_alias(
