@@ -20,6 +20,7 @@ is import-deny only.
 
 import os
 import sqlite3
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -57,10 +58,10 @@ from app.services.audit_append_only import audit_log_mutation_window
 from app.services.centre_codes import allocate_centre_code
 from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.qr_credentials import digest_token, legacy_card_number
+from app.services.seva_area_taxonomy import generate_event_type_code, generate_seva_area_code
 from app.services.seva_service import EXCLUDED_AREA_NAMES
 
 SQLITE_PATH = os.environ.get("LEGACY_DB", "/app/legacy_db.sqlite3")
-DB_URL = os.environ["DB_URL"]
 INVALID_DEMAND_COUNT_ERRORS = (InvalidOperation, TypeError, ValueError)
 
 # ---------------------------------------------------------------------------
@@ -68,14 +69,225 @@ INVALID_DEMAND_COUNT_ERRORS = (InvalidOperation, TypeError, ValueError)
 # ---------------------------------------------------------------------------
 
 
-def canonical_event_type_code(value: object) -> str:
+def canonical_event_type_code(value: object) -> str | None:
     canonical = str(value).strip().casefold()
     return {
         "regs": REGULAR_SEVA_EVENT_TYPE_CODE,
         "regular_seva": REGULAR_SEVA_EVENT_TYPE_CODE,
         "mastr": MASTER_TOUR_EVENT_TYPE_CODE,
         "master_tour": MASTER_TOUR_EVENT_TYPE_CODE,
-    }.get(canonical, str(value)[:20])
+    }.get(canonical)
+
+
+def _event_type_id_for_import(
+    event_type_ids: dict[str, str],
+    source_code: object,
+) -> str | None:
+    source_key = str(source_code)
+    event_type_id = event_type_ids.get(source_key)
+    if event_type_id is not None:
+        return event_type_id
+    canonical_code = canonical_event_type_code(source_key)
+    return event_type_ids.get(canonical_code) if canonical_code is not None else None
+
+
+def event_type_code_for_import(
+    db: Session,
+    source_code: object,
+    display_name: object,
+) -> str:
+    """Return a canonical local event-type code for one imported value."""
+    reserved = canonical_event_type_code(source_code)
+    if reserved is not None:
+        return reserved
+    name = str(display_name or "").strip() or "Event type"
+    return generate_event_type_code(db, name)
+
+
+def _description_for(code_desc: Mapping[object, object], value: object, fallback: str) -> str:
+    description = code_desc.get(value)
+    if description is None:
+        description = code_desc.get(str(value))
+    return str(description or "").strip() or fallback
+
+
+def _ensure_event_type(
+    db: Session,
+    source_code: object,
+    display_name: object,
+    event_type_ids: dict[str, str],
+    event_type_codes: dict[str, str],
+    event_type_ids_by_code: dict[str, str],
+    event_type_codes_by_id: dict[str, str],
+) -> str:
+    source_key = str(source_code)
+    existing_id = event_type_ids.get(source_key)
+    if existing_id is not None:
+        return existing_id
+    name = str(display_name or "").strip() or "Event type"
+    code = event_type_code_for_import(db, source_key, name)
+    existing_id = event_type_ids_by_code.get(code)
+    if existing_id is not None:
+        event_type_ids[source_key] = existing_id
+        event_type_codes[source_key] = code
+        canonical_code = canonical_event_type_code(source_key)
+        if canonical_code is not None:
+            event_type_ids[canonical_code] = existing_id
+            event_type_codes[canonical_code] = code
+        return existing_id
+
+    event_type_id = new_id()
+    event_type_ids[source_key] = event_type_id
+    event_type_codes[source_key] = code
+    canonical_code = canonical_event_type_code(source_key)
+    if canonical_code is not None:
+        event_type_ids[canonical_code] = event_type_id
+        event_type_codes[canonical_code] = code
+    event_type_ids_by_code[code] = event_type_id
+    event_type_codes_by_id[event_type_id] = code
+    db.add(EventType(id=event_type_id, code=code, name=name, is_active=True))
+    db.flush()
+    return event_type_id
+
+
+def import_event_types(
+    db: Session,
+    rows: Sequence[Mapping[str, object]],
+    code_desc: Mapping[object, object],
+) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
+    """Import event types with reserved aliases processed before custom names."""
+    event_type_ids: dict[str, str] = {}
+    event_type_codes: dict[str, str] = {}
+    event_type_ids_by_code: dict[str, str] = {}
+    event_type_codes_by_id: dict[str, str] = {}
+    ordered_rows = sorted(
+        rows,
+        key=lambda row: (
+            canonical_event_type_code(row["field_value"]) is None,
+            str(row["field_value"]),
+        ),
+    )
+    for row in ordered_rows:
+        source_code = row["field_value"]
+        name = str(row["short_description"] or "").strip() or _description_for(
+            code_desc, source_code, "Event type"
+        )
+        _ensure_event_type(
+            db,
+            source_code,
+            name,
+            event_type_ids,
+            event_type_codes,
+            event_type_ids_by_code,
+            event_type_codes_by_id,
+        )
+    return event_type_ids, event_type_codes, event_type_ids_by_code, event_type_codes_by_id
+
+
+def import_seva_area_catalogues(
+    db: Session,
+    details: Sequence[Mapping[str, object]],
+    catalogue_owner_ids: Sequence[str],
+    code_desc: Mapping[object, object],
+    event_type_ids: dict[str, str],
+    event_type_codes_by_id: dict[str, str],
+) -> tuple[dict[tuple[str, object], str], dict[object, str]]:
+    """Import one local area hierarchy for each catalogue owner."""
+    if details and not catalogue_owner_ids:
+        raise RuntimeError("Cannot import seva areas without an imported centre")
+
+    cat_nodes: dict[tuple[str, str, str], str] = {}
+    area_nodes: dict[tuple[str, str, str, str], str] = {}
+    leaf_map: dict[tuple[str, object], str] = {}
+    leaf_event_type: dict[object, str] = {}
+    for catalogue_owner_id in catalogue_owner_ids:
+        for detail in details:
+            event_type_source = str(detail["event_type_id"])
+            category_source = str(detail["category_id"])
+            area_source = str(detail["seva_area_id"])
+            event_type_id = _event_type_id_for_import(event_type_ids, event_type_source)
+            if event_type_id is None:
+                raise RuntimeError(f"Missing imported event type: {event_type_source}")
+            event_type_code = event_type_codes_by_id.get(event_type_id)
+            if event_type_code is None:
+                raise RuntimeError(f"Missing imported event type code: {event_type_id}")
+
+            category_key = (catalogue_owner_id, event_type_id, category_source)
+            if category_key not in cat_nodes:
+                category_id = new_id()
+                category_name = _description_for(
+                    code_desc, detail["category_id"], "Unlabelled category"
+                )
+                cat_nodes[category_key] = category_id
+                db.add(
+                    SevaArea(
+                        id=category_id,
+                        parent_centre_id=catalogue_owner_id,
+                        parent_id=None,
+                        event_type_id=event_type_id,
+                        name=category_name,
+                        code=generate_seva_area_code(
+                            db,
+                            category_name,
+                            event_type_code,
+                            catalogue_owner_id,
+                        ),
+                        depth=0,
+                        is_active=True,
+                    )
+                )
+                db.flush()
+
+            area_key = (catalogue_owner_id, event_type_id, category_source, area_source)
+            if area_key not in area_nodes:
+                area_id = new_id()
+                area_name = _description_for(code_desc, detail["seva_area_id"], "Unlabelled area")
+                area_nodes[area_key] = area_id
+                category = db.get(SevaArea, cat_nodes[category_key])
+                if category is None:
+                    raise RuntimeError(f"Missing imported category: {category_key}")
+                db.add(
+                    SevaArea(
+                        id=area_id,
+                        parent_centre_id=catalogue_owner_id,
+                        parent_id=category.id,
+                        event_type_id=event_type_id,
+                        name=area_name,
+                        code=generate_seva_area_code(
+                            db,
+                            area_name,
+                            category.code,
+                            catalogue_owner_id,
+                        ),
+                        depth=1,
+                        is_active=True,
+                    )
+                )
+                db.flush()
+
+            area = db.get(SevaArea, area_nodes[area_key])
+            if area is None:
+                raise RuntimeError(f"Missing imported area: {area_key}")
+            leaf_id = new_id()
+            leaf_map[(catalogue_owner_id, detail["id"])] = leaf_id
+            leaf_event_type[detail["id"]] = event_type_id
+            leaf_name = str(detail["seva_sub_area"] or "").strip() or area.name
+            db.add(
+                SevaArea(
+                    id=leaf_id,
+                    parent_centre_id=catalogue_owner_id,
+                    parent_id=area.id,
+                    event_type_id=event_type_id,
+                    name=leaf_name,
+                    # Preserve the legacy detail bridge for optional attendance
+                    # context; the foreign key remains this local leaf ID.
+                    code=f"SAD{detail['id']}",
+                    depth=2,
+                    is_active=True,
+                )
+            )
+    db.flush()
+    return leaf_map, leaf_event_type
 
 
 def parse_date(v):
@@ -249,8 +461,9 @@ WIPE_ORDER = [
 
 def main():
     lite = sqlite3.connect(SQLITE_PATH)
+    db_url = os.environ["DB_URL"]
     lite.row_factory = sqlite3.Row
-    engine = create_configured_engine(DB_URL)
+    engine = create_configured_engine(db_url)
 
     # Preload Codes: field_value -> short_description
     code_desc = {}
@@ -299,129 +512,69 @@ def main():
         db.commit()
         counts["centre"] = len(centre_map)
 
-        # --- Event types (from Codes 'Event Type') ---
-        et_map = {}
-        for r in lite.execute(
+        # --- Event types and local catalogues ---
+        event_type_rows = lite.execute(
             "SELECT field_value, short_description FROM configmgmt_codes "
             "WHERE field_name='Event Type'"
-        ):
-            source_code = str(r["field_value"])
-            canonical_code = canonical_event_type_code(source_code)
-            existing_id = et_map.get(source_code) or et_map.get(canonical_code)
-            if existing_id is not None:
-                et_map[source_code] = existing_id
-                continue
-            eid = new_id()
-            et_map[source_code] = eid
-            et_map[canonical_code] = eid
-            db.add(
-                EventType(id=eid, code=canonical_code, name=r["short_description"], is_active=True)
-            )
-        db.commit()
-
-        def ensure_et(fv):
-            source_code = str(fv)
-            canonical_code = canonical_event_type_code(source_code)
-            if source_code not in et_map and canonical_code not in et_map:
-                eid = new_id()
-                et_map[source_code] = eid
-                et_map[canonical_code] = eid
-                db.add(
-                    EventType(
-                        id=eid,
-                        code=canonical_code,
-                        name=code_desc.get(fv, source_code),
-                        is_active=True,
-                    )
-                )
-                db.commit()
-            return et_map[source_code] if source_code in et_map else et_map[canonical_code]
-
-        # --- Seva-area hierarchy (category > area > sub-area) ---
-        cat_nodes = {}  # (et_fv, cat_fv) -> uuid
-        area_nodes = {}  # (et_fv, cat_fv, area_fv) -> uuid
-        leaf_map = {}  # seva_area_detail.id -> uuid
-        leaf_event_type: dict[int, str] = {}
-        used_codes = set()
-
-        def uniq_code(base):
-            code = base[:30]
-            i = 1
-            while code in used_codes:
-                suffix = f"~{i}"
-                code = base[: 30 - len(suffix)] + suffix
-                i += 1
-            used_codes.add(code)
-            return code
-
-        details = lite.execute("""
+        ).fetchall()
+        details = lite.execute(
+            """
             SELECT id, event_type_id, category_id, seva_area_id, seva_sub_area
             FROM sevamgmt_seva_area_detail
-        """).fetchall()
-        for d in details:
-            et_fv, cat_fv, area_fv = d["event_type_id"], d["category_id"], d["seva_area_id"]
-            et_id = ensure_et(et_fv)
-            # depth 0 — category
-            ck = (et_fv, cat_fv)
-            if ck not in cat_nodes:
-                nid = new_id()
-                cat_nodes[ck] = nid
-                db.add(
-                    SevaArea(
-                        id=nid,
-                        parent_id=None,
-                        event_type_id=et_id,
-                        name=code_desc.get(cat_fv, str(cat_fv)),
-                        code=uniq_code(f"{et_fv}.{cat_fv}"),
-                        depth=0,
-                        is_active=True,
-                    )
-                )
-            # depth 1 — area
-            ak = (et_fv, cat_fv, area_fv)
-            if ak not in area_nodes:
-                nid = new_id()
-                area_nodes[ak] = nid
-                db.add(
-                    SevaArea(
-                        id=nid,
-                        parent_id=cat_nodes[ck],
-                        event_type_id=et_id,
-                        name=code_desc.get(area_fv, str(area_fv)),
-                        code=uniq_code(f"{et_fv}.{cat_fv}.{area_fv}"),
-                        depth=1,
-                        is_active=True,
-                    )
-                )
-            # depth 2 — sub-area (leaf = the seva_area_detail row)
-            leaf_id = new_id()
-            leaf_map[d["id"]] = leaf_id
-            leaf_event_type[d["id"]] = et_id
-            db.add(
-                SevaArea(
-                    id=leaf_id,
-                    parent_id=area_nodes[ak],
-                    event_type_id=et_id,
-                    name=(d["seva_sub_area"] or code_desc.get(area_fv, "")),
-                    code=uniq_code(f"SAD{d['id']}"),
-                    depth=2,
-                    is_active=True,
-                )
-            )
+            ORDER BY event_type_id, category_id, seva_area_id, id
+            """
+        ).fetchall()
+        event_rows = lite.execute(
+            "SELECT id, name, type_id, centre_id, start_date, end_date "
+            "FROM sevamgmt_event ORDER BY id"
+        ).fetchall()
+        all_event_type_rows = list(event_type_rows)
+        all_event_type_rows.extend(
+            {
+                "field_value": detail["event_type_id"],
+                "short_description": _description_for(
+                    code_desc, detail["event_type_id"], "Event type"
+                ),
+            }
+            for detail in details
+        )
+        all_event_type_rows.extend(
+            {
+                "field_value": event["type_id"],
+                "short_description": _description_for(code_desc, event["type_id"], "Event type"),
+            }
+            for event in event_rows
+        )
+        et_map, _, _, event_type_codes_by_id = import_event_types(
+            db, all_event_type_rows, code_desc
+        )
         db.commit()
-        counts["seva_area"] = len(cat_nodes) + len(area_nodes) + len(leaf_map)
+
+        catalogue_owner_ids = [
+            centre_map[key] for key in sorted(centre_map, key=lambda value: str(value))
+        ]
+        leaf_map, leaf_event_type = import_seva_area_catalogues(
+            db,
+            details,
+            catalogue_owner_ids,
+            code_desc,
+            et_map,
+            event_type_codes_by_id,
+        )
+        db.commit()
+        counts["seva_area"] = int(db.execute(text("SELECT COUNT(*) FROM seva_area")).scalar_one())
 
         # --- Events ---
         event_map = {}
-        event_scope: dict[int, tuple[str, str]] = {}
-        for r in lite.execute(
-            "SELECT id, name, type_id, centre_id, start_date, end_date FROM sevamgmt_event"
-        ):
+        event_scope: dict[object, tuple[str, str]] = {}
+        for r in event_rows:
             if r["centre_id"] not in centre_map:
                 continue
+            event_type_id = _event_type_id_for_import(et_map, r["type_id"])
+            if event_type_id is None:
+                raise RuntimeError(f"Missing imported event type: {r['type_id']}")
             eid = new_id()
             event_map[r["id"]] = eid
-            event_type_id = ensure_et(r["type_id"])
             event_scope[r["id"]] = (centre_map[r["centre_id"]], event_type_id)
             db.add(
                 Event(
@@ -631,15 +784,15 @@ def main():
         """).fetchall(),
             1,
         ):
-            if (
-                r["sevadar_id"] not in sevadar_map
-                or r["event_id"] not in event_map
-                or r["assigned_team_id"] not in leaf_map
-            ):
+            if r["sevadar_id"] not in sevadar_map or r["event_id"] not in event_map:
                 skipped += 1
                 continue
             event_centre, event_type_id = event_scope[r["event_id"]]
-            area_event_type_id = leaf_event_type[r["assigned_team_id"]]
+            area_id = leaf_map.get((event_centre, r["assigned_team_id"]))
+            area_event_type_id = leaf_event_type.get(r["assigned_team_id"])
+            if area_id is None or area_event_type_id is None:
+                skipped += 1
+                continue
             sevadar_id = sevadar_map[r["sevadar_id"]]
             if (
                 event_centre != sevadar_centre_map[sevadar_id]
@@ -652,7 +805,7 @@ def main():
                     id=new_id(),
                     sevadar_id=sevadar_id,
                     event_id=event_map[r["event_id"]],
-                    seva_area_id=leaf_map[r["assigned_team_id"]],
+                    seva_area_id=area_id,
                     role=map_seva_role(r["role_id"]),
                     status=map_seva_status(r["status_id"]),
                     start_date=parse_date(r["start_date"]),
@@ -744,13 +897,17 @@ def main():
                 ).fetchall():
                     legacy_event = r[event_col]
                     legacy_leaf = r[leaf_col]
-                    if legacy_event not in event_map or legacy_leaf not in leaf_map:
+                    new_event_id = event_map.get(legacy_event)
+                    target_event = db.get(Event, new_event_id) if new_event_id is not None else None
+                    new_leaf_id = (
+                        leaf_map.get((target_event.centre_id, legacy_leaf))
+                        if target_event is not None
+                        else None
+                    )
+                    if new_event_id is None or new_leaf_id is None:
                         demand_invalid_targets += 1
                         demand_skipped += 1
                         continue
-                    new_event_id = event_map[legacy_event]
-                    new_leaf_id = leaf_map[legacy_leaf]
-                    target_event = db.get(Event, new_event_id)
                     target_leaf = db.get(SevaArea, new_leaf_id)
                     target_parent = (
                         db.get(SevaArea, target_leaf.parent_id)

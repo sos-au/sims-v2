@@ -8,8 +8,9 @@ Legacy chain (verified 100% resolvable across all 122,528 rows):
     -> new sevadar (matched by that key)
 
 Each legacy row becomes one sevadar_attendance row (source=LEGACY) carrying its
-scheduled/start/end times. seva_area_id is left null for historic rows — the
-point of this migration is to attach attendance to the *person*, not a seva.
+scheduled/start/end times and, when the legacy team maps to an imported leaf,
+the local ``seva_area_id`` as optional context. Attendance Register rows leave
+that context unset. The primary link is always the new sevadar.
 
 Idempotent: clears existing source=LEGACY rows first. Run in the app container:
   docker exec sims-backend-app-1 python -m scripts.migrate_attendance
@@ -17,6 +18,7 @@ Idempotent: clears existing source=LEGACY rows first. Run in the app container:
 
 import sqlite3
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -24,6 +26,7 @@ from sqlmodel import Session, text
 
 from app.core.database import engine
 from app.models.base import new_uuid
+from app.services.seva_service import EXCLUDED_AREA_NAMES
 
 _STATE_TIMEZONES = {
     "VIC": "Australia/Melbourne",
@@ -81,6 +84,38 @@ def event_values(value: object, timezone: ZoneInfo) -> tuple[datetime | None, da
     return next(iter(valid_utc)), local.date()
 
 
+def attendance_area_is_excluded(row: object) -> bool:
+    names = (
+        getattr(row, "leaf_name", None),
+        getattr(row, "area_name", None),
+        getattr(row, "category_name", None),
+    )
+    codes = (
+        getattr(row, "leaf_code", None),
+        getattr(row, "area_code", None),
+        getattr(row, "category_code", None),
+    )
+    return any(str(name or "").strip() in EXCLUDED_AREA_NAMES for name in names) or any(
+        "ATTE" in str(code or "").upper() for code in codes
+    )
+
+
+def build_attendance_area_map(
+    rows: Iterable[object],
+) -> dict[tuple[object, object], object]:
+    area_map: dict[tuple[object, object], object] = {}
+    for row in rows:
+        if attendance_area_is_excluded(row):
+            continue
+        catalogue_centre_id = getattr(row, "catalogue_centre_id", None)
+        leaf_code = getattr(row, "leaf_code", None)
+        leaf_id = getattr(row, "leaf_id", None)
+        if catalogue_centre_id is None or leaf_code is None or leaf_id is None:
+            continue
+        area_map[(catalogue_centre_id, leaf_code)] = leaf_id
+    return area_map
+
+
 def main() -> None:
     lite = sqlite3.connect("legacy_db.sqlite3")
     lite.row_factory = sqlite3.Row
@@ -110,23 +145,40 @@ def main() -> None:
             new_by_key: dict[tuple[str, str, str], set[str]] = defaultdict(set)
             timezone_by_sid: dict[str, ZoneInfo] = {}
             centre_by_sid: dict[str, str] = {}
+            catalogue_centre_by_sid: dict[str, str] = {}
             for r in s.execute(
                 text(
                     "SELECT sv.id sid, m.first_name fn, m.last_name ln, m.mobile mob, "
-                    "m.centre_id centre_id, c.timezone, c.state FROM sevadar sv "
+                    "m.centre_id centre_id, COALESCE(parent.id, c.id) catalogue_centre_id, "
+                    "c.timezone, c.state FROM sevadar sv "
                     "JOIN sangat m ON m.id = sv.sangat_id "
-                    "LEFT JOIN centre c ON c.id = m.centre_id"
+                    "LEFT JOIN centre c ON c.id = m.centre_id "
+                    "LEFT JOIN centre parent ON parent.id = c.parent_centre_id"
                 )
             ):
                 new_by_key[key(r.fn, r.ln, r.mob)].add(r.sid)
                 timezone_by_sid[r.sid] = centre_timezone(r.timezone, r.state)
                 centre_by_sid[r.sid] = r.centre_id
+                catalogue_centre_by_sid[r.sid] = (
+                    getattr(r, "catalogue_centre_id", None) or r.centre_id
+                )
 
-            # migrate_legacy stamped leaf area codes as SAD{legacy detail id}.
-            code_to_area = {
-                r.code: r.id
-                for r in s.execute(text("SELECT id, code FROM seva_area WHERE code LIKE 'SAD%'"))
-            }
+            # migrate_legacy stamps leaf area codes as SAD{legacy detail id}.
+            code_to_area = build_attendance_area_map(
+                s.execute(
+                    text(
+                        "SELECT leaf.id leaf_id, leaf.code leaf_code, "
+                        "leaf.parent_centre_id catalogue_centre_id, "
+                        "leaf.name leaf_name, "
+                        "area.name area_name, area.code area_code, "
+                        "category.name category_name, category.code category_code "
+                        "FROM seva_area leaf "
+                        "LEFT JOIN seva_area area ON area.id = leaf.parent_id "
+                        "LEFT JOIN seva_area category ON category.id = area.parent_id "
+                        "WHERE leaf.code LIKE 'SAD%'"
+                    )
+                )
+            )
 
             try:
                 s.execute(text("DELETE FROM sevadar_attendance WHERE source = 'LEGACY'"))
@@ -176,7 +228,12 @@ def main() -> None:
                             "id": new_uuid(),
                             "sid": sid,
                             "centre_id": centre_by_sid[sid],
-                            "area": code_to_area.get(f"SAD{seva_team.get(r['seva_id'])}"),
+                            "area": code_to_area.get(
+                                (
+                                    catalogue_centre_by_sid[sid],
+                                    f"SAD{seva_team.get(r['seva_id'])}",
+                                )
+                            ),
                             "sch": scheduled_time,
                             "st": event_time,
                             "en": event_end_time,
