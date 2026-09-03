@@ -336,10 +336,21 @@ def entity_id_for_reference(
             if len(waitlist_ids) == 1:
                 return waitlist_ids[0]
     if entity_type in {None, "centre"}:
-        centre = db.exec(select(Centre.id).where(Centre.name == cleaned)).first()
+        centre_scope = scoped_centre_ids
+        if centre_scope is None and centre_id is not None:
+            centre_scope = {centre_id}
+
+        def _unique_centre_match(column: Any) -> str | None:
+            query = select(Centre.id).where(column == cleaned)
+            if centre_scope is not None:
+                query = query.where(Centre.id.in_(centre_scope))
+            matches = db.exec(query.limit(2)).all()
+            return matches[0] if len(matches) == 1 else None
+
+        centre = _unique_centre_match(Centre.code)
         if centre:
             return centre
-        centre = db.exec(select(Centre.id).where(Centre.code == cleaned)).first()
+        centre = _unique_centre_match(Centre.name)
         if centre:
             return centre
     if entity_type in {None, "user"}:

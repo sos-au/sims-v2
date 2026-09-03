@@ -240,7 +240,6 @@ def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, c
         )
         == centre.id
     )
-
     csrf = _login(client, admin.username)
     response = client.get(
         f"{API}/audit-log",
@@ -263,6 +262,53 @@ def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, c
     centre_item = centre_response.json()["items"][0]
     assert centre_item["entity_reference"] == "User Reference Centre"
     assert centre.id not in centre_response.text
+
+
+def test_centre_name_resolution_requires_unique_scoped_match(session: Session) -> None:
+    first = Centre(name="Duplicate Public Name", code="DUP-A", state="VIC")
+    second = Centre(name="Duplicate Public Name", code="DUP-B", state="VIC")
+    outside = Centre(name="Outside Scope", code="OUTSIDE", state="VIC")
+    session.add_all([first, second, outside])
+    session.commit()
+
+    assert (
+        entity_id_for_reference(
+            session,
+            entity_type="centre",
+            reference="Duplicate Public Name",
+        )
+        is None
+    )
+    assert (
+        entity_id_for_reference(
+            session,
+            entity_type="centre",
+            reference="Duplicate Public Name",
+            scoped_centre_ids={second.id},
+        )
+        == second.id
+    )
+    assert (
+        entity_id_for_reference(
+            session,
+            entity_type="centre",
+            reference="Duplicate Public Name",
+            scoped_centre_ids={outside.id},
+        )
+        is None
+    )
+
+
+def test_centre_code_wins_name_collision(session: Session) -> None:
+    code_match = Centre(name="Code Match Centre", code="SHARED", state="VIC")
+    name_match = Centre(name="SHARED", code="NAME-ONLY", state="VIC")
+    session.add_all([code_match, name_match])
+    session.commit()
+
+    assert (
+        entity_id_for_reference(session, entity_type="centre", reference="SHARED")
+        == code_match.id
+    )
 
 
 def test_export_csv_json_checksum_and_access_evidence(session: Session, client) -> None:
