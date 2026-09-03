@@ -14,6 +14,7 @@ import { useCentre } from "@/components/centre-context";
 import { fileUrl } from "@/lib/api";
 import { auditLogHref } from "@/lib/audit-display";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { displayReference } from "@/lib/id-display";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
 import { SANGAT_STATUS_LABELS } from "@/lib/sangat-api";
 import {
@@ -153,7 +154,13 @@ export default function SangatProfilePage() {
                   flexWrap: "wrap",
                 }}
               >
-                {householdLabel && <span>{householdLabel}</span>}
+                <span>Sangat ID {displayReference(m.human_ref)}</span>
+                {householdLabel && (
+                  <>
+                    <span>·</span>
+                    <span>{householdLabel}</span>
+                  </>
+                )}
                 {m.suburb && (
                   <>
                     <span>·</span>
@@ -213,11 +220,12 @@ export default function SangatProfilePage() {
               )}
               {canDelete && (
                 <button
-                  className="btn btn-sm sangat-profile-delete"
+                  className="btn btn-danger btn-sm"
                   type="button"
                   onClick={() => setShowDelete(true)}
                 >
-                  Delete permanently
+                  <Icon name="trash" style={{ width: 15, height: 15 }} /> Delete
+                  permanently
                 </button>
               )}
             </div>
