@@ -44,6 +44,7 @@ import {
 import { fileUrl } from "@/lib/api";
 import { useUploadCertificateEvidence } from "@/lib/certificate-evidence-api";
 import { getTodayIsoDate } from "@/lib/utils";
+import { formatApiError } from "@/lib/api-error";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -364,9 +365,11 @@ function EditSevadarForm({
     let saved: SevadarDetail;
     try {
       saved = await update.mutateAsync(payload);
-    } catch {
-      const message =
-        "Could not save changes. Check the required fields and try again.";
+    } catch (error) {
+      const message = formatApiError(
+        error,
+        "Could not save changes. Check the required fields and try again.",
+      );
       setSubmitError(message);
       toast.error(message);
       return;

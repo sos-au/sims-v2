@@ -470,7 +470,9 @@ export default function AddSangatPage() {
             <select
               style={inputStyle}
               value={form.gender ?? ""}
-              onChange={(e) => set("gender", e.target.value as Gender)}
+              onChange={(e) =>
+                set("gender", (e.target.value || null) as Gender | null)
+              }
             >
               <option value="">—</option>
               <option value="MALE">Male</option>

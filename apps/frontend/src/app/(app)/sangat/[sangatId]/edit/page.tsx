@@ -14,6 +14,8 @@ import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import { useCentre } from "@/components/centre-context";
 import { fullName } from "@/components/primitives";
 import { SuburbInput } from "@/components/suburb-input";
+import { displayReference } from "@/lib/id-display";
+import { formatApiError } from "@/lib/api-error";
 import {
   useSangat,
   useUpdateSangat,
@@ -49,9 +51,11 @@ const inputStyle: React.CSSProperties = {
 function Field({
   label,
   children,
+  required,
 }: {
   label: string;
   children: React.ReactNode;
+  required?: boolean;
 }) {
   return (
     <label className="col" style={{ gap: 6 }}>
@@ -59,6 +63,13 @@ function Field({
         style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
       >
         {label}
+        {required && (
+          <span aria-hidden="true" style={{ color: "var(--danger)" }}>
+            {" "}
+            *
+          </span>
+        )}
+        {required && <span className="sr-only"> (required)</span>}
       </span>
       {children}
     </label>
@@ -94,7 +105,7 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     last_name: sangat.last_name ?? "",
     title: sangat.title ? (sangat.title as Title) : null,
     middle_name: sangat.middle_name ?? "",
-    gender: (sangat.gender ?? "") as Gender,
+    gender: (sangat.gender as Gender) ?? null,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
     status: sangat.status,
@@ -164,26 +175,30 @@ function EditSangatForm({
       return toast.error(
         "Current occupation is required for the seva waitlist",
       );
+    // Only report a waitlist move when the flag actually changed; an ordinary
+    // edit must not claim the person was removed from a list they were not on.
+    const wasOnWaitlist = sangat.on_waitlist;
+    const nowOnWaitlist = !!waitlist?.on_waitlist;
     update.mutate(form, {
       onSuccess: (data) => {
-        if (!waitlist?.on_waitlist) {
+        if (wasOnWaitlist && !nowOnWaitlist) {
           toast.success("Removed from seva waitlist");
-        } else {
+        } else if (!wasOnWaitlist && nowOnWaitlist) {
           toast.success(
             data?.sevadar?.status === "Pipeline"
               ? "Added to seva waitlist as Pipeline"
               : "Added to seva waitlist",
           );
+        } else {
+          toast.success("Sangat person updated");
         }
         router.push(`/sangat/${sangatId}`);
       },
       onError: (error) => {
-        const detail = (error as { response?: { data?: { detail?: string } } })
-          ?.response?.data?.detail;
-        const message =
-          typeof detail === "string"
-            ? detail
-            : "Could not save changes. Check the fields and try again.";
+        const message = formatApiError(
+          error,
+          "Could not save changes. Check the fields and try again.",
+        );
         setSubmitError(message);
         toast.error(message);
       },
@@ -203,6 +218,9 @@ function EditSangatForm({
         <div>
           <div className="eyebrow">Edit sangat person</div>
           <h1 className="title">{displayName}</h1>
+          <div className="faint" style={{ fontSize: 13, marginTop: 4 }}>
+            Sangat ID {displayReference(sangat.human_ref)}
+          </div>
         </div>
       </div>
       {submitError && (
@@ -267,7 +285,9 @@ function EditSangatForm({
             <select
               style={inputStyle}
               value={form.gender ?? ""}
-              onChange={(e) => set("gender", e.target.value as Gender)}
+              onChange={(e) =>
+                set("gender", (e.target.value || null) as Gender | null)
+              }
             >
               <option value="">—</option>
               <option value="MALE">Male</option>
@@ -364,7 +384,7 @@ function EditSangatForm({
         {form.waitlist?.on_waitlist && (
           <div className="task8-pipeline-details">
             <strong style={{ fontSize: 13 }}>Pipeline details</strong>
-            <Field label="Email">
+            <Field label="Email" required>
               <input
                 style={inputStyle}
                 type="email"
@@ -372,7 +392,7 @@ function EditSangatForm({
                 onChange={(e) => setWaitlist({ email: e.target.value })}
               />
             </Field>
-            <Field label="Birth year">
+            <Field label="Birth year" required>
               <input
                 style={inputStyle}
                 type="number"
@@ -384,7 +404,7 @@ function EditSangatForm({
                 }
               />
             </Field>
-            <Field label="Current occupation">
+            <Field label="Current occupation" required>
               <input
                 style={inputStyle}
                 value={form.waitlist.current_occupation ?? ""}
