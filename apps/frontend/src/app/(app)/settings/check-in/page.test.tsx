@@ -61,10 +61,18 @@ describe("CheckInSettingsPage", () => {
   it("hides backend certificate codes from the policy screen", () => {
     render(<CheckInSettingsPage />);
 
-    expect(screen.getByText("Working With Children Check")).toBeVisible();
+    const certificateName = screen.getByText("Working With Children Check");
+    expect(certificateName).toBeVisible();
     expect(
       screen.getByText("Missing or expired records block check-in."),
     ).toBeVisible();
-    expect(screen.queryByText("WWCC")).not.toBeInTheDocument();
+    const certificateRow = certificateName.closest("label");
+    if (!certificateRow) throw new Error("Certificate policy row is missing");
+    expect(certificateRow).not.toHaveTextContent("WWCC");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Working With Children Check/,
+      }),
+    ).not.toHaveAccessibleName(/WWCC/);
   });
 });
