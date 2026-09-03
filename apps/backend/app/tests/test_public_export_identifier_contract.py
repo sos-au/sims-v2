@@ -8,6 +8,7 @@ import zlib
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
+from types import SimpleNamespace
 from typing import Callable
 from zipfile import BadZipFile, ZipFile
 
@@ -148,7 +149,8 @@ def _inspectable_payload(response) -> bytes:
             try:
                 decoded_pdf.append(zlib.decompress(base64.a85decode(raw_stream, adobe=True)))
             except (ValueError, zlib.error):
-                continue
+                pass
+        chunks.extend(decoded_pdf)
         try:
             archive = ZipFile(BytesIO(payload))
         except BadZipFile:
@@ -551,13 +553,23 @@ def test_download_endpoint_public_identifiers(endpoint, authz_client, session: S
     case = _cases(fixture)[endpoint]
     response = case.request(authz_client)
     assert response.status_code == 200, response.text
-    assert_no_uuid_in_download(response)
     header_payload = _header_payload(response)
     body_payload = _inspectable_payload(response)
+    assert_no_uuid_in_download(SimpleNamespace(content=body_payload, headers=response.headers))
     for label in case.expected_header_labels:
         assert label.encode() in header_payload
     for label in case.expected_labels:
         assert label.encode() in body_payload
+
+
+def test_inspectable_payload_includes_decompressed_pdf_stream() -> None:
+    compressed = zlib.compress(b"Decoded Matrix Centre")
+    response = SimpleNamespace(
+        content=b"%PDF-1.3\nstream\n" + compressed + b"\nendstream\n%%EOF",
+        headers={"content-type": "application/pdf"},
+    )
+
+    assert b"Decoded Matrix Centre" in _inspectable_payload(response)
 
 
 DOWNLOAD_MEDIA_TYPES = frozenset(
