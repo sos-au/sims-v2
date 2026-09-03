@@ -50,7 +50,7 @@ def _make_sevadar(
     centre_id: str,
     first_name: str,
     *,
-    legacy_id: int | None = None,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Attendee")
     session.add(sangat)
@@ -58,7 +58,7 @@ def _make_sevadar(
     sd = Sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
-        legacy_sevadar_id=legacy_id,
+        simsv1_sevadar_id=simsv1_sevadar_id,
     )
     session.add(sd)
     session.commit()
@@ -72,9 +72,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     user = _make_user(session, "rpt08-admin")
     _assign(session, user, centre.id)
 
-    alpha = _make_sevadar(session, centre.id, "=Asha", legacy_id=701)
-    beta = _make_sevadar(session, centre.id, "Beta", legacy_id=702)
-    other_sd = _make_sevadar(session, other.id, "Other", legacy_id=703)
+    alpha = _make_sevadar(session, centre.id, "=Asha", simsv1_sevadar_id=701)
+    beta = _make_sevadar(session, centre.id, "Beta", simsv1_sevadar_id=702)
+    other_sd = _make_sevadar(session, other.id, "Other", simsv1_sevadar_id=703)
 
     day = date(2026, 3, 15)
     start = datetime(2026, 3, 15, 9, 0, 0)
@@ -129,15 +129,20 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
     assert all_rows[0][0].startswith("# SIMS")
-    data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Attendance ID")
-    assert data_rows[header_idx][:6] == [
-        "Attendance ID",
+    data_rows = [r for r in all_rows if r and not str(r[0]).startswith("# ")]
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Sevadar ID")
+    csv_headers = data_rows[header_idx]
+    assert "Attendance ID" not in csv_headers
+    assert "Centre ID" not in csv_headers
+    assert "Centre" in csv_headers
+    assert csv_headers[:7] == [
         "Sevadar ID",
-        "Legacy ID",
+        "SIMSv1_Sevadar_ID",
+        "SIMSv1_Card_ID",
         "First Name",
         "Last Name",
         "Centre",
+        "Seva Area",
     ]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 2
@@ -147,7 +152,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][11] == "180"
     assert by_name["'=Asha"][15] == "'+late"
     assert by_name["Beta"][10] == "OPEN"
-    assert other_sd.id not in {r[1] for r in rows}
+    assert other_sd.id not in text
+    assert alpha.id not in text
+    assert beta.id not in text
 
     audits = session.exec(
         select(AuditLog).where(AuditLog.action == "attendance.register.export")
@@ -155,6 +162,33 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert len(audits) == 1
     assert audits[0].new_value is not None
     assert "'rows': 2" in audits[0].new_value
+
+
+def test_dashboard_export_never_exposes_internal_ids(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "DASH")
+    user = _make_user(session, "dash-export")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Dashboard", simsv1_sevadar_id=704)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=sd.id,
+            centre_id=centre.id,
+            business_day=date(2026, 3, 15),
+            event_time=datetime(2026, 3, 15, 9, 0),
+            start_time=datetime(2026, 3, 15, 9, 0),
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    response = authz_client.get("/api/v1/attendance/dashboard/export")
+
+    assert response.status_code == 200, response.text
+    assert centre.id not in response.text
+    assert sd.id not in response.text
+    assert centre.id not in str(response.headers)
+    assert sd.id not in str(response.headers)
 
 
 def test_export_denied_without_permission(authz_client, session: Session) -> None:

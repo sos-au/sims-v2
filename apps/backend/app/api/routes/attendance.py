@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -61,6 +60,7 @@ from app.services.attendance_register_export import (
     record_export_denied,
 )
 from app.services.check_in_policy import assert_check_in_allowed
+from app.services.export_presentation import public_export_headers
 from app.services.sevadar_centre import (
     assert_sevadar_may_operate_at,
     sevadar_home_centre_id,
@@ -1052,6 +1052,7 @@ def export_attendance_register_csv(
                 else None
             ),
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=audit_centres,
                 **freeze_kwargs,
             ),
@@ -1065,6 +1066,7 @@ def export_attendance_register_csv(
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres={centre_id},
                 **freeze_kwargs,
             ),
@@ -1078,6 +1080,7 @@ def export_attendance_register_csv(
             actor_id=current_user.id,
             centre_id=centre_id,
             filter_scope=freeze_filter_scope(
+                db,
                 allowed_centres=None if scoped is None else set(scoped),
                 **freeze_kwargs,
             ),
@@ -1102,18 +1105,8 @@ def export_attendance_register_csv(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Checksum-SHA256": result.checksum_sha256,
-            "X-Generated-At": generated,
-            "X-Generation-Id": result.generation_id,
-            "X-Classification": result.classification,
-            "X-Stream-Expires-At": expires,
-            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
-        },
+        headers=public_export_headers(result),
     )

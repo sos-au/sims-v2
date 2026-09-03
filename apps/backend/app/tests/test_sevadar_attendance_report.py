@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
+import re
 from datetime import date, datetime, time, timedelta
 
 import pytest
@@ -214,6 +216,29 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     assert row["attendance_count"] == 2
     assert row["status"] == "Active"
     assert row["card_id"] == "VIC42"
+
+    export = authz_client.get(
+        EXPORT,
+        params={
+            "centre_id": centre.id,
+            "seva_area_id": leaf.id,
+            "date_from": "2026-03-01",
+            "date_to": "2026-03-31",
+        },
+    )
+    assert export.status_code == 200, export.text
+    filter_scope = json.loads(export.headers["X-Filter-Scope"])
+    assert filter_scope["centres"] == [centre.name]
+    assert filter_scope["seva_area"] == "Property / Kitchen / Dishwash"
+    assert centre.id not in export.content.decode()
+    assert sd.id not in export.content.decode()
+    assert "# generation_id" not in export.content.decode()
+    assert "X-Generation-Id" not in export.headers
+    assert not re.search(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        export.content.decode(),
+        re.IGNORECASE,
+    )
     assert "Kitchen" in row["seva_areas"]
     assert "Dishwash" in row["seva_sub_areas"]
 
@@ -303,6 +328,8 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
         "Age",
         "Attendance count",
         "Status",
+        "SIMSv1_Sevadar_ID",
+        "SIMSv1_Card_ID",
         "Card ID",
         "Seva areas",
         "Seva sub areas",
