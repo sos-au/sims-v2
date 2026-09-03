@@ -24,10 +24,14 @@ from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, sevadar_reference
 from app.services.id_cards import display_card_code
-from app.services.identifiers import current_human_references, display_reference
+from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
+_INTERNAL_UUID_GLOBAL = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 CSV_COLUMNS = [
@@ -58,6 +62,23 @@ def csv_neutralise(value: Any) -> str:
     return text_value
 
 
+def _public_card_code(
+    value: str,
+    *,
+    human_reference: str | None,
+    simsv1_sevadar_id: int | None,
+) -> str:
+    if _INTERNAL_UUID_GLOBAL.search(value):
+        if human_reference:
+            return f"IDC-{human_reference}"
+        if simsv1_sevadar_id is not None:
+            return f"IDC-{simsv1_sevadar_id}"
+        return "Unavailable"
+    return display_card_code(
+        value,
+        human_reference=human_reference,
+        simsv1_sevadar_id=simsv1_sevadar_id,
+    )
 
 
 def _as_iso_utc(value: datetime | str | None) -> str:
@@ -190,15 +211,19 @@ def build_id_card_export_rows(
             c.handover_details AS handover_details,
             replaces_card.card_code AS replaces_card_code,
             replaces_card.sevadar_id AS replaces_sevadar_id,
+            replaces_sd.simsv1_sevadar_id AS replaces_simsv1_sevadar_id,
             replaced_by_card.card_code AS replaced_by_card_code,
             replaced_by_card.sevadar_id AS replaced_by_sevadar_id,
+            replaced_by_sd.simsv1_sevadar_id AS replaced_by_simsv1_sevadar_id,
             c.comments AS comments
         FROM id_card c
         JOIN sevadar sd ON sd.id = c.sevadar_id
         JOIN sangat m ON m.id = sd.sangat_id
         JOIN centre ctr ON ctr.id = c.centre_id
         LEFT JOIN id_card replaces_card ON replaces_card.id = c.replaces_id
+        LEFT JOIN sevadar replaces_sd ON replaces_sd.id = replaces_card.sevadar_id
         LEFT JOIN id_card replaced_by_card ON replaced_by_card.id = c.replaced_by_id
+        LEFT JOIN sevadar replaced_by_sd ON replaced_by_sd.id = replaced_by_card.sevadar_id
         WHERE {wsql}
         ORDER BY c.issued_at DESC, c.id
         LIMIT :lim
@@ -216,14 +241,19 @@ def build_id_card_export_rows(
     )
     rows: list[IdCardExportRow] = []
     for r in raw_rows:
+        sevadar_reference = sevadar_refs.get(r.sevadar_id) or (
+            f"#{r.simsv1_sevadar_id}"
+            if r.simsv1_sevadar_id is not None
+            else "Unavailable"
+        )
         rows.append(
             IdCardExportRow(
-                card_code=display_card_code(
+                card_code=_public_card_code(
                     r.card_code or "",
                     human_reference=sevadar_refs.get(r.sevadar_id),
                     simsv1_sevadar_id=r.simsv1_sevadar_id,
                 ),
-                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
+                sevadar_id=sevadar_reference,
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
                 simsv1_card_id=r.simsv1_card_id,
                 first_name=r.first_name,
@@ -234,13 +264,15 @@ def build_id_card_export_rows(
                 handed_over_at=_as_iso_utc(r.handed_over_at),
                 handed_to=str(r.handed_to) if r.handed_to is not None else "",
                 handover_details=r.handover_details,
-                replaces_card_code=display_card_code(
+                replaces_card_code=_public_card_code(
                     r.replaces_card_code or "",
                     human_reference=sevadar_refs.get(r.replaces_sevadar_id),
+                    simsv1_sevadar_id=r.replaces_simsv1_sevadar_id,
                 ),
-                replaced_by_card_code=display_card_code(
+                replaced_by_card_code=_public_card_code(
                     r.replaced_by_card_code or "",
                     human_reference=sevadar_refs.get(r.replaced_by_sevadar_id),
+                    simsv1_sevadar_id=r.replaced_by_simsv1_sevadar_id,
                 ),
                 comments=r.comments,
             )

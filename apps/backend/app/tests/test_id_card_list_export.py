@@ -8,7 +8,7 @@ import io
 
 import pytest
 from sqlmodel import Session, select
-
+from app.models.id_card import IdCard
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
@@ -106,6 +106,16 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     )
     assert created_o.status_code == 201, created_o.text
 
+    beta_record = session.get(Sevadar, beta.id)
+    assert beta_record is not None
+    beta_record.simsv1_sevadar_id = None
+    session.add(beta_record)
+    alpha_card = session.get(IdCard, created_a.json()["id"])
+    assert alpha_card is not None
+    alpha_card.card_code = alpha_card.id
+    alpha_card.replaces_id = alpha_card.id
+    session.add(alpha_card)
+    session.commit()
     authz_client.set_user(user)
     resp = authz_client.get(API, params={"centre_id": centre.id})
     assert resp.status_code == 200, resp.text
@@ -139,7 +149,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][0] == "IDC-601"
     assert by_name["'=Asha"][6] == centre.name
     assert by_name["'=Asha"][7] == "READY"
+    assert by_name["'=Asha"][12] == "IDC-601"
     assert by_name["'=Asha"][14] == "'+note"
+    assert by_name["Beta"][1] == "Unavailable"
     assert by_name["Beta"][14] == "permanent card"
     assert "Expires" not in data_rows[header_idx]
     assert other_sd.id not in {r[1] for r in rows}
