@@ -15,13 +15,20 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import text
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, SQLModel, select
 
 from app.core.time import centre_today
 from app.models.base import new_uuid
+from app.models.centre import Centre
 from app.models.sevadar import CertificateType
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.export_presentation import (
+    UNAVAILABLE,
+    centre_name,
+    centre_scope,
+    certificate_type_name,
+)
 from app.services.identifiers import current_human_references, display_reference
 
 DEFAULT_LEAD_DAYS = 30
@@ -36,7 +43,8 @@ CSV_COLUMNS = (
     "Centre",
     "First name",
     "Last name",
-    "Legacy sevadar ID",
+    "SIMSv1_Sevadar_ID",
+    "SIMSv1_Card_ID",
     "Status",
     "Certificate type name",
     "ID number",
@@ -51,7 +59,8 @@ class CertificateReportRow(SQLModel):
     centre_id: str
     first_name: str | None = None
     last_name: str | None = None
-    legacy_sevadar_id: int | None = None
+    simsv1_sevadar_id: int | None = None
+    simsv1_card_id: str | None = None
     certificate_type_id: str | None = None
     certificate_type_name: str | None = None
     id_number: str | None = None
@@ -190,7 +199,7 @@ def build_certificate_report(
         raw_rows = db.execute(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
-                "sd.legacy_sevadar_id, "
+                "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
                 "ct.id AS ct_id, ct.name, "
                 "sc.id AS sc_id, sc.id_number, sc.expiry_date "
                 "FROM sevadar sd "
@@ -213,9 +222,9 @@ def build_certificate_report(
         ).all()
 
         for row in raw_rows:
-            ct_id = row[6]
-            sc_id = row[8]
-            expiry = row[10]
+            ct_id = row[7]
+            sc_id = row[9]
+            expiry = row[11]
             if isinstance(expiry, str):
                 expiry = date.fromisoformat(expiry[:10])
             if ct_id is None or sc_id is None:
@@ -230,10 +239,11 @@ def build_certificate_report(
                     centre_id=row[2],
                     first_name=row[3],
                     last_name=row[4],
-                    legacy_sevadar_id=row[5],
+                    simsv1_sevadar_id=row[5],
+                    simsv1_card_id=row[6],
                     certificate_type_id=ct_id,
-                    certificate_type_name=row[7],
-                    id_number=row[9],
+                    certificate_type_name=row[8],
+                    id_number=row[10],
                     expiry_date=expiry,
                     status=status,
                     days_until_expiry=days,
@@ -259,6 +269,7 @@ def build_certificate_report(
 
 
 def freeze_filter_scope(
+    db: Session,
     *,
     allowed_centres: set[str] | None,
     centre_id: str | None,
@@ -269,13 +280,24 @@ def freeze_filter_scope(
     limit: int,
 ) -> dict[str, Any]:
     return {
-        "effective_centres": (sorted(allowed_centres) if allowed_centres is not None else "ALL"),
-        "centre_id": centre_id,
-        "certificate_type_id": certificate_type_id,
+        "centres": centre_scope(db, allowed_centres),
+        "selected_centre": centre_name(db, centre_id),
+        "certificate_type": certificate_type_name(db, certificate_type_id),
         "lead_days": lead_days,
         "certificate_status": certificate_status_filter,
         "as_of": as_of.isoformat() if as_of else None,
         "limit": limit,
+    }
+
+
+def _centre_names(db: Session, centre_ids: set[str]) -> dict[str, str]:
+    if not centre_ids:
+        return {}
+    return {
+        centre_id: str(name) if name else UNAVAILABLE
+        for centre_id, name in db.exec(
+            select(Centre.id, Centre.name).where(Centre.id.in_(centre_ids))
+        ).all()
     }
 
 
@@ -308,7 +330,10 @@ def _safe_csv_value(value: object) -> object:
 
 
 def render_certificate_report_csv(
-    report: CertificateReportResponse, *, human_references=None
+    report: CertificateReportResponse,
+    *,
+    human_references=None,
+    centre_names: dict[str, str] | None = None,
 ) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -320,7 +345,7 @@ def render_certificate_report_csv(
     for row in report.rows:
         sevadar_ref = display_reference(
             human_references.get(("sevadar", row.sevadar_id)) if human_references else None,
-            row.legacy_sevadar_id,
+            row.simsv1_sevadar_id,
         )
         sangat_ref = display_reference(
             human_references.get(("sangat", row.sangat_id)) if human_references else None
@@ -329,10 +354,11 @@ def render_certificate_report_csv(
             [
                 sevadar_ref,
                 sangat_ref,
-                row.centre_id,
+                (centre_names or {}).get(row.centre_id, UNAVAILABLE),
                 row.first_name or "",
                 row.last_name or "",
-                row.legacy_sevadar_id if row.legacy_sevadar_id is not None else "",
+                row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
+                row.simsv1_card_id or "",
                 row.status,
                 row.certificate_type_name or "",
                 row.id_number or "",
@@ -380,6 +406,7 @@ def build_certificate_export(
         effective_scope_centres = {selected_centre_id}
         effective_centre_id = selected_centre_id
     filter_scope = freeze_filter_scope(
+        db,
         allowed_centres=effective_scope_centres,
         centre_id=effective_centre_id,
         certificate_type_id=report.summary.certificate_type_id,
@@ -403,7 +430,11 @@ def build_certificate_export(
             }
         )
 
-    body = render_certificate_report_csv(report, human_references=human_references)
+    body = render_certificate_report_csv(
+        report,
+        human_references=human_references,
+        centre_names=_centre_names(db, {row.centre_id for row in report.rows}),
+    )
     checksum = hashlib.sha256(body).hexdigest()
     filename = f"certificate-compliance-report-{report.summary.as_of.isoformat()}.csv"
 

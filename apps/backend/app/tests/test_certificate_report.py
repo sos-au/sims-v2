@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 from datetime import date, timedelta
 
@@ -15,6 +17,7 @@ from app.models.sangat import Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/reports/certificates"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -118,6 +121,10 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     assert by_name["Expired"] == "EXPIRED"
     assert by_name["Expiring"] == "EXPIRING"
     assert by_name["Valid"] == "VALID"
+    assert (
+        next(row for row in body["rows"] if row["first_name"] == "Valid")["certificate_type_id"]
+        == wwcc.id
+    )
     assert by_name["Missing"] == "MISSING"
     assert {row["centre_id"] for row in body["rows"]} == {centre.id}
 
@@ -215,5 +222,39 @@ def test_certificate_export_has_provenance(authz_client, session: Session) -> No
     assert response.headers["X-Checksum-SHA256"] == hashlib.sha256(response.content).hexdigest()
     scope = json.loads(response.headers["X-Filter-Scope"])
     assert scope["as_of"] == "2026-01-15"
-    assert scope["effective_centres"] == [centre.id]
+    assert scope["centres"] == [centre.name]
     assert "'=Formula" in response.content.decode("utf-8")
+
+def test_certificate_export_uses_public_labels(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "PUBLIC")
+    centre.name = "Melbourne Regional Centre"
+    user = _make_user(session, "certificate-public-export")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _make_sevadar(session, centre.id, "Exported")
+    certificate_type = CertificateType(
+        centre_id=centre.id,
+        name="Working With Children Check",
+        code="WWCC",
+    )
+    session.add(certificate_type)
+    session.commit()
+
+    response = authz_client.get(
+        f"{API}/export",
+        params={"centre_id": centre.id, "certificate_type_id": certificate_type.id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert_no_uuid_in_download(response)
+    rows = list(csv.reader(io.StringIO(response.text)))
+    assert rows[0][2] == "Centre"
+    assert "Melbourne Regional Centre" in response.text
+    assert "Working With Children Check" in response.text
+    assert centre.id not in response.text
+    assert certificate_type.id not in response.text
+    scope = json.loads(response.headers["X-Filter-Scope"])
+    assert scope["centres"] == ["Melbourne Regional Centre"]
+    assert scope["selected_centre"] == "Melbourne Regional Centre"
+    assert scope["certificate_type"] == "Working With Children Check"
+    assert not any(key.endswith("_id") for key in scope)
