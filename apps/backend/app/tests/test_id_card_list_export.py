@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -51,9 +51,7 @@ def _make_sevadar(
     legacy_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
-        centre_id=centre_id,
-        first_name=first_name,
-        last_name="Holder",
+        centre_id=centre_id, first_name=first_name, last_name="Holder", gender=GenderEnum.FEMALE
     )
     session.add(sangat)
     session.flush()

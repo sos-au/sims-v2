@@ -13,7 +13,7 @@ from app.models.qr_credential import (
     QrCredentialRevocationReason,
 )
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -45,7 +45,12 @@ def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
         ).one()
         session.add(UserCentreRole(user_id="test-actor", role_id=role.id, centre_id=None))
         session.commit()
-    sangat = Sangat(centre_id=centre_id, first_name="QR")
+    sangat = Sangat(
+        centre_id=centre_id,
+        first_name="QR",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
@@ -208,7 +213,7 @@ def test_qr_preview_discovers_centre_and_returns_gate_checklist(authz_client, se
     assert preview.status_code == 200, preview.text
     assert preview.headers["cache-control"] == "no-store"
     assert preview.json()["centre_id"] == centre.id
-    assert preview.json()["person"]["display_name"] == "QR"
+    assert preview.json()["person"]["display_name"] == "QR Kaur"
     assert preview.json()["gates"][0]["code"] == "CENTRE_POLICY"
     assert "token" not in preview.json()
 

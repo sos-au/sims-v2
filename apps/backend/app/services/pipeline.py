@@ -317,24 +317,52 @@ def apply_waitlist_checkbox(
     return WaitlistResult(True, entry_id, sevadar, outcome)
 
 
-def is_full_application_complete(db: Session, sevadar_id: str) -> bool:
-    """Return whether all fields needed for an Active Sevadar are complete."""
+# The approved UAT scope for a direct Active creation, a Pipeline conversion and
+# a promotion to Active. Order is the order operators see on the form.
+APPLICATION_FIELD_LABELS: tuple[tuple[str, str], ...] = (
+    ("s.centre_id", "Centre"),
+    ("s.title", "Title"),
+    ("s.gender", "Gender"),
+    ("s.first_name", "First name"),
+    ("s.last_name", "Family name"),
+    ("s.mobile", "Mobile"),
+    ("d.birth_year", "Birth year"),
+    ("d.current_occupation", "Current occupation"),
+    ("d.email", "Email"),
+)
+
+GUARDIAN_CONTACT_LABEL = "Parent or guardian emergency contact"
+
+
+def missing_application_fields(db: Session, sevadar_id: str) -> list[str]:
+    """Return the labels of the fields an Active Sevadar still needs.
+
+    An empty list means the application is complete. Callers surface the labels
+    so an operator is told which field to fill rather than that something,
+    somewhere, is incomplete.
+    """
+    columns = ", ".join(column for column, _ in APPLICATION_FIELD_LABELS)
     row = db.execute(
         text(
-            "SELECT s.centre_id, s.title, s.gender, s.first_name, s.last_name, s.mobile, "
-            "d.birth_year, d.current_occupation, d.email "
-            "FROM sevadar d JOIN sangat s ON s.id = d.sangat_id "
-            "WHERE d.id = :sid"
+            f"SELECT {columns} FROM sevadar d JOIN sangat s ON s.id = d.sangat_id WHERE d.id = :sid"
         ),
         {"sid": sevadar_id},
     ).first()
-    if row is None or any(
-        value is None or (isinstance(value, str) and not value.strip()) for value in row
-    ):
-        return False
+    if row is None:
+        return ["Sevadar record"]
+
+    missing = [
+        label
+        for value, (_, label) in zip(row, APPLICATION_FIELD_LABELS)
+        if value is None or (isinstance(value, str) and not value.strip())
+    ]
+
     birth_year = row[6]
     if not isinstance(birth_year, int):
-        return False
+        if "Birth year" not in missing:
+            missing.append("Birth year")
+        return missing
+
     if date.today().year - birth_year < 14:
         parent = db.execute(
             text(
@@ -346,8 +374,13 @@ def is_full_application_complete(db: Session, sevadar_id: str) -> bool:
             {"sid": sevadar_id},
         ).first()
         if parent is None:
-            return False
-    return True
+            missing.append(GUARDIAN_CONTACT_LABEL)
+    return missing
+
+
+def is_full_application_complete(db: Session, sevadar_id: str) -> bool:
+    """Return whether all fields needed for an Active Sevadar are complete."""
+    return not missing_application_fields(db, sevadar_id)
 
 
 def promote_pipeline_if_complete(db: Session, sevadar_id: str, actor_id: str) -> bool:

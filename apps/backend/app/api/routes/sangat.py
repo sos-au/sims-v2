@@ -216,6 +216,31 @@ class SangatDetail(SQLModel):
     household: list[HouseholdSangat] = []
 
 
+def _require_text(field: str):
+    """Reject a supplied-but-blank value; ``None`` stays a no-op for PATCH."""
+
+    def check(value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError(f"{field} must contain text.")
+        return value
+
+    return check
+
+
+def _reject_null(field: str):
+    """A required enum may be changed but never cleared."""
+
+    def check(value):
+        if value is None:
+            raise ValueError(f"{field} is required.")
+        return value
+
+    return check
+
+
 class SangatUpdate(SQLModel):
     """Editable fields on a sangat person (contact + status)."""
 
@@ -236,6 +261,11 @@ class SangatUpdate(SQLModel):
     contact_preference: Optional[str] = None
     # The nested payload keeps Sevadar-owned fields out of Sangat's schema.
     waitlist: Optional[SangatWaitlistPayload] = None
+
+    _check_first_name = field_validator("first_name")(_require_text("First name"))
+    _check_last_name = field_validator("last_name")(_require_text("Family name"))
+    _check_gender = field_validator("gender")(_reject_null("Gender"))
+    _check_status = field_validator("status")(_reject_null("Status"))
 
 
 class FamilyCreateInline(SQLModel):
@@ -264,10 +294,10 @@ class SangatCreate2(SQLModel):
 
     centre_id: str
     first_name: str
-    last_name: Optional[str] = None
+    last_name: str
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
-    gender: Optional[GenderEnum] = None
+    gender: GenderEnum
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
@@ -277,6 +307,10 @@ class SangatCreate2(SQLModel):
     duplicate_candidate_id: Optional[str] = None
     duplicate_score: Optional[int] = Field(default=None, ge=0, le=100)
     duplicate_field_decisions: dict[str, object] = Field(default_factory=dict)
+
+    _check_first_name = field_validator("first_name")(_require_text("First name"))
+    _check_last_name = field_validator("last_name")(_require_text("Family name"))
+
     family_id: Optional[str] = Field(
         default=None,
         min_length=1,

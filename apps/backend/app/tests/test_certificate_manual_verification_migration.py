@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import inspect
 
 from app.models.centre import Centre
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 
 pytestmark = pytest.mark.integration
@@ -35,6 +35,7 @@ def test_certificate_verification_state_round_trips_on_migrated_sqlite(
         centre_id=centre.id,
         first_name="Migration",
         last_name="Certificate",
+        gender=GenderEnum.FEMALE,
     )
     migrated_session.add(sangat)
     migrated_session.flush()

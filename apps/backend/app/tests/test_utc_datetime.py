@@ -19,7 +19,7 @@ from app.core.time import as_utc
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.tests.conftest import _run_migrations, insert_historical_centre
 
@@ -31,7 +31,12 @@ def _sevadar(session: Session) -> tuple[Sevadar, Centre]:
     centre = Centre(name="UTC Centre", code="UTC-DT", state="VIC")
     session.add(centre)
     session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="UTC")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="UTC",
+        last_name="Clock",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.flush()
     sevadar = Sevadar(sangat_id=sangat.id)
@@ -43,7 +48,12 @@ def _sevadar(session: Session) -> tuple[Sevadar, Centre]:
 def _insert_sevadar_pre_profile_kind(session: Session) -> str:
     """Seed a sevadar on schemas that predate ``profile_kind``."""
     centre = insert_historical_centre(session, name="UTC Centre", code="UTC-DT", state="VIC")
-    sangat = Sangat(centre_id=centre.id, first_name="UTC")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="UTC",
+        last_name="Clock",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.flush()
     sevadar_id = new_uuid()

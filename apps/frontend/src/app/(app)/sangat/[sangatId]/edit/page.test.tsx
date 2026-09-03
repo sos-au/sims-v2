@@ -119,7 +119,7 @@ describe("Sangat edit form", () => {
     );
     render(<EditSangatPage />);
 
-    const status = screen.getByLabelText("Status");
+    const status = screen.getByLabelText(/^Status/);
     expect(
       Array.from(status.querySelectorAll("option")).map((option) => [
         option.value,

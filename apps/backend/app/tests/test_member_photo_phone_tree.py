@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -53,7 +53,9 @@ def _pdf_bytes() -> bytes:
 def test_photo_write_is_sevadar_scoped(authz_client, session: Session) -> None:
     centre = _centre(session, "PHOTO")
     user = _admin(session, centre.id, "photo-admin")
-    sangat = Sangat(centre_id=centre.id, first_name="Photo", last_name="Owner")
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Photo", last_name="Owner", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
@@ -82,7 +84,9 @@ def test_photo_write_is_sevadar_scoped(authz_client, session: Session) -> None:
 def test_family_phone_tree_upload_replace_and_delete(authz_client, session: Session) -> None:
     centre = _centre(session, "TREE")
     user = _admin(session, centre.id, "tree-admin")
-    sangat = Sangat(centre_id=centre.id, first_name="Tree", last_name="Owner")
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Tree", last_name="Owner", gender=GenderEnum.FEMALE
+    )
     family = Family(centre_id=centre.id, suburb="Carlton")
     session.add_all([sangat, family])
     session.commit()
@@ -125,7 +129,9 @@ def test_photo_and_phone_tree_writes_are_centre_scoped(authz_client, session: Se
     centre_x = _centre(session, "SCOPE-X")
     centre_y = _centre(session, "SCOPE-Y")
     user = _admin(session, centre_x.id, "scope-admin")
-    sangat = Sangat(centre_id=centre_y.id, first_name="Scoped", last_name="Person")
+    sangat = Sangat(
+        centre_id=centre_y.id, first_name="Scoped", last_name="Person", gender=GenderEnum.FEMALE
+    )
     family = Family(centre_id=centre_y.id, suburb="Carlton")
     session.add_all([sangat, family])
     session.commit()

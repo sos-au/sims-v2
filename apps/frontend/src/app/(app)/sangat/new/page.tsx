@@ -123,8 +123,9 @@ export default function AddSangatPage() {
 
   type SangatCreateForm = Omit<
     SangatCreate,
-    "family_id" | "family" | "waitlist"
+    "family_id" | "family" | "waitlist" | "gender"
   > & {
+    gender: Gender | null;
     waitlist: {
       on_waitlist: boolean;
       email?: string | null;
@@ -211,6 +212,10 @@ export default function AddSangatPage() {
       return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
+    if (!(form.last_name ?? "").trim())
+      return toast.error("Family name is required");
+    const gender = form.gender;
+    if (!gender) return toast.error("Gender is required");
     if (form.waitlist.on_waitlist && !form.waitlist.email?.trim())
       return toast.error("Email is required for the seva waitlist");
     if (form.waitlist.on_waitlist && form.waitlist.birth_year == null)
@@ -228,7 +233,7 @@ export default function AddSangatPage() {
       centre_id: centreId,
       first_name: form.first_name,
       last_name: form.last_name,
-      gender: form.gender,
+      gender,
       mobile: form.mobile,
       alt_phone: form.alt_phone,
       title: form.title,
@@ -459,14 +464,14 @@ export default function AddSangatPage() {
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Family name">
+          <Field label="Family name" required>
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
-          <Field label="Gender">
+          <Field label="Gender" required>
             <select
               style={inputStyle}
               value={form.gender ?? ""}

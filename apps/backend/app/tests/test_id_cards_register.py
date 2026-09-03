@@ -9,7 +9,7 @@ from app.models.centre import Centre
 from app.models.id_card import IdCard, IdCardStatus
 from app.models.qr_credential import QrCredential, QrCredentialKind
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -41,7 +41,9 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
 
 
 def _make_sevadar(session: Session, centre_id: str, first_name: str = "Card") -> Sevadar:
-    sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Holder")
+    sangat = Sangat(
+        centre_id=centre_id, first_name=first_name, last_name="Holder", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.flush()
     sd = Sevadar(

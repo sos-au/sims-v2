@@ -25,7 +25,7 @@ from app.models.attendance import (
     AttendanceSource,
 )
 from app.models.centre import Centre
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -162,7 +162,12 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
     role = migrated_session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
     migrated_session.add(UserCentreRole(user_id="operator-1", role_id=role.id, centre_id=None))
     migrated_session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Attendance")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Attendance",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add(sangat)
     migrated_session.flush()
     sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
@@ -201,7 +206,12 @@ def test_attendance_api_rejects_ambiguous_centre_local_time(
     centre = Centre(name="Melbourne", code="MEL-DST", state="VIC")
     migrated_session.add(centre)
     migrated_session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="DST")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="DST",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add(sangat)
     migrated_session.flush()
     sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)

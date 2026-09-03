@@ -162,6 +162,10 @@ function EditSangatForm({
     : "Sangat";
   const onSave = () => {
     setSubmitError(null);
+    if (!form.first_name?.trim()) return toast.error("First name is required");
+    if (!form.last_name?.trim()) return toast.error("Family name is required");
+    if (!form.gender) return toast.error("Gender is required");
+    if (!form.status) return toast.error("Status is required");
     const waitlist = form.waitlist;
     const requiresPipelineFields =
       waitlist?.on_waitlist &&
@@ -260,7 +264,7 @@ function EditSangatForm({
               <option value="OTHER">Other</option>
             </select>
           </Field>
-          <Field label="First name">
+          <Field label="First name" required>
             <input
               style={inputStyle}
               value={form.first_name ?? ""}
@@ -274,14 +278,14 @@ function EditSangatForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Family name">
+          <Field label="Family name" required>
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
-          <Field label="Gender">
+          <Field label="Gender" required>
             <select
               style={inputStyle}
               value={form.gender ?? ""}
@@ -324,7 +328,7 @@ function EditSangatForm({
           Sangat status
         </h2>
         <div className="task8-form-grid">
-          <Field label="Status">
+          <Field label="Status" required>
             <select
               style={inputStyle}
               value={form.status ?? "ACTIVE"}

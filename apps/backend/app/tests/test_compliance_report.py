@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -50,7 +50,9 @@ def _make_sevadar(
     induction_completed: bool = False,
     induction_completed_at: date | None = None,
 ) -> Sevadar:
-    sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Test")
+    sangat = Sangat(
+        centre_id=centre_id, first_name=first_name, last_name="Test", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.flush()
     sd = Sevadar(

@@ -14,7 +14,7 @@ from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
-from app.models.sangat import Sangat, SangatAddress, SangatStatus
+from app.models.sangat import GenderEnum, Sangat, SangatAddress, SangatStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.tests.conftest import _run_migrations, insert_historical_centre
@@ -57,7 +57,9 @@ def _add_current_phone_tree_column(engine) -> None:
 
 
 def _make_sangat(session: Session, centre_id: str, first_name: str = "Orphan") -> Sangat:
-    sangat = Sangat(centre_id=centre_id, first_name=first_name)
+    sangat = Sangat(
+        centre_id=centre_id, first_name=first_name, last_name="Kaur", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
@@ -72,7 +74,12 @@ def test_create_sangat_requires_family_choice(authz_client, session: Session) ->
 
     missing = authz_client.post(
         f"{API}/sangat",
-        json={"centre_id": centre.id, "first_name": "NoFamily"},
+        json={
+            "centre_id": centre.id,
+            "first_name": "NoFamily",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
+        },
     )
     assert missing.status_code == 422, missing.text
 
@@ -81,6 +88,8 @@ def test_create_sangat_requires_family_choice(authz_client, session: Session) ->
         json={
             "centre_id": centre.id,
             "first_name": "Both",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
             "family_id": "00000000-0000-7000-8000-000000000001",
             "family": {"suburb": "Carlton"},
         },
@@ -92,6 +101,8 @@ def test_create_sangat_requires_family_choice(authz_client, session: Session) ->
         json={
             "centre_id": centre.id,
             "first_name": "NullFamily",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
             "family_id": "00000000-0000-7000-8000-000000000002",
             "family": None,
         },
@@ -103,6 +114,8 @@ def test_create_sangat_requires_family_choice(authz_client, session: Session) ->
         json={
             "centre_id": centre.id,
             "first_name": "BlankSuburb",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
             "family": {"suburb": "   "},
         },
     )
@@ -120,6 +133,8 @@ def test_create_sangat_with_inline_family_sets_suburb(authz_client, session: Ses
         json={
             "centre_id": centre.id,
             "first_name": "Inline",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
             "family": {"suburb": "Carlton", "state": "VIC", "postcode": "3053"},
         },
     )
@@ -150,6 +165,8 @@ def test_create_sangat_joins_existing_family(authz_client, session: Session) -> 
         json={
             "centre_id": centre.id,
             "first_name": "Joiner",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
             "family_id": family.id,
         },
     )
@@ -349,6 +366,7 @@ def test_sevadar_register_creates_family_from_suburb(authz_client, session: Sess
         json={
             "centre_id": centre.id,
             "first_name": "NoSuburb",
+            "last_name": "Kaur",
             "gender": "FEMALE",
             "status": "Active",
         },
@@ -360,6 +378,7 @@ def test_sevadar_register_creates_family_from_suburb(authz_client, session: Sess
         json={
             "centre_id": centre.id,
             "first_name": "WithSuburb",
+            "last_name": "Kaur",
             "gender": "FEMALE",
             "status": "Pipeline",
             "suburb": "Brunswick",
@@ -606,6 +625,7 @@ def test_create_sangat_rejects_duplicate_name_and_mobile(authz_client, session: 
         json={
             "centre_id": centre.id,
             "first_name": "Sumant",
+            "gender": "FEMALE",
             "last_name": "Rana",
             "mobile": "0400 111 222",
             "family": {"suburb": "Hobart"},
@@ -618,6 +638,7 @@ def test_create_sangat_rejects_duplicate_name_and_mobile(authz_client, session: 
         json={
             "centre_id": centre.id,
             "first_name": "sumant",
+            "gender": "FEMALE",
             "last_name": "RANA",
             "mobile": "0400111222",
             "family": {"suburb": "Beaumont Hills"},
@@ -639,6 +660,7 @@ def test_create_sangat_redacts_cross_centre_duplicate_details(
         first_name="Cross",
         last_name="Centre",
         mobile="0400 111 222",
+        gender=GenderEnum.FEMALE,
     )
     session.add(candidate)
     session.commit()
@@ -649,6 +671,7 @@ def test_create_sangat_redacts_cross_centre_duplicate_details(
         json={
             "centre_id": centre.id,
             "first_name": "Cross",
+            "gender": "FEMALE",
             "last_name": "Centre",
             "mobile": "0400111222",
             "family": {"suburb": "Carlton"},

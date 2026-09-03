@@ -14,7 +14,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.identifier_alias import IdentifierType
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -147,7 +147,12 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
     centre = Centre(name="Reference Centre", code="REF", state="VIC")
     session.add(centre)
     session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Reference")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Reference",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.flush()
     sevadar = Sevadar(sangat_id=sangat.id, legacy_sevadar_id=42)

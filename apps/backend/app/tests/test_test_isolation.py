@@ -137,8 +137,10 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
         connection.execute(
             text(
                 "INSERT INTO sangat "
-                "(id, centre_id, status, contact_preference, created_at, updated_at) "
-                "VALUES ('sangat-card', 'centre-card', 'ACTIVE', 'UNSPECIFIED', :now, :now)"
+                "(id, centre_id, first_name, last_name, gender, status, "
+                "contact_preference, created_at, updated_at) "
+                "VALUES ('sangat-card', 'centre-card', 'Card', 'Holder', 'FEMALE', "
+                "'ACTIVE', 'UNSPECIFIED', :now, :now)"
             ),
             {"now": now},
         )
@@ -547,8 +549,10 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         session.execute(
             text(
                 "INSERT INTO member "
-                "(id, centre_id, status, contact_preference, created_at, updated_at) "
-                "VALUES (:id, :centre_id, 'ACTIVE', 'UNSPECIFIED', :now, :now)"
+                "(id, centre_id, first_name, last_name, gender, status, "
+                "contact_preference, created_at, updated_at) "
+                "VALUES (:id, :centre_id, 'Asha', 'Kaur', 'FEMALE', 'ACTIVE', "
+                "'UNSPECIFIED', :now, :now)"
             ),
             {"id": "member-1", "centre_id": "centre-1", "now": now},
         )

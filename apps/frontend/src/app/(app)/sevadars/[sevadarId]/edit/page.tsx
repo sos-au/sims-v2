@@ -119,9 +119,11 @@ function blankContactRow(relationship = ""): ContactRow {
 function Field({
   label,
   children,
+  required,
 }: {
   label: string;
   children: React.ReactNode;
+  required?: boolean;
 }) {
   return (
     <label className="col" style={{ gap: 6 }}>
@@ -129,6 +131,13 @@ function Field({
         style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
       >
         {label}
+        {required && (
+          <span aria-hidden="true" style={{ color: "var(--danger)" }}>
+            {" "}
+            *
+          </span>
+        )}
+        {required && <span className="sr-only"> (required)</span>}
       </span>
       {children}
     </label>
@@ -354,6 +363,26 @@ function EditSevadarForm({
 
   const onSave = async () => {
     setSubmitError(null);
+    // Always required: the sangat person cannot be stored without these.
+    if (!(form.first_name ?? "").trim())
+      return toast.error("First name is required");
+    if (!(form.last_name ?? "").trim())
+      return toast.error("Family name is required");
+    if (!form.gender) return toast.error("Gender is required");
+    if (!form.status) return toast.error("Status is required");
+    // The rest complete a full application and are only demanded for Active;
+    // a Pipeline or Blocked record may legitimately leave them blank.
+    if (form.status === "Active") {
+      if (!form.title) return toast.error("Title is required to activate");
+      if (form.birth_year == null)
+        return toast.error("Birth year is required to activate");
+      if (!(form.mobile ?? "").trim())
+        return toast.error("Mobile is required to activate");
+      if (!(form.email ?? "").trim())
+        return toast.error("Email is required to activate");
+      if (!(form.current_occupation ?? "").trim())
+        return toast.error("Current occupation is required to activate");
+    }
     const payload: SevadarUpdate = {
       ...form,
       title: form.title || null,
@@ -477,11 +506,15 @@ function EditSevadarForm({
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Personal details
         </h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
+          Fields marked * are required to set the status to Active. A Pipeline
+          record may leave the rest blank.
+        </p>
         <div className="task8-form-grid">
-          <Field label="Title">
+          <Field label="Title" required>
             <select
               style={inputStyle}
               value={form.title ?? ""}
@@ -496,7 +529,7 @@ function EditSevadarForm({
               <option value="OTHER">Other</option>
             </select>
           </Field>
-          <Field label="First name">
+          <Field label="First name" required>
             <input
               style={inputStyle}
               value={form.first_name ?? ""}
@@ -510,14 +543,14 @@ function EditSevadarForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Family name">
+          <Field label="Family name" required>
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
-          <Field label="Gender">
+          <Field label="Gender" required>
             <select
               style={inputStyle}
               value={form.gender ?? ""}
@@ -528,7 +561,7 @@ function EditSevadarForm({
               <option value="FEMALE">Female</option>
             </select>
           </Field>
-          <Field label="Birth year">
+          <Field label="Birth year" required>
             <input
               style={inputStyle}
               type="number"
@@ -541,7 +574,7 @@ function EditSevadarForm({
               }
             />
           </Field>
-          <Field label="Mobile">
+          <Field label="Mobile" required>
             <input
               style={inputStyle}
               value={form.mobile ?? ""}
@@ -555,7 +588,7 @@ function EditSevadarForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
-          <Field label="Email">
+          <Field label="Email" required>
             <input
               style={inputStyle}
               value={form.email ?? ""}
@@ -621,7 +654,7 @@ function EditSevadarForm({
               }
             />
           </Field>
-          <Field label="Status">
+          <Field label="Status" required>
             <select
               style={inputStyle}
               value={form.status ?? "Pipeline"}
@@ -635,7 +668,7 @@ function EditSevadarForm({
               <option value="Blocked">Blocked</option>
             </select>
           </Field>
-          <Field label="Current occupation">
+          <Field label="Current occupation" required>
             <input
               style={inputStyle}
               value={form.current_occupation ?? ""}

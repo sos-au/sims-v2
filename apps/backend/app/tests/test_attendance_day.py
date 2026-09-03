@@ -19,7 +19,7 @@ from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.services.rotation_service import _sunday_days
 from app.tests.conftest import _run_migrations, insert_historical_centre
@@ -28,7 +28,12 @@ pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
 
 def _insert_sevadar_pre_profile_kind(session: Session, *, centre_id: str) -> str:
-    sangat = Sangat(centre_id=centre_id, first_name="Attendance")
+    sangat = Sangat(
+        centre_id=centre_id,
+        first_name="Attendance",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.flush()
     sevadar_id = new_uuid()
@@ -48,7 +53,12 @@ def test_business_day_is_authoritative_and_indexed(migrated_session: Session) ->
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     migrated_session.add(centre)
     migrated_session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Attendance")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Attendance",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add(sangat)
     migrated_session.flush()
     sevadar = Sevadar(sangat_id=sangat.id)

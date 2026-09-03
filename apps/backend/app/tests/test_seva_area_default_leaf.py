@@ -121,12 +121,17 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
     session.refresh(area)
 
     # Minimal seva row pointing at terminal depth-1 (pre-Decision 030 shape).
-    from app.models.sangat import Sangat
+    from app.models.sangat import GenderEnum, Sangat
     from app.models.seva_area import Event
     from app.models.sevadar import Sevadar
 
     event = Event(centre_id=centre.id, event_type_id=et.id, name="BF Event", is_active=True)
-    sangat = Sangat(centre_id=centre.id, first_name="BF")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="BF",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(event)
     session.add(sangat)
     session.commit()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.fixtures import fixture_id, sangat_fixture_id, seed_demo_data, seed_reference_data
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar
@@ -64,6 +64,7 @@ def test_demo_seed_remaps_old_event_and_seva_together(migrated_session) -> None:
         centre_id=centre_id,
         first_name="Mira",
         last_name="Bedi",
+        gender=GenderEnum.FEMALE,
     )
     sevadar = Sevadar(
         id=fixture_id("sevadar", "mel-bedi-mira"),

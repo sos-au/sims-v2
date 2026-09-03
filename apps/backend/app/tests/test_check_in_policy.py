@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.check_in import CheckInGateStatus, CheckInRule, CheckInRuleType, CheckInRuleUpsert
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva
 from app.models.seva_area import (
     MASTER_TOUR_EVENT_TYPE_CODE,
@@ -35,7 +35,9 @@ def _sevadar(session: Session, code: str) -> tuple[Centre, Sevadar]:
     centre = Centre(name=f"Centre {code}", code=code)
     session.add(centre)
     session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Test", last_name="Sevadar")
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Test", last_name="Sevadar", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.flush()
     sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)

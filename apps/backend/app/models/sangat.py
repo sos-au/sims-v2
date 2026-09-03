@@ -55,8 +55,8 @@ class Sangat(AuditBase, table=True):
     __tablename__ = "sangat"
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
-    first_name: Optional[str] = Field(default=None, max_length=100)
-    last_name: Optional[str] = Field(default=None, max_length=255)
+    first_name: str = Field(max_length=100, nullable=False)
+    last_name: str = Field(max_length=255, nullable=False)
     middle_name: Optional[str] = Field(default=None, max_length=100)
     preferred_name: Optional[str] = Field(default=None, max_length=100)
     gender: Optional[GenderEnum] = Field(default=None, nullable=True)

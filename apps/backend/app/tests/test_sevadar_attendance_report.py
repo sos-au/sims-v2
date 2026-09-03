@@ -15,7 +15,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.id_card import IdCard, IdCardStatus
 from app.models.role_enum import Role
-from app.models.sangat import Sangat, SangatAddress
+from app.models.sangat import GenderEnum, Sangat, SangatAddress
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import EmergencyContact, Sevadar, SevadarStatus
@@ -65,6 +65,7 @@ def _make_sevadar(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
+        gender=GenderEnum.FEMALE,
     )
     session.add(sangat)
     session.flush()
