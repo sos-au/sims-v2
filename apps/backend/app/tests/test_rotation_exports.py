@@ -165,3 +165,68 @@ def test_rotation_downloads_use_public_references_and_area_names(
             ]
             assert "Kitchen" in values
             assert "Garden" in values
+
+
+def test_feedback_unavailable_reference_round_trips_by_name(authz_client, session: Session) -> None:
+    cycle, user_id, centre_id = _make_export_fixture(session)
+    kitchen = session.exec(
+        select(SevaArea).where(
+            SevaArea.parent_centre_id == centre_id,
+            SevaArea.name == "Kitchen",
+        )
+    ).one()
+    sangat = Sangat(
+        centre_id=centre_id,
+        title="Mr",
+        first_name="No",
+        last_name="Reference",
+        status="ACTIVE",
+    )
+    session.add(sangat)
+    session.flush()
+    session.add(
+        Sevadar(
+            sangat_id=sangat.id,
+            status=SevadarStatus.ACTIVE,
+        )
+    )
+    session.add(
+        RotationProposal(
+            rotation_cycle_id=cycle.id,
+            sangat_id=sangat.id,
+            current_seva_area_id=kitchen.id,
+            action=ProposalAction.KEEP,
+        )
+    )
+    session.commit()
+
+    user = session.get(User, user_id)
+    authz_client.set_user(user)
+    feedback = _download(authz_client, f"{API}/rotation/cycles/{cycle.id}/feedback-form")
+
+    import openpyxl
+
+    workbook = openpyxl.load_workbook(BytesIO(feedback.content))
+    worksheet = workbook.active
+    values = [value for row in worksheet.iter_rows(values_only=True) for value in row]
+    assert "Unavailable" in values
+    assert "—" not in values
+
+    target_row = next(row[0].row for row in worksheet.iter_rows(min_row=5) if row[2].value == "No")
+    worksheet.cell(row=target_row, column=6, value=5)
+    upload = BytesIO()
+    workbook.save(upload)
+    upload.seek(0)
+    response = authz_client.post(
+        f"{API}/rotation/cycles/{cycle.id}/feedback/upload",
+        files={
+            "file": (
+                "feedback.xlsx",
+                upload,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["matched"] == 1

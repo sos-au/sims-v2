@@ -1038,7 +1038,7 @@ def download_feedback_form(
             "first_name": r.fn,
             "last_name": r.ln,
             "sevadar_id": r.human_ref
-            or (f"#{r.simsv1_sevadar_id}" if r.simsv1_sevadar_id is not None else "—"),
+            or (f"#{r.simsv1_sevadar_id}" if r.simsv1_sevadar_id is not None else "Unavailable"),
         }
         for r in db.execute(text(q), params).all()
     ]
@@ -1282,7 +1282,7 @@ def upload_feedback(
             continue  # nothing filled in for this sevadar
         row_number = (row.get("row_number") or "").strip()
         sid = (row.get("sid") or "").strip()
-        if sid in {"—", "-"}:
+        if sid in {"—", "-", "Unavailable"}:
             sid = ""
         prop = by_reference.get(sid.lower()) if sid else None
         if prop is None and sid:
