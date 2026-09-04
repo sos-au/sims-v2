@@ -18,3 +18,17 @@ Implementation commits: `9b140e9edd5b496188e27d4343540f316f50852f` (`feat(migrat
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **21 passed**, exit 0.
 - `git diff --check` — no output, exit 0.
 - No formatter, linter or project-wide test suite was run.
+
+## Review fixes
+
+- Pinned the checked SQLite descriptor for immutable opening and hashing, with post-read digest/stat rechecks.
+- Removed retained row payloads from source-manifest construction.
+- Added component no-follow and final descriptor opens for media files.
+- Added descriptor-relative, exclusive workspace directory and file creation.
+- Instrumented the batch test to assert every `fetchmany` request stays within the configured bound.
+
+Review-fix commit: `0348b81` (`fix(migration): harden manifest source workspace`).
+
+Verification after review fixes:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **21 passed**, exit 0.
