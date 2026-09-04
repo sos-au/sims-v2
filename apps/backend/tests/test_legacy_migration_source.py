@@ -13,6 +13,7 @@ import pytest
 
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 import app.legacy_migration.manifest as manifest_module
+import app.legacy_migration.source as source_module
 from app.legacy_migration.source import (
     SourceConfig,
     SourceError,
@@ -110,6 +111,32 @@ def test_fixture_foreign_keys_are_enforced(tmp_path: Path) -> None:
     finally:
         writable.close()
 
+
+def test_foreign_key_validation_fetches_one_violation(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    seen_sizes: list[int] = []
+
+    class CursorSpy:
+        def __init__(self, cursor: object) -> None:
+            self._cursor = cursor
+
+        def fetchone(self) -> sqlite3.Row | None:
+            return self._cursor.fetchone()  # type: ignore[attr-defined]
+
+        def fetchmany(self, size: int) -> list[sqlite3.Row]:
+            seen_sizes.append(size)
+            return self._cursor.fetchmany(size)  # type: ignore[attr-defined]
+
+    class ConnectionSpy:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, query: str) -> CursorSpy:
+            return CursorSpy(self._connection.execute(query))
+
+    with open_source(fixture.database_path) as connection:
+        source_module._validate_integrity(ConnectionSpy(connection))  # type: ignore[arg-type]
+    assert seen_sizes == [1]
 
 def test_fixture_builds_same_source_rows_in_different_directories(tmp_path: Path) -> None:
     first = build_legacy_database(tmp_path / "first")

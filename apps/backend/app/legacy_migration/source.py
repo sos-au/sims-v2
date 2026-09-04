@@ -281,9 +281,9 @@ def _validate_integrity(connection: sqlite3.Connection) -> None:
     integrity = connection.execute("PRAGMA integrity_check").fetchone()
     if integrity is None or integrity[0] != "ok":
         raise SourceError(f"SQLite integrity check failed: {integrity[0] if integrity else 'no result'}")
-    foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
-    if foreign_keys:
-        raise SourceError(f"SQLite foreign-key check failed ({len(foreign_keys)} violations)")
+    foreign_key_cursor = connection.execute("PRAGMA foreign_key_check")
+    if foreign_key_cursor.fetchmany(1):
+        raise SourceError("SQLite foreign-key check failed (at least one violation)")
 
 
 def _validate_contract(connection: sqlite3.Connection, config: SourceConfig) -> None:
