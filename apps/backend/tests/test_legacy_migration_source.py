@@ -9,15 +9,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.legacy_migration.types import (
-    Disposition,
-    MigrationDecision,
-    MigrationIssue,
-    SourceRef,
-    source_identity_digest,
-)
+from app.legacy_migration.types import Disposition, MigrationDecision, MigrationIssue, SourceRef, source_identity_digest
 from tests.helpers.legacy_database import LEGACY_SOURCE_TABLES, build_legacy_database
-
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -55,7 +48,7 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
         unknown_codes = connection.execute("SELECT gender_id FROM sangat_person WHERE gender_id = 'UNKNOWN_CODE' UNION ALL SELECT codes_id FROM sevamgmt_sevadar_languages WHERE codes_id = 'UNKNOWN_LANGUAGE'").fetchall()
         dst_fold = connection.execute("SELECT scheduled_time, timezone, fold FROM attandancemgmt_attendance WHERE id = 1300").fetchone()
         retired = connection.execute("SELECT sevadar_id FROM sevamgmt_sevadar_availability WHERE is_active = 0 AND retired_at IS NOT NULL").fetchone()
-        absent_document = connection.execute("SELECT document_path FROM sevamgmt_sevadar_document WHERE id = 901").fetchone()
+        document = connection.execute("SELECT document_path FROM sevamgmt_sevadar_document WHERE id = 901").fetchone()
     assert [(row[0], row[1]) for row in missing_media] == [(600, "photos/600.bin"), (601, "photos/missing.bin")]
     assert not (fixture.media_root / "photos/missing.bin").exists()
     missing_ref = SourceRef.from_row("sevamgmt_sevadar", 601, dict(missing_media[1]))
@@ -67,9 +60,13 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     assert {row[0] for row in unknown_codes} == {"UNKNOWN_CODE", "UNKNOWN_LANGUAGE"}
     assert dst_fold is not None and dst_fold[1:] == ("Australia/Melbourne", 0)
     local = datetime.fromisoformat(dst_fold[0]).replace(tzinfo=ZoneInfo("Australia/Melbourne"))
-    assert local.replace(fold=0).astimezone(ZoneInfo("UTC")) != local.replace(fold=1).astimezone(ZoneInfo("UTC"))
+    candidates = [local.replace(fold=n).astimezone(ZoneInfo("UTC")) for n in (0, 1)]
+    assert candidates[0] != candidates[1]
+    assert [candidate.astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None) for candidate in candidates] == [local.replace(tzinfo=None)] * 2
+    gap = datetime(2024, 10, 6, 2, 30, tzinfo=ZoneInfo("Australia/Melbourne"))
+    assert gap.astimezone(ZoneInfo("UTC")).astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None) != gap.replace(tzinfo=None)
     assert retired is not None and retired[0] == 602
-    assert absent_document is not None and absent_document[0] is None
+    assert document is not None and document[0] == "docs/901.pdf"
 
 
 def test_fixture_foreign_keys_are_enforced(tmp_path: Path) -> None:
@@ -79,8 +76,17 @@ def test_fixture_foreign_keys_are_enforced(tmp_path: Path) -> None:
     writable = sqlite3.connect(fixture.database_path)
     try:
         writable.execute("PRAGMA foreign_keys = ON")
-        with pytest.raises(sqlite3.IntegrityError):
-            writable.execute("INSERT INTO sevamgmt_sevadar(id, person_id) VALUES (999, 999)")
+        probes = [
+            "INSERT INTO sangat_family_member(id, family_id, sangat_member_id) VALUES (999, 999, 100)",
+            "INSERT INTO sevamgmt_sevadar_certificate(id, sevadar_id, cert_name_id) VALUES (999, 999, 300)",
+            "INSERT INTO sevamgmt_seva(id, sevadar_id, event_id) VALUES (999, 999, 400)",
+            "INSERT INTO sevamgmt_waitlist(id, sevadar_id) VALUES (999, 999)",
+            "INSERT INTO attandancemgmt_sangat_attendance(id, event_id, event_date) VALUES (999, 999, '2024-01-01')",
+        ]
+        for statement in probes:
+            with pytest.raises(sqlite3.IntegrityError):
+                writable.execute(statement)
+            writable.rollback()
     finally:
         writable.close()
 

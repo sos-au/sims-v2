@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import shutil
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -120,13 +122,7 @@ class MigrationIssue:
 
     def public_record(self) -> dict[str, object]:
         """Return safe issue identity; operator wording stays protected."""
-        return {
-            "issue_id": self.issue_id,
-            "kind": self.kind,
-            "source_table": self.source.source_table,
-            "source_primary_key": self.source.source_primary_key,
-            "source_row_hash": self.source.source_row_hash,
-        }
+        return {"issue_id": self.issue_id, "kind": self.kind, "source_table": self.source.source_table, "source_primary_key": self.source.source_primary_key, "source_row_hash": self.source.source_row_hash}
 
     def protected_record(self) -> dict[str, object]:
         return self.public_record() | {"summary": self.summary}
@@ -166,15 +162,33 @@ class StageResult:
         object.__setattr__(self, "issue_ids", tuple(self.issue_ids))
 
 
+def _atomic_write(path: Path, content: str, mode: int) -> None:
+    fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary_path = Path(temporary_name)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+
 def write_issue_artifacts(root: Path, issues: Sequence[MigrationIssue]) -> tuple[Path, Path]:
     """Write redacted public issues and owner-only protected details atomically."""
     root.mkdir(parents=True, exist_ok=True)
     public_path = root / "issues.json"
     details_path = root / "issue-details.jsonl"
-    public_path.write_text(json.dumps([issue.public_record() for issue in sorted(issues, key=lambda item: item.issue_id)], sort_keys=True) + "\n", encoding="utf-8")
-    details_path.write_text("".join(json.dumps(issue.protected_record(), sort_keys=True) + "\n" for issue in sorted(issues, key=lambda item: item.issue_id)), encoding="utf-8")
-    public_path.chmod(0o644)
-    details_path.chmod(0o600)
+    ordered = sorted(issues, key=lambda item: item.issue_id)
+    _atomic_write(public_path, json.dumps([issue.public_record() for issue in ordered], sort_keys=True) + "\n", 0o644)
+    _atomic_write(details_path, "".join(json.dumps(issue.protected_record(), sort_keys=True) + "\n" for issue in ordered), 0o600)
     return public_path, details_path
 
 
