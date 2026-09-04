@@ -106,3 +106,14 @@ Review-round-7 commit: `c81d770` (`fix(migration): revalidate media directories`
 Verification:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **23 passed**, exit 0.
+
+## Review round 8 fixes
+
+- Foreign-key validation now fetches only the first violation instead of materialising the full result set.
+- Added focused instrumentation proving the fetch bound.
+
+Review-round-8 commit: `f991311` (`fix(migration): bound foreign key validation`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **24 passed**, exit 0.
