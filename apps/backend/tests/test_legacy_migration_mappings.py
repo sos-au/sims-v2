@@ -1,0 +1,131 @@
+"""Focused tests for reviewed legacy mapping contracts."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from app.legacy_migration.context import (
+    LEGACY_MIGRATION_NAMESPACE,
+    MigrationContext,
+    source_to_target_id,
+)
+from app.legacy_migration.mappings import (
+    CLOSED_ROLE_POLICY,
+    MappingError,
+    SourceIdentity,
+    load_mapping_bundle,
+    validate_decisions,
+)
+from app.legacy_migration.types import MigrationIssue, SourceRef
+from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
+
+pytestmark = [pytest.mark.unit, pytest.mark.migration]
+
+
+ROOT = Path(__file__).parents[1] / "app" / "legacy_migration" / "mappings"
+
+
+def test_source_ids_are_uuid5_stable_and_table_separated() -> None:
+    first = source_to_target_id("legacy", "sangat_person", 100)
+    assert first == source_to_target_id("legacy", "sangat_person", 100)
+    assert first != source_to_target_id("legacy", "sevamgmt_sevadar", 100)
+    assert first == UUID(first.hex)
+    assert UUID(str(first)).version == 5
+    assert LEGACY_MIGRATION_NAMESPACE.version == 5
+
+
+def test_context_owns_ids_session_staging_ledger_and_issues(tmp_path: Path) -> None:
+    ledger = object()
+    issues: list[object] = []
+    session = object()
+    context = MigrationContext("legacy", session, tmp_path, ledger, issues)
+    assert context.target_id("sangat_person", 100) == source_to_target_id("legacy", "sangat_person", 100)
+    assert context.target_session is session
+    assert context.media_staging_root == tmp_path
+    assert context.ledger is ledger
+    assert context.issues is issues
+
+
+def test_reviewed_bundle_covers_exact_tables_and_all_fixture_columns() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    assert bundle.table_names == SOURCE_TABLES
+    assert set(bundle.field_contract) == set(REQUIRED_SOURCE_COLUMNS)
+    assert all(set(REQUIRED_SOURCE_COLUMNS[name]) == set(bundle.field_contract[name]) for name in SOURCE_TABLES)
+    assert bundle.tables["configmgmt_sotsuser_groups"].stable_order == ("sotsuser_id", "group_id", "id")
+
+
+def test_closed_role_policy_matches_approved_permissions() -> None:
+    assert CLOSED_ROLE_POLICY["Admin"].role == "CENTRE_ADMIN"
+    assert CLOSED_ROLE_POLICY["Data Entry"].permissions == (
+        "centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write",
+        "qr_credential.write", "attendance.read", "attendance.write", "sangat_attendance.read",
+        "sangat_attendance.write", "waitlist.read", "waitlist.write", "event.read",
+        "reports.attendance.read", "reports.seva.read", "id_cards.read", "id_cards.write",
+    )
+
+
+def test_unknown_source_code_is_blocked() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    with pytest.raises(MappingError, match="unknown source code"):
+        bundle.code("Gender", "UNKNOWN")
+
+
+def test_role_policy_blocks_unsafe_combinations_and_preserves_superuser_precedence() -> None:
+    from app.legacy_migration.mappings import resolve_role
+    blocked = resolve_role(is_superuser=False, is_active=True, centre_id=10, groups=("Admin", "ViewOnly"))
+    assert blocked.blocked_reason is not None
+    superuser = resolve_role(is_superuser=True, is_active=True, centre_id=None, groups=("Admin",), direct_permissions=("x",))
+    assert superuser.role == "NATIONAL_ADMIN"
+    assert len(superuser.transformed_relationships) == 2
+
+
+def test_bundle_rejects_unknown_table_code_and_privilege_expansion(tmp_path: Path) -> None:
+    for name in ("tables.v1.json", "codes.v1.json", "roles.v1.json", "fields.v1.json"):
+        target = tmp_path / name
+        target.write_bytes((ROOT / name).read_bytes())
+    (tmp_path / "decisions.schema.json").write_bytes((ROOT / "decisions.schema.json").read_bytes())
+    tables = json.loads((tmp_path / "tables.v1.json").read_text())
+    tables["tables"].append({"source_table": "not_a_table", "target_table": "x", "primary_key": "id", "stable_order": ["id"]})
+    (tmp_path / "tables.v1.json").write_text(json.dumps(tables))
+    with pytest.raises(MappingError, match="unknown source table"):
+        load_mapping_bundle(tmp_path)
+
+    tables["tables"] = [item for item in tables["tables"] if item["source_table"] != "not_a_table"]
+    (tmp_path / "tables.v1.json").write_text(json.dumps(tables))
+    roles = json.loads((ROOT / "roles.v1.json").read_text())
+    roles["roles"][0]["permissions"].append("not.a.permission")
+    (tmp_path / "roles.v1.json").write_text(json.dumps(roles))
+    with pytest.raises(MappingError, match="permission"):
+        load_mapping_bundle(tmp_path)
+
+
+def test_decisions_require_known_issue_ids_and_current_source_identity() -> None:
+    identity = SourceIdentity("schema", "media", ("a" * 64,))
+    with pytest.raises(MappingError, match="canonical source identity"):
+        validate_decisions([{"issue_id": "issue_missing", "resolution": "SKIP", "source_identity_digest": "b" * 64}], identity, set())
+
+
+def test_changed_source_identity_invalidates_reviewed_decision() -> None:
+    identity = SourceIdentity("schema", "media", ("a" * 64,))
+    issue = MigrationIssue("unknown_code", SourceRef("sangat_person", 1, "b" * 64))
+    decision = {"issue_id": issue.issue_id, "resolution": "SKIP", "source_identity_digest": identity.digest}
+    assert validate_decisions([decision], identity, [issue]) == (decision,)
+    changed = SourceIdentity("schema-changed", "media", ("a" * 64,))
+    with pytest.raises(MappingError, match="canonical source identity"):
+        validate_decisions([decision], changed, [issue])
+def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
+    db = tmp_path / "fixture.sqlite3"
+    import sqlite3
+    connection = sqlite3.connect(db)
+    connection.execute("CREATE TABLE sangat_person (id INTEGER, extra TEXT)")
+    connection.commit()
+    connection.close()
+    source_connection = sqlite3.connect(db)
+    try:
+        with pytest.raises(MappingError, match="extra"):
+            load_mapping_bundle(ROOT, source_connection=source_connection)
+    finally:
+        source_connection.close()

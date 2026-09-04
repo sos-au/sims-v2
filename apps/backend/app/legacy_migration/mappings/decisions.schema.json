@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Legacy migration reviewed decisions",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["issue_id", "resolution", "source_identity_digest"],
+    "properties": {
+      "issue_id": {"type": "string", "pattern": "^issue_[0-9a-f]{64}$"},
+      "resolution": {"enum": ["MIGRATE", "REVIEW", "SKIP", "RETAIN", "DEACTIVATE", "ARCHIVE"]},
+      "source_identity_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+      "source_table": {"type": "string"},
+      "source_primary_key": {"type": ["string", "integer"]},
+      "source_row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+      "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": true},
+      "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": true},
+      "rationale": {"type": "string"}
+    }
+  }
+}
