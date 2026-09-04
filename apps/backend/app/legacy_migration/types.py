@@ -133,21 +133,37 @@ class MigrationIssue:
     kind: str
     source: SourceRef
     summary: str = ""
+    dependent_row_ids: tuple[str | int, ...] = ()
+    dependent_row_hashes: tuple[str, ...] = ()
     issue_id: str = field(init=False)
 
     def __post_init__(self) -> None:
+        ids = tuple(self.dependent_row_ids)
+        hashes = tuple(self.dependent_row_hashes)
+        if bool(ids) != bool(hashes) or len(ids) != len(hashes) or len(set(ids)) != len(ids) or len(set(hashes)) != len(hashes):
+            raise ValueError("dependent issue evidence must contain matching unique IDs and hashes")
+        if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in ids):
+            raise ValueError("dependent issue IDs must be strings or integers")
+        if any(not _HEX_DIGEST.fullmatch(value) for value in hashes):
+            raise ValueError("dependent issue hashes must be lowercase SHA-256 digests")
+        object.__setattr__(self, "dependent_row_ids", ids)
+        object.__setattr__(self, "dependent_row_hashes", hashes)
         object.__setattr__(self, "issue_id", issue_id_for(self.kind, self.source.source_table, self.source.source_primary_key, self.source.source_row_hash))
 
     @property
     def source_ref(self) -> SourceRef:
         return self.source
 
+    @property
+    def dependent_evidence(self) -> dict[str, tuple[str | int, ...] | tuple[str, ...]]:
+        return {"ids": self.dependent_row_ids, "hashes": self.dependent_row_hashes}
+
     def public_record(self) -> dict[str, object]:
         """Return safe issue identity; operator wording stays protected."""
         return {"issue_id": self.issue_id, "kind": self.kind, "source_table": self.source.source_table, "source_primary_key": _public_source_primary_key(self.source.source_primary_key), "source_row_hash": self.source.source_row_hash}
 
     def protected_record(self) -> dict[str, object]:
-        return self.public_record() | {"summary": self.summary, "source_primary_key": self.source.source_primary_key}
+        return self.public_record() | {"summary": self.summary, "source_primary_key": self.source.source_primary_key, "dependent_row_ids": self.dependent_row_ids, "dependent_row_hashes": self.dependent_row_hashes}
 
 
 @dataclass(frozen=True, slots=True)

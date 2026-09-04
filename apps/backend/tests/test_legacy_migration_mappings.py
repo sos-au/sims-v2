@@ -126,6 +126,16 @@ def test_changed_source_identity_invalidates_reviewed_decision() -> None:
     assert SourceIdentity("schema", "media", ("a" * 64,)).digest == identity.digest
     with pytest.raises(MappingError, match="canonical source identity"):
         validate_decisions([decision], changed, [issue])
+
+
+def test_dependent_exception_must_match_issue_evidence() -> None:
+    identity = SourceIdentity("schema", "media", ("a" * 64,))
+    issue = MigrationIssue("role_conflict", SourceRef("configmgmt_sotsuser", 1, "b" * 64), dependent_row_ids=(2,), dependent_row_hashes=("c" * 64,))
+    decision = {"issue_id": issue.issue_id, "resolution": "SKIP", "source_identity_digest": identity.digest, "dependent_row_ids": [2], "dependent_row_hashes": ["c" * 64]}
+    assert validate_decisions([decision], identity, [issue]) == (decision,)
+    decision["dependent_row_ids"] = [3]
+    with pytest.raises(MappingError, match="affected row evidence"):
+        validate_decisions([decision], identity, [issue])
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
     import sqlite3
     from tests.helpers.legacy_database import build_legacy_database
