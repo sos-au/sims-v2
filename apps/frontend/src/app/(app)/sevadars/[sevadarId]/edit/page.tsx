@@ -336,6 +336,9 @@ function EditSevadarForm({
 
   const onSave = async () => {
     setSubmitError(null);
+    if (languageError) {
+      return toast.error("Languages could not be loaded. Refresh and try again.");
+    }
     const parentError = parentContacts
       .map((row, index) =>
         parentContactError(row, parentRequired && index === 0, index + 1),
@@ -894,7 +897,7 @@ function EditSevadarForm({
         </Link>
         <button
           className="btn btn-primary"
-          disabled={update.isPending}
+          disabled={update.isPending || languageError}
           onClick={onSave}
         >
           <Icon name="check" /> {update.isPending ? "Saving…" : "Save changes"}
