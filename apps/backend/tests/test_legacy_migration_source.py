@@ -3,13 +3,25 @@
 from __future__ import annotations
 
 import sqlite3
+import stat
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
+from app.legacy_migration.source import (
+    SourceConfig,
+    SourceError,
+    build_source_manifest,
+    iter_row_manifests,
+    open_source,
+    source_file_sha256,
+    validate_source,
+)
 from app.legacy_migration.types import Disposition, MigrationDecision, MigrationIssue, SourceRef, source_identity_digest
+from app.legacy_migration.workspace import create_run_directory, create_run_file
 from tests.helpers.legacy_database import LEGACY_SOURCE_TABLES, build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
@@ -106,3 +118,75 @@ def test_fixture_builds_same_source_rows_in_different_directories(tmp_path: Path
             right_rows = right.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
             assert [tuple(row) for row in left_rows] == [tuple(row) for row in right_rows]
     assert first.media_manifest_digest == second.media_manifest_digest
+
+def test_immutable_source_rejects_dml_and_preserves_digest(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    before = source_file_sha256(fixture.database_path)
+    with open_source(fixture.database_path) as connection:
+        for statement in (
+            "INSERT INTO auth_group(id, name) VALUES (999, 'blocked')",
+            "UPDATE auth_group SET name = 'blocked' WHERE id = 1",
+            "DELETE FROM auth_group WHERE id = 1",
+        ):
+            with pytest.raises(sqlite3.OperationalError):
+                connection.execute(statement)
+    assert source_file_sha256(fixture.database_path) == before
+
+
+def test_source_validation_and_manifest_are_deterministic(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    signature = validate_source(fixture.database_path)
+    media = build_media_manifest(fixture.media_root, chunk_size=3)
+    source = build_source_manifest(
+        fixture.database_path,
+        config=SourceConfig(batch_size=2, hash_chunk_size=3),
+        media_manifest_digest=media_manifest_digest(media),
+    )
+    assert source.schema_signature == signature
+    assert len(source.tables) == 34
+    assert source.tables == tuple(sorted(source.tables, key=lambda table: table.name))
+    assert source.tables[0].row_count == 1
+    assert source.source_sha256 == source_file_sha256(fixture.database_path)
+
+
+def test_row_manifest_stream_uses_small_batches(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    with open_source(fixture.database_path) as connection:
+        rows = list(iter_row_manifests(connection, "configmgmt_codes", batch_size=2))
+    assert len(rows) == 23
+    assert [row.primary_key for row in rows] == sorted(row.primary_key for row in rows)
+    assert all(len(row.digest) == 64 for row in rows)
+
+
+def test_source_sidecars_and_size_limit_are_rejected(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    sidecar = Path(f"{fixture.database_path}-wal")
+    sidecar.write_bytes(b"sidecar")
+    with pytest.raises(SourceError, match="sidecar"):
+        source_file_sha256(fixture.database_path)
+    sidecar.unlink()
+    with pytest.raises(SourceError, match="maximum size"):
+        source_file_sha256(fixture.database_path, config=SourceConfig(max_source_size_bytes=1))
+
+
+def test_media_manifest_rejects_symlinks_and_hashes_in_chunks(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    manifest = build_media_manifest(fixture.media_root, chunk_size=1)
+    assert manifest[0].relative_path == "photos/600.bin"
+    assert manifest[0].size == len(b"synthetic-fixture-media-v1")
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"outside")
+    (fixture.media_root / "outside-link").symlink_to(outside)
+    with pytest.raises(SourceError, match="symlink"):
+        build_media_manifest(fixture.media_root)
+
+
+def test_run_workspace_is_restrictive_and_fresh(tmp_path: Path) -> None:
+    run = create_run_directory(tmp_path / "runs", "run-001")
+    assert stat.S_IMODE(run.stat().st_mode) == 0o700
+    artifact = create_run_file(run, "manifest.json")
+    assert stat.S_IMODE(artifact.stat().st_mode) == 0o600
+    with pytest.raises(SourceError, match="already exists"):
+        create_run_file(run, "manifest.json")
+    with pytest.raises(SourceError, match="already exists"):
+        create_run_directory(tmp_path / "runs", "run-001")
