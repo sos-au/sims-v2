@@ -271,7 +271,10 @@ def open_source(path: Path, *, config: SourceConfig | None = None) -> Iterator[s
         with _open_pinned_connection(pinned) as connection:
             yield connection
     finally:
-        pinned.close()
+        try:
+            pinned.recheck()
+        finally:
+            pinned.close()
 
 
 def _validate_integrity(connection: sqlite3.Connection) -> None:

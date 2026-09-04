@@ -134,9 +134,38 @@ def _hash_directory_entry(directory_descriptor: int, name: str, relative: str, c
     return MediaManifestEntry(relative, digest.hexdigest(), size)
 
 
-def _walk_directory(directory_descriptor: int, prefix: str, chunk_size: int) -> Iterator[MediaManifestEntry]:
+DEFAULT_MAX_ENTRIES = 100_000
+DEFAULT_MAX_DEPTH = 128
+
+
+def _entry_stat(entry: os.DirEntry[str]) -> tuple[int, int, int]:
+    info = entry.stat(follow_symlinks=False)
+    return info.st_dev, info.st_ino, info.st_mode
+
+
+def _walk_directory(
+    directory_descriptor: int,
+    prefix: str,
+    chunk_size: int,
+    entry_budget: list[int],
+    max_entries: int,
+    depth: int,
+    max_depth: int,
+    parent_descriptor: int | None = None,
+    parent_name: str | None = None,
+) -> Iterator[MediaManifestEntry]:
+    if depth > max_depth:
+        raise SourceError(f"media directory depth exceeds maximum: {prefix or '.'}")
+    directory_before = _stable_media_stat(os.fstat(directory_descriptor))
     try:
-        entries = sorted(os.scandir(directory_descriptor), key=lambda entry: entry.name)
+        with os.scandir(directory_descriptor) as scanner:
+            entries: list[os.DirEntry[str]] = []
+            for entry in scanner:
+                entry_budget[0] += 1
+                if entry_budget[0] > max_entries:
+                    raise SourceError(f"media entry count exceeds maximum ({max_entries})")
+                entries.append(entry)
+            entries.sort(key=lambda item: item.name)
     except OSError as error:
         raise SourceError("cannot list media directory") from error
     for entry in entries:
@@ -146,7 +175,7 @@ def _walk_directory(directory_descriptor: int, prefix: str, chunk_size: int) -> 
         if entry.is_dir(follow_symlinks=False):
             child_descriptor: int | None = None
             try:
-                expected = entry.stat(follow_symlinks=False)
+                expected = _entry_stat(entry)
                 child_descriptor = os.open(
                     entry.name,
                     os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
@@ -157,43 +186,105 @@ def _walk_directory(directory_descriptor: int, prefix: str, chunk_size: int) -> 
                 if child_descriptor is not None:
                     os.close(child_descriptor)
                 raise SourceError(f"media directory changed while it was being scanned: {relative}") from error
-            if (expected.st_dev, expected.st_ino, expected.st_mode) != (actual.st_dev, actual.st_ino, actual.st_mode):
+            if (expected != (actual.st_dev, actual.st_ino, actual.st_mode)):
                 os.close(child_descriptor)
                 raise SourceError(f"media directory changed while it was being scanned: {relative}")
+            child_before = _stable_media_stat(actual)
             try:
-                yield from _walk_directory(child_descriptor, relative, chunk_size)
+                yield from _walk_directory(
+                    child_descriptor, relative, chunk_size, entry_budget, max_entries, depth + 1, max_depth,
+                    directory_descriptor, entry.name,
+                )
+                child_after = _stable_media_stat(os.fstat(child_descriptor))
+                reopened_descriptor = os.open(
+                    entry.name,
+                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+                    dir_fd=directory_descriptor,
+                )
+                try:
+                    reopened = _stable_media_stat(os.fstat(reopened_descriptor))
+                finally:
+                    os.close(reopened_descriptor)
+                if child_before != child_after or child_after != reopened:
+                    raise SourceError(f"media directory changed while it was being scanned: {relative}")
+            except OSError as error:
+                raise SourceError(f"media directory changed while it was being scanned: {relative}") from error
             finally:
                 os.close(child_descriptor)
         elif entry.is_file(follow_symlinks=False):
             yield _hash_directory_entry(directory_descriptor, entry.name, relative, chunk_size)
         else:
             raise SourceError(f"unsupported media directory entry: {relative}")
+    directory_after = _stable_media_stat(os.fstat(directory_descriptor))
+    if directory_before != directory_after:
+        raise SourceError(f"media directory changed while it was being scanned: {prefix or '.'}")
+    if parent_descriptor is not None and parent_name is not None:
+        try:
+            reopened_descriptor = os.open(
+                parent_name,
+                os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+                dir_fd=parent_descriptor,
+            )
+            try:
+                reopened = _stable_media_stat(os.fstat(reopened_descriptor))
+            finally:
+                os.close(reopened_descriptor)
+        except OSError as error:
+            raise SourceError(f"media directory changed while it was being scanned: {prefix or '.'}") from error
+        if directory_after != reopened:
+            raise SourceError(f"media directory changed while it was being scanned: {prefix or '.'}")
 
 
-def _walk_files(root: Path, *, chunk_size: int = 1_048_576) -> Iterator[MediaManifestEntry]:
+def _walk_files(
+    root: Path,
+    *,
+    chunk_size: int = 1_048_576,
+    max_entries: int = DEFAULT_MAX_ENTRIES,
+    max_depth: int = DEFAULT_MAX_DEPTH,
+) -> Iterator[MediaManifestEntry]:
     """Walk pinned directory descriptors and reject directory swaps."""
+    if max_entries < 1 or max_depth < 0:
+        raise ValueError("media entry and depth limits must be non-negative, with entries positive")
     root = _checked_root(root)
     try:
         descriptor = os.open(
             root,
             os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
         )
+        root_before = _stable_media_stat(os.fstat(descriptor))
     except OSError as error:
         raise SourceError(f"cannot open media root: {root}") from error
     try:
-        yield from _walk_directory(descriptor, "", chunk_size)
+        entry_budget = [0]
+        yield from _walk_directory(descriptor, "", chunk_size, entry_budget, max_entries, 0, max_depth)
+        root_after = _stable_media_stat(os.fstat(descriptor))
+        reopened_descriptor = os.open(
+            root,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            reopened = _stable_media_stat(os.fstat(reopened_descriptor))
+        finally:
+            os.close(reopened_descriptor)
+        if root_before != root_after or root_after != reopened:
+            raise SourceError("media root changed while it was being scanned")
+    except OSError as error:
+        raise SourceError(f"media root changed while it was being scanned: {root}") from error
     finally:
         os.close(descriptor)
 
 
-def build_media_manifest(root: Path, *, chunk_size: int = 1_048_576, max_files: int | None = None) -> tuple[MediaManifestEntry, ...]:
+def build_media_manifest(root: Path, *, chunk_size: int = 1_048_576, max_files: int | None = None, max_entries: int = DEFAULT_MAX_ENTRIES, max_depth: int = DEFAULT_MAX_DEPTH) -> tuple[MediaManifestEntry, ...]:
     """Return a sorted manifest while hashing each file in bounded chunks."""
     if chunk_size < 1:
         raise ValueError("chunk_size must be positive")
     if max_files is not None and max_files < 1:
         raise ValueError("max_files must be positive when supplied")
+    if max_entries < 1 or max_depth < 0:
+        raise ValueError("media entry and depth limits must be non-negative, with entries positive")
+    effective_entries = min(max_entries, max_files) if max_files is not None else max_entries
     entries: list[MediaManifestEntry] = []
-    for entry in _walk_files(root, chunk_size=chunk_size):
+    for entry in _walk_files(root, chunk_size=chunk_size, max_entries=effective_entries, max_depth=max_depth):
         if max_files is not None and len(entries) >= max_files:
             raise SourceError(f"media file count exceeds maximum ({max_files})")
         entries.append(entry)
