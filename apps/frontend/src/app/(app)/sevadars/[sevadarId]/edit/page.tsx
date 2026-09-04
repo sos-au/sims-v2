@@ -338,7 +338,9 @@ function EditSevadarForm({
   const onSave = async () => {
     setSubmitError(null);
     if (languageUnavailable) {
-      return toast.error("Languages could not be loaded. Refresh and try again.");
+      return toast.error(
+        "Languages could not be loaded. Refresh and try again.",
+      );
     }
     const parentError = parentContacts
       .map((row, index) =>

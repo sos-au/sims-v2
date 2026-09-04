@@ -120,9 +120,7 @@ describe("Sevadar edit language catalogue failure", () => {
         "No languages in the catalogue yet. Seed reference data, then refresh.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save changes" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     expect(mocks.updateMutate).not.toHaveBeenCalled();
   });
 });
