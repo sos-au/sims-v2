@@ -10,7 +10,7 @@
 
 ## Commit
 
-Implementation commit: `9b140e9edd5b496188e27d4343540f316f50852f` (`feat(migration): add immutable source manifests`)
+Implementation commits: `9b140e9edd5b496188e27d4343540f316f50852f` (`feat(migration): add immutable source manifests`) and `f838825` (`fix(migration): retain only row digests`).
 
 ## Verification
 
