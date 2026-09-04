@@ -33,3 +33,15 @@ Verification after review fixes:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **21 passed**, exit 0.
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py` — **11 passed**, exit 0 (final run).
+
+## Review round 2 fixes
+
+- Kept one pinned no-follow source descriptor through the initial digest, SQLite reads and post-read digest/stat checks in both manifest and validation flows.
+- Media stability now compares device, inode, type, size, mtime and ctime, excluding normal access-time updates.
+- Added a regression test for access-time-only changes.
+
+Review-round-2 commit: `8426e19` (`fix(migration): pin source and ignore media atime`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **22 passed**, exit 0.
