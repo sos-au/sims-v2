@@ -329,8 +329,7 @@ def build_source_manifest(path: Path, *, config: SourceConfig | None = None, med
         tables: list[TableManifest] = []
         ordered: list[str] = []
         for table_name in sorted(config.required_tables):
-            rows = tuple(iter_row_manifests(connection, table_name, batch_size=config.batch_size))
-            digests = tuple(row.digest for row in rows)
+            digests = tuple(row.digest for row in iter_row_manifests(connection, table_name, batch_size=config.batch_size))
             ordered.extend(digests)
             tables.append(table_manifest(connection, table_name, row_digests=digests))
     identity = source_identity_digest(schema, ordered, media_manifest_digest)
