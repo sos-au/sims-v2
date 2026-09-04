@@ -45,3 +45,14 @@ Review-round-2 commit: `8426e19` (`fix(migration): pin source and ignore media a
 Verification:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **22 passed**, exit 0.
+
+## Review round 3 fixes
+
+- Reopened each media path through the component no-follow handles after hashing and compared it with the pinned descriptor, so pathname replacement is detected.
+- Added `st_ctime_ns` to source stat snapshots and all source rechecks.
+
+Review-round-3 commit: `5701530` (`fix(migration): recheck source and media identity`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **22 passed**, exit 0.
