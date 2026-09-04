@@ -47,7 +47,7 @@ target-version = "py314"
 select = ["E", "F", "I"]
 
 [tool.pytest.ini_options]
-testpaths = ["app/tests"]
+testpaths = ["app/tests", "tests"]
 addopts = "-q --strict-config --strict-markers --runxfail"
 filterwarnings = ["error"]
 markers = [

@@ -1,37 +1,50 @@
-"""Synthetic legacy database used by migration contract tests.
-
-The fixture contains only fictional values.  Media is generated below the
-pytest temporary directory and is never stored in the repository.
-"""
+"""Synthetic legacy Django/SQLite source used by migration contract tests."""
 
 from __future__ import annotations
 
 import hashlib
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 
 LEGACY_SOURCE_TABLES = (
-    "configmgmt_address",
-    "configmgmt_centre",
-    "configmgmt_codes",
     "configmgmt_sotsuser",
+    "configmgmt_sotsgroup",
+    "configmgmt_sotsuser_groups",
+    "configmgmt_sotsuser_user_permissions",
+    "auth_group",
+    "auth_group_permissions",
+    "auth_permission",
+    "django_content_type",
+    "configmgmt_centre",
+    "configmgmt_address",
+    "configmgmt_codes",
+    "sangat_person",
     "sangat_family",
     "sangat_family_member",
-    "sangat_person",
-    "sevamgmt_certificate",
-    "sevamgmt_event",
-    "sevamgmt_seva",
-    "sevamgmt_seva_area_detail",
     "sevamgmt_sevadar",
-    "sevamgmt_sevadar_availability",
-    "sevamgmt_sevadar_certificate",
-    "sevamgmt_sevadar_document",
-    "sevamgmt_sevadar_idcard",
     "sevamgmt_sevadar_languages",
+    "sevamgmt_certificate",
+    "sevamgmt_sevadar_certificate",
+    "sevamgmt_sevadardoc",
+    "sevamgmt_sevadar_document",
+    "sevamgmt_event",
+    "sevamgmt_seva_area_detail",
+    "sevamgmt_seva",
+    "sevamgmt_waitlist",
+    "sevamgmt_sevadar_idcard",
     "attandancemgmt_attendance",
     "attandancemgmt_sangat_attendance",
+    "sevamgmt_sevadar_availability",
+    "sevamgmt_skill",
+    "sevamgmt_sevadar_skills",
+    "configmgmt_dataimport",
+    "django_admin_log",
+    "django_migrations",
+    "django_session",
 )
 
 
@@ -64,379 +77,118 @@ class LegacyDatabaseFixture:
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
-    def connect(self) -> sqlite3.Connection:
-        """Open the fixture read-only, as a migration source must be."""
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        """Open and always close the fixture read-only."""
         connection = sqlite3.connect(f"file:{self.database_path}?mode=ro", uri=True)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")
-        return connection
+        try:
+            yield connection
+        finally:
+            connection.close()
 
 
 def _create_schema(connection: sqlite3.Connection) -> None:
     connection.executescript(
         """
         PRAGMA foreign_keys = ON;
-        CREATE TABLE configmgmt_address (
-            address_id INTEGER PRIMARY KEY,
-            street_address TEXT,
-            suburb TEXT,
-            state_id TEXT,
-            pin TEXT
-        );
-        CREATE TABLE configmgmt_centre (
-            centre_id INTEGER PRIMARY KEY,
-            centre_name TEXT NOT NULL,
-            notes TEXT,
-            centre_address_id INTEGER
-        );
-        CREATE TABLE configmgmt_codes (
-            id INTEGER PRIMARY KEY,
-            field_name TEXT NOT NULL,
-            field_value TEXT NOT NULL,
-            short_description TEXT
-        );
-        CREATE TABLE configmgmt_sotsuser (
-            id INTEGER PRIMARY KEY,
-            username TEXT NOT NULL,
-            is_active INTEGER NOT NULL
-        );
+        CREATE TABLE django_content_type (id INTEGER PRIMARY KEY, app_label TEXT NOT NULL, model TEXT NOT NULL);
+        CREATE TABLE auth_permission (id INTEGER PRIMARY KEY, name TEXT NOT NULL, content_type_id INTEGER NOT NULL REFERENCES django_content_type(id), codename TEXT NOT NULL);
+        CREATE TABLE auth_group (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE auth_group_permissions (id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES auth_group(id), permission_id INTEGER NOT NULL REFERENCES auth_permission(id));
+        CREATE TABLE configmgmt_sotsgroup (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE configmgmt_sotsuser (id INTEGER PRIMARY KEY, username TEXT NOT NULL, is_active INTEGER NOT NULL);
+        CREATE TABLE configmgmt_sotsuser_groups (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES configmgmt_sotsuser(id), group_id INTEGER NOT NULL REFERENCES configmgmt_sotsgroup(id));
+        CREATE TABLE configmgmt_sotsuser_user_permissions (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES configmgmt_sotsuser(id), permission_id INTEGER NOT NULL REFERENCES auth_permission(id));
+        CREATE TABLE configmgmt_address (address_id INTEGER PRIMARY KEY, street_address TEXT, suburb TEXT, state_id TEXT, pin TEXT);
+        CREATE TABLE configmgmt_centre (centre_id INTEGER PRIMARY KEY, centre_name TEXT NOT NULL, notes TEXT, centre_address_id INTEGER REFERENCES configmgmt_address(address_id));
+        CREATE TABLE configmgmt_codes (id INTEGER PRIMARY KEY, field_name TEXT NOT NULL, field_value TEXT NOT NULL, short_description TEXT);
         CREATE TABLE sangat_person (
-            id INTEGER PRIMARY KEY,
-            first_name TEXT NOT NULL,
-            middle_name TEXT,
-            last_name TEXT NOT NULL,
-            nick_name TEXT,
-            gender_id TEXT,
-            title_id TEXT,
-            centre_id INTEGER,
-            mobile TEXT,
-            home_phone TEXT,
-            status_id TEXT,
-            comments TEXT,
-            contact_preference TEXT,
-            address_id INTEGER
+            id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, middle_name TEXT, last_name TEXT NOT NULL,
+            nick_name TEXT, gender_id TEXT, title_id TEXT, centre_id INTEGER REFERENCES configmgmt_centre(centre_id),
+            mobile TEXT, home_phone TEXT, status_id TEXT, comments TEXT, contact_preference TEXT,
+            address_id INTEGER REFERENCES configmgmt_address(address_id)
         );
-        CREATE TABLE sangat_family (
-            family_id INTEGER PRIMARY KEY,
-            address_id INTEGER,
-            comments TEXT
-        );
-        CREATE TABLE sangat_family_member (
-            id INTEGER PRIMARY KEY,
-            family_id INTEGER NOT NULL,
-            sangat_member_id INTEGER NOT NULL
-        );
-        CREATE TABLE sevamgmt_certificate (
-            id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            requires_id INTEGER NOT NULL,
-            requires_exp_dt INTEGER NOT NULL,
-            add_to_seva_report INTEGER NOT NULL
-        );
-        CREATE TABLE sevamgmt_event (
-            id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            type_id TEXT NOT NULL,
-            centre_id INTEGER NOT NULL,
-            start_date TEXT,
-            end_date TEXT
-        );
-        CREATE TABLE sevamgmt_seva_area_detail (
-            id INTEGER PRIMARY KEY,
-            event_type_id TEXT NOT NULL,
-            category_id TEXT NOT NULL,
-            seva_area_id TEXT NOT NULL,
-            seva_sub_area TEXT,
-            status_id TEXT
-        );
+        CREATE TABLE sangat_family (family_id INTEGER PRIMARY KEY, address_id INTEGER REFERENCES configmgmt_address(address_id), comments TEXT);
+        CREATE TABLE sangat_family_member (id INTEGER PRIMARY KEY, family_id INTEGER NOT NULL REFERENCES sangat_family(family_id), sangat_member_id INTEGER NOT NULL REFERENCES sangat_person(id));
+        CREATE TABLE sevamgmt_certificate (id INTEGER PRIMARY KEY, name TEXT NOT NULL, requires_id INTEGER NOT NULL, requires_exp_dt INTEGER NOT NULL, add_to_seva_report INTEGER NOT NULL);
         CREATE TABLE sevamgmt_sevadar (
-            id INTEGER PRIMARY KEY,
-            person_id INTEGER NOT NULL,
-            simsv1_sevadar_id INTEGER,
-            qr_code TEXT,
-            previous_qr_code TEXT,
-            photo_file_id TEXT,
-            emergency_contact_name TEXT,
-            emergency_contact_phone TEXT,
-            contact_relationship_id TEXT,
-            parent_1_name TEXT,
-            parent_1_number TEXT,
-            parent_2_name TEXT,
-            parent_2_number TEXT,
-            other_languages TEXT,
-            status_id TEXT,
-            retired_at TEXT
+            id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES sangat_person(id), simsv1_sevadar_id INTEGER,
+            qr_code TEXT, previous_qr_code TEXT, image TEXT, emergency_contact_name TEXT,
+            emergency_contact_phone TEXT, contact_relationship_id TEXT, parent_1_name TEXT,
+            parent_1_number TEXT, parent_2_name TEXT, parent_2_number TEXT, other_languages TEXT,
+            status_id TEXT, retired_at TEXT
         );
-        CREATE TABLE sevamgmt_sevadar_availability (
-            id INTEGER PRIMARY KEY,
-            sevadar_id INTEGER NOT NULL,
-            weekday INTEGER NOT NULL,
-            start_time TEXT,
-            end_time TEXT,
-            is_active INTEGER NOT NULL,
-            retired_at TEXT
-        );
-        CREATE TABLE sevamgmt_sevadar_certificate (
-            id INTEGER PRIMARY KEY,
-            sevadar_id INTEGER NOT NULL,
-            certificate_id INTEGER NOT NULL,
-            id_number TEXT,
-            expiry_date TEXT
-        );
+        CREATE TABLE sevamgmt_sevadar_languages (id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id), codes_id TEXT NOT NULL);
+        CREATE TABLE sevamgmt_sevadar_certificate (id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id), certificate_id INTEGER NOT NULL REFERENCES sevamgmt_certificate(id), id_number TEXT, expiry_date TEXT);
+        CREATE TABLE sevamgmt_sevadardoc (id INTEGER PRIMARY KEY, name TEXT NOT NULL, status_id TEXT);
         CREATE TABLE sevamgmt_sevadar_document (
-            id INTEGER PRIMARY KEY,
-            sevadar_id INTEGER NOT NULL,
-            document_type_id TEXT,
-            file_id TEXT,
-            is_deleted INTEGER NOT NULL
+            id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id),
+            sevadardoc_name_id INTEGER REFERENCES sevamgmt_sevadardoc(id), document_path TEXT,
+            status_id TEXT, created_at TEXT, updated_at TEXT
         );
-        CREATE TABLE sevamgmt_sevadar_idcard (
-            id INTEGER PRIMARY KEY,
-            sevadar_id INTEGER NOT NULL,
-            card_number TEXT,
-            status_id TEXT,
-            issued_at TEXT,
-            returned_at TEXT
-        );
-        CREATE TABLE sevamgmt_sevadar_languages (
-            id INTEGER PRIMARY KEY,
-            sevadar_id INTEGER NOT NULL,
-            codes_id TEXT NOT NULL
-        );
-        CREATE TABLE sevamgmt_seva (
-            id INTEGER PRIMARY KEY,
-            sevadar_id INTEGER NOT NULL,
-            assigned_team_id INTEGER,
-            event_id INTEGER,
-            seva_area_detail_id INTEGER,
-            status_id TEXT
-        );
-        CREATE TABLE attandancemgmt_attendance (
-            id INTEGER PRIMARY KEY,
-            scheduled_time TEXT,
-            start_time TEXT,
-            end_time TEXT,
-            seva_id INTEGER
-        );
-        CREATE TABLE attandancemgmt_sangat_attendance (
-            id INTEGER PRIMARY KEY,
-            event_id INTEGER NOT NULL,
-            attendance_date TEXT NOT NULL,
-            cars INTEGER,
-            adults_main_hall INTEGER,
-            comments TEXT
-        );
+        CREATE TABLE sevamgmt_event (id INTEGER PRIMARY KEY, name TEXT NOT NULL, type_id TEXT NOT NULL, centre_id INTEGER NOT NULL REFERENCES configmgmt_centre(centre_id), start_date TEXT, end_date TEXT);
+        CREATE TABLE sevamgmt_seva_area_detail (id INTEGER PRIMARY KEY, event_type_id TEXT NOT NULL, category_id TEXT NOT NULL, seva_area_id TEXT NOT NULL, seva_sub_area TEXT, status_id TEXT);
+        CREATE TABLE sevamgmt_seva (id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id), assigned_team_id INTEGER, event_id INTEGER REFERENCES sevamgmt_event(id), seva_area_detail_id INTEGER REFERENCES sevamgmt_seva_area_detail(id), status_id TEXT);
+        CREATE TABLE sevamgmt_waitlist (id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES sangat_person(id), centre_id INTEGER NOT NULL REFERENCES configmgmt_centre(centre_id), status_id TEXT, created_at TEXT, comments TEXT);
+        CREATE TABLE sevamgmt_sevadar_idcard (id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id), card_number TEXT, status_id TEXT, issued_at TEXT, returned_at TEXT);
+        CREATE TABLE attandancemgmt_attendance (id INTEGER PRIMARY KEY, scheduled_time TEXT, start_time TEXT, end_time TEXT, seva_id INTEGER REFERENCES sevamgmt_seva(id), timezone TEXT, fold INTEGER);
+        CREATE TABLE attandancemgmt_sangat_attendance (id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES sevamgmt_event(id), attendance_date TEXT NOT NULL, cars INTEGER, adults_main_hall INTEGER, comments TEXT);
+        CREATE TABLE sevamgmt_sevadar_availability (id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id), weekday INTEGER NOT NULL, start_time TEXT, end_time TEXT, is_active INTEGER NOT NULL, retired_at TEXT);
+        CREATE TABLE sevamgmt_skill (id INTEGER PRIMARY KEY, name TEXT NOT NULL, status_id TEXT);
+        CREATE TABLE sevamgmt_sevadar_skills (id INTEGER PRIMARY KEY, sevadar_id INTEGER NOT NULL REFERENCES sevamgmt_sevadar(id), skill_id INTEGER NOT NULL REFERENCES sevamgmt_skill(id));
+        CREATE TABLE configmgmt_dataimport (id INTEGER PRIMARY KEY, model_name TEXT NOT NULL, source_file TEXT, status_id TEXT, created_at TEXT);
+        CREATE TABLE django_admin_log (id INTEGER PRIMARY KEY, action_time TEXT NOT NULL, user_id INTEGER REFERENCES configmgmt_sotsuser(id), content_type_id INTEGER REFERENCES django_content_type(id), object_id TEXT, object_repr TEXT, action_flag INTEGER NOT NULL, change_message TEXT);
+        CREATE TABLE django_migrations (id INTEGER PRIMARY KEY, app TEXT NOT NULL, name TEXT NOT NULL, applied TEXT NOT NULL);
+        CREATE TABLE django_session (session_key TEXT PRIMARY KEY, session_data TEXT NOT NULL, expire_date TEXT NOT NULL);
         """
     )
 
 
 def _insert_rows(connection: sqlite3.Connection) -> None:
-    connection.executemany(
-        "INSERT INTO configmgmt_address VALUES (?, ?, ?, ?, ?)",
-        [(1, "10 Synthetic Road", "Fictionville", "VIC", "3000")],
-    )
-    connection.executemany(
-        "INSERT INTO configmgmt_centre VALUES (?, ?, ?, ?)",
-        [
-            (10, "Example Centre", "Synthetic source row", 1),
-            (11, "Example Centre", "Duplicate-looking centre name", 1),
-        ],
-    )
-    connection.executemany(
-        "INSERT INTO configmgmt_codes VALUES (?, ?, ?, ?)",
-        [
-            (1, "Event Type", "REGS", "Regular Seva"),
-            (2, "Event Type", "UNKNOWN_EVENT", "Unknown event code"),
-            (3, "Gender", "UNKNOWN_CODE", "Unknown gender code"),
-            (4, "Status", "RETIRED", "Retired"),
-        ],
-    )
-    connection.execute(
-        "INSERT INTO configmgmt_sotsuser VALUES (?, ?, ?)",
-        (1, "synthetic_operator", 1),
-    )
+    connection.executemany("INSERT INTO django_content_type VALUES (?, ?, ?)", [(1, "sots", "user")])
+    connection.executemany("INSERT INTO auth_permission VALUES (?, ?, ?, ?)", [(1, "Can view user", 1, "view_user")])
+    connection.executemany("INSERT INTO auth_group VALUES (?, ?)", [(1, "Synthetic group")])
+    connection.executemany("INSERT INTO auth_group_permissions VALUES (?, ?, ?)", [(1, 1, 1)])
+    connection.executemany("INSERT INTO configmgmt_sotsgroup VALUES (?, ?)", [(1, "Synthetic operators")])
+    connection.executemany("INSERT INTO configmgmt_sotsuser VALUES (?, ?, ?)", [(1, "synthetic_operator", 1)])
+    connection.executemany("INSERT INTO configmgmt_sotsuser_groups VALUES (?, ?, ?)", [(1, 1, 1)])
+    connection.executemany("INSERT INTO configmgmt_sotsuser_user_permissions VALUES (?, ?, ?)", [(1, 1, 1)])
+    connection.execute("INSERT INTO configmgmt_address VALUES (?, ?, ?, ?, ?)", (1, "10 Synthetic Road", "Fictionville", "VIC", "3000"))
+    connection.executemany("INSERT INTO configmgmt_centre VALUES (?, ?, ?, ?)", [(10, "Example Centre", "Synthetic source row", 1), (11, "Example Centre", "Duplicate-looking centre name", 1)])
+    connection.executemany("INSERT INTO configmgmt_codes VALUES (?, ?, ?, ?)", [(1, "Event Type", "REGS", "Regular Seva"), (2, "Event Type", "UNKNOWN_EVENT", "Unknown event code"), (3, "Gender", "UNKNOWN_CODE", "Unknown gender code"), (4, "Status", "RETIRED", "Retired")])
     connection.executemany(
         "INSERT INTO sangat_person VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            (
-                100,
-                "Alex",
-                None,
-                "Example",
-                "Lex",
-                "F",
-                "MS",
-                10,
-                "0400000001",
-                None,
-                "ACTV",
-                "Synthetic duplicate-name case",
-                "SMS",
-                1,
-            ),
-            (
-                101,
-                "Alex",
-                None,
-                "Example",
-                None,
-                "F",
-                "MS",
-                10,
-                "0400000001",
-                None,
-                "ACTV",
-                "Synthetic repeated-phone case",
-                "EMAIL",
-                1,
-            ),
-            (
-                102,
-                "Casey",
-                "Unknown",
-                "Example",
-                None,
-                "UNKNOWN_CODE",
-                None,
-                11,
-                None,
-                "0300000002",
-                "RETIRED",
-                "Synthetic retired row",
-                None,
-                None,
-            ),
-        ],
+        [(100, "Alex", None, "Example", "Lex", "F", "MS", 10, "0400000001", None, "ACTV", "Synthetic repeated-phone case A", "SMS", 1), (101, "Alex", None, "Example-Senior", None, "F", "MS", 10, "0400000001", None, "ACTV", "Synthetic repeated-phone case B", "EMAIL", 1), (102, "Casey", "Unknown", "Example", None, "UNKNOWN_CODE", None, 11, None, "0300000002", "RETIRED", "Synthetic retired row", None, None)],
     )
-    connection.executemany(
-        "INSERT INTO sangat_family VALUES (?, ?, ?)",
-        [(200, 1, "Synthetic family relationship")],
-    )
-    connection.executemany(
-        "INSERT INTO sangat_family_member VALUES (?, ?, ?)",
-        [(201, 200, 100), (202, 200, 101)],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_certificate VALUES (?, ?, ?, ?, ?)",
-        [(300, "Synthetic induction", 0, 1, 1)],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_event VALUES (?, ?, ?, ?, ?, ?)",
-        [
-            (400, "Synthetic regular seva", "REGS", 10, "2024-04-06", "2024-04-07"),
-            (401, "Synthetic unknown event", "UNKNOWN_EVENT", 11, "2024-04-07", "2024-04-07"),
-        ],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_seva_area_detail VALUES (?, ?, ?, ?, ?, ?)",
-        [(500, "REGS", "SYN", "KITCHEN", "Synthetic kitchen", "ACTV")],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_sevadar VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            (
-                600,
-                100,
-                600,
-                "synthetic-card-600",
-                None,
-                "photos/600.bin",
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                "Hindi, UnknownLanguage",
-                "ACTV",
-                None,
-            ),
-            (
-                601,
-                101,
-                601,
-                "synthetic-card-601",
-                "synthetic-card-600-old",
-                None,
-                "Synthetic Contact",
-                "0400000001",
-                "UNKNOWN_RELATIONSHIP",
-                None,
-                None,
-                None,
-                None,
-                None,
-                "ACTV",
-                None,
-            ),
-            (
-                602,
-                102,
-                602,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                "RETIRED",
-                "2024-04-07T03:00:00",
-            ),
-        ],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_sevadar_availability VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(700, 602, 0, "09:00", "17:00", 0, "2024-04-07T03:00:00")],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_sevadar_certificate VALUES (?, ?, ?, ?, ?)",
-        [(800, 600, 300, "SYN-300", "2025-01-01")],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_sevadar_document VALUES (?, ?, ?, ?, ?)",
-        [(900, 600, "PROOF", None, 0)],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_sevadar_idcard VALUES (?, ?, ?, ?, ?, ?)",
-        [
-            (1000, 600, "CARD-600-OLD", "RETURNED", "2023-01-01", "2023-12-31"),
-            (1001, 600, "CARD-600-CURRENT", "ACTIVE", "2024-01-01", None),
-        ],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_sevadar_languages VALUES (?, ?, ?)",
-        [(1100, 600, "HIN"), (1101, 600, "UNKNOWN_LANGUAGE")],
-    )
-    connection.executemany(
-        "INSERT INTO sevamgmt_seva VALUES (?, ?, ?, ?, ?, ?)",
-        [(1200, 600, 10, 400, 500, "ACTV"), (1201, 601, 11, 401, 500, "ACTV")],
-    )
-    connection.executemany(
-        "INSERT INTO attandancemgmt_attendance VALUES (?, ?, ?, ?, ?)",
-        [
-            (
-                1300,
-                "2024-04-07T02:30:00",
-                "2024-04-07T02:30:00",
-                "2024-04-07T03:15:00",
-                1200,
-            )
-        ],
-    )
-    connection.executemany(
-        "INSERT INTO attandancemgmt_sangat_attendance VALUES (?, ?, ?, ?, ?, ?)",
-        [(1400, 400, "2024-04-07", 2, 12, "Synthetic attendance")],
-    )
+    connection.execute("INSERT INTO sangat_family VALUES (?, ?, ?)", (200, 1, "Synthetic family relationship"))
+    connection.executemany("INSERT INTO sangat_family_member VALUES (?, ?, ?)", [(201, 200, 100), (202, 200, 101)])
+    connection.execute("INSERT INTO sevamgmt_certificate VALUES (?, ?, ?, ?, ?)", (300, "Synthetic induction", 0, 1, 1))
+    connection.executemany("INSERT INTO sevamgmt_sevadar VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [(600, 100, 600, "synthetic-card-600", None, "photos/600.bin", None, None, None, None, None, None, None, "Hindi, UnknownLanguage", "ACTV", None), (601, 101, 601, "synthetic-card-601", "synthetic-card-600-old", "photos/missing.bin", "Synthetic Contact", "0400000001", "UNKNOWN_RELATIONSHIP", None, None, None, None, None, "ACTV", None), (602, 102, 602, None, None, None, None, None, None, None, None, None, None, None, "RETIRED", "2024-04-07T03:00:00")])
+    connection.executemany("INSERT INTO sevamgmt_sevadar_languages VALUES (?, ?, ?)", [(1100, 600, "HIN"), (1101, 600, "UNKNOWN_LANGUAGE")])
+    connection.execute("INSERT INTO sevamgmt_sevadar_certificate VALUES (?, ?, ?, ?, ?)", (800, 600, 300, "SYN-300", "2025-01-01"))
+    connection.execute("INSERT INTO sevamgmt_sevadardoc VALUES (?, ?, ?)", (900, "Synthetic proof", "ACTV"))
+    connection.execute("INSERT INTO sevamgmt_sevadar_document VALUES (?, ?, ?, ?, ?, ?, ?)", (901, 600, 900, None, "ACTV", "2024-01-01", "2024-01-01"))
+    connection.executemany("INSERT INTO sevamgmt_event VALUES (?, ?, ?, ?, ?, ?)", [(400, "Synthetic regular seva", "REGS", 10, "2024-04-06", "2024-04-07"), (401, "Synthetic unknown event", "UNKNOWN_EVENT", 11, "2024-04-07", "2024-04-07")])
+    connection.execute("INSERT INTO sevamgmt_seva_area_detail VALUES (?, ?, ?, ?, ?, ?)", (500, "REGS", "SYN", "KITCHEN", "Synthetic kitchen", "ACTV"))
+    connection.executemany("INSERT INTO sevamgmt_seva VALUES (?, ?, ?, ?, ?, ?)", [(1200, 600, 10, 400, 500, "ACTV"), (1201, 601, 11, 401, 500, "ACTV")])
+    connection.execute("INSERT INTO sevamgmt_waitlist VALUES (?, ?, ?, ?, ?, ?)", (1250, 101, 10, "WAITING", "2024-01-01", "Synthetic waitlist"))
+    connection.executemany("INSERT INTO sevamgmt_sevadar_idcard VALUES (?, ?, ?, ?, ?, ?)", [(1000, 600, "CARD-600-OLD", "RETURNED", "2023-01-01", "2023-12-31"), (1001, 600, "CARD-600-CURRENT", "ACTIVE", "2024-01-01", None)])
+    connection.execute("INSERT INTO attandancemgmt_attendance VALUES (?, ?, ?, ?, ?, ?, ?)", (1300, "2024-04-07T02:30:00", "2024-04-07T02:30:00", "2024-04-07T03:15:00", 1200, "Australia/Melbourne", 0))
+    connection.execute("INSERT INTO attandancemgmt_sangat_attendance VALUES (?, ?, ?, ?, ?, ?)", (1400, 400, "2024-04-07", 2, 12, "Synthetic attendance"))
+    connection.execute("INSERT INTO sevamgmt_sevadar_availability VALUES (?, ?, ?, ?, ?, ?, ?)", (700, 602, 0, "09:00", "17:00", 0, "2024-04-07T03:00:00"))
+    connection.execute("INSERT INTO sevamgmt_skill VALUES (?, ?, ?)", (1500, "Synthetic skill", "RETIRED"))
+    connection.execute("INSERT INTO sevamgmt_sevadar_skills VALUES (?, ?, ?)", (1501, 600, 1500))
+    connection.execute("INSERT INTO configmgmt_dataimport VALUES (?, ?, ?, ?, ?)", (1600, "sangat_person", "synthetic.csv", "COMPLETE", "2024-01-01"))
+    connection.execute("INSERT INTO django_admin_log VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (1700, "2024-01-01T00:00:00", 1, 1, "100", "Synthetic person", 1, "Synthetic change"))
+    connection.execute("INSERT INTO django_migrations VALUES (?, ?, ?, ?)", (1800, "sangat", "0001_initial", "2024-01-01T00:00:00"))
+    connection.execute("INSERT INTO django_session VALUES (?, ?, ?)", ("synthetic-session", "encoded-synthetic-session", "2099-01-01T00:00:00"))
 
 
 def build_legacy_database(tmp_path: Path) -> LegacyDatabaseFixture:
-    """Build a disposable, relationship-rich legacy source database."""
+    """Build a disposable source database and generated synthetic media."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     database_path = tmp_path / "legacy_fixture.sqlite3"
     media_root = tmp_path / "legacy_media"
     media_root.mkdir()
@@ -444,7 +196,6 @@ def build_legacy_database(tmp_path: Path) -> LegacyDatabaseFixture:
     photo_path.parent.mkdir()
     photo_bytes = b"synthetic-fixture-media-v1"
     photo_path.write_bytes(photo_bytes)
-
     connection = sqlite3.connect(database_path)
     try:
         _create_schema(connection)
@@ -452,14 +203,4 @@ def build_legacy_database(tmp_path: Path) -> LegacyDatabaseFixture:
         connection.commit()
     finally:
         connection.close()
-
-    manifest_item = MediaFixture(
-        relative_path="photos/600.bin",
-        sha256=hashlib.sha256(photo_bytes).hexdigest(),
-        size=len(photo_bytes),
-    )
-    return LegacyDatabaseFixture(
-        database_path=database_path,
-        media_root=media_root,
-        media_manifest=(manifest_item,),
-    )
+    return LegacyDatabaseFixture(database_path, media_root, (MediaFixture("photos/600.bin", hashlib.sha256(photo_bytes).hexdigest(), len(photo_bytes)),))

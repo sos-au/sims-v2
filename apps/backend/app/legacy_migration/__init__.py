@@ -8,7 +8,10 @@ from .types import (
     SourceRef,
     StageResult,
     canonical_row_digest,
+    issue_id_for,
+    retain_backups,
     source_identity_digest,
+    write_issue_artifacts,
 )
 
 __all__ = [
@@ -19,5 +22,8 @@ __all__ = [
     "SourceRef",
     "StageResult",
     "canonical_row_digest",
+    "issue_id_for",
+    "retain_backups",
     "source_identity_digest",
+    "write_issue_artifacts",
 ]
