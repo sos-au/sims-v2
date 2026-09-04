@@ -67,3 +67,16 @@ Review-round-4 commit: `cef23a2` (`fix(migration): pin media directory traversal
 Verification:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **22 passed**, exit 0.
+
+## Review round 5 fixes
+
+- `open_source` now rechecks the pinned descriptor, pathname identity and sidecars before releasing it.
+- Media traversal records directory metadata before scanning, rechecks after traversal and reopens each directory through its pinned parent.
+- Shared entry and depth budgets are enforced while scanning, before sorting or recursion; empty directories count towards the entry budget.
+- Added focused entry/depth limit coverage.
+
+Review-round-5 commit: `43e6334` (`fix(migration): bound and recheck source traversal`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **23 passed**, exit 0.
