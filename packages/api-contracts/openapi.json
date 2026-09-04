@@ -7153,6 +7153,29 @@
         "title": "IntakeRecordState",
         "type": "string"
       },
+      "LanguageCatalogItem": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "LanguageCatalogItem",
+        "type": "object"
+      },
       "LeadFeedbackCreate": {
         "properties": {
           "can_attend_wednesday": {
@@ -26703,7 +26726,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/CatalogItem"
+                    "$ref": "#/components/schemas/LanguageCatalogItem"
                   },
                   "title": "Response Language Catalog Api V1 Sevadars Language Catalog Get",
                   "type": "array"

@@ -249,6 +249,12 @@ class CatalogItem(SQLModel):
     name: str
 
 
+class LanguageCatalogItem(SQLModel):
+    id: str
+    code: str
+    name: str
+
+
 class CertItem(SQLModel):
     id: str
     certificate_type_id: str
@@ -1449,13 +1455,15 @@ def create_sevadar(
 
 @router.get(
     "/language-catalog",
-    response_model=list[CatalogItem],
+    response_model=list[LanguageCatalogItem],
     dependencies=[Depends(require_permission("sevadar.read"))],
 )
-def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[CatalogItem]:
+def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[LanguageCatalogItem]:
     """All active languages, for the edit-form picker."""
-    rows = db.execute(text("SELECT id, name FROM language WHERE is_active = 1 ORDER BY name")).all()
-    return [CatalogItem(id=r[0], name=r[1]) for r in rows]
+    rows = db.execute(
+        text("SELECT id, code, name FROM language WHERE is_active = 1 ORDER BY name")
+    ).all()
+    return [LanguageCatalogItem(id=row[0], code=row[1], name=row[2]) for row in rows]
 
 
 @router.get(

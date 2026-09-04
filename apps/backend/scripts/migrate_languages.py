@@ -9,53 +9,24 @@ free-text. This builds ONE clean catalog and migrates:
 Idempotent. Run inside the app container:  python -m scripts.migrate_languages
 """
 
+import json
 import re
 import sqlite3
+from pathlib import Path
 
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.fixtures import fixture_id
 from app.models.base import new_uuid
 
-# (code, name) — the clean catalog: English/Hindi/Punjabi + the real languages
-# that appeared in the legacy free-text, de-duplicated.
-CATALOG = [
-    ("ENG", "English"),
-    ("HIN", "Hindi"),
-    ("PUN", "Punjabi"),
-    ("GUJ", "Gujarati"),
-    ("SIN", "Sindhi"),
-    ("MAR", "Marathi"),
-    ("URD", "Urdu"),
-    ("TGL", "Tagalog"),
-    ("NEP", "Nepali"),
-    ("TAM", "Tamil"),
-    ("BEN", "Bengali"),
-    ("TEL", "Telugu"),
-    ("SAN", "Sanskrit"),
-    ("HAR", "Haryanvi"),
-    ("DOG", "Dogri"),
-    ("ODI", "Odia"),
-    ("GER", "German"),
-    ("SPA", "Spanish"),
-    ("MAL", "Malay"),
-    ("IND", "Indonesian"),
-    ("JPN", "Japanese"),
-    ("FRE", "French"),
-    ("KOR", "Korean"),
-    ("GRE", "Greek"),
-    ("MAC", "Macedonian"),
-    ("CEB", "Cebuano"),
-    ("BHO", "Bhojpuri"),
-    ("SWA", "Swahili"),
-    ("ARA", "Arabic"),
-    ("CHI", "Chinese"),
-    ("ITA", "Italian"),
-    ("POL", "Polish"),
-    ("MWR", "Marwari"),
-    ("ZUL", "Zulu"),
-    ("PAH", "Pahari"),
-]
+CATALOG_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "reference" / "languages.json"
+
+
+def load_catalog() -> list[tuple[str, str]]:
+    payload = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    return [(str(row["code"]), str(row["name"])) for row in payload["languages"]]
+
 
 CODE_NAME = {"ENG": "English", "HIN": "Hindi", "PUN": "Punjabi"}
 
@@ -145,8 +116,8 @@ with Session(engine) as s:
     s.execute(text("DELETE FROM sevadar_language"))
     s.execute(text("DELETE FROM language"))
     name_to_id: dict[str, str] = {}
-    for code, name in CATALOG:
-        lid = new_uuid()
+    for code, name in load_catalog():
+        lid = fixture_id("language", code)
         name_to_id[name] = lid
         s.execute(
             text(
@@ -218,7 +189,7 @@ with Session(engine) as s:
 
     s.commit()
 
-print(f"catalog languages:        {len(CATALOG)}")
+print(f"catalog languages:        {len(load_catalog())}")
 print(f"sevadar_language links:   {inserted}  (incl. {ft_added} from cleaned free-text)")
 print(f"unmatched sevadars:       {unmatched}")
 print(f"dropped unknown tokens:   {sorted(free_text_names.unknown)}")  # type: ignore[attr-defined]

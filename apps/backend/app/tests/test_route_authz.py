@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 from sqlmodel import Session, select
 
+from app import fixtures
 from app.api.routes.rotation import _feedback_roster_indexes
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog
@@ -132,6 +133,28 @@ def test_unscoped_user_is_denied_every_group(authz_client, session):
 # ---------------------------------------------------------------------------
 # Allow: a national admin reads every group (200, not 403).
 # ---------------------------------------------------------------------------
+
+
+def test_language_catalog_exposes_canonical_codes(authz_client, session):
+    fixtures.seed_reference_data(session)
+    user = _make_user(session, "language-admin@sims.org.au")
+    _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
+    authz_client.set_user(user)
+
+    response = authz_client.get(f"{API}/sevadars/language-catalog")
+
+    assert response.status_code == 200
+    rows = response.json()
+    expected_codes = {
+        row["code"]
+        for row in fixtures._read_fixture(fixtures.FIXTURE_ROOT / "reference" / "languages.json")[
+            "languages"
+        ]
+    }
+    assert len(rows) == 35
+    assert rows == sorted(rows, key=lambda row: row["name"])
+    assert {row["code"] for row in rows} == expected_codes
+    assert all(set(row) == {"id", "code", "name"} for row in rows)
 
 
 def test_national_admin_reads_every_group(authz_client, session):

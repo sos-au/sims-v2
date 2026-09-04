@@ -833,7 +833,7 @@ def _seed_languages(session: Session) -> int:
     payload = _read_fixture(FIXTURE_ROOT / "reference" / "languages.json")
     count = 0
     for row in payload["languages"]:
-        code = str(row["code"]).strip().upper()
+        code = str(row["code"]).strip().lower()
         name = str(row["name"]).strip()
         lang_id = fixture_id("language", code)
         language = session.get(Language, lang_id)
