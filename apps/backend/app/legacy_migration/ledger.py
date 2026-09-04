@@ -91,7 +91,8 @@ class DispositionLedger:
         if self._sealed:
             raise ValueError("sealed ledger cannot be rebound")
         keys = tuple(_source_key(source) for source in sources)
-        if not keys or len(set(keys)) != len(keys):
+        logical_keys = tuple((key[0], key[1]) for key in keys)
+        if not keys or len(set(keys)) != len(keys) or len(set(logical_keys)) != len(logical_keys):
             raise ValueError("expected source inventory must be non-empty and unique")
         self._expected = frozenset(keys)
 
@@ -99,6 +100,9 @@ class DispositionLedger:
         if self._sealed:
             raise ValueError("sealed ledger cannot be changed")
         key = _source_key(entry.source)
+        logical_key = (key[0], key[1])
+        if any((existing_key[0], existing_key[1]) == logical_key for existing_key in self._entries):
+            raise ValueError(f"duplicate row ledger entry: {logical_key!r}")
         if key in self._entries:
             raise ValueError(f"duplicate row ledger entry: {key!r}")
         if self._expected is not None and key not in self._expected:
