@@ -151,9 +151,31 @@ def test_source_validation_and_manifest_are_deterministic(tmp_path: Path) -> Non
 
 def test_row_manifest_stream_uses_small_batches(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
+    seen_sizes: list[int] = []
+
+    class CursorSpy:
+        def __init__(self, cursor: object) -> None:
+            self._cursor = cursor
+
+        def fetchmany(self, size: int) -> list[sqlite3.Row]:
+            seen_sizes.append(size)
+            assert size <= 2
+            return self._cursor.fetchmany(size)  # type: ignore[attr-defined]
+
+        def fetchall(self) -> list[sqlite3.Row]:
+            return self._cursor.fetchall()  # type: ignore[attr-defined]
+
+    class ConnectionSpy:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, query: str) -> CursorSpy:
+            return CursorSpy(self._connection.execute(query))
+
     with open_source(fixture.database_path) as connection:
-        rows = list(iter_row_manifests(connection, "configmgmt_codes", batch_size=2))
+        rows = list(iter_row_manifests(ConnectionSpy(connection), "configmgmt_codes", batch_size=2))  # type: ignore[arg-type]
     assert len(rows) == 23
+    assert len(seen_sizes) > 1
     assert [row.primary_key for row in rows] == sorted(row.primary_key for row in rows)
     assert all(len(row.digest) == 64 for row in rows)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterator
@@ -45,27 +46,27 @@ def _checked_root(root: Path) -> Path:
         raise SourceError("media root could not be checked")
     return root
 
-
-def _checked_file(root: Path, relative_path: str | Path) -> Path:
-    relative = _relative_path(relative_path)
-    candidate = root.joinpath(*relative.parts)
+def _open_relative_file(root: Path, relative: PurePosixPath) -> int:
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    root_descriptor: int | None = None
+    current_descriptor: int | None = None
     try:
-        candidate_stat = candidate.lstat()
+        root_descriptor = os.open(root, directory_flags)
+        current_descriptor = root_descriptor
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(component, directory_flags, dir_fd=current_descriptor)
+            if current_descriptor != root_descriptor:
+                os.close(current_descriptor)
+            current_descriptor = next_descriptor
+        return os.open(relative.parts[-1], file_flags, dir_fd=current_descriptor)
     except OSError as error:
-        raise SourceError(f"media file does not exist: {relative.as_posix()}") from error
-    if os.path.islink(candidate):
-        raise SourceError(f"media symlink is not allowed: {relative.as_posix()}")
-    if not candidate.is_file():
-        raise SourceError(f"media path is not a regular file: {relative.as_posix()}")
-    resolved_root = root.resolve()
-    resolved_candidate = candidate.resolve()
-    try:
-        resolved_candidate.relative_to(resolved_root)
-    except ValueError as error:
-        raise SourceError(f"media path escapes the supplied root: {relative.as_posix()}") from error
-    if candidate_stat.st_size < 0:
-        raise SourceError("media file has an invalid size")
-    return candidate
+        raise SourceError(f"media path cannot be opened safely: {relative.as_posix()}") from error
+    finally:
+        if current_descriptor is not None and current_descriptor != root_descriptor:
+            os.close(current_descriptor)
+        if root_descriptor is not None:
+            os.close(root_descriptor)
 
 
 def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 1_048_576) -> MediaManifestEntry:
@@ -74,19 +75,23 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
         raise ValueError("chunk_size must be positive")
     root = _checked_root(root)
     relative = _relative_path(relative_path)
-    candidate = _checked_file(root, relative)
-    before = candidate.stat()
-    digest = hashlib.sha256()
-    size = 0
+    descriptor = _open_relative_file(root, relative)
     try:
-        with candidate.open("rb", buffering=0) as media_file:
+        before = os.fstat(descriptor)
+        if not stat.S_ISREG(before.st_mode):
+            raise SourceError(f"media path is not a regular file: {relative.as_posix()}")
+        digest = hashlib.sha256()
+        size = 0
+        with os.fdopen(os.dup(descriptor), "rb", buffering=0) as media_file:
             while chunk := media_file.read(chunk_size):
                 size += len(chunk)
                 digest.update(chunk)
+        after = os.fstat(descriptor)
     except OSError as error:
         raise SourceError(f"cannot read media file: {relative.as_posix()}") from error
-    after = candidate.stat()
-    if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns or size != before.st_size:
+    finally:
+        os.close(descriptor)
+    if before != after or size != before.st_size:
         raise SourceError(f"media file changed while it was being hashed: {relative.as_posix()}")
     return MediaManifestEntry(relative.as_posix(), digest.hexdigest(), size)
 
