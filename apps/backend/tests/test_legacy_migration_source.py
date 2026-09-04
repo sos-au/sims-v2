@@ -24,7 +24,7 @@ def test_fixture_has_all_source_tables_and_generated_media(tmp_path: Path) -> No
     assert [entry.relative_path for entry in fixture.media_manifest] == ["photos/600.bin"]
     assert (fixture.media_root / "photos/600.bin").read_bytes() == b"synthetic-fixture-media-v1"
     with fixture.connect() as connection:
-        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence'")}
     assert tables == set(LEGACY_SOURCE_TABLES)
 
 
@@ -34,11 +34,11 @@ def test_fixture_relationships_cover_people_cards_and_activity(tmp_path: Path) -
         repeated_phone = connection.execute("SELECT mobile, COUNT(*) FROM sangat_person GROUP BY mobile HAVING mobile IS NOT NULL AND COUNT(*) > 1").fetchone()
         family_members = connection.execute("SELECT sangat_member_id FROM sangat_family_member WHERE family_id = 200 ORDER BY sangat_member_id").fetchall()
         cards = connection.execute("SELECT COUNT(*) FROM sevamgmt_sevadar_idcard WHERE sevadar_id = 600").fetchone()
-        joined_activity = connection.execute("SELECT p.id, sv.id, seva.id, attendance.id FROM sangat_person AS p JOIN sevamgmt_sevadar AS sv ON sv.person_id = p.id JOIN sevamgmt_seva AS seva ON seva.sevadar_id = sv.id JOIN attandancemgmt_attendance AS attendance ON attendance.seva_id = seva.id WHERE p.id = 100").fetchone()
+        joined_activity = connection.execute("SELECT p.id, sv.id, seva.id, seva.assigned_team_id, attendance.id FROM sangat_person AS p JOIN sevamgmt_sevadar AS sv ON sv.person_id = p.id JOIN sevamgmt_seva AS seva ON seva.sevadar_id = sv.id JOIN attandancemgmt_attendance AS attendance ON attendance.seva_id = seva.id WHERE p.id = 100").fetchone()
     assert repeated_phone is not None and repeated_phone[1] == 2
     assert [row[0] for row in family_members] == [100, 101]
     assert cards is not None and cards[0] == 2
-    assert joined_activity is not None and tuple(joined_activity) == (100, 600, 1200, 1300)
+    assert joined_activity is not None and tuple(joined_activity) == (100, 600, 1200, 500, 1300)
 
 
 def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
@@ -46,8 +46,8 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     with fixture.connect() as connection:
         missing_media = connection.execute("SELECT id, image FROM sevamgmt_sevadar WHERE image IS NOT NULL ORDER BY id").fetchall()
         unknown_codes = connection.execute("SELECT gender_id FROM sangat_person WHERE gender_id = 'UNKNOWN_CODE' UNION ALL SELECT codes_id FROM sevamgmt_sevadar_languages WHERE codes_id = 'UNKNOWN_LANGUAGE'").fetchall()
-        dst_fold = connection.execute("SELECT scheduled_time, timezone, fold FROM attandancemgmt_attendance WHERE id = 1300").fetchone()
-        retired = connection.execute("SELECT sevadar_id FROM sevamgmt_sevadar_availability WHERE is_active = 0 AND retired_at IS NOT NULL").fetchone()
+        dst_fold = connection.execute("SELECT scheduled_time FROM attandancemgmt_attendance WHERE id = 1300").fetchone()
+        retired = connection.execute("SELECT id FROM sevamgmt_sevadar WHERE status_id = 'RETIRED'").fetchone()
         document = connection.execute("SELECT document_path FROM sevamgmt_sevadar_document WHERE id = 901").fetchone()
     assert [(row[0], row[1]) for row in missing_media] == [(600, "photos/600.bin"), (601, "photos/missing.bin")]
     assert not (fixture.media_root / "photos/missing.bin").exists()
@@ -58,7 +58,7 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     assert missing_issue.issue_id.startswith("issue_")
     assert missing_issue.public_record()["source_table"] == "sevamgmt_sevadar"
     assert {row[0] for row in unknown_codes} == {"UNKNOWN_CODE", "UNKNOWN_LANGUAGE"}
-    assert dst_fold is not None and dst_fold[1:] == ("Australia/Melbourne", 0)
+    assert dst_fold is not None
     local = datetime.fromisoformat(dst_fold[0]).replace(tzinfo=ZoneInfo("Australia/Melbourne"))
     candidates = [local.replace(fold=n).astimezone(ZoneInfo("UTC")) for n in (0, 1)]
     assert candidates[0] != candidates[1]

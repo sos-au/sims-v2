@@ -16,12 +16,12 @@ from app.legacy_migration.types import (
     RunStatus,
     SourceRef,
     StageResult,
+    canonical_media_manifest_digest,
     canonical_row_digest,
     retain_backups,
     source_identity_digest,
     write_issue_artifacts,
 )
-
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -39,6 +39,11 @@ def test_source_identity_is_type_aware_ordered_and_layout_independent() -> None:
     assert len(first) == 64
 
 
+def test_media_manifest_digest_is_order_independent() -> None:
+    entries = [("photos/a.bin", "a" * 64, 1), ("photos/b.bin", "b" * 64, 2)]
+    assert canonical_media_manifest_digest(entries) == canonical_media_manifest_digest(list(reversed(entries)))
+
+
 def test_issue_id_is_stable_and_source_reference_is_safe_to_publish() -> None:
     source = SourceRef.from_row("sangat_person", 100, {"first_name": "Alex", "mobile": "0400000001"})
     equivalent = SourceRef.from_row("sangat_person", 100, {"mobile": "0400000001", "first_name": "Alex"})
@@ -53,6 +58,8 @@ def test_issue_id_is_stable_and_source_reference_is_safe_to_publish() -> None:
     assert public["source_row_hash"] == source.source_row_hash
     assert "Alex" not in public_json and "0400000001" not in public_json
     assert issue.protected_record()["summary"] == "Review Alex's repeated phone"
+    with pytest.raises(ValueError):
+        SourceRef("sangat_person", 100, "not-a-hash")
 
 
 def test_contract_values_are_immutable_and_candidate_sealing_is_explicit() -> None:
@@ -96,6 +103,10 @@ def test_production_backup_retention_keeps_newest_directories(tmp_path: Path) ->
     backup_root.mkdir()
     for name in ("run-001", "run-002", "run-003"):
         (backup_root / name).mkdir()
+    (backup_root / "operator-notes").mkdir()
     retained = retain_backups(backup_root, keep=2)
     assert [path.name for path in retained] == ["run-002", "run-003"]
     assert not (backup_root / "run-001").exists()
+    assert (backup_root / "operator-notes").exists()
+    with pytest.raises(ValueError):
+        retain_backups(tmp_path, keep=1)

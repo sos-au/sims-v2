@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Mapping, Sequence
@@ -15,6 +16,9 @@ from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 from uuid import UUID
+
+_HEX_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_BACKUP_NAME = re.compile(r"^run-(?P<sequence>[0-9]+)$")
 
 
 def _typed_value(value: object) -> object:
@@ -57,9 +61,16 @@ def canonical_row_digest(source_table: str, source_primary_key: str | int, value
     return _digest(["legacy-row-v1", source_table, _typed_value(source_primary_key), _typed_value(dict(values))])
 
 
-def source_identity_digest(schema_signature: str, ordered_row_digests: Sequence[str], media_manifest_digest: str) -> str:
+def canonical_media_manifest_digest(media_manifest: Sequence[Mapping[str, object] | Sequence[object]]) -> str:
+    """Digest media entries in path order, independent of input ordering."""
+    entries = [_typed_value(entry) for entry in media_manifest]
+    return _digest(["legacy-media-v1", sorted(entries, key=lambda entry: json.dumps(entry, sort_keys=True))])
+
+
+def source_identity_digest(schema_signature: str, ordered_row_digests: Sequence[str], media_manifest_digest: str | Sequence[Mapping[str, object] | Sequence[object]]) -> str:
     """Digest the canonical semantic source identity."""
-    return _digest(["legacy-source-v1", schema_signature, list(ordered_row_digests), media_manifest_digest])
+    media_digest = media_manifest_digest if isinstance(media_manifest_digest, str) else canonical_media_manifest_digest(media_manifest_digest)
+    return _digest(["legacy-source-v1", schema_signature, list(ordered_row_digests), media_digest])
 
 
 def issue_id_for(issue_kind: str, source_table: str, source_primary_key: str | int, source_row_hash: str) -> str:
@@ -88,6 +99,10 @@ class SourceRef:
     source_table: str
     source_primary_key: str | int
     source_row_hash: str
+
+    def __post_init__(self) -> None:
+        if not _HEX_DIGEST.fullmatch(self.source_row_hash):
+            raise ValueError("source_row_hash must be a lowercase SHA-256 digest")
 
     @classmethod
     def from_row(cls, source_table: str, source_primary_key: str | int, values: Mapping[str, object]) -> SourceRef:
@@ -193,13 +208,20 @@ def write_issue_artifacts(root: Path, issues: Sequence[MigrationIssue]) -> tuple
 
 
 def retain_backups(root: Path, keep: int) -> tuple[Path, ...]:
-    """Retain the newest backup directories and remove older directories."""
-    if keep < 1:
-        raise ValueError("keep must be positive")
-    backups = sorted((path for path in root.iterdir() if path.is_dir()), key=lambda path: path.name)
-    for path in backups[:-keep]:
+    """Retain sequence-named backup directories under a dedicated backups root."""
+    if keep < 1 or root.name != "backups":
+        raise ValueError("root must be the dedicated backups directory")
+    candidates: list[tuple[int, Path]] = []
+    for path in root.iterdir():
+        if not path.is_dir():
+            continue
+        match = _BACKUP_NAME.fullmatch(path.name)
+        if match is not None:
+            candidates.append((int(match.group("sequence")), path))
+    candidates.sort(key=lambda item: item[0])
+    for _, path in candidates[:-keep]:
         shutil.rmtree(path)
-    return tuple(backups[-keep:])
+    return tuple(path for _, path in candidates[-keep:])
 
 
-__all__ = ["Disposition", "MigrationDecision", "MigrationIssue", "RunStatus", "SourceRef", "StageResult", "canonical_row_digest", "issue_id_for", "source_identity_digest", "write_issue_artifacts", "retain_backups"]
+__all__ = ["Disposition", "MigrationDecision", "MigrationIssue", "RunStatus", "SourceRef", "StageResult", "canonical_media_manifest_digest", "canonical_row_digest", "issue_id_for", "source_identity_digest", "write_issue_artifacts", "retain_backups"]
