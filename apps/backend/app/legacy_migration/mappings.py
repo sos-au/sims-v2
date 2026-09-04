@@ -321,13 +321,14 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     _object(schema, {"$schema", "title", "type", "items"}, "decisions schema")
     if schema.get("type") != "array":
         raise MappingError("decisions schema must describe an array")
-    items = _object(schema.get("items"), {"type", "additionalProperties", "required", "properties"}, "decision item schema")
+    items = _object(schema.get("items"), {"type", "additionalProperties", "required", "properties", "allOf"}, "decision item schema")
     if items.get("type") != "object" or items.get("additionalProperties") is not False:
         raise MappingError("decisions schema must reject unknown fields")
     properties = items.get("properties")
     required = items.get("required")
-    if not isinstance(properties, dict) or not isinstance(required, list):
-        raise MappingError("decisions schema must declare properties and required fields")
+    all_of = items.get("allOf")
+    if not isinstance(properties, dict) or not isinstance(required, list) or not isinstance(all_of, list) or len(all_of) != 2:
+        raise MappingError("decisions schema must declare properties, required fields and role selection rules")
     expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale"}
     if set(properties) != expected_properties or set(required) != {"issue_id", "resolution", "source_identity_digest"}:
         raise MappingError("decisions schema has incomplete field handlers")
