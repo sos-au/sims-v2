@@ -56,3 +56,14 @@ Review-round-3 commit: `5701530` (`fix(migration): recheck source and media iden
 Verification:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **22 passed**, exit 0.
+
+## Review round 4 fixes
+
+- Media traversal now pins every directory with a no-follow descriptor, compares the opened directory identity with the observed entry and rejects directory swaps.
+- Files are hashed and reopened relative to the pinned parent descriptor, so a replacement cannot redirect the manifest outside the supplied root.
+
+Review-round-4 commit: `cef23a2` (`fix(migration): pin media directory traversal`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **22 passed**, exit 0.
