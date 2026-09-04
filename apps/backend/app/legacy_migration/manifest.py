@@ -46,6 +46,9 @@ def _checked_root(root: Path) -> Path:
         raise SourceError("media root could not be checked")
     return root
 
+def _stable_media_stat(info: os.stat_result) -> tuple[int, int, int, int, int, int]:
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
 def _open_relative_file(root: Path, relative: PurePosixPath) -> int:
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -91,7 +94,7 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
         raise SourceError(f"cannot read media file: {relative.as_posix()}") from error
     finally:
         os.close(descriptor)
-    if before != after or size != before.st_size:
+    if _stable_media_stat(before) != _stable_media_stat(after) or size != before.st_size:
         raise SourceError(f"media file changed while it was being hashed: {relative.as_posix()}")
     return MediaManifestEntry(relative.as_posix(), digest.hexdigest(), size)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import stat
 from datetime import datetime
@@ -11,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
+import app.legacy_migration.manifest as manifest_module
 from app.legacy_migration.source import (
     SourceConfig,
     SourceError,
@@ -201,6 +203,31 @@ def test_media_manifest_rejects_symlinks_and_hashes_in_chunks(tmp_path: Path) ->
     (fixture.media_root / "outside-link").symlink_to(outside)
     with pytest.raises(SourceError, match="symlink"):
         build_media_manifest(fixture.media_root)
+
+def test_media_hash_ignores_access_time_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fixture = build_legacy_database(tmp_path)
+    real_fstat = manifest_module.os.fstat
+    calls = 0
+    class AccessTimeShiftedStat:
+        def __init__(self, result: os.stat_result) -> None:
+            self._result = result
+
+        @property
+        def st_atime(self) -> float:
+            return self._result.st_atime + 1
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._result, name)
+
+    def fstat_with_access_time_change(descriptor: int) -> object:
+        nonlocal calls
+        calls += 1
+        result = real_fstat(descriptor)
+        return AccessTimeShiftedStat(result) if calls == 2 else result
+
+    monkeypatch.setattr(manifest_module.os, "fstat", fstat_with_access_time_change)
+    assert build_media_manifest(fixture.media_root)[0].relative_path == "photos/600.bin"
+    assert calls == 2
 
 
 def test_run_workspace_is_restrictive_and_fresh(tmp_path: Path) -> None:

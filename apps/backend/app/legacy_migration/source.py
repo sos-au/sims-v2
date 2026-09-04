@@ -174,62 +174,71 @@ def _reject_sidecars(path: Path) -> None:
             raise SourceError(f"SQLite sidecar exists: {sidecar.name}; create a consistent backup snapshot first")
 
 
-def _open_source_handle(path: Path, config: SourceConfig) -> tuple[int, SourceStat]:
-    _reject_sidecars(path)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        descriptor = os.open(path, flags)
-        descriptor_stat = os.fstat(descriptor)
-        path_stat = os.stat(path, follow_symlinks=False)
-    except OSError as error:
-        if "descriptor" in locals():
+class _PinnedSource:
+    __slots__ = ("descriptor", "path", "before", "config")
+
+    def __init__(self, descriptor: int, path: Path, before: SourceStat, config: SourceConfig) -> None:
+        self.descriptor = descriptor
+        self.path = path
+        self.before = before
+        self.config = config
+
+    @classmethod
+    def open(cls, path: Path, config: SourceConfig) -> _PinnedSource:
+        _reject_sidecars(path)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor: int | None = None
+        try:
+            descriptor = os.open(path, flags)
+            descriptor_stat = os.fstat(descriptor)
+            path_stat = os.stat(path, follow_symlinks=False)
+        except OSError as error:
+            if descriptor is not None:
+                os.close(descriptor)
+            raise SourceError(f"cannot open source database: {path}") from error
+        checked = _stat_value(descriptor_stat)
+        if not stat.S_ISREG(descriptor_stat.st_mode) or checked != _stat_value(path_stat):
             os.close(descriptor)
-        raise SourceError(f"cannot open source database: {path}") from error
-    checked = _stat_value(descriptor_stat)
-    if not stat.S_ISREG(descriptor_stat.st_mode) or checked != _stat_value(path_stat):
-        os.close(descriptor)
-        raise SourceError("source database changed while it was being opened")
-    if checked.size > config.max_source_size_bytes:
-        os.close(descriptor)
-        raise SourceError(f"source database exceeds maximum size ({checked.size} > {config.max_source_size_bytes})")
-    return descriptor, checked
+            raise SourceError("source database changed while it was being opened")
+        if checked.size > config.max_source_size_bytes:
+            os.close(descriptor)
+            raise SourceError(f"source database exceeds maximum size ({checked.size} > {config.max_source_size_bytes})")
+        return cls(descriptor, path, checked, config)
 
+    def digest(self) -> str:
+        digest = hashlib.sha256()
+        offset = 0
+        try:
+            while offset < self.before.size:
+                chunk = os.pread(self.descriptor, min(self.config.hash_chunk_size, self.before.size - offset), offset)
+                if not chunk:
+                    raise SourceError("source database ended while it was being hashed")
+                digest.update(chunk)
+                offset += len(chunk)
+        except OSError as error:
+            raise SourceError(f"cannot read source database: {self.path}") from error
+        self.recheck()
+        return digest.hexdigest()
 
-def _check_size(path: Path, config: SourceConfig) -> SourceStat:
-    _reject_sidecars(path)
-    before = _source_stat(path)
-    if before.size > config.max_source_size_bytes:
-        raise SourceError(f"source database exceeds maximum size ({before.size} > {config.max_source_size_bytes})")
-    return before
+    def recheck(self) -> None:
+        current = _stat_value(os.fstat(self.descriptor))
+        path_current = _source_stat(self.path)
+        if current != self.before or path_current != self.before:
+            raise SourceError("source database changed while it was being read")
+        _reject_sidecars(self.path)
 
-
-def _stat_descriptor(descriptor: int) -> SourceStat:
-    try:
-        return _stat_value(os.fstat(descriptor))
-    except OSError as error:
-        raise SourceError("cannot stat pinned source database") from error
+    def close(self) -> None:
+        os.close(self.descriptor)
 
 
 def source_file_sha256(path: Path, *, config: SourceConfig | None = None) -> str:
     """Hash the source file and reject changes during the bounded read."""
     config = config or SourceConfig()
-    path = Path(path)
-    descriptor, before = _open_source_handle(path, config)
-    digest = hashlib.sha256()
+    pinned = _PinnedSource.open(Path(path), config)
     try:
-        with os.fdopen(os.dup(descriptor), "rb", buffering=0) as source_file:
-            while chunk := source_file.read(config.hash_chunk_size):
-                digest.update(chunk)
-        after = _stat_descriptor(descriptor)
-        path_after = _source_stat(path)
-    except OSError as error:
-        raise SourceError(f"cannot read source database: {path}") from error
+        return pinned.digest()
     finally:
-        os.close(descriptor)
-    if before != after or before != path_after:
-        raise SourceError("source database changed while it was being hashed")
-    _reject_sidecars(path)
-    return digest.hexdigest()
+        pinned.close()
 
 
 def _descriptor_uri(descriptor: int) -> str:
@@ -237,25 +246,32 @@ def _descriptor_uri(descriptor: int) -> str:
 
 
 @contextmanager
-def open_source(path: Path, *, config: SourceConfig | None = None) -> Iterator[sqlite3.Connection]:
-    """Open a source with SQLite's immutable and query-only protections."""
-    config = config or SourceConfig()
-    path = Path(path)
-    descriptor, _before = _open_source_handle(path, config)
+def _open_pinned_connection(pinned: _PinnedSource) -> Iterator[sqlite3.Connection]:
     connection: sqlite3.Connection | None = None
     try:
-        connection = sqlite3.connect(_descriptor_uri(descriptor), uri=True)
+        connection = sqlite3.connect(_descriptor_uri(pinned.descriptor), uri=True)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")
         if connection.execute("PRAGMA query_only").fetchone()[0] != 1:
             raise SourceError("SQLite query_only protection was not enabled")
         yield connection
     except sqlite3.Error as error:
-        raise SourceError(f"cannot open immutable source database: {path}") from error
+        raise SourceError(f"cannot open immutable source database: {pinned.path}") from error
     finally:
         if connection is not None:
             connection.close()
-        os.close(descriptor)
+
+
+@contextmanager
+def open_source(path: Path, *, config: SourceConfig | None = None) -> Iterator[sqlite3.Connection]:
+    """Open a source with SQLite's immutable and query-only protections."""
+    config = config or SourceConfig()
+    pinned = _PinnedSource.open(Path(path), config)
+    try:
+        with _open_pinned_connection(pinned) as connection:
+            yield connection
+    finally:
+        pinned.close()
 
 
 def _validate_integrity(connection: sqlite3.Connection) -> None:
@@ -288,14 +304,19 @@ def validate_source(path: Path, *, config: SourceConfig | None = None) -> str:
     """Validate a source and return its stable schema signature."""
     config = config or SourceConfig()
     path = Path(path)
-    initial_digest = source_file_sha256(path, config=config)
-    with open_source(path, config=config) as connection:
-        _validate_integrity(connection)
-        _validate_contract(connection, config)
-        signature = schema_signature(connection, config=config)
-    if source_file_sha256(path, config=config) != initial_digest:
-        raise SourceError("source database changed while it was being validated")
-    return signature
+    pinned = _PinnedSource.open(path, config)
+    try:
+        initial_digest = pinned.digest()
+        with _open_pinned_connection(pinned) as connection:
+            _validate_integrity(connection)
+            _validate_contract(connection, config)
+            signature = schema_signature(connection, config=config)
+        pinned.recheck()
+        if pinned.digest() != initial_digest:
+            raise SourceError("source database changed while it was being validated")
+        return signature
+    finally:
+        pinned.close()
 
 
 def _index_manifest(connection: sqlite3.Connection, table: str) -> tuple[IndexManifest, ...]:
@@ -357,27 +378,31 @@ def iter_row_manifests(connection: sqlite3.Connection, table: TableManifest | st
             values = MappingProxyType({column: row[column] for column in columns})
             yield RowManifest(table_name, primary_key, values, canonical_row_digest(table_name, primary_key, values))
 
-
 def build_source_manifest(path: Path, *, config: SourceConfig | None = None, media_manifest_digest: str = "") -> SourceManifest:
     """Validate and build the physical and semantic source manifest."""
     config = config or SourceConfig()
     path = Path(path)
-    source_sha256 = source_file_sha256(path, config=config)
-    with open_source(path, config=config) as connection:
-        _validate_integrity(connection)
-        _validate_contract(connection, config)
-        schema = schema_signature(connection, config=config)
-        tables: list[TableManifest] = []
-        ordered: list[str] = []
-        for table_name in sorted(config.required_tables):
-            digests = tuple(row.digest for row in iter_row_manifests(connection, table_name, batch_size=config.batch_size))
-            ordered.extend(digests)
-            tables.append(table_manifest(connection, table_name, row_digests=digests))
-    final_sha256 = source_file_sha256(path, config=config)
-    if final_sha256 != source_sha256:
-        raise SourceError("source database changed while its manifest was being built")
-    identity = source_identity_digest(schema, ordered, media_manifest_digest)
-    return SourceManifest(path, final_sha256, schema, tuple(tables), tuple(ordered), identity)
+    pinned = _PinnedSource.open(path, config)
+    try:
+        source_sha256 = pinned.digest()
+        with _open_pinned_connection(pinned) as connection:
+            _validate_integrity(connection)
+            _validate_contract(connection, config)
+            schema = schema_signature(connection, config=config)
+            tables: list[TableManifest] = []
+            ordered: list[str] = []
+            for table_name in sorted(config.required_tables):
+                digests = tuple(row.digest for row in iter_row_manifests(connection, table_name, batch_size=config.batch_size))
+                ordered.extend(digests)
+                tables.append(table_manifest(connection, table_name, row_digests=digests))
+        pinned.recheck()
+        final_sha256 = pinned.digest()
+        if final_sha256 != source_sha256:
+            raise SourceError("source database changed while its manifest was being built")
+        identity = source_identity_digest(schema, ordered, media_manifest_digest)
+        return SourceManifest(path, final_sha256, schema, tuple(tables), tuple(ordered), identity)
+    finally:
+        pinned.close()
 
 
 __all__ = [
