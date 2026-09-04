@@ -96,8 +96,8 @@ def create_run_directory(root: Path, run_name: str = "run") -> Path:
 
 def create_run_file(run_directory: Path, name: str, *, mode: int = 0o600) -> Path:
     """Create a new run file and refuse symlinked or pre-existing targets."""
-    if mode & 0o077:
-        raise ValueError("run files must not be group/world accessible")
+    if mode & 0o077 or not mode & 0o400:
+        raise ValueError("run files must be owner-readable and not group/world accessible")
     run_directory = Path(run_directory)
     safe_name = _safe_name(name)
     directory_descriptor = _open_root(run_directory, create=False)

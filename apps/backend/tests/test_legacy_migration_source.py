@@ -242,6 +242,9 @@ def test_run_workspace_is_restrictive_and_fresh(tmp_path: Path) -> None:
     assert stat.S_IMODE(run.stat().st_mode) == 0o700
     artifact = create_run_file(run, "manifest.json")
     assert stat.S_IMODE(artifact.stat().st_mode) == 0o600
+    with pytest.raises(ValueError, match="owner-readable"):
+        create_run_file(run, "write-only", mode=0o200)
+    assert not (run / "write-only").exists()
     with pytest.raises(SourceError, match="already exists"):
         create_run_file(run, "manifest.json")
     with pytest.raises(SourceError, match="already exists"):

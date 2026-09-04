@@ -152,12 +152,14 @@ def _walk_directory(
     depth: int,
     max_depth: int,
     file_evidence: list[tuple[str, tuple[int, int, int, int, int, int]]],
+    directory_evidence: list[tuple[str, tuple[int, int, int, int, int, int]]],
     parent_descriptor: int | None = None,
     parent_name: str | None = None,
 ) -> Iterator[MediaManifestEntry]:
     if depth > max_depth:
         raise SourceError(f"media directory depth exceeds maximum: {prefix or '.'}")
     directory_before = _stable_media_stat(os.fstat(directory_descriptor))
+    directory_evidence.append((prefix, directory_before))
     try:
         with os.scandir(directory_descriptor) as scanner:
             entries: list[os.DirEntry[str]] = []
@@ -194,7 +196,7 @@ def _walk_directory(
             try:
                 yield from _walk_directory(
                     child_descriptor, relative, chunk_size, entry_budget, max_entries, depth + 1, max_depth,
-                    file_evidence, directory_descriptor, entry.name,
+                    file_evidence, directory_evidence, directory_descriptor, entry.name,
                 )
                 child_after = _stable_media_stat(os.fstat(child_descriptor))
                 reopened_descriptor = os.open(
@@ -260,8 +262,12 @@ def _walk_files(
     try:
         entry_budget = [0]
         file_evidence: list[tuple[str, tuple[int, int, int, int, int, int]]] = []
+        directory_evidence: list[tuple[str, tuple[int, int, int, int, int, int]]] = [
+            ("", root_before)
+        ]
         yield from _walk_directory(
-            descriptor, "", chunk_size, entry_budget, max_entries, 0, max_depth, file_evidence,
+            descriptor, "", chunk_size, entry_budget, max_entries, 0, max_depth,
+            file_evidence, directory_evidence,
         )
         root_after = _stable_media_stat(os.fstat(descriptor))
         reopened_descriptor = os.open(
@@ -282,6 +288,17 @@ def _walk_files(
                 os.close(file_descriptor)
             if actual != expected:
                 raise SourceError(f"media file changed while it was being scanned: {relative}")
+        for relative, expected in directory_evidence:
+            if not relative:
+                actual = root_after
+            else:
+                directory_descriptor = _open_relative_file(root, PurePosixPath(relative))
+                try:
+                    actual = _stable_media_stat(os.fstat(directory_descriptor))
+                finally:
+                    os.close(directory_descriptor)
+            if actual != expected:
+                raise SourceError(f"media directory changed while it was being scanned: {relative or '.'}")
     except OSError as error:
         raise SourceError(f"media root changed while it was being scanned: {root}") from error
     finally:
