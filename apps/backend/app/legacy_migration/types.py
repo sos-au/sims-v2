@@ -159,6 +159,8 @@ class MigrationDecision:
     decision_id: str = field(init=False)
 
     def __post_init__(self) -> None:
+        if not _HEX_DIGEST.fullmatch(self.source_identity_digest):
+            raise ValueError("source_identity_digest must be a lowercase SHA-256 digest")
         object.__setattr__(self, "decision_id", _digest(["legacy-decision-v1", self.issue_id, self.disposition.value, self.source_identity_digest]))
 
     def seal_candidate(self) -> MigrationDecision:
@@ -226,7 +228,10 @@ def retain_backups(root: Path, keep: int) -> tuple[Path, ...]:
         match = _BACKUP_NAME.fullmatch(path.name)
         if match is not None:
             candidates.append((int(match.group("sequence")), path))
-    candidates.sort(key=lambda item: item[0])
+    sequences = [sequence for sequence, _ in candidates]
+    if len(set(sequences)) != len(sequences):
+        raise ValueError("duplicate backup sequence")
+    candidates.sort(key=lambda item: (item[0], item[1].name))
     for _, path in candidates[:-keep]:
         shutil.rmtree(path)
     return tuple(path for _, path in candidates[-keep:])

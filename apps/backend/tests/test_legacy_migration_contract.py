@@ -87,6 +87,8 @@ def test_changed_source_identity_changes_decision_identity() -> None:
     first = MigrationDecision(issue_id, Disposition.REVIEW, "b" * 64)
     changed = MigrationDecision(issue_id, Disposition.REVIEW, "c" * 64)
     assert first.decision_id != changed.decision_id
+    with pytest.raises(ValueError, match="source_identity_digest"):
+        MigrationDecision(issue_id, Disposition.REVIEW, "invalid")
 
 
 def test_stage_result_has_typed_status_and_normalises_issue_ids() -> None:
@@ -112,6 +114,16 @@ def test_artifact_writer_rejects_duplicate_issue_ids(tmp_path: Path) -> None:
         write_issue_artifacts(tmp_path / "evidence", issues)
     assert not (tmp_path / "evidence" / "issues.json").exists()
     assert not (tmp_path / "evidence" / "issue-details.jsonl").exists()
+
+
+def test_backup_retention_rejects_duplicate_sequences(tmp_path: Path) -> None:
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    (backup_root / "run-1").mkdir()
+    (backup_root / "run-001").mkdir()
+    with pytest.raises(ValueError, match="duplicate backup sequence"):
+        retain_backups(backup_root, keep=1)
+    assert (backup_root / "run-1").exists() and (backup_root / "run-001").exists()
 
 
 def test_production_backup_retention_keeps_newest_directories(tmp_path: Path) -> None:

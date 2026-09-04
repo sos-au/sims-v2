@@ -77,16 +77,22 @@ def test_fixture_foreign_keys_are_enforced(tmp_path: Path) -> None:
     try:
         writable.execute("PRAGMA foreign_keys = ON")
         probes = [
-            "INSERT INTO sangat_family_member(id, family_id, sangat_member_id) VALUES (999, 999, 100)",
-            "INSERT INTO sevamgmt_sevadar_certificate(id, sevadar_id, cert_name_id) VALUES (999, 999, 300)",
-            "INSERT INTO sevamgmt_seva(id, sevadar_id, event_id) VALUES (999, 999, 400)",
-            "INSERT INTO sevamgmt_waitlist(id, sevadar_id) VALUES (999, 999)",
-            "INSERT INTO attandancemgmt_sangat_attendance(id, event_id, event_date) VALUES (999, 999, '2024-01-01')",
+            "INSERT INTO sangat_family_member(created_by, created_dttm, updated_by, updated_dttm, id, family_id, sangat_member_id) VALUES ('system', '2024-01-01', 'system', '2024-01-01', 999, '999', 102)",
+            "INSERT INTO sevamgmt_sevadar_certificate(created_by, created_dttm, updated_by, updated_dttm, id, cert_name_id, sevadar_id) VALUES ('system', '2024-01-01', 'system', '2024-01-01', 999, 300, 999)",
+            "INSERT INTO sevamgmt_seva(created_by, created_dttm, updated_by, updated_dttm, id, assigned_team_id, centre_id, event_id, role_id, sevadar_id, status_id, comments) VALUES ('system', '2024-01-01', 'system', '2024-01-01', 999, 500, 10, 999, 'SEVADAR', 600, 'ACTV', 'probe')",
+            "INSERT INTO sevamgmt_waitlist(created_by, created_dttm, updated_by, updated_dttm, id, caller_attempts, original_waitlist_on, revised_waitlist_on, sevadar_id, status_id) VALUES ('system', '2024-01-01', 'system', '2024-01-01', 999, 0, '2024-01-01', '2024-01-01', 999, 'WAITING')",
+            "INSERT INTO attandancemgmt_sangat_attendance(created_by, created_dttm, updated_by, updated_dttm, id, event_date, cars, adults_main_hall, adults_family_area, children_family_area, children_lwr_story_time, children_life_talk, event_id, sangat_in_buses) VALUES ('system', '2024-01-01', 'system', '2024-01-01', 999, '2024-01-01', 0, 0, 0, 0, 0, 0, 999, 0)",
         ]
         for statement in probes:
-            with pytest.raises(sqlite3.IntegrityError):
+            try:
                 writable.execute(statement)
-            writable.rollback()
+                writable.commit()
+            except sqlite3.IntegrityError as error:
+                assert str(error) == "FOREIGN KEY constraint failed"
+            else:
+                pytest.fail("foreign-key probe unexpectedly committed")
+            finally:
+                writable.rollback()
     finally:
         writable.close()
 
