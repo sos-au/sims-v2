@@ -646,13 +646,13 @@
         },
         {
           "source_column": "verified",
-          "action": "migrate",
-          "target_column": "verified"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "last_verify_date",
-          "action": "migrate",
-          "target_column": "last_verify_date"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "contact_relationship_id",

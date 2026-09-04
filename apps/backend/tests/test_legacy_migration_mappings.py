@@ -48,13 +48,22 @@ def test_context_owns_ids_session_staging_ledger_and_issues(tmp_path: Path) -> N
     assert context.ledger is ledger
     assert context.issues is issues
 
-
-def test_reviewed_bundle_covers_exact_tables_and_all_fixture_columns() -> None:
+def test_reviewed_bundle_covers_exact_tables_and_all_fixture_columns(tmp_path: Path) -> None:
     bundle = load_mapping_bundle(ROOT)
     assert bundle.table_names == SOURCE_TABLES
+    assert bundle.tables["sangat_person"].target_table == "sangat"
+    assert bundle.fields["sevamgmt_sevadar"]["verified"].action == "archive"
+    assert bundle.fields["sevamgmt_sevadar"]["last_verify_date"].action == "archive"
     assert set(bundle.field_contract) == set(REQUIRED_SOURCE_COLUMNS)
     assert all(set(REQUIRED_SOURCE_COLUMNS[name]) == set(bundle.field_contract[name]) for name in SOURCE_TABLES)
     assert bundle.tables["configmgmt_sotsuser_groups"].stable_order == ("sotsuser_id", "group_id", "id")
+    destination = bundle.copy_to(tmp_path)
+    original = (ROOT / "tables.v1.json").read_bytes()
+    (ROOT / "tables.v1.json").write_bytes(b"{\"broken\":true}")
+    try:
+        assert (destination / "tables.v1.json").read_bytes() == original
+    finally:
+        (ROOT / "tables.v1.json").write_bytes(original)
 
 
 def test_closed_role_policy_matches_approved_permissions() -> None:
@@ -113,19 +122,20 @@ def test_changed_source_identity_invalidates_reviewed_decision() -> None:
     issue = MigrationIssue("unknown_code", SourceRef("sangat_person", 1, "b" * 64))
     decision = {"issue_id": issue.issue_id, "resolution": "SKIP", "source_identity_digest": identity.digest}
     assert validate_decisions([decision], identity, [issue]) == (decision,)
-    changed = SourceIdentity("schema-changed", "media", ("a" * 64,))
+    changed = SourceIdentity("schema", "media", ("c" * 64,))
+    assert SourceIdentity("schema", "media", ("a" * 64,)).digest == identity.digest
     with pytest.raises(MappingError, match="canonical source identity"):
         validate_decisions([decision], changed, [issue])
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
-    db = tmp_path / "fixture.sqlite3"
     import sqlite3
-    connection = sqlite3.connect(db)
-    connection.execute("CREATE TABLE sangat_person (id INTEGER, extra TEXT)")
-    connection.commit()
-    connection.close()
-    source_connection = sqlite3.connect(db)
+    from tests.helpers.legacy_database import build_legacy_database
+
+    fixture = build_legacy_database(tmp_path)
+    source_connection = sqlite3.connect(fixture.database_path)
     try:
-        with pytest.raises(MappingError, match="extra"):
+        source_connection.execute("ALTER TABLE sangat_person ADD COLUMN review_probe TEXT")
+        source_connection.commit()
+        with pytest.raises(MappingError, match="review_probe"):
             load_mapping_bundle(ROOT, source_connection=source_connection)
     finally:
         source_connection.close()

@@ -89,6 +89,7 @@ class Disposition(StrEnum):
     REVIEW = "REVIEW"
     SKIP = "SKIP"
     RETAIN = "RETAIN"
+    TRANSFORMED = "TRANSFORMED"
 
 
 class RunStatus(StrEnum):

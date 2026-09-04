@@ -8,9 +8,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
 from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
-from app.legacy_migration.types import MigrationIssue, SourceRef, source_identity_digest
+from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, source_identity_digest
 from app.models.role_enum import PERMISSIONS, ROLE_PERMISSIONS, Role
 
 
@@ -53,13 +52,21 @@ class RoleMapping:
     permissions: tuple[str, ...]
 
 @dataclass(frozen=True, slots=True)
+class RelationshipDisposition:
+    source_kind: str
+    source_value: str
+    disposition: Disposition = Disposition.TRANSFORMED
+    reason: str = "superuser precedence"
+
+
+@dataclass(frozen=True, slots=True)
 class RoleAssignment:
     role: str | None
     scope: str | None
     permissions: tuple[str, ...]
     active: bool
     blocked_reason: str | None = None
-    transformed_relationships: tuple[str, ...] = ()
+    transformed_relationships: tuple[RelationshipDisposition, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +92,7 @@ class MappingBundle:
     codes: Mapping[tuple[str, str], CodeMapping]
     roles: Mapping[str, RoleMapping]
     decisions_schema: Mapping[str, Any]
-
+    raw_files: Mapping[str, bytes]
     @classmethod
     def load(cls, root: Path | None = None, *, source_connection: Any | None = None) -> MappingBundle:
         return load_mapping_bundle(root, source_connection=source_connection)
@@ -102,7 +109,11 @@ class MappingBundle:
         destination = Path(run_root) / "mapping-bundle"
         destination.mkdir(parents=True, exist_ok=False)
         for name in ("tables.v1.json", "fields.v1.json", "codes.v1.json", "roles.v1.json", "decisions.schema.json"):
-            shutil.copyfile(self.root / name, destination / name)
+            try:
+                payload = self.raw_files[name]
+            except KeyError as error:
+                raise MappingError(f"validated mapping bytes missing: {name}") from error
+            (destination / name).write_bytes(payload)
             os.chmod(destination / name, 0o400)
         os.chmod(destination, 0o500)
         return destination
@@ -124,7 +135,7 @@ _ALLOWED_ACTIONS = frozenset({"migrate", "transform", "archive", "security_retir
 _ALLOWED_RESOLUTIONS = frozenset({"MIGRATE", "REVIEW", "SKIP", "RETAIN", "DEACTIVATE", "ARCHIVE"})
 _ALLOWED_TARGET_TABLES = frozenset({
     "user", "group", "user_group", "user_permission", "group_permission", "permission", "content_type",
-    "centre", "address", "code", "person", "family", "family_member", "sevadar", "sevadar_language",
+    "centre", "address", "code", "sangat", "family", "family_member", "sevadar", "sevadar_language",
     "certificate", "sevadar_certificate", "document_type", "sevadar_document", "event", "seva_area_detail",
     "seva", "waitlist", "id_card", "attendance", "sangat_attendance", "sevadar_availability", "skill",
     "sevadar_skill", "data_import", "admin_log", "migration_record", "session",
@@ -133,6 +144,21 @@ _ALLOWED_TARGET_CODES = frozenset({
     "FEMALE", "MS", "ACTIVE", "CLOSED", "INACTIVE", "ON_BREAK", "DRAFT", "BLOCKED", "REGULAR", "SYNTHETIC",
     "KITCHEN", "SEVADAR", "CAR", "HINDI", "WAITING",
 })
+
+
+_APPROVED_CUSTOM_PERMISSIONS = {
+    "Data Entry": ("centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write", "qr_credential.write", "attendance.read", "attendance.write", "sangat_attendance.read", "sangat_attendance.write", "waitlist.read", "waitlist.write", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read", "id_cards.write"),
+    "Checkin": ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read"),
+    "Seva Desk": ("centre.read", "sevadar.read"),
+    "ViewOnly": ("centre.read", "sangat.read", "sevadar.read", "attendance.read", "sangat_attendance.read", "waitlist.read", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read"),
+}
+
+
+def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
+    return {
+        "Admin": (Role.CENTRE_ADMIN.value, "centre", tuple(sorted(ROLE_PERMISSIONS[Role.CENTRE_ADMIN]))),
+        **{group: ("CUSTOM", "centre", permissions) for group, permissions in _APPROVED_CUSTOM_PERMISSIONS.items()},
+    }
 
 
 def _load_json(path: Path) -> Any:
@@ -272,6 +298,13 @@ def _load_roles(root: Path) -> dict[str, RoleMapping]:
         if role in {member.value for member in Role} and not permissions:
             permissions = sorted(ROLE_PERMISSIONS[Role(role)])
         result[group] = RoleMapping(group, role, item["scope"], tuple(permissions))
+    expected = _approved_role_rows()
+    if set(result) != set(expected):
+        raise MappingError(f"role mapping must cover exact approved groups; missing={sorted(set(expected) - set(result))}, extra={sorted(set(result) - set(expected))}")
+    for group, (expected_role, expected_scope, expected_permissions) in expected.items():
+        actual = result[group]
+        if (actual.role, actual.scope, actual.permissions) != (expected_role, expected_scope, expected_permissions):
+            raise MappingError(f"role mapping for {group} differs from approved closed policy")
     superuser = _object(document["superuser"], {"role", "scope", "permissions"}, "superuser role")
     if superuser.get("role") != Role.NATIONAL_ADMIN.value or superuser.get("scope") != "national" or superuser.get("permissions") != "ALL":
         raise MappingError("invalid superuser precedence mapping")
@@ -295,12 +328,14 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     required = items.get("required")
     if not isinstance(properties, dict) or not isinstance(required, list):
         raise MappingError("decisions schema must declare properties and required fields")
-    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "dependent_row_ids", "dependent_row_hashes", "rationale"}
+    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale"}
     if set(properties) != expected_properties or set(required) != {"issue_id", "resolution", "source_identity_digest"}:
         raise MappingError("decisions schema has incomplete field handlers")
     if source_connection is not None:
         inspect_source_columns(source_connection, fields)
-    return MappingBundle(root, tables, fields, codes, roles, schema)
+    names = ("tables.v1.json", "fields.v1.json", "codes.v1.json", "roles.v1.json", "decisions.schema.json")
+    raw_files = {name: (root / name).read_bytes() for name in names}
+    return MappingBundle(root, tables, fields, codes, roles, schema, raw_files)
 
 
 def inspect_source_columns(connection: Any, field_contract: Mapping[str, Mapping[str, FieldMapping]] | None = None) -> None:
@@ -339,7 +374,7 @@ def validate_decisions(decisions: Iterable[Mapping[str, Any]], identity: SourceI
         if not isinstance(raw, Mapping):
             raise MappingError(f"decision {index} must be an object")
         item = dict(raw)
-        allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "dependent_row_ids", "dependent_row_hashes", "rationale"}
+        allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale"}
         unknown = set(item) - allowed
         if unknown:
             raise MappingError(f"unknown decision fields at {index}: {sorted(unknown)}")
@@ -354,7 +389,16 @@ def validate_decisions(decisions: Iterable[Mapping[str, Any]], identity: SourceI
         resolution = item.get("resolution")
         if resolution not in _ALLOWED_RESOLUTIONS:
             raise MappingError(f"unknown decision resolution: {resolution!r}")
+        selected_centre = item.get("selected_centre_id")
+        approved_role = item.get("approved_role")
+        if (selected_centre is None) != (approved_role is None):
+            raise MappingError("reviewed role selections require both centre and approved role")
+        if approved_role is not None and approved_role not in {"CENTRE_ADMIN", "CUSTOM"}:
+            raise MappingError(f"role is not in the approved closed policy: {approved_role}")
         issue = issues[issue_id]
+        issue_kind = getattr(issue, "kind", "")
+        if issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"} and resolution in {"MIGRATE", "DEACTIVATE", "ARCHIVE"} and (selected_centre is None or approved_role is None):
+            raise MappingError("exact reviewed centre and approved role are required")
         source = issue.source if isinstance(issue, MigrationIssue) else getattr(issue, "source", None)
         if isinstance(source, SourceRef):
             for field, expected in (("source_table", source.source_table), ("source_primary_key", source.source_primary_key), ("source_row_hash", source.source_row_hash)):
@@ -369,6 +413,12 @@ def validate_decisions(decisions: Iterable[Mapping[str, Any]], identity: SourceI
             valid_hashes = isinstance(dependent_hashes, list) and all(isinstance(value, str) and len(value) == 64 and set(value) <= set("0123456789abcdef") for value in dependent_hashes)
             if not valid_ids or not valid_hashes or not dependent_ids or len(dependent_ids) != len(dependent_hashes) or len(set(dependent_ids)) != len(dependent_ids) or len(set(dependent_hashes)) != len(dependent_hashes):
                 raise MappingError("dependent exceptions must list exact IDs and hashes")
+        evidence = getattr(issue, "dependent_evidence", None)
+        if evidence is not None:
+            expected_ids = tuple(evidence.get("ids", ()))
+            expected_hashes = tuple(evidence.get("hashes", ()))
+            if tuple(dependent_ids or ()) != expected_ids or tuple(dependent_hashes or ()) != expected_hashes:
+                raise MappingError("dependent exceptions do not match affected row evidence")
         validated.append(item)
     return tuple(validated)
 
@@ -377,8 +427,8 @@ def resolve_role(*, is_superuser: bool, is_active: bool, centre_id: int | str | 
     direct_permissions = tuple(direct_permissions)
     if is_superuser:
         transformed = tuple(
-            [f"group:{group}:TRANSFORMED:superuser precedence" for group in groups]
-            + [f"direct_permission:{permission}:TRANSFORMED:superuser precedence" for permission in direct_permissions]
+            [RelationshipDisposition("group", group) for group in groups]
+            + [RelationshipDisposition("direct_permission", permission) for permission in direct_permissions]
         )
         return RoleAssignment(Role.NATIONAL_ADMIN.value, "national", tuple(PERMISSIONS), is_active, transformed_relationships=transformed)
     if not is_active:
@@ -408,8 +458,8 @@ canonical_source_identity = source_identity_for
 
 
 __all__ = [
-    "CLOSED_ROLE_POLICY", "CodeMapping", "FieldMapping", "MappingBundle", "MappingError", "RoleAssignment",
-    "RoleMapping", "SourceIdentity", "TableMapping", "canonical_source_identity", "copy_mapping_bundle",
+    "CLOSED_ROLE_POLICY", "CodeMapping", "FieldMapping", "MappingBundle", "MappingError", "RelationshipDisposition",
+    "RoleAssignment", "RoleMapping", "SourceIdentity", "TableMapping", "canonical_source_identity", "copy_mapping_bundle",
     "inspect_source_columns", "load_mapping_bundle", "role_decision", "resolve_role", "source_identity_for",
     "validate_decisions", "validate_mapping_bundle",
 ]

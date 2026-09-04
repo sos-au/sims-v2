@@ -12,7 +12,7 @@
     {"source_table":"configmgmt_centre","target_table":"centre","primary_key":"centre_id","stable_order":["centre_id"]},
     {"source_table":"configmgmt_address","target_table":"address","primary_key":"address_id","stable_order":["address_id"]},
     {"source_table":"configmgmt_codes","target_table":"code","primary_key":"field_value","stable_order":["field_name","sequence","field_value"]},
-    {"source_table":"sangat_person","target_table":"person","primary_key":"id","stable_order":["id"]},
+    {"source_table":"sangat_person","target_table":"sangat","primary_key":"id","stable_order":["id"]},
     {"source_table":"sangat_family","target_table":"family","primary_key":"family_id","stable_order":["family_id"]},
     {"source_table":"sangat_family_member","target_table":"family_member","primary_key":null,"stable_order":["family_id","sangat_member_id","id"]},
     {"source_table":"sevamgmt_sevadar","target_table":"sevadar","primary_key":"id","stable_order":["id"]},

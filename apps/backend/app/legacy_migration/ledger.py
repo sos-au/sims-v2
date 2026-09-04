@@ -33,6 +33,19 @@ def _atomic_write(path: Path, content: str) -> None:
         raise
 
 
+def _exclusive_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
 def _json_line(value: dict[str, Any]) -> str:
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n"
 
@@ -60,17 +73,34 @@ class LedgerEntry:
 class DispositionLedger:
     """Collect one immutable disposition for each canonical source row."""
 
-    def __init__(self, entries: Iterable[LedgerEntry] = ()) -> None:
+    def __init__(self, entries: Iterable[LedgerEntry] = (), expected_sources: Iterable[SourceRef] = ()) -> None:
         self._entries: dict[tuple[str, str | int], LedgerEntry] = {}
+        self._expected: frozenset[tuple[str, str | int]] | None = None
+        self._sealed = False
+        expected = tuple(expected_sources)
+        if expected:
+            self.bind(expected)
         for entry in entries:
             self.add(entry)
 
+    def bind(self, sources: Iterable[SourceRef]) -> None:
+        if self._sealed:
+            raise ValueError("sealed ledger cannot be rebound")
+        keys = tuple((source.source_table, source.source_primary_key) for source in sources)
+        if not keys or len(set(keys)) != len(keys):
+            raise ValueError("expected source inventory must be non-empty and unique")
+        self._expected = frozenset(keys)
+
     def add(self, entry: LedgerEntry) -> None:
+        if self._sealed:
+            raise ValueError("sealed ledger cannot be changed")
         if not isinstance(entry.disposition, Disposition):
             raise ValueError("row disposition must be a Disposition")
         key = (entry.source.source_table, entry.source.source_primary_key)
         if key in self._entries:
             raise ValueError(f"duplicate row ledger entry: {key!r}")
+        if self._expected is not None and key not in self._expected:
+            raise ValueError(f"unexpected source row: {key!r}")
         if entry.disposition is Disposition.MIGRATE and not entry.target_ref:
             raise ValueError("MIGRATE rows require a target_ref")
         if entry.disposition in {Disposition.SKIP, Disposition.RETAIN} and not entry.archive_ref:
@@ -82,21 +112,32 @@ class DispositionLedger:
 
     append = add
 
-    def __iter__(self) -> Iterator[LedgerEntry]:
-        return iter(self.entries)
+    def seal(self) -> None:
+        if self._sealed:
+            return
+        if not self._entries:
+            raise ValueError("cannot seal an empty ledger")
+        if self._expected is not None:
+            actual = frozenset(self._entries)
+            if actual != self._expected:
+                raise ValueError(f"ledger source inventory mismatch; missing={sorted(self._expected - actual)}, unexpected={sorted(actual - self._expected)}")
+        self._sealed = True
 
     @property
     def entries(self) -> tuple[LedgerEntry, ...]:
         return tuple(sorted(self._entries.values(), key=lambda item: (item.source.source_table, str(item.source.source_primary_key))))
 
+    def __iter__(self) -> Iterator[LedgerEntry]:
+        return iter(self.entries)
+
     def records(self) -> tuple[dict[str, Any], ...]:
         return tuple(entry.record() for entry in self.entries)
 
     def write(self, root: Path) -> Path:
+        self.seal()
         path = Path(root) / "ledger.jsonl"
-        _atomic_write(path, "".join(_json_line(record) for record in self.records()))
+        _exclusive_write(path, "".join(_json_line(record) for record in self.records()))
         return path
-
 
 @dataclass(frozen=True, slots=True)
 class MediaLedgerEntry:
@@ -110,6 +151,10 @@ class MediaLedgerEntry:
     def __post_init__(self) -> None:
         if self.source_kind not in {"database", "blob", "unreferenced"}:
             raise ValueError(f"unknown media source kind: {self.source_kind}")
+        if self.source_kind == "database" and not self.source_reference:
+            raise ValueError("database media entries require a source reference")
+        if self.source_kind != "database" and self.source_reference is not None:
+            raise ValueError("blob and unreferenced media entries cannot carry a database reference")
         if len(self.sha256) != 64 or any(char not in "0123456789abcdef" for char in self.sha256):
             raise ValueError("media sha256 must be a lowercase SHA-256 digest")
         if self.size < 0:
@@ -136,18 +181,28 @@ class MediaLedger:
 
     def __init__(self, entries: Iterable[MediaLedgerEntry] = ()) -> None:
         self._entries: dict[tuple[str, str | None, str, str], MediaLedgerEntry] = {}
+        self._sealed = False
         for entry in entries:
             self.add(entry)
 
     def add(self, entry: MediaLedgerEntry) -> None:
+        if self._sealed:
+            raise ValueError("sealed media ledger cannot be changed")
         key = (entry.source_kind, entry.source_reference, entry.relative_path, entry.sha256)
         if key in self._entries:
             raise ValueError(f"duplicate media ledger entry: {key!r}")
         self._entries[key] = entry
+
     def add_entry(self, entry: MediaLedgerEntry) -> None:
         self.add(entry)
 
     append = add
+
+    def seal(self) -> None:
+        if not self._entries:
+            raise ValueError("cannot seal an empty media ledger")
+        self._sealed = True
+
     def __iter__(self) -> Iterator[MediaLedgerEntry]:
         return iter(self.entries)
 
@@ -159,13 +214,16 @@ class MediaLedger:
         return tuple(entry.record() for entry in self.entries)
 
     def write(self, root: Path) -> Path:
+        self.seal()
         path = Path(root) / "media-ledger.jsonl"
-        _atomic_write(path, "".join(_json_line(record) for record in self.records()))
+        _exclusive_write(path, "".join(_json_line(record) for record in self.records()))
         return path
 
 
 def write_disposition_summary(root: Path, rows: DispositionLedger, media: MediaLedger) -> Path:
     """Write only counts and ledger digests; never repeat source identifiers or paths."""
+    rows.seal()
+    media.seal()
     row_bytes = "".join(_json_line(record) for record in rows.records()).encode()
     media_bytes = "".join(_json_line(record) for record in media.records()).encode()
     row_counts = Counter(entry.disposition.value for entry in rows)

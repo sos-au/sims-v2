@@ -52,3 +52,25 @@ def test_summary_contains_counts_and_digest_but_not_source_values(tmp_path: Path
     assert summary["media"]["RETAIN"] == 1
     assert "alex" not in path.read_text().lower()
     assert len(summary["ledger_sha256"]) == 64
+
+
+def test_row_ledger_binds_inventory_and_rejects_replacement(tmp_path: Path) -> None:
+    expected = [source("sangat_person", 1), source("sangat_person", 2)]
+    ledger = DispositionLedger(expected_sources=expected)
+    ledger.add(LedgerEntry(expected[0], Disposition.MIGRATE, "target/1"))
+    with pytest.raises(ValueError, match="inventory"):
+        ledger.seal()
+    ledger.add(LedgerEntry(expected[1], Disposition.MIGRATE, "target/2"))
+    path = ledger.write(tmp_path)
+    with pytest.raises(ValueError, match="sealed"):
+        ledger.add(LedgerEntry(source("sangat_person", 3), Disposition.MIGRATE, "target/3"))
+    with pytest.raises(FileExistsError):
+        ledger.write(tmp_path)
+    assert path.is_file()
+
+
+def test_media_ledger_requires_reference_shape() -> None:
+    with pytest.raises(ValueError, match="source reference"):
+        MediaLedgerEntry("database", None, "photos/a.bin", "a" * 64, 1, "MIGRATE")
+    with pytest.raises(ValueError, match="database reference"):
+        MediaLedgerEntry("blob", "sangat_person:1:image", "photos/a.bin", "a" * 64, 1, "REUSE")
