@@ -11,7 +11,6 @@ import pytest
 from desktop_backup import (
     checkpoint_database,
     create_verified_backup,
-    migrate_legacy_data,
     restore_verified_backup,
 )
 
@@ -111,27 +110,6 @@ def test_checkpoint_database_rejects_active_reader(tmp_path: Path):
     finally:
         reader.rollback()
         reader.close()
-
-
-def test_legacy_data_migrates_from_source_layout(tmp_path: Path):
-    legacy = tmp_path / "legacy"
-    legacy_database = legacy / ".local/sims-dev.db"
-    legacy_database.parent.mkdir(parents=True)
-    legacy_media = legacy / "uploads"
-    legacy_media.mkdir()
-    (legacy_media / "photo.txt").write_text("legacy", encoding="utf-8")
-    with closing(sqlite3.connect(legacy_database)) as connection:
-        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
-        connection.execute("INSERT INTO sample VALUES ('legacy')")
-        connection.commit()
-
-    data_dir = tmp_path / "data"
-    media = data_dir / "media"
-    backup = migrate_legacy_data(legacy, data_dir, media)
-
-    assert backup is not None
-    assert (data_dir / "sims.db").is_file()
-    assert (media / "photo.txt").read_text(encoding="utf-8") == "legacy"
 
 
 def test_restore_keeps_existing_data_when_media_copy_fails(tmp_path: Path, monkeypatch):

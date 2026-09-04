@@ -145,7 +145,6 @@ from app.main import app  # noqa: E402
 from desktop_backup import (  # noqa: E402
     checkpoint_database,
     create_verified_backup,
-    migrate_legacy_data,
     restore_verified_backup,
 )
 from migration_runner import run_migrations  # noqa: E402
@@ -294,10 +293,6 @@ def stop_frontend(process: tuple[Popen[bytes], threading.Thread] | None) -> None
     log_thread.join(timeout=1)
 
 
-def packaged_root() -> Path:
-    executable_dir = Path(sys.executable).resolve().parent
-    return executable_dir.parent if executable_dir.name == "backend" else executable_dir
-
 
 def local_database_path() -> Path:
     database = make_url(settings.DB_URL).database
@@ -353,16 +348,6 @@ def start_runtime() -> None:
         prepare_secret(DATA_DIR)
     if maintenance_command():
         raise SystemExit(0)
-    if getattr(sys, "frozen", False):
-        legacy_root = Path(os.environ.get("SIMS_LEGACY_DATA_DIR", packaged_root()))
-        migrated_backup = migrate_legacy_data(
-            legacy_root,
-            DATA_DIR,
-            settings.local_storage_root,
-            local_database_path(),
-        )
-        if migrated_backup:
-            logger.info("Migrated verified legacy data backup: %s", migrated_backup)
     if settings.APP_ENV == "development":
         print_startup_diagnostics()
 

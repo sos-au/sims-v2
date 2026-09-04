@@ -1,3 +1,4 @@
+import run_backend
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -47,3 +48,27 @@ def test_sqlite_version_can_write_to_explicit_output_file(tmp_path: Path, monkey
     write_sqlite_version("3.53.4")
 
     assert output.read_text(encoding="utf-8") == "3.53.4\n"
+
+
+def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):
+    legacy_calls = []
+    schema_migrations = []
+    monkeypatch.setattr(run_backend.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(run_backend, "configure_logging", lambda _: None)
+    monkeypatch.setattr(run_backend, "prepare_secret", lambda _: None)
+    monkeypatch.setattr(run_backend, "maintenance_command", lambda: False)
+    monkeypatch.setattr(run_backend, "run_migrations", lambda: schema_migrations.append(True))
+    monkeypatch.setattr(run_backend, "start_frontend", lambda: None)
+    monkeypatch.setattr(run_backend.uvicorn, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(run_backend, "stop_frontend", lambda _: None)
+    monkeypatch.setattr(
+        run_backend,
+        "migrate_legacy_data",
+        lambda *args: legacy_calls.append(args),
+        raising=False,
+    )
+
+    run_backend.start_runtime()
+
+    assert legacy_calls == []
+    assert schema_migrations == [True]
