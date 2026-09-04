@@ -80,9 +80,10 @@ class DispositionLedger:
         self._entries: dict[tuple[str, str | int, str], LedgerEntry] = {}
         self._expected: frozenset[tuple[str, str | int, str]] | None = None
         self._sealed = False
-        expected = tuple(expected_sources) if expected_sources is not None else tuple(entry.source for entry in materialised)
-        if expected:
-            self.bind(expected)
+        if expected_sources is not None:
+            self.bind(tuple(expected_sources))
+        elif materialised:
+            self.bind(tuple(entry.source for entry in materialised))
         for entry in materialised:
             self.add(entry)
 
@@ -189,9 +190,10 @@ class MediaLedger:
         self._entries: dict[tuple[str, str], MediaLedgerEntry] = {}
         self._expected: frozenset[tuple[str, str]] | None = None
         self._sealed = False
-        expected = tuple(expected_sources) if expected_sources is not None else materialised
-        if expected:
-            self.bind(expected)
+        if expected_sources is not None:
+            self.bind(tuple(expected_sources))
+        elif materialised:
+            self.bind(materialised)
         for entry in materialised:
             self.add(entry)
 
