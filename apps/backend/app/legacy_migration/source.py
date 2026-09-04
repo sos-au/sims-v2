@@ -99,6 +99,7 @@ class SourceStat:
     mtime_ns: int
     inode: int
     device: int
+    ctime_ns: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,9 +153,8 @@ def _quoted(identifier: str) -> str:
         raise SourceError(f"invalid SQLite identifier: {identifier!r}")
     return '"' + identifier + '"'
 
-
 def _stat_value(stat_result: os.stat_result) -> SourceStat:
-    return SourceStat(stat_result.st_size, stat_result.st_mtime_ns, stat_result.st_ino, stat_result.st_dev)
+    return SourceStat(stat_result.st_size, stat_result.st_mtime_ns, stat_result.st_ino, stat_result.st_dev, stat_result.st_ctime_ns)
 
 
 def _source_stat(path: Path) -> SourceStat:

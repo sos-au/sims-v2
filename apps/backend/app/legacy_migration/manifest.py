@@ -79,6 +79,7 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
     root = _checked_root(root)
     relative = _relative_path(relative_path)
     descriptor = _open_relative_file(root, relative)
+    reopened_descriptor: int | None = None
     try:
         before = os.fstat(descriptor)
         if not stat.S_ISREG(before.st_mode):
@@ -90,11 +91,15 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
                 size += len(chunk)
                 digest.update(chunk)
         after = os.fstat(descriptor)
+        reopened_descriptor = _open_relative_file(root, relative)
+        reopened = os.fstat(reopened_descriptor)
     except OSError as error:
         raise SourceError(f"cannot read media file: {relative.as_posix()}") from error
     finally:
+        if reopened_descriptor is not None:
+            os.close(reopened_descriptor)
         os.close(descriptor)
-    if _stable_media_stat(before) != _stable_media_stat(after) or size != before.st_size:
+    if _stable_media_stat(before) != _stable_media_stat(after) or _stable_media_stat(after) != _stable_media_stat(reopened) or size != before.st_size:
         raise SourceError(f"media file changed while it was being hashed: {relative.as_posix()}")
     return MediaManifestEntry(relative.as_posix(), digest.hexdigest(), size)
 
