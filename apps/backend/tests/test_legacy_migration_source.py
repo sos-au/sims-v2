@@ -196,6 +196,7 @@ def test_source_sidecars_and_size_limit_are_rejected(tmp_path: Path) -> None:
 def test_media_manifest_rejects_symlinks_and_hashes_in_chunks(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     manifest = build_media_manifest(fixture.media_root, chunk_size=1)
+    assert build_media_manifest(fixture.media_root, max_files=1)[0].relative_path == "photos/600.bin"
     assert manifest[0].relative_path == "photos/600.bin"
     assert manifest[0].size == len(b"synthetic-fixture-media-v1")
     outside = tmp_path / "outside.bin"
