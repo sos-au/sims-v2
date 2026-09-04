@@ -111,6 +111,7 @@ export type EmergencyContactInput = ApiSchema<"EmergencyContactEdit">;
 export type SevadarUpdate = ApiSchema<"SevadarUpdate">;
 export type SevadarRegister = ApiSchema<"SevadarRegister">;
 export type CatalogItem = ApiSchema<"CatalogItem">;
+export type LanguageCatalogItem = ApiSchema<"LanguageCatalogItem">;
 export type DocumentType = ApiSchema<"SevadarDocumentTypeRead">;
 export type DocumentTypeCreate = ApiSchema<"SevadarDocumentTypeCreate">;
 export type DocumentTypeUpdate = ApiSchema<"SevadarDocumentTypeUpdate">;

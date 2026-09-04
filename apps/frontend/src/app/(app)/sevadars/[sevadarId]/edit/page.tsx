@@ -9,7 +9,7 @@
  *  - Personal details (incl. suburb)
  *  - Sevadar details (occupations, status, initiation, induction, comments)
  *  - Parent and other emergency contacts (normalised to emergency contacts)
- *  - Languages       (toggleable chips, sent as language_ids)
+ *  - Languages       (multi-select controls, sent as language_ids)
  *  - Certificates    (repeatable rows, sent with review state)
  */
 import * as React from "react";
@@ -18,13 +18,15 @@ import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fields";
+import { LanguageSelector } from "@/components/sevadars/language-selector";
 import { useCentre } from "@/components/centre-context";
 import {
   useSevadar,
   useUpdateSevadar,
   useLanguageCatalog,
-  useCertTypeCatalog,
   type CatalogItem,
+  useCertTypeCatalog,
+  type LanguageCatalogItem,
   type SevadarUpdate,
 } from "@/lib/people-api";
 import type {
@@ -190,6 +192,7 @@ export default function EditSevadarPage() {
       key={sevadar.id}
       certCatalog={certQuery.data ?? []}
       languageCatalog={languageQuery.data ?? []}
+      languageError={languageQuery.isError}
       sevadar={sevadar}
       sevadarId={params.sevadarId}
     />
@@ -223,7 +226,7 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
 
 function resolveLanguageIds(
   sevadar: SevadarDetail,
-  languageCatalog: CatalogItem[],
+  languageCatalog: LanguageCatalogItem[],
 ): string[] {
   const want = new Set(sevadar.languages ?? []);
   return languageCatalog.filter((c) => want.has(c.name)).map((c) => c.id);
@@ -259,11 +262,13 @@ function sevadarContactRows(sevadar: SevadarDetail): {
 function EditSevadarForm({
   certCatalog,
   languageCatalog,
+  languageError,
   sevadar: s,
   sevadarId,
 }: {
   certCatalog: CatalogItem[];
-  languageCatalog: CatalogItem[];
+  languageCatalog: LanguageCatalogItem[];
+  languageError: boolean;
   sevadar: SevadarDetail;
   sevadarId: string;
 }) {
@@ -304,11 +309,6 @@ function EditSevadarForm({
 
   const set = (k: keyof SevadarUpdate, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }));
-
-  const toggleLang = (id: string) =>
-    setLangIds((cur) =>
-      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
-    );
 
   const setCert = (key: string, patch: Partial<CertRow>) =>
     setCerts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -699,29 +699,12 @@ function EditSevadarForm({
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Select every language this sevadar speaks.
         </p>
-        {languageCatalog.length === 0 ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No languages in the catalogue yet. Seed reference data, then
-            refresh.
-          </p>
-        ) : (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {languageCatalog.map((lg) => {
-              const on = langIds.includes(lg.id);
-              return (
-                <button
-                  key={lg.id}
-                  type="button"
-                  className={"chip" + (on ? " on" : "")}
-                  onClick={() => toggleLang(lg.id)}
-                >
-                  {on && <Icon name="check" />}
-                  {lg.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <LanguageSelector
+          languages={languageCatalog}
+          selectedIds={langIds}
+          onChange={setLangIds}
+          isError={languageError}
+        />
       </div>
 
       {/* 5. Certificates */}
