@@ -227,7 +227,7 @@ def test_media_hash_ignores_access_time_changes(tmp_path: Path, monkeypatch: pyt
 
     monkeypatch.setattr(manifest_module.os, "fstat", fstat_with_access_time_change)
     assert build_media_manifest(fixture.media_root)[0].relative_path == "photos/600.bin"
-    assert calls == 3
+    assert calls == 4
 
 def test_run_workspace_is_restrictive_and_fresh(tmp_path: Path) -> None:
     run = create_run_directory(tmp_path / "runs", "run-001")
