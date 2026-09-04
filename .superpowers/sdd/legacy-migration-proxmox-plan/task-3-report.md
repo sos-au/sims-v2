@@ -93,3 +93,16 @@ Review-round-6 commit: `6842ad7` (`fix(migration): revalidate manifested paths`)
 Verification:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **23 passed**, exit 0.
+
+## Review round 7 fixes
+
+- Retained bounded evidence for every scanned directory and reopened each directory through its parent in the final pass.
+- Kept the total-entry limit independent from the file limit.
+- Rejected workspace file modes without owner-read permission before creating a target.
+- Added regression coverage for owner-write-only mode rejection.
+
+Review-round-7 commit: `c81d770` (`fix(migration): revalidate media directories`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **23 passed**, exit 0.
