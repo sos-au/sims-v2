@@ -156,6 +156,20 @@ _ALLOWED_TARGET_CODES = frozenset(
 _ALLOWED_TARGET_CODES |= frozenset(value.value for value in Role)
 
 
+def _enum_values(table_name: str, column_name: str) -> frozenset[str]:
+    column = SQLModel.metadata.tables[table_name].columns[column_name]
+    return frozenset(getattr(column.type, "enums", ()))
+
+_CODE_TARGET_VALUES = {
+    "Gender": _enum_values("sangat", "gender"),
+    "Title": _enum_values("sangat", "title"),
+    "Role": _enum_values("seva", "role"),
+    "Transport": _enum_values("waitlist_entry", "transport_mode"),
+    "Waitlist": _enum_values("waitlist_entry", "status"),
+    "Status": _ALLOWED_TARGET_CODES,
+}
+
+
 _APPROVED_CUSTOM_PERMISSIONS = {
     "Data Entry": ("DATA_ENTRY", ("centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write", "qr_credential.write", "attendance.read", "attendance.write", "sangat_attendance.read", "sangat_attendance.write", "waitlist.read", "waitlist.write", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read", "id_cards.write")),
     "Checkin": ("CHECKIN", ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read")),
@@ -302,6 +316,9 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
         target = item.get("target_value")
         if not isinstance(target, str) or target not in _ALLOWED_TARGET_CODES:
             raise MappingError(f"unknown target code enum: {target!r}")
+        field_values = _CODE_TARGET_VALUES.get(key[0])
+        if field_values is not None and target not in field_values:
+            raise MappingError(f"target code {target!r} is not valid for source field {key[0]}")
         result[key] = CodeMapping(key[0], key[1], target)
     return result
 
