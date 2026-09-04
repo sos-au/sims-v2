@@ -49,7 +49,13 @@ from app.models.sangat import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Language, Sevadar, SevadarStatus
+from app.models.sevadar import (
+    CertificateType,
+    Language,
+    Sevadar,
+    SevadarLanguage,
+    SevadarStatus,
+)
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
@@ -828,26 +834,53 @@ def _assert_fixture_seed_allowed(session: Session) -> None:
         raise RuntimeError("fixture seed requires approved disposable SQLite database")
 
 
+def _merge_language_rows(
+    session: Session,
+    language: Language,
+    duplicates: list[Language],
+) -> None:
+    for duplicate in duplicates:
+        links = session.exec(
+            select(SevadarLanguage).where(SevadarLanguage.language_id == duplicate.id)
+        ).all()
+        for link in links:
+            existing_link = session.exec(
+                select(SevadarLanguage).where(
+                    (SevadarLanguage.sevadar_id == link.sevadar_id)
+                    & (SevadarLanguage.language_id == language.id)
+                )
+            ).first()
+            if existing_link is None:
+                link.language_id = language.id
+            else:
+                session.delete(link)
+        session.delete(duplicate)
+
+
 def _seed_languages(session: Session) -> int:
     """Seed the shared language catalog used by sevadar language pickers."""
     payload = _read_fixture(FIXTURE_ROOT / "reference" / "languages.json")
     count = 0
     for row in payload["languages"]:
-        code = str(row["code"]).strip().upper()
+        code = str(row["code"]).strip().lower()
         name = str(row["name"]).strip()
         lang_id = fixture_id("language", code)
-        language = session.get(Language, lang_id)
-        existing = session.exec(select(Language).where(Language.code == code)).first()
-        if existing is not None and existing.id != lang_id:
-            # Preserve migrate_languages / prior rows; refresh display fields.
-            existing.name = name
-            existing.is_active = True
-            _set_audit(existing)
-            session.add(existing)
-            count += 1
-            continue
+        existing = session.exec(
+            select(Language)
+            .where((Language.code == code) | (Language.name == name))
+            .order_by(Language.id)
+        ).all()
+        language = next((item for item in existing if item.id == lang_id), None)
+        if language is None and existing:
+            language = existing[0]
         if language is None:
             language = Language(id=lang_id, code=code, name=name)
+        else:
+            _merge_language_rows(
+                session,
+                language,
+                [item for item in existing if item.id != language.id],
+            )
         language.code = code
         language.name = name
         language.is_active = True

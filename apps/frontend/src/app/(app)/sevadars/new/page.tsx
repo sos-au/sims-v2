@@ -9,7 +9,7 @@
  *  - Personal details (incl. suburb)
  *  - Sevadar details (status, initiation, induction, occupations, comments)
  *  - Parent and other emergency contacts (normalised to emergency contacts)
- *  - Languages       (toggleable chips, sent as language_ids)
+ *  - Languages       (multi-select controls, sent as language_ids)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  */
 import * as React from "react";
@@ -18,6 +18,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fields";
+import { LanguageSelector } from "@/components/sevadars/language-selector";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
@@ -301,11 +302,6 @@ function AddSevadarForm({
 
   const set = (k: keyof SevadarRegister, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }));
-
-  const toggleLang = (id: string) =>
-    setLangIds((cur) =>
-      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
-    );
 
   const setCert = (key: string, patch: Partial<CertRow>) =>
     setCerts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -665,37 +661,13 @@ function AddSevadarForm({
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Select every language this sevadar speaks.
         </p>
-        {languagesLoading ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            Loading languages…
-          </p>
-        ) : languagesError ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            Could not load languages. Refresh and try again.
-          </p>
-        ) : languageCatalog.length === 0 ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No languages in the catalogue yet. Seed reference data, then
-            refresh.
-          </p>
-        ) : (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {languageCatalog.map((lg) => {
-              const on = langIds.includes(lg.id);
-              return (
-                <button
-                  key={lg.id}
-                  type="button"
-                  className={"chip" + (on ? " on" : "")}
-                  onClick={() => toggleLang(lg.id)}
-                >
-                  {on && <Icon name="check" />}
-                  {lg.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <LanguageSelector
+          languages={languageCatalog}
+          selectedIds={langIds}
+          onChange={setLangIds}
+          isLoading={languagesLoading}
+          isError={languagesError}
+        />
       </div>
 
       {/* 5. Certificates */}

@@ -15,6 +15,7 @@ import api from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import type {
   CatalogItem,
+  LanguageCatalogItem,
   SevadarDetail,
   SevadarListResponse,
   SevadarUpdate,
@@ -26,6 +27,7 @@ import { registerSevadar } from "@/lib/sevadar-registration-api";
 
 export type {
   CatalogItem,
+  LanguageCatalogItem,
   SevadarRegister,
   SevadarUpdate,
 } from "@/lib/api-types";
@@ -361,13 +363,13 @@ export function useSevadar(sevadarId: string | undefined) {
   });
 }
 
-/** All languages, for the edit-form language picker. Returns [{id, name}]. */
+/** All languages, for the edit-form language picker. Returns [{id, code, name}]. */
 export function useLanguageCatalog() {
   return useQuery({
     queryKey: queryKeys.languageCatalog,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
-      const { data } = await api.get<CatalogItem[]>(
+      const { data } = await api.get<LanguageCatalogItem[]>(
         "/api/v1/sevadars/language-catalog",
       );
       return data;

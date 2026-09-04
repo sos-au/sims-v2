@@ -5502,6 +5502,15 @@ export interface components {
          * @enum {string}
          */
         IntakeRecordState: "RECEIVED" | "INVALID" | "UNMATCHED" | "SUGGESTIONS_READY" | "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "PUBLISHED" | "REJECTED" | "SUPERSEDED" | "WITHDRAWN";
+        /** LanguageCatalogItem */
+        LanguageCatalogItem: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** LeadFeedbackCreate */
         LeadFeedbackCreate: {
             /** Can Attend Wednesday */
@@ -13477,7 +13486,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogItem"][];
+                    "application/json": components["schemas"]["LanguageCatalogItem"][];
                 };
             };
         };

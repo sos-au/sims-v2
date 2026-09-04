@@ -25,13 +25,149 @@ from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
 from app.models.sangat import Sangat, SangatAddress
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Sevadar
+from app.models.sevadar import CertificateType, Language, Sevadar, SevadarLanguage
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.models.waitlist import WaitlistContactAttempt, WaitlistEntry, WaitlistType
 
 pytestmark = pytest.mark.unit
+
+EXPECTED_LANGUAGE_CODES = frozenset(
+    {
+        "english",
+        "hindi",
+        "punjabi",
+        "gujarati",
+        "sindhi",
+        "marathi",
+        "urdu",
+        "tagalog",
+        "nepali",
+        "tamil",
+        "bengali",
+        "telugu",
+        "sanskrit",
+        "haryanvi",
+        "dogri",
+        "odia",
+        "german",
+        "spanish",
+        "malay",
+        "indonesian",
+        "japanese",
+        "french",
+        "korean",
+        "greek",
+        "macedonian",
+        "cebuano",
+        "bhojpuri",
+        "swahili",
+        "arabic",
+        "chinese",
+        "italian",
+        "polish",
+        "marwari",
+        "zulu",
+        "pahari",
+    }
+)
+
+EXPECTED_LANGUAGE_NAMES = frozenset(
+    {
+        "English",
+        "Hindi",
+        "Punjabi",
+        "Gujarati",
+        "Sindhi",
+        "Marathi",
+        "Urdu",
+        "Tagalog",
+        "Nepali",
+        "Tamil",
+        "Bengali",
+        "Telugu",
+        "Sanskrit",
+        "Haryanvi",
+        "Dogri",
+        "Odia",
+        "German",
+        "Spanish",
+        "Malay",
+        "Indonesian",
+        "Japanese",
+        "French",
+        "Korean",
+        "Greek",
+        "Macedonian",
+        "Cebuano",
+        "Bhojpuri",
+        "Swahili",
+        "Arabic",
+        "Chinese",
+        "Italian",
+        "Polish",
+        "Marwari",
+        "Zulu",
+        "Pahari",
+    }
+)
+
+
+def test_reference_seed_uses_canonical_language_codes(session: Session):
+    first = seed_reference_data(session)
+    second = seed_reference_data(session)
+
+    rows = session.exec(select(Language).order_by(Language.code)).all()
+
+    assert first == second == {"centres": 6, "languages": 35}
+    assert len(rows) == 35
+    assert {row.code for row in rows} == EXPECTED_LANGUAGE_CODES
+    assert {row.name for row in rows} == EXPECTED_LANGUAGE_NAMES
+    assert {row.code: row.name for row in rows if row.code in {"english", "hindi", "punjabi"}} == {
+        "english": "English",
+        "hindi": "Hindi",
+        "punjabi": "Punjabi",
+    }
+    assert [(row.code, row.name) for row in rows[:3]] == [
+        ("arabic", "Arabic"),
+        ("bengali", "Bengali"),
+        ("bhojpuri", "Bhojpuri"),
+    ]
+
+
+def test_reference_seed_reconciles_legacy_language_rows(session: Session):
+    seed_reference_data(session)
+    centre = session.exec(select(Centre).where(Centre.code == "MEL")).one()
+    sangat = Sangat(
+        id=fixture_id("test-sangat", "legacy-language"),
+        centre_id=centre.id,
+        first_name="Legacy",
+    )
+    sevadar = Sevadar(
+        id=fixture_id("test-sevadar", "legacy-language"),
+        sangat_id=sangat.id,
+    )
+    session.add(sangat)
+    session.add(sevadar)
+
+    language = session.exec(select(Language).where(Language.code == "english")).one()
+    language.code = "ENG"
+    link = SevadarLanguage(
+        id=fixture_id("test-sevadar-language", "legacy-language"),
+        sevadar_id=sevadar.id,
+        language_id=language.id,
+    )
+    session.add(link)
+    session.commit()
+
+    seed_reference_data(session)
+
+    rows = session.exec(select(Language)).all()
+    assert len(rows) == 35
+    assert {row.code for row in rows} == EXPECTED_LANGUAGE_CODES
+    assert session.get(Language, language.id).code == "english"
+    assert session.get(SevadarLanguage, link.id).language_id == language.id
 
 
 def test_reference_seed_is_idempotent(session: Session):
