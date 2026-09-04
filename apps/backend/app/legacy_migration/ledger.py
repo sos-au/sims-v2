@@ -68,25 +68,28 @@ class LedgerEntry:
             "archive_ref": self.archive_ref,
             "reason": self.reason,
         }
+def _source_key(source: SourceRef) -> tuple[str, str | int, str]:
+    return (source.source_table, source.source_primary_key, source.source_row_hash)
 
 
 class DispositionLedger:
     """Collect one immutable disposition for each canonical source row."""
 
-    def __init__(self, entries: Iterable[LedgerEntry] = (), expected_sources: Iterable[SourceRef] = ()) -> None:
-        self._entries: dict[tuple[str, str | int], LedgerEntry] = {}
-        self._expected: frozenset[tuple[str, str | int]] | None = None
+    def __init__(self, entries: Iterable[LedgerEntry] = (), expected_sources: Iterable[SourceRef] | None = None) -> None:
+        materialised = tuple(entries)
+        self._entries: dict[tuple[str, str | int, str], LedgerEntry] = {}
+        self._expected: frozenset[tuple[str, str | int, str]] | None = None
         self._sealed = False
-        expected = tuple(expected_sources)
+        expected = tuple(expected_sources) if expected_sources is not None else tuple(entry.source for entry in materialised)
         if expected:
             self.bind(expected)
-        for entry in entries:
+        for entry in materialised:
             self.add(entry)
 
     def bind(self, sources: Iterable[SourceRef]) -> None:
         if self._sealed:
             raise ValueError("sealed ledger cannot be rebound")
-        keys = tuple((source.source_table, source.source_primary_key) for source in sources)
+        keys = tuple(_source_key(source) for source in sources)
         if not keys or len(set(keys)) != len(keys):
             raise ValueError("expected source inventory must be non-empty and unique")
         self._expected = frozenset(keys)
@@ -94,17 +97,15 @@ class DispositionLedger:
     def add(self, entry: LedgerEntry) -> None:
         if self._sealed:
             raise ValueError("sealed ledger cannot be changed")
-        if not isinstance(entry.disposition, Disposition):
-            raise ValueError("row disposition must be a Disposition")
-        key = (entry.source.source_table, entry.source.source_primary_key)
+        key = _source_key(entry.source)
         if key in self._entries:
             raise ValueError(f"duplicate row ledger entry: {key!r}")
         if self._expected is not None and key not in self._expected:
             raise ValueError(f"unexpected source row: {key!r}")
-        if entry.disposition is Disposition.MIGRATE and not entry.target_ref:
-            raise ValueError("MIGRATE rows require a target_ref")
-        if entry.disposition in {Disposition.SKIP, Disposition.RETAIN} and not entry.archive_ref:
-            raise ValueError(f"{entry.disposition.value} rows require an archive_ref")
+        requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
+        requires_archive = entry.disposition in {Disposition.REVIEW, Disposition.SKIP, Disposition.RETAIN, Disposition.TRANSFORMED}
+        if (bool(entry.target_ref), bool(entry.archive_ref)) != (requires_target, requires_archive):
+            raise ValueError(f"{entry.disposition.value} rows require exact target/archive references")
         self._entries[key] = entry
 
     def add_entry(self, entry: LedgerEntry) -> None:
@@ -179,28 +180,58 @@ class MediaLedgerEntry:
 class MediaLedger:
     """Collect every database reference, unique blob and unreferenced file."""
 
-    def __init__(self, entries: Iterable[MediaLedgerEntry] = ()) -> None:
-        self._entries: dict[tuple[str, str | None, str, str], MediaLedgerEntry] = {}
+    def __init__(
+        self,
+        entries: Iterable[MediaLedgerEntry] = (),
+        expected_sources: Iterable[MediaLedgerEntry] | None = None,
+    ) -> None:
+        materialised = tuple(entries)
+        self._entries: dict[tuple[str, str], MediaLedgerEntry] = {}
+        self._expected: frozenset[tuple[str, str]] | None = None
         self._sealed = False
-        for entry in entries:
+        expected = tuple(expected_sources) if expected_sources is not None else materialised
+        if expected:
+            self.bind(expected)
+        for entry in materialised:
             self.add(entry)
+
+    @staticmethod
+    def _key(entry: MediaLedgerEntry) -> tuple[str, str]:
+        if entry.source_kind == "database":
+            return (entry.source_kind, entry.source_reference or "")
+        if entry.source_kind == "blob":
+            return (entry.source_kind, entry.sha256)
+        return (entry.source_kind, entry.relative_path)
+
+    def bind(self, sources: Iterable[MediaLedgerEntry]) -> None:
+        if self._sealed:
+            raise ValueError("sealed media ledger cannot be rebound")
+        keys = tuple(self._key(source) for source in sources)
+        if not keys or len(set(keys)) != len(keys):
+            raise ValueError("expected media inventory must be non-empty and unique")
+        self._expected = frozenset(keys)
 
     def add(self, entry: MediaLedgerEntry) -> None:
         if self._sealed:
             raise ValueError("sealed media ledger cannot be changed")
-        key = (entry.source_kind, entry.source_reference, entry.relative_path, entry.sha256)
+        key = self._key(entry)
         if key in self._entries:
-            raise ValueError(f"duplicate media ledger entry: {key!r}")
+            raise ValueError(f"duplicate media ledger identity: {key!r}")
+        if self._expected is not None and key not in self._expected:
+            raise ValueError(f"unexpected media source: {key!r}")
         self._entries[key] = entry
 
     def add_entry(self, entry: MediaLedgerEntry) -> None:
         self.add(entry)
-
-    append = add
-
     def seal(self) -> None:
+        if self._sealed:
+            return
         if not self._entries:
             raise ValueError("cannot seal an empty media ledger")
+        if self._expected is not None:
+            actual = frozenset(self._entries)
+            if actual != self._expected:
+                raise ValueError("media source inventory mismatch")
         self._sealed = True
 
     def __iter__(self) -> Iterator[MediaLedgerEntry]:

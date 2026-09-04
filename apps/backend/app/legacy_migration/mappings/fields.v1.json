@@ -16,13 +16,13 @@
         },
         {
           "source_column": "last_login",
-          "action": "migrate",
-          "target_column": "last_login"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "is_superuser",
-          "action": "migrate",
-          "target_column": "is_superuser"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "username",
@@ -46,8 +46,8 @@
         },
         {
           "source_column": "is_staff",
-          "action": "migrate",
-          "target_column": "is_staff"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "is_active",
@@ -56,23 +56,23 @@
         },
         {
           "source_column": "date_joined",
-          "action": "migrate",
-          "target_column": "date_joined"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "designation",
-          "action": "migrate",
-          "target_column": "designation"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "centre_id",
-          "action": "migrate",
-          "target_column": "centre_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "must_change_password",
-          "action": "migrate",
-          "target_column": "must_change_password"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -81,8 +81,8 @@
       "columns": [
         {
           "source_column": "group_ptr_id",
-          "action": "migrate",
-          "target_column": "group_ptr_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -96,13 +96,13 @@
         },
         {
           "source_column": "sotsuser_id",
-          "action": "migrate",
-          "target_column": "sotsuser_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "group_id",
-          "action": "migrate",
-          "target_column": "group_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -111,13 +111,13 @@
       "columns": [
         {
           "source_column": "id",
-          "action": "migrate",
-          "target_column": "id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sotsuser_id",
-          "action": "migrate",
-          "target_column": "sotsuser_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "permission_id",
@@ -146,13 +146,13 @@
       "columns": [
         {
           "source_column": "id",
-          "action": "migrate",
-          "target_column": "id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "group_id",
-          "action": "migrate",
-          "target_column": "group_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "permission_id",
@@ -171,18 +171,18 @@
         },
         {
           "source_column": "content_type_id",
-          "action": "migrate",
-          "target_column": "content_type_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "codename",
-          "action": "migrate",
-          "target_column": "codename"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "name",
-          "action": "migrate",
-          "target_column": "name"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -191,18 +191,18 @@
       "columns": [
         {
           "source_column": "id",
-          "action": "migrate",
-          "target_column": "id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "app_label",
-          "action": "migrate",
-          "target_column": "app_label"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "model",
-          "action": "migrate",
-          "target_column": "model"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -216,8 +216,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -226,18 +226,18 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "centre_id",
           "action": "migrate",
-          "target_column": "centre_id"
+          "target_column": "id"
         },
         {
           "source_column": "centre_name",
           "action": "migrate",
-          "target_column": "centre_name"
+          "target_column": "name"
         },
         {
           "source_column": "notes",
@@ -246,13 +246,13 @@
         },
         {
           "source_column": "centre_address_id",
-          "action": "migrate",
-          "target_column": "centre_address_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "type_id",
-          "action": "migrate",
-          "target_column": "type_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -266,8 +266,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -276,13 +276,13 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "address_id",
-          "action": "migrate",
-          "target_column": "address_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "street_address",
@@ -296,18 +296,18 @@
         },
         {
           "source_column": "pin",
-          "action": "migrate",
-          "target_column": "pin"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "country_id",
-          "action": "migrate",
-          "target_column": "country_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "state_id",
-          "action": "migrate",
-          "target_column": "state_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -321,8 +321,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -331,8 +331,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "field_name",
@@ -386,8 +386,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -396,8 +396,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "first_name",
@@ -416,8 +416,8 @@
         },
         {
           "source_column": "nick_name",
-          "action": "migrate",
-          "target_column": "nick_name"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "mobile",
@@ -426,13 +426,13 @@
         },
         {
           "source_column": "home_phone",
-          "action": "migrate",
-          "target_column": "home_phone"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "address_id",
-          "action": "migrate",
-          "target_column": "address_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "centre_id",
@@ -441,13 +441,13 @@
         },
         {
           "source_column": "gender_id",
-          "action": "migrate",
-          "target_column": "gender_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "title_id",
-          "action": "migrate",
-          "target_column": "title_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "comments",
@@ -456,13 +456,13 @@
         },
         {
           "source_column": "status_id",
-          "action": "migrate",
-          "target_column": "status_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "phonetree_form",
-          "action": "migrate",
-          "target_column": "phonetree_form"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "contact_preference",
@@ -481,8 +481,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -491,18 +491,18 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "family_id",
-          "action": "migrate",
-          "target_column": "family_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "family_phonetree_form",
-          "action": "migrate",
-          "target_column": "family_phonetree_form"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "comments",
@@ -511,8 +511,8 @@
         },
         {
           "source_column": "address_id",
-          "action": "migrate",
-          "target_column": "address_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -531,8 +531,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -541,8 +541,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "family_id",
@@ -551,8 +551,8 @@
         },
         {
           "source_column": "sangat_member_id",
-          "action": "migrate",
-          "target_column": "sangat_member_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -571,8 +571,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -581,13 +581,13 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "image",
-          "action": "migrate",
-          "target_column": "image"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "birth_year",
@@ -601,23 +601,23 @@
         },
         {
           "source_column": "emergency_contact_name",
-          "action": "migrate",
-          "target_column": "emergency_contact_name"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "emergency_contact_phone",
-          "action": "migrate",
-          "target_column": "emergency_contact_phone"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "initiated",
-          "action": "migrate",
-          "target_column": "initiated"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "year_initiated",
-          "action": "migrate",
-          "target_column": "year_initiated"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "current_occupation",
@@ -631,13 +631,13 @@
         },
         {
           "source_column": "other_languages",
-          "action": "migrate",
-          "target_column": "other_languages"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "other_skill",
-          "action": "migrate",
-          "target_column": "other_skill"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "general_comments",
@@ -656,18 +656,18 @@
         },
         {
           "source_column": "contact_relationship_id",
-          "action": "migrate",
-          "target_column": "contact_relationship_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "person_id",
-          "action": "migrate",
-          "target_column": "person_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "status_id",
-          "action": "migrate",
-          "target_column": "status_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "induction_completed",
@@ -676,38 +676,40 @@
         },
         {
           "source_column": "waitlisted_for_satsang_seva",
-          "action": "migrate",
-          "target_column": "waitlisted_for_satsang_seva"
-        },
-        {
-          "source_column": "qr_code",
-          "action": "security_retire",
+          "action": "archive",
           "target_column": null
         },
         {
+          "source_column": "qr_code",
+          "action": "transform",
+          "target_column": "token_digest",
+          "transform": "qr_digest",
+          "target_table": "qr_credential"
+        },
+        {
           "source_column": "parent_1_name",
-          "action": "migrate",
-          "target_column": "parent_1_name"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "parent_1_number",
-          "action": "migrate",
-          "target_column": "parent_1_number"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "parent_2_name",
-          "action": "migrate",
-          "target_column": "parent_2_name"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "parent_2_number",
-          "action": "migrate",
-          "target_column": "parent_2_number"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "relevant_experience",
-          "action": "migrate",
-          "target_column": "relevant_experience"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -726,8 +728,8 @@
         },
         {
           "source_column": "codes_id",
-          "action": "migrate",
-          "target_column": "codes_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -746,8 +748,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -756,8 +758,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "name",
@@ -766,18 +768,18 @@
         },
         {
           "source_column": "requires_id",
-          "action": "migrate",
-          "target_column": "requires_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "requires_exp_dt",
-          "action": "migrate",
-          "target_column": "requires_exp_dt"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "add_to_seva_report",
-          "action": "migrate",
-          "target_column": "add_to_seva_report"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -796,8 +798,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -806,13 +808,13 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "cert_id",
-          "action": "migrate",
-          "target_column": "cert_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "expiry_date",
@@ -821,8 +823,8 @@
         },
         {
           "source_column": "cert_name_id",
-          "action": "migrate",
-          "target_column": "cert_name_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
@@ -831,8 +833,8 @@
         },
         {
           "source_column": "document",
-          "action": "migrate",
-          "target_column": "document"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -851,8 +853,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -861,13 +863,13 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "doc_name",
-          "action": "migrate",
-          "target_column": "doc_name"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -886,8 +888,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -896,13 +898,13 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "doc_date",
-          "action": "migrate",
-          "target_column": "doc_date"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
@@ -911,13 +913,13 @@
         },
         {
           "source_column": "sevadardoc_name_id",
-          "action": "migrate",
-          "target_column": "sevadardoc_name_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "document_path",
-          "action": "migrate",
-          "target_column": "document_path"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -936,8 +938,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -946,8 +948,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "name",
@@ -971,8 +973,8 @@
         },
         {
           "source_column": "type_id",
-          "action": "migrate",
-          "target_column": "type_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -991,8 +993,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -1001,18 +1003,18 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "seva_sub_area",
-          "action": "migrate",
-          "target_column": "seva_sub_area"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "category_id",
-          "action": "migrate",
-          "target_column": "category_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "event_type_id",
@@ -1021,13 +1023,13 @@
         },
         {
           "source_column": "seva_area_id",
-          "action": "migrate",
-          "target_column": "seva_area_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "status_id",
-          "action": "migrate",
-          "target_column": "status_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1046,8 +1048,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -1056,8 +1058,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "start_date",
@@ -1071,13 +1073,13 @@
         },
         {
           "source_column": "assigned_team_id",
-          "action": "migrate",
-          "target_column": "assigned_team_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "centre_id",
-          "action": "migrate",
-          "target_column": "centre_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "event_id",
@@ -1086,8 +1088,8 @@
         },
         {
           "source_column": "role_id",
-          "action": "migrate",
-          "target_column": "role_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
@@ -1096,8 +1098,8 @@
         },
         {
           "source_column": "status_id",
-          "action": "migrate",
-          "target_column": "status_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "comments",
@@ -1121,8 +1123,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -1131,8 +1133,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "can_reach_on_time",
@@ -1141,8 +1143,8 @@
         },
         {
           "source_column": "family_dependent",
-          "action": "migrate",
-          "target_column": "family_dependent"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "family_arrangement",
@@ -1151,48 +1153,48 @@
         },
         {
           "source_column": "caller_comments",
-          "action": "migrate",
-          "target_column": "caller_comments"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "caller_attempts",
-          "action": "migrate",
-          "target_column": "caller_attempts"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "original_waitlist_on",
-          "action": "migrate",
-          "target_column": "original_waitlist_on"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "revised_waitlist_on",
-          "action": "migrate",
-          "target_column": "revised_waitlist_on"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "available",
-          "action": "migrate",
-          "target_column": "available"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "revised_waitlist_by_id",
-          "action": "migrate",
-          "target_column": "revised_waitlist_by_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
-          "action": "migrate",
-          "target_column": "sevadar_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "status_id",
-          "action": "migrate",
-          "target_column": "status_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "transport_id",
-          "action": "migrate",
-          "target_column": "transport_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1216,23 +1218,23 @@
         },
         {
           "source_column": "distribution_status",
-          "action": "migrate",
-          "target_column": "distribution_status"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "card_number",
-          "action": "migrate",
-          "target_column": "card_number"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "issue_date",
-          "action": "migrate",
-          "target_column": "issue_date"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "expiry_date",
-          "action": "migrate",
-          "target_column": "expiry_date"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "handed_to",
@@ -1251,13 +1253,13 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
@@ -1301,18 +1303,18 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "seva_id",
-          "action": "migrate",
-          "target_column": "seva_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1331,8 +1333,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -1341,13 +1343,13 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "event_date",
-          "action": "migrate",
-          "target_column": "event_date"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "cars",
@@ -1371,8 +1373,8 @@
         },
         {
           "source_column": "children_lwr_story_time",
-          "action": "migrate",
-          "target_column": "children_lwr_story_time"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "children_life_talk",
@@ -1381,8 +1383,8 @@
         },
         {
           "source_column": "event_id",
-          "action": "migrate",
-          "target_column": "event_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sangat_in_buses",
@@ -1411,8 +1413,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -1421,8 +1423,8 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "centre_id",
@@ -1431,8 +1433,8 @@
         },
         {
           "source_column": "seva_type_id",
-          "action": "migrate",
-          "target_column": "seva_type_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
@@ -1441,8 +1443,8 @@
         },
         {
           "source_column": "weekday_id",
-          "action": "migrate",
-          "target_column": "weekday_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1451,48 +1453,48 @@
       "columns": [
         {
           "source_column": "created_by",
-          "action": "migrate",
-          "target_column": "created_by"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
-          "action": "migrate",
-          "target_column": "updated_by"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "id",
-          "action": "migrate",
-          "target_column": "id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "name",
-          "action": "migrate",
-          "target_column": "name"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "demand",
-          "action": "migrate",
-          "target_column": "demand"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "status",
-          "action": "migrate",
-          "target_column": "status"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "type_id",
-          "action": "migrate",
-          "target_column": "type_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1501,18 +1503,18 @@
       "columns": [
         {
           "source_column": "id",
-          "action": "migrate",
-          "target_column": "id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "sevadar_id",
-          "action": "migrate",
-          "target_column": "sevadar_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "skill_id",
-          "action": "migrate",
-          "target_column": "skill_id"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1531,8 +1533,8 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "migrate",
-          "target_column": "created_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "updated_by",
@@ -1541,48 +1543,48 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "migrate",
-          "target_column": "updated_dttm"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "input_file",
-          "action": "migrate",
-          "target_column": "input_file"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "import_date",
-          "action": "migrate",
-          "target_column": "import_date"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "total_rows",
-          "action": "migrate",
-          "target_column": "total_rows"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "row_created",
-          "action": "migrate",
-          "target_column": "row_created"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "row_errors",
-          "action": "migrate",
-          "target_column": "row_errors"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "import_type_id",
-          "action": "migrate",
-          "target_column": "import_type_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "error_log",
-          "action": "migrate",
-          "target_column": "error_log"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "info_log",
-          "action": "migrate",
-          "target_column": "info_log"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1596,38 +1598,38 @@
         },
         {
           "source_column": "action_time",
-          "action": "migrate",
-          "target_column": "action_time"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "object_id",
-          "action": "migrate",
-          "target_column": "object_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "object_repr",
-          "action": "migrate",
-          "target_column": "object_repr"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "change_message",
-          "action": "migrate",
-          "target_column": "change_message"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "content_type_id",
-          "action": "migrate",
-          "target_column": "content_type_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "user_id",
-          "action": "migrate",
-          "target_column": "user_id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "action_flag",
-          "action": "migrate",
-          "target_column": "action_flag"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1636,23 +1638,23 @@
       "columns": [
         {
           "source_column": "id",
-          "action": "migrate",
-          "target_column": "id"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "app",
-          "action": "migrate",
-          "target_column": "app"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "name",
-          "action": "migrate",
-          "target_column": "name"
+          "action": "archive",
+          "target_column": null
         },
         {
           "source_column": "applied",
-          "action": "migrate",
-          "target_column": "applied"
+          "action": "archive",
+          "target_column": null
         }
       ]
     },
@@ -1661,8 +1663,8 @@
       "columns": [
         {
           "source_column": "session_key",
-          "action": "migrate",
-          "target_column": "session_key"
+          "action": "security_retire",
+          "target_column": null
         },
         {
           "source_column": "session_data",
@@ -1671,8 +1673,8 @@
         },
         {
           "source_column": "expire_date",
-          "action": "migrate",
-          "target_column": "expire_date"
+          "action": "security_retire",
+          "target_column": null
         }
       ]
     }

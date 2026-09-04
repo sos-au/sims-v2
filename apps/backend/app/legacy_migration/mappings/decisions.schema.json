@@ -14,7 +14,7 @@
       "source_primary_key": {"type": ["string", "integer"]},
       "source_row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
       "selected_centre_id": {"type": "string", "minLength": 1},
-      "approved_role": {"enum": ["CENTRE_ADMIN", "CUSTOM"]},
+      "approved_role": {"enum": ["CENTRE_ADMIN", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"]},
       "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": true},
       "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": true},
       "rationale": {"type": "string"}
