@@ -80,3 +80,16 @@ Review-round-5 commit: `43e6334` (`fix(migration): bound and recheck source trav
 Verification:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **23 passed**, exit 0.
+
+## Review round 6 fixes
+
+- Kept `max_entries` independent from the file-count limit; a nested tree with one file remains valid under `max_files=1`.
+- Retained bounded file identity evidence and reopened every manifested path after traversal before accepting the manifest.
+- Reopened and compared workspace roots and targets through returned paths before closing creation descriptors.
+- Added nested-tree file-limit coverage.
+
+Review-round-6 commit: `6842ad7` (`fix(migration): revalidate manifested paths`).
+
+Verification:
+
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **23 passed**, exit 0.
