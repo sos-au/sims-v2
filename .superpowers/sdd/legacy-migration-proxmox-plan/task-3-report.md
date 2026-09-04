@@ -32,3 +32,4 @@ Review-fix commit: `0348b81` (`fix(migration): harden manifest source workspace`
 Verification after review fixes:
 
 - `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py` — **21 passed**, exit 0.
+- `cd apps/backend && uv run pytest tests/test_legacy_migration_source.py` — **11 passed**, exit 0 (final run).
