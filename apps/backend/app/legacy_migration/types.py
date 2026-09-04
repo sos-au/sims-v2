@@ -208,6 +208,8 @@ def write_issue_artifacts(root: Path, issues: Sequence[MigrationIssue]) -> tuple
     public_path = root / "issues.json"
     details_path = root / "issue-details.jsonl"
     ordered = sorted(issues, key=lambda item: item.issue_id)
+    if len({issue.issue_id for issue in ordered}) != len(ordered):
+        raise ValueError("duplicate migration issue IDs")
     _atomic_write(public_path, json.dumps([issue.public_record() for issue in ordered], sort_keys=True) + "\n", 0o644)
     _atomic_write(details_path, "".join(json.dumps(issue.protected_record(), sort_keys=True) + "\n" for issue in ordered), 0o600)
     return public_path, details_path

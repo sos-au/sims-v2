@@ -105,6 +105,15 @@ def test_production_artifact_writer_redacts_and_protects_details(tmp_path: Path)
     assert json.loads(details_path.read_text(encoding="utf-8"))["summary"] == "Alex / 0400000001"
 
 
+def test_artifact_writer_rejects_duplicate_issue_ids(tmp_path: Path) -> None:
+    source = SourceRef("django_session", "session-key", "a" * 64)
+    issues = [MigrationIssue("session", source, "first"), MigrationIssue("session", source, "second")]
+    with pytest.raises(ValueError, match="duplicate migration issue IDs"):
+        write_issue_artifacts(tmp_path / "evidence", issues)
+    assert not (tmp_path / "evidence" / "issues.json").exists()
+    assert not (tmp_path / "evidence" / "issue-details.jsonl").exists()
+
+
 def test_production_backup_retention_keeps_newest_directories(tmp_path: Path) -> None:
     backup_root = tmp_path / "backups"
     backup_root.mkdir()
