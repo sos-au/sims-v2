@@ -60,6 +60,13 @@ def test_issue_id_is_stable_and_source_reference_is_safe_to_publish() -> None:
     assert issue.protected_record()["summary"] == "Review Alex's repeated phone"
     with pytest.raises(ValueError):
         SourceRef("sangat_person", 100, "not-a-hash")
+    session_key = "synthetic-session-secret"
+    session_issue = MigrationIssue("session", SourceRef("django_session", session_key, "a" * 64), "session details")
+    public_session = session_issue.public_record()
+    protected_session = session_issue.protected_record()
+    assert session_key not in json.dumps(public_session)
+    assert public_session["source_primary_key"] != session_key
+    assert protected_session["source_primary_key"] == session_key
 
 
 def test_contract_values_are_immutable_and_candidate_sealing_is_explicit() -> None:

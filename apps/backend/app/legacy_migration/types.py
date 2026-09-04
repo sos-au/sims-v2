@@ -78,6 +78,12 @@ def issue_id_for(issue_kind: str, source_table: str, source_primary_key: str | i
     return "issue_" + _digest(["legacy-issue-v1", issue_kind, source_table, _typed_value(source_primary_key), source_row_hash])
 
 
+def _public_source_primary_key(value: str | int) -> str | int:
+    if isinstance(value, str):
+        return "sha256:" + hashlib.sha256(("legacy-source-key-v1\0" + value).encode()).hexdigest()
+    return value
+
+
 class Disposition(StrEnum):
     MIGRATE = "MIGRATE"
     REVIEW = "REVIEW"
@@ -137,10 +143,10 @@ class MigrationIssue:
 
     def public_record(self) -> dict[str, object]:
         """Return safe issue identity; operator wording stays protected."""
-        return {"issue_id": self.issue_id, "kind": self.kind, "source_table": self.source.source_table, "source_primary_key": self.source.source_primary_key, "source_row_hash": self.source.source_row_hash}
+        return {"issue_id": self.issue_id, "kind": self.kind, "source_table": self.source.source_table, "source_primary_key": _public_source_primary_key(self.source.source_primary_key), "source_row_hash": self.source.source_row_hash}
 
     def protected_record(self) -> dict[str, object]:
-        return self.public_record() | {"summary": self.summary}
+        return self.public_record() | {"summary": self.summary, "source_primary_key": self.source.source_primary_key}
 
 
 @dataclass(frozen=True, slots=True)

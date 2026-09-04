@@ -47,7 +47,7 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
         missing_media = connection.execute("SELECT id, image FROM sevamgmt_sevadar WHERE image IS NOT NULL ORDER BY id").fetchall()
         unknown_codes = connection.execute("SELECT gender_id FROM sangat_person WHERE gender_id = 'UNKNOWN_CODE' UNION ALL SELECT codes_id FROM sevamgmt_sevadar_languages WHERE codes_id = 'UNKNOWN_LANGUAGE'").fetchall()
         dst_fold = connection.execute("SELECT scheduled_time FROM attandancemgmt_attendance WHERE id = 1300").fetchone()
-        retired = connection.execute("SELECT id FROM sevamgmt_sevadar WHERE status_id = 'RETIRED'").fetchone()
+        sevadar_statuses = connection.execute("SELECT id, status_id FROM sevamgmt_sevadar ORDER BY id").fetchall()
         document = connection.execute("SELECT document_path FROM sevamgmt_sevadar_document WHERE id = 901").fetchone()
     assert [(row[0], row[1]) for row in missing_media] == [(600, "photos/600.bin"), (601, "photos/missing.bin")]
     assert not (fixture.media_root / "photos/missing.bin").exists()
@@ -65,7 +65,7 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     assert [candidate.astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None) for candidate in candidates] == [local.replace(tzinfo=None)] * 2
     gap = datetime(2024, 10, 6, 2, 30, tzinfo=ZoneInfo("Australia/Melbourne"))
     assert gap.astimezone(ZoneInfo("UTC")).astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None) != gap.replace(tzinfo=None)
-    assert retired is not None and retired[0] == 602
+    assert [tuple(row) for row in sevadar_statuses] == [(600, "ACTIVE"), (601, "DRAFT"), (602, "CLOSED")]
     assert document is not None and document[0] == "docs/901.pdf"
 
 

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
+from app.legacy_migration.types import canonical_media_manifest_digest
+
 
 LEGACY_SOURCE_TABLES = (
     "configmgmt_sotsuser", "configmgmt_sotsgroup", "configmgmt_sotsuser_groups",
@@ -47,8 +49,7 @@ class LegacyDatabaseFixture:
 
     @property
     def media_manifest_digest(self) -> str:
-        payload = "".join(f"{item.relative_path}\0{item.sha256}\0{item.size}\n" for item in sorted(self.media_manifest, key=lambda item: item.relative_path))
-        return hashlib.sha256(payload.encode()).hexdigest()
+        return canonical_media_manifest_digest(tuple((item.relative_path, item.sha256, item.size) for item in self.media_manifest))
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -184,8 +185,15 @@ def _insert_rows(connection: sqlite3.Connection) -> None:
         ("system", stamp, "system", stamp, "State", "VIC", 2, "2024-01-01", "A", "Victoria", "Victoria"),
         ("system", stamp, "system", stamp, "Gender", "F", 3, "2024-01-01", "A", "Female", "Female"),
         ("system", stamp, "system", stamp, "Title", "MS", 4, "2024-01-01", "A", "Ms", "Ms"),
-        ("system", stamp, "system", stamp, "Status", "ACTV", 5, "2024-01-01", "A", "Active", "Active"),
-        ("system", stamp, "system", stamp, "Status", "RETIRED", 6, "2024-01-01", "A", "Retired", "Retired"),
+        ("system", stamp, "system", stamp, "Status", "ACTIVE", 5, "2024-01-01", "A", "Active", "Active"),
+        ("system", stamp, "system", stamp, "Status", "CLOSED", 6, "2024-01-01", "A", "Retired", "Retired"),
+        ("system", stamp, "system", stamp, "Status", "INACTIV", 17, "2024-01-01", "A", "Inactive", "Inactive"),
+        ("system", stamp, "system", stamp, "Status", "ONBREAK", 18, "2024-01-01", "A", "On break", "On break"),
+        ("system", stamp, "system", stamp, "Status", "DRAFT", 19, "2024-01-01", "A", "Draft", "Draft"),
+        ("system", stamp, "system", stamp, "Status", "BLOCK", 20, "2024-01-01", "A", "Blocked", "Blocked"),
+        ("system", stamp, "system", stamp, "Status", "SACTIVE", 21, "2024-01-01", "A", "Sangat active", "Sangat active"),
+        ("system", stamp, "system", stamp, "Status", "SINACTI", 22, "2024-01-01", "A", "Sangat inactive", "Sangat inactive"),
+        ("system", stamp, "system", stamp, "Status", "ACTV", 23, "2024-01-01", "A", "Seva active", "Seva active"),
         ("system", stamp, "system", stamp, "Event Type", "REGS", 7, "2024-01-01", "A", "Regular Seva", "Regular Seva"),
         ("system", stamp, "system", stamp, "Event Type", "UNKNOWN_EVENT", 8, "2024-01-01", "A", "Unknown event", "Unknown event"),
         ("system", stamp, "system", stamp, "Category", "SYN", 9, "2024-01-01", "A", "Synthetic category", "Synthetic category"),
@@ -209,11 +217,11 @@ def _insert_rows(connection: sqlite3.Connection) -> None:
     connection.execute("INSERT INTO configmgmt_sotsuser_user_permissions(id,sotsuser_id,permission_id) VALUES (?,?,?)", (1,1,1))
     people = [(100,"Alex","Example","Lex","0400000001","F","MS","Synthetic repeated-phone case A","ACTV"),(101,"Alexa","Example-Senior",None,"0400000001","F","MS","Synthetic repeated-phone case B","ACTV"),(102,"Casey","Example",None,"0300000002","UNKNOWN_CODE","MS","Synthetic retired row","RETIRED")]
     for person_id, first, last, nick, mobile, gender, title, comments, status in people:
-        connection.execute("INSERT INTO sangat_person(created_by,created_dttm,updated_by,updated_dttm,id,first_name,middle_name,last_name,nick_name,mobile,home_phone,address_id,centre_id,gender_id,title_id,comments,status_id,phonetree_form,contact_preference) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ("system",stamp,"system",stamp,person_id,first,None,last,nick,mobile,None,1,10 if person_id != 102 else 11,gender,title,comments,status,None,None))
+        connection.execute("INSERT INTO sangat_person(created_by,created_dttm,updated_by,updated_dttm,id,first_name,middle_name,last_name,nick_name,mobile,home_phone,address_id,centre_id,gender_id,title_id,comments,status_id,phonetree_form,contact_preference) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ("system",stamp,"system",stamp,person_id,first,None,last,nick,mobile,None,1,10 if person_id != 102 else 11,gender,title,comments,{"ACTV":"SACTIVE","RETIRED":"SINACTI"}.get(status,status),None,None))
     connection.execute("INSERT INTO sangat_family(created_by,created_dttm,updated_by,updated_dttm,family_id,family_phonetree_form,comments,address_id) VALUES (?,?,?,?,?,?,?,?)", ("system",stamp,"system",stamp,"200",None,"Synthetic family relationship",1))
     connection.executemany("INSERT INTO sangat_family_member(created_by,created_dttm,updated_by,updated_dttm,id,family_id,sangat_member_id) VALUES (?,?,?,?,?,?,?)", [("system",stamp,"system",stamp,201,"200",100),("system",stamp,"system",stamp,202,"200",101)])
     connection.execute("INSERT INTO sevamgmt_certificate(created_by,created_dttm,updated_by,updated_dttm,id,name,requires_id,requires_exp_dt,add_to_seva_report) VALUES (?,?,?,?,?,?,?,?,?)", ("system",stamp,"system",stamp,300,"Synthetic induction",0,1,1))
-    sevadar_rows = [(600,100,"photos/600.bin",1980,"alex@example.invalid",1,"ACTV","synthetic-card-600",1),(601,101,"photos/missing.bin",1981,"alex2@example.invalid",0,"ACTV","synthetic-card-601",0),(602,102,None,2000,None,0,"RETIRED","synthetic-card-602",0)]
+    sevadar_rows = [(600,100,"photos/600.bin",1980,"alex@example.invalid",1,"ACTIVE","synthetic-card-600",1),(601,101,"photos/missing.bin",1981,"alex2@example.invalid",0,"DRAFT","synthetic-card-601",0),(602,102,None,2000,None,0,"CLOSED","synthetic-card-602",0)]
     for sid,pid,image,birth,email,initiated,status,qr,induction in sevadar_rows:
         connection.execute("INSERT INTO sevamgmt_sevadar(created_by,created_dttm,updated_by,updated_dttm,id,image,birth_year,email,emergency_contact_name,emergency_contact_phone,initiated,year_initiated,current_occupation,previous_occupation,other_languages,other_skill,general_comments,verified,last_verify_date,contact_relationship_id,person_id,status_id,induction_completed,waitlisted_for_satsang_seva,qr_code,parent_1_name,parent_1_number,parent_2_name,parent_2_number,relevant_experience) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ("system",stamp,"system",stamp,sid,image,birth,email,"Synthetic Contact" if sid == 601 else None,"0400000001" if sid == 601 else None,initiated,None,"Synthetic occupation" if sid == 600 else None,None,"Hindi, UnknownLanguage" if sid == 600 else None,None,"Synthetic comments",1,None,None,pid,status,induction,0,qr,None,None,None,None,2 if sid == 600 else None))
     connection.executemany("INSERT INTO sevamgmt_sevadar_languages(id,sevadar_id,codes_id) VALUES (?,?,?)", [(1100,600,"HIN"),(1101,600,"UNKNOWN_LANGUAGE")])
