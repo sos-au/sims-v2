@@ -106,4 +106,23 @@ describe("Sevadar edit language catalogue failure", () => {
     fireEvent.click(save);
     expect(mocks.updateMutate).not.toHaveBeenCalled();
   });
+
+  it("blocks saving when the language catalogue is empty", () => {
+    mocks.useLanguageCatalog.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    });
+    render(<EditSevadarPage />);
+
+    expect(
+      screen.getByText(
+        "No languages in the catalogue yet. Seed reference data, then refresh.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save changes" }),
+    ).toBeDisabled();
+    expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
 });

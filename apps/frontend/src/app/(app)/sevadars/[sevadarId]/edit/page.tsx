@@ -294,6 +294,7 @@ function EditSevadarForm({
     () => sevadarContactRows(s).otherContacts,
   );
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const languageUnavailable = languageError || languageCatalog.length === 0;
 
   const displayTimeZone =
     centres.find((item) => item.id === s.centre_id)?.timezone ??
@@ -336,7 +337,7 @@ function EditSevadarForm({
 
   const onSave = async () => {
     setSubmitError(null);
-    if (languageError) {
+    if (languageUnavailable) {
       return toast.error("Languages could not be loaded. Refresh and try again.");
     }
     const parentError = parentContacts
@@ -897,7 +898,7 @@ function EditSevadarForm({
         </Link>
         <button
           className="btn btn-primary"
-          disabled={update.isPending || languageError}
+          disabled={update.isPending || languageUnavailable}
           onClick={onSave}
         >
           <Icon name="check" /> {update.isPending ? "Saving…" : "Save changes"}
