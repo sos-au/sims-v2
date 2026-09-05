@@ -249,6 +249,26 @@ _REVIEWED_CODE_KEYS = frozenset(
         ("Waitlist", "DECLINED"), ("Waitlist", "REMOVED"),
     }
 )
+_REVIEWED_CODE_DOMAINS = {
+    ("Gender", "F"): ("sangat.gender",),
+    ("Title", "MS"): ("sangat.title",),
+    ("Status", "ACTIVE"): ("sangat.status", "seva.status", "sevadar.status"),
+    ("Status", "CLOSED"): ("seva.status", "sevadar.status"),
+    ("Status", "INACTIV"): ("sangat.status", "seva.status"),
+    ("Status", "ONBREAK"): ("sevadar.status",),
+    ("Status", "DRAFT"): ("rotation_cycle.status", "rotation_proposal.status", "sevadar.status"),
+    ("Status", "BLOCK"): ("sevadar.status",),
+    ("Status", "SACTIVE"): ("sangat.status", "seva.status"),
+    ("Status", "SINACTI"): ("sangat.status", "seva.status"),
+    ("Status", "ACTV"): ("sangat.status", "seva.status"),
+    ("Role", "SEVADAR"): ("seva.role",),
+    ("Transport", "CAR"): ("waitlist_entry.transport_mode",),
+    ("Waitlist", "WAITING"): ("waitlist_entry.status",),
+    ("Waitlist", "CONTACTED"): ("waitlist_entry.status",),
+    ("Waitlist", "ACCEPTED"): ("waitlist_entry.status",),
+    ("Waitlist", "DECLINED"): ("waitlist_entry.status",),
+    ("Waitlist", "REMOVED"): ("waitlist_entry.status",),
+}
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -397,6 +417,9 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
         target_values = item.get("target_values")
         if not isinstance(target_values, dict) or not target_values or any(not isinstance(domain, str) or not isinstance(target, str) for domain, target in target_values.items()):
             raise MappingError(f"invalid target code values for {key!r}")
+        expected_domains = _REVIEWED_CODE_DOMAINS[key]
+        if set(target_values) != set(expected_domains):
+            raise MappingError(f"source code destination contract is not reviewed: {key!r}")
         for domain, target in target_values.items():
             try:
                 table_name, column_name = domain.split(".", 1)
