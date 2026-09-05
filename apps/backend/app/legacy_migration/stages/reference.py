@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlmodel import Session
 
-from app.legacy_migration.context import MigrationContext
+from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
 from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, RunStatus, StageResult
@@ -92,9 +92,12 @@ def migrate_reference(
                 source_ref = SourceRef.from_row("configmgmt_centre", values["centre_id"], values)
                 try:
                     mapped = _mapped_fields(bundle, "configmgmt_centre", values)
-                    target_id = str(context.target_id("configmgmt_centre", values["centre_id"]))
+                    target_id = str(source_to_target_id(context.source_system, "configmgmt_centre", values["centre_id"]))
                     mapped.update({"id": target_id, "code": f"L{values['centre_id']}"})
-                    session.add(Centre(**mapped))
+                    centre = Centre(**mapped)
+                    session.add(centre)
+                    session.flush()
+                    context.target_id("configmgmt_centre", values["centre_id"])
                     _record(context, source_ref, Disposition.MIGRATE, target=target_id)
                     processed += 1
                 except (MappingError, TypeError, ValueError) as error:

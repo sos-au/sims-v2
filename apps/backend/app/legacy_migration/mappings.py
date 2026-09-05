@@ -652,6 +652,8 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
+        if issue_kind == "FAMILY_MEMBER_LIMIT":
+            raise MappingError("family membership limit issues do not accept decisions")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
         is_family_centre = issue_kind == "FAMILY_CENTRE_UNRESOLVED"
         if selected_centre is not None and centres is not None and selected_centre not in centres:

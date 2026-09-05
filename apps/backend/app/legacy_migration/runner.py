@@ -102,8 +102,8 @@ def _publish_target(target: Path, destination: Path) -> None:
             descriptor = None
             shutil.copyfileobj(source, published_file)
             published_file.flush()
+            os.fchmod(published_file.fileno(), 0o400)
             os.fsync(published_file.fileno())
-        os.chmod(temporary, 0o400)
         os.link(temporary, destination)
         published = True
         temporary.unlink()

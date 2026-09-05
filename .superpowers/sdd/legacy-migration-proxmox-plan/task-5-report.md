@@ -81,3 +81,10 @@
 - Family membership processing enforces the configured per-family bound and streams quarantine ledger entries when the bound is exceeded.
 - Family-centre decisions now allow only implemented `MIGRATE` and `ARCHIVE` resolutions.
 - Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
+
+## Review round 8 verification
+
+- Centre target IDs enter the context cache only after `Centre` construction and flush succeed.
+- `FAMILY_MEMBER_LIMIT` issues reject migration decisions instead of silently applying quarantine.
+- Publication mode `0400` is applied with `fchmod` before file fsync and atomic exposure.
+- Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
