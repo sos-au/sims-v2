@@ -23,7 +23,8 @@
       "target_value": "ACTIVE",
       "target_domains": [
         "sangat.status",
-        "seva.status"
+        "seva.status",
+        "sevadar.status"
       ]
     },
     {
@@ -31,7 +32,8 @@
       "source_value": "CLOSED",
       "target_value": "CLOSED",
       "target_domains": [
-        "seva.status"
+        "seva.status",
+        "sevadar.status"
       ]
     },
     {
@@ -41,6 +43,32 @@
       "target_domains": [
         "sangat.status",
         "seva.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "ONBREAK",
+      "target_value": "On Break",
+      "target_domains": [
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "DRAFT",
+      "target_value": "DRAFT",
+      "target_domains": [
+        "rotation_cycle.status",
+        "rotation_proposal.status",
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "BLOCK",
+      "target_value": "Blocked",
+      "target_domains": [
+        "sevadar.status"
       ]
     },
     {
@@ -95,39 +123,7 @@
       ]
     },
     {
-      "source_field": "SevadarStatus",
-      "source_value": "ACTIVE",
-      "target_value": "Active",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "SevadarStatus",
-      "source_value": "DRAFT",
-      "target_value": "Pipeline",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "SevadarStatus",
-      "source_value": "CLOSED",
-      "target_value": "Closed",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "WaitlistStatus",
-      "source_value": "WAITING",
-      "target_value": "WAITING",
-      "target_domains": [
-        "waitlist_entry.status"
-      ]
-    },
-    {
-      "source_field": "WaitlistStatus",
+      "source_field": "Waitlist",
       "source_value": "CONTACTED",
       "target_value": "CONTACTED",
       "target_domains": [
@@ -135,7 +131,7 @@
       ]
     },
     {
-      "source_field": "WaitlistStatus",
+      "source_field": "Waitlist",
       "source_value": "ACCEPTED",
       "target_value": "ACCEPTED",
       "target_domains": [
@@ -143,7 +139,7 @@
       ]
     },
     {
-      "source_field": "WaitlistStatus",
+      "source_field": "Waitlist",
       "source_value": "DECLINED",
       "target_value": "DECLINED",
       "target_domains": [
@@ -151,7 +147,7 @@
       ]
     },
     {
-      "source_field": "WaitlistStatus",
+      "source_field": "Waitlist",
       "source_value": "REMOVED",
       "target_value": "REMOVED",
       "target_domains": [

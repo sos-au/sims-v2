@@ -135,7 +135,7 @@ def test_changed_source_identity_invalidates_reviewed_decision() -> None:
 def test_dependent_exception_must_match_issue_evidence() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
     issue = MigrationIssue("role_conflict", SourceRef("configmgmt_sotsuser", 1, "b" * 64), dependent_row_ids=(2,), dependent_row_hashes=("c" * 64,))
-    decision = {"issue_id": issue.issue_id, "resolution": "SKIP", "source_identity_digest": identity.digest, "dependent_row_ids": [2], "dependent_row_hashes": ["c" * 64]}
+    decision = {"issue_id": issue.issue_id, "resolution": "ARCHIVE", "source_identity_digest": identity.digest, "dependent_row_ids": [2], "dependent_row_hashes": ["c" * 64]}
     validated = validate_decisions([decision], identity, [issue])
     assert validated[0]["dependent_row_ids"] == (2,)
     assert validated[0]["dependent_row_hashes"] == ("c" * 64,)

@@ -681,7 +681,7 @@
           "action": "transform",
           "target_column": "status",
           "target_table": "sevadar",
-          "transform": "code_lookup:SevadarStatus"
+          "transform": "code_lookup:Status"
         },
         {
           "source_column": "induction_completed",
@@ -1211,7 +1211,7 @@
           "action": "transform",
           "target_column": "status",
           "target_table": "waitlist_entry",
-          "transform": "code_lookup:WaitlistStatus"
+          "transform": "code_lookup:Waitlist"
         },
         {
           "source_column": "transport_id",

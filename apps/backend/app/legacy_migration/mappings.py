@@ -159,9 +159,10 @@ class MappingBundle:
         domain = f"{target_table}.{target_column}"
         if domain not in mapping.target_domains:
             raise MappingError(f"code mapping has no reviewed destination domain: {domain}")
-        if mapping.target_value not in _enum_values(target_table, target_column):
+        target = _REVIEWED_CODE_TARGETS[(source_field, source_value)].get(domain)
+        if target is None or target not in _enum_values(target_table, target_column):
             raise MappingError(f"target code is not valid for destination: {domain}")
-        return mapping.target_value
+        return target
 
     def role(self, source_group: str) -> RoleMapping:
         try:
@@ -216,7 +217,7 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
     }
 
 _ALLOWED_TRANSFORMS = frozenset(
-    {"qr_digest", "language_lookup", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "code_lookup:SevadarStatus", "code_lookup:WaitlistStatus", "code_lookup:Transport", "code_lookup:Role", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment"}
+    {"qr_digest", "language_lookup", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment", "code_lookup:Transport", "code_lookup:Role", "code_lookup:Waitlist"}
 )
 _REVIEWED_HANDLERS = {
     ("configmgmt_sotsuser", "centre_id"): ("reviewed_centre_role_assignment", "user_centre_role", "centre_id"),
@@ -225,35 +226,33 @@ _REVIEWED_HANDLERS = {
     ("sangat_person", "gender_id"): ("code_lookup:Gender", "sangat", "gender"),
     ("sangat_person", "title_id"): ("code_lookup:Title", "sangat", "title"),
     ("sangat_person", "status_id"): ("code_lookup:Status", "sangat", "status"),
-    ("sevamgmt_sevadar", "status_id"): ("code_lookup:SevadarStatus", "sevadar", "status"),
+    ("sevamgmt_sevadar", "status_id"): ("code_lookup:Status", "sevadar", "status"),
     ("sevamgmt_sevadar", "qr_code"): ("qr_digest", "qr_credential", "token_digest"),
     ("sevamgmt_sevadar_languages", "codes_id"): ("language_lookup", "sevadar_language", "language_id"),
     ("sevamgmt_seva", "role_id"): ("code_lookup:Role", "seva", "role"),
     ("sevamgmt_seva", "status_id"): ("code_lookup:Status", "seva", "status"),
-    ("sevamgmt_waitlist", "status_id"): ("code_lookup:WaitlistStatus", "waitlist_entry", "status"),
+    ("sevamgmt_waitlist", "status_id"): ("code_lookup:Waitlist", "waitlist_entry", "status"),
     ("sevamgmt_waitlist", "transport_id"): ("code_lookup:Transport", "waitlist_entry", "transport_mode"),
 }
-_REVIEWED_CODE_DOMAINS = {
-    ("Gender", "F"): ("sangat.gender",),
-    ("Title", "MS"): ("sangat.title",),
-    ("Status", "ACTIVE"): ("sangat.status", "seva.status"),
-    ("Status", "CLOSED"): ("seva.status",),
-    ("Status", "INACTIV"): ("sangat.status", "seva.status"),
-    ("Status", "DRAFT"): ("rotation_cycle.status", "rotation_proposal.status"),
-    ("Status", "SACTIVE"): ("sangat.status", "seva.status"),
-    ("Status", "SINACTI"): ("sangat.status", "seva.status"),
-    ("Status", "ACTV"): ("sangat.status", "seva.status"),
-    ("Role", "SEVADAR"): ("seva.role",),
-    ("Transport", "CAR"): ("waitlist_entry.transport_mode",),
-    ("Waitlist", "WAITING"): ("waitlist_entry.status",),
-    ("SevadarStatus", "ACTIVE"): ("sevadar.status",),
-    ("SevadarStatus", "DRAFT"): ("sevadar.status",),
-    ("SevadarStatus", "CLOSED"): ("sevadar.status",),
-    ("WaitlistStatus", "WAITING"): ("waitlist_entry.status",),
-    ("WaitlistStatus", "CONTACTED"): ("waitlist_entry.status",),
-    ("WaitlistStatus", "ACCEPTED"): ("waitlist_entry.status",),
-    ("WaitlistStatus", "DECLINED"): ("waitlist_entry.status",),
-    ("WaitlistStatus", "REMOVED"): ("waitlist_entry.status",),
+_REVIEWED_CODE_TARGETS = {
+    ("Gender", "F"): {"sangat.gender": "FEMALE"},
+    ("Title", "MS"): {"sangat.title": "MS"},
+    ("Status", "ACTIVE"): {"sangat.status": "ACTIVE", "seva.status": "ACTIVE", "sevadar.status": "Active"},
+    ("Status", "CLOSED"): {"seva.status": "CLOSED", "sevadar.status": "Closed"},
+    ("Status", "INACTIV"): {"sangat.status": "INACTIVE", "seva.status": "INACTIVE"},
+    ("Status", "ONBREAK"): {"sevadar.status": "On Break"},
+    ("Status", "DRAFT"): {"rotation_cycle.status": "DRAFT", "rotation_proposal.status": "DRAFT", "sevadar.status": "Pipeline"},
+    ("Status", "BLOCK"): {"sevadar.status": "Blocked"},
+    ("Status", "SACTIVE"): {"sangat.status": "ACTIVE", "seva.status": "ACTIVE"},
+    ("Status", "SINACTI"): {"sangat.status": "INACTIVE", "seva.status": "INACTIVE"},
+    ("Status", "ACTV"): {"sangat.status": "ACTIVE", "seva.status": "ACTIVE"},
+    ("Role", "SEVADAR"): {"seva.role": "SEVADAR"},
+    ("Transport", "CAR"): {"waitlist_entry.transport_mode": "OWN_CAR"},
+    ("Waitlist", "WAITING"): {"waitlist_entry.status": "WAITING"},
+    ("Waitlist", "CONTACTED"): {"waitlist_entry.status": "CONTACTED"},
+    ("Waitlist", "ACCEPTED"): {"waitlist_entry.status": "ACCEPTED"},
+    ("Waitlist", "DECLINED"): {"waitlist_entry.status": "DECLINED"},
+    ("Waitlist", "REMOVED"): {"waitlist_entry.status": "REMOVED"},
 }
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
@@ -400,21 +399,23 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
             raise MappingError(f"duplicate source code value: {key!r}")
         target = item.get("target_value")
         domains = item.get("target_domains")
-        if not isinstance(target, str) or target not in _ALLOWED_TARGET_CODES:
-            raise MappingError(f"unknown target code enum: {target!r}")
+        expected_targets = _REVIEWED_CODE_TARGETS.get(key)
+        if not isinstance(target, str) or expected_targets is None:
+            raise MappingError(f"unknown reviewed source code: {key!r}")
         if not isinstance(domains, list) or not domains or any(not isinstance(domain, str) for domain in domains) or len(set(domains)) != len(domains):
             raise MappingError(f"invalid target code domains for {key!r}")
-        for domain in domains:
+        if tuple(domains) != tuple(expected_targets):
+            raise MappingError(f"source code destination contract is not reviewed: {key!r}")
+        if target not in set(expected_targets.values()):
+            raise MappingError(f"target value is not reviewed for {key!r}")
+        for domain, expected_target in expected_targets.items():
             try:
                 table_name, column_name = domain.split(".", 1)
                 values = _enum_values(table_name, column_name)
             except (KeyError, ValueError) as error:
                 raise MappingError(f"unknown target code domain: {domain}") from error
-            if target not in values:
-                raise MappingError(f"target code {target!r} is not valid for domain {domain}")
-        expected_domains = _REVIEWED_CODE_DOMAINS.get(key)
-        if expected_domains is None or tuple(domains) != expected_domains:
-            raise MappingError(f"source code destination contract is not reviewed: {key!r}")
+            if expected_target not in values:
+                raise MappingError(f"reviewed target code is not valid for domain {domain}")
         result[key] = CodeMapping(key[0], key[1], target, tuple(domains))
     return result
 
@@ -614,6 +615,8 @@ def validate_decisions(
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
+        if needs_access and item["resolution"] not in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:
+            raise MappingError("access exceptions require an import or retention resolution")
         if not needs_access and (selected_centre is not None or approved_role is not None):
             raise MappingError("centre and role selections require an access exception")
         if needs_access and item["resolution"] == "MIGRATE" and centres is None:

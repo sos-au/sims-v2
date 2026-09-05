@@ -1,6 +1,7 @@
 """Contracts for the controlled legacy migration workflow."""
 
 from .types import (
+    DecisionDisposition,
     Disposition,
     MigrationDecision,
     MigrationIssue,
@@ -16,6 +17,7 @@ from .types import (
 )
 
 __all__ = [
+    "DecisionDisposition",
     "Disposition",
     "MigrationDecision",
     "MigrationIssue",

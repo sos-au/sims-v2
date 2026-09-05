@@ -90,6 +90,13 @@ class Disposition(StrEnum):
     SKIP = "SKIP"
     RETAIN = "RETAIN"
     TRANSFORMED = "TRANSFORMED"
+class DecisionDisposition(StrEnum):
+    MIGRATE = "MIGRATE"
+    REVIEW = "REVIEW"
+    SKIP = "SKIP"
+    RETAIN = "RETAIN"
+    DEACTIVATE = "DEACTIVATE"
+    ARCHIVE = "ARCHIVE"
 
 
 class RunStatus(StrEnum):
@@ -169,15 +176,15 @@ class MigrationIssue:
 @dataclass(frozen=True, slots=True)
 class MigrationDecision:
     issue_id: str
-    disposition: Disposition
+    disposition: DecisionDisposition
     source_identity_digest: str
     rationale: str = ""
     candidate_sealed: bool = False
     decision_id: str = field(init=False)
 
     def __post_init__(self) -> None:
-        if self.disposition is Disposition.TRANSFORMED:
-            raise ValueError("TRANSFORMED is ledger-only and cannot be a migration decision")
+        if not isinstance(self.disposition, DecisionDisposition):
+            raise TypeError("disposition must use DecisionDisposition")
         if not _HEX_DIGEST.fullmatch(self.source_identity_digest):
             raise ValueError("source_identity_digest must be a lowercase SHA-256 digest")
         object.__setattr__(self, "decision_id", _digest(["legacy-decision-v1", self.issue_id, self.disposition.value, self.source_identity_digest]))
@@ -256,4 +263,4 @@ def retain_backups(root: Path, keep: int) -> tuple[Path, ...]:
     return tuple(path for _, path in candidates[-keep:])
 
 
-__all__ = ["Disposition", "MigrationDecision", "MigrationIssue", "RunStatus", "SourceRef", "StageResult", "canonical_media_manifest_digest", "canonical_row_digest", "issue_id_for", "source_identity_digest", "write_issue_artifacts", "retain_backups"]
+__all__ = ["DecisionDisposition", "Disposition", "MigrationDecision", "MigrationIssue", "RunStatus", "SourceRef", "StageResult", "canonical_media_manifest_digest", "canonical_row_digest", "issue_id_for", "source_identity_digest", "write_issue_artifacts", "retain_backups"]
