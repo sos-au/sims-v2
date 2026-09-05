@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -90,11 +91,23 @@ def _create_exclusive_target(path: Path) -> None:
 
 
 def _publish_target(target: Path, destination: Path) -> None:
+    os.chmod(target, 0o400)
     try:
-        os.link(target, destination)
+        descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except OSError as error:
         raise TargetError(f"sealed target could not be published: {destination}") from error
-    target.unlink()
+    try:
+        with os.fdopen(descriptor, "wb") as published, target.open("rb") as source:
+            shutil.copyfileobj(source, published)
+            published.flush()
+            os.chmod(destination, 0o400)
+            os.fsync(published.fileno())
+    except Exception as error:
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        raise TargetError(f"sealed target could not be published: {destination}") from error
 
 
 def _enable_sqlite_foreign_keys(
@@ -323,6 +336,16 @@ def run_migration(
         blocked = False
         digest: str | None = None
         with open_source(source_db, config=config) as source:
+            current_manifest = build_source_manifest(
+                source_db,
+                config=config,
+                media_manifest_digest=media_digest,
+            )
+            if (
+                current_manifest.source_sha256 != manifest.source_sha256
+                or current_manifest.source_identity_digest != manifest.source_identity_digest
+            ):
+                raise RuntimeError("source changed after manifest creation")
             bundle = MappingBundle.load(source_connection=source)
             bundle.copy_to(run_root)
             ledger = DispositionLedger(expected_sources=_stage_sources(source, config))

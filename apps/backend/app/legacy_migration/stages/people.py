@@ -72,7 +72,7 @@ def family_decision_issues(source: sqlite3.Connection) -> tuple[MigrationIssue, 
         for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
     }
     people = _rows(source, "sangat_person", '"id"')
-    members = _rows(source, "sangat_family_member", '"family_id", "id"')
+    members = _rows(source, "sangat_family_member", '"family_id", "sangat_member_id", "id"')
     members_by_family: dict[Any, list[sqlite3.Row]] = {}
     for member in members:
         members_by_family.setdefault(member["family_id"], []).append(member)
@@ -159,6 +159,16 @@ def migrate_people(
                 values = dict(row)
                 source_id = values["id"]
                 source_ref = SourceRef.from_row("sangat_person", source_id, values)
+                phone_tree = values.get("phonetree_form")
+                if phone_tree:
+                    context.media_references.setdefault("person_phone_tree", []).append(
+                        {
+                            "source_table": "sangat_person",
+                            "source_primary_key": source_id,
+                            "source_row_hash": source_ref.source_row_hash,
+                            "relative_path": phone_tree,
+                        }
+                    )
                 target_id = str(context.target_id("sangat_person", source_id))
                 centre_id = values.get("centre_id")
                 centre_key = str(centre_id)

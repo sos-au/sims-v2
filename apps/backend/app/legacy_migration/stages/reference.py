@@ -125,6 +125,7 @@ def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> 
                         seen_suburbs.add(key)
                     except (TypeError, ValueError) as error:
                         issues.append(_issue(context, "SUBURB_MAPPING_INVALID", source_ref, str(error)))
+                        continue
                 _record(
                     context,
                     source_ref,

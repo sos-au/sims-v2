@@ -51,3 +51,10 @@
 - Focused and prior migration tests passed normally: `46 passed`.
 - Alembic upgrade/downgrade/upgrade smoke passed.
 - The reviewed decision schema no longer forces centre selections to carry role assignments; issue-aware validation enforces the role requirement only for access decisions and permits family-centre decisions.
+- Person phone-tree references are retained with stable source row IDs and row hashes in `media-references.json`.
+- Family dependent evidence uses one canonical `(family_id, id)` order in pre-validation and staging.
+- The runner rechecks the source manifest after target initialisation and before migration stages.
+- Sealed runs retain an immutable read-only candidate in the run root and publish a separate read-only database copy.
+- Invalid suburb mappings now remain quarantined without a duplicate transformed ledger entry.
+- `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_people.py tests/test_legacy_migration_contract.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_source.py tests/test_legacy_migration_ledger.py -q` — `46 passed`.
+- Migration module compilation and the narrow Alembic upgrade/downgrade/upgrade smoke passed.
