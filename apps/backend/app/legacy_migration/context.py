@@ -49,12 +49,15 @@ class MigrationContext:
 
     def target_id(self, source_table: str, primary_key: str | int) -> UUID:
         """Return and cache one target ID owned by this run context."""
-        value = source_to_target_id(self.source_system, source_table, primary_key)
+        if not isinstance(source_table, str) or not source_table or "\x00" in source_table:
+            raise ValueError("source_table is required as a safe name")
+        if isinstance(primary_key, bool) or not isinstance(primary_key, (str, int)):
+            raise TypeError("primary_key must be a string or integer")
         key = (source_table, primary_key)
         cached = self._ids.get(key)
         if cached is None:
-            self._ids[key] = value
-            return value
+            cached = source_to_target_id(self.source_system, source_table, primary_key)
+            self._ids[key] = cached
         return cached
 
     source_id = target_id
