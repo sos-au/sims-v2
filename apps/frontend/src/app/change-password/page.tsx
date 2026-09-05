@@ -2,15 +2,20 @@
 
 import axios from "axios";
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import api, { setCsrfToken } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const MIN_PASSWORD_LENGTH = 15;
 
+function safeRedirectTarget(value: string | null): string {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/sangat";
+}
+
 export default function ChangePasswordPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmation, setConfirmation] = React.useState("");
@@ -35,7 +40,8 @@ export default function ChangePasswordPage() {
         new_password: newPassword,
       });
       setCsrfToken(null);
-      router.replace("/sign-in");
+      const target = safeRedirectTarget(searchParams.get("redirect_url"));
+      router.replace(`/sign-in?redirect_url=${encodeURIComponent(target)}`);
     } catch (changeError) {
       if (axios.isAxiosError(changeError) && changeError.response?.status === 401) {
         setError("Your session has expired. Sign in again.");
@@ -59,39 +65,15 @@ export default function ChangePasswordPage() {
         <form className="auth-form" onSubmit={onSubmit}>
           <div className="auth-field">
             <label htmlFor="current-password">Current password</label>
-            <Input
-              id="current-password"
-              name="current_password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-            />
+            <Input id="current-password" name="current_password" type="password" autoComplete="current-password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
           </div>
           <div className="auth-field">
             <label htmlFor="new-password">New password</label>
-            <Input
-              id="new-password"
-              name="new_password"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-            />
+            <Input id="new-password" name="new_password" type="password" autoComplete="new-password" required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
           </div>
           <div className="auth-field">
             <label htmlFor="confirm-password">Confirm new password</label>
-            <Input
-              id="confirm-password"
-              name="confirm_password"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
-            />
+            <Input id="confirm-password" name="confirm_password" type="password" autoComplete="new-password" required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
           </div>
           {error && <p className="auth-error">{error}</p>}
           <Button className="auth-submit" disabled={isPending} type="submit">

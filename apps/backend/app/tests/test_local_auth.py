@@ -250,11 +250,11 @@ def test_legacy_hash_verification_is_padded(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(local_auth, "_derive", wrapped_derive)
 
     assert local_auth.verify_password("wrong passphrase 123", credential) is False
-    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS - legacy_iterations]
+    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS]
 
     calls.clear()
     assert local_auth.verify_password(PASSWORD, credential) is True
-    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS - legacy_iterations]
+    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS]
 
 
 def test_legacy_password_above_new_max_still_verifies() -> None:

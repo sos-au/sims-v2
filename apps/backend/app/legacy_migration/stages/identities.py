@@ -227,20 +227,67 @@ def _role_assignment(context: MigrationContext, user: Mapping[str, Any], groups:
     )
     if assignment.active:
         return assignment, None, None
-    issue_kind = "inactive_user" if assignment.blocked_reason == "inactive user" else (
-        "direct_permission" if direct_permissions else "multi_group" if len(groups) != 1 else "unknown_group" if groups and groups[0] not in context.mapping_bundle.roles else "missing_centre"
+    if assignment.blocked_reason == "inactive user":
+        return assignment, None, None
+    issue_kind = (
+        "direct_permission"
+        if direct_permissions
+        else "multi_group"
+        if len(groups) != 1
+        else "unknown_group"
+        if groups and groups[0] not in context.mapping_bundle.roles
+        else "missing_centre"
     )
-    issue_id = _issue(context, issue_kind, source_ref, assignment.blocked_reason or "legacy role requires review", dependent=dependent)
+    issue_id = _issue(
+        context,
+        issue_kind,
+        source_ref,
+        assignment.blocked_reason or "legacy role requires review",
+        dependent=dependent,
+    )
     decision = _decision(context, issue_id)
     if decision and decision.get("resolution") == "MIGRATE" and decision.get("approved_role") and decision.get("selected_centre_id"):
         selected_role = str(decision["approved_role"])
-        selected_centre = str(decision["selected_centre_id"])
-        permissions = tuple(context.mapping_bundle.role(next((name for name, mapping in context.mapping_bundle.roles.items() if mapping.role == selected_role), "")).permissions) if selected_role not in {member.value for member in RoleEnum} else tuple()
         if selected_role in {member.value for member in RoleEnum}:
             from app.models.role_enum import ROLE_PERMISSIONS
             permissions = tuple(sorted(ROLE_PERMISSIONS[RoleEnum(selected_role)]))
-        return RoleAssignment(selected_role, "centre", permissions, True), decision, issue_id
+        else:
+            permissions = tuple(context.mapping_bundle.role(next((name for name, mapping in context.mapping_bundle.roles.items() if mapping.role == selected_role), "")).permissions)
+        return RoleAssignment(selected_role, "centre", permissions, True), decision, None
+    if decision and decision.get("resolution") in {"DEACTIVATE", "ARCHIVE", "SKIP"}:
+        return RoleAssignment(None, None, (), False, assignment.blocked_reason), decision, None
     return assignment, decision, issue_id
+def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, *, batch_size: int = 256) -> tuple[MigrationIssue, ...]:
+    issues: list[MigrationIssue] = []
+    for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
+        values = dict(row)
+        source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
+        try:
+            parse_django_pbkdf2(values["password"])
+            groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
+            assignment = resolve_role(
+                is_superuser=bool(values["is_superuser"]),
+                is_active=bool(values["is_active"]),
+                centre_id=values["centre_id"],
+                groups=groups,
+                direct_permissions=direct_permissions,
+                relationship_refs=refs,
+            )
+            if assignment.active or assignment.blocked_reason == "inactive user":
+                continue
+            kind = (
+                "direct_permission" if direct_permissions else
+                "multi_group" if len(groups) != 1 else
+                "unknown_group" if groups and groups[0] not in bundle.roles else "missing_centre"
+            )
+            issues.append(MigrationIssue(
+                kind, source_ref, assignment.blocked_reason or "legacy role requires review",
+                dependent_row_ids=tuple(ref.source_primary_key for ref in dependent),
+                dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
+            ))
+        except (MappingError, TypeError, ValueError, KeyError) as error:
+            issues.append(MigrationIssue("identity_invalid", source_ref, str(error)))
+    return tuple(issues)
 
 
 def migrate_identities(context: MigrationContext, source: sqlite3.Connection, decisions: tuple[Mapping[str, Any], ...] = (), *, batch_size: int = 256) -> StageResult:
@@ -253,6 +300,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
     issues: list[str] = []
     processed = 0
     counts: Counter[str] = Counter()
+    eligible_users: set[int | str] = set()
     try:
         with session.begin():
             for row in _rows(source, "configmgmt_sotsgroup", '"group_ptr_id"', batch_size=batch_size):
@@ -266,10 +314,15 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
             for row in _rows(source, "django_content_type", '"id"', batch_size=batch_size):
                 _record(context, SourceRef.from_row("django_content_type", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:django-content-type:{row['id']}", reason="legacy permission catalogue is not imported")
             for row in _rows(source, "django_session", '"session_key"', batch_size=batch_size):
-                _record(context, SourceRef.from_row("django_session", row["session_key"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:django-session:{row['session_key']}", reason="Django sessions are never imported")
+                key_digest = hashlib.sha256(str(row["session_key"]).encode("utf-8")).hexdigest()
+                _record(
+                    context,
+                    SourceRef.from_row("django_session", row["session_key"], dict(row)),
+                    Disposition.SECURITY_RETIRED,
+                    archive=f"archive:django-session-sha256:{key_digest}",
+                    reason="Django sessions are never imported",
+                )
                 counts["django_sessions_skipped"] += 1
-            for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
-                _record(context, SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-user-permission:{row['id']}", reason="direct permissions require reviewed role assignment")
             for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
                 # The relationship is recorded again as transformed or quarantined below.
                 pass
@@ -281,13 +334,14 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     joined = _parse_datetime(values["date_joined"])
                     last_login = _parse_datetime(values["last_login"])
                     user_id = str(context.target_id("configmgmt_sotsuser", values["id"]))
+                    effective_active = bool(values["is_active"])
                     user = User(
                         id=user_id,
                         username=str(values["username"]).strip().casefold(),
                         email=str(values["email"]).strip().casefold() or None,
                         first_name=values["first_name"] or None,
                         last_name=values["last_name"] or None,
-                        is_active=bool(values["is_active"]),
+                        is_active=effective_active,
                         last_login_at=last_login,
                         created_at=joined or datetime.now(timezone.utc),
                         updated_at=joined or datetime.now(timezone.utc),
@@ -323,7 +377,11 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
                     if issue_id is not None and issue_id not in issues:
                         issues.append(issue_id)
+                    if decision and decision.get("resolution") in {"DEACTIVATE", "ARCHIVE"}:
+                        user.is_active = False
+                        session.add(user)
                     if assignment.active:
+                        eligible_users.add(values["id"])
                         centre_source = decision.get("selected_centre_id") if decision else values["centre_id"]
                         if assignment.scope == "national":
                             centre_id = None
@@ -332,8 +390,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                         else:
                             raise MappingError("active centre role has no centre")
                         role = _role_row(session, context, assignment, centre_id or "national")
-                        assignment_id = str(context.target_id("configmgmt_sotsuser_groups", dependent[0].source_primary_key if dependent else f"user:{values['id']}:{role.id}"))
-                        session.add(UserCentreRole(id=assignment_id, user_id=user_id, role_id=role.id, centre_id=centre_id, granted_at=joined or datetime.now(timezone.utc), valid_from=joined or datetime.now(timezone.utc), grant_source="LEGACY_MIGRATION"))
+                        assignment_id = str(uuid5(LEGACY_MIGRATION_NAMESPACE, f"assignment\0{values['id']}\0{role.id}\0{centre_id or 'national'}"))
                         counts["role_assignments"] += 1
                     else:
                         counts["role_assignments_blocked"] += 1
@@ -347,13 +404,26 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     _record(context, source_ref, Disposition.QUARANTINED, reason="identity row failed reviewed validation")
             for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_groups", row["id"], dict(row))
+                disposition = Disposition.TRANSFORMED if row["sotsuser_id"] in eligible_users else Disposition.ARCHIVED_EXCEPTION
                 _record(
                     context,
                     ref,
-                    Disposition.TRANSFORMED,
-                    target=str(context.target_id("configmgmt_sotsuser_groups", row["id"])),
+                    disposition,
+                    target=str(context.target_id("configmgmt_sotsuser_groups", row["id"])) if disposition is Disposition.TRANSFORMED else None,
                     archive=f"archive:legacy-user-group:{row['id']}",
-                    reason="role assignment relationship consumed",
+                    reason="role assignment relationship consumed" if disposition is Disposition.TRANSFORMED else "role assignment was not approved",
+                )
+            for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
+                ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
+                user = source.execute('SELECT "is_superuser" FROM "configmgmt_sotsuser" WHERE "id" = ?', (row["sotsuser_id"],)).fetchone()
+                disposition = Disposition.TRANSFORMED if user is not None and bool(user["is_superuser"]) else Disposition.ARCHIVED_EXCEPTION
+                _record(
+                    context,
+                    ref,
+                    disposition,
+                    target=str(context.target_id("configmgmt_sotsuser_user_permissions", row["id"])) if disposition is Disposition.TRANSFORMED else None,
+                    archive=f"archive:legacy-user-permission:{row['id']}",
+                    reason="superuser precedence" if disposition is Disposition.TRANSFORMED else "direct permission requires reviewed role assignment",
                 )
         report = {
             "format": "legacy-identity-reconciliation-v1",

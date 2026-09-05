@@ -42,7 +42,9 @@ export default function SignInPage() {
       applyAuthenticatedSession(data.csrf_token);
       React.startTransition(() => {
         router.replace(
-          data.password_change_required ? "/change-password" : redirectTarget(),
+          data.password_change_required
+            ? `/change-password?redirect_url=${encodeURIComponent(redirectTarget())}`
+            : redirectTarget(),
         );
         router.refresh();
       });

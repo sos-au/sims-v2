@@ -163,7 +163,7 @@ def verify_password(password: str, credential: LocalCredential | None) -> bool:
         hmac.compare_digest(_derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
         return False
     if iterations < PASSWORD_ITERATIONS:
-        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS - iterations)
+        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS)
     return hmac.compare_digest(actual, expected)
 
 

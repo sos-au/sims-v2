@@ -181,6 +181,11 @@ def change_password(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid password.")
     try:
         local_auth.ensure_local_credential(db, current_user, body.new_password)
+        credential = db.exec(
+            select(LocalCredential).where(LocalCredential.user_id == current_user.id)
+        ).one()
+        credential.force_change = False
+        db.add(credential)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     audit_service.record_registered(

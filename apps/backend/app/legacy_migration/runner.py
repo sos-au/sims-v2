@@ -35,7 +35,13 @@ from app.legacy_migration.source import (
     open_source,
     iter_row_manifests,
 )
-from app.legacy_migration.stages import STAGE_ORDER, migrate_identities, migrate_people, migrate_reference
+from app.legacy_migration.stages import (
+    STAGE_ORDER,
+    identity_decision_issues,
+    migrate_identities,
+    migrate_people,
+    migrate_reference,
+)
 from app.legacy_migration.stages.people import family_decision_issues
 from app.legacy_migration.types import (
     Disposition,
@@ -328,6 +334,11 @@ def reconciliation_digest(session: Session) -> str:
         "sangat_address",
         "family",
         "family_sangat",
+        "user",
+        "identity_account",
+        "local_credential",
+        "role",
+        "user_centre_role",
     )
     inspected = sa.inspect(session.get_bind())
     digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
@@ -625,11 +636,11 @@ def run_migration(
                 manifest.ordered_row_digests,
                 media_digest,
             )
-            known_issues = family_decision_issues(
+            known_issues = tuple(family_decision_issues(
                 source,
                 batch_size=config.batch_size,
                 max_family_members=config.max_family_members,
-            )
+            )) + identity_decision_issues(source, bundle, batch_size=config.batch_size)
             known_centre_ids = tuple(
                 str(row[0])
                 for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
