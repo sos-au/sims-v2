@@ -120,3 +120,11 @@
 - Focused migration tests: `46 passed`; migration runner compilation passed.
 - Canonical media containment and post-seal publication-failure receipt smoke checks passed.
 - Alembic upgrade-to-head smoke passed.
+
+## Review round 16 verification
+
+- Source and media manifests are retained as protected `source-manifest.json` and `media-manifest.jsonl` evidence before migration stages.
+- Mapping bundle files and directory metadata are fsynced before blocked runs can return.
+- Receipt-write failures preserve the original publication error and omit a receipt path when no receipt was written.
+- Focused migration tests: `46 passed`; migration module compilation passed.
+- Manifest, mapping durability, receipt failure, and Alembic upgrade-to-head smoke checks passed.

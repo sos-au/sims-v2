@@ -107,6 +107,28 @@ def _deep_freeze(value: Any) -> Any:
     return value
 
 
+def _write_protected_file(path: Path, payload: bytes) -> None:
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            stream.write(payload)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o400)
+            os.fsync(stream.fileno())
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def _fsync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 @dataclass(frozen=True, slots=True)
 class MappingBundle:
     root: Path
@@ -144,9 +166,9 @@ class MappingBundle:
                 payload = self.raw_files[name]
             except KeyError as error:
                 raise MappingError(f"validated mapping bytes missing: {name}") from error
-            (destination / name).write_bytes(payload)
-            os.chmod(destination / name, 0o400)
+            _write_protected_file(destination / name, payload)
         os.chmod(destination, 0o500)
+        _fsync_directory(destination)
         return destination
 
     def code(

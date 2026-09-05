@@ -22,7 +22,11 @@ from sqlmodel import Session, create_engine
 
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import DispositionLedger
-from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
+from app.legacy_migration.manifest import (
+    MediaManifestEntry,
+    build_media_manifest,
+    media_manifest_digest,
+)
 from app.legacy_migration.mappings import MappingBundle, source_identity_for, validate_decisions
 from app.legacy_migration.source import (
     SourceConfig,
@@ -135,6 +139,34 @@ def _atomic_json_write(path: Path, payload: Any) -> None:
             os.close(descriptor)
         temporary.unlink(missing_ok=True)
         raise
+
+
+def _atomic_protected_write(path: Path, content: str) -> None:
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o400)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = -1
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        _fsync_directory(path.parent)
+    except BaseException:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+
+def _atomic_protected_json_write(path: Path, payload: Any) -> None:
+    _atomic_protected_write(
+        path,
+        json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n",
+    )
+
 
 def _seal_evidence(root: Path) -> None:
     target_root = root / "target"
@@ -410,13 +442,76 @@ def _write_publication_failure_receipt(
 
 def _source_manifest(
     source_db: Path, source_media: Path, config: SourceConfig
-) -> tuple[SourceManifest, str]:
+) -> tuple[SourceManifest, str, tuple[MediaManifestEntry, ...]]:
     media = build_media_manifest(source_media, chunk_size=config.hash_chunk_size)
     digest = media_manifest_digest(media)
     return (
         build_source_manifest(source_db, config=config, media_manifest_digest=digest),
         digest,
+        media,
     )
+
+
+def _source_manifest_payload(manifest: SourceManifest) -> dict[str, Any]:
+    return {
+        "ordered_row_digests": list(manifest.ordered_row_digests),
+        "schema_signature": manifest.schema_signature,
+        "source_identity_digest": manifest.source_identity_digest,
+        "source_path": str(manifest.source_path),
+        "source_sha256": manifest.source_sha256,
+        "tables": [
+            {
+                "columns": [
+                    {
+                        "declared_type": column.declared_type,
+                        "default": column.default,
+                        "name": column.name,
+                        "not_null": column.not_null,
+                        "primary_key_order": column.primary_key_order,
+                    }
+                    for column in table.columns
+                ],
+                "indexes": [
+                    {
+                        "columns": list(index.columns),
+                        "name": index.name,
+                        "origin": index.origin,
+                        "partial": index.partial,
+                        "unique": index.unique,
+                    }
+                    for index in table.indexes
+                ],
+                "name": table.name,
+                "primary_key": list(table.primary_key),
+                "row_count": table.row_count,
+                "row_digests": list(table.row_digests),
+            }
+            for table in manifest.tables
+        ],
+    }
+
+
+def _write_source_evidence(
+    root: Path, manifest: SourceManifest, media: tuple[MediaManifestEntry, ...]
+) -> None:
+    payload = _source_manifest_payload(manifest)
+    payload["media_manifest_digest"] = media_manifest_digest(media)
+    _atomic_protected_json_write(root / "source-manifest.json", payload)
+    media_lines = "".join(
+        json.dumps(
+            {
+                "relative_path": entry.relative_path,
+                "sha256": entry.sha256,
+                "size": entry.size,
+            },
+            ensure_ascii=True,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+        for entry in media
+    )
+    _atomic_protected_write(root / "media-manifest.jsonl", media_lines)
 
 
 def run_migration(
@@ -435,11 +530,12 @@ def run_migration(
     config = source_config or SourceConfig()
     _reject_destination_inside_media(source_media, destination_db)
     destination_db = _assert_fresh_target(destination_db)
-    manifest, media_digest = _source_manifest(source_db, source_media, config)
+    manifest, media_digest, media_manifest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
     run_root.mkdir(mode=0o700, parents=True, exist_ok=False)
     os.chmod(run_root, 0o700)
+    _write_source_evidence(run_root, manifest, media_manifest)
     target = run_root / "target" / destination_db.name
     target.parent.mkdir(mode=0o700)
     stage_results: list[StageResult] = []
@@ -462,7 +558,9 @@ def run_migration(
         blocked = False
         digest: str | None = None
         with open_source(source_db, config=config) as source:
-            current_manifest, current_media_digest = _source_manifest(source_db, source_media, config)
+            current_manifest, current_media_digest, _ = _source_manifest(
+                source_db, source_media, config
+            )
             if (
                 current_manifest.source_sha256 != manifest.source_sha256
                 or current_manifest.source_identity_digest != manifest.source_identity_digest
@@ -583,12 +681,17 @@ def run_migration(
             _fsync_directory(run_root)
             _publish_target(target, destination_db)
         except Exception as error:
-            receipt = _write_publication_failure_receipt(destination_db, target, run_id, error)
-            failed = StageResult(
-                "runner",
-                RunStatus.FAILED,
-                error=f"{error} (failure receipt: {receipt})",
-            )
+            receipt: Path | None = None
+            try:
+                receipt = _write_publication_failure_receipt(
+                    destination_db, target, run_id, error
+                )
+            except Exception:
+                pass
+            failure = str(error)
+            if receipt is not None:
+                failure = f"{failure} (failure receipt: {receipt})"
+            failed = StageResult("runner", RunStatus.FAILED, error=failure)
             return MigrationResult(
                 run_id, RunStatus.FAILED, target, tuple([*stage_results, failed])
             )
