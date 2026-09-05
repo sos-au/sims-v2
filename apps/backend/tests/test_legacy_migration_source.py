@@ -23,7 +23,7 @@ from app.legacy_migration.source import (
     source_file_sha256,
     validate_source,
 )
-from app.legacy_migration.types import Disposition, MigrationDecision, MigrationIssue, SourceRef, source_identity_digest
+from app.legacy_migration.types import DecisionDisposition, MigrationDecision, MigrationIssue, SourceRef, source_identity_digest
 from app.legacy_migration.workspace import create_run_directory, create_run_file
 from tests.helpers.legacy_database import LEGACY_SOURCE_TABLES, build_legacy_database
 
@@ -68,8 +68,8 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     assert not (fixture.media_root / "photos/missing.bin").exists()
     missing_ref = SourceRef.from_row("sevamgmt_sevadar", 601, dict(missing_media[1]))
     missing_issue = MigrationIssue("MISSING_MEDIA", missing_ref)
-    blocker = MigrationDecision(missing_issue.issue_id, Disposition.REVIEW, source_identity_digest("fixture-v1", (), fixture.media_manifest_digest))
-    assert blocker.disposition is Disposition.REVIEW
+    blocker = MigrationDecision(missing_issue.issue_id, DecisionDisposition.REVIEW, source_identity_digest("fixture-v1", (), fixture.media_manifest_digest))
+    assert blocker.disposition is DecisionDisposition.REVIEW
     assert missing_issue.issue_id.startswith("issue_")
     assert missing_issue.public_record()["source_table"] == "sevamgmt_sevadar"
     assert {row[0] for row in unknown_codes} == {"UNKNOWN_CODE", "UNKNOWN_LANGUAGE"}

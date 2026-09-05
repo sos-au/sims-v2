@@ -6,7 +6,7 @@ import os
 import re
 import shutil
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -26,6 +26,10 @@ class CodeMapping:
     source_value: str
     target_value: str
     target_domains: tuple[str, ...] = ()
+    target_values: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "target_values", MappingProxyType(dict(self.target_values)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +163,7 @@ class MappingBundle:
         domain = f"{target_table}.{target_column}"
         if domain not in mapping.target_domains:
             raise MappingError(f"code mapping has no reviewed destination domain: {domain}")
-        target = _REVIEWED_CODE_TARGETS[(source_field, source_value)].get(domain)
+        target = mapping.target_values.get(domain)
         if target is None or target not in _enum_values(target_table, target_column):
             raise MappingError(f"target code is not valid for destination: {domain}")
         return target
@@ -234,26 +238,17 @@ _REVIEWED_HANDLERS = {
     ("sevamgmt_waitlist", "status_id"): ("code_lookup:Waitlist", "waitlist_entry", "status"),
     ("sevamgmt_waitlist", "transport_id"): ("code_lookup:Transport", "waitlist_entry", "transport_mode"),
 }
-_REVIEWED_CODE_TARGETS = {
-    ("Gender", "F"): {"sangat.gender": "FEMALE"},
-    ("Title", "MS"): {"sangat.title": "MS"},
-    ("Status", "ACTIVE"): {"sangat.status": "ACTIVE", "seva.status": "ACTIVE", "sevadar.status": "Active"},
-    ("Status", "CLOSED"): {"seva.status": "CLOSED", "sevadar.status": "Closed"},
-    ("Status", "INACTIV"): {"sangat.status": "INACTIVE", "seva.status": "INACTIVE"},
-    ("Status", "ONBREAK"): {"sevadar.status": "On Break"},
-    ("Status", "DRAFT"): {"rotation_cycle.status": "DRAFT", "rotation_proposal.status": "DRAFT", "sevadar.status": "Pipeline"},
-    ("Status", "BLOCK"): {"sevadar.status": "Blocked"},
-    ("Status", "SACTIVE"): {"sangat.status": "ACTIVE", "seva.status": "ACTIVE"},
-    ("Status", "SINACTI"): {"sangat.status": "INACTIVE", "seva.status": "INACTIVE"},
-    ("Status", "ACTV"): {"sangat.status": "ACTIVE", "seva.status": "ACTIVE"},
-    ("Role", "SEVADAR"): {"seva.role": "SEVADAR"},
-    ("Transport", "CAR"): {"waitlist_entry.transport_mode": "OWN_CAR"},
-    ("Waitlist", "WAITING"): {"waitlist_entry.status": "WAITING"},
-    ("Waitlist", "CONTACTED"): {"waitlist_entry.status": "CONTACTED"},
-    ("Waitlist", "ACCEPTED"): {"waitlist_entry.status": "ACCEPTED"},
-    ("Waitlist", "DECLINED"): {"waitlist_entry.status": "DECLINED"},
-    ("Waitlist", "REMOVED"): {"waitlist_entry.status": "REMOVED"},
-}
+_REVIEWED_CODE_KEYS = frozenset(
+    {
+        ("Gender", "F"), ("Title", "MS"),
+        ("Status", "ACTIVE"), ("Status", "CLOSED"), ("Status", "INACTIV"),
+        ("Status", "ONBREAK"), ("Status", "DRAFT"), ("Status", "BLOCK"),
+        ("Status", "SACTIVE"), ("Status", "SINACTI"), ("Status", "ACTV"),
+        ("Role", "SEVADAR"), ("Transport", "CAR"),
+        ("Waitlist", "WAITING"), ("Waitlist", "CONTACTED"), ("Waitlist", "ACCEPTED"),
+        ("Waitlist", "DECLINED"), ("Waitlist", "REMOVED"),
+    }
+)
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -393,33 +388,30 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
         raise MappingError("unsupported codes mapping version")
     result: dict[tuple[str, str], CodeMapping] = {}
     for index, raw in enumerate(_array(document["codes"], "codes")):
-        item = _object(raw, {"source_field", "source_value", "target_value", "target_domains"}, f"code {index}")
+        item = _object(raw, {"source_field", "source_value", "target_values"}, f"code {index}")
         key = (item.get("source_field"), item.get("source_value"))
         if not all(isinstance(value, str) for value in key) or key in result:
             raise MappingError(f"duplicate source code value: {key!r}")
-        target = item.get("target_value")
-        domains = item.get("target_domains")
-        expected_targets = _REVIEWED_CODE_TARGETS.get(key)
-        if not isinstance(target, str) or expected_targets is None:
+        if key not in _REVIEWED_CODE_KEYS:
             raise MappingError(f"unknown reviewed source code: {key!r}")
-        if not isinstance(domains, list) or not domains or any(not isinstance(domain, str) for domain in domains) or len(set(domains)) != len(domains):
-            raise MappingError(f"invalid target code domains for {key!r}")
-        if tuple(domains) != tuple(expected_targets):
-            raise MappingError(f"source code destination contract is not reviewed: {key!r}")
-        if target not in set(expected_targets.values()):
-            raise MappingError(f"target value is not reviewed for {key!r}")
-        for domain, expected_target in expected_targets.items():
+        target_values = item.get("target_values")
+        if not isinstance(target_values, dict) or not target_values or any(not isinstance(domain, str) or not isinstance(target, str) for domain, target in target_values.items()):
+            raise MappingError(f"invalid target code values for {key!r}")
+        for domain, target in target_values.items():
             try:
                 table_name, column_name = domain.split(".", 1)
                 values = _enum_values(table_name, column_name)
             except (KeyError, ValueError) as error:
                 raise MappingError(f"unknown target code domain: {domain}") from error
-            if expected_target not in values:
-                raise MappingError(f"reviewed target code is not valid for domain {domain}")
-        result[key] = CodeMapping(key[0], key[1], target, tuple(domains))
+            if target not in values:
+                raise MappingError(f"target code {target!r} is not valid for domain {domain}")
+        domains = tuple(target_values)
+        result[key] = CodeMapping(key[0], key[1], next(iter(target_values.values())), domains, target_values)
+    if set(result) != _REVIEWED_CODE_KEYS:
+        raise MappingError(f"code mapping must cover exact reviewed source values; missing={sorted(_REVIEWED_CODE_KEYS - set(result))}, extra={sorted(set(result) - _REVIEWED_CODE_KEYS)}")
+
+
     return result
-
-
 def _load_roles(root: Path, payload: bytes | None = None) -> dict[str, RoleMapping]:
     document = _object(_load_json(root / "roles.v1.json", payload), {"version", "roles", "superuser"}, "roles document")
     if document.get("version") != "v1":
@@ -532,13 +524,27 @@ def source_identity_for(schema_signature: str, ordered_row_digests: Iterable[str
     return SourceIdentity(schema_signature, media_manifest_digest, tuple(ordered_row_digests))
 
 def _known_issue_map(known_issues: Iterable[Any] | Mapping[str, Any]) -> dict[str, Any]:
-    if isinstance(known_issues, Mapping):
-        return dict(known_issues)
+    entries = known_issues.items() if isinstance(known_issues, Mapping) else ((None, issue) for issue in known_issues)
     result: dict[str, Any] = {}
-    for issue in known_issues:
-        issue_id = issue if isinstance(issue, str) else getattr(issue, "issue_id", None)
-        if not isinstance(issue_id, str):
-            raise MappingError("known issue entries must have issue IDs")
+    for supplied_id, issue in entries:
+        issue_id = getattr(issue, "issue_id", None)
+        kind = getattr(issue, "kind", None)
+        source = getattr(issue, "source", None)
+        evidence = getattr(issue, "dependent_evidence", None)
+        if not isinstance(issue_id, str) or re.fullmatch(r"issue_[0-9a-f]{64}", issue_id) is None or not isinstance(kind, str) or not kind or not isinstance(source, SourceRef):
+            raise MappingError("known issue entries require complete issue records")
+        if supplied_id is not None and supplied_id != issue_id:
+            raise MappingError("known issue mapping key does not match its issue record")
+        if not isinstance(evidence, Mapping) or set(evidence) != {"ids", "hashes"}:
+            raise MappingError("known issue entries require dependent evidence")
+        ids = evidence["ids"]
+        hashes = evidence["hashes"]
+        if not isinstance(ids, (tuple, list)) or not isinstance(hashes, (tuple, list)) or len(ids) != len(hashes) or len(set(ids)) != len(ids) or len(set(hashes)) != len(hashes):
+            raise MappingError("known issue entries require complete dependent evidence")
+        if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in ids) or any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None for value in hashes):
+            raise MappingError("known issue entries require typed dependent evidence")
+        if issue_id in result:
+            raise MappingError(f"duplicate known issue ID: {issue_id}")
         result[issue_id] = issue
     return result
 

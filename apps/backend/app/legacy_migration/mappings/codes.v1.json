@@ -1,158 +1,23 @@
 {
   "version": "v1",
   "codes": [
-    {
-      "source_field": "Gender",
-      "source_value": "F",
-      "target_value": "FEMALE",
-      "target_domains": [
-        "sangat.gender"
-      ]
-    },
-    {
-      "source_field": "Title",
-      "source_value": "MS",
-      "target_value": "MS",
-      "target_domains": [
-        "sangat.title"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "ACTIVE",
-      "target_value": "ACTIVE",
-      "target_domains": [
-        "sangat.status",
-        "seva.status",
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "CLOSED",
-      "target_value": "CLOSED",
-      "target_domains": [
-        "seva.status",
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "INACTIV",
-      "target_value": "INACTIVE",
-      "target_domains": [
-        "sangat.status",
-        "seva.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "ONBREAK",
-      "target_value": "On Break",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "DRAFT",
-      "target_value": "DRAFT",
-      "target_domains": [
-        "rotation_cycle.status",
-        "rotation_proposal.status",
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "BLOCK",
-      "target_value": "Blocked",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "SACTIVE",
-      "target_value": "ACTIVE",
-      "target_domains": [
-        "sangat.status",
-        "seva.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "SINACTI",
-      "target_value": "INACTIVE",
-      "target_domains": [
-        "sangat.status",
-        "seva.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "ACTV",
-      "target_value": "ACTIVE",
-      "target_domains": [
-        "sangat.status",
-        "seva.status"
-      ]
-    },
-    {
-      "source_field": "Role",
-      "source_value": "SEVADAR",
-      "target_value": "SEVADAR",
-      "target_domains": [
-        "seva.role"
-      ]
-    },
-    {
-      "source_field": "Transport",
-      "source_value": "CAR",
-      "target_value": "OWN_CAR",
-      "target_domains": [
-        "waitlist_entry.transport_mode"
-      ]
-    },
-    {
-      "source_field": "Waitlist",
-      "source_value": "WAITING",
-      "target_value": "WAITING",
-      "target_domains": [
-        "waitlist_entry.status"
-      ]
-    },
-    {
-      "source_field": "Waitlist",
-      "source_value": "CONTACTED",
-      "target_value": "CONTACTED",
-      "target_domains": [
-        "waitlist_entry.status"
-      ]
-    },
-    {
-      "source_field": "Waitlist",
-      "source_value": "ACCEPTED",
-      "target_value": "ACCEPTED",
-      "target_domains": [
-        "waitlist_entry.status"
-      ]
-    },
-    {
-      "source_field": "Waitlist",
-      "source_value": "DECLINED",
-      "target_value": "DECLINED",
-      "target_domains": [
-        "waitlist_entry.status"
-      ]
-    },
-    {
-      "source_field": "Waitlist",
-      "source_value": "REMOVED",
-      "target_value": "REMOVED",
-      "target_domains": [
-        "waitlist_entry.status"
-      ]
-    }
+    {"source_field":"Gender","source_value":"F","target_values":{"sangat.gender":"FEMALE"}},
+    {"source_field":"Title","source_value":"MS","target_values":{"sangat.title":"MS"}},
+    {"source_field":"Status","source_value":"ACTIVE","target_values":{"sangat.status":"ACTIVE","seva.status":"ACTIVE","sevadar.status":"Active"}},
+    {"source_field":"Status","source_value":"CLOSED","target_values":{"seva.status":"CLOSED","sevadar.status":"Closed"}},
+    {"source_field":"Status","source_value":"INACTIV","target_values":{"sangat.status":"INACTIVE","seva.status":"INACTIVE"}},
+    {"source_field":"Status","source_value":"ONBREAK","target_values":{"sevadar.status":"On Break"}},
+    {"source_field":"Status","source_value":"DRAFT","target_values":{"rotation_cycle.status":"DRAFT","rotation_proposal.status":"DRAFT","sevadar.status":"Pipeline"}},
+    {"source_field":"Status","source_value":"BLOCK","target_values":{"sevadar.status":"Blocked"}},
+    {"source_field":"Status","source_value":"SACTIVE","target_values":{"sangat.status":"ACTIVE","seva.status":"ACTIVE"}},
+    {"source_field":"Status","source_value":"SINACTI","target_values":{"sangat.status":"INACTIVE","seva.status":"INACTIVE"}},
+    {"source_field":"Status","source_value":"ACTV","target_values":{"sangat.status":"ACTIVE","seva.status":"ACTIVE"}},
+    {"source_field":"Role","source_value":"SEVADAR","target_values":{"seva.role":"SEVADAR"}},
+    {"source_field":"Transport","source_value":"CAR","target_values":{"waitlist_entry.transport_mode":"OWN_CAR"}},
+    {"source_field":"Waitlist","source_value":"WAITING","target_values":{"waitlist_entry.status":"WAITING"}},
+    {"source_field":"Waitlist","source_value":"CONTACTED","target_values":{"waitlist_entry.status":"CONTACTED"}},
+    {"source_field":"Waitlist","source_value":"ACCEPTED","target_values":{"waitlist_entry.status":"ACCEPTED"}},
+    {"source_field":"Waitlist","source_value":"DECLINED","target_values":{"waitlist_entry.status":"DECLINED"}},
+    {"source_field":"Waitlist","source_value":"REMOVED","target_values":{"waitlist_entry.status":"REMOVED"}}
   ]
 }

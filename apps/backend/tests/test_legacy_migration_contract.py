@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.legacy_migration.types import (
-    Disposition,
+    DecisionDisposition,
     MigrationDecision,
     MigrationIssue,
     RunStatus,
@@ -72,23 +72,23 @@ def test_issue_id_is_stable_and_source_reference_is_safe_to_publish() -> None:
 def test_contract_values_are_immutable_and_candidate_sealing_is_explicit() -> None:
     source = SourceRef("sangat_person", 100, "a" * 64)
     issue = MigrationIssue("duplicate_identity", source)
-    decision = MigrationDecision(issue.issue_id, Disposition.REVIEW, "b" * 64)
+    decision = MigrationDecision(issue.issue_id, DecisionDisposition.REVIEW, "b" * 64)
     sealed = decision.seal_candidate()
     with pytest.raises(FrozenInstanceError):
         source.source_table = "other"  # type: ignore[misc]
     with pytest.raises(FrozenInstanceError):
-        decision.disposition = Disposition.SKIP  # type: ignore[misc]
+        decision.disposition = DecisionDisposition.SKIP  # type: ignore[misc]
     assert not decision.candidate_sealed and sealed.candidate_sealed
     assert sealed.decision_id == decision.decision_id
 
 
 def test_changed_source_identity_changes_decision_identity() -> None:
     issue_id = MigrationIssue("unknown_code", SourceRef("configmgmt_codes", 2, "a" * 64)).issue_id
-    first = MigrationDecision(issue_id, Disposition.REVIEW, "b" * 64)
-    changed = MigrationDecision(issue_id, Disposition.REVIEW, "c" * 64)
+    first = MigrationDecision(issue_id, DecisionDisposition.REVIEW, "b" * 64)
+    changed = MigrationDecision(issue_id, DecisionDisposition.REVIEW, "c" * 64)
     assert first.decision_id != changed.decision_id
     with pytest.raises(ValueError, match="source_identity_digest"):
-        MigrationDecision(issue_id, Disposition.REVIEW, "invalid")
+        MigrationDecision(issue_id, DecisionDisposition.REVIEW, "invalid")
 
 
 def test_stage_result_has_typed_status_and_normalises_issue_ids() -> None:
