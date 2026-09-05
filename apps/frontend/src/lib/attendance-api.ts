@@ -54,6 +54,10 @@ export function useRecordAttendance(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
       qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
+      // The centre dashboard and the today roll-up are keyed separately, so a
+      // new record is invisible on those screens without these.
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll });
     },
   });
 }

@@ -7129,6 +7129,8 @@ export interface components {
             /** Centre Id */
             centre_id: string;
             current_seva?: components["schemas"]["SevaAreaSummary"] | null;
+            /** Email */
+            email?: string | null;
             /** First Name */
             first_name: string | null;
             gender: components["schemas"]["GenderEnum"] | null;
