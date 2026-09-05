@@ -96,34 +96,6 @@
       ]
     },
     {
-      "source_field": "Event Type",
-      "source_value": "REGS",
-      "target_value": "OTHER",
-      "target_domains": [
-        "sangat.title",
-        "sangat_address.address_type",
-        "emergency_contact.relationship",
-        "waitlist_entry.transport_mode"
-      ]
-    },
-    {
-      "source_field": "Category",
-      "source_value": "SYN",
-      "target_value": "OTHER",
-      "target_domains": [
-        "sangat.title",
-        "sangat_address.address_type"
-      ]
-    },
-    {
-      "source_field": "Seva Area",
-      "source_value": "KITCHEN",
-      "target_value": "OTHER",
-      "target_domains": [
-        "waitlist_entry.transport_mode"
-      ]
-    },
-    {
       "source_field": "Role",
       "source_value": "SEVADAR",
       "target_value": "SEVADAR",
@@ -140,18 +112,73 @@
       ]
     },
     {
-      "source_field": "Language",
-      "source_value": "HIN",
-      "target_value": "OTHER",
-      "target_domains": [
-        "sangat.title",
-        "sangat_address.address_type"
-      ]
-    },
-    {
       "source_field": "Waitlist",
       "source_value": "WAITING",
       "target_value": "WAITING",
+      "target_domains": [
+        "waitlist_entry.status"
+      ]
+    },
+    {
+      "source_field": "SevadarStatus",
+      "source_value": "ACTIVE",
+      "target_value": "Active",
+      "target_domains": [
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "SevadarStatus",
+      "source_value": "DRAFT",
+      "target_value": "Pipeline",
+      "target_domains": [
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "SevadarStatus",
+      "source_value": "CLOSED",
+      "target_value": "Closed",
+      "target_domains": [
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "WaitlistStatus",
+      "source_value": "WAITING",
+      "target_value": "WAITING",
+      "target_domains": [
+        "waitlist_entry.status"
+      ]
+    },
+    {
+      "source_field": "WaitlistStatus",
+      "source_value": "CONTACTED",
+      "target_value": "CONTACTED",
+      "target_domains": [
+        "waitlist_entry.status"
+      ]
+    },
+    {
+      "source_field": "WaitlistStatus",
+      "source_value": "ACCEPTED",
+      "target_value": "ACCEPTED",
+      "target_domains": [
+        "waitlist_entry.status"
+      ]
+    },
+    {
+      "source_field": "WaitlistStatus",
+      "source_value": "DECLINED",
+      "target_value": "DECLINED",
+      "target_domains": [
+        "waitlist_entry.status"
+      ]
+    },
+    {
+      "source_field": "WaitlistStatus",
+      "source_value": "REMOVED",
+      "target_value": "REMOVED",
       "target_domains": [
         "waitlist_entry.status"
       ]

@@ -93,6 +93,13 @@ class SourceIdentity:
     def source_identity_digest(self) -> str:
         return self.digest
 
+def _deep_freeze(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _deep_freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_deep_freeze(item) for item in value)
+    return value
+
 
 @dataclass(frozen=True, slots=True)
 class MappingBundle:
@@ -103,7 +110,13 @@ class MappingBundle:
     roles: Mapping[str, RoleMapping]
     decisions_schema: Mapping[str, Any]
     raw_files: Mapping[str, bytes]
+
     def __post_init__(self) -> None:
+        object.__setattr__(self, "tables", MappingProxyType(dict(self.tables)))
+        object.__setattr__(self, "fields", _deep_freeze(self.fields))
+        object.__setattr__(self, "codes", MappingProxyType(dict(self.codes)))
+        object.__setattr__(self, "roles", MappingProxyType(dict(self.roles)))
+        object.__setattr__(self, "decisions_schema", _deep_freeze(self.decisions_schema))
         object.__setattr__(self, "raw_files", MappingProxyType(dict(self.raw_files)))
     @classmethod
     def load(cls, root: Path | None = None, *, source_connection: Any | None = None) -> MappingBundle:
@@ -203,7 +216,7 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
     }
 
 _ALLOWED_TRANSFORMS = frozenset(
-    {"qr_digest", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment"}
+    {"qr_digest", "language_lookup", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "code_lookup:SevadarStatus", "code_lookup:WaitlistStatus", "code_lookup:Transport", "code_lookup:Role", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment"}
 )
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
@@ -411,6 +424,8 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     roles = _load_roles(root, raw_files["roles.v1.json"])
     schema = _load_json(root / "decisions.schema.json", raw_files["decisions.schema.json"])
     _object(schema, {"$schema", "title", "type", "items"}, "decisions schema")
+    if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema" or schema.get("title") != "Legacy migration reviewed decisions":
+        raise MappingError("decisions schema metadata differs from the reviewed contract")
     if schema.get("type") != "array":
         raise MappingError("decisions schema must describe an array")
     items = _object(schema.get("items"), {"type", "additionalProperties", "required", "properties", "allOf"}, "decision item schema")
@@ -527,10 +542,10 @@ def validate_decisions(
     known_issues: Iterable[Any] | Mapping[str, Any],
     *,
     known_centre_ids: Iterable[str] | None = None,
-) -> tuple[dict[str, Any], ...]:
+)-> tuple[Mapping[str, Any], ...]:
     issues = _known_issue_map(known_issues)
     centres = None if known_centre_ids is None else set(known_centre_ids)
-    validated: list[dict[str, Any]] = []
+    validated: list[Mapping[str, Any]] = []
     seen: set[str] = set()
     for index, raw in enumerate(decisions):
         if not isinstance(raw, Mapping):
@@ -556,7 +571,7 @@ def validate_decisions(
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
         if needs_access and item["resolution"] == "MIGRATE" and centres is None:
             raise MappingError("reviewed centre inventory is required for access decisions")
-        if needs_access and item["resolution"] == "MIGRATE":
+        if needs_access and item["resolution"] in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:
             evidence = getattr(issue, "dependent_evidence", None)
             if not evidence or not evidence.get("ids") or not evidence.get("hashes") or len(evidence["ids"]) != len(evidence["hashes"]):
                 raise MappingError("access decisions require complete dependent row evidence")
@@ -579,7 +594,7 @@ def validate_decisions(
             expected_hashes = tuple(evidence.get("hashes", ()))
             if tuple(dependent_ids or ()) != expected_ids or tuple(dependent_hashes or ()) != expected_hashes:
                 raise MappingError("dependent exceptions do not match affected row evidence")
-        validated.append(item)
+        validated.append(_deep_freeze(item))
     return tuple(validated)
 def _relationship_ref(kind: str, value: str) -> SourceRef:
     table = "auth_group" if kind == "group" else "auth_permission"
@@ -628,7 +643,7 @@ def resolve_role(
     return RoleAssignment(mapping.role, "centre", mapping.permissions, True)
 
 
-CLOSED_ROLE_POLICY = _load_roles(Path(__file__).with_name("mappings"))
+CLOSED_ROLE_POLICY = MappingProxyType(_load_roles(Path(__file__).with_name("mappings")))
 
 
 validate_mapping_bundle = load_mapping_bundle

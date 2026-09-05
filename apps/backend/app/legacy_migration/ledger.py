@@ -108,7 +108,9 @@ class DispositionLedger:
             raise ValueError(f"unexpected source row: {key!r}")
         requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
         requires_archive = entry.disposition in {Disposition.REVIEW, Disposition.SKIP, Disposition.RETAIN, Disposition.TRANSFORMED}
-        if (bool(entry.target_ref), bool(entry.archive_ref)) != (requires_target, requires_archive):
+        target_present = isinstance(entry.target_ref, str) and bool(entry.target_ref.strip())
+        archive_present = isinstance(entry.archive_ref, str) and bool(entry.archive_ref.strip())
+        if (target_present, archive_present) != (requires_target, requires_archive):
             raise ValueError(f"{entry.disposition.value} rows require exact target/archive references")
         self._entries[key] = entry
 

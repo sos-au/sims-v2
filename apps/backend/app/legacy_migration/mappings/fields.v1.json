@@ -678,8 +678,10 @@
         },
         {
           "source_column": "status_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "sevadar",
+          "transform": "code_lookup:SevadarStatus"
         },
         {
           "source_column": "induction_completed",
@@ -740,8 +742,10 @@
         },
         {
           "source_column": "codes_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "language_id",
+          "target_table": "sevadar_language",
+          "transform": "language_lookup"
         }
       ]
     },
@@ -1100,8 +1104,10 @@
         },
         {
           "source_column": "role_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "role",
+          "target_table": "seva",
+          "transform": "code_lookup:Role"
         },
         {
           "source_column": "sevadar_id",
@@ -1110,8 +1116,10 @@
         },
         {
           "source_column": "status_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "seva",
+          "transform": "code_lookup:Status"
         },
         {
           "source_column": "comments",
@@ -1200,13 +1208,17 @@
         },
         {
           "source_column": "status_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "waitlist_entry",
+          "transform": "code_lookup:WaitlistStatus"
         },
         {
           "source_column": "transport_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "transport_mode",
+          "target_table": "waitlist_entry",
+          "transform": "code_lookup:Transport"
         }
       ]
     },
