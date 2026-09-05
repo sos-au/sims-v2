@@ -7384,6 +7384,11 @@
             ],
             "title": "Last Name"
           },
+          "password_change_required": {
+            "default": false,
+            "title": "Password Change Required",
+            "type": "boolean"
+          },
           "username": {
             "title": "Username",
             "type": "string"

@@ -30,7 +30,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 # ---------------------------------------------------------------------------
 
 
-def _get_current_user(request: Request, db: SessionDep) -> User:
+def _resolve_current_user(request: Request, db: SessionDep, *, allow_restricted: bool) -> User:
     """Resolve current local-session cookie and enforce CSRF for mutations."""
     try:
         user, auth_session = local_auth.authenticate_session(
@@ -41,6 +41,11 @@ def _get_current_user(request: Request, db: SessionDep) -> User:
             if origin is not None and not settings.is_allowed_origin(origin):
                 raise local_auth.AuthError("Untrusted request origin")
             local_auth.validate_csrf(request.headers.get("x-csrf-token"), auth_session)
+        if auth_session.restricted and not allow_restricted:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="PASSWORD_CHANGE_REQUIRED",
+            )
     except local_auth.AuthError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -50,7 +55,16 @@ def _get_current_user(request: Request, db: SessionDep) -> User:
     return user
 
 
+def _get_current_user(request: Request, db: SessionDep) -> User:
+    return _resolve_current_user(request, db, allow_restricted=False)
+
+
+def _get_current_user_allow_restricted(request: Request, db: SessionDep) -> User:
+    return _resolve_current_user(request, db, allow_restricted=True)
+
+
 CurrentUser = Annotated[User, Depends(_get_current_user)]
+CurrentUserAllowRestricted = Annotated[User, Depends(_get_current_user_allow_restricted)]
 
 
 def _get_current_auth_session(request: Request, _user: CurrentUser) -> AuthSession:

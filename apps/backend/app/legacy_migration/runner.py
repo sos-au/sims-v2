@@ -35,7 +35,7 @@ from app.legacy_migration.source import (
     open_source,
     iter_row_manifests,
 )
-from app.legacy_migration.stages import STAGE_ORDER, migrate_people, migrate_reference
+from app.legacy_migration.stages import STAGE_ORDER, migrate_identities, migrate_people, migrate_reference
 from app.legacy_migration.stages.people import family_decision_issues
 from app.legacy_migration.types import (
     Disposition,
@@ -419,6 +419,15 @@ def _candidate_manifest(
 
 def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator[SourceRef]:
     for table in (
+        "configmgmt_sotsuser",
+        "configmgmt_sotsgroup",
+        "configmgmt_sotsuser_groups",
+        "configmgmt_sotsuser_user_permissions",
+        "auth_group",
+        "auth_group_permissions",
+        "auth_permission",
+        "django_content_type",
+        "django_session",
         "configmgmt_centre",
         "configmgmt_codes",
         "configmgmt_address",
@@ -649,6 +658,13 @@ def run_migration(
                     result = (
                         migrate_reference(context, source, batch_size=config.batch_size)
                         if stage == "reference"
+                        else migrate_identities(
+                            context,
+                            source,
+                            validated_decisions,
+                            batch_size=config.batch_size,
+                        )
+                        if stage == "identities"
                         else migrate_people(
                             context,
                             source,

@@ -10,6 +10,7 @@ import { Icon } from "@/components/icon";
 
 interface LoginResponse {
   csrf_token: string;
+  password_change_required?: boolean;
 }
 
 function redirectTarget(): string {
@@ -40,7 +41,9 @@ export default function SignInPage() {
       });
       applyAuthenticatedSession(data.csrf_token);
       React.startTransition(() => {
-        router.replace(redirectTarget());
+        router.replace(
+          data.password_change_required ? "/change-password" : redirectTarget(),
+        );
         router.refresh();
       });
     } catch (loginError) {

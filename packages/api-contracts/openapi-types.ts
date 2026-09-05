@@ -5563,6 +5563,11 @@ export interface components {
             id: string;
             /** Last Name */
             last_name?: string | null;
+            /**
+             * Password Change Required
+             * @default false
+             */
+            password_change_required: boolean;
             /** Username */
             username: string;
         };

@@ -1,0 +1,375 @@
+"""Legacy Django identity, credential and role migration stage."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import json
+import re
+import sqlite3
+from collections import Counter
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from uuid import uuid5
+
+from sqlmodel import Session, select
+
+from app.legacy_migration.context import LEGACY_MIGRATION_NAMESPACE, MigrationContext
+from app.legacy_migration.ledger import LedgerEntry
+from app.legacy_migration.mappings import MappingBundle, MappingError, RoleAssignment, resolve_role
+from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, RunStatus, StageResult
+from app.models.role_enum import PERMISSIONS, Role as RoleEnum, permission_id, role_id
+from app.models.user import (
+    IdentityAccount,
+    LocalCredential,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserCentreRole,
+)
+
+
+LEGACY_MIN_ITERATIONS = 1_000
+LEGACY_MAX_ITERATIONS = 1_000_000
+LEGACY_MAX_SALT_BYTES = 48
+_DJANGO_BASE64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+
+
+@dataclass(frozen=True, slots=True)
+class DjangoPassword:
+    password_hash: str
+    password_salt: str
+    iterations: int
+    salt_text: str
+
+
+def _decode_canonical(value: str, *, label: str) -> bytes:
+    if not value or not _DJANGO_BASE64.fullmatch(value) or len(value) % 4:
+        raise ValueError(f"invalid {label} base64")
+    try:
+        decoded = base64.b64decode(value.encode("ascii"), validate=True)
+    except (UnicodeEncodeError, binascii.Error) as error:
+        raise ValueError(f"invalid {label} base64") from error
+    if base64.b64encode(decoded).decode("ascii") != value:
+        raise ValueError(f"noncanonical {label} base64")
+    return decoded
+
+
+def parse_django_pbkdf2(encoded: str) -> DjangoPassword:
+    """Parse exactly the reviewed Django PBKDF2-SHA256 format."""
+    if not isinstance(encoded, str):
+        raise ValueError("password hash must be text")
+    parts = encoded.split("$")
+    if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
+        raise ValueError("unsupported password hash algorithm")
+    _, iteration_text, salt_text, digest_text = parts
+    if not iteration_text.isdecimal() or str(int(iteration_text)) != iteration_text:
+        raise ValueError("invalid PBKDF2 iteration count")
+    iterations = int(iteration_text)
+    if not LEGACY_MIN_ITERATIONS <= iterations <= LEGACY_MAX_ITERATIONS:
+        raise ValueError("PBKDF2 iteration count is outside the reviewed bound")
+    try:
+        salt_bytes = salt_text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError("invalid password salt") from error
+    if not salt_bytes or len(salt_bytes) > LEGACY_MAX_SALT_BYTES:
+        raise ValueError("password salt is empty or oversized")
+    digest = _decode_canonical(digest_text, label="password digest")
+    if len(digest) != hashlib.sha256().digest_size:
+        raise ValueError("password digest must be exactly 32 bytes")
+    return DjangoPassword(
+        password_hash=digest_text,
+        password_salt=base64.b64encode(salt_bytes).decode("ascii"),
+        iterations=iterations,
+        salt_text=salt_text,
+    )
+
+
+def _rows(source: sqlite3.Connection, table: str, order_by: str, *, batch_size: int) -> Iterator[sqlite3.Row]:
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    cursor = source.execute(f'SELECT * FROM "{table}" ORDER BY {order_by}')
+    while True:
+        batch = cursor.fetchmany(batch_size)
+        if not batch:
+            return
+        yield from batch
+
+
+def _parse_datetime(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        result = value
+    else:
+        try:
+            result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError as error:
+            raise ValueError("invalid legacy user date") from error
+    return result if result.tzinfo is not None else result.replace(tzinfo=timezone.utc)
+
+
+def _record(context: MigrationContext, source: SourceRef, disposition: Disposition, *, target: str | None = None, archive: str | None = None, reason: str = "") -> None:
+    if context.ledger is not None:
+        context.ledger.add(LedgerEntry(source, disposition, target_ref=target, archive_ref=archive, reason=reason))
+
+
+def _issue(context: MigrationContext, kind: str, source: SourceRef, summary: str, *, dependent: tuple[SourceRef, ...] = ()) -> str:
+    issue = MigrationIssue(
+        kind,
+        source,
+        summary,
+        dependent_row_ids=tuple(item.source_primary_key for item in dependent),
+        dependent_row_hashes=tuple(item.source_row_hash for item in dependent),
+    )
+    context.add_issue(issue)
+    return issue.issue_id
+
+
+def _decision(context: MigrationContext, issue_id: str | None) -> Mapping[str, Any] | None:
+    if issue_id is None:
+        return None
+    return next((item for item in context.decisions if item.get("issue_id") == issue_id), None)
+
+
+def _custom_role_id(context: MigrationContext, role: str, centre_id: str) -> str:
+    return str(uuid5(LEGACY_MIGRATION_NAMESPACE, f"{context.source_system}\x00custom-role\x00{role}\x00{centre_id}"))
+
+
+def _role_row(session: Session, context: MigrationContext, assignment: RoleAssignment, centre_id: str) -> Role:
+    role_name = assignment.role
+    if role_name is None:
+        raise MappingError("active role assignment is missing a role")
+    if role_name in {member.value for member in RoleEnum}:
+        identifier = role_id(RoleEnum(role_name))
+        role = session.get(Role, identifier)
+    else:
+        identifier = _custom_role_id(context, role_name, centre_id)
+        role = session.get(Role, identifier)
+    if role is None:
+        role = Role(
+            id=identifier,
+            name=role_name,
+            label=role_name.replace("_", " ").title(),
+            label_key=f"legacy:{role_name}:{centre_id}",
+            description="Imported legacy access role",
+            is_default=False,
+            is_national=assignment.scope == "national",
+            is_system=role_name in {member.value for member in RoleEnum},
+            is_active=True,
+            owner_centre_id=None if assignment.scope == "national" else centre_id,
+        )
+        session.add(role)
+        session.flush()
+    for permission in assignment.permissions:
+        if permission not in PERMISSIONS:
+            raise MappingError(f"permission absent from target catalogue: {permission}")
+        permission_row = session.get(Permission, permission_id(permission))
+        if permission_row is None:
+            raise MappingError(f"target permission is not seeded: {permission}")
+        if session.exec(
+            select(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == permission_row.id,
+            )
+        ).first() is None:
+            session.add(RolePermission(role_id=role.id, permission_id=permission_row.id))
+    return role
+
+
+def _relationship_rows(source: sqlite3.Connection, user_id: Any) -> tuple[tuple[str, ...], tuple[str, ...], dict[tuple[str, str], SourceRef], tuple[SourceRef, ...]]:
+    group_names: dict[Any, str] = {
+        row["id"]: row["name"]
+        for row in source.execute(
+            'SELECT "id", "name" FROM "auth_group" WHERE "id" IN (SELECT "group_id" FROM "configmgmt_sotsuser_groups" WHERE "sotsuser_id" = ?) ORDER BY "id"',
+            (user_id,),
+        )
+    }
+    groups: list[str] = []
+    permissions: list[str] = []
+    refs: dict[tuple[str, str], SourceRef] = {}
+    dependent: list[SourceRef] = []
+    for row in source.execute(
+        'SELECT * FROM "configmgmt_sotsuser_groups" WHERE "sotsuser_id" = ? ORDER BY "id"',
+        (user_id,),
+    ):
+        ref = SourceRef.from_row("configmgmt_sotsuser_groups", row["id"], dict(row))
+        dependent.append(ref)
+        name = group_names.get(row["group_id"], "")
+        if name:
+            groups.append(name)
+            refs[("group", name)] = ref
+    for row in source.execute(
+        'SELECT j.*, p.codename FROM "configmgmt_sotsuser_user_permissions" j JOIN "auth_permission" p ON p.id = j.permission_id WHERE j.sotsuser_id = ? ORDER BY j.id',
+        (user_id,),
+    ):
+        ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
+        dependent.append(ref)
+        permission = str(row["codename"])
+        permissions.append(permission)
+        refs[("direct_permission", permission)] = ref
+    return tuple(groups), tuple(permissions), refs, tuple(dependent)
+
+
+def _role_assignment(context: MigrationContext, user: Mapping[str, Any], groups: tuple[str, ...], direct_permissions: tuple[str, ...], refs: Mapping[tuple[str, str], SourceRef], dependent: tuple[SourceRef, ...], source_ref: SourceRef) -> tuple[RoleAssignment, Mapping[str, Any] | None, str | None]:
+    assignment = resolve_role(
+        is_superuser=bool(user["is_superuser"]),
+        is_active=bool(user["is_active"]),
+        centre_id=user["centre_id"],
+        groups=groups,
+        direct_permissions=direct_permissions,
+        relationship_refs=refs,
+    )
+    if assignment.active:
+        return assignment, None, None
+    issue_kind = "inactive_user" if assignment.blocked_reason == "inactive user" else (
+        "direct_permission" if direct_permissions else "multi_group" if len(groups) != 1 else "unknown_group" if groups and groups[0] not in context.mapping_bundle.roles else "missing_centre"
+    )
+    issue_id = _issue(context, issue_kind, source_ref, assignment.blocked_reason or "legacy role requires review", dependent=dependent)
+    decision = _decision(context, issue_id)
+    if decision and decision.get("resolution") == "MIGRATE" and decision.get("approved_role") and decision.get("selected_centre_id"):
+        selected_role = str(decision["approved_role"])
+        selected_centre = str(decision["selected_centre_id"])
+        permissions = tuple(context.mapping_bundle.role(next((name for name, mapping in context.mapping_bundle.roles.items() if mapping.role == selected_role), "")).permissions) if selected_role not in {member.value for member in RoleEnum} else tuple()
+        if selected_role in {member.value for member in RoleEnum}:
+            from app.models.role_enum import ROLE_PERMISSIONS
+            permissions = tuple(sorted(ROLE_PERMISSIONS[RoleEnum(selected_role)]))
+        return RoleAssignment(selected_role, "centre", permissions, True), decision, issue_id
+    return assignment, decision, issue_id
+
+
+def migrate_identities(context: MigrationContext, source: sqlite3.Connection, decisions: tuple[Mapping[str, Any], ...] = (), *, batch_size: int = 256) -> StageResult:
+    """Import users and local credentials, with explicit role and session policy."""
+    if decisions:
+        context.decisions = tuple(decisions)
+    session = context.target_session
+    bundle = context.mapping_bundle or MappingBundle.load(source_connection=source)
+    context.mapping_bundle = bundle
+    issues: list[str] = []
+    processed = 0
+    counts: Counter[str] = Counter()
+    try:
+        with session.begin():
+            for row in _rows(source, "configmgmt_sotsgroup", '"group_ptr_id"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("configmgmt_sotsgroup", row["group_ptr_id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-role:{row['group_ptr_id']}", reason="role policy is authoritative")
+            for row in _rows(source, "auth_group", '"id"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("auth_group", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-group:{row['id']}", reason="role policy is authoritative")
+            for row in _rows(source, "auth_group_permissions", '"id"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("auth_group_permissions", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-group-permission:{row['id']}", reason="role policy is authoritative")
+            for row in _rows(source, "auth_permission", '"id"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("auth_permission", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-permission:{row['id']}", reason="legacy permission catalogue is not imported")
+            for row in _rows(source, "django_content_type", '"id"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("django_content_type", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:django-content-type:{row['id']}", reason="legacy permission catalogue is not imported")
+            for row in _rows(source, "django_session", '"session_key"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("django_session", row["session_key"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:django-session:{row['session_key']}", reason="Django sessions are never imported")
+                counts["django_sessions_skipped"] += 1
+            for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
+                _record(context, SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-user-permission:{row['id']}", reason="direct permissions require reviewed role assignment")
+            for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
+                # The relationship is recorded again as transformed or quarantined below.
+                pass
+            for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
+                values = dict(row)
+                source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
+                try:
+                    parsed = parse_django_pbkdf2(values["password"])
+                    joined = _parse_datetime(values["date_joined"])
+                    last_login = _parse_datetime(values["last_login"])
+                    user_id = str(context.target_id("configmgmt_sotsuser", values["id"]))
+                    user = User(
+                        id=user_id,
+                        username=str(values["username"]).strip().casefold(),
+                        email=str(values["email"]).strip().casefold() or None,
+                        first_name=values["first_name"] or None,
+                        last_name=values["last_name"] or None,
+                        is_active=bool(values["is_active"]),
+                        last_login_at=last_login,
+                        created_at=joined or datetime.now(timezone.utc),
+                        updated_at=joined or datetime.now(timezone.utc),
+                    )
+                    session.add(user)
+                    session.add(
+                        IdentityAccount(
+                            id=str(context.target_id("identity_account", values["id"])),
+                            user_id=user_id,
+                            provider="local",
+                            issuer="sims-local",
+                            subject=user.username,
+                            email=user.email,
+                            verified_at=joined,
+                            created_at=joined or datetime.now(timezone.utc),
+                            updated_at=joined or datetime.now(timezone.utc),
+                        )
+                    )
+                    session.add(
+                        LocalCredential(
+                            id=str(context.target_id("local_credential", values["id"])),
+                            user_id=user_id,
+                            password_hash=parsed.password_hash,
+                            password_salt=parsed.password_salt,
+                            iterations=parsed.iterations,
+                            force_change=bool(values["must_change_password"]),
+                            password_changed_at=joined or datetime.now(timezone.utc),
+                            created_at=joined or datetime.now(timezone.utc),
+                            updated_at=joined or datetime.now(timezone.utc),
+                        )
+                    )
+                    groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
+                    assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
+                    if issue_id is not None and issue_id not in issues:
+                        issues.append(issue_id)
+                    if assignment.active:
+                        centre_source = decision.get("selected_centre_id") if decision else values["centre_id"]
+                        if assignment.scope == "national":
+                            centre_id = None
+                        elif centre_source is not None:
+                            centre_id = str(context.target_id("configmgmt_centre", centre_source))
+                        else:
+                            raise MappingError("active centre role has no centre")
+                        role = _role_row(session, context, assignment, centre_id or "national")
+                        assignment_id = str(context.target_id("configmgmt_sotsuser_groups", dependent[0].source_primary_key if dependent else f"user:{values['id']}:{role.id}"))
+                        session.add(UserCentreRole(id=assignment_id, user_id=user_id, role_id=role.id, centre_id=centre_id, granted_at=joined or datetime.now(timezone.utc), valid_from=joined or datetime.now(timezone.utc), grant_source="LEGACY_MIGRATION"))
+                        counts["role_assignments"] += 1
+                    else:
+                        counts["role_assignments_blocked"] += 1
+                    _record(context, source_ref, Disposition.MIGRATE, target=user_id)
+                    counts["users"] += 1
+                    counts["credentials"] += 1
+                    processed += 1
+                except (MappingError, TypeError, ValueError, KeyError) as error:
+                    issue_id = _issue(context, "identity_invalid", source_ref, str(error))
+                    issues.append(issue_id)
+                    _record(context, source_ref, Disposition.QUARANTINED, reason="identity row failed reviewed validation")
+            for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
+                ref = SourceRef.from_row("configmgmt_sotsuser_groups", row["id"], dict(row))
+                _record(
+                    context,
+                    ref,
+                    Disposition.TRANSFORMED,
+                    target=str(context.target_id("configmgmt_sotsuser_groups", row["id"])),
+                    archive=f"archive:legacy-user-group:{row['id']}",
+                    reason="role assignment relationship consumed",
+                )
+        report = {
+            "format": "legacy-identity-reconciliation-v1",
+            "counts": dict(sorted(counts.items())),
+            "issue_count": len(issues),
+            "pii": False,
+        }
+        Path(context.media_staging_root).mkdir(parents=True, exist_ok=True)
+        (Path(context.media_staging_root) / "identity-reconciliation.json").write_text(json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n")
+        return StageResult("identities", RunStatus.BLOCKED if issues else RunStatus.SUCCEEDED, processed, tuple(issues))
+    except Exception as error:
+        session.rollback()
+        return StageResult("identities", RunStatus.FAILED, processed, tuple(issues), str(error))
+
+
+run_identities_stage = migrate_identities
+migrate_identity = migrate_identities
+
+__all__ = ["DjangoPassword", "LEGACY_MAX_ITERATIONS", "LEGACY_MIN_ITERATIONS", "migrate_identities", "migrate_identity", "parse_django_pbkdf2", "run_identities_stage"]
