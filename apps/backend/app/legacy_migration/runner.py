@@ -336,16 +336,13 @@ def run_migration(
         blocked = False
         digest: str | None = None
         with open_source(source_db, config=config) as source:
-            current_manifest = build_source_manifest(
-                source_db,
-                config=config,
-                media_manifest_digest=media_digest,
-            )
+            current_manifest, current_media_digest = _source_manifest(source_db, source_media, config)
             if (
                 current_manifest.source_sha256 != manifest.source_sha256
                 or current_manifest.source_identity_digest != manifest.source_identity_digest
+                or current_media_digest != media_digest
             ):
-                raise RuntimeError("source changed after manifest creation")
+                raise RuntimeError("source or media changed after manifest creation")
             bundle = MappingBundle.load(source_connection=source)
             bundle.copy_to(run_root)
             ledger = DispositionLedger(expected_sources=_stage_sources(source, config))

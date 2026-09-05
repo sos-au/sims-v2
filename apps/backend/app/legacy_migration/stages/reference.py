@@ -75,9 +75,9 @@ def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> 
             for row in _rows(source, "configmgmt_centre", '"centre_id"'):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_centre", values["centre_id"], values)
-                target_id = str(context.target_id("configmgmt_centre", values["centre_id"]))
                 try:
                     mapped = _mapped_fields(bundle, "configmgmt_centre", values)
+                    target_id = str(context.target_id("configmgmt_centre", values["centre_id"]))
                     mapped.update({"id": target_id, "code": f"L{values['centre_id']}"})
                     session.add(Centre(**mapped))
                     _record(context, source_ref, Disposition.MIGRATE, target=target_id)

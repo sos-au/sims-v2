@@ -58,3 +58,8 @@
 - Invalid suburb mappings now remain quarantined without a duplicate transformed ledger entry.
 - `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_people.py tests/test_legacy_migration_contract.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_source.py tests/test_legacy_migration_ledger.py -q` — `46 passed`.
 - Migration module compilation and the narrow Alembic upgrade/downgrade/upgrade smoke passed.
+
+## Review round 5 verification
+
+- The post-initialisation source check now rebuilds both database and media manifests and requires both digests to match the original manifest.
+- People and family centre resolution uses only centres successfully imported by the reference stage.

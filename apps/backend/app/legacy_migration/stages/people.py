@@ -59,10 +59,11 @@ def _rows(connection: sqlite3.Connection, table: str, order: str) -> list[sqlite
 
 
 def _centre_ids(context: MigrationContext, source: sqlite3.Connection) -> dict[str, Any]:
-    del context
+    del source
     return {
-        str(row[0]): row[0]
-        for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
+        str(primary_key): primary_key
+        for table, primary_key in context.source_to_target_ids
+        if table == "configmgmt_centre"
     }
 
 
