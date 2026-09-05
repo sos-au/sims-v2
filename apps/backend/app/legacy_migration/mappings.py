@@ -8,6 +8,7 @@ import shutil
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
 from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, source_identity_digest
@@ -24,6 +25,7 @@ class CodeMapping:
     source_field: str
     source_value: str
     target_value: str
+    target_domains: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +103,8 @@ class MappingBundle:
     roles: Mapping[str, RoleMapping]
     decisions_schema: Mapping[str, Any]
     raw_files: Mapping[str, bytes]
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "raw_files", MappingProxyType(dict(self.raw_files)))
     @classmethod
     def load(cls, root: Path | None = None, *, source_connection: Any | None = None) -> MappingBundle:
         return load_mapping_bundle(root, source_connection=source_connection)
@@ -184,6 +188,9 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
         **{group: (role, "centre", permissions) for group, (role, permissions) in _APPROVED_CUSTOM_PERMISSIONS.items()},
     }
 
+_ALLOWED_TRANSFORMS = frozenset(
+    {"qr_digest", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "reviewed_user_centre_role_assignment", "reviewed_role_assignment"}
+)
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -291,6 +298,9 @@ def _load_fields(
                     raise MappingError(f"unknown target column {target_table}.{target} for {source}.{name}")
             if action in {"archive", "security_retire"} and target is not None:
                 raise MappingError(f"retired field cannot have target handler: {source}.{name}")
+            transform = column.get("transform")
+            if transform is not None and transform not in _ALLOWED_TRANSFORMS:
+                raise MappingError(f"unknown field transform for {source}.{name}: {transform!r}")
             if name == "qr_code" and (action != "transform" or column.get("transform") != "qr_digest" or target_table != "qr_credential" or target != "token_digest"):
                 raise MappingError("legacy QR tokens require the digest-only qr_digest transform")
             if tables[source].action == "security_retire" and action != "security_retire":
@@ -309,17 +319,26 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
     document = _object(_load_json(root / "codes.v1.json", payload), {"version", "codes"}, "codes document")
     result: dict[tuple[str, str], CodeMapping] = {}
     for index, raw in enumerate(_array(document["codes"], "codes")):
-        item = _object(raw, {"source_field", "source_value", "target_value"}, f"code {index}")
+        item = _object(raw, {"source_field", "source_value", "target_value", "target_domains"}, f"code {index}")
         key = (item.get("source_field"), item.get("source_value"))
         if not all(isinstance(value, str) for value in key) or key in result:
             raise MappingError(f"duplicate source code value: {key!r}")
         target = item.get("target_value")
+        domains = item.get("target_domains")
         if not isinstance(target, str) or target not in _ALLOWED_TARGET_CODES:
             raise MappingError(f"unknown target code enum: {target!r}")
-        field_values = _CODE_TARGET_VALUES.get(key[0])
-        if field_values is not None and target not in field_values:
-            raise MappingError(f"target code {target!r} is not valid for source field {key[0]}")
-        result[key] = CodeMapping(key[0], key[1], target)
+        if not isinstance(domains, list) or not domains or any(not isinstance(domain, str) for domain in domains) or len(set(domains)) != len(domains):
+            raise MappingError(f"invalid target code domains for {key!r}")
+        domain_values = set()
+        for domain in domains:
+            try:
+                table_name, column_name = domain.split(".", 1)
+                domain_values.update(_enum_values(table_name, column_name))
+            except (KeyError, ValueError) as error:
+                raise MappingError(f"unknown target code domain: {domain}") from error
+        if target not in domain_values:
+            raise MappingError(f"target code {target!r} is not valid for domains {domains}")
+        result[key] = CodeMapping(key[0], key[1], target, tuple(domains))
     return result
 
 
@@ -450,10 +469,6 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
     for key in ("dependent_row_ids", "dependent_row_hashes"):
         if key in item and not isinstance(item[key], list):
             raise MappingError(f"invalid {key} at {index}")
-    if "dependent_row_ids" in item:
-        values = item["dependent_row_ids"]
-        if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in values) or len(set(values)) != len(values):
-            raise MappingError(f"invalid dependent row IDs at {index}")
     if "dependent_row_hashes" in item:
         values = item["dependent_row_hashes"]
         if any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None for value in values) or len(set(values)) != len(values):
@@ -490,9 +505,13 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         if selected_centre is not None and centres is not None and selected_centre not in centres:
             raise MappingError(f"selected centre is not in the reviewed centre inventory: {selected_centre}")
+        if selected_centre is not None and centres is None:
+            raise MappingError("reviewed centre inventory is required for selected centre decisions")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
+        if needs_access and item["resolution"] == "MIGRATE" and centres is None:
+            raise MappingError("reviewed centre inventory is required for access decisions")
         if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None):
             raise MappingError("centre and role selections are valid only for MIGRATE access decisions")
         if needs_access and item["resolution"] == "MIGRATE" and (selected_centre is None or approved_role is None):
@@ -531,14 +550,16 @@ def resolve_role(
 ) -> RoleAssignment:
     groups = tuple(groups)
     direct_permissions = tuple(direct_permissions)
+    if (groups or direct_permissions) and relationship_refs is None:
+        raise MappingError("canonical relationship refs are required for attached relationships")
     refs = relationship_refs or {}
+    if any(("group", group) not in refs for group in groups) or any(("direct_permission", permission) not in refs for permission in direct_permissions):
+        raise MappingError("canonical relationship refs are incomplete")
     if is_superuser:
         transformed = tuple(
-            RelationshipDisposition(refs.get(("group", group), _relationship_ref("group", group)))
-            for group in groups
+            RelationshipDisposition(refs[("group", group)]) for group in groups
         ) + tuple(
-            RelationshipDisposition(refs.get(("direct_permission", permission), _relationship_ref("direct_permission", permission)))
-            for permission in direct_permissions
+            RelationshipDisposition(refs[("direct_permission", permission)]) for permission in direct_permissions
         )
         return RoleAssignment(Role.NATIONAL_ADMIN.value, "national", tuple(PERMISSIONS), is_active, transformed_relationships=transformed)
     if not is_active:

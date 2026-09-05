@@ -96,13 +96,17 @@
         },
         {
           "source_column": "sotsuser_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "user_id",
+          "target_table": "user_centre_role",
+          "transform": "reviewed_user_centre_role_assignment"
         },
         {
           "source_column": "group_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "role_id",
+          "target_table": "user_centre_role",
+          "transform": "reviewed_role_assignment"
         }
       ]
     },
@@ -441,13 +445,17 @@
         },
         {
           "source_column": "gender_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "gender",
+          "target_table": "sangat",
+          "transform": "code_lookup:Gender"
         },
         {
           "source_column": "title_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "title",
+          "target_table": "sangat",
+          "transform": "code_lookup:Title"
         },
         {
           "source_column": "comments",
@@ -456,8 +464,10 @@
         },
         {
           "source_column": "status_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "sangat",
+          "transform": "code_lookup:Status"
         },
         {
           "source_column": "phonetree_form",

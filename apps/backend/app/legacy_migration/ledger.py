@@ -75,21 +75,20 @@ def _source_key(source: SourceRef) -> tuple[str, str | int, str]:
 class DispositionLedger:
     """Collect one immutable disposition for each canonical source row."""
 
-    def __init__(self, entries: Iterable[LedgerEntry] = (), expected_sources: Iterable[SourceRef] | None = None) -> None:
+    def __init__(self, entries: Iterable[LedgerEntry] = (), *, expected_sources: Iterable[SourceRef]) -> None:
         materialised = tuple(entries)
         self._entries: dict[tuple[str, str | int, str], LedgerEntry] = {}
         self._expected: frozenset[tuple[str, str | int, str]] | None = None
         self._sealed = False
-        if expected_sources is not None:
-            self.bind(tuple(expected_sources))
-        elif materialised:
-            self.bind(tuple(entry.source for entry in materialised))
+        self.bind(tuple(expected_sources))
         for entry in materialised:
             self.add(entry)
 
     def bind(self, sources: Iterable[SourceRef]) -> None:
         if self._sealed:
             raise ValueError("sealed ledger cannot be rebound")
+        if self._expected is not None:
+            raise ValueError("source inventory is immutable")
         keys = tuple(_source_key(source) for source in sources)
         logical_keys = tuple((key[0], key[1]) for key in keys)
         if not keys or len(set(keys)) != len(keys) or len(set(logical_keys)) != len(logical_keys):
@@ -188,21 +187,23 @@ class MediaLedger:
     def __init__(
         self,
         entries: Iterable[MediaLedgerEntry] = (),
-        expected_sources: Iterable[MediaLedgerEntry] | None = None,
+        *,
+        expected_sources: Iterable[MediaLedgerEntry],
     ) -> None:
         materialised = tuple(entries)
-        self._entries: dict[tuple[str, str], MediaLedgerEntry] = {}
-        self._expected: frozenset[tuple[str, str]] | None = None
+        self._entries: dict[tuple[str, str | None, str, str, int], MediaLedgerEntry] = {}
+        self._expected: frozenset[tuple[str, str | None, str, str, int]] | None = None
         self._sealed = False
-        if expected_sources is not None:
-            self.bind(tuple(expected_sources))
-        elif materialised:
-            self.bind(materialised)
+        self.bind(tuple(expected_sources))
         for entry in materialised:
             self.add(entry)
 
     @staticmethod
-    def _key(entry: MediaLedgerEntry) -> tuple[str, str]:
+    def _key(entry: MediaLedgerEntry) -> tuple[str, str | None, str, str, int]:
+        return (entry.source_kind, entry.source_reference, entry.relative_path, entry.sha256, entry.size)
+
+    @staticmethod
+    def _logical_key(entry: MediaLedgerEntry) -> tuple[str, str]:
         if entry.source_kind == "database":
             return (entry.source_kind, entry.source_reference or "")
         if entry.source_kind == "blob":
@@ -212,8 +213,11 @@ class MediaLedger:
     def bind(self, sources: Iterable[MediaLedgerEntry]) -> None:
         if self._sealed:
             raise ValueError("sealed media ledger cannot be rebound")
+        if self._expected is not None:
+            raise ValueError("media inventory is immutable")
         keys = tuple(self._key(source) for source in sources)
-        if not keys or len(set(keys)) != len(keys):
+        logical_keys = tuple(self._logical_key(source) for source in sources)
+        if not keys or len(set(keys)) != len(keys) or len(set(logical_keys)) != len(logical_keys):
             raise ValueError("expected media inventory must be non-empty and unique")
         self._expected = frozenset(keys)
 
@@ -221,6 +225,9 @@ class MediaLedger:
         if self._sealed:
             raise ValueError("sealed media ledger cannot be changed")
         key = self._key(entry)
+        logical_key = self._logical_key(entry)
+        if any(self._logical_key(existing) == logical_key for existing in self._entries.values()):
+            raise ValueError(f"duplicate media ledger identity: {logical_key!r}")
         if key in self._entries:
             raise ValueError(f"duplicate media ledger identity: {key!r}")
         if self._expected is not None and key not in self._expected:
