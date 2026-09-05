@@ -73,17 +73,20 @@ def _reject_destination_inside_media(source_media: Path, destination_db: Path) -
         raise TargetError("destination must not be inside the immutable source media root")
 
 
-def _assert_fresh_target(path: Path) -> None:
-    absolute = path.expanduser().absolute()
+def _assert_fresh_target(path: Path) -> Path:
+    path = path.expanduser()
+    if ".." in path.parts:
+        raise TargetError("destination path must not contain '..' components")
+    absolute = path.absolute()
     current = Path(absolute.anchor)
     for component in absolute.parts[1:]:
         current /= component
         if current.is_symlink():
             raise TargetError("destination path must not contain symlink components")
-    if path.exists():
+    if absolute.exists():
         raise TargetError("destination target must be empty and run-owned; use a new path")
-    parent = absolute.parent
-    parent.mkdir(parents=True, exist_ok=True)
+    absolute.parent.mkdir(parents=True, exist_ok=True)
+    return absolute
 
 
 def _create_exclusive_target(path: Path) -> None:
@@ -97,6 +100,14 @@ def _create_exclusive_target(path: Path) -> None:
 def _fsync_directory(path: Path) -> None:
     descriptor = os.open(path, os.O_RDONLY)
     try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+def _seal_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        os.fchmod(descriptor, 0o500)
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
@@ -130,7 +141,7 @@ def _seal_evidence(root: Path) -> None:
     directories: list[Path] = []
     files: list[Path] = []
     for path in root.rglob("*"):
-        if path == target_root or target_root in path.parents:
+        if target_root in path.parents:
             continue
         if path.is_symlink():
             raise RuntimeError(f"sealed evidence must not be a symlink: {path.name}")
@@ -146,8 +157,8 @@ def _seal_evidence(root: Path) -> None:
         finally:
             os.close(descriptor)
     for path in sorted(directories, key=lambda item: len(item.parts), reverse=True):
-        _fsync_directory(path)
-    _fsync_directory(root)
+        _seal_directory(path)
+    _seal_directory(root)
 
 
 
@@ -200,8 +211,7 @@ def _verify_foreign_keys(engine: sa.Engine) -> None:
 
 def initialise_target(destination_db: Path) -> Path:
     """Create a blank target and upgrade it through the normal Alembic head."""
-    path = Path(destination_db).expanduser()
-    _assert_fresh_target(path)
+    path = _assert_fresh_target(destination_db)
     _create_exclusive_target(path)
     backend_root = Path(__file__).resolve().parents[2]
     environment = os.environ.copy()
@@ -404,10 +414,9 @@ def run_migration(
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     source_db = Path(source_db).expanduser()
     source_media = Path(source_media).expanduser()
-    destination_db = Path(destination_db).expanduser()
+    destination_db = _assert_fresh_target(Path(destination_db).expanduser())
     config = source_config or SourceConfig()
     _reject_destination_inside_media(source_media, destination_db)
-    _assert_fresh_target(destination_db)
     manifest, media_digest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"

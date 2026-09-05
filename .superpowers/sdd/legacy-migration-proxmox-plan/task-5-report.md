@@ -104,3 +104,11 @@
 - Ledger files are durable before the final report is written. Sealed evidence files are chmodded `0400`, fsynced, and the retained target parent directory is fsynced before publication.
 - `APP_ENV=development SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_contract.py tests/test_legacy_migration_ledger.py tests/test_legacy_migration_people.py` — `46 passed`.
 - Target symlink, WAL checkpoint, and evidence sealing smoke checks passed. Alembic upgrade-to-head smoke passed.
+
+## Review round 14 verification
+
+- Final evidence sealing now removes write permission from the run root and all non-target evidence directories.
+- Failed expected-inventory seals remain recoverable and keep inventory enforcement active for later completion.
+- Destination validation rejects `..` components and uses the same absolute checked path for directory creation and publication.
+- Focused migration tests: `46 passed`; migration module compilation passed.
+- Symlink, dot-dot, directory-seal, ledger-recovery, and Alembic upgrade-to-head smoke checks passed.

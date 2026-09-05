@@ -203,17 +203,12 @@ class DispositionLedger:
             return
         connection = self._expected_connection
         if not self._entries:
-            if connection is not None:
-                connection.close()
-                self._expected_connection = None
             raise ValueError("cannot seal an empty ledger")
         if connection is not None:
             remaining = connection.execute(
                 "SELECT 1 FROM expected_sources LIMIT 1"
             ).fetchone()
             if remaining is not None:
-                connection.close()
-                self._expected_connection = None
                 raise ValueError("ledger source inventory mismatch")
             connection.commit()
             connection.close()
