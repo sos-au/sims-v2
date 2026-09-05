@@ -391,6 +391,23 @@ def _write_final_report(
     _atomic_json_write(path, payload)
 
 
+def _write_publication_failure_receipt(
+    destination: Path, target: Path, run_id: str, error: Exception
+) -> Path:
+    receipt = destination.parent / f".{destination.name}.publication-failure-{run_id}.json"
+    _atomic_json_write(
+        receipt,
+        {
+            "destination": str(destination),
+            "error": str(error),
+            "run_id": run_id,
+            "status": RunStatus.FAILED.value,
+            "target": str(target),
+        },
+    )
+    return receipt
+
+
 def _source_manifest(
     source_db: Path, source_media: Path, config: SourceConfig
 ) -> tuple[SourceManifest, str]:
@@ -414,9 +431,10 @@ def run_migration(
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     source_db = Path(source_db).expanduser()
     source_media = Path(source_media).expanduser()
-    destination_db = _assert_fresh_target(Path(destination_db).expanduser())
+    destination_db = Path(destination_db).expanduser().absolute()
     config = source_config or SourceConfig()
     _reject_destination_inside_media(source_media, destination_db)
+    destination_db = _assert_fresh_target(destination_db)
     manifest, media_digest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
@@ -425,6 +443,7 @@ def run_migration(
     target = run_root / "target" / destination_db.name
     target.parent.mkdir(mode=0o700)
     stage_results: list[StageResult] = []
+    sealed = False
     try:
         initialise_target(target)
     except Exception as error:
@@ -559,13 +578,27 @@ def run_migration(
         candidate = _candidate_manifest(target, run_root, run_id, digest)
         _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
         _seal_evidence(run_root)
-        _fsync_directory(run_root)
-        _publish_target(target, destination_db)
+        sealed = True
+        try:
+            _fsync_directory(run_root)
+            _publish_target(target, destination_db)
+        except Exception as error:
+            receipt = _write_publication_failure_receipt(destination_db, target, run_id, error)
+            failed = StageResult(
+                "runner",
+                RunStatus.FAILED,
+                error=f"{error} (failure receipt: {receipt})",
+            )
+            return MigrationResult(
+                run_id, RunStatus.FAILED, target, tuple([*stage_results, failed])
+            )
         return MigrationResult(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )
     except Exception as error:
         engine.dispose()
+        if sealed:
+            return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
         stage_results.append(failed)
         _write_final_report(run_root, RunStatus.FAILED, stage_results, issue_ids)

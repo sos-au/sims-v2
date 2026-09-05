@@ -112,3 +112,11 @@
 - Destination validation rejects `..` components and uses the same absolute checked path for directory creation and publication.
 - Focused migration tests: `46 passed`; migration module compilation passed.
 - Symlink, dot-dot, directory-seal, ledger-recovery, and Alembic upgrade-to-head smoke checks passed.
+
+## Review round 15 verification
+
+- Media-root containment now checks the canonical destination parent before fresh-target validation can create any parent directories.
+- Post-seal fsync and publication failures now write an external failure receipt and return `FAILED` without modifying sealed evidence.
+- Focused migration tests: `46 passed`; migration runner compilation passed.
+- Canonical media containment and post-seal publication-failure receipt smoke checks passed.
+- Alembic upgrade-to-head smoke passed.
