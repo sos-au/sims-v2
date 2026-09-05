@@ -28,3 +28,16 @@
 - `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_people.py -q` — `5 passed` with no warning suppression.
 - `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_contract.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_source.py tests/test_legacy_migration_ledger.py -q` — `41 passed`.
 - Disposable fixture rehearsal — `BLOCKED` with complete `ledger.jsonl` and `final-report.json`; source digest remains unchanged.
+
+## Review round 2 verification
+
+- Resolved families are inserted and flushed before membership rows. SQLite foreign keys are enabled for target connections and checked before ledger sealing.
+- Centre IDs are compared in canonical string form while target IDs use original source values. Decisions are validated against the immutable source identity, known family issues and centre inventory, then retained in `resolved-decisions.json`.
+- Archive decisions bind the complete current family membership ID/hash set. Membership rows retain their reviewed audit-field mappings. Family audit fields are not overwritten by address projection fields.
+- Destination parents inside the source media root are rejected before source hashing or target creation. Person address mapping is validated before one final person disposition is recorded.
+- `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_people.py -q` — `5 passed`.
+- `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_contract.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_source.py tests/test_legacy_migration_ledger.py -q` — `41 passed`.
+- Narrow Alembic upgrade/downgrade/upgrade smoke — passed.
+- Validated archive-decision smoke — `ARCHIVED_EXCEPTION` family ledger outcome and retained decision file observed; fixture remained `BLOCKED` only for its independent unknown-gender issue.
+- Archive evidence smoke with two current memberships — family and both membership rows received `ARCHIVED_EXCEPTION`.
+- Corrected disposable fixture smoke — `SEALED`, one family and two membership rows inserted, `PRAGMA foreign_key_check` returned no rows.

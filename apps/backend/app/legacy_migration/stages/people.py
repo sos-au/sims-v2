@@ -13,7 +13,7 @@ from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
 from app.legacy_migration.types import Disposition, MigrationIssue, RunStatus, SourceRef, StageResult
 from app.models.family import Family, FamilySangat
-from app.models.sangat import ContactPreference, Sangat, SangatAddress
+from app.models.sangat import Sangat, SangatAddress
 
 
 def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) -> dict[str, Any]:
@@ -58,22 +58,65 @@ def _rows(connection: sqlite3.Connection, table: str, order: str) -> list[sqlite
     return list(connection.execute(f'SELECT * FROM "{table}" ORDER BY {order} ASC'))
 
 
-def _centre_ids(context: MigrationContext, source: sqlite3.Connection) -> set[int | str]:
+def _centre_ids(context: MigrationContext, source: sqlite3.Connection) -> dict[str, Any]:
     del context
-    return {row[0] for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')}
+    return {
+        str(row[0]): row[0]
+        for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
+    }
 
+
+def family_decision_issues(source: sqlite3.Connection) -> tuple[MigrationIssue, ...]:
+    centres = {
+        str(row[0])
+        for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
+    }
+    people = _rows(source, "sangat_person", '"id"')
+    members = _rows(source, "sangat_family_member", '"family_id", "id"')
+    members_by_family: dict[Any, list[sqlite3.Row]] = {}
+    for member in members:
+        members_by_family.setdefault(member["family_id"], []).append(member)
+    issues: list[MigrationIssue] = []
+    for row in _rows(source, "sangat_family", '"family_id"'):
+        values = dict(row)
+        source_ref = SourceRef.from_row("sangat_family", values["family_id"], values)
+        family_members = members_by_family.get(values["family_id"], [])
+        member_centres = {
+            str(person["centre_id"])
+            for member in family_members
+            for person in people
+            if person["id"] == member["sangat_member_id"]
+        }
+        resolved = next(iter(member_centres)) if len(member_centres) == 1 else None
+        if resolved is None or resolved not in centres:
+            refs = tuple(
+                SourceRef.from_row("sangat_family_member", member["id"], dict(member))
+                for member in family_members
+            )
+            issues.append(
+                MigrationIssue(
+                    "FAMILY_CENTRE_UNRESOLVED",
+                    source_ref,
+                    "family centre requires a reviewed mapping",
+                    dependent_row_ids=tuple(ref.source_primary_key for ref in refs),
+                    dependent_row_hashes=tuple(ref.source_row_hash for ref in refs),
+                )
+            )
+    return tuple(issues)
 
 def _address_fields(bundle: MappingBundle, address: Mapping[str, Any] | None) -> dict[str, Any]:
     if not address:
         return {}
-    result = _mapped_fields(bundle, "configmgmt_address", address)
+    result: dict[str, Any] = {}
     for column, mapping in bundle.fields["configmgmt_address"].items():
-        if mapping.action != "transform":
-            continue
         value = address.get(column)
         if value is None:
             continue
-        if mapping.transform == "legacy_address_country":
+        if mapping.action == "migrate" and mapping.target_column in {"street_address", "suburb"}:
+            result[mapping.target_column] = value
+        elif mapping.action != "transform":
+            continue
+        elif mapping.transform == "legacy_address_country":
             if value != "AUS":
                 raise MappingError(f"unknown legacy country code: {value}")
             result[mapping.target_column] = "Australia"
@@ -110,14 +153,16 @@ def migrate_people(
                 source_ref = SourceRef.from_row("sangat_person", source_id, values)
                 target_id = str(context.target_id("sangat_person", source_id))
                 centre_id = values.get("centre_id")
-                if centre_id not in centres:
+                centre_key = str(centre_id)
+                if centre_key not in centres:
                     issues.append(_issue(context, "PERSON_CENTRE_UNRESOLVED", source_ref, "source centre is not present in the reference projection", record=False))
                     _record(context, source_ref, Disposition.QUARANTINED, reason="source centre is not present in the reference projection")
                     continue
+                address = None
                 try:
                     mapped = _mapped_fields(bundle, "sangat_person", values)
                     mapped["id"] = target_id
-                    mapped["centre_id"] = str(context.target_id("configmgmt_centre", centre_id))
+                    mapped["centre_id"] = str(context.target_id("configmgmt_centre", centres[centre_key]))
                     for source_column, target_column, target_table in (
                         ("gender_id", "gender", "sangat"),
                         ("title_id", "title", "sangat"),
@@ -133,31 +178,28 @@ def migrate_people(
                             )
                     if mapped.get("contact_preference") is None:
                         mapped.pop("contact_preference", None)
+                    address_model = None
+                    address = address_rows.get(values.get("address_id"))
+                    if address is not None:
+                        address_id = f"{values['address_id']}:{source_id}"
+                        address_model = SangatAddress(
+                            id=str(context.target_id("sangat_address", address_id)),
+                            sangat_id=target_id,
+                            address_type="HOME",
+                            is_primary=True,
+                            **_address_fields(bundle, address),
+                        )
                     session.add(Sangat(**mapped))
+                    if address_model is not None:
+                        session.add(address_model)
                     imported_people.add(source_id)
                     _record(context, source_ref, Disposition.MIGRATE, target=target_id)
                     processed += 1
                 except (MappingError, TypeError, ValueError) as error:
-                    issues.append(_issue(context, "PERSON_MAPPING_INVALID", source_ref, str(error), record=False))
+                    issue_kind = "PERSON_ADDRESS_INVALID" if address is not None else "PERSON_MAPPING_INVALID"
+                    issues.append(_issue(context, issue_kind, source_ref, str(error), record=False))
                     _record(context, source_ref, Disposition.QUARANTINED, reason=str(error))
                     continue
-
-                address = address_rows.get(values.get("address_id"))
-                if address is not None:
-                    address_id = f"{values['address_id']}:{source_id}"
-                    target_address_id = str(context.target_id("sangat_address", address_id))
-                    try:
-                        session.add(
-                            SangatAddress(
-                                id=target_address_id,
-                                sangat_id=target_id,
-                                address_type="HOME",
-                                is_primary=True,
-                                **_address_fields(bundle, address),
-                            )
-                        )
-                    except (TypeError, ValueError) as error:
-                        issues.append(_issue(context, "PERSON_ADDRESS_INVALID", source_ref, str(error)))
 
             family_rows = _rows(source, "sangat_family", '"family_id"')
             member_rows = _rows(source, "sangat_family_member", '"family_id", "sangat_member_id", "id"')
@@ -171,19 +213,30 @@ def migrate_people(
                 source_ref = SourceRef.from_row("sangat_family", family_source_id, values)
                 family_id = str(context.target_id("sangat_family", family_source_id))
                 member_values = members_by_family.get(family_source_id, [])
+                dependent_refs = tuple(
+                    SourceRef.from_row(
+                        "sangat_family_member",
+                        member["id"],
+                        dict(member),
+                    )
+                    for member in member_values
+                )
                 member_centres = {
-                    person["centre_id"]
+                    str(person["centre_id"])
                     for member in member_values
                     for person in person_rows
                     if person["id"] == member["sangat_member_id"]
                 }
-                resolved_centre = next(iter(member_centres)) if len(member_centres) == 1 else None
-                unresolved = resolved_centre not in centres if resolved_centre is not None else True
+                resolved_key = next(iter(member_centres)) if len(member_centres) == 1 else None
+                resolved_centre = centres.get(resolved_key) if resolved_key is not None else None
+                unresolved = resolved_key not in centres if resolved_key is not None else True
                 issue = (
                     MigrationIssue(
                         "FAMILY_CENTRE_UNRESOLVED",
                         source_ref,
                         "family centre requires a reviewed mapping",
+                        dependent_row_ids=tuple(ref.source_primary_key for ref in dependent_refs),
+                        dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent_refs),
                     )
                     if unresolved
                     else None
@@ -199,11 +252,21 @@ def migrate_people(
                 resolution = decision.get("resolution") if decision else None
                 if unresolved and resolution == "MIGRATE":
                     selected = decision.get("selected_centre_id")
-                    if selected in centres:
-                        resolved_centre = selected
+                    selected_key = str(selected) if selected is not None else ""
+                    if selected_key in centres:
+                        resolved_key = selected_key
+                        resolved_centre = centres[selected_key]
                         unresolved = False
                     else:
                         issues.append(_issue(context, "FAMILY_CENTRE_DECISION_INVALID", source_ref, "reviewed centre is not in the source centre inventory", record=False))
+                archive_evidence_valid = (
+                    decision is not None
+                    and tuple(decision.get("dependent_row_ids", ())) == tuple(ref.source_primary_key for ref in dependent_refs)
+                    and tuple(decision.get("dependent_row_hashes", ())) == tuple(ref.source_row_hash for ref in dependent_refs)
+                )
+                if resolution == "ARCHIVE" and not archive_evidence_valid:
+                    issues.append(_issue(context, "FAMILY_ARCHIVE_EVIDENCE_INVALID", source_ref, "archive decision must bind every current membership row", record=False))
+                    resolution = None
                 mapping_failed = False
                 try:
                     mapped = _mapped_fields(bundle, "sangat_family", values)
@@ -226,6 +289,8 @@ def migrate_people(
                         session.add(Family(**mapped))
                         _record(context, source_ref, Disposition.QUARANTINED, reason="family centre requires a reviewed mapping")
                     else:
+                        session.add(Family(**mapped))
+                        session.flush()
                         _record(context, source_ref, Disposition.MIGRATE, target=family_id)
                     if not archived and not mapping_failed:
                         processed += 1
@@ -263,13 +328,15 @@ def migrate_people(
                         _record(context, member_ref, Disposition.QUARANTINED, reason=reason)
                         continue
                     try:
-                        session.add(
-                            FamilySangat(
-                                id=member_id,
-                                family_id=family_id,
-                                sangat_id=str(context.target_id("sangat_person", sangat_id)),
-                            )
+                        mapped_member = _mapped_fields(bundle, "sangat_family_member", member_values_dict)
+                        mapped_member.update(
+                            {
+                                "id": member_id,
+                                "family_id": family_id,
+                                "sangat_id": str(context.target_id("sangat_person", sangat_id)),
+                            }
                         )
+                        session.add(FamilySangat(**mapped_member))
                         _record(context, member_ref, Disposition.MIGRATE, target=member_id)
                         processed += 1
                     except (TypeError, ValueError) as error:
@@ -284,4 +351,4 @@ def migrate_people(
 
 run_people_stage = migrate_people
 
-__all__ = ["migrate_people", "run_people_stage"]
+__all__ = ["family_decision_issues", "migrate_people", "run_people_stage"]

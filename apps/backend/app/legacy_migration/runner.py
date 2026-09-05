@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,15 +21,16 @@ from sqlmodel import Session, create_engine
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import DispositionLedger
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
-from app.legacy_migration.mappings import MappingBundle
+from app.legacy_migration.mappings import MappingBundle, source_identity_for, validate_decisions
 from app.legacy_migration.source import (
     SourceConfig,
     SourceManifest,
     build_source_manifest,
-    iter_row_manifests,
     open_source,
+    iter_row_manifests,
 )
 from app.legacy_migration.stages import STAGE_ORDER, migrate_people, migrate_reference
+from app.legacy_migration.stages.people import family_decision_issues
 from app.legacy_migration.types import (
     Disposition,
     MigrationIssue,
@@ -62,6 +64,13 @@ def _sqlite_url(path: Path) -> str:
     return f"sqlite:///{path.resolve()}"
 
 
+def _reject_destination_inside_media(source_media: Path, destination_db: Path) -> None:
+    media_root = source_media.resolve()
+    destination_parent = destination_db.parent.resolve()
+    if destination_parent == media_root or media_root in destination_parent.parents:
+        raise TargetError("destination must not be inside the immutable source media root")
+
+
 def _assert_fresh_target(path: Path) -> None:
     if path.exists():
         raise TargetError("destination target must be empty and run-owned; use a new path")
@@ -78,6 +87,22 @@ def _create_exclusive_target(path: Path) -> None:
         raise TargetError(f"destination target could not be created exclusively: {path}") from error
     else:
         os.close(descriptor)
+
+
+def _enable_sqlite_foreign_keys(
+    dbapi_connection: sqlite3.Connection, _: object
+) -> None:
+    dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
+
+def _verify_foreign_keys(engine: sa.Engine) -> None:
+    with engine.connect() as connection:
+        enabled = connection.exec_driver_sql("PRAGMA foreign_keys").scalar()
+        if enabled != 1:
+            raise RuntimeError("SQLite foreign-key enforcement is not enabled")
+        violations = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise RuntimeError(f"SQLite foreign-key check failed: {len(violations)} violation(s)")
 
 
 def initialise_target(destination_db: Path) -> Path:
@@ -111,8 +136,12 @@ def initialise_target(destination_db: Path) -> Path:
     return path
 
 def _json_value(value: Any) -> Any:
-    if isinstance(value, (datetime,)):
+    if isinstance(value, datetime):
         return value.isoformat()
+    if isinstance(value, Mapping):
+        return {str(key): _json_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_json_value(item) for item in value]
     if hasattr(value, "value"):
         return value.value
     return value
@@ -258,6 +287,7 @@ def run_migration(
     source_media = Path(source_media).expanduser()
     destination_db = Path(destination_db).expanduser()
     config = source_config or SourceConfig()
+    _reject_destination_inside_media(source_media, destination_db)
     manifest, media_digest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
@@ -270,6 +300,7 @@ def run_migration(
         connect_args={"check_same_thread": False},
         poolclass=sa.pool.NullPool,
     )
+    sa.event.listen(engine, "connect", _enable_sqlite_foreign_keys)
     issue_ids: list[str] = []
     try:
         stopped: StageResult | None = None
@@ -279,6 +310,28 @@ def run_migration(
             bundle = MappingBundle.load(source_connection=source)
             bundle.copy_to(run_root)
             ledger = DispositionLedger(expected_sources=_stage_sources(source, config))
+            identity = source_identity_for(
+                manifest.schema_signature,
+                manifest.ordered_row_digests,
+                media_digest,
+            )
+            known_issues = family_decision_issues(source)
+            known_centre_ids = tuple(
+                str(row[0])
+                for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
+            )
+            validated_decisions = validate_decisions(
+                decisions,
+                identity,
+                known_issues,
+                known_centre_ids=known_centre_ids,
+            )
+            resolved_path = run_root / "resolved-decisions.json"
+            resolved_path.write_text(
+                json.dumps(_json_value(validated_decisions), sort_keys=True, separators=(",", ":")) + "\n",
+                encoding="utf-8",
+            )
+            os.chmod(resolved_path, 0o600)
             with Session(engine) as session:
                 context = MigrationContext(
                     source_system,
@@ -286,13 +339,13 @@ def run_migration(
                     run_root,
                     ledger,
                     mapping_bundle=bundle,
-                    decisions=decisions,
+                    decisions=validated_decisions,
                 )
                 for stage in STAGE_ORDER:
                     result = (
                         migrate_reference(context, source)
                         if stage == "reference"
-                        else migrate_people(context, source, decisions)
+                        else migrate_people(context, source, validated_decisions)
                     )
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:
@@ -300,6 +353,7 @@ def run_migration(
                     if result.status is RunStatus.FAILED:
                         stopped = result
                         break
+                _verify_foreign_keys(engine)
                 _write_media_references(run_root, context.media_references)
                 write_issue_artifacts(run_root, context.issues)
                 report_status = (
