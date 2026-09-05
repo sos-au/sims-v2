@@ -85,10 +85,10 @@ def test_unknown_source_code_is_blocked() -> None:
 def test_role_policy_blocks_unsafe_combinations_and_preserves_superuser_precedence() -> None:
     from app.legacy_migration.mappings import resolve_role
     refs = {
-        ("group", "Admin"): SourceRef("auth_group", 1, "a" * 64),
-        ("direct_permission", "x"): SourceRef("auth_permission", 2, "b" * 64),
+        ("group", "Admin"): SourceRef("configmgmt_sotsuser_groups", 1, "a" * 64),
+        ("direct_permission", "x"): SourceRef("configmgmt_sotsuser_user_permissions", 2, "b" * 64),
     }
-    blocked = resolve_role(is_superuser=False, is_active=True, centre_id=10, groups=("Admin", "ViewOnly"), relationship_refs={**refs, ("group", "ViewOnly"): SourceRef("auth_group", 3, "c" * 64)})
+    blocked = resolve_role(is_superuser=False, is_active=True, centre_id=10, groups=("Admin", "ViewOnly"), relationship_refs={**refs, ("group", "ViewOnly"): SourceRef("configmgmt_sotsuser_groups", 3, "c" * 64)})
     assert blocked.blocked_reason is not None
     superuser = resolve_role(is_superuser=True, is_active=True, centre_id=None, groups=("Admin",), direct_permissions=("x",), relationship_refs=refs)
     assert superuser.role == "NATIONAL_ADMIN"

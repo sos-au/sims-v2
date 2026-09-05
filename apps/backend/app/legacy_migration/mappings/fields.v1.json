@@ -66,8 +66,10 @@
         },
         {
           "source_column": "centre_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "centre_id",
+          "target_table": "user_centre_role",
+          "transform": "reviewed_centre_role_assignment"
         },
         {
           "source_column": "must_change_password",
@@ -106,7 +108,7 @@
           "action": "transform",
           "target_column": "role_id",
           "target_table": "user_centre_role",
-          "transform": "reviewed_role_assignment"
+          "transform": "reviewed_centre_role_assignment"
         }
       ]
     },

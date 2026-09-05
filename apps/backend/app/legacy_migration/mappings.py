@@ -130,11 +130,27 @@ class MappingBundle:
         os.chmod(destination, 0o500)
         return destination
 
-    def code(self, source_field: str, source_value: str) -> str:
+    def code(
+        self,
+        source_field: str,
+        source_value: str,
+        *,
+        target_table: str | None = None,
+        target_column: str | None = None,
+    ) -> str:
         try:
-            return self.codes[(source_field, source_value)].target_value
+            mapping = self.codes[(source_field, source_value)]
         except KeyError as error:
             raise MappingError(f"unknown source code: {source_field}={source_value}") from error
+        if (target_table is None) != (target_column is None):
+            raise MappingError("code lookup requires both target table and column")
+        if target_table is not None:
+            domain = f"{target_table}.{target_column}"
+            if domain not in mapping.target_domains:
+                raise MappingError(f"code mapping has no reviewed destination domain: {domain}")
+            if mapping.target_value not in _enum_values(target_table, target_column):
+                raise MappingError(f"target code is not valid for destination: {domain}")
+        return mapping.target_value
 
     def role(self, source_group: str) -> RoleMapping:
         try:
@@ -189,7 +205,7 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
     }
 
 _ALLOWED_TRANSFORMS = frozenset(
-    {"qr_digest", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "reviewed_user_centre_role_assignment", "reviewed_role_assignment"}
+    {"qr_digest", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment"}
 )
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
@@ -317,6 +333,8 @@ def _load_fields(
 
 def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str], CodeMapping]:
     document = _object(_load_json(root / "codes.v1.json", payload), {"version", "codes"}, "codes document")
+    if document.get("version") != "v1":
+        raise MappingError("unsupported codes mapping version")
     result: dict[tuple[str, str], CodeMapping] = {}
     for index, raw in enumerate(_array(document["codes"], "codes")):
         item = _object(raw, {"source_field", "source_value", "target_value", "target_domains"}, f"code {index}")
@@ -409,6 +427,27 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
         raise MappingError("decisions schema resolution enum is not the reviewed contract")
     if set(properties["approved_role"].get("enum", ())) != {"CENTRE_ADMIN", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
         raise MappingError("decisions schema role enum is not the reviewed contract")
+    expected_rules = {
+        "issue_id": {"type": "string", "pattern": "^issue_[0-9a-f]{64}$"},
+        "resolution": {"enum": ["MIGRATE", "REVIEW", "SKIP", "RETAIN", "DEACTIVATE", "ARCHIVE"]},
+        "source_identity_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_table": {"type": "string"},
+        "source_primary_key": {"type": ["string", "integer"]},
+        "source_row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "selected_centre_id": {"type": "string", "minLength": 1},
+        "approved_role": {"enum": ["CENTRE_ADMIN", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"]},
+        "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True},
+        "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": True},
+        "rationale": {"type": "string"},
+    }
+    if properties != expected_rules:
+        raise MappingError("decisions schema property rules differ from the reviewed contract")
+    expected_all_of = [
+        {"if": {"required": ["selected_centre_id"]}, "then": {"required": ["approved_role"]}},
+        {"if": {"required": ["approved_role"]}, "then": {"required": ["selected_centre_id"]}},
+    ]
+    if all_of != expected_all_of:
+        raise MappingError("decisions schema conditional rules differ from the reviewed contract")
     if source_connection is not None:
         inspect_source_columns(source_connection, fields)
     return MappingBundle(root, tables, fields, codes, roles, schema, raw_files)
@@ -512,6 +551,10 @@ def validate_decisions(
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
         if needs_access and item["resolution"] == "MIGRATE" and centres is None:
             raise MappingError("reviewed centre inventory is required for access decisions")
+        if needs_access and item["resolution"] == "MIGRATE":
+            evidence = getattr(issue, "dependent_evidence", None)
+            if not evidence or not evidence.get("ids") or not evidence.get("hashes") or len(evidence["ids"]) != len(evidence["hashes"]):
+                raise MappingError("access decisions require complete dependent row evidence")
         if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None):
             raise MappingError("centre and role selections are valid only for MIGRATE access decisions")
         if needs_access and item["resolution"] == "MIGRATE" and (selected_centre is None or approved_role is None):
@@ -555,6 +598,10 @@ def resolve_role(
     refs = relationship_refs or {}
     if any(("group", group) not in refs for group in groups) or any(("direct_permission", permission) not in refs for permission in direct_permissions):
         raise MappingError("canonical relationship refs are incomplete")
+    if any(refs[("group", group)].source_table != "configmgmt_sotsuser_groups" for group in groups):
+        raise MappingError("group relationship refs must identify source join rows")
+    if any(refs[("direct_permission", permission)].source_table != "configmgmt_sotsuser_user_permissions" for permission in direct_permissions):
+        raise MappingError("direct permission refs must identify source join rows")
     if is_superuser:
         transformed = tuple(
             RelationshipDisposition(refs[("group", group)]) for group in groups
