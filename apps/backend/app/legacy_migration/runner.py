@@ -209,11 +209,23 @@ def _seal_evidence(root: Path) -> None:
 
 
 
+def _fsync_path(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _remove_published_target(path: Path) -> None:
+    path.unlink(missing_ok=True)
+    _fsync_directory(path.parent)
+
+
 def _publish_target(target: Path, destination: Path) -> None:
     os.chmod(target, 0o400)
     temporary = destination.with_name(f".{destination.name}.publish-{uuid.uuid4().hex}")
     descriptor: int | None = None
-    parent_descriptor: int | None = None
     published = False
     try:
         descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -225,19 +237,28 @@ def _publish_target(target: Path, destination: Path) -> None:
             os.fsync(published_file.fileno())
         os.link(temporary, destination)
         published = True
+        _fsync_path(destination)
         temporary.unlink()
-        parent_descriptor = os.open(destination.parent, os.O_RDONLY)
-        os.fsync(parent_descriptor)
+        _fsync_directory(destination.parent)
     except Exception as error:
+        cleanup_error: Exception | None = None
         if published:
-            destination.unlink(missing_ok=True)
-        temporary.unlink(missing_ok=True)
+            try:
+                _remove_published_target(destination)
+            except Exception as failure:
+                cleanup_error = failure
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if cleanup_error is not None:
+            raise TargetError(
+                f"sealed target publication cleanup was not durable: {destination}"
+            ) from cleanup_error
         raise TargetError(f"sealed target could not be published: {destination}") from error
     finally:
         if descriptor is not None:
             os.close(descriptor)
-        if parent_descriptor is not None:
-            os.close(parent_descriptor)
 
 
 def _enable_sqlite_foreign_keys(

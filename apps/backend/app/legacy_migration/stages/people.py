@@ -120,6 +120,12 @@ def _address_row(source: sqlite3.Connection, address_id: Any) -> dict[str, Any] 
         return None
     row = source.execute('SELECT * FROM "configmgmt_address" WHERE "address_id" = ?', (address_id,)).fetchone()
     return dict(row) if row is not None else None
+
+def _require_complete_address(address: Mapping[str, Any] | None) -> None:
+    if address is not None and (not address.get("suburb") or not address.get("state_id")):
+        raise MappingError("address requires both suburb and state for live projection")
+
+
 def family_decision_issues(
     source: sqlite3.Connection,
     *,
@@ -263,6 +269,7 @@ def migrate_people(
                     mapped["contact_preference"] = _contact_preference(values.get("contact_preference"))
                     address_model = None
                     address = _address_row(source, values.get("address_id"))
+                    _require_complete_address(address)
                     if address is not None:
                         address_id = f"{values['address_id']}:{source_id}"
                         address_model = SangatAddress(
@@ -378,8 +385,18 @@ def migrate_people(
                 else:
                     try:
                         mapped = _mapped_fields(bundle, "sangat_family", values)
-                        mapped.update({"id": family_id, "centre_id": None if unresolved else str(context.target_id("configmgmt_centre", resolved_centre))})
+                        mapped.update(
+                            {
+                                "id": family_id,
+                                "centre_id": (
+                                    None
+                                    if unresolved
+                                    else str(context.target_id("configmgmt_centre", resolved_centre))
+                                ),
+                            }
+                        )
                         address = _address_row(source, values.get("address_id"))
+                        _require_complete_address(address)
                         mapped.update(_address_fields(bundle, address))
                     except (MappingError, TypeError, ValueError) as error:
                         issues.append(_issue(context, "FAMILY_MAPPING_INVALID", source_ref, str(error), record=False))

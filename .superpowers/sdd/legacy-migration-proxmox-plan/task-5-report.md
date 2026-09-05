@@ -136,3 +136,11 @@
 - Run-root creation fsyncs the new run directory and every newly created parent directory entry.
 - Focused migration tests: `46 passed`; migration modules compilation passed.
 - Empty-address quarantine, guarded setup failure, directory durability, and Alembic upgrade-to-head smoke checks passed.
+
+## Review round 18 verification
+
+- Blank suburb/state values now quarantine dependent people and family address projections instead of publishing incomplete live addresses.
+- Row disposition storage uses temporary SQLite uniqueness checks and streams sorted JSONL output without retaining the migration ledger in memory.
+- Publication fsyncs the exposed destination link before cleanup and durably removes it when publication durability fails.
+- Focused migration tests: `46 passed`; migration modules compilation passed.
+- Empty-address dependency, streamed ledger, guarded publication, and Alembic upgrade-to-head smoke checks passed.

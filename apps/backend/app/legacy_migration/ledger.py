@@ -95,13 +95,11 @@ class DispositionLedger:
         *,
         expected_sources: Iterable[SourceRef],
     ) -> None:
-        materialised = tuple(entries)
-        self._entries: dict[tuple[str, str | int, str], LedgerEntry] = {}
         self._expected_connection: sqlite3.Connection | None = None
         self._expected_bound = False
         self._sealed = False
         self.bind(expected_sources)
-        for entry in materialised:
+        for entry in entries:
             self.add(entry)
 
     @staticmethod
@@ -125,6 +123,14 @@ class DispositionLedger:
                 "CREATE TABLE expected_sources ("
                 "source_table TEXT NOT NULL, key_type TEXT NOT NULL, "
                 "source_primary_key TEXT NOT NULL, source_row_hash TEXT NOT NULL, "
+                "PRIMARY KEY (source_table, key_type, source_primary_key, source_row_hash), "
+                "UNIQUE (source_table, key_type, source_primary_key))"
+            )
+            connection.execute(
+                "CREATE TABLE ledger_entries ("
+                "source_table TEXT NOT NULL, key_type TEXT NOT NULL, "
+                "source_primary_key TEXT NOT NULL, source_row_hash TEXT NOT NULL, "
+                "record_json TEXT NOT NULL, "
                 "PRIMARY KEY (source_table, key_type, source_primary_key, source_row_hash), "
                 "UNIQUE (source_table, key_type, source_primary_key))"
             )
@@ -155,19 +161,22 @@ class DispositionLedger:
         if self._sealed:
             raise ValueError("sealed ledger cannot be changed")
         key = _source_key(entry.source)
-        logical_key = (key[0], key[1])
-        if any((existing_key[0], existing_key[1]) == logical_key for existing_key in self._entries):
-            raise ValueError(f"duplicate row ledger entry: {logical_key!r}")
-        if key in self._entries:
-            raise ValueError(f"duplicate row ledger entry: {key!r}")
         connection = self._expected_connection
-        if connection is not None:
-            if connection.execute(
-                "SELECT 1 FROM expected_sources WHERE source_table = ? "
-                "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
-                self._inventory_values(entry.source),
-            ).fetchone() is None:
-                raise ValueError(f"unexpected source row: {key!r}")
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        values = self._inventory_values(entry.source)
+        if connection.execute(
+            "SELECT 1 FROM ledger_entries WHERE source_table = ? "
+            "AND key_type = ? AND source_primary_key = ?",
+            values[:3],
+        ).fetchone() is not None:
+            raise ValueError(f"duplicate row ledger entry: {key!r}")
+        if connection.execute(
+            "SELECT 1 FROM expected_sources WHERE source_table = ? "
+            "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
+            values,
+        ).fetchone() is None:
+            raise ValueError(f"unexpected source row: {key!r}")
         requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
         requires_archive = entry.disposition in {
             Disposition.REVIEW,
@@ -183,14 +192,18 @@ class DispositionLedger:
                 raise ValueError("QUARANTINED rows cannot carry target/archive references")
         elif (target_present, archive_present) != (requires_target, requires_archive):
             raise ValueError(f"{entry.disposition.value} rows require exact target/archive references")
-        self._entries[key] = entry
-        connection = self._expected_connection
-        if connection is not None:
+        try:
             connection.execute(
-                "DELETE FROM expected_sources WHERE source_table = ? "
-                "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
-                self._inventory_values(entry.source),
+                "INSERT INTO ledger_entries VALUES (?, ?, ?, ?, ?)",
+                (*values, _json_line(entry.record()).rstrip("\n")),
             )
+        except sqlite3.IntegrityError as error:
+            raise ValueError(f"duplicate row ledger entry: {key!r}") from error
+        connection.execute(
+            "DELETE FROM expected_sources WHERE source_table = ? "
+            "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
+            values,
+        )
 
     def add_entry(self, entry: LedgerEntry) -> None:
         self.add(entry)
@@ -202,17 +215,13 @@ class DispositionLedger:
         if self._sealed:
             return
         connection = self._expected_connection
-        if not self._entries:
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        if connection.execute("SELECT count(*) FROM ledger_entries").fetchone()[0] == 0:
             raise ValueError("cannot seal an empty ledger")
-        if connection is not None:
-            remaining = connection.execute(
-                "SELECT 1 FROM expected_sources LIMIT 1"
-            ).fetchone()
-            if remaining is not None:
-                raise ValueError("ledger source inventory mismatch")
-            connection.commit()
-            connection.close()
-            self._expected_connection = None
+        if connection.execute("SELECT 1 FROM expected_sources LIMIT 1").fetchone() is not None:
+            raise ValueError("ledger source inventory mismatch")
+        connection.commit()
         self._sealed = True
 
     def __del__(self) -> None:
@@ -220,21 +229,58 @@ class DispositionLedger:
         if connection is not None:
             connection.close()
 
+    def _iter_records(self) -> Iterator[dict[str, Any]]:
+        connection = self._expected_connection
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        rows = connection.execute(
+            "SELECT record_json FROM ledger_entries "
+            "ORDER BY source_table, source_primary_key"
+        )
+        for (record_json,) in rows:
+            yield json.loads(record_json)
 
     @property
     def entries(self) -> tuple[LedgerEntry, ...]:
-        return tuple(sorted(self._entries.values(), key=lambda item: (item.source.source_table, str(item.source.source_primary_key))))
+        return tuple(
+            LedgerEntry(
+                SourceRef(
+                    record["source_table"],
+                    record["source_primary_key"],
+                    record["source_row_hash"],
+                ),
+                Disposition(record["disposition"]),
+                record["target_ref"],
+                record["archive_ref"],
+                record["reason"],
+            )
+            for record in self._iter_records()
+        )
 
     def __iter__(self) -> Iterator[LedgerEntry]:
         return iter(self.entries)
 
     def records(self) -> tuple[dict[str, Any], ...]:
-        return tuple(entry.record() for entry in self.entries)
+        return tuple(self._iter_records())
 
     def write(self, root: Path) -> Path:
         self.seal()
         path = Path(root) / "ledger.jsonl"
-        _exclusive_write(path, "".join(_json_line(record) for record in self.records()))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                descriptor = -1
+                for record in self._iter_records():
+                    stream.write(_json_line(record))
+                stream.flush()
+                os.fsync(stream.fileno())
+            _fsync_directory(path.parent)
+        except BaseException:
+            if descriptor >= 0:
+                os.close(descriptor)
+            path.unlink(missing_ok=True)
+            raise
         return path
 
 @dataclass(frozen=True, slots=True)
@@ -361,19 +407,34 @@ def write_disposition_summary(root: Path, rows: DispositionLedger, media: MediaL
     """Write only counts and ledger digests; never repeat source identifiers or paths."""
     rows.seal()
     media.seal()
-    row_bytes = "".join(_json_line(record) for record in rows.records()).encode()
-    media_bytes = "".join(_json_line(record) for record in media.records()).encode()
-    row_counts = Counter(entry.disposition.value for entry in rows)
-    media_counts = Counter(entry.disposition for entry in media)
+    row_counts: Counter[str] = Counter()
+    row_count = 0
+    rows_digest = hashlib.sha256()
+    ledger_digest = hashlib.sha256()
+    for record in rows._iter_records():
+        line = _json_line(record).encode()
+        rows_digest.update(line)
+        ledger_digest.update(line)
+        row_counts[record["disposition"]] += 1
+        row_count += 1
+    media_digest = hashlib.sha256()
+    media_counts: Counter[str] = Counter()
+    media_count = 0
+    for entry in media:
+        line = _json_line(entry.record()).encode()
+        media_digest.update(line)
+        ledger_digest.update(line)
+        media_counts[entry.disposition] += 1
+        media_count += 1
     summary = {
         "format": "legacy-disposition-v1",
         "rows": dict(sorted(row_counts.items())),
         "media": dict(sorted(media_counts.items())),
-        "row_count": len(rows.entries),
-        "media_count": len(media.entries),
-        "ledger_sha256": hashlib.sha256(row_bytes + media_bytes).hexdigest(),
-        "rows_sha256": hashlib.sha256(row_bytes).hexdigest(),
-        "media_sha256": hashlib.sha256(media_bytes).hexdigest(),
+        "row_count": row_count,
+        "media_count": media_count,
+        "ledger_sha256": ledger_digest.hexdigest(),
+        "rows_sha256": rows_digest.hexdigest(),
+        "media_sha256": media_digest.hexdigest(),
     }
     path = Path(root) / "disposition.json"
     _atomic_write(path, json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n")
