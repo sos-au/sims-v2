@@ -484,8 +484,10 @@
         },
         {
           "source_column": "contact_preference",
-          "action": "migrate",
-          "target_column": "contact_preference"
+          "action": "transform",
+          "target_column": "contact_preference",
+          "target_table": "sangat",
+          "transform": "legacy_contact_preference"
         }
       ]
     },

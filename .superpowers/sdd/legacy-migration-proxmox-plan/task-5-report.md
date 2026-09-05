@@ -63,3 +63,13 @@
 
 - The post-initialisation source check now rebuilds both database and media manifests and requires both digests to match the original manifest.
 - People and family centre resolution uses only centres successfully imported by the reference stage.
+
+## Review round 6 verification
+
+- Centre target IDs are cached only after successful reference-row mapping; dependent people and families therefore quarantine when a centre import is rejected.
+- Boolean contact preferences map `0`/`False` to `NO`, `1`/`True` to `YES`, and null to `UNSPECIFIED`.
+- Sealed evidence is written before the destination copy is published.
+- Source table scans use bounded `fetchmany` batches; addresses and family relationships use indexed per-row or per-family queries.
+- Resolved family-centre issues remain in issue artefacts without blocking the stage.
+- Validated archive decisions record family and member archive outcomes before any live family or address mapping.
+- Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.

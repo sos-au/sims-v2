@@ -351,7 +351,7 @@ def run_migration(
                 manifest.ordered_row_digests,
                 media_digest,
             )
-            known_issues = family_decision_issues(source)
+            known_issues = family_decision_issues(source, batch_size=config.batch_size)
             known_centre_ids = tuple(
                 str(row[0])
                 for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
@@ -379,9 +379,9 @@ def run_migration(
                 )
                 for stage in STAGE_ORDER:
                     result = (
-                        migrate_reference(context, source)
+                        migrate_reference(context, source, batch_size=config.batch_size)
                         if stage == "reference"
-                        else migrate_people(context, source, validated_decisions)
+                        else migrate_people(context, source, validated_decisions, batch_size=config.batch_size)
                     )
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:
@@ -433,8 +433,8 @@ def run_migration(
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         assert digest is not None
         candidate = _candidate_manifest(target, run_root, run_id, digest)
-        _publish_target(target, destination_db)
         _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
+        _publish_target(target, destination_db)
         return MigrationResult(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )

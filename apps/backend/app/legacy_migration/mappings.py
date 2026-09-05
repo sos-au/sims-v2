@@ -238,6 +238,7 @@ _ALLOWED_TRANSFORMS = frozenset(
         "legacy_address_postcode",
         "legacy_address_country",
         "legacy_address_state",
+        "legacy_contact_preference",
     }
 )
 _REVIEWED_HANDLERS = {
@@ -249,6 +250,7 @@ _REVIEWED_HANDLERS = {
     ("configmgmt_sotsuser_groups", "group_id"): ("reviewed_role_assignment", "user_centre_role", "role_id"),
     ("sangat_person", "gender_id"): ("code_lookup:Gender", "sangat", "gender"),
     ("sangat_person", "title_id"): ("code_lookup:Title", "sangat", "title"),
+    ("sangat_person", "contact_preference"): ("legacy_contact_preference", "sangat", "contact_preference"),
     ("sangat_person", "status_id"): ("code_lookup:Status", "sangat", "status"),
     ("sevamgmt_sevadar", "status_id"): ("code_lookup:Status", "sevadar", "status"),
     ("sevamgmt_sevadar", "qr_code"): ("qr_digest", "qr_credential", "token_digest"),

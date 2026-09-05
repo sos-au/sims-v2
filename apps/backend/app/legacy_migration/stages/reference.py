@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from sqlmodel import Session
@@ -60,11 +60,26 @@ def _issue(context: MigrationContext, kind: str, source: SourceRef, summary: str
     return issue.issue_id
 
 
-def _rows(connection: sqlite3.Connection, table: str, order: str) -> list[sqlite3.Row]:
-    return list(connection.execute(f'SELECT * FROM "{table}" ORDER BY {order} ASC'))
+def _rows(
+    connection: sqlite3.Connection,
+    table: str,
+    order: str,
+    *,
+    batch_size: int = 256,
+) -> Iterator[sqlite3.Row]:
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    cursor = connection.execute(f'SELECT * FROM "{table}" ORDER BY {order} ASC')
+    while batch := cursor.fetchmany(batch_size):
+        yield from batch
 
 
-def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> StageResult:
+def migrate_reference(
+    context: MigrationContext,
+    source: sqlite3.Connection,
+    *,
+    batch_size: int = 256,
+) -> StageResult:
     """Import reference rows in one transaction, before people or families."""
     session: Session = context.target_session
     issues: list[str] = []
@@ -72,7 +87,7 @@ def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> 
     try:
         bundle = _bundle(context)
         with session.begin():
-            for row in _rows(source, "configmgmt_centre", '"centre_id"'):
+            for row in _rows(source, "configmgmt_centre", '"centre_id"', batch_size=batch_size):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_centre", values["centre_id"], values)
                 try:
@@ -85,7 +100,7 @@ def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> 
                 except (MappingError, TypeError, ValueError) as error:
                     issues.append(_issue(context, "CENTRE_MAPPING_INVALID", source_ref, str(error)))
 
-            for row in _rows(source, "configmgmt_codes", '"field_name", "sequence", "field_value"'):
+            for row in _rows(source, "configmgmt_codes", '"field_name", "sequence", "field_value"', batch_size=batch_size):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_codes", values["field_value"], values)
                 target_id = str(context.target_id("configmgmt_codes", values["field_value"]))
@@ -101,7 +116,7 @@ def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> 
                     issues.append(_issue(context, "CODE_MAPPING_INVALID", source_ref, str(error)))
 
             seen_suburbs: set[tuple[str, str]] = set()
-            for row in _rows(source, "configmgmt_address", '"address_id"'):
+            for row in _rows(source, "configmgmt_address", '"address_id"', batch_size=batch_size):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_address", values["address_id"], values)
                 state = values.get("state_id")
