@@ -35,6 +35,11 @@ def test_source_ids_are_uuid5_stable_and_table_separated() -> None:
     assert first == UUID(first.hex)
     assert UUID(str(first)).version == 5
     assert LEGACY_MIGRATION_NAMESPACE.version == 5
+def test_source_identity_copies_digest_sequence() -> None:
+    digests = ["a" * 64]
+    identity = SourceIdentity("schema", "media", digests)
+    digests.append("b" * 64)
+    assert identity.ordered_row_digests == ("a" * 64,)
 
 
 def test_context_owns_ids_session_staging_ledger_and_issues(tmp_path: Path) -> None:

@@ -88,6 +88,8 @@ class SourceIdentity:
     schema_signature: str
     media_manifest_digest: str
     ordered_row_digests: tuple[str, ...]
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ordered_row_digests", tuple(self.ordered_row_digests))
 
     @property
     def digest(self) -> str:
