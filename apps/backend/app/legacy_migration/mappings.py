@@ -64,7 +64,7 @@ class RelationshipDisposition:
 
     @property
     def source_kind(self) -> str:
-        return "group" if self.source_ref.source_table == "auth_group" else "direct_permission"
+        return "group" if self.source_ref.source_table == "configmgmt_sotsuser_groups" else "direct_permission"
 
     @property
     def source_value(self) -> str:
@@ -134,7 +134,6 @@ class MappingBundle:
         self,
         source_field: str,
         source_value: str,
-        *,
         target_table: str | None = None,
         target_column: str | None = None,
     ) -> str:
@@ -142,14 +141,13 @@ class MappingBundle:
             mapping = self.codes[(source_field, source_value)]
         except KeyError as error:
             raise MappingError(f"unknown source code: {source_field}={source_value}") from error
-        if (target_table is None) != (target_column is None):
-            raise MappingError("code lookup requires both target table and column")
-        if target_table is not None:
-            domain = f"{target_table}.{target_column}"
-            if domain not in mapping.target_domains:
-                raise MappingError(f"code mapping has no reviewed destination domain: {domain}")
-            if mapping.target_value not in _enum_values(target_table, target_column):
-                raise MappingError(f"target code is not valid for destination: {domain}")
+        if not isinstance(target_table, str) or not isinstance(target_column, str):
+            raise MappingError("code lookup requires a destination table and column")
+        domain = f"{target_table}.{target_column}"
+        if domain not in mapping.target_domains:
+            raise MappingError(f"code mapping has no reviewed destination domain: {domain}")
+        if mapping.target_value not in _enum_values(target_table, target_column):
+            raise MappingError(f"target code is not valid for destination: {domain}")
         return mapping.target_value
 
     def role(self, source_group: str) -> RoleMapping:
@@ -241,6 +239,8 @@ def _array(value: Any, label: str) -> list[Any]:
 
 def _load_tables(root: Path, payload: bytes | None = None) -> dict[str, TableMapping]:
     document = _object(_load_json(root / "tables.v1.json", payload), {"version", "tables"}, "tables document")
+    if document.get("version") != "v1":
+        raise MappingError("unsupported tables mapping version")
     tables: dict[str, TableMapping] = {}
     for index, raw in enumerate(_array(document["tables"], "tables")):
         item = _object(
@@ -280,6 +280,8 @@ def _load_fields(
     payload: bytes | None = None,
 ) -> dict[str, dict[str, FieldMapping]]:
     document = _object(_load_json(root / "fields.v1.json", payload), {"version", "fields"}, "fields document")
+    if document.get("version") != "v1":
+        raise MappingError("unsupported fields mapping version")
     result: dict[str, dict[str, FieldMapping]] = {}
     for index, raw in enumerate(_array(document["fields"], "fields")):
         item = _object(raw, {"source_table", "columns"}, f"field table {index}")
@@ -347,15 +349,14 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
             raise MappingError(f"unknown target code enum: {target!r}")
         if not isinstance(domains, list) or not domains or any(not isinstance(domain, str) for domain in domains) or len(set(domains)) != len(domains):
             raise MappingError(f"invalid target code domains for {key!r}")
-        domain_values = set()
         for domain in domains:
             try:
                 table_name, column_name = domain.split(".", 1)
-                domain_values.update(_enum_values(table_name, column_name))
+                values = _enum_values(table_name, column_name)
             except (KeyError, ValueError) as error:
                 raise MappingError(f"unknown target code domain: {domain}") from error
-        if target not in domain_values:
-            raise MappingError(f"target code {target!r} is not valid for domains {domains}")
+            if target not in values:
+                raise MappingError(f"target code {target!r} is not valid for domain {domain}")
         result[key] = CodeMapping(key[0], key[1], target, tuple(domains))
     return result
 
@@ -508,6 +509,10 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
     for key in ("dependent_row_ids", "dependent_row_hashes"):
         if key in item and not isinstance(item[key], list):
             raise MappingError(f"invalid {key} at {index}")
+    if "dependent_row_ids" in item:
+        values = item["dependent_row_ids"]
+        if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in values) or len(set(values)) != len(values):
+            raise MappingError(f"invalid dependent row IDs at {index}")
     if "dependent_row_hashes" in item:
         values = item["dependent_row_hashes"]
         if any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None for value in values) or len(set(values)) != len(values):

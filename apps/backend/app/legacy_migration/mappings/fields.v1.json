@@ -108,7 +108,7 @@
           "action": "transform",
           "target_column": "role_id",
           "target_table": "user_centre_role",
-          "transform": "reviewed_centre_role_assignment"
+          "transform": "reviewed_role_assignment"
         }
       ]
     },

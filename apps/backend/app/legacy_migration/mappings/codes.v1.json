@@ -1,23 +1,160 @@
 {
   "version": "v1",
   "codes": [
-    {"source_field":"Gender","source_value":"F","target_value":"FEMALE","target_domains":["sangat.gender"]},
-    {"source_field":"Title","source_value":"MS","target_value":"MS","target_domains":["sangat.title"]},
-    {"source_field":"Status","source_value":"ACTIVE","target_value":"ACTIVE","target_domains":["sangat.status","seva.status","waitlist_entry.status"]},
-    {"source_field":"Status","source_value":"CLOSED","target_value":"CLOSED","target_domains":["sevadar.status","seva.status"]},
-    {"source_field":"Status","source_value":"INACTIV","target_value":"INACTIVE","target_domains":["sangat.status","seva.status"]},
-    {"source_field":"Status","source_value":"ONBREAK","target_value":"On Break","target_domains":["sevadar.status"]},
-    {"source_field":"Status","source_value":"DRAFT","target_value":"DRAFT","target_domains":["rotation_cycle.status","rotation_proposal.status"]},
-    {"source_field":"Status","source_value":"BLOCK","target_value":"Blocked","target_domains":["sevadar.status"]},
-    {"source_field":"Status","source_value":"SACTIVE","target_value":"ACTIVE","target_domains":["sangat.status","seva.status","waitlist_entry.status"]},
-    {"source_field":"Status","source_value":"SINACTI","target_value":"INACTIVE","target_domains":["sangat.status","seva.status"]},
-    {"source_field":"Status","source_value":"ACTV","target_value":"ACTIVE","target_domains":["sangat.status","seva.status","waitlist_entry.status"]},
-    {"source_field":"Event Type","source_value":"REGS","target_value":"OTHER","target_domains":["sangat.title","sangat_address.address_type","emergency_contact.relationship","waitlist_entry.transport_mode"]},
-    {"source_field":"Category","source_value":"SYN","target_value":"OTHER","target_domains":["sangat.title","sangat_address.address_type"]},
-    {"source_field":"Seva Area","source_value":"KITCHEN","target_value":"OTHER","target_domains":["seva.role","waitlist_entry.transport_mode"]},
-    {"source_field":"Role","source_value":"SEVADAR","target_value":"SEVADAR","target_domains":["seva.role"]},
-    {"source_field":"Transport","source_value":"CAR","target_value":"OWN_CAR","target_domains":["waitlist_entry.transport_mode"]},
-    {"source_field":"Language","source_value":"HIN","target_value":"OTHER","target_domains":["sangat.title","sangat_address.address_type"]},
-    {"source_field":"Waitlist","source_value":"WAITING","target_value":"WAITING","target_domains":["waitlist_entry.status"]}
+    {
+      "source_field": "Gender",
+      "source_value": "F",
+      "target_value": "FEMALE",
+      "target_domains": [
+        "sangat.gender"
+      ]
+    },
+    {
+      "source_field": "Title",
+      "source_value": "MS",
+      "target_value": "MS",
+      "target_domains": [
+        "sangat.title"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "ACTIVE",
+      "target_value": "ACTIVE",
+      "target_domains": [
+        "sangat.status",
+        "seva.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "CLOSED",
+      "target_value": "CLOSED",
+      "target_domains": [
+        "seva.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "INACTIV",
+      "target_value": "INACTIVE",
+      "target_domains": [
+        "sangat.status",
+        "seva.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "ONBREAK",
+      "target_value": "On Break",
+      "target_domains": [
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "DRAFT",
+      "target_value": "DRAFT",
+      "target_domains": [
+        "rotation_cycle.status",
+        "rotation_proposal.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "BLOCK",
+      "target_value": "Blocked",
+      "target_domains": [
+        "sevadar.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "SACTIVE",
+      "target_value": "ACTIVE",
+      "target_domains": [
+        "sangat.status",
+        "seva.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "SINACTI",
+      "target_value": "INACTIVE",
+      "target_domains": [
+        "sangat.status",
+        "seva.status"
+      ]
+    },
+    {
+      "source_field": "Status",
+      "source_value": "ACTV",
+      "target_value": "ACTIVE",
+      "target_domains": [
+        "sangat.status",
+        "seva.status"
+      ]
+    },
+    {
+      "source_field": "Event Type",
+      "source_value": "REGS",
+      "target_value": "OTHER",
+      "target_domains": [
+        "sangat.title",
+        "sangat_address.address_type",
+        "emergency_contact.relationship",
+        "waitlist_entry.transport_mode"
+      ]
+    },
+    {
+      "source_field": "Category",
+      "source_value": "SYN",
+      "target_value": "OTHER",
+      "target_domains": [
+        "sangat.title",
+        "sangat_address.address_type"
+      ]
+    },
+    {
+      "source_field": "Seva Area",
+      "source_value": "KITCHEN",
+      "target_value": "OTHER",
+      "target_domains": [
+        "waitlist_entry.transport_mode"
+      ]
+    },
+    {
+      "source_field": "Role",
+      "source_value": "SEVADAR",
+      "target_value": "SEVADAR",
+      "target_domains": [
+        "seva.role"
+      ]
+    },
+    {
+      "source_field": "Transport",
+      "source_value": "CAR",
+      "target_value": "OWN_CAR",
+      "target_domains": [
+        "waitlist_entry.transport_mode"
+      ]
+    },
+    {
+      "source_field": "Language",
+      "source_value": "HIN",
+      "target_value": "OTHER",
+      "target_domains": [
+        "sangat.title",
+        "sangat_address.address_type"
+      ]
+    },
+    {
+      "source_field": "Waitlist",
+      "source_value": "WAITING",
+      "target_value": "WAITING",
+      "target_domains": [
+        "waitlist_entry.status"
+      ]
+    }
   ]
 }
