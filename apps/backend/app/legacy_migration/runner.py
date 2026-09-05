@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -88,6 +89,37 @@ def _create_exclusive_target(path: Path) -> None:
         raise TargetError(f"destination target could not be created exclusively: {path}") from error
     else:
         os.close(descriptor)
+
+def _fsync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _atomic_json_write(path: Path, payload: Any) -> None:
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = -1
+            stream.write(
+                json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+                + "\n"
+            )
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        _fsync_directory(path.parent)
+    except BaseException:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _publish_target(target: Path, destination: Path) -> None:
@@ -191,26 +223,46 @@ def reconciliation_digest(session: Session) -> str:
         "family_sangat",
     )
     inspected = sa.inspect(session.get_bind())
-    payload: list[dict[str, Any]] = []
-    for table_name in tables:
+    digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
+    connection = session.connection()
+    for table_index, table_name in enumerate(tables):
+        if table_index:
+            digest.update(b",")
         columns = [column["name"] for column in inspected.get_columns(table_name)]
         columns = [name for name in columns if name not in {"created_at", "updated_at"}]
         selected = ", ".join(f'"{name}"' for name in columns)
         query = sa.text(
             f'SELECT {selected} FROM "{table_name}" ORDER BY "id"'
         )
-        rows = session.connection().execute(query).all()
-        payload.append(
-            {
-                "table": table_name,
-                "columns": columns,
-                "rows": [[_json_value(value) for value in row] for row in rows],
-            }
+        prefix = json.dumps(
+            {"columns": columns},
+            ensure_ascii=True,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()[:-1]
+        digest.update(prefix + b',"rows":[')
+        result = connection.execute(query)
+        first_row = True
+        while rows := result.fetchmany(256):
+            for row in rows:
+                if not first_row:
+                    digest.update(b",")
+                first_row = False
+                digest.update(
+                    json.dumps(
+                        [_json_value(value) for value in row],
+                        ensure_ascii=True,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode()
+                )
+        digest.update(b'],"table":')
+        digest.update(
+            json.dumps(table_name, ensure_ascii=True, separators=(",", ":")).encode()
         )
-    encoded = json.dumps(
-        payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")
-    ).encode()
-    return hashlib.sha256(b"legacy-reconciliation-v1\0" + encoded).hexdigest()
+        digest.update(b"}")
+    digest.update(b"]")
+    return digest.hexdigest()
 
 
 def _checkpoint_and_digest(path: Path) -> str:
@@ -220,11 +272,21 @@ def _checkpoint_and_digest(path: Path) -> str:
         connection.commit()
     finally:
         connection.close()
+    descriptor = os.open(path, os.O_RDWR)
+    try:
+        os.fchmod(descriptor, 0o400)
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         while chunk := stream.read(1_048_576):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+
+
 
 
 def _candidate_manifest(
@@ -237,11 +299,7 @@ def _candidate_manifest(
         "database_sha256": _checkpoint_and_digest(path),
         "reconciliation_digest": reconciliation,
     }
-    manifest.write_text(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
-    os.chmod(manifest, 0o600)
+    _atomic_json_write(manifest, payload)
     return manifest
 
 
@@ -262,11 +320,7 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> tuple[So
 
 def _write_media_references(root: Path, references: dict[str, list[dict[str, object]]]) -> None:
     path = root / "media-references.json"
-    path.write_text(
-        json.dumps(references, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
-    os.chmod(path, 0o600)
+    _atomic_json_write(path, references)
 
 
 def _write_final_report(
@@ -290,8 +344,7 @@ def _write_final_report(
         "issue_count": len(issue_ids),
     }
     path = root / "final-report.json"
-    path.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
-    os.chmod(path, 0o600)
+    _atomic_json_write(path, payload)
 
 
 def _source_manifest(
@@ -378,11 +431,10 @@ def run_migration(
                 known_centre_ids=known_centre_ids,
             )
             resolved_path = run_root / "resolved-decisions.json"
-            resolved_path.write_text(
-                json.dumps(_json_value(validated_decisions), sort_keys=True, separators=(",", ":")) + "\n",
-                encoding="utf-8",
+            _atomic_json_write(
+                resolved_path,
+                _json_value(validated_decisions),
             )
-            os.chmod(resolved_path, 0o600)
             with Session(engine) as session:
                 context = MigrationContext(
                     source_system,
@@ -410,6 +462,14 @@ def run_migration(
                     if result.status is RunStatus.FAILED:
                         stopped = result
                         break
+                final_media_digest = media_manifest_digest(
+                    build_media_manifest(
+                        source_media,
+                        chunk_size=config.hash_chunk_size,
+                    )
+                )
+                if final_media_digest != media_digest:
+                    raise RuntimeError("source media changed during migration")
                 _verify_foreign_keys(engine)
                 _write_media_references(run_root, context.media_references)
                 write_issue_artifacts(run_root, context.issues)
@@ -455,6 +515,7 @@ def run_migration(
         assert digest is not None
         candidate = _candidate_manifest(target, run_root, run_id, digest)
         _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
+        _fsync_directory(run_root)
         _publish_target(target, destination_db)
         return MigrationResult(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate

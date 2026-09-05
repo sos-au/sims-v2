@@ -88,3 +88,11 @@
 - `FAMILY_MEMBER_LIMIT` issues reject migration decisions instead of silently applying quarantine.
 - Publication mode `0400` is applied with `fchmod` before file fsync and atomic exposure.
 - Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
+
+## Review round 9 verification
+
+- A final media manifest is rebuilt after all migration stages and compared before provenance and candidate sealing.
+- Resolved decisions, media references, candidate manifest and final report use atomic JSON writes with file and run-directory fsyncs; the retained target is chmodded and fsynced before candidate creation.
+- Reconciliation digest rows are streamed with bounded `fetchmany` batches instead of retaining the complete projection payload.
+- Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
+- A disposable run that mutates source media after the people stage is rejected as `FAILED` with `source media changed during migration`.
