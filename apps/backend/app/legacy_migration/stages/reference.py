@@ -14,7 +14,7 @@ from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
 from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, RunStatus, StageResult
-from app.models.centre import Centre
+from app.models.centre import AustralianState, Centre
 from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.suburb import Suburb
 
@@ -132,11 +132,16 @@ def migrate_reference(
                     )
                     processed += 1
                     continue
-                key = (str(suburb), str(state))
+                try:
+                    canonical_state = AustralianState(str(state))
+                except ValueError as error:
+                    issues.append(_issue(context, "SUBURB_MAPPING_INVALID", source_ref, str(error)))
+                    continue
+                key = (str(suburb), canonical_state.value)
                 if key not in seen_suburbs:
                     try:
                         suburb_id = str(context.target_id("configmgmt_address", values["address_id"]))
-                        session.add(Suburb(id=suburb_id, name=str(suburb), state=str(state), postcode=values.get("pin")))
+                        session.add(Suburb(id=suburb_id, name=str(suburb), state=canonical_state, postcode=values.get("pin")))
                         seen_suburbs.add(key)
                     except (TypeError, ValueError) as error:
                         issues.append(_issue(context, "SUBURB_MAPPING_INVALID", source_ref, str(error)))

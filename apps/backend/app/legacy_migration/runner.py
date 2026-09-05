@@ -92,22 +92,33 @@ def _create_exclusive_target(path: Path) -> None:
 
 def _publish_target(target: Path, destination: Path) -> None:
     os.chmod(target, 0o400)
+    temporary = destination.with_name(f".{destination.name}.publish-{uuid.uuid4().hex}")
+    descriptor: int | None = None
+    parent_descriptor: int | None = None
+    published = False
     try:
-        descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except OSError as error:
-        raise TargetError(f"sealed target could not be published: {destination}") from error
-    try:
-        with os.fdopen(descriptor, "wb") as published, target.open("rb") as source:
-            shutil.copyfileobj(source, published)
-            published.flush()
-            os.chmod(destination, 0o400)
-            os.fsync(published.fileno())
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as published_file, target.open("rb") as source:
+            descriptor = None
+            shutil.copyfileobj(source, published_file)
+            published_file.flush()
+            os.fsync(published_file.fileno())
+        os.chmod(temporary, 0o400)
+        os.link(temporary, destination)
+        published = True
+        temporary.unlink()
+        parent_descriptor = os.open(destination.parent, os.O_RDONLY)
+        os.fsync(parent_descriptor)
     except Exception as error:
-        try:
-            destination.unlink()
-        except OSError:
-            pass
+        if published:
+            destination.unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
         raise TargetError(f"sealed target could not be published: {destination}") from error
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
 
 
 def _enable_sqlite_foreign_keys(
@@ -351,7 +362,11 @@ def run_migration(
                 manifest.ordered_row_digests,
                 media_digest,
             )
-            known_issues = family_decision_issues(source, batch_size=config.batch_size)
+            known_issues = family_decision_issues(
+                source,
+                batch_size=config.batch_size,
+                max_family_members=config.max_family_members,
+            )
             known_centre_ids = tuple(
                 str(row[0])
                 for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
@@ -381,7 +396,13 @@ def run_migration(
                     result = (
                         migrate_reference(context, source, batch_size=config.batch_size)
                         if stage == "reference"
-                        else migrate_people(context, source, validated_decisions, batch_size=config.batch_size)
+                        else migrate_people(
+                            context,
+                            source,
+                            validated_decisions,
+                            batch_size=config.batch_size,
+                            max_family_members=config.max_family_members,
+                        )
                     )
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:

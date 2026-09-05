@@ -12,6 +12,7 @@ from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
 from app.legacy_migration.types import Disposition, MigrationIssue, RunStatus, SourceRef, StageResult
+from app.models.centre import AustralianState
 from app.models.family import Family, FamilySangat
 from app.models.sangat import ContactPreference, Sangat, SangatAddress
 
@@ -91,6 +92,13 @@ def _family_members(
     )
     while batch := cursor.fetchmany(batch_size):
         yield from batch
+def _family_member_count(source: sqlite3.Connection, family_id: Any) -> int:
+    return int(
+        source.execute(
+            'SELECT COUNT(*) FROM "sangat_family_member" WHERE "family_id" = ?',
+            (family_id,),
+        ).fetchone()[0]
+    )
 
 
 def _person_centre(source: sqlite3.Connection, person_id: Any) -> Any:
@@ -112,12 +120,11 @@ def _address_row(source: sqlite3.Connection, address_id: Any) -> dict[str, Any] 
         return None
     row = source.execute('SELECT * FROM "configmgmt_address" WHERE "address_id" = ?', (address_id,)).fetchone()
     return dict(row) if row is not None else None
-
-
 def family_decision_issues(
     source: sqlite3.Connection,
     *,
     batch_size: int = 256,
+    max_family_members: int = 10_000,
 ) -> tuple[MigrationIssue, ...]:
     centres = {
         str(row[0])
@@ -127,6 +134,15 @@ def family_decision_issues(
     for row in _rows(source, "sangat_family", '"family_id"', batch_size=batch_size):
         values = dict(row)
         source_ref = SourceRef.from_row("sangat_family", values["family_id"], values)
+        if _family_member_count(source, values["family_id"]) > max_family_members:
+            issues.append(
+                MigrationIssue(
+                    "FAMILY_MEMBER_LIMIT",
+                    source_ref,
+                    f"family membership exceeds configured limit ({max_family_members})",
+                )
+            )
+            continue
         family_members = tuple(
             _family_members(source, values["family_id"], batch_size=batch_size)
         )
@@ -177,7 +193,9 @@ def _address_fields(
             if value != "AUS":
                 raise MappingError(f"unknown legacy country code: {value}")
             result[mapping.target_column] = "Australia"
-        elif mapping.transform in {"legacy_address_state", "legacy_address_postcode"}:
+        elif mapping.transform == "legacy_address_state":
+            result[mapping.target_column] = AustralianState(str(value))
+        elif mapping.transform == "legacy_address_postcode":
             result[mapping.target_column] = str(value)
         else:
             raise MappingError(f"unsupported address transform: {mapping.transform}")
@@ -190,6 +208,7 @@ def migrate_people(
     decisions: tuple[Mapping[str, Any], ...] = (),
     *,
     batch_size: int = 256,
+    max_family_members: int = 10_000,
 ) -> StageResult:
     if decisions:
         context.decisions = tuple(decisions)
@@ -271,6 +290,30 @@ def migrate_people(
                 values = dict(row)
                 family_source_id = values["family_id"]
                 source_ref = SourceRef.from_row("sangat_family", family_source_id, values)
+                member_count = _family_member_count(source, family_source_id)
+                if member_count > max_family_members:
+                    limit_issue = MigrationIssue(
+                        "FAMILY_MEMBER_LIMIT",
+                        source_ref,
+                        f"family membership exceeds configured limit ({max_family_members})",
+                    )
+                    context.add_issue(limit_issue)
+                    issues.append(limit_issue.issue_id)
+                    _record(context, source_ref, Disposition.QUARANTINED, reason=limit_issue.summary)
+                    for member in _family_members(source, family_source_id, batch_size=batch_size):
+                        member_ref = SourceRef.from_row("sangat_family_member", member["id"], dict(member))
+                        _record(context, member_ref, Disposition.QUARANTINED, reason="family membership exceeds configured limit")
+                    phone_tree = values.get("family_phonetree_form")
+                    if phone_tree:
+                        context.media_references.setdefault("family_phone_tree", []).append(
+                            {
+                                "source_table": "sangat_family",
+                                "source_primary_key": family_source_id,
+                                "source_row_hash": source_ref.source_row_hash,
+                                "relative_path": phone_tree,
+                            }
+                        )
+                    continue
                 family_id = str(context.target_id("sangat_family", family_source_id))
                 member_values = tuple(
                     _family_members(source, family_source_id, batch_size=batch_size)

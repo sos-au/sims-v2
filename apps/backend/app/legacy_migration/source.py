@@ -79,12 +79,13 @@ class SourceConfig:
     max_source_size_bytes: int = 1_073_741_824
     batch_size: int = 256
     hash_chunk_size: int = 1_048_576
+    max_family_members: int = 10_000
     required_tables: tuple[str, ...] = SOURCE_TABLES
     required_columns: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: REQUIRED_SOURCE_COLUMNS)
 
     def __post_init__(self) -> None:
-        if self.max_source_size_bytes < 1 or self.batch_size < 1 or self.hash_chunk_size < 1:
-            raise ValueError("source size, batch size and hash chunk size must be positive")
+        if self.max_source_size_bytes < 1 or self.batch_size < 1 or self.hash_chunk_size < 1 or self.max_family_members < 1:
+            raise ValueError("source size, batch size, hash chunk and family member limits must be positive")
         object.__setattr__(self, "required_tables", tuple(self.required_tables))
         object.__setattr__(self, "required_columns", MappingProxyType(dict(self.required_columns)))
 

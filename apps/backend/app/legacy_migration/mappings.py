@@ -660,6 +660,8 @@ def validate_decisions(
             raise MappingError("reviewed centre inventory is required for selected centre decisions")
         if not needs_access and not is_family_centre and (selected_centre is not None or approved_role is not None):
             raise MappingError("centre and role selections require an access or family-centre exception")
+        if is_family_centre and item["resolution"] not in {"MIGRATE", "ARCHIVE"}:
+            raise MappingError("family-centre exceptions require a migrate or archive resolution")
         if is_family_centre and approved_role is not None:
             raise MappingError("family-centre decisions cannot assign an approved role")
         if is_family_centre and item["resolution"] == "MIGRATE" and selected_centre is None:

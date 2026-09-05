@@ -73,3 +73,11 @@
 - Resolved family-centre issues remain in issue artefacts without blocking the stage.
 - Validated archive decisions record family and member archive outcomes before any live family or address mapping.
 - Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
+
+## Review round 7 verification
+
+- Publication copies to a private sibling, fsyncs the completed file, atomically links without overwrite, removes the sibling, and fsyncs the destination parent.
+- Address state transforms use `AustralianState`; invalid states are quarantined in both suburb and person/family projections.
+- Family membership processing enforces the configured per-family bound and streams quarantine ledger entries when the bound is exceeded.
+- Family-centre decisions now allow only implemented `MIGRATE` and `ARCHIVE` resolutions.
+- Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
