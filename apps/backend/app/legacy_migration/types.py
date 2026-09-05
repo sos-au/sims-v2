@@ -90,6 +90,7 @@ class Disposition(StrEnum):
     SKIP = "SKIP"
     RETAIN = "RETAIN"
     TRANSFORMED = "TRANSFORMED"
+    QUARANTINED = "QUARANTINED"
 class DecisionDisposition(StrEnum):
     MIGRATE = "MIGRATE"
     REVIEW = "REVIEW"

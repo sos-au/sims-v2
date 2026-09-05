@@ -107,10 +107,18 @@ class DispositionLedger:
         if self._expected is not None and key not in self._expected:
             raise ValueError(f"unexpected source row: {key!r}")
         requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
-        requires_archive = entry.disposition in {Disposition.REVIEW, Disposition.SKIP, Disposition.RETAIN, Disposition.TRANSFORMED}
+        requires_archive = entry.disposition in {
+            Disposition.REVIEW,
+            Disposition.SKIP,
+            Disposition.RETAIN,
+            Disposition.TRANSFORMED,
+        }
         target_present = isinstance(entry.target_ref, str) and bool(entry.target_ref.strip())
         archive_present = isinstance(entry.archive_ref, str) and bool(entry.archive_ref.strip())
-        if (target_present, archive_present) != (requires_target, requires_archive):
+        if entry.disposition is Disposition.QUARANTINED:
+            if target_present or archive_present:
+                raise ValueError("QUARANTINED rows cannot carry target/archive references")
+        elif (target_present, archive_present) != (requires_target, requires_archive):
             raise ValueError(f"{entry.disposition.value} rows require exact target/archive references")
         self._entries[key] = entry
 

@@ -28,7 +28,15 @@ target_id_for = source_to_target_id
 class MigrationContext:
     """The sole owner of source IDs, target session, staging and migration evidence."""
 
-    __slots__ = ("source_system", "target_session", "media_staging_root", "ledger", "issues", "_ids")
+    __slots__ = (
+        "source_system",
+        "target_session",
+        "media_staging_root",
+        "ledger",
+        "issues",
+        "media_references",
+        "_ids",
+    )
 
     def __init__(
         self,
@@ -45,6 +53,7 @@ class MigrationContext:
         self.media_staging_root = Path(media_staging_root)
         self.ledger = ledger
         self.issues = issue_collector if issue_collector is not None else []
+        self.media_references: dict[str, list[dict[str, object]]] = {}
         self._ids: dict[tuple[str, str | int], UUID] = {}
 
     def target_id(self, source_table: str, primary_key: str | int) -> UUID:

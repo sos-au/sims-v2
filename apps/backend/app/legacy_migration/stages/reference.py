@@ -1,0 +1,146 @@
+"""Reference-data stage for centres, code catalogues and suburbs."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import sqlite3
+from collections.abc import Mapping
+from typing import Any
+
+from sqlmodel import Session
+
+from app.legacy_migration.context import MigrationContext
+from app.legacy_migration.ledger import LedgerEntry
+from app.legacy_migration.mappings import MappingBundle, MappingError
+from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, RunStatus, StageResult
+from app.models.centre import Centre
+from app.models.legacy_configuration import LegacyConfigurationCode
+from app.models.suburb import Suburb
+
+
+def _bundle() -> MappingBundle:
+    return MappingBundle.load()
+def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for column, mapping in bundle.fields[table].items():
+        if mapping.action == "migrate" and mapping.target_column is not None:
+            result[mapping.target_column] = row[column]
+    return result
+
+
+def _record(
+    context: MigrationContext,
+    source: SourceRef,
+    disposition: Disposition,
+    *,
+    target: str | None = None,
+    archive: str | None = None,
+    reason: str = "",
+) -> None:
+    ledger = context.ledger
+    if ledger is not None:
+        ledger.add_entry(
+            LedgerEntry(
+                source,
+                disposition,
+                target_ref=target,
+                archive_ref=archive,
+                reason=reason,
+            )
+        )
+
+
+
+
+def _issue(context: MigrationContext, kind: str, source: SourceRef, summary: str) -> str:
+    issue = MigrationIssue(kind, source, summary)
+    context.add_issue(issue)
+    _record(context, source, Disposition.QUARANTINED, reason=summary)
+    return issue.issue_id
+
+
+def _rows(connection: sqlite3.Connection, table: str, order: str) -> list[sqlite3.Row]:
+    return list(connection.execute(f'SELECT * FROM "{table}" ORDER BY {order} ASC'))
+
+
+def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> StageResult:
+    """Import reference rows in one transaction, before people or families."""
+    session: Session = context.target_session
+    issues: list[str] = []
+    processed = 0
+    try:
+        bundle = _bundle()
+        with session.begin():
+            for row in _rows(source, "configmgmt_centre", '"centre_id"'):
+                values = dict(row)
+                source_ref = SourceRef.from_row("configmgmt_centre", values["centre_id"], values)
+                target_id = str(context.target_id("configmgmt_centre", values["centre_id"]))
+                try:
+                    mapped = _mapped_fields(bundle, "configmgmt_centre", values)
+                    mapped.update({"id": target_id, "code": f"L{values['centre_id']}"})
+                    session.add(Centre(**mapped))
+                    _record(context, source_ref, Disposition.MIGRATE, target=target_id)
+                    processed += 1
+                except (MappingError, TypeError, ValueError) as error:
+                    issues.append(_issue(context, "CENTRE_MAPPING_INVALID", source_ref, str(error)))
+
+            for row in _rows(source, "configmgmt_codes", '"field_name", "sequence", "field_value"'):
+                values = dict(row)
+                source_ref = SourceRef.from_row("configmgmt_codes", values["field_value"], values)
+                target_id = str(context.target_id("configmgmt_codes", values["field_value"]))
+                try:
+                    mapped = _mapped_fields(bundle, "configmgmt_codes", values)
+                    if isinstance(mapped.get("effective_date"), str):
+                        mapped["effective_date"] = date.fromisoformat(mapped["effective_date"])
+                    mapped["id"] = target_id
+                    session.add(LegacyConfigurationCode(**mapped))
+                    _record(context, source_ref, Disposition.MIGRATE, target=target_id)
+                    processed += 1
+                except (MappingError, TypeError, ValueError) as error:
+                    issues.append(_issue(context, "CODE_MAPPING_INVALID", source_ref, str(error)))
+
+            seen_suburbs: set[tuple[str, str]] = set()
+            for row in _rows(source, "configmgmt_address", '"address_id"'):
+                values = dict(row)
+                source_ref = SourceRef.from_row("configmgmt_address", values["address_id"], values)
+                state = values.get("state_id")
+                suburb = values.get("suburb")
+                if not suburb or not state:
+                    _record(
+                        context,
+                        source_ref,
+                        Disposition.TRANSFORMED,
+                        target=f"suburb:{values['address_id']}",
+                        archive=f"archive:configmgmt_address:{values['address_id']}",
+                        reason="address is represented by person address projection",
+                    )
+                    processed += 1
+                    continue
+                key = (str(suburb), str(state))
+                if key not in seen_suburbs:
+                    try:
+                        suburb_id = str(context.target_id("configmgmt_address", values["address_id"]))
+                        session.add(Suburb(id=suburb_id, name=str(suburb), state=str(state), postcode=values.get("pin")))
+                        seen_suburbs.add(key)
+                    except (TypeError, ValueError) as error:
+                        issues.append(_issue(context, "SUBURB_MAPPING_INVALID", source_ref, str(error)))
+                _record(
+                    context,
+                    source_ref,
+                    Disposition.TRANSFORMED,
+                    target=f"suburb:{key[0]}:{key[1]}",
+                    archive=f"archive:configmgmt_address:{values['address_id']}",
+                    reason="address is represented by person address projection",
+                )
+                processed += 1
+        status = RunStatus.BLOCKED if issues else RunStatus.SUCCEEDED
+        return StageResult("reference", status, processed, tuple(issues))
+    except Exception as error:
+        session.rollback()
+        return StageResult("reference", RunStatus.FAILED, processed, tuple(issues), str(error))
+
+
+run_reference_stage = migrate_reference
+
+__all__ = ["migrate_reference", "run_reference_stage"]
