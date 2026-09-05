@@ -104,7 +104,12 @@ def family_decision_issues(source: sqlite3.Connection) -> tuple[MigrationIssue, 
             )
     return tuple(issues)
 
-def _address_fields(bundle: MappingBundle, address: Mapping[str, Any] | None) -> dict[str, Any]:
+def _address_fields(
+    bundle: MappingBundle,
+    address: Mapping[str, Any] | None,
+    *,
+    include_audit: bool = False,
+) -> dict[str, Any]:
     if not address:
         return {}
     result: dict[str, Any] = {}
@@ -112,7 +117,10 @@ def _address_fields(bundle: MappingBundle, address: Mapping[str, Any] | None) ->
         value = address.get(column)
         if value is None:
             continue
-        if mapping.action == "migrate" and mapping.target_column in {"street_address", "suburb"}:
+        if mapping.action == "migrate" and (
+            mapping.target_column in {"street_address", "suburb"}
+            or include_audit and mapping.target_column in {"created_by", "updated_by"}
+        ):
             result[mapping.target_column] = value
         elif mapping.action != "transform":
             continue
@@ -187,7 +195,7 @@ def migrate_people(
                             sangat_id=target_id,
                             address_type="HOME",
                             is_primary=True,
-                            **_address_fields(bundle, address),
+                            **_address_fields(bundle, address, include_audit=True),
                         )
                     session.add(Sangat(**mapped))
                     if address_model is not None:

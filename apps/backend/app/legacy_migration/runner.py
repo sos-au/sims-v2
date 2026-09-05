@@ -89,6 +89,14 @@ def _create_exclusive_target(path: Path) -> None:
         os.close(descriptor)
 
 
+def _publish_target(target: Path, destination: Path) -> None:
+    try:
+        os.link(target, destination)
+    except OSError as error:
+        raise TargetError(f"sealed target could not be published: {destination}") from error
+    target.unlink()
+
+
 def _enable_sqlite_foreign_keys(
     dbapi_connection: sqlite3.Connection, _: object
 ) -> None:
@@ -288,13 +296,21 @@ def run_migration(
     destination_db = Path(destination_db).expanduser()
     config = source_config or SourceConfig()
     _reject_destination_inside_media(source_media, destination_db)
+    _assert_fresh_target(destination_db)
     manifest, media_digest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
     run_root.mkdir(mode=0o700, parents=True, exist_ok=False)
     os.chmod(run_root, 0o700)
-    target = initialise_target(destination_db)
+    target = run_root / "target" / destination_db.name
+    target.parent.mkdir(mode=0o700)
     stage_results: list[StageResult] = []
+    try:
+        initialise_target(target)
+    except Exception as error:
+        failed = StageResult("runner", RunStatus.FAILED, error=str(error))
+        _write_final_report(run_root, RunStatus.FAILED, [failed], [])
+        return MigrationResult(run_id, RunStatus.FAILED, target, (failed,))
     engine = create_engine(
         _sqlite_url(target),
         connect_args={"check_same_thread": False},
@@ -397,9 +413,10 @@ def run_migration(
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         assert digest is not None
         candidate = _candidate_manifest(target, run_root, run_id, digest)
+        _publish_target(target, destination_db)
         _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
         return MigrationResult(
-            run_id, RunStatus.SEALED, target, tuple(stage_results), digest, candidate
+            run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )
     except Exception as error:
         engine.dispose()

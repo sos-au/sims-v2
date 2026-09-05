@@ -514,9 +514,8 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
         raise MappingError("decisions schema must reject unknown fields")
     properties = items.get("properties")
     required = items.get("required")
-    all_of = items.get("allOf")
-    if not isinstance(properties, dict) or not isinstance(required, list) or not isinstance(all_of, list) or len(all_of) != 2:
-        raise MappingError("decisions schema must declare properties, required fields and role selection rules")
+    if not isinstance(properties, dict) or not isinstance(required, list):
+        raise MappingError("decisions schema must declare properties and required fields")
     expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale"}
     if set(properties) != expected_properties or set(required) != {"issue_id", "resolution", "source_identity_digest"}:
         raise MappingError("decisions schema has incomplete field handlers")
@@ -539,12 +538,6 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     }
     if properties != expected_rules:
         raise MappingError("decisions schema property rules differ from the reviewed contract")
-    expected_all_of = [
-        {"if": {"required": ["selected_centre_id"]}, "then": {"required": ["approved_role"]}},
-        {"if": {"required": ["approved_role"]}, "then": {"required": ["selected_centre_id"]}},
-    ]
-    if all_of != expected_all_of:
-        raise MappingError("decisions schema conditional rules differ from the reviewed contract")
     if source_connection is not None:
         inspect_source_columns(source_connection, fields)
     return MappingBundle(root, tables, fields, codes, roles, schema, raw_files)
@@ -629,8 +622,6 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
             raise MappingError(f"invalid dependent row hashes at {index}")
     if "rationale" in item and not isinstance(item["rationale"], str):
         raise MappingError(f"invalid rationale at {index}")
-    if ("selected_centre_id" in item) != ("approved_role" in item):
-        raise MappingError("reviewed role selections require both centre and approved role")
 def validate_decisions(
     decisions: Iterable[Mapping[str, Any]],
     identity: SourceIdentity,
@@ -657,17 +648,22 @@ def validate_decisions(
         seen.add(issue_id)
         selected_centre = item.get("selected_centre_id")
         approved_role = item.get("approved_role")
+        issue = issues[issue_id]
+        issue_kind = getattr(issue, "kind", "")
+        needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
+        is_family_centre = issue_kind == "FAMILY_CENTRE_UNRESOLVED"
         if selected_centre is not None and centres is not None and selected_centre not in centres:
             raise MappingError(f"selected centre is not in the reviewed centre inventory: {selected_centre}")
         if selected_centre is not None and centres is None:
             raise MappingError("reviewed centre inventory is required for selected centre decisions")
-        issue = issues[issue_id]
-        issue_kind = getattr(issue, "kind", "")
-        needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
+        if not needs_access and not is_family_centre and (selected_centre is not None or approved_role is not None):
+            raise MappingError("centre and role selections require an access or family-centre exception")
+        if is_family_centre and approved_role is not None:
+            raise MappingError("family-centre decisions cannot assign an approved role")
+        if is_family_centre and item["resolution"] == "MIGRATE" and selected_centre is None:
+            raise MappingError("family-centre MIGRATE decisions require a selected centre")
         if needs_access and item["resolution"] not in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:
             raise MappingError("access exceptions require an import or retention resolution")
-        if not needs_access and (selected_centre is not None or approved_role is not None):
-            raise MappingError("centre and role selections require an access exception")
         if needs_access and item["resolution"] == "MIGRATE" and centres is None:
             raise MappingError("reviewed centre inventory is required for access decisions")
         if needs_access and item["resolution"] in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:
@@ -675,7 +671,7 @@ def validate_decisions(
             if not evidence or not evidence.get("ids") or not evidence.get("hashes") or len(evidence["ids"]) != len(evidence["hashes"]):
                 raise MappingError("access decisions require complete dependent row evidence")
         if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None):
-            raise MappingError("centre and role selections are valid only for MIGRATE access decisions")
+            raise MappingError("centre and role selections are valid only for MIGRATE decisions")
         if needs_access and item["resolution"] == "MIGRATE" and (selected_centre is None or approved_role is None):
             raise MappingError("exact reviewed centre and approved role are required")
         source = issue.source if isinstance(issue, MigrationIssue) else getattr(issue, "source", None)

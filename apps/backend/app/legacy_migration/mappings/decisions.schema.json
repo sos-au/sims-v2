@@ -18,10 +18,6 @@
       "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": true},
       "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": true},
       "rationale": {"type": "string"}
-    },
-    "allOf": [
-      {"if": {"required": ["selected_centre_id"]}, "then": {"required": ["approved_role"]}},
-      {"if": {"required": ["approved_role"]}, "then": {"required": ["selected_centre_id"]}}
-    ]
+    }
   }
 }

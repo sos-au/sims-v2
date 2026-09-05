@@ -41,3 +41,13 @@
 - Validated archive-decision smoke — `ARCHIVED_EXCEPTION` family ledger outcome and retained decision file observed; fixture remained `BLOCKED` only for its independent unknown-gender issue.
 - Archive evidence smoke with two current memberships — family and both membership rows received `ARCHIVED_EXCEPTION`.
 - Corrected disposable fixture smoke — `SEALED`, one family and two membership rows inserted, `PRAGMA foreign_key_check` returned no rows.
+
+## Review round 3 verification
+
+- Family-centre `MIGRATE` decisions accept a reviewed selected centre without an unrelated role assignment, while source and membership evidence remain exact.
+- Person addresses retain mapped audit actors; family location projection copies only reviewed location fields and preserves family audit actors.
+- Migration writes to a run-owned target path. A blocked or failed run returns that private target; only a sealed target is published to the requested destination.
+- Target initialisation failures produce a `FAILED` stage and run-owned `final-report.json`.
+- Focused and prior migration tests passed normally: `46 passed`.
+- Alembic upgrade/downgrade/upgrade smoke passed.
+- The reviewed decision schema no longer forces centre selections to carry role assignments; issue-aware validation enforces the role requirement only for access decisions and permits family-centre decisions.
