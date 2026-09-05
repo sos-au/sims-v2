@@ -91,6 +91,7 @@ class Disposition(StrEnum):
     RETAIN = "RETAIN"
     TRANSFORMED = "TRANSFORMED"
     QUARANTINED = "QUARANTINED"
+    ARCHIVED_EXCEPTION = "ARCHIVED_EXCEPTION"
 class DecisionDisposition(StrEnum):
     MIGRATE = "MIGRATE"
     REVIEW = "REVIEW"

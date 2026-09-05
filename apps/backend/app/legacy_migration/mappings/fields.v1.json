@@ -302,18 +302,24 @@
         },
         {
           "source_column": "pin",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "postcode",
+          "target_table": "sangat_address",
+          "transform": "legacy_address_postcode"
         },
         {
           "source_column": "country_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "country",
+          "target_table": "sangat_address",
+          "transform": "legacy_address_country"
         },
         {
           "source_column": "state_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "state",
+          "target_table": "sangat_address",
+          "transform": "legacy_address_state"
         }
       ]
     },

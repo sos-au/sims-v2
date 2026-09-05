@@ -112,6 +112,7 @@ class DispositionLedger:
             Disposition.SKIP,
             Disposition.RETAIN,
             Disposition.TRANSFORMED,
+            Disposition.ARCHIVED_EXCEPTION,
         }
         target_present = isinstance(entry.target_ref, str) and bool(entry.target_ref.strip())
         archive_present = isinstance(entry.archive_ref, str) and bool(entry.archive_ref.strip())

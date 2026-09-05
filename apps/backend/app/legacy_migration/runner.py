@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import gc
-
 import hashlib
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -15,15 +15,28 @@ from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
-from alembic import command
-from alembic.config import Config
 from sqlmodel import Session, create_engine
 
 from app.legacy_migration.context import MigrationContext
+from app.legacy_migration.ledger import DispositionLedger
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
-from app.legacy_migration.source import SourceConfig, SourceManifest, build_source_manifest, open_source
+from app.legacy_migration.mappings import MappingBundle
+from app.legacy_migration.source import (
+    SourceConfig,
+    SourceManifest,
+    build_source_manifest,
+    iter_row_manifests,
+    open_source,
+)
 from app.legacy_migration.stages import STAGE_ORDER, migrate_people, migrate_reference
-from app.legacy_migration.types import RunStatus, StageResult
+from app.legacy_migration.types import (
+    Disposition,
+    MigrationIssue,
+    RunStatus,
+    SourceRef,
+    StageResult,
+    write_issue_artifacts,
+)
 from app.models.migration_provenance import MigrationProvenance
 
 
@@ -51,40 +64,51 @@ def _sqlite_url(path: Path) -> str:
 
 def _assert_fresh_target(path: Path) -> None:
     if path.exists():
-        if path.is_symlink():
-            raise TargetError("destination database must not be a symlink")
-        if path.is_dir():
-            raise TargetError("destination database must be a file")
-        if path.stat().st_size:
-            raise TargetError("destination target must be empty and run-owned")
+        raise TargetError("destination target must be empty and run-owned; use a new path")
     parent = path.parent
     parent.mkdir(parents=True, exist_ok=True)
     if parent.is_symlink():
         raise TargetError("destination parent must not be a symlink")
 
 
+def _create_exclusive_target(path: Path) -> None:
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except OSError as error:
+        raise TargetError(f"destination target could not be created exclusively: {path}") from error
+    else:
+        os.close(descriptor)
+
+
 def initialise_target(destination_db: Path) -> Path:
     """Create a blank target and upgrade it through the normal Alembic head."""
     path = Path(destination_db).expanduser()
     _assert_fresh_target(path)
-    path.touch(mode=0o600, exist_ok=True)
-    os.chmod(path, 0o600)
-    config = Config()
-    config.set_main_option("script_location", str(Path(__file__).resolve().parent.parent / "alembic"))
-    previous_db_url = os.environ.get("DB_URL")
-    os.environ["DB_URL"] = _sqlite_url(path)
+    _create_exclusive_target(path)
+    backend_root = Path(__file__).resolve().parents[2]
+    environment = os.environ.copy()
+    environment["DB_URL"] = _sqlite_url(path)
     try:
-        command.upgrade(config, "head")
-    except Exception as error:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "alembic",
+                "-c",
+                str(backend_root / "alembic.ini"),
+                "upgrade",
+                "head",
+            ],
+            cwd=backend_root,
+            env=environment,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
         raise TargetError(f"could not initialise destination through Alembic: {path}") from error
-    finally:
-        if previous_db_url is None:
-            os.environ.pop("DB_URL", None)
-        else:
-            os.environ["DB_URL"] = previous_db_url
-        gc.collect()
     return path
-
 
 def _json_value(value: Any) -> Any:
     if isinstance(value, (datetime,)):
@@ -142,8 +166,10 @@ def _checkpoint_and_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _candidate_manifest(path: Path, run_id: str, reconciliation: str) -> Path:
-    manifest = path.with_name(f"{path.name}.candidate-manifest.json")
+def _candidate_manifest(
+    path: Path, root: Path, run_id: str, reconciliation: str
+) -> Path:
+    manifest = root / "candidate-manifest.json"
     payload = {
         "run_id": run_id,
         "database": path.name,
@@ -156,6 +182,55 @@ def _candidate_manifest(path: Path, run_id: str, reconciliation: str) -> Path:
     )
     os.chmod(manifest, 0o600)
     return manifest
+
+
+def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> tuple[SourceRef, ...]:
+    refs: list[SourceRef] = []
+    for table in (
+        "configmgmt_centre",
+        "configmgmt_codes",
+        "configmgmt_address",
+        "sangat_person",
+        "sangat_family",
+        "sangat_family_member",
+    ):
+        for row in iter_row_manifests(source, table, batch_size=config.batch_size):
+            refs.append(SourceRef(table, row.primary_key, row.digest))
+    return tuple(refs)
+
+
+def _write_media_references(root: Path, references: dict[str, list[dict[str, object]]]) -> None:
+    path = root / "media-references.json"
+    path.write_text(
+        json.dumps(references, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(path, 0o600)
+
+
+def _write_final_report(
+    root: Path,
+    status: RunStatus,
+    stages: list[StageResult],
+    issue_ids: list[str],
+) -> None:
+    payload = {
+        "status": status.value,
+        "stages": [
+            {
+                "stage": result.stage,
+                "status": result.status.value,
+                "processed": result.processed,
+                "issue_count": len(result.issue_ids),
+                "error": result.error,
+            }
+            for result in stages
+        ],
+        "issue_count": len(issue_ids),
+    }
+    path = root / "final-report.json"
+    path.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    os.chmod(path, 0o600)
 
 
 def _source_manifest(
@@ -173,10 +248,10 @@ def run_migration(
     source_db: Path,
     source_media: Path,
     destination_db: Path,
-    *,
     source_system: str = "legacy-django",
     source_config: SourceConfig | None = None,
     application_revision: str | None = None,
+    decisions: tuple[dict[str, Any], ...] = (),
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     source_db = Path(source_db).expanduser()
@@ -185,56 +260,101 @@ def run_migration(
     config = source_config or SourceConfig()
     manifest, media_digest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
+    run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
+    run_root.mkdir(mode=0o700, parents=True, exist_ok=False)
+    os.chmod(run_root, 0o700)
     target = initialise_target(destination_db)
-    engine = create_engine(_sqlite_url(target), connect_args={"check_same_thread": False})
     stage_results: list[StageResult] = []
+    engine = create_engine(
+        _sqlite_url(target),
+        connect_args={"check_same_thread": False},
+        poolclass=sa.pool.NullPool,
+    )
+    issue_ids: list[str] = []
     try:
         stopped: StageResult | None = None
+        blocked = False
         digest: str | None = None
-        with open_source(source_db, config=config) as source, Session(engine) as session:
-            context = MigrationContext(source_system, session, target.parent, None)
-            for stage in STAGE_ORDER:
-                result = (
-                    migrate_reference(context, source)
-                    if stage == "reference"
-                    else migrate_people(context, source)
+        with open_source(source_db, config=config) as source:
+            bundle = MappingBundle.load(source_connection=source)
+            bundle.copy_to(run_root)
+            ledger = DispositionLedger(expected_sources=_stage_sources(source, config))
+            with Session(engine) as session:
+                context = MigrationContext(
+                    source_system,
+                    session,
+                    run_root,
+                    ledger,
+                    mapping_bundle=bundle,
+                    decisions=decisions,
                 )
-                stage_results.append(result)
-                if result.status in {RunStatus.FAILED, RunStatus.BLOCKED}:
-                    stopped = result
-                    break
-            if stopped is None:
-                digest = reconciliation_digest(session)
-                session.commit()
-                with session.begin():
-                    session.add(
-                        MigrationProvenance(
-                            id=str(uuid.uuid4()),
-                            run_id=run_id,
-                            source_identity_digest=manifest.source_identity_digest,
-                            source_schema_digest=manifest.schema_signature,
-                            source_media_digest=media_digest,
-                            mapping_version="v1",
-                            application_revision=application_revision
-                            or os.getenv("APP_REVISION", "unknown"),
-                            completed_at=datetime.now(timezone.utc),
-                            reconciliation_digest=digest,
-                        )
+                for stage in STAGE_ORDER:
+                    result = (
+                        migrate_reference(context, source)
+                        if stage == "reference"
+                        else migrate_people(context, source, decisions)
                     )
+                    stage_results.append(result)
+                    if result.status is RunStatus.BLOCKED:
+                        blocked = True
+                    if result.status is RunStatus.FAILED:
+                        stopped = result
+                        break
+                _write_media_references(run_root, context.media_references)
+                write_issue_artifacts(run_root, context.issues)
+                report_status = (
+                    RunStatus.FAILED
+                    if stopped is not None
+                    else RunStatus.BLOCKED
+                    if blocked
+                    else RunStatus.SUCCEEDED
+                )
+                issue_ids = [issue.issue_id for issue in context.issues]
+                _write_final_report(run_root, report_status, stage_results, issue_ids)
+                if stopped is None:
+                    ledger.seal()
+                    ledger.write(run_root)
+                if stopped is None and not blocked:
+                    digest = reconciliation_digest(session)
+                    revision = application_revision or os.getenv("APP_REVISION")
+                    if not revision:
+                        raise RuntimeError("APP_REVISION is required before candidate sealing")
+                    session.commit()
+                    with session.begin():
+                        session.add(
+                            MigrationProvenance(
+                                id=str(uuid.uuid4()),
+                                run_id=run_id,
+                                source_identity_digest=manifest.source_identity_digest,
+                                source_schema_digest=manifest.schema_signature,
+                                source_media_digest=media_digest,
+                                mapping_version="v1",
+                                application_revision=revision,
+                                completed_at=datetime.now(timezone.utc),
+                                reconciliation_digest=digest,
+                            )
+                        )
+                elif stopped is not None:
+                    session.rollback()
         engine.dispose()
         if stopped is not None:
-            return MigrationResult(run_id, stopped.status, target, tuple(stage_results))
+            return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
+        if blocked:
+            return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         assert digest is not None
-        candidate = _candidate_manifest(target, run_id, digest)
+        candidate = _candidate_manifest(target, run_root, run_id, digest)
+        _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
         return MigrationResult(
             run_id, RunStatus.SEALED, target, tuple(stage_results), digest, candidate
         )
     except Exception as error:
         engine.dispose()
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
-        return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results) + (failed,))
-
-
+        stage_results.append(failed)
+        _write_final_report(run_root, RunStatus.FAILED, stage_results, issue_ids)
+        return MigrationResult(
+            run_id, RunStatus.FAILED, target, tuple(stage_results)
+        )
 create_target = initialise_target
 run = run_migration
 

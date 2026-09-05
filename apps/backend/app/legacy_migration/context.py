@@ -35,6 +35,8 @@ class MigrationContext:
         "ledger",
         "issues",
         "media_references",
+        "mapping_bundle",
+        "decisions",
         "_ids",
     )
 
@@ -45,6 +47,8 @@ class MigrationContext:
         media_staging_root: str | Path,
         ledger: Any,
         issue_collector: MutableSequence[Any] | None = None,
+        mapping_bundle: Any | None = None,
+        decisions: tuple[Any, ...] = (),
     ) -> None:
         if not source_system:
             raise ValueError("source_system is required")
@@ -54,6 +58,8 @@ class MigrationContext:
         self.ledger = ledger
         self.issues = issue_collector if issue_collector is not None else []
         self.media_references: dict[str, list[dict[str, object]]] = {}
+        self.decisions = tuple(decisions)
+        self.mapping_bundle = mapping_bundle
         self._ids: dict[tuple[str, str | int], UUID] = {}
 
     def target_id(self, source_table: str, primary_key: str | int) -> UUID:

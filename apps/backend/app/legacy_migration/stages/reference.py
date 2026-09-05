@@ -19,8 +19,8 @@ from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.suburb import Suburb
 
 
-def _bundle() -> MappingBundle:
-    return MappingBundle.load()
+def _bundle(context: MigrationContext) -> MappingBundle:
+    return context.mapping_bundle or MappingBundle.load()
 def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for column, mapping in bundle.fields[table].items():
@@ -70,7 +70,7 @@ def migrate_reference(context: MigrationContext, source: sqlite3.Connection) -> 
     issues: list[str] = []
     processed = 0
     try:
-        bundle = _bundle()
+        bundle = _bundle(context)
         with session.begin():
             for row in _rows(source, "configmgmt_centre", '"centre_id"'):
                 values = dict(row)

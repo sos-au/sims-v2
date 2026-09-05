@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,7 @@ def test_people_ids_are_deterministic_and_duplicate_phones_do_not_link(
     assert second.status is RunStatus.BLOCKED
     rows: list[tuple[object, ...]] = []
     for target in (first.target_db, second.target_db):
-        with sqlite3.connect(target) as connection:
+        with closing(sqlite3.connect(target)) as connection:
             rows.append(
                 tuple(
                     connection.execute(
@@ -52,7 +53,7 @@ def test_people_ids_are_deterministic_and_duplicate_phones_do_not_link(
             )
     assert rows[0] == rows[1]
     assert rows[0][0] != rows[0][1]
-    with sqlite3.connect(first.target_db) as connection:
+    with closing(sqlite3.connect(first.target_db)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM sangat WHERE mobile = '0400000001'").fetchone()[0] == 2
         assert connection.execute("SELECT COUNT(*) FROM family_sangat").fetchone()[0] == 2
 
@@ -65,7 +66,7 @@ def test_source_digest_is_unchanged_and_quarantine_propagates(tmp_path: Path) ->
     assert result.status is RunStatus.BLOCKED
     assert before == after
     assert result.stages[-1].issue_ids
-    with sqlite3.connect(result.target_db) as connection:
+    with closing(sqlite3.connect(result.target_db)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM sangat").fetchone()[0] == 2
         assert connection.execute("SELECT COUNT(*) FROM migration_provenance").fetchone()[0] == 0
 

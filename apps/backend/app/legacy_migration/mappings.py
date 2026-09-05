@@ -223,9 +223,27 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
     }
 
 _ALLOWED_TRANSFORMS = frozenset(
-    {"qr_digest", "language_lookup", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment", "code_lookup:Transport", "code_lookup:Role", "code_lookup:Waitlist"}
+    {
+        "qr_digest",
+        "language_lookup",
+        "code_lookup:Gender",
+        "code_lookup:Title",
+        "code_lookup:Status",
+        "reviewed_user_centre_role_assignment",
+        "reviewed_role_assignment",
+        "reviewed_centre_role_assignment",
+        "code_lookup:Transport",
+        "code_lookup:Role",
+        "code_lookup:Waitlist",
+        "legacy_address_postcode",
+        "legacy_address_country",
+        "legacy_address_state",
+    }
 )
 _REVIEWED_HANDLERS = {
+    ("configmgmt_address", "pin"): ("legacy_address_postcode", "sangat_address", "postcode"),
+    ("configmgmt_address", "country_id"): ("legacy_address_country", "sangat_address", "country"),
+    ("configmgmt_address", "state_id"): ("legacy_address_state", "sangat_address", "state"),
     ("configmgmt_sotsuser", "centre_id"): ("reviewed_centre_role_assignment", "user_centre_role", "centre_id"),
     ("configmgmt_sotsuser_groups", "sotsuser_id"): ("reviewed_user_centre_role_assignment", "user_centre_role", "user_id"),
     ("configmgmt_sotsuser_groups", "group_id"): ("reviewed_role_assignment", "user_centre_role", "role_id"),

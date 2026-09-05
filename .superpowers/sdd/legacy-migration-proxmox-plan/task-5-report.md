@@ -17,3 +17,14 @@
 4. `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_contract.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q -p no:unraisableexception` — `41 passed`.
 5. Narrow empty temporary SQLite smoke: upgrade to Alembic head, downgrade to `0125_drop_sevadar_year_initiated`, and upgrade to head again — `upgrade/downgrade smoke passed`.
 6. Disposable fixture rehearsal with the unknown gender code corrected in the disposable source: `SEALED`, one provenance row, reconciliation digest and candidate manifest created. The normal fixture returns `BLOCKED` with the expected quarantined person issue; source SHA-256 remains unchanged and two duplicate-phone people remain separate.
+# Review amendment verification
+
+- Existing destination paths are rejected before Alembic; fresh targets use exclusive creation.
+- The runner loads one mapping bundle, copies the exact bundle into the run root, and passes the loaded bundle to every stage.
+- Address `pin`, `country_id`, and `state_id` values use reviewed mapping transforms. Family phone-tree paths are written to `media-references.json` with stable source row references.
+- The runner continues after `BLOCKED` stages, records every expected source row in `ledger.jsonl`, and writes `final-report.json`. Technical `FAILED` stages stop the run.
+- Family decisions support reviewed `MIGRATE` centre selection and `ARCHIVE` outcomes. Archived family and member rows receive `ARCHIVED_EXCEPTION` ledger entries with archive references; unresolved live relationships receive `QUARANTINED` outcomes.
+- `APP_REVISION` is required for candidate sealing; no unknown revision is written to provenance.
+- `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_people.py -q` — `5 passed` with no warning suppression.
+- `APP_ENV=test SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_contract.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_source.py tests/test_legacy_migration_ledger.py -q` — `41 passed`.
+- Disposable fixture rehearsal — `BLOCKED` with complete `ledger.jsonl` and `final-report.json`; source digest remains unchanged.
