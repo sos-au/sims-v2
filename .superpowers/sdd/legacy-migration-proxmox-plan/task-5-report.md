@@ -128,3 +128,11 @@
 - Receipt-write failures preserve the original publication error and omit a receipt path when no receipt was written.
 - Focused migration tests: `46 passed`; migration module compilation passed.
 - Manifest, mapping durability, receipt failure, and Alembic upgrade-to-head smoke checks passed.
+
+## Review round 17 verification
+
+- Address rows without both suburb and state now receive a `QUARANTINED` disposition instead of a false transformed target.
+- Source-evidence and target-parent setup failures return `FAILED` with a retained final report and the original error.
+- Run-root creation fsyncs the new run directory and every newly created parent directory entry.
+- Focused migration tests: `46 passed`; migration modules compilation passed.
+- Empty-address quarantine, guarded setup failure, directory durability, and Alembic upgrade-to-head smoke checks passed.

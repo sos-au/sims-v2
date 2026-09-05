@@ -125,15 +125,14 @@ def migrate_reference(
                 state = values.get("state_id")
                 suburb = values.get("suburb")
                 if not suburb or not state:
-                    _record(
-                        context,
-                        source_ref,
-                        Disposition.TRANSFORMED,
-                        target=f"suburb:{values['address_id']}",
-                        archive=f"archive:configmgmt_address:{values['address_id']}",
-                        reason="address is represented by person address projection",
+                    issues.append(
+                        _issue(
+                            context,
+                            "SUBURB_MAPPING_INVALID",
+                            source_ref,
+                            "address requires both suburb and state for reference projection",
+                        )
                     )
-                    processed += 1
                     continue
                 try:
                     canonical_state = AustralianState(str(state))

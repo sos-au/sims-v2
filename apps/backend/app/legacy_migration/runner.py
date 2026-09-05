@@ -89,7 +89,7 @@ def _assert_fresh_target(path: Path) -> Path:
             raise TargetError("destination path must not contain symlink components")
     if absolute.exists():
         raise TargetError("destination target must be empty and run-owned; use a new path")
-    absolute.parent.mkdir(parents=True, exist_ok=True)
+    _mkdir_durable(absolute.parent)
     return absolute
 
 
@@ -107,6 +107,21 @@ def _fsync_directory(path: Path) -> None:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+def _mkdir_durable(
+    path: Path, *, mode: int = 0o777, exist_ok: bool = True
+) -> None:
+    missing: list[Path] = []
+    current = path
+    while not current.exists():
+        missing.append(current)
+        current = current.parent
+    path.mkdir(mode=mode, parents=True, exist_ok=exist_ok)
+    for created in reversed(missing):
+        _fsync_directory(created)
+        _fsync_directory(created.parent)
+
 
 def _seal_directory(path: Path) -> None:
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -533,18 +548,23 @@ def run_migration(
     manifest, media_digest, media_manifest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
-    run_root.mkdir(mode=0o700, parents=True, exist_ok=False)
-    os.chmod(run_root, 0o700)
-    _write_source_evidence(run_root, manifest, media_manifest)
     target = run_root / "target" / destination_db.name
-    target.parent.mkdir(mode=0o700)
     stage_results: list[StageResult] = []
     sealed = False
     try:
+        _mkdir_durable(run_root, mode=0o700, exist_ok=False)
+        os.chmod(run_root, 0o700)
+        _fsync_directory(run_root)
+        _write_source_evidence(run_root, manifest, media_manifest)
+        _mkdir_durable(target.parent, mode=0o700)
         initialise_target(target)
     except Exception as error:
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
-        _write_final_report(run_root, RunStatus.FAILED, [failed], [])
+        if run_root.is_dir():
+            try:
+                _write_final_report(run_root, RunStatus.FAILED, [failed], [])
+            except Exception:
+                pass
         return MigrationResult(run_id, RunStatus.FAILED, target, (failed,))
     engine = create_engine(
         _sqlite_url(target),
