@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -74,12 +74,16 @@ def _reject_destination_inside_media(source_media: Path, destination_db: Path) -
 
 
 def _assert_fresh_target(path: Path) -> None:
+    absolute = path.expanduser().absolute()
+    current = Path(absolute.anchor)
+    for component in absolute.parts[1:]:
+        current /= component
+        if current.is_symlink():
+            raise TargetError("destination path must not contain symlink components")
     if path.exists():
         raise TargetError("destination target must be empty and run-owned; use a new path")
-    parent = path.parent
+    parent = absolute.parent
     parent.mkdir(parents=True, exist_ok=True)
-    if parent.is_symlink():
-        raise TargetError("destination parent must not be a symlink")
 
 
 def _create_exclusive_target(path: Path) -> None:
@@ -120,6 +124,31 @@ def _atomic_json_write(path: Path, payload: Any) -> None:
             os.close(descriptor)
         temporary.unlink(missing_ok=True)
         raise
+
+def _seal_evidence(root: Path) -> None:
+    target_root = root / "target"
+    directories: list[Path] = []
+    files: list[Path] = []
+    for path in root.rglob("*"):
+        if path == target_root or target_root in path.parents:
+            continue
+        if path.is_symlink():
+            raise RuntimeError(f"sealed evidence must not be a symlink: {path.name}")
+        if path.is_dir():
+            directories.append(path)
+        elif path.is_file():
+            files.append(path)
+    for path in files:
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            os.fchmod(descriptor, 0o400)
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    for path in sorted(directories, key=lambda item: len(item.parts), reverse=True):
+        _fsync_directory(path)
+    _fsync_directory(root)
+
 
 
 def _publish_target(target: Path, destination: Path) -> None:
@@ -268,16 +297,23 @@ def reconciliation_digest(session: Session) -> str:
 def _checkpoint_and_digest(path: Path) -> str:
     connection = sqlite3.connect(path)
     try:
-        connection.execute("PRAGMA wal_checkpoint(FULL)")
+        checkpoint = connection.execute("PRAGMA wal_checkpoint(FULL)").fetchone()
+        if checkpoint is None or checkpoint[0] != 0:
+            raise RuntimeError("SQLite WAL checkpoint was busy")
         connection.commit()
     finally:
         connection.close()
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(f"{path}{suffix}")
+        if sidecar.exists() or sidecar.is_symlink():
+            raise RuntimeError(f"SQLite sidecar remains after checkpoint: {sidecar.name}")
     descriptor = os.open(path, os.O_RDWR)
     try:
         os.fchmod(descriptor, 0o400)
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+    _fsync_directory(path.parent)
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         while chunk := stream.read(1_048_576):
@@ -303,8 +339,7 @@ def _candidate_manifest(
     return manifest
 
 
-def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> tuple[SourceRef, ...]:
-    refs: list[SourceRef] = []
+def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator[SourceRef]:
     for table in (
         "configmgmt_centre",
         "configmgmt_codes",
@@ -314,8 +349,7 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> tuple[So
         "sangat_family_member",
     ):
         for row in iter_row_manifests(source, table, batch_size=config.batch_size):
-            refs.append(SourceRef(table, row.primary_key, row.digest))
-    return tuple(refs)
+            yield SourceRef(table, row.primary_key, row.digest)
 
 
 def _write_media_references(root: Path, references: dict[str, list[dict[str, object]]]) -> None:
@@ -481,10 +515,10 @@ def run_migration(
                     else RunStatus.SUCCEEDED
                 )
                 issue_ids = [issue.issue_id for issue in context.issues]
-                _write_final_report(run_root, report_status, stage_results, issue_ids)
                 if stopped is None:
                     ledger.seal()
                     ledger.write(run_root)
+                _write_final_report(run_root, report_status, stage_results, issue_ids)
                 if stopped is None and not blocked:
                     digest = reconciliation_digest(session)
                     revision = application_revision or os.getenv("APP_REVISION")
@@ -515,6 +549,7 @@ def run_migration(
         assert digest is not None
         candidate = _candidate_manifest(target, run_root, run_id, digest)
         _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
+        _seal_evidence(run_root)
         _fsync_directory(run_root)
         _publish_target(target, destination_db)
         return MigrationResult(

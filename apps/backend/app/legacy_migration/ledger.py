@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -12,6 +13,15 @@ from pathlib import Path
 from typing import Any
 
 from app.legacy_migration.types import Disposition, SourceRef
+
+
+def _fsync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -24,6 +34,7 @@ def _atomic_write(path: Path, content: str) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
+        _fsync_directory(path.parent)
     except BaseException:
         try:
             os.close(descriptor)
@@ -41,6 +52,7 @@ def _exclusive_write(path: Path, content: str) -> None:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
+        _fsync_directory(path.parent)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -68,6 +80,8 @@ class LedgerEntry:
             "archive_ref": self.archive_ref,
             "reason": self.reason,
         }
+
+
 def _source_key(source: SourceRef) -> tuple[str, str | int, str]:
     return (source.source_table, source.source_primary_key, source.source_row_hash)
 
@@ -75,25 +89,67 @@ def _source_key(source: SourceRef) -> tuple[str, str | int, str]:
 class DispositionLedger:
     """Collect one immutable disposition for each canonical source row."""
 
-    def __init__(self, entries: Iterable[LedgerEntry] = (), *, expected_sources: Iterable[SourceRef]) -> None:
+    def __init__(
+        self,
+        entries: Iterable[LedgerEntry] = (),
+        *,
+        expected_sources: Iterable[SourceRef],
+    ) -> None:
         materialised = tuple(entries)
         self._entries: dict[tuple[str, str | int, str], LedgerEntry] = {}
-        self._expected: frozenset[tuple[str, str | int, str]] | None = None
+        self._expected_connection: sqlite3.Connection | None = None
+        self._expected_bound = False
         self._sealed = False
-        self.bind(tuple(expected_sources))
+        self.bind(expected_sources)
         for entry in materialised:
             self.add(entry)
+
+    @staticmethod
+    def _inventory_values(source: SourceRef) -> tuple[str, str, str, str]:
+        primary_key = source.source_primary_key
+        key_type = (
+            "int"
+            if isinstance(primary_key, int) and not isinstance(primary_key, bool)
+            else "str"
+        )
+        return source.source_table, key_type, str(primary_key), source.source_row_hash
 
     def bind(self, sources: Iterable[SourceRef]) -> None:
         if self._sealed:
             raise ValueError("sealed ledger cannot be rebound")
-        if self._expected is not None:
+        if self._expected_bound:
             raise ValueError("source inventory is immutable")
-        keys = tuple(_source_key(source) for source in sources)
-        logical_keys = tuple((key[0], key[1]) for key in keys)
-        if not keys or len(set(keys)) != len(keys) or len(set(logical_keys)) != len(logical_keys):
-            raise ValueError("expected source inventory must be non-empty and unique")
-        self._expected = frozenset(keys)
+        connection = sqlite3.connect("")
+        try:
+            connection.execute(
+                "CREATE TABLE expected_sources ("
+                "source_table TEXT NOT NULL, key_type TEXT NOT NULL, "
+                "source_primary_key TEXT NOT NULL, source_row_hash TEXT NOT NULL, "
+                "PRIMARY KEY (source_table, key_type, source_primary_key, source_row_hash), "
+                "UNIQUE (source_table, key_type, source_primary_key))"
+            )
+            for source in sources:
+                try:
+                    connection.execute(
+                        "INSERT INTO expected_sources VALUES (?, ?, ?, ?)",
+                        self._inventory_values(source),
+                    )
+                except sqlite3.IntegrityError as error:
+                    raise ValueError(
+                        "expected source inventory must be non-empty and unique"
+                    ) from error
+            if connection.execute(
+                "SELECT count(*) FROM expected_sources"
+            ).fetchone()[0] == 0:
+                raise ValueError(
+                    "expected source inventory must be non-empty and unique"
+                )
+            connection.commit()
+        except BaseException:
+            connection.close()
+            raise
+        self._expected_connection = connection
+        self._expected_bound = True
 
     def add(self, entry: LedgerEntry) -> None:
         if self._sealed:
@@ -104,8 +160,14 @@ class DispositionLedger:
             raise ValueError(f"duplicate row ledger entry: {logical_key!r}")
         if key in self._entries:
             raise ValueError(f"duplicate row ledger entry: {key!r}")
-        if self._expected is not None and key not in self._expected:
-            raise ValueError(f"unexpected source row: {key!r}")
+        connection = self._expected_connection
+        if connection is not None:
+            if connection.execute(
+                "SELECT 1 FROM expected_sources WHERE source_table = ? "
+                "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
+                self._inventory_values(entry.source),
+            ).fetchone() is None:
+                raise ValueError(f"unexpected source row: {key!r}")
         requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
         requires_archive = entry.disposition in {
             Disposition.REVIEW,
@@ -122,22 +184,47 @@ class DispositionLedger:
         elif (target_present, archive_present) != (requires_target, requires_archive):
             raise ValueError(f"{entry.disposition.value} rows require exact target/archive references")
         self._entries[key] = entry
+        connection = self._expected_connection
+        if connection is not None:
+            connection.execute(
+                "DELETE FROM expected_sources WHERE source_table = ? "
+                "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
+                self._inventory_values(entry.source),
+            )
 
     def add_entry(self, entry: LedgerEntry) -> None:
         self.add(entry)
 
     append = add
 
+
     def seal(self) -> None:
         if self._sealed:
             return
+        connection = self._expected_connection
         if not self._entries:
+            if connection is not None:
+                connection.close()
+                self._expected_connection = None
             raise ValueError("cannot seal an empty ledger")
-        if self._expected is not None:
-            actual = frozenset(self._entries)
-            if actual != self._expected:
-                raise ValueError(f"ledger source inventory mismatch; missing={sorted(self._expected - actual)}, unexpected={sorted(actual - self._expected)}")
+        if connection is not None:
+            remaining = connection.execute(
+                "SELECT 1 FROM expected_sources LIMIT 1"
+            ).fetchone()
+            if remaining is not None:
+                connection.close()
+                self._expected_connection = None
+                raise ValueError("ledger source inventory mismatch")
+            connection.commit()
+            connection.close()
+            self._expected_connection = None
         self._sealed = True
+
+    def __del__(self) -> None:
+        connection = getattr(self, "_expected_connection", None)
+        if connection is not None:
+            connection.close()
+
 
     @property
     def entries(self) -> tuple[LedgerEntry, ...]:

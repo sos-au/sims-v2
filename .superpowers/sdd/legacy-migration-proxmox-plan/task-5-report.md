@@ -96,3 +96,11 @@
 - Reconciliation digest rows are streamed with bounded `fetchmany` batches instead of retaining the complete projection payload.
 - Focused migration tests: `46 passed`; migration module compilation passed; narrow Alembic upgrade/downgrade/upgrade smoke passed.
 - A disposable run that mutates source media after the people stage is rejected as `FAILED` with `source media changed during migration`.
+
+## Review rounds 10–13 verification
+
+- Source inventory binding now spools expected source keys to a temporary SQLite store instead of retaining all source references in memory.
+- Fresh-target validation rejects symlink components at every path level. WAL checkpoints require a non-busy result and leave no SQLite sidecars before hashing or sealing.
+- Ledger files are durable before the final report is written. Sealed evidence files are chmodded `0400`, fsynced, and the retained target parent directory is fsynced before publication.
+- `APP_ENV=development SECRET_KEY=test-only uv run pytest tests/test_legacy_migration_source.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_contract.py tests/test_legacy_migration_ledger.py tests/test_legacy_migration_people.py` — `46 passed`.
+- Target symlink, WAL checkpoint, and evidence sealing smoke checks passed. Alembic upgrade-to-head smoke passed.
