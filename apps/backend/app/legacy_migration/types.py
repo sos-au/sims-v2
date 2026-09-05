@@ -176,6 +176,8 @@ class MigrationDecision:
     decision_id: str = field(init=False)
 
     def __post_init__(self) -> None:
+        if self.disposition is Disposition.TRANSFORMED:
+            raise ValueError("TRANSFORMED is ledger-only and cannot be a migration decision")
         if not _HEX_DIGEST.fullmatch(self.source_identity_digest):
             raise ValueError("source_identity_digest must be a lowercase SHA-256 digest")
         object.__setattr__(self, "decision_id", _digest(["legacy-decision-v1", self.issue_id, self.disposition.value, self.source_identity_digest]))

@@ -218,6 +218,43 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
 _ALLOWED_TRANSFORMS = frozenset(
     {"qr_digest", "language_lookup", "code_lookup:Gender", "code_lookup:Title", "code_lookup:Status", "code_lookup:SevadarStatus", "code_lookup:WaitlistStatus", "code_lookup:Transport", "code_lookup:Role", "reviewed_user_centre_role_assignment", "reviewed_role_assignment", "reviewed_centre_role_assignment"}
 )
+_REVIEWED_HANDLERS = {
+    ("configmgmt_sotsuser", "centre_id"): ("reviewed_centre_role_assignment", "user_centre_role", "centre_id"),
+    ("configmgmt_sotsuser_groups", "sotsuser_id"): ("reviewed_user_centre_role_assignment", "user_centre_role", "user_id"),
+    ("configmgmt_sotsuser_groups", "group_id"): ("reviewed_role_assignment", "user_centre_role", "role_id"),
+    ("sangat_person", "gender_id"): ("code_lookup:Gender", "sangat", "gender"),
+    ("sangat_person", "title_id"): ("code_lookup:Title", "sangat", "title"),
+    ("sangat_person", "status_id"): ("code_lookup:Status", "sangat", "status"),
+    ("sevamgmt_sevadar", "status_id"): ("code_lookup:SevadarStatus", "sevadar", "status"),
+    ("sevamgmt_sevadar", "qr_code"): ("qr_digest", "qr_credential", "token_digest"),
+    ("sevamgmt_sevadar_languages", "codes_id"): ("language_lookup", "sevadar_language", "language_id"),
+    ("sevamgmt_seva", "role_id"): ("code_lookup:Role", "seva", "role"),
+    ("sevamgmt_seva", "status_id"): ("code_lookup:Status", "seva", "status"),
+    ("sevamgmt_waitlist", "status_id"): ("code_lookup:WaitlistStatus", "waitlist_entry", "status"),
+    ("sevamgmt_waitlist", "transport_id"): ("code_lookup:Transport", "waitlist_entry", "transport_mode"),
+}
+_REVIEWED_CODE_DOMAINS = {
+    ("Gender", "F"): ("sangat.gender",),
+    ("Title", "MS"): ("sangat.title",),
+    ("Status", "ACTIVE"): ("sangat.status", "seva.status"),
+    ("Status", "CLOSED"): ("seva.status",),
+    ("Status", "INACTIV"): ("sangat.status", "seva.status"),
+    ("Status", "DRAFT"): ("rotation_cycle.status", "rotation_proposal.status"),
+    ("Status", "SACTIVE"): ("sangat.status", "seva.status"),
+    ("Status", "SINACTI"): ("sangat.status", "seva.status"),
+    ("Status", "ACTV"): ("sangat.status", "seva.status"),
+    ("Role", "SEVADAR"): ("seva.role",),
+    ("Transport", "CAR"): ("waitlist_entry.transport_mode",),
+    ("Waitlist", "WAITING"): ("waitlist_entry.status",),
+    ("SevadarStatus", "ACTIVE"): ("sevadar.status",),
+    ("SevadarStatus", "DRAFT"): ("sevadar.status",),
+    ("SevadarStatus", "CLOSED"): ("sevadar.status",),
+    ("WaitlistStatus", "WAITING"): ("waitlist_entry.status",),
+    ("WaitlistStatus", "CONTACTED"): ("waitlist_entry.status",),
+    ("WaitlistStatus", "ACCEPTED"): ("waitlist_entry.status",),
+    ("WaitlistStatus", "DECLINED"): ("waitlist_entry.status",),
+    ("WaitlistStatus", "REMOVED"): ("waitlist_entry.status",),
+}
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -275,9 +312,10 @@ def _load_tables(root: Path, payload: bytes | None = None) -> dict[str, TableMap
             raise MappingError(f"unknown target table enum: {target!r}")
         if target is None and action not in {"archive", "security_retire"}:
             raise MappingError(f"table action {action} requires a target: {source}")
-        if not (item.get("primary_key") is None or isinstance(item.get("primary_key"), str)):
+        primary_key = item.get("primary_key")
+        if not isinstance(primary_key, str) or primary_key not in REQUIRED_SOURCE_COLUMNS[source]:
             raise MappingError(f"invalid primary key for {source}")
-        if not isinstance(order, list) or not order or any(not isinstance(column, str) for column in order) or len(set(order)) != len(order):
+        if not isinstance(order, list) or not order or any(not isinstance(column, str) or column not in REQUIRED_SOURCE_COLUMNS[source] for column in order) or len(set(order)) != len(order):
             raise MappingError(f"invalid stable ordering for {source}")
         tables[source] = TableMapping(source, target, action, item.get("primary_key"), tuple(order))
     if tuple(tables) != SOURCE_TABLES:
@@ -329,14 +367,18 @@ def _load_fields(
                     raise MappingError(f"unknown target column {target_table}.{target} for {source}.{name}")
             if action in {"archive", "security_retire"} and target is not None:
                 raise MappingError(f"retired field cannot have target handler: {source}.{name}")
-            transform = column.get("transform")
-            if transform is not None and transform not in _ALLOWED_TRANSFORMS:
-                raise MappingError(f"unknown field transform for {source}.{name}: {transform!r}")
-            if name == "qr_code" and (action != "transform" or column.get("transform") != "qr_digest" or target_table != "qr_credential" or target != "token_digest"):
-                raise MappingError("legacy QR tokens require the digest-only qr_digest transform")
             if tables[source].action == "security_retire" and action != "security_retire":
                 raise MappingError(f"security-retired table has importable field: {source}.{name}")
-            columns[name] = FieldMapping(name, action, target, column.get("transform"), target_table)
+            transform = column.get("transform")
+            if action == "transform":
+                expected_handler = _REVIEWED_HANDLERS.get((source, name))
+                if expected_handler is None or (transform, target_table, target) != expected_handler:
+                    raise MappingError(f"transform handler is not reviewed for {source}.{name}")
+            elif transform is not None:
+                raise MappingError(f"non-transform field cannot declare a transform: {source}.{name}")
+            if transform is not None and transform not in _ALLOWED_TRANSFORMS:
+                raise MappingError(f"unknown field transform for {source}.{name}: {transform!r}")
+            columns[name] = FieldMapping(name, action, target, transform, target_table)
         expected = set(REQUIRED_SOURCE_COLUMNS[source])
         if set(columns) != expected:
             raise MappingError(f"field contract incomplete for {source}; missing={sorted(expected - set(columns))}")
@@ -370,6 +412,9 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
                 raise MappingError(f"unknown target code domain: {domain}") from error
             if target not in values:
                 raise MappingError(f"target code {target!r} is not valid for domain {domain}")
+        expected_domains = _REVIEWED_CODE_DOMAINS.get(key)
+        if expected_domains is None or tuple(domains) != expected_domains:
+            raise MappingError(f"source code destination contract is not reviewed: {key!r}")
         result[key] = CodeMapping(key[0], key[1], target, tuple(domains))
     return result
 
@@ -569,6 +614,8 @@ def validate_decisions(
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
+        if not needs_access and (selected_centre is not None or approved_role is not None):
+            raise MappingError("centre and role selections require an access exception")
         if needs_access and item["resolution"] == "MIGRATE" and centres is None:
             raise MappingError("reviewed centre inventory is required for access decisions")
         if needs_access and item["resolution"] in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:

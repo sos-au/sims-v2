@@ -45,31 +45,6 @@
     },
     {
       "source_field": "Status",
-      "source_value": "ONBREAK",
-      "target_value": "On Break",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "DRAFT",
-      "target_value": "DRAFT",
-      "target_domains": [
-        "rotation_cycle.status",
-        "rotation_proposal.status"
-      ]
-    },
-    {
-      "source_field": "Status",
-      "source_value": "BLOCK",
-      "target_value": "Blocked",
-      "target_domains": [
-        "sevadar.status"
-      ]
-    },
-    {
-      "source_field": "Status",
       "source_value": "SACTIVE",
       "target_value": "ACTIVE",
       "target_domains": [
