@@ -254,7 +254,7 @@ def test_legacy_hash_verification_is_padded(monkeypatch: pytest.MonkeyPatch) -> 
 
     calls.clear()
     assert local_auth.verify_password(PASSWORD, credential) is True
-    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS]
+    assert calls == [legacy_iterations]
 
 
 def test_legacy_password_above_new_max_still_verifies() -> None:

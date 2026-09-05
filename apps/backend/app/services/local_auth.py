@@ -162,9 +162,10 @@ def verify_password(password: str, credential: LocalCredential | None) -> bool:
     except (TypeError, ValueError):
         hmac.compare_digest(_derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
         return False
-    if iterations < PASSWORD_ITERATIONS:
+    matched = hmac.compare_digest(actual, expected)
+    if not matched and iterations < PASSWORD_ITERATIONS:
         _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS)
-    return hmac.compare_digest(actual, expected)
+    return matched
 
 
 def token_digest(token: str) -> str:

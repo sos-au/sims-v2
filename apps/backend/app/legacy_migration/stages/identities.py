@@ -301,6 +301,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
     processed = 0
     counts: Counter[str] = Counter()
     eligible_users: set[int | str] = set()
+    permission_users: set[int | str] = set()
     try:
         with session.begin():
             for row in _rows(source, "configmgmt_sotsgroup", '"group_ptr_id"', batch_size=batch_size):
@@ -315,9 +316,10 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                 _record(context, SourceRef.from_row("django_content_type", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:django-content-type:{row['id']}", reason="legacy permission catalogue is not imported")
             for row in _rows(source, "django_session", '"session_key"', batch_size=batch_size):
                 key_digest = hashlib.sha256(str(row["session_key"]).encode("utf-8")).hexdigest()
+                raw_ref = SourceRef.from_row("django_session", row["session_key"], dict(row))
                 _record(
                     context,
-                    SourceRef.from_row("django_session", row["session_key"], dict(row)),
+                    SourceRef("django_session", key_digest, raw_ref.source_row_hash),
                     Disposition.SECURITY_RETIRED,
                     archive=f"archive:django-session-sha256:{key_digest}",
                     reason="Django sessions are never imported",
@@ -377,11 +379,21 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
                     if issue_id is not None and issue_id not in issues:
                         issues.append(issue_id)
-                    if decision and decision.get("resolution") in {"DEACTIVATE", "ARCHIVE"}:
+                    if decision and decision.get("resolution") == "ARCHIVE":
+                        for pending in tuple(session.new):
+                            if pending is user or getattr(pending, "user_id", None) == user_id:
+                                session.expunge(pending)
+                        _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
+                        counts["users_archived"] += 1
+                        processed += 1
+                        continue
+                    if decision and decision.get("resolution") == "DEACTIVATE":
                         user.is_active = False
                         session.add(user)
                     if assignment.active:
                         eligible_users.add(values["id"])
+                        if direct_permissions:
+                            permission_users.add(values["id"])
                         centre_source = decision.get("selected_centre_id") if decision else values["centre_id"]
                         if assignment.scope == "national":
                             centre_id = None
@@ -391,6 +403,15 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                             raise MappingError("active centre role has no centre")
                         role = _role_row(session, context, assignment, centre_id or "national")
                         assignment_id = str(uuid5(LEGACY_MIGRATION_NAMESPACE, f"assignment\0{values['id']}\0{role.id}\0{centre_id or 'national'}"))
+                        session.add(UserCentreRole(
+                            id=assignment_id,
+                            user_id=user_id,
+                            role_id=role.id,
+                            centre_id=centre_id,
+                            granted_at=joined or datetime.now(timezone.utc),
+                            valid_from=joined or datetime.now(timezone.utc),
+                            grant_source="LEGACY_MIGRATION",
+                        ))
                         counts["role_assignments"] += 1
                     else:
                         counts["role_assignments_blocked"] += 1
@@ -400,6 +421,11 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     processed += 1
                 except (MappingError, TypeError, ValueError, KeyError) as error:
                     issue_id = _issue(context, "identity_invalid", source_ref, str(error))
+                    decision = _decision(context, issue_id)
+                    if decision and decision.get("resolution") == "ARCHIVE":
+                        _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
+                        processed += 1
+                        continue
                     issues.append(issue_id)
                     _record(context, source_ref, Disposition.QUARANTINED, reason="identity row failed reviewed validation")
             for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
@@ -415,8 +441,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                 )
             for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
-                user = source.execute('SELECT "is_superuser" FROM "configmgmt_sotsuser" WHERE "id" = ?', (row["sotsuser_id"],)).fetchone()
-                disposition = Disposition.TRANSFORMED if user is not None and bool(user["is_superuser"]) else Disposition.ARCHIVED_EXCEPTION
+                disposition = Disposition.TRANSFORMED if row["sotsuser_id"] in permission_users else Disposition.ARCHIVED_EXCEPTION
                 _record(
                     context,
                     ref,
@@ -442,4 +467,4 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
 run_identities_stage = migrate_identities
 migrate_identity = migrate_identities
 
-__all__ = ["DjangoPassword", "LEGACY_MAX_ITERATIONS", "LEGACY_MIN_ITERATIONS", "migrate_identities", "migrate_identity", "parse_django_pbkdf2", "run_identities_stage"]
+__all__ = ["DjangoPassword", "LEGACY_MAX_ITERATIONS", "LEGACY_MIN_ITERATIONS", "identity_decision_issues", "migrate_identities", "migrate_identity", "parse_django_pbkdf2", "run_identities_stage"]

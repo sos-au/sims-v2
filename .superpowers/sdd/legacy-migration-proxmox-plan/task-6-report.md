@@ -11,12 +11,14 @@
 - Added forced password change endpoint and standalone `/change-password` page.
 - Added migration stage exports, runner source inventory, schema migration and refreshed API contract artefacts.
 - Applied review fixes for decision pre-validation, inactive/deactivated identity dispatch, relationship dispositions, hashed session-retirement references, identity reconciliation projection, assignment IDs and redirect preservation.
+- Applied round-two fixes for persisted role assignments, archive dispatch, identity-invalid decisions, equalised low-iteration verification, hashed session source references and direct-permission relationship evidence.
 
 ## Verification
 
-- `uv run pytest -q app/tests/test_local_auth.py app/tests/test_login_throttle.py` — 26 passed after equalised low-iteration PBKDF2 work.
+- `uv run pytest -q app/tests/test_local_auth.py app/tests/test_login_throttle.py` — 26 passed.
 - `APP_ENV=test SECRET_KEY=12345678901234567890123456789012 uv run pytest -q tests/test_legacy_migration_identities.py -W ignore` — 9 passed.
 - `APP_ENV=test SECRET_KEY=12345678901234567890123456789012 uv run pytest -q tests/test_legacy_migration_people.py -W ignore` — 5 passed.
+- Combined round-two rerun — 26 auth/throttle, 9 identity and 5 migration tests passed.
 - Migration smoke with the synthetic immutable source — reference succeeded; identity and people stages blocked only on reviewed source issues; no runner failure.
 - `uv run python -m py_compile app/services/local_auth.py app/api/routes/auth.py app/api/deps.py app/legacy_migration/stages/identities.py app/legacy_migration/runner.py` — passed.
 - `uv run python ../../scripts/verify_api_contract.py --write` — PASS.

@@ -447,7 +447,10 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "sangat_family_member",
     ):
         for row in iter_row_manifests(source, table, batch_size=config.batch_size):
-            yield SourceRef(table, row.primary_key, row.digest)
+            primary_key = row.primary_key
+            if table == "django_session":
+                primary_key = hashlib.sha256(str(primary_key).encode("utf-8")).hexdigest()
+            yield SourceRef(table, primary_key, row.digest)
 
 
 def _write_media_references(root: Path, references: dict[str, list[dict[str, object]]]) -> None:
