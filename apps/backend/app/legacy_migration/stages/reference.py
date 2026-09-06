@@ -113,10 +113,20 @@ def migrate_reference(
                         mapped["effective_date"] = date.fromisoformat(mapped["effective_date"])
                     mapped["id"] = target_id
                     session.add(LegacyConfigurationCode(**mapped))
-                    _record(context, source_ref, Disposition.MIGRATE, target=target_id)
+                    if str(values["field_name"]).casefold() != "event type":
+                        _record(context, source_ref, Disposition.MIGRATE, target=target_id)
                     processed += 1
                 except (MappingError, TypeError, ValueError) as error:
-                    issues.append(_issue(context, "CODE_MAPPING_INVALID", source_ref, str(error)))
+                    if str(values["field_name"]).casefold() == "event type":
+                        context.add_issue(
+                            MigrationIssue(
+                                "EVENT_TYPE_MAPPING_INVALID",
+                                source_ref,
+                                str(error),
+                            )
+                        )
+                    else:
+                        issues.append(_issue(context, "CODE_MAPPING_INVALID", source_ref, str(error)))
 
             seen_suburbs: set[tuple[str, str]] = set()
             for row in _rows(source, "configmgmt_address", '"address_id"', batch_size=batch_size):

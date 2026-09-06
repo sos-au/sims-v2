@@ -229,7 +229,7 @@ _CODE_TARGET_VALUES = {
     "Title": _enum_values("sangat", "title"),
     "Role": _enum_values("seva", "role"),
     "Transport": _enum_values("waitlist_entry", "transport_mode"),
-    "Waitlist": _enum_values("waitlist_entry", "status"),
+    "Waitlist Status": _enum_values("waitlist_entry", "status"),
     "Status": _ALLOWED_TARGET_CODES,
 }
 
@@ -322,9 +322,14 @@ _REVIEWED_CODE_KEYS = frozenset(
         ("Status", "ACTIVE"), ("Status", "CLOSED"), ("Status", "INACTIV"),
         ("Status", "ONBREAK"), ("Status", "DRAFT"), ("Status", "BLOCK"),
         ("Status", "SACTIVE"), ("Status", "SINACTI"), ("Status", "ACTV"),
-        ("Role", "SEVADAR"), ("Transport", "CAR"),
-        ("Waitlist", "WAITING"), ("Waitlist", "CONTACTED"), ("Waitlist", "ACCEPTED"),
-        ("Waitlist", "DECLINED"), ("Waitlist", "REMOVED"),
+        ("Status", "INACTV"), ("Status", "CLOSD"), ("Status", "P2014"),
+        ("Role", "SEVADAR"), ("Role", "HSEVADR"), ("Role", "2ND_INC"),
+        ("Role", "RELISVDR"), ("Role", "ASSI"), ("Role", "TREA"), ("Role", "CONV"),
+        ("Role", "SECR"), ("Role", "NATITRS"), ("Role", "CHAIR"), ("Role", "REPR"),
+        ("Transport", "CAR"), ("Transport", "TRAIN"),
+        ("Waitlist Status", "INTRSTD"), ("Waitlist Status", "COMMINT"),
+        ("Waitlist Status", "REDYALC"), ("Waitlist Status", "ALLOCTD"),
+        ("Waitlist Status", "RELISTD"), ("Waitlist Status", "CANCLD"),
     }
 )
 _REVIEWED_CODE_DOMAINS = {
@@ -350,13 +355,28 @@ _REVIEWED_CODE_DOMAINS = {
     ("Status", "SACTIVE"): ("sangat.status", "seva.status"),
     ("Status", "SINACTI"): ("sangat.status", "seva.status"),
     ("Status", "ACTV"): ("sangat.status", "seva.status"),
+    ("Status", "INACTV"): ("seva.status",),
+    ("Status", "CLOSD"): ("seva.status",),
+    ("Status", "P2014"): ("seva.status",),
     ("Role", "SEVADAR"): ("seva.role",),
+    ("Role", "HSEVADR"): ("seva.role",),
+    ("Role", "2ND_INC"): ("seva.role",),
+    ("Role", "RELISVDR"): ("seva.role",),
+    ("Role", "ASSI"): ("seva.role",),
+    ("Role", "TREA"): ("seva.role",),
+    ("Role", "CONV"): ("seva.role",),
+    ("Role", "SECR"): ("seva.role",),
+    ("Role", "NATITRS"): ("seva.role",),
+    ("Role", "CHAIR"): ("seva.role",),
+    ("Role", "REPR"): ("seva.role",),
     ("Transport", "CAR"): ("waitlist_entry.transport_mode",),
-    ("Waitlist", "WAITING"): ("waitlist_entry.status",),
-    ("Waitlist", "CONTACTED"): ("waitlist_entry.status",),
-    ("Waitlist", "ACCEPTED"): ("waitlist_entry.status",),
-    ("Waitlist", "DECLINED"): ("waitlist_entry.status",),
-    ("Waitlist", "REMOVED"): ("waitlist_entry.status",),
+    ("Transport", "TRAIN"): ("waitlist_entry.transport_mode",),
+    ("Waitlist Status", "INTRSTD"): ("waitlist_entry.status",),
+    ("Waitlist Status", "COMMINT"): ("waitlist_entry.status",),
+    ("Waitlist Status", "REDYALC"): ("waitlist_entry.status",),
+    ("Waitlist Status", "ALLOCTD"): ("waitlist_entry.status",),
+    ("Waitlist Status", "RELISTD"): ("waitlist_entry.status",),
+    ("Waitlist Status", "CANCLD"): ("waitlist_entry.status",),
 }
 
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
@@ -730,18 +750,28 @@ def validate_decisions(
             raise MappingError("family membership limit issues do not accept decisions")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
         is_scope_conflict = issue_kind == "SEVA_SCOPE_CONFLICT"
+        is_area_reuse = issue_kind == "SEVA_AREA_CENTRE_REUSE"
+        is_area_unresolved = issue_kind == "SEVA_AREA_CENTRE_UNRESOLVED"
         is_family_centre = issue_kind == "FAMILY_CENTRE_UNRESOLVED"
         if selected_centre is not None and centres is not None and selected_centre not in centres:
             raise MappingError(f"selected centre is not in the reviewed centre inventory: {selected_centre}")
         if selected_centre is not None and centres is None:
             raise MappingError("reviewed centre inventory is required for selected centre decisions")
-        if not needs_access and not is_family_centre and not is_scope_conflict and (selected_centre is not None or approved_role is not None):
+        if not needs_access and not is_family_centre and not is_scope_conflict and not is_area_reuse and not is_area_unresolved and (selected_centre is not None or approved_role is not None):
             raise MappingError("centre and role selections require an access or family-centre exception")
-        if is_scope_conflict:
-            if item["resolution"] not in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:
+        if is_scope_conflict or is_area_reuse or is_area_unresolved:
+            allowed_scope_resolutions = (
+                {"MIGRATE", "ARCHIVE"} if is_area_reuse or is_area_unresolved else {"MIGRATE", "DEACTIVATE", "ARCHIVE"}
+            )
+            if item["resolution"] not in allowed_scope_resolutions:
                 raise MappingError("scope conflicts require migrate, deactivate or archive resolution")
-            if item["resolution"] == "MIGRATE" and item.get("selected_area_id") is None:
-                raise MappingError("scope MIGRATE decisions require a reviewed target area")
+            if item["resolution"] == "DEACTIVATE" and is_scope_conflict and item.get("selected_area_id") is None:
+                raise MappingError("scope DEACTIVATE decisions require a reviewed target area")
+            if item["resolution"] == "MIGRATE":
+                if is_scope_conflict and item.get("selected_area_id") is None:
+                    raise MappingError("scope MIGRATE decisions require a reviewed target area")
+                if (is_area_reuse or is_area_unresolved) and item.get("selected_centre_id") is None:
+                    raise MappingError("area MIGRATE decisions require a reviewed centre")
             if item["resolution"] == "ARCHIVE" and not str(item.get("rationale", "")).strip():
                 raise MappingError("scope ARCHIVE decisions require an explicit reason")
         if is_family_centre and item["resolution"] not in {"MIGRATE", "ARCHIVE"}:
@@ -762,7 +792,7 @@ def validate_decisions(
                 or bool(evidence.get("ids")) != bool(evidence.get("hashes"))
             ):
                 raise MappingError("access decisions require complete dependent row evidence")
-        if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None or item.get("selected_area_id") is not None):
+        if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None or (item.get("selected_area_id") is not None and not (is_scope_conflict and item["resolution"] == "DEACTIVATE"))):
             raise MappingError("centre, role and area selections are valid only for MIGRATE decisions")
         if needs_access and item["resolution"] == "MIGRATE" and (selected_centre is None or approved_role is None):
             raise MappingError("exact reviewed centre and approved role are required")

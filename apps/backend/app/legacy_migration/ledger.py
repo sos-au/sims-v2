@@ -230,16 +230,33 @@ class DispositionLedger:
         if connection is not None:
             connection.close()
 
-    def _iter_records(self) -> Iterator[dict[str, Any]]:
+    def iter_records(
+        self,
+        *,
+        source_table: str | None = None,
+        source_primary_key: str | int | None = None,
+    ) -> Iterator[dict[str, Any]]:
         connection = self._expected_connection
         if connection is None:
             raise ValueError("ledger storage is unavailable")
-        rows = connection.execute(
-            "SELECT record_json FROM ledger_entries "
-            "ORDER BY source_table, source_primary_key"
-        )
+        clauses: list[str] = []
+        parameters: list[str] = []
+        if source_table is not None:
+            clauses.append("source_table = ?")
+            parameters.append(source_table)
+        if source_primary_key is not None:
+            clauses.append("source_primary_key = ?")
+            parameters.append(str(source_primary_key))
+        query = "SELECT record_json FROM ledger_entries"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY source_table, source_primary_key"
+        rows = connection.execute(query, parameters)
         for (record_json,) in rows:
             yield json.loads(record_json)
+
+    def _iter_records(self) -> Iterator[dict[str, Any]]:
+        yield from self.iter_records()
 
     @property
     def entries(self) -> tuple[LedgerEntry, ...]:

@@ -87,6 +87,39 @@ def test_unknown_source_code_is_blocked() -> None:
         bundle.code("Gender", "UNKNOWN")
 
 
+def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    roles = {
+        "HSEVADR": "HEAD_SEVADAR",
+        "2ND_INC": "SECOND_INCHARGE",
+        "RELISVDR": "RELIEF_SEVADAR",
+        "ASSI": "ASSISTANT_SECRETARY",
+        "TREA": "TREASURER",
+        "CONV": "CONVENOR",
+        "SECR": "SECRETARY",
+        "NATITRS": "NATIONAL_TREASURER",
+        "CHAIR": "CHAIRMAN",
+        "REPR": "REPRESENTATIVE",
+    }
+    assert all(bundle.code("Role", source, "seva", "role") == target for source, target in roles.items())
+    assert bundle.code("Status", "CLOSD", "seva", "status") == "CLOSED"
+    assert bundle.code("Status", "INACTV", "seva", "status") == "INACTIVE"
+    assert bundle.code("Status", "P2014", "seva", "status") == "INACTIVE"
+    assert bundle.code("Transport", "TRAIN", "waitlist_entry", "transport_mode") == "PUBLIC"
+    waitlist = {
+        "INTRSTD": "WAITING",
+        "COMMINT": "CONTACTED",
+        "REDYALC": "WAITING",
+        "ALLOCTD": "ACCEPTED",
+        "RELISTD": "WAITING",
+        "CANCLD": "DECLINED",
+    }
+    assert all(
+        bundle.code("Waitlist Status", source, "waitlist_entry", "status") == target
+        for source, target in waitlist.items()
+    )
+
+
 def test_role_policy_blocks_unsafe_combinations_and_preserves_superuser_precedence() -> None:
     from app.legacy_migration.mappings import resolve_role
     refs = {

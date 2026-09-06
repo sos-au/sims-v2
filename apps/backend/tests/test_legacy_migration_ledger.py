@@ -32,6 +32,20 @@ def test_row_ledger_enforces_one_disposition_and_references(tmp_path: Path) -> N
     assert record["source_table"] == "sangat_person"
     assert record["target_ref"] == "target/1"
 
+
+def test_row_ledger_can_stream_records_for_one_source_table() -> None:
+    entries = [
+        LedgerEntry(source("sevamgmt_seva", 1), Disposition.MIGRATE, "target/1"),
+        LedgerEntry(source("sevamgmt_event", 2), Disposition.QUARANTINED),
+    ]
+    ledger = DispositionLedger(entries, expected_sources=[entry.source for entry in entries])
+
+    records = tuple(ledger.iter_records(source_table="sevamgmt_seva"))
+
+    assert len(records) == 1
+    assert records[0]["source_table"] == "sevamgmt_seva"
+
+
 def test_media_ledger_covers_references_blobs_and_unreferenced_files(tmp_path: Path) -> None:
     entries = [
         MediaLedgerEntry("database", "sevamgmt_sevadar:600:image", "photos/600.bin", "b" * 64, 10, "MIGRATE"),

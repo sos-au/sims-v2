@@ -11,9 +11,10 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -62,6 +63,7 @@ from app.legacy_migration.types import (
     StageResult,
     write_issue_artifacts,
 )
+_EXPECTED_SEVA_ASSIGNMENTS = 7696
 from app.models.migration_provenance import MigrationProvenance
 from app.services.qr_credentials import digest_token
 
@@ -358,6 +360,14 @@ def reconciliation_digest(session: Session) -> str:
         "emergency_contact",
         "qr_credential",
         "external_identifier_alias",
+        "event_type",
+        "seva_area",
+        "event",
+        "seva",
+        "waitlist_type",
+        "waitlist_entry",
+        "waitlist_seva_restriction",
+        "waitlist_contact_attempt",
     )
     inspected = sa.inspect(session.get_bind())
     digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
@@ -493,6 +503,219 @@ def _verify_sevadar_reconciliation(
             raise RuntimeError(f"source QR ownership reconciliation failed: {source_id}")
 
 
+
+def _assignment_projection_digest(
+    source: sqlite3.Connection,
+    session: Session,
+    ledger: DispositionLedger,
+    source_system: str,
+    bundle: MappingBundle,
+    decisions: tuple[Mapping[str, object], ...] = (),
+) -> str:
+    digest = hashlib.sha256(b"[")
+    first_projection = True
+
+    def source_ref(table: str, key: object) -> SourceRef | None:
+        row = source.execute(
+            f'SELECT * FROM "{table}" WHERE "id" = ?',
+            (key,),
+        ).fetchone()
+        return None if row is None else SourceRef.from_row(table, key, dict(row))
+
+    connection = session.connection()
+    for row in source.execute('SELECT * FROM "sevamgmt_seva" ORDER BY "id"'):
+        record = next(
+            ledger.iter_records(
+                source_table="sevamgmt_seva",
+                source_primary_key=row["id"],
+            ),
+            None,
+        )
+        if record is None:
+            raise RuntimeError(f"missing assignment ledger record for source row {row['id']}")
+        projection: dict[str, object] = {
+            "source_id": row["id"],
+            "source_row_hash": record["source_row_hash"],
+            "disposition": record["disposition"],
+            "archive_ref": record["archive_ref"],
+            "reason": record["reason"],
+            "target_ref": record["target_ref"],
+            "target": None,
+        }
+        if record["target_ref"] is not None:
+            target = connection.execute(
+                sa.text(
+                    'SELECT "id", "sevadar_id", "event_id", "seva_area_id", '
+                    '"role", "status", "start_date", "end_date", "comments", '
+                    '"created_by", "updated_by", "deleted_at" '
+                    'FROM "seva" WHERE "id" = :target_id'
+                ),
+                {"target_id": record["target_ref"]},
+            ).mappings().one_or_none()
+            if target is None:
+                raise RuntimeError(f"missing assignment target for source row {row['id']}")
+            projection["target"] = dict(target)
+            dependencies = tuple(
+                ref
+                for ref in (
+                    source_ref("sevamgmt_event", row["event_id"]),
+                    source_ref("sevamgmt_seva_area_detail", row["assigned_team_id"]),
+                    source_ref("sevamgmt_sevadar", row["sevadar_id"]),
+                )
+                if ref is not None
+            )
+            assignment_issue = MigrationIssue(
+                "SEVA_SCOPE_CONFLICT",
+                SourceRef.from_row("sevamgmt_seva", row["id"], dict(row)),
+                "assignment centre, event, sevadar and area scopes conflict",
+                tuple(f"{ref.source_table}:{ref.source_primary_key}" for ref in dependencies),
+                tuple(ref.source_row_hash for ref in dependencies),
+            )
+            assignment_decision = next(
+                (decision for decision in decisions if decision.get("issue_id") == assignment_issue.issue_id),
+                {},
+            )
+            selected_area = assignment_decision.get("selected_area_id")
+            expected_status = (
+                "INACTIVE"
+                if assignment_decision.get("resolution") == "DEACTIVATE"
+                else bundle.code("Status", str(row["status_id"]), "seva", "status")
+            )
+            expected_area_id = str(
+                source_to_target_id(
+                    source_system, "sevamgmt_seva_area_detail", row["assigned_team_id"]
+                )
+            )
+            if selected_area is not None:
+                expected_area_id = (
+                    str(
+                        source_to_target_id(
+                            source_system,
+                            "sevamgmt_seva_area_detail",
+                            int(selected_area),
+                        )
+                    )
+                    if str(selected_area).isdigit()
+                    else str(selected_area)
+                )
+            expected = {
+                "id": str(source_to_target_id(source_system, "sevamgmt_seva", row["id"])),
+                "sevadar_id": str(
+                    source_to_target_id(source_system, "sevamgmt_sevadar", row["sevadar_id"])
+                ),
+                "event_id": str(
+                    source_to_target_id(source_system, "sevamgmt_event", row["event_id"])
+                ),
+                "seva_area_id": expected_area_id,
+                "role": bundle.code("Role", str(row["role_id"]), "seva", "role"),
+                "status": expected_status,
+                "start_date": (
+                    date.fromisoformat(str(row["start_date"])[:10]).isoformat()
+                    if row["start_date"] not in (None, "")
+                    else None
+                ),
+                "end_date": (
+                    date.fromisoformat(str(row["end_date"])[:10]).isoformat()
+                    if row["end_date"] not in (None, "")
+                    else None
+                ),
+                "comments": row["comments"],
+                "created_by": row["created_by"],
+                "updated_by": row["updated_by"],
+            }
+            if any(str(target.get(key)) != str(value) for key, value in expected.items()):
+                raise RuntimeError(f"assignment projection mismatch for source row {row['id']}")
+        if not first_projection:
+            digest.update(b",")
+        digest.update(
+            json.dumps(projection, sort_keys=True, default=str, separators=(",", ":")).encode()
+        )
+        first_projection = False
+    digest.update(b"]")
+    return digest.hexdigest()
+
+
+_ASSIGNMENT_DISPOSITIONS = (
+    "MIGRATE",
+    "TRANSFORMED",
+    "ARCHIVED_EXCEPTION",
+    "QUARANTINED",
+)
+
+
+def _assignment_disposition_breakdown(ledger: DispositionLedger) -> dict[str, int]:
+    counts = Counter(
+        str(record["disposition"])
+        for record in ledger.iter_records(source_table="sevamgmt_seva")
+    )
+    breakdown = {name: int(counts.get(name, 0)) for name in _ASSIGNMENT_DISPOSITIONS}
+    return breakdown
+
+
+def _verify_operations_reconciliation(
+    source: sqlite3.Connection,
+    session: Session,
+    ledger: DispositionLedger,
+) -> bool:
+    tables = (
+        "sevamgmt_event",
+        "sevamgmt_seva_area_detail",
+        "sevamgmt_seva",
+        "sevamgmt_waitlist",
+    )
+    source_counts = {
+        table: int(source.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+        for table in tables
+    }
+    record_counts = Counter()
+    dispositions: dict[str, Counter[str]] = {table: Counter() for table in tables}
+    for record in ledger.iter_records():
+        table = record["source_table"]
+        if table not in dispositions:
+            continue
+        disposition = str(record["disposition"])
+        record_counts[table] += 1
+        dispositions[table][disposition] += 1
+    if any(record_counts[table] != source_counts[table] for table in tables):
+        raise RuntimeError(
+            "operations source/disposition invariant failed: "
+            f"{sum(record_counts.values())} ledger rows for {sum(source_counts.values())} source rows"
+        )
+    if source_counts["sevamgmt_seva"] != _EXPECTED_SEVA_ASSIGNMENTS:
+        return False
+    if sum(dispositions["sevamgmt_seva"].values()) != _EXPECTED_SEVA_ASSIGNMENTS:
+        return False
+    allowed = set(_ASSIGNMENT_DISPOSITIONS)
+    if any(
+        disposition not in allowed
+        for table_counts in dispositions.values()
+        for disposition in table_counts
+    ):
+        raise RuntimeError("operations source/disposition invariant has an unsupported outcome")
+    connection = session.connection()
+    target_counts = {
+        "event": int(connection.execute(sa.text('SELECT COUNT(*) FROM "event"')).scalar_one()),
+        "area_leaf": int(
+            connection.execute(sa.text('SELECT COUNT(*) FROM "seva_area" WHERE depth = 2')).scalar_one()
+        ),
+        "seva": int(connection.execute(sa.text('SELECT COUNT(*) FROM "seva"')).scalar_one()),
+        "waitlist_entry": int(
+            connection.execute(sa.text('SELECT COUNT(*) FROM "waitlist_entry"')).scalar_one()
+        ),
+    }
+    expected_targets = {
+        "event": dispositions["sevamgmt_event"]["MIGRATE"],
+        "area_leaf": dispositions["sevamgmt_seva_area_detail"]["MIGRATE"],
+        "seva": dispositions["sevamgmt_seva"]["MIGRATE"],
+        "waitlist_entry": dispositions["sevamgmt_waitlist"]["TRANSFORMED"],
+    }
+    if target_counts != expected_targets:
+        raise RuntimeError(
+            f"operations projection invariant failed: {target_counts} != {expected_targets}"
+        )
+    if sum(sum(table_counts.values()) for table_counts in dispositions.values()) != sum(source_counts.values()):
+        raise RuntimeError("operations outcome total does not equal source total")
+    return True
 def _media_reconciliation_blocked(media_ledger: MediaLedger) -> bool:
     return any(entry.disposition == "REVIEW" for entry in media_ledger)
 
@@ -646,6 +869,8 @@ def _write_final_report(
     status: RunStatus,
     stages: list[StageResult],
     issue_ids: list[str],
+    *,
+    reconciliation: Mapping[str, object] | None = None,
 ) -> None:
     payload = {
         "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
@@ -663,6 +888,8 @@ def _write_final_report(
         ],
         "issue_count": len(issue_ids),
     }
+    if reconciliation is not None:
+        payload["reconciliation"] = reconciliation
     path = root / "final-report.json"
     _atomic_json_write(path, payload)
 
@@ -884,6 +1111,7 @@ def run_migration(
                             source,
                             validated_decisions,
                             batch_size=config.batch_size,
+                            max_family_members=config.max_family_members,
                         )
                         if stage == "people"
                         else migrate_sevadars(context, source, validated_decisions)
@@ -924,37 +1152,116 @@ def run_migration(
                 if stopped is None:
                     ledger.seal()
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
+                assignment_disposition_breakdown = _assignment_disposition_breakdown(ledger)
+                assignment_disposition_total = sum(assignment_disposition_breakdown.values())
+                reconciliation_detail: Mapping[str, object] | None = None
+                assignment_projection_digest: str | None = None
+                if stopped is None:
+                    observed_assignments = int(
+                        source.execute('SELECT COUNT(*) FROM "sevamgmt_seva"').fetchone()[0]
+                    )
+                    if observed_assignments != _EXPECTED_SEVA_ASSIGNMENTS:
+                        blocked = True
+                        reconciliation_issue = "operations_assignment_count_invariant"
+                        if reconciliation_issue not in issue_ids:
+                            issue_ids.append(reconciliation_issue)
+                        stage_results.append(
+                            StageResult(
+                                "operations-reconciliation",
+                                RunStatus.BLOCKED,
+                                issue_ids=(reconciliation_issue,),
+                            )
+                        )
+                        reconciliation_detail = {
+                            "issue": reconciliation_issue,
+                            "observed_assignments": observed_assignments,
+                            "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                            "assignment_disposition_total": assignment_disposition_total,
+                            "assignment_disposition_breakdown": assignment_disposition_breakdown,
+                        }
                 if stopped is None and not blocked:
                     if _media_reconciliation_blocked(media_ledger):
                         blocked = True
-                        _write_final_report(
-                            run_root, RunStatus.BLOCKED, stage_results, issue_ids
-                        )
+                        reconciliation_detail = {
+                            "issue": "media_review_gate",
+                            "review_count": sum(
+                                entry.disposition == "REVIEW" for entry in media_ledger
+                            ),
+                            "assignment_disposition_breakdown": assignment_disposition_breakdown,
+                            "assignment_disposition_total": assignment_disposition_total,
+                        }
                     else:
                         qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
                             destination_qr_digest_key_fingerprint
                         )
                         _verify_sevadar_reconciliation(source, session, source_system)
-                        digest = reconciliation_digest(session)
-                        revision = application_revision or os.getenv("APP_REVISION")
-                        if not revision:
-                            raise RuntimeError("APP_REVISION is required before candidate sealing")
-                        session.commit()
-                        with session.begin():
-                            session.add(
-                                MigrationProvenance(
-                                    id=str(uuid.uuid4()),
-                                    run_id=run_id,
-                                    source_identity_digest=manifest.source_identity_digest,
-                                    source_schema_digest=manifest.schema_signature,
-                                    source_media_digest=media_digest,
-                                    mapping_version="v1",
-                                    application_revision=revision,
-                                    completed_at=datetime.now(timezone.utc),
-                                    reconciliation_digest=digest,
+                        if not _verify_operations_reconciliation(source, session, ledger):
+                            blocked = True
+                            reconciliation_issue = "operations_assignment_count_invariant"
+                            if reconciliation_issue not in issue_ids:
+                                issue_ids.append(reconciliation_issue)
+                            stage_results.append(
+                                StageResult(
+                                    "operations-reconciliation",
+                                    RunStatus.BLOCKED,
+                                    issue_ids=(reconciliation_issue,),
                                 )
                             )
-                elif stopped is not None:
+                            reconciliation_detail = {
+                                "issue": reconciliation_issue,
+                                "observed_assignments": int(
+                                    source.execute(
+                                        'SELECT COUNT(*) FROM "sevamgmt_seva"'
+                                    ).fetchone()[0]
+                                ),
+                                "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                                "assignment_disposition_total": assignment_disposition_total,
+                                "assignment_disposition_breakdown": assignment_disposition_breakdown,
+                            }
+                        else:
+                            assignment_projection_digest = _assignment_projection_digest(
+                                source,
+                                session,
+                                ledger,
+                                source_system,
+                                bundle,
+                                validated_decisions,
+                            )
+                            digest = reconciliation_digest(session)
+                            revision = application_revision or os.getenv("APP_REVISION")
+                            if not revision:
+                                raise RuntimeError("APP_REVISION is required before candidate sealing")
+                            session.commit()
+                            with session.begin():
+                                session.add(
+                                    MigrationProvenance(
+                                        id=str(uuid.uuid4()),
+                                        run_id=run_id,
+                                        source_identity_digest=manifest.source_identity_digest,
+                                        source_schema_digest=manifest.schema_signature,
+                                        source_media_digest=media_digest,
+                                        mapping_version="v1",
+                                        application_revision=revision,
+                                        completed_at=datetime.now(timezone.utc),
+                                        reconciliation_digest=digest,
+                                    )
+                                )
+                if stopped is None and blocked and reconciliation_detail is None:
+                    reconciliation_detail = {
+                        "issue": "stage_blocked",
+                        "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                        "assignment_disposition_total": assignment_disposition_total,
+                        "assignment_disposition_breakdown": assignment_disposition_breakdown,
+                    }
+                if reconciliation_detail is not None:
+                    _write_final_report(
+                        run_root,
+                        RunStatus.BLOCKED,
+                        stage_results,
+                        issue_ids,
+                        reconciliation=reconciliation_detail,
+                    )
+                if stopped is not None:
                     session.rollback()
         engine.dispose()
         if stopped is not None:
@@ -966,7 +1273,17 @@ def run_migration(
         candidate = _candidate_manifest(
             target, run_root, run_id, digest, qr_digest_key_fingerprint
         )
-        _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
+        _write_final_report(
+            run_root,
+            RunStatus.SEALED,
+            stage_results,
+            issue_ids,
+            reconciliation={
+                "assignment_projection_digest": assignment_projection_digest,
+                "assignment_disposition_breakdown": assignment_disposition_breakdown,
+                "assignment_disposition_total": assignment_disposition_total,
+            },
+        )
         _seal_evidence(run_root)
         sealed = True
         try:
