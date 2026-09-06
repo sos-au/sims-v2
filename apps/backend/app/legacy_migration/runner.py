@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import sqlalchemy as sa
@@ -563,11 +563,17 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
             if table == "django_session":
                 primary_key = hashlib.sha256(str(primary_key).encode("utf-8")).hexdigest()
             yield SourceRef(table, primary_key, row.digest)
+def _canonical_media_path(value: Any) -> str:
+    return PurePosixPath(str(value).replace("\\", "/")).as_posix()
+
+
 def _build_media_ledger(
     source: sqlite3.Connection,
     media_manifest: tuple[MediaManifestEntry, ...],
 ) -> MediaLedger:
-    manifest_by_path = {entry.relative_path: entry for entry in media_manifest}
+    manifest_by_path = {
+        _canonical_media_path(entry.relative_path): entry for entry in media_manifest
+    }
     referenced_paths: set[str] = set()
     database_entries: list[MediaLedgerEntry] = []
     for row in source.execute(
@@ -576,7 +582,7 @@ def _build_media_ledger(
         image = row["image"]
         if image is None or not str(image).strip():
             continue
-        relative_path = Path(str(image)).as_posix()
+        relative_path = _canonical_media_path(image)
         referenced_paths.add(relative_path)
         source_ref = SourceRef.from_row(
             "sevamgmt_sevadar", row["id"], dict(row)
@@ -595,13 +601,14 @@ def _build_media_ledger(
     blob_entries: list[MediaLedgerEntry] = []
     seen_digests: set[str] = set()
     for media in media_manifest:
-        if media.relative_path in referenced_paths:
+        relative_path = _canonical_media_path(media.relative_path)
+        if relative_path in referenced_paths:
             if media.sha256 in seen_digests:
                 continue
             seen_digests.add(media.sha256)
             blob_entries.append(
                 MediaLedgerEntry(
-                    "blob", None, media.relative_path, media.sha256, media.size, "REVIEW"
+                    "blob", None, relative_path, media.sha256, media.size, "REVIEW"
                 )
             )
         else:
@@ -609,7 +616,7 @@ def _build_media_ledger(
                 MediaLedgerEntry(
                     "unreferenced",
                     None,
-                    media.relative_path,
+                    relative_path,
                     media.sha256,
                     media.size,
                     "REVIEW",

@@ -117,3 +117,36 @@ PY
 
 language input bounds passed
 ```
+
+## Review round 7 verification
+
+Round 7 corrections convert oversized free-text language inputs into stable `LANGUAGE_MAPPING_INVALID` row issues and canonicalise backslash media references to one slash form in both the stage and media ledger.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py
+passed
+
+set -a; source .env.test; set +a; uv run python - <<'PY'
+from pathlib import Path
+import sqlite3
+from tests.helpers.legacy_database import build_legacy_database
+from app.legacy_migration.mappings import MappingBundle
+from app.legacy_migration.runner import _canonical_media_path
+from app.legacy_migration.stages.sevadars import sevadars_decision_issues
+root = Path('.debug-round7')
+fixture = build_legacy_database(root / 'source')
+with sqlite3.connect(fixture.database_path) as connection:
+    connection.execute('UPDATE sevamgmt_sevadar SET other_languages = ? WHERE id = 600', ('x' * 4097,))
+    connection.commit()
+with sqlite3.connect(fixture.database_path) as source:
+    source.row_factory = sqlite3.Row
+    issues = sevadars_decision_issues(source, MappingBundle.load(source_connection=source))
+assert any(issue.source.source_primary_key == 600 for issue in issues)
+assert _canonical_media_path(r'photos\\600.bin') == 'photos/600.bin'
+print('bounded language issue and canonical media path passed')
+PY
+bounded language issue and canonical media path passed
+```

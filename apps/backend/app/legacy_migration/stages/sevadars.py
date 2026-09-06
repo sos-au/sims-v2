@@ -7,7 +7,7 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import Any
 
 from sqlmodel import Session, select
@@ -160,7 +160,7 @@ def _photo_reference(
 ) -> str | None:
     if value is None or not str(value).strip():
         return None
-    relative = Path(str(value))
+    relative = PurePosixPath(str(value).replace("\\", "/"))
     if relative.is_absolute() or ".." in relative.parts or "." in relative.parts:
         raise MappingError("photo reference must be relative and normalised")
     root = getattr(context, "source_media_root", None)
@@ -488,8 +488,19 @@ def sevadars_decision_issues(
         scanned_rows += 1
         if scanned_rows > _MAX_PREFLIGHT_ROWS:
             raise MappingError("sevadar decision issue row limit exceeded")
-        if _has_unmapped_languages(mapping, values.get("other_languages")):
-            source_ref = SourceRef.from_row(_SEVADAR_TABLE, values["id"], values)
+        source_ref = SourceRef.from_row(_SEVADAR_TABLE, values["id"], values)
+        try:
+            unmapped = _has_unmapped_languages(mapping, values.get("other_languages"))
+        except MappingError:
+            issues.append(
+                MigrationIssue(
+                    "LANGUAGE_MAPPING_INVALID",
+                    source_ref,
+                    "legacy free-text language exceeds migration input limits",
+                )
+            )
+            continue
+        if unmapped:
             issues.append(
                 MigrationIssue(
                     "LANGUAGE_MAPPING_INVALID",
