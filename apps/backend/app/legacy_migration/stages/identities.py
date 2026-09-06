@@ -377,7 +377,7 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                     dependent_row_hashes=_dependent_evidence(dependent)[1],
                 )
             )
-        if role_valid and not invalid_fields and not collision_refs:
+        if not invalid_fields and not collision_refs:
             seen_usernames[canonical_username] = source_ref
             if canonical_email:
                 seen_emails[canonical_email] = source_ref
