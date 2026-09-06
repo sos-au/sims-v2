@@ -11,10 +11,11 @@ import pytest
 from sqlmodel import Session, create_engine, select
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import DispositionLedger
+from app.legacy_migration.mappings import MappingBundle
+from app.legacy_migration.types import Disposition, RunStatus
 from app.legacy_migration.runner import _stage_sources, initialise_target
 from app.legacy_migration.source import SourceConfig
-from app.legacy_migration.stages.identities import parse_django_pbkdf2, migrate_identities
-from app.legacy_migration.types import Disposition, RunStatus
+from app.legacy_migration.stages.identities import identity_decision_issues, migrate_identities, parse_django_pbkdf2
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, Role as RoleModel, User, UserCentreRole
 from app.services import local_auth
 from tests.helpers.legacy_database import build_legacy_database
@@ -156,6 +157,31 @@ def test_identity_stage_quarantines_casefold_username_collision(tmp_path: Path) 
         entries = {(entry.source.source_table, entry.source.source_primary_key): entry for entry in ledger.entries}
         assert entries[("configmgmt_sotsuser", 2)].disposition is Disposition.QUARANTINED
     engine.dispose()
+def test_invalid_identity_archive_carries_dependent_evidence(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    target = initialise_target(tmp_path / "target.sqlite")
+    engine = create_engine(f"sqlite:///{target}")
+    with sqlite3.connect(fixture.database_path) as source:
+        source.execute(
+            "UPDATE configmgmt_sotsuser SET password=?, is_superuser=1 WHERE id=1",
+            ("not-a-django-hash",),
+        )
+    with fixture.connect() as source, Session(engine) as session:
+        ledger = DispositionLedger(expected_sources=_stage_sources(source, SourceConfig()))
+        context = MigrationContext("legacy-django", session, tmp_path, ledger)
+        bundle = MappingBundle.load(source_connection=source)
+        issue = next(item for item in identity_decision_issues(source, bundle) if item.kind == "identity_invalid")
+        context.decisions = ({"issue_id": issue.issue_id, "resolution": "ARCHIVE"},)
+        result = migrate_identities(context, source)
+        assert result.status is RunStatus.SUCCEEDED
+        assert issue.dependent_row_ids == ("configmgmt_sotsuser_groups:1", "configmgmt_sotsuser_user_permissions:1")
+        entries = {(entry.source.source_table, entry.source.source_primary_key): entry for entry in ledger.entries}
+        assert entries[("configmgmt_sotsuser_groups", 1)].disposition is Disposition.ARCHIVED_EXCEPTION
+        assert entries[("configmgmt_sotsuser_user_permissions", 1)].disposition is Disposition.ARCHIVED_EXCEPTION
+        report = json.loads((tmp_path / "identity-reconciliation.json").read_text())
+        assert report["counts"]["users_archived"] == 1
+    engine.dispose()
+
 
 
 

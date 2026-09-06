@@ -131,6 +131,12 @@ def _parse_datetime(value: Any) -> datetime | None:
             raise ValueError("invalid legacy user date") from error
     return result if result.tzinfo is not None else result.replace(tzinfo=timezone.utc)
 
+def _dependent_evidence(dependent: tuple[SourceRef, ...]) -> tuple[tuple[str | int, ...], tuple[str, ...]]:
+    ids = tuple(item.source_primary_key for item in dependent)
+    if len(set(ids)) != len(ids):
+        ids = tuple(f"{item.source_table}:{item.source_primary_key}" for item in dependent)
+    return ids, tuple(item.source_row_hash for item in dependent)
+
 
 def _record(context: MigrationContext, source: SourceRef, disposition: Disposition, *, target: str | None = None, archive: str | None = None, reason: str = "") -> None:
     if context.ledger is not None:
@@ -138,12 +144,13 @@ def _record(context: MigrationContext, source: SourceRef, disposition: Dispositi
 
 
 def _issue(context: MigrationContext, kind: str, source: SourceRef, summary: str, *, dependent: tuple[SourceRef, ...] = ()) -> str:
+    dependent_ids, dependent_hashes = _dependent_evidence(dependent)
     issue = MigrationIssue(
         kind,
         source,
         summary,
-        dependent_row_ids=tuple(item.source_primary_key for item in dependent),
-        dependent_row_hashes=tuple(item.source_row_hash for item in dependent),
+        dependent_row_ids=dependent_ids,
+        dependent_row_hashes=dependent_hashes,
     )
     context.add_issue(issue)
     return issue.issue_id
@@ -311,6 +318,7 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                     dependent_row_hashes=tuple(ref.source_row_hash for ref in collision_refs),
                 )
             )
+        invalid_fields: list[str] = []
         role_valid = True
         dependent: tuple[SourceRef, ...] = ()
         try:
@@ -343,8 +351,8 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                         kind,
                         source_ref,
                         assignment.blocked_reason or "legacy role requires review",
-                        dependent_row_ids=tuple(ref.source_primary_key for ref in dependent),
-                        dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
+                        dependent_row_ids=_dependent_evidence(dependent)[0],
+                        dependent_row_hashes=_dependent_evidence(dependent)[1],
                     )
                 )
         except (MappingError, TypeError, ValueError, KeyError) as error:
@@ -365,8 +373,8 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                     "identity_invalid",
                     source_ref,
                     "; ".join(invalid_fields),
-                    dependent_row_ids=tuple(ref.source_primary_key for ref in dependent),
-                    dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
+                    dependent_row_ids=_dependent_evidence(dependent)[0],
+                    dependent_row_hashes=_dependent_evidence(dependent)[1],
                 )
             )
         if role_valid and not invalid_fields and not collision_refs:
