@@ -34,6 +34,7 @@ class MigrationContext:
         "media_staging_root",
         "source_media_root",
         "ledger",
+        "media_ledger",
         "issues",
         "media_references",
         "mapping_bundle",
@@ -51,6 +52,7 @@ class MigrationContext:
         mapping_bundle: Any | None = None,
         decisions: tuple[Any, ...] = (),
         source_media_root: str | Path | None = None,
+        media_ledger: Any | None = None,
     ) -> None:
         if not source_system:
             raise ValueError("source_system is required")
@@ -61,6 +63,7 @@ class MigrationContext:
             Path(source_media_root) if source_media_root is not None else None
         )
         self.ledger = ledger
+        self.media_ledger = media_ledger
         self.issues = issue_collector if issue_collector is not None else []
         self.media_references: dict[str, list[dict[str, object]]] = {}
         self.decisions = tuple(decisions)

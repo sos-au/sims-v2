@@ -21,7 +21,12 @@ import sqlalchemy as sa
 from sqlmodel import Session, create_engine
 
 from app.legacy_migration.context import MigrationContext
-from app.legacy_migration.ledger import DispositionLedger
+from app.legacy_migration.ledger import (
+    DispositionLedger,
+    MediaLedger,
+    MediaLedgerEntry,
+    write_ledgers,
+)
 from app.legacy_migration.manifest import (
     MediaManifestEntry,
     build_media_manifest,
@@ -463,6 +468,60 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
             if table == "django_session":
                 primary_key = hashlib.sha256(str(primary_key).encode("utf-8")).hexdigest()
             yield SourceRef(table, primary_key, row.digest)
+def _build_media_ledger(
+    source: sqlite3.Connection,
+    media_manifest: tuple[MediaManifestEntry, ...],
+) -> MediaLedger:
+    manifest_by_path = {entry.relative_path: entry for entry in media_manifest}
+    referenced_paths: set[str] = set()
+    database_entries: list[MediaLedgerEntry] = []
+    for row in source.execute(
+        'SELECT * FROM "sevamgmt_sevadar" ORDER BY "id"'
+    ):
+        image = row["image"]
+        if image is None or not str(image).strip():
+            continue
+        relative_path = Path(str(image)).as_posix()
+        referenced_paths.add(relative_path)
+        source_ref = SourceRef.from_row(
+            "sevamgmt_sevadar", row["id"], dict(row)
+        )
+        media = manifest_by_path.get(relative_path)
+        database_entries.append(
+            MediaLedgerEntry(
+                "database",
+                f"sevamgmt_sevadar:{row[0]}:image",
+                relative_path,
+                media.sha256 if media is not None else source_ref.source_row_hash,
+                media.size if media is not None else 0,
+                "MIGRATE" if media is not None else "REVIEW",
+            )
+        )
+    blob_entries: list[MediaLedgerEntry] = []
+    seen_digests: set[str] = set()
+    for media in media_manifest:
+        if media.relative_path in referenced_paths:
+            if media.sha256 in seen_digests:
+                continue
+            seen_digests.add(media.sha256)
+            blob_entries.append(
+                MediaLedgerEntry(
+                    "blob", None, media.relative_path, media.sha256, media.size, "REUSE"
+                )
+            )
+        else:
+            blob_entries.append(
+                MediaLedgerEntry(
+                    "unreferenced",
+                    None,
+                    media.relative_path,
+                    media.sha256,
+                    media.size,
+                    "RETAIN",
+                )
+            )
+    expected = [*database_entries, *blob_entries]
+    return MediaLedger(blob_entries, expected_sources=expected)
 
 
 def _write_media_references(root: Path, references: dict[str, list[dict[str, object]]]) -> None:
@@ -646,6 +705,7 @@ def run_migration(
             bundle = MappingBundle.load(source_connection=source)
             bundle.copy_to(run_root)
             ledger = DispositionLedger(expected_sources=_stage_sources(source, config))
+            media_ledger = _build_media_ledger(source, media_manifest)
             identity = source_identity_for(
                 manifest.schema_signature,
                 manifest.ordered_row_digests,
@@ -686,6 +746,7 @@ def run_migration(
                     mapping_bundle=bundle,
                     decisions=validated_decisions,
                     source_media_root=source_media,
+                    media_ledger=media_ledger,
                 )
                 for stage in STAGE_ORDER:
                     result = (
@@ -724,6 +785,7 @@ def run_migration(
                     raise RuntimeError("source media changed during migration")
                 _verify_foreign_keys(engine)
                 _write_media_references(run_root, context.media_references)
+                write_ledgers(run_root, ledger, media_ledger)
                 write_issue_artifacts(run_root, context.issues)
                 report_status = (
                     RunStatus.FAILED
@@ -735,7 +797,6 @@ def run_migration(
                 issue_ids = [issue.issue_id for issue in context.issues]
                 if stopped is None:
                     ledger.seal()
-                    ledger.write(run_root)
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
                 if stopped is None and not blocked:
                     digest = reconciliation_digest(session)
