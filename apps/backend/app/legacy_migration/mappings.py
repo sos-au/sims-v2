@@ -681,6 +681,8 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
+        if issue_kind == "identity_invalid" and item["resolution"] != "ARCHIVE":
+            raise MappingError("identity-invalid exceptions only accept archive resolution")
         if issue_kind == "FAMILY_MEMBER_LIMIT":
             raise MappingError("family membership limit issues do not accept decisions")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
@@ -703,7 +705,11 @@ def validate_decisions(
             raise MappingError("reviewed centre inventory is required for access decisions")
         if needs_access and item["resolution"] in {"MIGRATE", "DEACTIVATE", "ARCHIVE"}:
             evidence = getattr(issue, "dependent_evidence", None)
-            if not evidence or not evidence.get("ids") or not evidence.get("hashes") or len(evidence["ids"]) != len(evidence["hashes"]):
+            if (
+                not evidence
+                or len(evidence.get("ids", ())) != len(evidence.get("hashes", ()))
+                or bool(evidence.get("ids")) != bool(evidence.get("hashes"))
+            ):
                 raise MappingError("access decisions require complete dependent row evidence")
         if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None):
             raise MappingError("centre and role selections are valid only for MIGRATE decisions")

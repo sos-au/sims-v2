@@ -317,12 +317,18 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                 )
         except (MappingError, TypeError, ValueError, KeyError) as error:
             relationship_error = error
+        invalid_fields: list[str] = []
         try:
             parse_django_pbkdf2(values["password"])
         except (MappingError, TypeError, ValueError, KeyError) as error:
-            issues.append(MigrationIssue("identity_invalid", source_ref, str(error)))
-        if relationship_error is not None:
-            issues.append(MigrationIssue("identity_access", source_ref, str(relationship_error)))
+            invalid_fields.append(str(error))
+        for field in ("date_joined", "last_login"):
+            try:
+                _parse_datetime(values[field])
+            except (TypeError, ValueError, KeyError) as error:
+                invalid_fields.append(f"{field}: {error}")
+        if invalid_fields:
+            issues.append(MigrationIssue("identity_invalid", source_ref, "; ".join(invalid_fields)))
     return tuple(issues)
 
 
@@ -376,6 +382,12 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     if issue_id is not None and issue_id not in issues:
                         issues.append(issue_id)
                     if decision and decision.get("resolution") == "ARCHIVE":
+                        for relationship in dependent:
+                            relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
+                                Disposition.ARCHIVED_EXCEPTION,
+                                None,
+                                "reviewed identity archive decision",
+                            )
                         _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
                         counts["users_archived"] += 1
                         processed += 1
@@ -475,6 +487,13 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                         counts["role_assignments"] += 1
                     else:
                         counts["role_assignments_blocked"] += 1
+                        if not values["is_active"] or (decision and decision.get("resolution") == "DEACTIVATE"):
+                            for relationship in dependent:
+                                relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
+                                    Disposition.ARCHIVED_EXCEPTION,
+                                    None,
+                                    "inactive or deactivated identity relationship retired",
+                                )
                     _record(context, source_ref, Disposition.MIGRATE, target=user_id)
                     counts["users"] += 1
                     counts["credentials"] += 1

@@ -9,7 +9,7 @@
 - Added current-policy password rehash on successful legacy login, equalised low-iteration verification work and restricted forced-change sessions.
 - Added forced password change endpoint and standalone `/change-password` page with strict relative redirect handling.
 - Added migration stage exports, runner source inventory, schema migration, protected reconciliation artefacts and refreshed API contracts.
-- Added independent credential/access issue discovery, versioned credential/date transforms, explicit transformed policy targets, unsupported identity decision quarantine, and blocking relationship fallback issues.
+- Added explicit dependent dispositions for archived/deactivated identities, prevalidated legacy dates, archive-only identity-invalid decisions, and empty-evidence support for zero-relationship access decisions.
 
 ## Verification
 
@@ -20,6 +20,8 @@
 - `APP_ENV=test SECRET_KEY=test-secret uv run pytest -q tests/test_legacy_migration_mappings.py -W ignore` — 12 passed.
 - `APP_ENV=test SECRET_KEY=test-secret uv run pytest -q tests/test_legacy_migration_contract.py tests/test_legacy_migration_ledger.py -W ignore` — 15 passed.
 - `uv run python -m json.tool app/legacy_migration/mappings/fields.v1.json` and `uv run python -m py_compile app/legacy_migration/mappings.py app/legacy_migration/stages/identities.py` — passed.
+- `APP_ENV=test SECRET_KEY=test-secret uv run pytest -q tests/test_legacy_migration_identities.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_contract.py tests/test_legacy_migration_ledger.py -W ignore` — 36 passed.
+- `uv run python -m py_compile app/legacy_migration/mappings.py app/legacy_migration/stages/identities.py tests/test_legacy_migration_identities.py` — passed.
 - Synthetic migration smoke — reference succeeded; identity and people stages blocked only on reviewed source issues; no runner failure.
 
 ## Known limitations

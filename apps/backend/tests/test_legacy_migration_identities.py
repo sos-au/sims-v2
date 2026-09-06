@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import sqlite3
 from pathlib import Path
 
@@ -19,18 +20,34 @@ from tests.helpers.legacy_database import build_legacy_database
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
 
+def _django_check_password(password: str, encoded: str) -> bool:
+    algorithm, iteration_text, salt, digest = encoded.split("$", 3)
+    if algorithm != "pbkdf2_sha256":
+        return False
+    calculated = base64.b64encode(
+        hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iteration_text))
+    ).decode()
+    return hmac.compare_digest(calculated, digest)
+
+
 def test_django_pbkdf2_parser_preserves_salt_and_digest() -> None:
-    password = "legacy fixture pass"
-    salt = "päss-salt"
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 210_000)
-    encoded = "pbkdf2_sha256$210000$" + salt + "$" + base64.b64encode(digest).decode()
-
+    encoded = "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w="
     parsed = parse_django_pbkdf2(encoded)
+    credential = LocalCredential(
+        id="credential",
+        user_id="user",
+        password_hash=parsed.password_hash,
+        password_salt=parsed.password_salt,
+        iterations=parsed.iterations,
+    )
 
+    assert _django_check_password("legacy fixture pass", encoded)
+    assert not _django_check_password("wrong password", encoded)
+    assert local_auth.verify_password("legacy fixture pass", credential)
+    assert not local_auth.verify_password("wrong password", credential)
     assert parsed.iterations == 210_000
-    assert parsed.salt_text == salt
-    assert parsed.password_salt == base64.b64encode(salt.encode()).decode()
-    assert parsed.password_hash == base64.b64encode(digest).decode()
+    assert parsed.salt_text == "fixture-salt"
+    assert parsed.password_salt == base64.b64encode(b"fixture-salt").decode()
 
 
 @pytest.mark.parametrize(
