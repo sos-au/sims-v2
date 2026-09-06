@@ -114,8 +114,7 @@ def test_qr_digest_collision_is_quarantined_before_import(tmp_path: Path) -> Non
     result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
 
     assert result.status is RunStatus.BLOCKED
-    sevadar_stage = result.stages[-1]
-    assert sevadar_stage.stage == "sevadars"
+    sevadar_stage = next(stage for stage in result.stages if stage.stage == "sevadars")
     assert sevadar_stage.processed == 0
     with _connection(result.target_db) as connection:
         assert connection.execute("SELECT COUNT(*) FROM sevadar").fetchone()[0] == 0

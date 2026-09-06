@@ -46,6 +46,8 @@ from app.legacy_migration.stages import (
     STAGE_ORDER,
     identity_decision_issues,
     migrate_identities,
+    migrate_operations,
+    operations_decision_issues,
     migrate_people,
     migrate_reference,
     migrate_sevadars,
@@ -561,6 +563,10 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "sangat_family_member",
         "sevamgmt_sevadar",
         "sevamgmt_sevadar_languages",
+        "sevamgmt_event",
+        "sevamgmt_seva_area_detail",
+        "sevamgmt_seva",
+        "sevamgmt_waitlist",
     ):
         for row in iter_row_manifests(source, table, batch_size=config.batch_size):
             primary_key = row.primary_key
@@ -831,6 +837,10 @@ def run_migration(
                 )
                 + identity_decision_issues(source, bundle, batch_size=config.batch_size)
                 + sevadars_decision_issues(source, bundle)
+                + operations_decision_issues(
+                    source,
+                    batch_size=config.batch_size,
+                )
             )
             known_centre_ids = tuple(
                 str(row[0])
@@ -874,10 +884,16 @@ def run_migration(
                             source,
                             validated_decisions,
                             batch_size=config.batch_size,
-                            max_family_members=config.max_family_members,
                         )
                         if stage == "people"
                         else migrate_sevadars(context, source, validated_decisions)
+                        if stage == "sevadars"
+                        else migrate_operations(
+                            context,
+                            source,
+                            validated_decisions,
+                            batch_size=config.batch_size,
+                        )
                     )
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:
