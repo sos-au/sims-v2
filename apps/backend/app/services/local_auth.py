@@ -28,6 +28,7 @@ PASSWORD_MIN_LENGTH = 15
 PASSWORD_MAX_LENGTH = 128
 PASSWORD_VERIFY_MAX_LENGTH = 1024
 PASSWORD_ITERATIONS = 600_000
+PASSWORD_MAX_ITERATIONS = 1_000_000
 LOCAL_ISSUER = "sims-local"
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 15 * 60
@@ -156,7 +157,7 @@ def verify_password(password: str, credential: LocalCredential | None) -> bool:
         if not salt or len(salt) > 48 or len(expected) != hashlib.sha256().digest_size:
             raise ValueError("invalid credential encoding")
         iterations = int(credential.iterations)
-        if iterations < 1 or iterations > 10_000_000:
+        if iterations < 1 or iterations > PASSWORD_MAX_ITERATIONS:
             raise ValueError("invalid credential iterations")
         actual = _derive(password, salt, iterations)
     except (TypeError, ValueError):

@@ -25,6 +25,7 @@ from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError, RoleAssignment, resolve_role
 from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, RunStatus, StageResult
 from app.models.role_enum import PERMISSIONS, Role as RoleEnum, permission_id, role_id
+from app.services.local_auth import PASSWORD_MAX_ITERATIONS
 from app.models.user import (
     IdentityAccount,
     LocalCredential,
@@ -37,7 +38,7 @@ from app.models.user import (
 
 
 LEGACY_MIN_ITERATIONS = 1_000
-LEGACY_MAX_ITERATIONS = 1_000_000
+LEGACY_MAX_ITERATIONS = PASSWORD_MAX_ITERATIONS
 def _write_protected_report(path: Path, payload: str) -> None:
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
@@ -283,10 +284,24 @@ def _role_assignment(context: MigrationContext, user: Mapping[str, Any], groups:
     return assignment, decision, issue_id
 def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, *, batch_size: int = 256) -> tuple[MigrationIssue, ...]:
     issues: list[MigrationIssue] = []
+    seen_usernames: dict[str, SourceRef] = {}
     for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
         values = dict(row)
         source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
-        relationship_error: MappingError | TypeError | ValueError | KeyError | None = None
+        canonical = str(values["username"]).strip().casefold()
+        previous = seen_usernames.get(canonical)
+        if previous is not None:
+            issues.append(
+                MigrationIssue(
+                    "identity_collision",
+                    source_ref,
+                    f"username collides after canonicalisation with source row {previous.source_primary_key}",
+                    dependent_row_ids=(previous.source_primary_key,),
+                    dependent_row_hashes=(previous.source_row_hash,),
+                )
+            )
+        else:
+            seen_usernames[canonical] = source_ref
         dependent: tuple[SourceRef, ...] = ()
         try:
             groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
@@ -387,6 +402,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
             for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
                 # The relationship is recorded again as transformed or quarantined below.
                 pass
+            seen_usernames: dict[str, SourceRef] = {}
             for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
@@ -395,6 +411,32 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
                     if issue_id is not None and issue_id not in issues:
                         issues.append(issue_id)
+                    canonical = str(values["username"]).strip().casefold()
+                    previous = seen_usernames.get(canonical)
+                    if previous is not None:
+                        collision_issue = _issue(
+                            context,
+                            "identity_collision",
+                            source_ref,
+                            f"username collides after canonicalisation with source row {previous.source_primary_key}",
+                            dependent=(previous,),
+                        )
+                        collision_decision = _decision(context, collision_issue)
+                        if collision_decision and collision_decision.get("resolution") == "ARCHIVE":
+                            for relationship in dependent:
+                                relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
+                                    Disposition.ARCHIVED_EXCEPTION,
+                                    None,
+                                    "reviewed identity collision archive decision",
+                                )
+                            _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed identity collision decision")
+                            processed += 1
+                            continue
+                        issues.append(collision_issue)
+                        _record(context, source_ref, Disposition.QUARANTINED, reason="canonical username collision")
+                        processed += 1
+                        continue
+                    seen_usernames[canonical] = source_ref
                     if decision and decision.get("resolution") == "ARCHIVE":
                         for relationship in dependent:
                             relationship_map[(relationship.source_table, relationship.source_primary_key)] = (

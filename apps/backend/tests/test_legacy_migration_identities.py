@@ -74,6 +74,28 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
             "UPDATE configmgmt_sotsuser SET password=?, must_change_password=1, is_superuser=1 WHERE id=1",
             (f"pbkdf2_sha256$210000${salt}${base64.b64encode(digest).decode()}",),
         )
+        source.executemany(
+            "INSERT INTO configmgmt_sotsuser(id,password,last_login,is_superuser,username,first_name,last_name,email,is_staff,is_active,date_joined,designation,centre_id,must_change_password) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                (
+                    user_id,
+                    "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w=",
+                    None,
+                    1,
+                    f"forced-{user_id}",
+                    "Forced",
+                    "User",
+                    f"forced-{user_id}@example.invalid",
+                    0,
+                    1,
+                    "2024-01-01T00:00:00+00:00",
+                    None,
+                    10,
+                    1,
+                )
+                for user_id in range(2, 8)
+            ],
+        )
     with fixture.connect() as source, Session(engine) as session:
         ledger = DispositionLedger(expected_sources=_stage_sources(source, SourceConfig()))
         context = MigrationContext("legacy-django", session, tmp_path, ledger)
@@ -85,18 +107,55 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
         credential = session.exec(select(LocalCredential).where(LocalCredential.user_id == user_id)).one()
         assert credential.force_change is True
         assert local_auth.verify_password(password, credential)
-        assert result.processed >= 1
+        assert result.processed == 7
+        assert session.exec(select(User)).all().__len__() == 7
+        assert session.exec(select(LocalCredential)).all().__len__() == 7
+        assert session.exec(select(UserCentreRole)).all().__len__() == 7
+        forced_users = [
+            session.get(User, str(source_to_target_id("legacy-django", "configmgmt_sotsuser", item)))
+            for item in range(2, 8)
+        ]
+        assert all(
+            user is not None
+            and session.exec(select(LocalCredential).where(LocalCredential.user_id == user.id)).one().force_change
+            for user in forced_users
+        )
         role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
-        assignment = session.exec(
-            select(UserCentreRole).where(UserCentreRole.user_id == user_id)
-        ).one()
+        assignment = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user_id)).one()
         assert assignment.role_id == role.id and assignment.centre_id is None
         entries = {(entry.source.source_table, entry.source.source_primary_key): entry for entry in ledger.entries}
         assert entries[("configmgmt_sotsuser_groups", 1)].disposition is Disposition.TRANSFORMED
         assert entries[("configmgmt_sotsuser_user_permissions", 1)].disposition is Disposition.TRANSFORMED
         report_text = (tmp_path / "identity-reconciliation.json").read_text()
         assert "synthetic_operator" not in report_text
+        report = json.loads(report_text)
+        assert report["counts"]["users"] == 7
+        assert report["counts"]["identity_accounts"] == 7
     engine.dispose()
+def test_identity_stage_quarantines_casefold_username_collision(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    target = initialise_target(tmp_path / "target.sqlite")
+    engine = create_engine(f"sqlite:///{target}")
+    encoded = "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w="
+    with sqlite3.connect(fixture.database_path) as source:
+        source.execute(
+            "UPDATE configmgmt_sotsuser SET is_superuser=1, password=? WHERE id=1",
+            (encoded,),
+        )
+        source.execute(
+            "INSERT INTO configmgmt_sotsuser(id,password,last_login,is_superuser,username,first_name,last_name,email,is_staff,is_active,date_joined,designation,centre_id,must_change_password) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (2, encoded, None, 1, "SYNTHETIC_OPERATOR", "Duplicate", "User", "duplicate@example.invalid", 0, 1, "2024-01-01T00:00:00+00:00", None, 10, 0),
+        )
+    with fixture.connect() as source, Session(engine) as session:
+        ledger = DispositionLedger(expected_sources=_stage_sources(source, SourceConfig()))
+        context = MigrationContext("legacy-django", session, tmp_path, ledger)
+        result = migrate_identities(context, source)
+        assert result.status is RunStatus.BLOCKED
+        assert any(issue.kind == "identity_collision" for issue in context.issues)
+        entries = {(entry.source.source_table, entry.source.source_primary_key): entry for entry in ledger.entries}
+        assert entries[("configmgmt_sotsuser", 2)].disposition is Disposition.QUARANTINED
+    engine.dispose()
+
 
 
 def test_identity_stage_does_not_import_django_session(tmp_path: Path) -> None:

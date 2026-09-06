@@ -488,3 +488,11 @@ def test_self_password_change_records_audit_evidence(client, session):
         )
     ).all()
     assert len(rows) == 1
+def test_password_verification_rejects_iterations_above_parser_bound() -> None:
+    credential = LocalCredential(
+        user_id="too-many-iterations",
+        password_hash=base64.b64encode(b"x" * 32).decode(),
+        password_salt=base64.b64encode(b"salt").decode(),
+        iterations=local_auth.PASSWORD_MAX_ITERATIONS + 1,
+    )
+    assert local_auth.verify_password(PASSWORD, credential) is False

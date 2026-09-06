@@ -681,8 +681,8 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
-        if issue_kind == "identity_invalid" and item["resolution"] != "ARCHIVE":
-            raise MappingError("identity-invalid exceptions only accept archive resolution")
+        if issue_kind in {"identity_invalid", "identity_collision"} and item["resolution"] != "ARCHIVE":
+            raise MappingError("identity collision or invalid exceptions only accept archive resolution")
         if issue_kind == "FAMILY_MEMBER_LIMIT":
             raise MappingError("family membership limit issues do not accept decisions")
         needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
