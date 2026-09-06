@@ -599,8 +599,10 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "created_at",
+          "target_table": "sevadar",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "updated_by",
@@ -609,8 +611,10 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "updated_at",
+          "target_table": "sevadar",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "image",
@@ -629,13 +633,17 @@
         },
         {
           "source_column": "emergency_contact_name",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "name",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "emergency_contact_phone",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "phone",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "initiated",
@@ -684,8 +692,10 @@
         },
         {
           "source_column": "contact_relationship_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "relationship",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "person_id",
@@ -718,23 +728,31 @@
         },
         {
           "source_column": "parent_1_name",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "name",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "parent_1_number",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "phone",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "parent_2_name",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "name",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "parent_2_number",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "phone",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
         },
         {
           "source_column": "relevant_experience",

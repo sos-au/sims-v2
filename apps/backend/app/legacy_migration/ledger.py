@@ -357,8 +357,8 @@ class MediaLedger:
             raise ValueError("media inventory is immutable")
         keys = tuple(self._key(source) for source in sources)
         logical_keys = tuple(self._logical_key(source) for source in sources)
-        if not keys or len(set(keys)) != len(keys) or len(set(logical_keys)) != len(logical_keys):
-            raise ValueError("expected media inventory must be non-empty and unique")
+        if len(set(keys)) != len(keys) or len(set(logical_keys)) != len(logical_keys):
+            raise ValueError("expected media inventory must be unique")
         self._expected = frozenset(keys)
 
     def add(self, entry: MediaLedgerEntry) -> None:
@@ -379,8 +379,8 @@ class MediaLedger:
     def seal(self) -> None:
         if self._sealed:
             return
-        if not self._entries:
-            raise ValueError("cannot seal an empty media ledger")
+        if self._expected is None:
+            raise ValueError("media inventory must be bound before sealing")
         if self._expected is not None:
             actual = frozenset(self._entries)
             if actual != self._expected:

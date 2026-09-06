@@ -20,6 +20,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlmodel import Session, create_engine
 
+from app.core.config import settings
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import (
     DispositionLedger,
@@ -398,6 +399,47 @@ def reconciliation_digest(session: Session) -> str:
     return digest.hexdigest()
 
 
+def _qr_digest_key_fingerprint() -> str:
+    return hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).hexdigest()
+
+
+def _verify_sevadar_reconciliation(
+    source: sqlite3.Connection, session: Session
+) -> None:
+    source_total = int(
+        source.execute('SELECT COUNT(*) FROM "sevamgmt_sevadar"').fetchone()[0]
+    )
+    source_qr_total = int(
+        source.execute(
+            'SELECT COUNT(*) FROM "sevamgmt_sevadar" '
+            'WHERE "qr_code" IS NOT NULL AND TRIM("qr_code") <> ""'
+        ).fetchone()[0]
+    )
+    connection = session.connection()
+    target_total = int(
+        connection.execute(sa.text('SELECT COUNT(*) FROM "sevadar"')).scalar_one()
+    )
+    target_qr_total = int(
+        connection.execute(sa.text('SELECT COUNT(*) FROM "qr_credential"')).scalar_one()
+    )
+    if target_total != source_total:
+        raise RuntimeError(
+            f"sevadar source/target count mismatch: {source_total} != {target_total}"
+        )
+    if target_qr_total != source_qr_total:
+        raise RuntimeError(
+            f"sevadar QR source/target count mismatch: {source_qr_total} != {target_qr_total}"
+        )
+    duplicate_digests = connection.execute(
+        sa.text(
+            'SELECT "token_digest" FROM "qr_credential" '
+            'GROUP BY "token_digest" HAVING COUNT(*) <> 1'
+        )
+    ).fetchall()
+    if duplicate_digests:
+        raise RuntimeError("global QR digest must have exactly one target owner")
+
+
 def _checkpoint_and_digest(path: Path) -> str:
     connection = sqlite3.connect(path)
     try:
@@ -425,10 +467,6 @@ def _checkpoint_and_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-
-
-
-
 def _candidate_manifest(
     path: Path, root: Path, run_id: str, reconciliation: str
 ) -> Path:
@@ -438,6 +476,8 @@ def _candidate_manifest(
         "database": path.name,
         "database_sha256": _checkpoint_and_digest(path),
         "reconciliation_digest": reconciliation,
+        "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
+        "qr_digest_key_fingerprint": _qr_digest_key_fingerprint(),
     }
     _atomic_json_write(manifest, payload)
     return manifest
@@ -494,7 +534,7 @@ def _build_media_ledger(
                 relative_path,
                 media.sha256 if media is not None else source_ref.source_row_hash,
                 media.size if media is not None else 0,
-                "MIGRATE" if media is not None else "REVIEW",
+                "REVIEW",
             )
         )
     blob_entries: list[MediaLedgerEntry] = []
@@ -506,7 +546,7 @@ def _build_media_ledger(
             seen_digests.add(media.sha256)
             blob_entries.append(
                 MediaLedgerEntry(
-                    "blob", None, media.relative_path, media.sha256, media.size, "REUSE"
+                    "blob", None, media.relative_path, media.sha256, media.size, "REVIEW"
                 )
             )
         else:
@@ -517,7 +557,7 @@ def _build_media_ledger(
                     media.relative_path,
                     media.sha256,
                     media.size,
-                    "RETAIN",
+                    "REVIEW",
                 )
             )
     expected = [*database_entries, *blob_entries]
@@ -536,6 +576,8 @@ def _write_final_report(
     issue_ids: list[str],
 ) -> None:
     payload = {
+        "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
+        "qr_digest_key_fingerprint": _qr_digest_key_fingerprint(),
         "status": status.value,
         "stages": [
             {
@@ -799,6 +841,7 @@ def run_migration(
                     ledger.seal()
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
                 if stopped is None and not blocked:
+                    _verify_sevadar_reconciliation(source, session)
                     digest = reconciliation_digest(session)
                     revision = application_revision or os.getenv("APP_REVISION")
                     if not revision:

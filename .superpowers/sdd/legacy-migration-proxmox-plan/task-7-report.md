@@ -50,3 +50,18 @@ passed
 uv run python -c 'from app.legacy_migration.mappings import MappingBundle; b=MappingBundle.load(); print(b.code("Language", "HIN", "language", "code"), b.code("ContactRelationship", "PARENT", "emergency_contact", "relationship"))'
 hindi PARENT
 ```
+
+## Review round 3 verification
+
+Round 3 corrections now project every reviewed free-text language value with deduplicated links, reject unknown contact relationship source IDs without description fallback, and require reviewed emergency-contact and sevadar audit-time transforms. The runner adds source/target sevadar and QR count gates plus a one-owner digest gate before candidate sealing. Media references remain `REVIEW` until a later media stage verifies bytes. Candidate evidence records the destination-owned `settings.SECRET_KEY` HMAC contract and key fingerprint. Empty media inventories now seal as valid ledgers.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py app/legacy_migration/ledger.py
+passed
+
+uv run python -c 'from app.legacy_migration.ledger import MediaLedger; ledger=MediaLedger(expected_sources=[]); ledger.seal(); print("empty media ledger sealed")'
+empty media ledger sealed
+```
