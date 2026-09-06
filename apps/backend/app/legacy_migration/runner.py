@@ -403,6 +403,22 @@ def _qr_digest_key_fingerprint() -> str:
     return hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).hexdigest()
 
 
+def _verify_destination_qr_digest_key(expected: str | None) -> str:
+    expected = expected or os.getenv("DESTINATION_QR_DIGEST_KEY_FINGERPRINT")
+    if (
+        expected is None
+        or len(expected) != 64
+        or any(character not in "0123456789abcdef" for character in expected)
+    ):
+        raise RuntimeError(
+            "destination QR digest key fingerprint is required as 64 lowercase hex characters"
+        )
+    actual = _qr_digest_key_fingerprint()
+    if expected != actual:
+        raise RuntimeError("destination QR digest key fingerprint does not match migration key")
+    return expected
+
+
 def _verify_sevadar_reconciliation(
     source: sqlite3.Connection, session: Session
 ) -> None:
@@ -468,7 +484,11 @@ def _checkpoint_and_digest(path: Path) -> str:
 
 
 def _candidate_manifest(
-    path: Path, root: Path, run_id: str, reconciliation: str
+    path: Path,
+    root: Path,
+    run_id: str,
+    reconciliation: str,
+    qr_digest_key_fingerprint: str,
 ) -> Path:
     manifest = root / "candidate-manifest.json"
     payload = {
@@ -477,7 +497,7 @@ def _candidate_manifest(
         "database_sha256": _checkpoint_and_digest(path),
         "reconciliation_digest": reconciliation,
         "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
-        "qr_digest_key_fingerprint": _qr_digest_key_fingerprint(),
+        "qr_digest_key_fingerprint": qr_digest_key_fingerprint,
     }
     _atomic_json_write(manifest, payload)
     return manifest
@@ -694,6 +714,7 @@ def run_migration(
     source_config: SourceConfig | None = None,
     application_revision: str | None = None,
     decisions: tuple[dict[str, Any], ...] = (),
+    destination_qr_digest_key_fingerprint: str | None = None,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     source_db = Path(source_db).expanduser()
@@ -734,6 +755,7 @@ def run_migration(
         stopped: StageResult | None = None
         blocked = False
         digest: str | None = None
+        qr_digest_key_fingerprint: str | None = None
         with open_source(source_db, config=config) as source:
             current_manifest, current_media_digest, _ = _source_manifest(
                 source_db, source_media, config
@@ -841,6 +863,9 @@ def run_migration(
                     ledger.seal()
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
                 if stopped is None and not blocked:
+                    qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
+                        destination_qr_digest_key_fingerprint
+                    )
                     _verify_sevadar_reconciliation(source, session)
                     digest = reconciliation_digest(session)
                     revision = application_revision or os.getenv("APP_REVISION")
@@ -869,7 +894,10 @@ def run_migration(
         if blocked:
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         assert digest is not None
-        candidate = _candidate_manifest(target, run_root, run_id, digest)
+        assert qr_digest_key_fingerprint is not None
+        candidate = _candidate_manifest(
+            target, run_root, run_id, digest, qr_digest_key_fingerprint
+        )
         _write_final_report(run_root, RunStatus.SEALED, stage_results, issue_ids)
         _seal_evidence(run_root)
         sealed = True

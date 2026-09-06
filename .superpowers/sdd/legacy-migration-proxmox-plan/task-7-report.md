@@ -65,3 +65,18 @@ passed
 uv run python -c 'from app.legacy_migration.ledger import MediaLedger; ledger=MediaLedger(expected_sources=[]); ledger.seal(); print("empty media ledger sealed")'
 empty media ledger sealed
 ```
+
+## Review round 4 verification
+
+Round 4 corrections match decisions through validated source identity fields or the explicit language issue ID, restore emergency-contact primary semantics, pass relationship foreign keys to the reviewed mapping unchanged, and require a destination-owned QR digest-key fingerprint before candidate sealing.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py
+passed
+
+set -a; source .env.test; set +a; uv run python -c 'from app.legacy_migration.runner import _qr_digest_key_fingerprint, _verify_destination_qr_digest_key; actual = _qr_digest_key_fingerprint(); assert _verify_destination_qr_digest_key(actual) == actual; print("destination QR fingerprint gate passed")'
+destination QR fingerprint gate passed
+```

@@ -22,6 +22,7 @@ from app.legacy_migration.types import (
     RunStatus,
     SourceRef,
     StageResult,
+    issue_id_for,
 )
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
@@ -204,12 +205,13 @@ def _photo_reference(
 
 
 def _relationship(bundle: MappingBundle, value: Any) -> str | None:
-    if value is None or not str(value).strip():
+    if value is None:
         return None
-    source_value = str(value).strip().upper().replace("-", "_").replace(" ", "_")
+    if not isinstance(value, str) or not value:
+        raise MappingError("legacy contact relationship ID must be an exact text value")
     return bundle.code(
         "ContactRelationship",
-        source_value,
+        value,
         "emergency_contact",
         "relationship",
     )
@@ -228,9 +230,9 @@ def _contacts(
             "emergency_contact_name",
             "emergency_contact_phone",
             row.get("contact_relationship_id"),
-            False,
+            True,
         ),
-        ("parent_1", "parent_1_name", "parent_1_number", "PARENT", True),
+        ("parent_1", "parent_1_name", "parent_1_number", "PARENT", False),
         ("parent_2", "parent_2_name", "parent_2_number", "PARENT", False),
     )
     for slot, name_column, phone_column, relationship, primary in slots:
@@ -371,18 +373,25 @@ def _has_unmapped_languages(bundle: MappingBundle, value: Any) -> bool:
 def _decision_for(
     context: MigrationContext, source_ref: SourceRef
 ) -> Mapping[str, Any] | None:
-    return next(
-        (
-            item
-            for item in context.decisions
-            if item.get("issue_id") == source_ref.issue_id
-            or (
-                item.get("source_table") == source_ref.source_table
-                and item.get("source_primary_key") == source_ref.source_primary_key
-            )
-        ),
-        None,
+    language_issue_id = issue_id_for(
+        "LANGUAGE_MAPPING_INVALID",
+        source_ref.source_table,
+        source_ref.source_primary_key,
+        source_ref.source_row_hash,
     )
+    for item in context.decisions:
+        if item.get("issue_id") == language_issue_id:
+            return item
+        if all(
+            item.get(field) == expected
+            for field, expected in (
+                ("source_table", source_ref.source_table),
+                ("source_primary_key", source_ref.source_primary_key),
+                ("source_row_hash", source_ref.source_row_hash),
+            )
+        ):
+            return item
+    return None
 
 
 def _language_name(
