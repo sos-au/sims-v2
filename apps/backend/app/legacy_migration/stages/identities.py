@@ -319,7 +319,6 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                 )
             )
         invalid_fields: list[str] = []
-        role_valid = True
         dependent: tuple[SourceRef, ...] = ()
         try:
             groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
@@ -336,7 +335,6 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                 or assignment.blocked_reason == "inactive user"
                 or (bool(values["is_superuser"]) and assignment.role == RoleEnum.NATIONAL_ADMIN.value)
             ):
-                role_valid = False
                 kind = (
                     "direct_permission"
                     if direct_permissions
@@ -355,9 +353,8 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                         dependent_row_hashes=_dependent_evidence(dependent)[1],
                     )
                 )
-        except (MappingError, TypeError, ValueError, KeyError) as error:
-            role_valid = False
-            relationship_error = error
+        except (MappingError, TypeError, ValueError, KeyError):
+            pass
         try:
             parse_django_pbkdf2(values["password"])
         except (MappingError, TypeError, ValueError, KeyError) as error:
@@ -393,6 +390,11 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
     context.mapping_bundle = bundle
     issues: list[str] = []
     processed = 0
+    known_collision_issues = {
+        issue.source.source_primary_key: issue
+        for issue in identity_decision_issues(source, bundle, batch_size=batch_size)
+        if issue.kind == "identity_collision"
+    }
     counts: Counter[str] = Counter()
     assignment_ids: dict[int | str, str] = {}
     relationship_map: dict[tuple[str, int | str], tuple[Disposition, str | None, str]] = {}
@@ -447,15 +449,22 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     if previous_email is not None and previous_email not in collision_refs:
                         collision_refs.append(previous_email)
                         collision_reasons.append(f"email collides with source row {previous_email.source_primary_key}")
+                    collision_issue: MigrationIssue | None = None
                     if collision_refs:
-                        collision_issue = _issue(
-                            context,
+                        collision_issue = MigrationIssue(
                             "identity_collision",
                             source_ref,
                             "; ".join(collision_reasons),
-                            dependent=tuple(collision_refs),
+                            dependent_row_ids=_dependent_evidence(tuple(collision_refs))[0],
+                            dependent_row_hashes=_dependent_evidence(tuple(collision_refs))[1],
                         )
-                        collision_decision = _decision(context, collision_issue)
+                        context.add_issue(collision_issue)
+                    else:
+                        collision_issue = known_collision_issues.get(values["id"])
+                        if collision_issue is not None:
+                            context.add_issue(collision_issue)
+                    if collision_issue is not None:
+                        collision_decision = _decision(context, collision_issue.issue_id)
                         if collision_decision and collision_decision.get("resolution") == "ARCHIVE":
                             for relationship in dependent:
                                 relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
@@ -467,7 +476,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                             counts["users_archived"] += 1
                             processed += 1
                             continue
-                        issues.append(collision_issue)
+                        issues.append(collision_issue.issue_id)
                         _record(context, source_ref, Disposition.QUARANTINED, reason="canonical identity collision")
                         processed += 1
                         continue
