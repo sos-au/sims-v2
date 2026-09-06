@@ -298,6 +298,13 @@ def _preflight(
         source_ref = SourceRef.from_row(_SEVADAR_TABLE, source_id, values)
         try:
             _language_values(values.get("other_languages"))
+        except MappingError as error:
+            decision = _decision_for(context, source_ref)
+            if decision is not None and decision.get("resolution") == DecisionDisposition.ARCHIVE.value:
+                pass
+            else:
+                mark(source_id, f"LANGUAGE_MAPPING_INVALID::{error}")
+        try:
             photo_issue = _photo_reference(context, source_ref, values.get("image"))
             if photo_issue:
                 photo_issues[source_id] = photo_issue
@@ -548,8 +555,17 @@ def migrate_sevadars(
                 for source_id, source_ref in refs.items():
                     if source_id not in preflight:
                         continue
-                    reason = "; ".join(preflight[source_id])
-                    issue_ids.append(_issue(context, "SEVADAR_PREFLIGHT", source_ref, reason))
+                    reasons = preflight[source_id]
+                    language_reason = next(
+                        (item for item in reasons if item.startswith("LANGUAGE_MAPPING_INVALID::")),
+                        None,
+                    )
+                    kind = "LANGUAGE_MAPPING_INVALID" if language_reason else "SEVADAR_PREFLIGHT"
+                    reason = "; ".join(
+                        item.split("::", 1)[1] if item.startswith("LANGUAGE_MAPPING_INVALID::") else item
+                        for item in reasons
+                    )
+                    issue_ids.append(_issue(context, kind, source_ref, reason))
 
                 for row in _rows(source, _LANGUAGE_TABLE, '"sevadar_id", "codes_id", "id"'):
                     if row["sevadar_id"] not in preflight:
@@ -644,7 +660,30 @@ def migrate_sevadars(
                     continue
                 unknown_language = False
                 mapped_languages: set[str] = set()
-                language_values = _language_values(values.get("other_languages"))
+                try:
+                    language_values = _language_values(values.get("other_languages"))
+                except MappingError as error:
+                    decision = _decision_for(context, source_ref)
+                    if decision is not None and decision.get("resolution") == DecisionDisposition.ARCHIVE.value:
+                        context.add_issue(
+                            MigrationIssue(
+                                "LANGUAGE_MAPPING_INVALID",
+                                source_ref,
+                                "legacy free-text language archived by reviewed decision",
+                            )
+                        )
+                        language_values = ()
+                    else:
+                        issue_ids.append(
+                            _issue(
+                                context,
+                                "LANGUAGE_MAPPING_INVALID",
+                                source_ref,
+                                str(error),
+                                record=False,
+                            )
+                        )
+                        language_values = ()
                 if language_values:
                     _reviewed_field(bundle, "other_languages", "sevadar_language", "language_id")
                 for language in language_values:

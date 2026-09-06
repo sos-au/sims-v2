@@ -3,7 +3,9 @@
   "codes": [
     {"source_field":"Gender","source_value":"F","target_values":{"sangat.gender":"FEMALE"}},
     {"source_field":"Title","source_value":"MS","target_values":{"sangat.title":"MS"}},
+    {"source_field":"Language","source_value":"ENG","target_values":{"language.code":"english"}},
     {"source_field":"Language","source_value":"HIN","target_values":{"language.code":"hindi"}},
+    {"source_field":"Language","source_value":"PUN","target_values":{"language.code":"punjabi"}},
     {"source_field":"ContactRelationship","source_value":"PARENT","target_values":{"emergency_contact.relationship":"PARENT"}},
     {"source_field":"ContactRelationship","source_value":"GUARDIAN","target_values":{"emergency_contact.relationship":"GUARDIAN"}},
     {"source_field":"ContactRelationship","source_value":"SPOUSE","target_values":{"emergency_contact.relationship":"SPOUSE"}},

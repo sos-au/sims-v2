@@ -150,3 +150,21 @@ print('bounded language issue and canonical media path passed')
 PY
 bounded language issue and canonical media path passed
 ```
+
+## Review round 8 verification
+
+Round 8 corrections add reviewed ENG, HIN and PUN language mappings, preserve approved ARCHIVE handling for oversized language values before preflight quarantine, and reject publication whenever the sealed media ledger still contains a REVIEW entry.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py
+passed
+
+MappingBundle language smoke
+english hindi punjabi
+
+Oversized language ARCHIVE and media REVIEW gate smoke
+passed
+```

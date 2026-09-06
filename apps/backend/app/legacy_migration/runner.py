@@ -491,6 +491,11 @@ def _verify_sevadar_reconciliation(
             raise RuntimeError(f"source QR ownership reconciliation failed: {source_id}")
 
 
+def _verify_media_reconciliation(media_ledger: MediaLedger) -> None:
+    if any(entry.disposition == "REVIEW" for entry in media_ledger):
+        raise RuntimeError("media ledger contains unresolved REVIEW entries")
+
+
 def _checkpoint_and_digest(path: Path) -> str:
     connection = sqlite3.connect(path)
     try:
@@ -909,6 +914,7 @@ def run_migration(
                         destination_qr_digest_key_fingerprint
                     )
                     _verify_sevadar_reconciliation(source, session, source_system)
+                    _verify_media_reconciliation(media_ledger)
                     digest = reconciliation_digest(session)
                     revision = application_revision or os.getenv("APP_REVISION")
                     if not revision:
