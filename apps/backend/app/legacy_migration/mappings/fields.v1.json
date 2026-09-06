@@ -11,13 +11,17 @@
         },
         {
           "source_column": "password",
-          "action": "security_retire",
-          "target_column": null
+          "action": "transform",
+          "target_column": "password_hash",
+          "target_table": "local_credential",
+          "transform": "django_pbkdf2_to_local_credential"
         },
         {
           "source_column": "last_login",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "last_login_at",
+          "target_table": "user",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "is_superuser",
@@ -56,8 +60,10 @@
         },
         {
           "source_column": "date_joined",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "created_at",
+          "target_table": "user",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "designation",
@@ -73,8 +79,10 @@
         },
         {
           "source_column": "must_change_password",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "force_change",
+          "target_table": "local_credential",
+          "transform": "legacy_forced_change"
         }
       ]
     },

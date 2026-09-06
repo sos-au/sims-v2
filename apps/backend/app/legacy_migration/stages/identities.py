@@ -281,8 +281,8 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
     for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
         values = dict(row)
         source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
+        relationship_error: MappingError | TypeError | ValueError | KeyError | None = None
         try:
-            parse_django_pbkdf2(values["password"])
             groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
             assignment = resolve_role(
                 is_superuser=bool(values["is_superuser"]),
@@ -292,22 +292,37 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                 direct_permissions=direct_permissions,
                 relationship_refs=refs,
             )
-            if assignment.active or assignment.blocked_reason == "inactive user" or (
-                bool(values["is_superuser"]) and assignment.role == RoleEnum.NATIONAL_ADMIN.value
+            if not (
+                assignment.active
+                or assignment.blocked_reason == "inactive user"
+                or (bool(values["is_superuser"]) and assignment.role == RoleEnum.NATIONAL_ADMIN.value)
             ):
-                continue
-            kind = (
-                "direct_permission" if direct_permissions else
-                "multi_group" if len(groups) != 1 else
-                "unknown_group" if groups and groups[0] not in bundle.roles else "missing_centre"
-            )
-            issues.append(MigrationIssue(
-                kind, source_ref, assignment.blocked_reason or "legacy role requires review",
-                dependent_row_ids=tuple(ref.source_primary_key for ref in dependent),
-                dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
-            ))
+                kind = (
+                    "direct_permission"
+                    if direct_permissions
+                    else "multi_group"
+                    if len(groups) != 1
+                    else "unknown_group"
+                    if groups and groups[0] not in bundle.roles
+                    else "missing_centre"
+                )
+                issues.append(
+                    MigrationIssue(
+                        kind,
+                        source_ref,
+                        assignment.blocked_reason or "legacy role requires review",
+                        dependent_row_ids=tuple(ref.source_primary_key for ref in dependent),
+                        dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
+                    )
+                )
+        except (MappingError, TypeError, ValueError, KeyError) as error:
+            relationship_error = error
+        try:
+            parse_django_pbkdf2(values["password"])
         except (MappingError, TypeError, ValueError, KeyError) as error:
             issues.append(MigrationIssue("identity_invalid", source_ref, str(error)))
+        if relationship_error is not None:
+            issues.append(MigrationIssue("identity_access", source_ref, str(relationship_error)))
     return tuple(issues)
 
 
@@ -329,13 +344,13 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
     try:
         with session.begin():
             for row in _rows(source, "configmgmt_sotsgroup", '"group_ptr_id"', batch_size=batch_size):
-                _record(context, SourceRef.from_row("configmgmt_sotsgroup", row["group_ptr_id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-role:{row['group_ptr_id']}", reason="role policy is authoritative")
+                _record(context, SourceRef.from_row("configmgmt_sotsgroup", row["group_ptr_id"], dict(row)), Disposition.TRANSFORMED, target=f"policy:role-catalogue:{row['group_ptr_id']}", archive=f"archive:legacy-role:{row['group_ptr_id']}", reason="role policy is authoritative")
             for row in _rows(source, "auth_group", '"id"', batch_size=batch_size):
-                _record(context, SourceRef.from_row("auth_group", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-group:{row['id']}", reason="role policy is authoritative")
+                _record(context, SourceRef.from_row("auth_group", row["id"], dict(row)), Disposition.TRANSFORMED, target=f"policy:role-catalogue:{row['id']}", archive=f"archive:legacy-group:{row['id']}", reason="role policy is authoritative")
             for row in _rows(source, "auth_group_permissions", '"id"', batch_size=batch_size):
-                _record(context, SourceRef.from_row("auth_group_permissions", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-group-permission:{row['id']}", reason="role policy is authoritative")
+                _record(context, SourceRef.from_row("auth_group_permissions", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-group-permission:{row['id']}", reason="legacy group permissions are represented by role policy")
             for row in _rows(source, "auth_permission", '"id"', batch_size=batch_size):
-                _record(context, SourceRef.from_row("auth_permission", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-permission:{row['id']}", reason="legacy permission catalogue is not imported")
+                _record(context, SourceRef.from_row("auth_permission", row["id"], dict(row)), Disposition.TRANSFORMED, target=f"policy:permission-catalogue:{row['id']}", archive=f"archive:legacy-permission:{row['id']}", reason="legacy permission catalogue is not imported")
             for row in _rows(source, "django_content_type", '"id"', batch_size=batch_size):
                 _record(context, SourceRef.from_row("django_content_type", row["id"], dict(row)), Disposition.ARCHIVED_EXCEPTION, archive=f"archive:django-content-type:{row['id']}", reason="legacy permission catalogue is not imported")
             for row in _rows(source, "django_session", '"session_key"', batch_size=batch_size):
@@ -358,6 +373,8 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                 try:
                     groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
                     assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
+                    if issue_id is not None and issue_id not in issues:
+                        issues.append(issue_id)
                     if decision and decision.get("resolution") == "ARCHIVE":
                         _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
                         counts["users_archived"] += 1
@@ -470,13 +487,16 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                         processed += 1
                         continue
                     issues.append(issue_id)
-                    _record(context, source_ref, Disposition.QUARANTINED, reason="identity row failed reviewed validation")
+                    resolution = decision.get("resolution") if decision else "none"
+                    _record(context, source_ref, Disposition.QUARANTINED, reason=f"identity_invalid resolution {resolution} is unsupported")
             for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_groups", row["id"], dict(row))
                 disposition, target, reason = relationship_map.get(
                     ("configmgmt_sotsuser_groups", row["id"]),
                     (Disposition.QUARANTINED, None, "role assignment requires reviewed decision"),
                 )
+                if disposition is Disposition.QUARANTINED:
+                    issues.append(_issue(context, "relationship_unresolved", ref, reason))
                 _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-group:{row['id']}" if disposition is not Disposition.QUARANTINED else None, reason=reason)
             for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
@@ -484,6 +504,8 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     ("configmgmt_sotsuser_user_permissions", row["id"]),
                     (Disposition.QUARANTINED, None, "direct permission requires reviewed decision"),
                 )
+                if disposition is Disposition.QUARANTINED:
+                    issues.append(_issue(context, "relationship_unresolved", ref, reason))
                 _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-permission:{row['id']}" if disposition is not Disposition.QUARANTINED else None, reason=reason)
         counts["identity_accounts"] = len(session.exec(select(IdentityAccount)).all())
         counts["roles"] = len(session.exec(select(Role)).all())
