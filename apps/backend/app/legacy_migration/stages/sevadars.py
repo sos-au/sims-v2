@@ -14,7 +14,9 @@ from sqlmodel import Session, select
 
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry, MediaLedgerEntry
+from app.legacy_migration.manifest import hash_media_file
 from app.legacy_migration.mappings import MappingBundle, MappingError
+from app.legacy_migration.source import SourceError
 from app.legacy_migration.types import (
     DecisionDisposition,
     Disposition,
@@ -162,20 +164,21 @@ def _photo_reference(
     if relative.is_absolute() or ".." in relative.parts or "." in relative.parts:
         raise MappingError("photo reference must be relative and normalised")
     root = getattr(context, "source_media_root", None)
-    path = root / relative if root is not None else None
-    if path is not None and path.is_file():
-        digest = hashlib.sha256()
-        size = 0
-        with path.open("rb") as stream:
-            while chunk := stream.read(1_048_576):
-                digest.update(chunk)
-                size += len(chunk)
-        media_hash = digest.hexdigest()
-        missing = False
-    else:
+    if root is None:
         media_hash = source_ref.source_row_hash
         size = 0
         missing = True
+    else:
+        try:
+            media = hash_media_file(root, relative)
+        except SourceError:
+            media_hash = source_ref.source_row_hash
+            size = 0
+            missing = True
+        else:
+            media_hash = media.sha256
+            size = media.size
+            missing = False
     disposition = "REVIEW"
     media_ledger = getattr(context, "media_ledger", None)
     if media_ledger is not None:
@@ -530,6 +533,7 @@ def migrate_sevadars(
                 row_migrated = False
                 try:
                     person_id = values.get("person_id")
+                    _reviewed_field(bundle, "person_id", "sevadar", "sangat_id")
                     sangat_id = str(context.target_id("sangat_person", person_id))
                     sangat = session.get(Sangat, sangat_id)
                     if sangat is None:
@@ -605,6 +609,8 @@ def migrate_sevadars(
                     continue
                 unknown_language = False
                 mapped_languages: set[str] = set()
+                if _language_values(values.get("other_languages")):
+                    _reviewed_field(bundle, "other_languages", "sevadar_language", "language_id")
                 for language in _language_values(values.get("other_languages")):
                     try:
                         language_code = bundle.code("Language", language.upper(), "language", "code")

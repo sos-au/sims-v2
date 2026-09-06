@@ -667,8 +667,10 @@
         },
         {
           "source_column": "other_languages",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "language_id",
+          "target_table": "sevadar_language",
+          "transform": "legacy_language_links"
         },
         {
           "source_column": "other_skill",
@@ -699,8 +701,10 @@
         },
         {
           "source_column": "person_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "sangat_id",
+          "target_table": "sevadar",
+          "transform": "legacy_sevadar_person"
         },
         {
           "source_column": "status_id",

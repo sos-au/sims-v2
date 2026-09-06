@@ -21,7 +21,8 @@ import sqlalchemy as sa
 from sqlmodel import Session, create_engine
 
 from app.core.config import settings
-from app.legacy_migration.context import MigrationContext
+
+from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import (
     DispositionLedger,
     MediaLedger,
@@ -60,6 +61,7 @@ from app.legacy_migration.types import (
     write_issue_artifacts,
 )
 from app.models.migration_provenance import MigrationProvenance
+from app.services.qr_credentials import digest_token
 
 
 class TargetError(ValueError):
@@ -420,7 +422,7 @@ def _verify_destination_qr_digest_key(expected: str | None) -> str:
 
 
 def _verify_sevadar_reconciliation(
-    source: sqlite3.Connection, session: Session
+    source: sqlite3.Connection, session: Session, source_system: str
 ) -> None:
     source_total = int(
         source.execute('SELECT COUNT(*) FROM "sevamgmt_sevadar"').fetchone()[0]
@@ -454,6 +456,39 @@ def _verify_sevadar_reconciliation(
     ).fetchall()
     if duplicate_digests:
         raise RuntimeError("global QR digest must have exactly one target owner")
+    for source_id, token in source.execute(
+        'SELECT "id", "qr_code" FROM "sevamgmt_sevadar" '
+        'WHERE "qr_code" IS NOT NULL AND TRIM("qr_code") <> "" ORDER BY "id"'
+    ):
+        if not isinstance(token, str):
+            raise RuntimeError("source QR token is not text")
+        rows = connection.execute(
+            sa.text(
+                'SELECT s."id", s."simsv1_sevadar_id", g."centre_id", '
+                'q."sevadar_id", q."centre_id", q."token_digest", '
+                'q."status", q."kind" '
+                'FROM "sevadar" s '
+                'JOIN "sangat" g ON g."id" = s."sangat_id" '
+                'JOIN "qr_credential" q ON q."sevadar_id" = s."id" '
+                'WHERE s."simsv1_sevadar_id" = :source_id '
+                'AND q."status" = \'ACTIVE\' AND q."kind" = \'LEGACY\''
+            ),
+            {"source_id": source_id},
+        ).fetchall()
+        if len(rows) != 1:
+            raise RuntimeError(
+                f"source QR token does not have exactly one active legacy owner: {source_id}"
+            )
+        target_id, target_source_id, centre_id, qr_sevadar_id, qr_centre_id, digest, _, _ = rows[0]
+        expected_id = str(source_to_target_id(source_system, "sevamgmt_sevadar", source_id))
+        if (
+            target_id != expected_id
+            or target_source_id != source_id
+            or qr_sevadar_id != target_id
+            or qr_centre_id != centre_id
+            or digest != digest_token(token)
+        ):
+            raise RuntimeError(f"source QR ownership reconciliation failed: {source_id}")
 
 
 def _checkpoint_and_digest(path: Path) -> str:
@@ -866,7 +901,7 @@ def run_migration(
                     qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
                         destination_qr_digest_key_fingerprint
                     )
-                    _verify_sevadar_reconciliation(source, session)
+                    _verify_sevadar_reconciliation(source, session, source_system)
                     digest = reconciliation_digest(session)
                     revision = application_revision or os.getenv("APP_REVISION")
                     if not revision:

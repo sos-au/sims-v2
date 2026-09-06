@@ -80,3 +80,15 @@ passed
 set -a; source .env.test; set +a; uv run python -c 'from app.legacy_migration.runner import _qr_digest_key_fingerprint, _verify_destination_qr_digest_key; actual = _qr_digest_key_fingerprint(); assert _verify_destination_qr_digest_key(actual) == actual; print("destination QR fingerprint gate passed")'
 destination QR fingerprint gate passed
 ```
+
+## Review round 5 verification
+
+Round 5 corrections declare reviewed person and free-text language transforms, use the manifest's no-follow file hashing path for photos, and reconcile each source QR digest to exactly one active legacy credential owned by the deterministic sevadar and its Sangat centre.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py
+passed
+```
