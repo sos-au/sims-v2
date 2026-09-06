@@ -244,6 +244,8 @@ def _role_assignment(context: MigrationContext, user: Mapping[str, Any], groups:
     )
     if assignment.active:
         return assignment, None, None
+    if bool(user["is_superuser"]) and assignment.role == RoleEnum.NATIONAL_ADMIN.value:
+        return RoleAssignment(assignment.role, assignment.scope, assignment.permissions, True), None, None
     if assignment.blocked_reason == "inactive user":
         return assignment, None, None
     issue_kind = (
@@ -290,7 +292,9 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                 direct_permissions=direct_permissions,
                 relationship_refs=refs,
             )
-            if assignment.active or assignment.blocked_reason == "inactive user":
+            if assignment.active or assignment.blocked_reason == "inactive user" or (
+                bool(values["is_superuser"]) and assignment.role == RoleEnum.NATIONAL_ADMIN.value
+            ):
                 continue
             kind = (
                 "direct_permission" if direct_permissions else
@@ -411,8 +415,22 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                         eligible_users.add(values["id"])
                         if direct_permissions:
                             permission_users.add(values["id"])
-                        relationship_reasons[values["id"]] = "reviewed role decision" if decision else "superuser precedence"
+                        relationship_reasons[values["id"]] = (
+                            "reviewed role decision"
+                            if decision
+                            else "superuser precedence"
+                            if values["is_superuser"]
+                            else "approved group mapping"
+                        )
                         centre_source = decision.get("selected_centre_id") if decision else values["centre_id"]
+                        if decision and centre_source is not None:
+                            centre_row = source.execute(
+                                'SELECT "centre_id" FROM "configmgmt_centre" WHERE CAST("centre_id" AS TEXT) = ?',
+                                (str(centre_source),),
+                            ).fetchone()
+                            if centre_row is None:
+                                raise MappingError("selected centre is not in source inventory")
+                            centre_source = centre_row["centre_id"]
                         if assignment.scope == "national":
                             centre_id = None
                         elif centre_source is not None:
@@ -457,16 +475,16 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                 ref = SourceRef.from_row("configmgmt_sotsuser_groups", row["id"], dict(row))
                 disposition, target, reason = relationship_map.get(
                     ("configmgmt_sotsuser_groups", row["id"]),
-                    (Disposition.ARCHIVED_EXCEPTION, None, "role assignment was not approved"),
+                    (Disposition.QUARANTINED, None, "role assignment requires reviewed decision"),
                 )
-                _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-group:{row['id']}", reason=reason)
+                _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-group:{row['id']}" if disposition is not Disposition.QUARANTINED else None, reason=reason)
             for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
                 disposition, target, reason = relationship_map.get(
                     ("configmgmt_sotsuser_user_permissions", row["id"]),
-                    (Disposition.ARCHIVED_EXCEPTION, None, "direct permission requires reviewed role assignment"),
+                    (Disposition.QUARANTINED, None, "direct permission requires reviewed decision"),
                 )
-                _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-permission:{row['id']}", reason=reason)
+                _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-permission:{row['id']}" if disposition is not Disposition.QUARANTINED else None, reason=reason)
         counts["identity_accounts"] = len(session.exec(select(IdentityAccount)).all())
         counts["roles"] = len(session.exec(select(Role)).all())
         session.rollback()
