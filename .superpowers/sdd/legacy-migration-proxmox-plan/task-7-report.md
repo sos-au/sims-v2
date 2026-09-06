@@ -92,3 +92,28 @@ uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migratio
 uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py
 passed
 ```
+
+## Review round 6 verification
+
+Round 6 corrections quarantine contact rows with non-blank phone or relationship data but no name, share the preflight row limit with decision discovery, and bound language input length and item count before parsing.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py
+set -a; source .env.test; set +a; uv run python - <<'PY'
+import json
+from app.legacy_migration.mappings import MappingError
+from app.legacy_migration.stages.sevadars import _MAX_LANGUAGE_INPUT_LENGTH, _MAX_LANGUAGE_VALUES, _language_values
+for value in ('x' * (_MAX_LANGUAGE_INPUT_LENGTH + 1), json.dumps(['x'] * (_MAX_LANGUAGE_VALUES + 1))):
+    try:
+        _language_values(value)
+    except MappingError:
+        continue
+    raise AssertionError('unbounded language input accepted')
+print('language input bounds passed')
+PY
+
+language input bounds passed
+```

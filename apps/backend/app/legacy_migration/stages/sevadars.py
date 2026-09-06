@@ -241,6 +241,14 @@ def _contacts(
     for slot, name_column, phone_column, relationship, primary in slots:
         name = row.get(name_column)
         if name is None or not str(name).strip():
+            phone_present = row.get(phone_column) is not None and bool(str(row.get(phone_column)).strip())
+            relationship_present = (
+                slot == "emergency"
+                and relationship is not None
+                and bool(str(relationship).strip())
+            )
+            if phone_present or relationship_present:
+                raise MappingError(f"{slot} contact fields require a non-blank name")
             continue
         _reviewed_field(bundle, name_column, "emergency_contact", "name")
         _reviewed_field(bundle, phone_column, "emergency_contact", "phone")
@@ -289,6 +297,7 @@ def _preflight(
         source_id = values["id"]
         source_ref = SourceRef.from_row(_SEVADAR_TABLE, source_id, values)
         try:
+            _language_values(values.get("other_languages"))
             photo_issue = _photo_reference(context, source_ref, values.get("image"))
             if photo_issue:
                 photo_issues[source_id] = photo_issue
@@ -349,10 +358,16 @@ def _preflight(
     return {key: tuple(value) for key, value in issues.items()}, refs, photo_issues
 
 
+_MAX_LANGUAGE_INPUT_LENGTH = 4096
+_MAX_LANGUAGE_VALUES = 64
+
+
 def _language_values(value: Any) -> tuple[str, ...]:
     if value is None or not str(value).strip():
         return ()
     raw = str(value).strip()
+    if len(raw) > _MAX_LANGUAGE_INPUT_LENGTH:
+        raise MappingError("legacy language input exceeds the maximum length")
     try:
         decoded = json.loads(raw)
     except json.JSONDecodeError:
@@ -361,6 +376,8 @@ def _language_values(value: Any) -> tuple[str, ...]:
         values = decoded
     else:
         values = raw.replace(";", ",").split(",")
+    if len(values) > _MAX_LANGUAGE_VALUES:
+        raise MappingError("legacy language input has too many values")
     return tuple(str(item).strip() for item in values if str(item).strip())
 
 
@@ -465,8 +482,12 @@ def sevadars_decision_issues(
     """Return stable issues for language values that require review."""
     mapping = bundle or MappingBundle.load(source_connection=source)
     issues: list[MigrationIssue] = []
+    scanned_rows = 0
     for row in _rows(source, _SEVADAR_TABLE, '"id"'):
         values = dict(row)
+        scanned_rows += 1
+        if scanned_rows > _MAX_PREFLIGHT_ROWS:
+            raise MappingError("sevadar decision issue row limit exceeded")
         if _has_unmapped_languages(mapping, values.get("other_languages")):
             source_ref = SourceRef.from_row(_SEVADAR_TABLE, values["id"], values)
             issues.append(
@@ -478,6 +499,9 @@ def sevadars_decision_issues(
             )
     for row in _rows(source, _LANGUAGE_TABLE, '"sevadar_id", "codes_id", "id"'):
         values = dict(row)
+        scanned_rows += 1
+        if scanned_rows > _MAX_PREFLIGHT_ROWS:
+            raise MappingError("sevadar decision issue row limit exceeded")
         try:
             mapping.code("Language", str(values["codes_id"]), "language", "code")
         except MappingError:
@@ -609,9 +633,10 @@ def migrate_sevadars(
                     continue
                 unknown_language = False
                 mapped_languages: set[str] = set()
-                if _language_values(values.get("other_languages")):
+                language_values = _language_values(values.get("other_languages"))
+                if language_values:
                     _reviewed_field(bundle, "other_languages", "sevadar_language", "language_id")
-                for language in _language_values(values.get("other_languages")):
+                for language in language_values:
                     try:
                         language_code = bundle.code("Language", language.upper(), "language", "code")
                         if language_code in mapped_languages:
