@@ -352,6 +352,13 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
                 try:
+                    groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
+                    assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
+                    if decision and decision.get("resolution") == "ARCHIVE":
+                        _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
+                        counts["users_archived"] += 1
+                        processed += 1
+                        continue
                     parsed = parse_django_pbkdf2(values["password"])
                     joined = _parse_datetime(values["date_joined"])
                     last_login = _parse_datetime(values["last_login"])
@@ -395,18 +402,8 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                             updated_at=joined or datetime.now(timezone.utc),
                         )
                     )
-                    groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
-                    assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
                     if issue_id is not None and issue_id not in issues:
                         issues.append(issue_id)
-                    if decision and decision.get("resolution") == "ARCHIVE":
-                        for pending in tuple(session.new):
-                            if pending is user or getattr(pending, "user_id", None) == user_id:
-                                session.expunge(pending)
-                        _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
-                        counts["users_archived"] += 1
-                        processed += 1
-                        continue
                     if decision and decision.get("resolution") == "DEACTIVATE":
                         user.is_active = False
                         session.add(user)
@@ -470,6 +467,9 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     (Disposition.ARCHIVED_EXCEPTION, None, "direct permission requires reviewed role assignment"),
                 )
                 _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-permission:{row['id']}", reason=reason)
+        counts["identity_accounts"] = len(session.exec(select(IdentityAccount)).all())
+        counts["roles"] = len(session.exec(select(Role)).all())
+        session.rollback()
         report = {
             "format": "legacy-identity-reconciliation-v1",
             "counts": dict(sorted(counts.items())),

@@ -10,16 +10,16 @@
 - Added restricted sessions and stable `PASSWORD_CHANGE_REQUIRED` protection for forced password changes.
 - Added forced password change endpoint and standalone `/change-password` page.
 - Added migration stage exports, runner source inventory, schema migration and refreshed API contract artefacts.
-- Applied review fixes for identity decisions, relationship evidence, assignment persistence, secure session retirement, protected reconciliation output, strict redirects and role-permission reconciliation.
+- Applied review fixes for identity decisions, relationship evidence, assignment persistence, secure session retirement, protected reconciliation output, strict redirects, role-permission reconciliation and pre-construction archive dispatch.
 
 ## Verification
 
 - `uv run pytest -q app/tests/test_local_auth.py app/tests/test_login_throttle.py` — 26 passed.
 - `APP_ENV=test SECRET_KEY=12345678901234567890123456789012 uv run pytest -q tests/test_legacy_migration_identities.py -W ignore` — 9 passed.
 - `APP_ENV=test SECRET_KEY=12345678901234567890123456789012 uv run pytest -q tests/test_legacy_migration_people.py -W ignore` — 5 passed.
-- `uv run python -m py_compile app/services/audit_registry.py app/legacy_migration/stages/identities.py app/legacy_migration/runner.py` — passed.
+- `uv run python -m py_compile app/legacy_migration/stages/identities.py app/legacy_migration/runner.py app/services/audit_registry.py` — passed.
+- Archive dispatch now resolves before constructing target identity models; reviewed archive rows produce no target identity rows and retain archive ledger evidence.
 - Synthetic migration smoke — reference succeeded; identity and people stages blocked only on reviewed source issues; no runner failure.
-- API contract refresh and generated TypeScript contract completed successfully.
 
 ## Known limitations
 
