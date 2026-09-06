@@ -182,3 +182,17 @@ passed
 uv run python - <<'PY' (MediaLedger REVIEW gate)
 media REVIEW produces blocked gate
 ```
+
+## Review round 10 verification
+
+Round 10 keeps deferred sevadar photos in the MediaLedger with `REVIEW` disposition. The sevadar stage no longer adds photo review or missing-media issues to its sticky stage issue list; the media/final gate owns the blocked run state. Blank optional emergency-contact relationship IDs now map to `None`, while unknown nonblank IDs still fail the reviewed code lookup.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/stages/sevadars.py app/legacy_migration/runner.py
+passed
+
+blank optional relationship and deferred media gate passed
+```

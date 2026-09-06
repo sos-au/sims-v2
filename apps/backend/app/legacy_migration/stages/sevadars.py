@@ -208,7 +208,7 @@ def _photo_reference(
 
 
 def _relationship(bundle: MappingBundle, value: Any) -> str | None:
-    if value is None:
+    if value is None or (isinstance(value, str) and not value.strip()):
         return None
     if not isinstance(value, str) or not value:
         raise MappingError("legacy contact relationship ID must be an exact text value")
@@ -279,9 +279,8 @@ def _preflight(
     context: MigrationContext,
     source: sqlite3.Connection,
     session: Session,
-) -> tuple[dict[Any, tuple[str, ...]], dict[Any, SourceRef], dict[Any, str]]:
+) -> tuple[dict[Any, tuple[str, ...]], dict[Any, SourceRef]]:
     issues: dict[Any, list[str]] = {}
-    photo_issues: dict[Any, str] = {}
     card_ids: dict[str, Any] = {}
     digests: dict[str, Any] = {}
     row_count = 0
@@ -305,9 +304,7 @@ def _preflight(
             else:
                 mark(source_id, f"LANGUAGE_MAPPING_INVALID::{error}")
         try:
-            photo_issue = _photo_reference(context, source_ref, values.get("image"))
-            if photo_issue:
-                photo_issues[source_id] = photo_issue
+            _photo_reference(context, source_ref, values.get("image"))
             card_id = _card_identifier(source_id)
             previous = card_ids.setdefault(card_id, source_id)
             if previous != source_id:
@@ -362,7 +359,7 @@ def _preflight(
                 refs[source_id] = SourceRef.from_row(
                     _SEVADAR_TABLE, source_id, dict(row)
                 )
-    return {key: tuple(value) for key, value in issues.items()}, refs, photo_issues
+    return {key: tuple(value) for key, value in issues.items()}, refs
 
 
 _MAX_LANGUAGE_INPUT_LENGTH = 4096
@@ -548,7 +545,7 @@ def migrate_sevadars(
     imported: set[Any] = set()
     try:
         bundle = context.mapping_bundle or MappingBundle.load(source_connection=source)
-        preflight, refs, photo_issues = _preflight(context, source, session)
+        preflight, refs = _preflight(context, source, session)
         session.rollback()
         if preflight:
             with session.begin():
@@ -651,9 +648,6 @@ def migrate_sevadars(
                             )
                         )
                     row_migrated = True
-                    photo_issue = photo_issues.get(source_id)
-                    if photo_issue:
-                        issue_ids.append(_issue(context, photo_issue, source_ref, "photo media awaits deferred media-stage verification", record=False))
                 except (MappingError, TypeError, ValueError) as error:
                     issue_ids.append(_issue(context, "SEVADAR_MAPPING_INVALID", source_ref, str(error)))
                 if not row_migrated:
