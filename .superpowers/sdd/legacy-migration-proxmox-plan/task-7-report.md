@@ -168,3 +168,17 @@ english hindi punjabi
 Oversized language ARCHIVE and media REVIEW gate smoke
 passed
 ```
+
+## Review round 9 verification
+
+Round 9 changes unresolved media REVIEW handling from a failed runtime exception to a blocked run with a rewritten BLOCKED final report. Candidate sealing and publication remain unreachable.
+
+```text
+uv run pytest tests/test_legacy_migration_sevadars.py tests/test_legacy_migration_mappings.py tests/test_legacy_migration_ledger.py -q
+20 passed
+
+uv run python -m py_compile app/legacy_migration/runner.py
+passed
+uv run python - <<'PY' (MediaLedger REVIEW gate)
+media REVIEW produces blocked gate
+```

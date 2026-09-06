@@ -491,9 +491,8 @@ def _verify_sevadar_reconciliation(
             raise RuntimeError(f"source QR ownership reconciliation failed: {source_id}")
 
 
-def _verify_media_reconciliation(media_ledger: MediaLedger) -> None:
-    if any(entry.disposition == "REVIEW" for entry in media_ledger):
-        raise RuntimeError("media ledger contains unresolved REVIEW entries")
+def _media_reconciliation_blocked(media_ledger: MediaLedger) -> bool:
+    return any(entry.disposition == "REVIEW" for entry in media_ledger)
 
 
 def _checkpoint_and_digest(path: Path) -> str:
@@ -910,30 +909,35 @@ def run_migration(
                     ledger.seal()
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
                 if stopped is None and not blocked:
-                    qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
-                        destination_qr_digest_key_fingerprint
-                    )
-                    _verify_sevadar_reconciliation(source, session, source_system)
-                    _verify_media_reconciliation(media_ledger)
-                    digest = reconciliation_digest(session)
-                    revision = application_revision or os.getenv("APP_REVISION")
-                    if not revision:
-                        raise RuntimeError("APP_REVISION is required before candidate sealing")
-                    session.commit()
-                    with session.begin():
-                        session.add(
-                            MigrationProvenance(
-                                id=str(uuid.uuid4()),
-                                run_id=run_id,
-                                source_identity_digest=manifest.source_identity_digest,
-                                source_schema_digest=manifest.schema_signature,
-                                source_media_digest=media_digest,
-                                mapping_version="v1",
-                                application_revision=revision,
-                                completed_at=datetime.now(timezone.utc),
-                                reconciliation_digest=digest,
-                            )
+                    if _media_reconciliation_blocked(media_ledger):
+                        blocked = True
+                        _write_final_report(
+                            run_root, RunStatus.BLOCKED, stage_results, issue_ids
                         )
+                    else:
+                        qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
+                            destination_qr_digest_key_fingerprint
+                        )
+                        _verify_sevadar_reconciliation(source, session, source_system)
+                        digest = reconciliation_digest(session)
+                        revision = application_revision or os.getenv("APP_REVISION")
+                        if not revision:
+                            raise RuntimeError("APP_REVISION is required before candidate sealing")
+                        session.commit()
+                        with session.begin():
+                            session.add(
+                                MigrationProvenance(
+                                    id=str(uuid.uuid4()),
+                                    run_id=run_id,
+                                    source_identity_digest=manifest.source_identity_digest,
+                                    source_schema_digest=manifest.schema_signature,
+                                    source_media_digest=media_digest,
+                                    mapping_version="v1",
+                                    application_revision=revision,
+                                    completed_at=datetime.now(timezone.utc),
+                                    reconciliation_digest=digest,
+                                )
+                            )
                 elif stopped is not None:
                     session.rollback()
         engine.dispose()
