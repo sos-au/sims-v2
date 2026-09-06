@@ -9,7 +9,7 @@
 - Added current-policy password rehash on successful legacy login, equalised low-iteration verification work and restricted forced-change sessions.
 - Added forced password change endpoint and standalone `/change-password` page with strict relative redirect handling.
 - Added migration stage exports, runner source inventory, schema migration, protected reconciliation artefacts and refreshed API contracts.
-- Added multi-row identity reconciliation and ledger coverage, deterministic canonical-username collision quarantine with dependent evidence, and one shared PBKDF2 maximum iteration bound for parser/runtime verification.
+- Added canonical email collision handling, deferred username/email reservation until validated migration, archive counting, and heterogeneous six-forced-user reconciliation coverage with inactive outcomes.
 
 ## Verification
 
@@ -34,6 +34,10 @@
 - `npx vitest run --config vitest.config.ts src/components/shell/auth-gate.test.ts src/lib/utils.test.ts` — 13 passed.
 - `npx vitest run --config vitest.component.config.ts src/app/auth-pages.test.tsx src/components/shell/topbar.test.tsx` — 6 passed.
 - `uv run python -m py_compile app/services/local_auth.py app/legacy_migration/stages/identities.py app/legacy_migration/mappings.py app/tests/test_local_auth.py tests/test_legacy_migration_identities.py` — passed.
+- `APP_ENV=test SECRET_KEY=test-secret uv run pytest -q tests/test_legacy_migration_identities.py app/tests/test_local_auth.py app/tests/test_auth_service.py app/tests/test_audit_service.py -W ignore` — 63 passed.
+- `npx vitest run --config vitest.config.ts src/components/shell/auth-gate.test.ts src/lib/utils.test.ts` — 13 passed.
+- `npx vitest run --config vitest.component.config.ts src/app/auth-pages.test.tsx src/components/shell/topbar.test.tsx` — 6 passed.
+- `uv run python -m py_compile app/services/local_auth.py app/legacy_migration/stages/identities.py app/legacy_migration/mappings.py tests/test_legacy_migration_identities.py app/tests/test_local_auth.py` — passed.
 - Synthetic migration smoke — reference succeeded; identity and people stages blocked only on reviewed source issues; no runner failure.
 
 ## Known limitations

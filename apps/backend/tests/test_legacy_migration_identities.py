@@ -81,13 +81,13 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
                     user_id,
                     "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w=",
                     None,
-                    1,
+                    int(user_id in {2, 4, 6}),
                     f"forced-{user_id}",
                     "Forced",
                     "User",
                     f"forced-{user_id}@example.invalid",
                     0,
-                    1,
+                    int(user_id in {2, 4, 6}),
                     "2024-01-01T00:00:00+00:00",
                     None,
                     10,
@@ -108,9 +108,8 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
         assert credential.force_change is True
         assert local_auth.verify_password(password, credential)
         assert result.processed == 7
-        assert session.exec(select(User)).all().__len__() == 7
+        assert session.exec(select(UserCentreRole)).all().__len__() == 4
         assert session.exec(select(LocalCredential)).all().__len__() == 7
-        assert session.exec(select(UserCentreRole)).all().__len__() == 7
         forced_users = [
             session.get(User, str(source_to_target_id("legacy-django", "configmgmt_sotsuser", item)))
             for item in range(2, 8)
@@ -130,6 +129,8 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
         assert "synthetic_operator" not in report_text
         report = json.loads(report_text)
         assert report["counts"]["users"] == 7
+        assert report["counts"]["role_assignments"] == 4
+        assert report["counts"]["role_assignments_blocked"] == 3
         assert report["counts"]["identity_accounts"] == 7
     engine.dispose()
 def test_identity_stage_quarantines_casefold_username_collision(tmp_path: Path) -> None:

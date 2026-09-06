@@ -285,23 +285,33 @@ def _role_assignment(context: MigrationContext, user: Mapping[str, Any], groups:
 def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, *, batch_size: int = 256) -> tuple[MigrationIssue, ...]:
     issues: list[MigrationIssue] = []
     seen_usernames: dict[str, SourceRef] = {}
+    seen_emails: dict[str, SourceRef] = {}
     for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
         values = dict(row)
         source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
-        canonical = str(values["username"]).strip().casefold()
-        previous = seen_usernames.get(canonical)
-        if previous is not None:
+        collision_refs: list[SourceRef] = []
+        collision_reasons: list[str] = []
+        canonical_username = str(values["username"]).strip().casefold()
+        previous_username = seen_usernames.get(canonical_username)
+        if previous_username is not None:
+            collision_refs.append(previous_username)
+            collision_reasons.append(f"username collides with source row {previous_username.source_primary_key}")
+        canonical_email = str(values["email"] or "").strip().casefold()
+        previous_email = seen_emails.get(canonical_email) if canonical_email else None
+        if previous_email is not None and previous_email not in collision_refs:
+            collision_refs.append(previous_email)
+            collision_reasons.append(f"email collides with source row {previous_email.source_primary_key}")
+        if collision_refs:
             issues.append(
                 MigrationIssue(
                     "identity_collision",
                     source_ref,
-                    f"username collides after canonicalisation with source row {previous.source_primary_key}",
-                    dependent_row_ids=(previous.source_primary_key,),
-                    dependent_row_hashes=(previous.source_row_hash,),
+                    "; ".join(collision_reasons),
+                    dependent_row_ids=tuple(ref.source_primary_key for ref in collision_refs),
+                    dependent_row_hashes=tuple(ref.source_row_hash for ref in collision_refs),
                 )
             )
-        else:
-            seen_usernames[canonical] = source_ref
+        role_valid = True
         dependent: tuple[SourceRef, ...] = ()
         try:
             groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
@@ -318,6 +328,7 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                 or assignment.blocked_reason == "inactive user"
                 or (bool(values["is_superuser"]) and assignment.role == RoleEnum.NATIONAL_ADMIN.value)
             ):
+                role_valid = False
                 kind = (
                     "direct_permission"
                     if direct_permissions
@@ -337,8 +348,8 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                     )
                 )
         except (MappingError, TypeError, ValueError, KeyError) as error:
+            role_valid = False
             relationship_error = error
-        invalid_fields: list[str] = []
         try:
             parse_django_pbkdf2(values["password"])
         except (MappingError, TypeError, ValueError, KeyError) as error:
@@ -358,6 +369,10 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
                     dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
                 )
             )
+        if role_valid and not invalid_fields and not collision_refs:
+            seen_usernames[canonical_username] = source_ref
+            if canonical_email:
+                seen_emails[canonical_email] = source_ref
     return tuple(issues)
 
 
@@ -403,6 +418,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                 # The relationship is recorded again as transformed or quarantined below.
                 pass
             seen_usernames: dict[str, SourceRef] = {}
+            seen_emails: dict[str, SourceRef] = {}
             for row in _rows(source, "configmgmt_sotsuser", '"id"', batch_size=batch_size):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
@@ -411,15 +427,25 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     assignment, decision, issue_id = _role_assignment(context, values, groups, direct_permissions, refs, dependent, source_ref)
                     if issue_id is not None and issue_id not in issues:
                         issues.append(issue_id)
-                    canonical = str(values["username"]).strip().casefold()
-                    previous = seen_usernames.get(canonical)
-                    if previous is not None:
+                    canonical_username = str(values["username"]).strip().casefold()
+                    canonical_email = str(values["email"] or "").strip().casefold()
+                    collision_refs: list[SourceRef] = []
+                    collision_reasons: list[str] = []
+                    previous_username = seen_usernames.get(canonical_username)
+                    if previous_username is not None:
+                        collision_refs.append(previous_username)
+                        collision_reasons.append(f"username collides with source row {previous_username.source_primary_key}")
+                    previous_email = seen_emails.get(canonical_email) if canonical_email else None
+                    if previous_email is not None and previous_email not in collision_refs:
+                        collision_refs.append(previous_email)
+                        collision_reasons.append(f"email collides with source row {previous_email.source_primary_key}")
+                    if collision_refs:
                         collision_issue = _issue(
                             context,
                             "identity_collision",
                             source_ref,
-                            f"username collides after canonicalisation with source row {previous.source_primary_key}",
-                            dependent=(previous,),
+                            "; ".join(collision_reasons),
+                            dependent=tuple(collision_refs),
                         )
                         collision_decision = _decision(context, collision_issue)
                         if collision_decision and collision_decision.get("resolution") == "ARCHIVE":
@@ -430,13 +456,13 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                                     "reviewed identity collision archive decision",
                                 )
                             _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed identity collision decision")
+                            counts["users_archived"] += 1
                             processed += 1
                             continue
                         issues.append(collision_issue)
-                        _record(context, source_ref, Disposition.QUARANTINED, reason="canonical username collision")
+                        _record(context, source_ref, Disposition.QUARANTINED, reason="canonical identity collision")
                         processed += 1
                         continue
-                    seen_usernames[canonical] = source_ref
                     if decision and decision.get("resolution") == "ARCHIVE":
                         for relationship in dependent:
                             relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
@@ -451,6 +477,9 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     parsed = parse_django_pbkdf2(values["password"])
                     joined = _parse_datetime(values["date_joined"])
                     last_login = _parse_datetime(values["last_login"])
+                    seen_usernames[canonical_username] = source_ref
+                    if canonical_email:
+                        seen_emails[canonical_email] = source_ref
                     user_id = str(context.target_id("configmgmt_sotsuser", values["id"]))
                     effective_active = bool(values["is_active"])
                     user = User(
@@ -565,6 +594,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                                 "reviewed invalid-identity archive decision",
                             )
                         _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
+                        counts["users_archived"] += 1
                         processed += 1
                         continue
                     issues.append(issue_id)
