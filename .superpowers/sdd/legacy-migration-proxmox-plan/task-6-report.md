@@ -9,14 +9,14 @@
 - Added current-policy password rehash on successful legacy login, equalised low-iteration verification work and restricted forced-change sessions.
 - Added forced password change endpoint and standalone `/change-password` page with strict relative redirect handling.
 - Added migration stage exports, runner source inventory, schema migration, protected reconciliation artefacts and refreshed API contracts.
-- Added identity issue pre-validation, explicit reviewed decision dispatch and canonical centre/source ID handling.
+- Added independent identity issue discovery, versioned credential transform mappings, inactive credential timing equalisation, explicit relationship quarantine and canonical centre handling.
 
 ## Verification
 
 - `uv run pytest -q app/tests/test_local_auth.py app/tests/test_login_throttle.py` — 26 passed.
 - `APP_ENV=test SECRET_KEY=12345678901234567890123456789012 uv run pytest -q tests/test_legacy_migration_identities.py -W ignore` — 9 passed.
 - `APP_ENV=test SECRET_KEY=12345678901234567890123456789012 uv run pytest -q tests/test_legacy_migration_people.py -W ignore` — 5 passed.
-- `uv run python -m py_compile app/legacy_migration/stages/identities.py app/legacy_migration/runner.py` — passed.
+- `uv run python -m py_compile app/legacy_migration/mappings.py app/legacy_migration/stages/identities.py app/legacy_migration/runner.py app/services/local_auth.py` — passed.
 - Synthetic migration smoke — reference succeeded; identity and people stages blocked only on reviewed source issues; no runner failure.
 
 ## Known limitations

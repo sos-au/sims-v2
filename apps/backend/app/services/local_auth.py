@@ -494,6 +494,14 @@ def login(
             select(LocalCredential).where(LocalCredential.user_id == user.id)
         ).first()
     password_ok = verify_password(password, credential)
+    if (
+        user is not None
+        and credential is not None
+        and password_ok
+        and not user.is_active
+        and credential.iterations != PASSWORD_ITERATIONS
+    ):
+        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS)
     if user is None or not user.is_active or not password_ok:
         raise AuthError("invalid credentials")
     _clear_login_attempts(db, username, source_fingerprint=source_fingerprint)

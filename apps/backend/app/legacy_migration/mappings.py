@@ -261,12 +261,16 @@ _ALLOWED_TRANSFORMS = frozenset(
         "legacy_address_country",
         "legacy_address_state",
         "legacy_contact_preference",
+        "django_pbkdf2_to_local_credential",
+        "legacy_forced_change",
     }
 )
 _REVIEWED_HANDLERS = {
     ("configmgmt_address", "pin"): ("legacy_address_postcode", "sangat_address", "postcode"),
     ("configmgmt_address", "country_id"): ("legacy_address_country", "sangat_address", "country"),
     ("configmgmt_address", "state_id"): ("legacy_address_state", "sangat_address", "state"),
+    ("configmgmt_sotsuser", "password"): ("django_pbkdf2_to_local_credential", "local_credential", "password_hash"),
+    ("configmgmt_sotsuser", "must_change_password"): ("legacy_forced_change", "local_credential", "force_change"),
     ("configmgmt_sotsuser", "centre_id"): ("reviewed_centre_role_assignment", "user_centre_role", "centre_id"),
     ("configmgmt_sotsuser_groups", "sotsuser_id"): ("reviewed_user_centre_role_assignment", "user_centre_role", "user_id"),
     ("configmgmt_sotsuser_groups", "group_id"): ("reviewed_role_assignment", "user_centre_role", "role_id"),
