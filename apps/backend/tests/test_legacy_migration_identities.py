@@ -2,19 +2,20 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import sqlite3
 from pathlib import Path
-
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 import pytest
 from sqlmodel import Session, create_engine, select
-
 from app.legacy_migration.context import MigrationContext, source_to_target_id
-from app.legacy_migration.runner import initialise_target
+from app.legacy_migration.ledger import DispositionLedger
+from app.legacy_migration.runner import _stage_sources, initialise_target
+from app.legacy_migration.source import SourceConfig
 from app.legacy_migration.stages.identities import parse_django_pbkdf2, migrate_identities
-from app.legacy_migration.types import RunStatus
-from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
+from app.legacy_migration.types import Disposition, RunStatus
+from app.models.user import AuthSession, IdentityAccount, LocalCredential, Role as RoleModel, User, UserCentreRole
 from app.services import local_auth
 from tests.helpers.legacy_database import build_legacy_database
 if not settings.configured:
@@ -63,6 +64,8 @@ def test_django_pbkdf2_parser_rejects_malformed_hashes(encoded: str) -> None:
 
 def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
+    target = initialise_target(tmp_path / "target.sqlite")
+    engine = create_engine(f"sqlite:///{target}")
     password = "legacy fixture pass"
     salt = "fixture-salt"
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 210_000)
@@ -71,11 +74,9 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
             "UPDATE configmgmt_sotsuser SET password=?, must_change_password=1, is_superuser=1 WHERE id=1",
             (f"pbkdf2_sha256$210000${salt}${base64.b64encode(digest).decode()}",),
         )
-
-    target = initialise_target(tmp_path / "target.sqlite")
-    engine = create_engine(f"sqlite:///{target}")
     with fixture.connect() as source, Session(engine) as session:
-        context = MigrationContext("legacy-django", session, tmp_path, None)
+        ledger = DispositionLedger(expected_sources=_stage_sources(source, SourceConfig()))
+        context = MigrationContext("legacy-django", session, tmp_path, ledger)
         result = migrate_identities(context, source)
         assert result.status is RunStatus.SUCCEEDED
         user_id = str(source_to_target_id("legacy-django", "configmgmt_sotsuser", 1))
@@ -84,10 +85,17 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
         credential = session.exec(select(LocalCredential).where(LocalCredential.user_id == user_id)).one()
         assert credential.force_change is True
         assert local_auth.verify_password(password, credential)
-        assert session.exec(select(IdentityAccount).where(IdentityAccount.user_id == user_id)).one()
-        assert session.exec(select(LocalCredential).where(LocalCredential.user_id == user_id)).one()
-        assert session.exec(select(User).where(User.username == "synthetic_operator")).one()
         assert result.processed >= 1
+        role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+        assignment = session.exec(
+            select(UserCentreRole).where(UserCentreRole.user_id == user_id)
+        ).one()
+        assert assignment.role_id == role.id and assignment.centre_id is None
+        entries = {(entry.source.source_table, entry.source.source_primary_key): entry for entry in ledger.entries}
+        assert entries[("configmgmt_sotsuser_groups", 1)].disposition is Disposition.TRANSFORMED
+        assert entries[("configmgmt_sotsuser_user_permissions", 1)].disposition is Disposition.TRANSFORMED
+        report_text = (tmp_path / "identity-reconciliation.json").read_text()
+        assert "synthetic_operator" not in report_text
     engine.dispose()
 
 

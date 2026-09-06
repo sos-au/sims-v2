@@ -225,7 +225,12 @@ def _relationship_rows(source: sqlite3.Connection, user_id: Any) -> tuple[tuple[
         'SELECT j.*, p.codename FROM "configmgmt_sotsuser_user_permissions" j JOIN "auth_permission" p ON p.id = j.permission_id WHERE j.sotsuser_id = ? ORDER BY j.id',
         (user_id,),
     ):
-        ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
+        relationship_row = {
+            "id": row["id"],
+            "sotsuser_id": row["sotsuser_id"],
+            "permission_id": row["permission_id"],
+        }
+        ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], relationship_row)
         dependent.append(ref)
         permission = str(row["codename"])
         permissions.append(permission)
@@ -282,6 +287,7 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
         values = dict(row)
         source_ref = SourceRef.from_row("configmgmt_sotsuser", row["id"], values)
         relationship_error: MappingError | TypeError | ValueError | KeyError | None = None
+        dependent: tuple[SourceRef, ...] = ()
         try:
             groups, direct_permissions, refs, dependent = _relationship_rows(source, values["id"])
             assignment = resolve_role(
@@ -328,7 +334,15 @@ def identity_decision_issues(source: sqlite3.Connection, bundle: MappingBundle, 
             except (TypeError, ValueError, KeyError) as error:
                 invalid_fields.append(f"{field}: {error}")
         if invalid_fields:
-            issues.append(MigrationIssue("identity_invalid", source_ref, "; ".join(invalid_fields)))
+            issues.append(
+                MigrationIssue(
+                    "identity_invalid",
+                    source_ref,
+                    "; ".join(invalid_fields),
+                    dependent_row_ids=tuple(ref.source_primary_key for ref in dependent),
+                    dependent_row_hashes=tuple(ref.source_row_hash for ref in dependent),
+                )
+            )
     return tuple(issues)
 
 
@@ -499,7 +513,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     counts["credentials"] += 1
                     processed += 1
                 except (MappingError, TypeError, ValueError, KeyError) as error:
-                    issue_id = _issue(context, "identity_invalid", source_ref, str(error))
+                    issue_id = _issue(context, "identity_invalid", source_ref, str(error), dependent=dependent)
                     decision = _decision(context, issue_id)
                     if decision and decision.get("resolution") == "ARCHIVE":
                         for relationship in dependent:

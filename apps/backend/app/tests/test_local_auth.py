@@ -315,6 +315,29 @@ def test_inactive_legacy_login_runs_current_dummy_work(session, monkeypatch: pyt
         local_auth.login(session, username=user.username, password=PASSWORD)
     assert calls == [credential.iterations, local_auth.PASSWORD_ITERATIONS]
 
+def test_rehash_rolls_back_when_session_creation_fails(session, monkeypatch: pytest.MonkeyPatch):
+    user = _make_user(session, "legacy-rehash-rollback")
+    credential = _set_legacy_credential(session, user, PASSWORD)
+    before = (credential.password_hash, credential.password_salt, credential.iterations)
+
+    def fail_session(*args, **kwargs):
+        raise RuntimeError("session creation failed")
+
+    monkeypatch.setattr(local_auth, "create_session", fail_session)
+    with pytest.raises(RuntimeError, match="session creation failed"):
+        local_auth.login(session, username=user.username, password=PASSWORD)
+    session.rollback()
+    session.expire_all()
+    refreshed = session.exec(
+        select(LocalCredential).where(LocalCredential.user_id == user.id)
+    ).one()
+    assert (refreshed.password_hash, refreshed.password_salt, refreshed.iterations) == before
+    assert session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "auth.password.rehash", AuditLog.entity_id == user.id
+        )
+    ).first() is None
+    assert session.exec(select(AuthSession).where(AuthSession.user_id == user.id)).all() == []
 
 def test_forced_change_session_restricts_routes_until_password_change(client, session):
     user = _make_user(session, "forced-change")
