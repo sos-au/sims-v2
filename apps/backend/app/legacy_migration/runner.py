@@ -339,6 +339,7 @@ def reconciliation_digest(session: Session) -> str:
         "local_credential",
         "role",
         "user_centre_role",
+        "role_permission",
     )
     inspected = sa.inspect(session.get_bind())
     digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
@@ -349,8 +350,9 @@ def reconciliation_digest(session: Session) -> str:
         columns = [column["name"] for column in inspected.get_columns(table_name)]
         columns = [name for name in columns if name not in {"created_at", "updated_at"}]
         selected = ", ".join(f'"{name}"' for name in columns)
+        order_columns = '"role_id", "permission_id"' if table_name == "role_permission" else '"id"'
         query = sa.text(
-            f'SELECT {selected} FROM "{table_name}" ORDER BY "id"'
+            f'SELECT {selected} FROM "{table_name}" ORDER BY {order_columns}'
         )
         prefix = json.dumps(
             {"columns": columns},

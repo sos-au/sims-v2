@@ -6,8 +6,10 @@ import base64
 import binascii
 import hashlib
 import json
+import os
 import re
 import sqlite3
+import tempfile
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -36,6 +38,21 @@ from app.models.user import (
 
 LEGACY_MIN_ITERATIONS = 1_000
 LEGACY_MAX_ITERATIONS = 1_000_000
+def _write_protected_report(path: Path, payload: str) -> None:
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o400)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = -1
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
 LEGACY_MAX_SALT_BYTES = 48
 _DJANGO_BASE64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
 
@@ -300,6 +317,9 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
     issues: list[str] = []
     processed = 0
     counts: Counter[str] = Counter()
+    assignment_ids: dict[int | str, str] = {}
+    relationship_map: dict[tuple[str, int | str], tuple[Disposition, str | None, str]] = {}
+    relationship_reasons: dict[int | str, str] = {}
     eligible_users: set[int | str] = set()
     permission_users: set[int | str] = set()
     try:
@@ -394,6 +414,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                         eligible_users.add(values["id"])
                         if direct_permissions:
                             permission_users.add(values["id"])
+                        relationship_reasons[values["id"]] = "reviewed role decision" if decision else "superuser precedence"
                         centre_source = decision.get("selected_centre_id") if decision else values["centre_id"]
                         if assignment.scope == "national":
                             centre_id = None
@@ -403,6 +424,13 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                             raise MappingError("active centre role has no centre")
                         role = _role_row(session, context, assignment, centre_id or "national")
                         assignment_id = str(uuid5(LEGACY_MIGRATION_NAMESPACE, f"assignment\0{values['id']}\0{role.id}\0{centre_id or 'national'}"))
+                        assignment_ids[values["id"]] = assignment_id
+                        for relationship in dependent:
+                            relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
+                                Disposition.TRANSFORMED,
+                                assignment_id,
+                                relationship_reasons.get(values["id"], "role assignment consumed"),
+                            )
                         session.add(UserCentreRole(
                             id=assignment_id,
                             user_id=user_id,
@@ -430,26 +458,18 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     _record(context, source_ref, Disposition.QUARANTINED, reason="identity row failed reviewed validation")
             for row in _rows(source, "configmgmt_sotsuser_groups", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_groups", row["id"], dict(row))
-                disposition = Disposition.TRANSFORMED if row["sotsuser_id"] in eligible_users else Disposition.ARCHIVED_EXCEPTION
-                _record(
-                    context,
-                    ref,
-                    disposition,
-                    target=str(context.target_id("configmgmt_sotsuser_groups", row["id"])) if disposition is Disposition.TRANSFORMED else None,
-                    archive=f"archive:legacy-user-group:{row['id']}",
-                    reason="role assignment relationship consumed" if disposition is Disposition.TRANSFORMED else "role assignment was not approved",
+                disposition, target, reason = relationship_map.get(
+                    ("configmgmt_sotsuser_groups", row["id"]),
+                    (Disposition.ARCHIVED_EXCEPTION, None, "role assignment was not approved"),
                 )
+                _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-group:{row['id']}", reason=reason)
             for row in _rows(source, "configmgmt_sotsuser_user_permissions", '"id"', batch_size=batch_size):
                 ref = SourceRef.from_row("configmgmt_sotsuser_user_permissions", row["id"], dict(row))
-                disposition = Disposition.TRANSFORMED if row["sotsuser_id"] in permission_users else Disposition.ARCHIVED_EXCEPTION
-                _record(
-                    context,
-                    ref,
-                    disposition,
-                    target=str(context.target_id("configmgmt_sotsuser_user_permissions", row["id"])) if disposition is Disposition.TRANSFORMED else None,
-                    archive=f"archive:legacy-user-permission:{row['id']}",
-                    reason="superuser precedence" if disposition is Disposition.TRANSFORMED else "direct permission requires reviewed role assignment",
+                disposition, target, reason = relationship_map.get(
+                    ("configmgmt_sotsuser_user_permissions", row["id"]),
+                    (Disposition.ARCHIVED_EXCEPTION, None, "direct permission requires reviewed role assignment"),
                 )
+                _record(context, ref, disposition, target=target, archive=f"archive:legacy-user-permission:{row['id']}", reason=reason)
         report = {
             "format": "legacy-identity-reconciliation-v1",
             "counts": dict(sorted(counts.items())),
@@ -457,7 +477,10 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
             "pii": False,
         }
         Path(context.media_staging_root).mkdir(parents=True, exist_ok=True)
-        (Path(context.media_staging_root) / "identity-reconciliation.json").write_text(json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n")
+        _write_protected_report(
+            Path(context.media_staging_root) / "identity-reconciliation.json",
+            json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n",
+        )
         return StageResult("identities", RunStatus.BLOCKED if issues else RunStatus.SUCCEEDED, processed, tuple(issues))
     except Exception as error:
         session.rollback()

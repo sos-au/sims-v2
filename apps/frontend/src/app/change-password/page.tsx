@@ -10,7 +10,15 @@ import { Input } from "@/components/ui/input";
 const MIN_PASSWORD_LENGTH = 15;
 
 function safeRedirectTarget(value: string | null): string {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/sangat";
+  if (!value || /[\u0000-\u001f\\]/.test(value) || !value.startsWith("/") || value.startsWith("//")) {
+    return "/sangat";
+  }
+  try {
+    const parsed = new URL(value, window.location.origin);
+    return parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/sangat";
+  } catch {
+    return "/sangat";
+  }
 }
 
 export default function ChangePasswordPage() {

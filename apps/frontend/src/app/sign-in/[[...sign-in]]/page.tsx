@@ -12,14 +12,18 @@ interface LoginResponse {
   csrf_token: string;
   password_change_required?: boolean;
 }
-
 function redirectTarget(): string {
   const params = new URLSearchParams(window.location.search);
   const target = params.get("redirect_url");
-  if (!target || !target.startsWith("/") || target.startsWith("//")) {
+  if (!target || /[\u0000-\u001f\\]/.test(target) || !target.startsWith("/") || target.startsWith("//")) {
     return "/sangat";
   }
-  return target;
+  try {
+    const parsed = new URL(target, window.location.origin);
+    return parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/sangat";
+  } catch {
+    return "/sangat";
+  }
 }
 
 export default function SignInPage() {

@@ -101,6 +101,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Admin reset of a local credential",
         ),
         _action(
+            "auth.password.rehash",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Rehash a verified legacy local credential",
+        ),
+        _action(
             "user.create",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
