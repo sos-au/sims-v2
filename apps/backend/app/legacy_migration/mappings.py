@@ -188,8 +188,12 @@ class MappingBundle:
         if domain not in mapping.target_domains:
             raise MappingError(f"code mapping has no reviewed destination domain: {domain}")
         target = mapping.target_values.get(domain)
-        if target is None or target not in _enum_values(target_table, target_column):
+        if target is None:
             raise MappingError(f"target code is not valid for destination: {domain}")
+        if domain != "language.code" and target not in _enum_values(target_table, target_column):
+            raise MappingError(f"target code is not valid for destination: {domain}")
+        if domain == "language.code" and not re.fullmatch(r"[a-z][a-z0-9_-]{0,19}", target):
+            raise MappingError(f"target language code is not valid: {target!r}")
         return target
 
     def role(self, source_group: str) -> RoleMapping:
@@ -292,6 +296,7 @@ _REVIEWED_HANDLERS = {
 _REVIEWED_CODE_KEYS = frozenset(
     {
         ("Gender", "F"), ("Title", "MS"),
+        ("Language", "HIN"),
         ("Status", "ACTIVE"), ("Status", "CLOSED"), ("Status", "INACTIV"),
         ("Status", "ONBREAK"), ("Status", "DRAFT"), ("Status", "BLOCK"),
         ("Status", "SACTIVE"), ("Status", "SINACTI"), ("Status", "ACTV"),
@@ -303,6 +308,7 @@ _REVIEWED_CODE_KEYS = frozenset(
 _REVIEWED_CODE_DOMAINS = {
     ("Gender", "F"): ("sangat.gender",),
     ("Title", "MS"): ("sangat.title",),
+    ("Language", "HIN"): ("language.code",),
     ("Status", "ACTIVE"): ("sangat.status", "seva.status", "sevadar.status"),
     ("Status", "CLOSED"): ("seva.status", "sevadar.status"),
     ("Status", "INACTIV"): ("sangat.status", "seva.status"),
@@ -477,7 +483,11 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
                 values = _enum_values(table_name, column_name)
             except (KeyError, ValueError) as error:
                 raise MappingError(f"unknown target code domain: {domain}") from error
-            if target not in values:
+            if domain == "language.code":
+                valid = bool(re.fullmatch(r"[a-z][a-z0-9_-]{0,19}", target))
+            else:
+                valid = target in values
+            if not valid:
                 raise MappingError(f"target code {target!r} is not valid for domain {domain}")
         domains = tuple(target_values)
         result[key] = CodeMapping(key[0], key[1], next(iter(target_values.values())), domains, target_values)

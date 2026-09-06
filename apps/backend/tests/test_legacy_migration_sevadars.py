@@ -1,0 +1,116 @@
+"""Focused tests for the sevadar migration stage."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+import pytest
+
+from app.legacy_migration.runner import run_migration
+from app.legacy_migration.types import RunStatus
+from app.services.qr_credentials import digest_token
+from tests.helpers.legacy_database import build_legacy_database
+
+pytestmark = [pytest.mark.unit, pytest.mark.migration]
+
+
+@contextmanager
+def _connection(path: Path) -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(path)
+    connection.row_factory = sqlite3.Row
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+
+
+def test_sevadars_import_card_qr_alias_language_and_contact_projections(
+    tmp_path: Path,
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    with _connection(result.target_db) as connection:
+        sevadars = connection.execute(
+            "SELECT simsv1_sevadar_id, simsv1_card_id FROM sevadar ORDER BY simsv1_sevadar_id"
+        ).fetchall()
+        assert [(row[0], row[1]) for row in sevadars] == [(600, "30600"), (601, "30601")]
+
+        qr_rows = connection.execute(
+            "SELECT token_digest, kind, status FROM qr_credential ORDER BY token_digest"
+        ).fetchall()
+        assert {row[0] for row in qr_rows} == {
+            digest_token("synthetic-card-600"),
+            digest_token("synthetic-card-601"),
+        }
+        assert {(row[1], row[2]) for row in qr_rows} == {("LEGACY", "ACTIVE")}
+        assert connection.execute(
+            "SELECT COUNT(*) FROM qr_credential WHERE token_digest LIKE '%synthetic-card%'"
+        ).fetchone()[0] == 0
+
+        assert connection.execute(
+            "SELECT COUNT(*) FROM language WHERE code = 'hindi'"
+        ).fetchone()[0] == 1
+        contact = connection.execute(
+            "SELECT name, phone FROM emergency_contact"
+        ).fetchone()
+        assert tuple(contact) == ("Synthetic Contact", "0400000001")
+        assert connection.execute(
+            "SELECT COUNT(*) FROM external_identifier_alias WHERE identifier_type = 'LEGACY'"
+        ).fetchone()[0] == 2
+
+    media_manifest = result.target_db.parent.parent / "media-references.json"
+    references = json.loads(media_manifest.read_text())
+    assert references["sevadar_photo"][0]["sha256"] == fixture.media_manifest[0].sha256
+    assert references["sevadar_photo"][0]["size"] == fixture.media_manifest[0].size
+    assert references["sevadar_photo"][1]["missing"] is True
+    ledger_records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "ledger.jsonl").read_text().splitlines()
+    ]
+    assert sum(record["source_table"] == "sevamgmt_sevadar" for record in ledger_records) == 3
+    assert sum(record["source_table"] == "sevamgmt_sevadar_languages" for record in ledger_records) == 2
+
+
+def test_sevadar_projection_ids_and_qr_digests_are_deterministic(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    first = run_migration(fixture.database_path, fixture.media_root, tmp_path / "one.sqlite")
+    second = run_migration(fixture.database_path, fixture.media_root, tmp_path / "two.sqlite")
+
+    assert first.status is RunStatus.BLOCKED
+    assert second.status is RunStatus.BLOCKED
+    with _connection(first.target_db) as left, _connection(second.target_db) as right:
+        left_rows = left.execute(
+            "SELECT sevadar.id, simsv1_card_id, token_digest FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id ORDER BY simsv1_card_id"
+        ).fetchall()
+        right_rows = right.execute(
+            "SELECT sevadar.id, simsv1_card_id, token_digest FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id ORDER BY simsv1_card_id"
+        ).fetchall()
+        assert [tuple(row) for row in left_rows] == [tuple(row) for row in right_rows]
+
+
+def test_qr_digest_collision_is_quarantined_before_import(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    with _connection(fixture.database_path) as connection:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar SET qr_code = ? WHERE id = 601",
+            ("synthetic-card-600",),
+        )
+        connection.commit()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    sevadar_stage = result.stages[-1]
+    assert sevadar_stage.stage == "sevadars"
+    assert sevadar_stage.processed == 0
+    with _connection(result.target_db) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM sevadar").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM qr_credential").fetchone()[0] == 0

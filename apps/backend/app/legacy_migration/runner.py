@@ -41,6 +41,8 @@ from app.legacy_migration.stages import (
     migrate_identities,
     migrate_people,
     migrate_reference,
+    migrate_sevadars,
+    sevadars_decision_issues,
 )
 from app.legacy_migration.stages.people import family_decision_issues
 from app.legacy_migration.types import (
@@ -340,6 +342,12 @@ def reconciliation_digest(session: Session) -> str:
         "role",
         "user_centre_role",
         "role_permission",
+        "sevadar",
+        "language",
+        "sevadar_language",
+        "emergency_contact",
+        "qr_credential",
+        "external_identifier_alias",
     )
     inspected = sa.inspect(session.get_bind())
     digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
@@ -447,6 +455,8 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "sangat_person",
         "sangat_family",
         "sangat_family_member",
+        "sevamgmt_sevadar",
+        "sevamgmt_sevadar_languages",
     ):
         for row in iter_row_manifests(source, table, batch_size=config.batch_size):
             primary_key = row.primary_key
@@ -641,11 +651,17 @@ def run_migration(
                 manifest.ordered_row_digests,
                 media_digest,
             )
-            known_issues = tuple(family_decision_issues(
-                source,
-                batch_size=config.batch_size,
-                max_family_members=config.max_family_members,
-            )) + identity_decision_issues(source, bundle, batch_size=config.batch_size)
+            known_issues = (
+                tuple(
+                    family_decision_issues(
+                        source,
+                        batch_size=config.batch_size,
+                        max_family_members=config.max_family_members,
+                    )
+                )
+                + identity_decision_issues(source, bundle, batch_size=config.batch_size)
+                + sevadars_decision_issues(source, bundle)
+            )
             known_centre_ids = tuple(
                 str(row[0])
                 for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
@@ -669,6 +685,7 @@ def run_migration(
                     ledger,
                     mapping_bundle=bundle,
                     decisions=validated_decisions,
+                    source_media_root=source_media,
                 )
                 for stage in STAGE_ORDER:
                     result = (
@@ -688,6 +705,8 @@ def run_migration(
                             batch_size=config.batch_size,
                             max_family_members=config.max_family_members,
                         )
+                        if stage == "people"
+                        else migrate_sevadars(context, source, validated_decisions)
                     )
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:

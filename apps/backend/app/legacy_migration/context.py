@@ -32,6 +32,7 @@ class MigrationContext:
         "source_system",
         "target_session",
         "media_staging_root",
+        "source_media_root",
         "ledger",
         "issues",
         "media_references",
@@ -49,12 +50,16 @@ class MigrationContext:
         issue_collector: MutableSequence[Any] | None = None,
         mapping_bundle: Any | None = None,
         decisions: tuple[Any, ...] = (),
+        source_media_root: str | Path | None = None,
     ) -> None:
         if not source_system:
             raise ValueError("source_system is required")
         self.source_system = source_system
         self.target_session = target_session
         self.media_staging_root = Path(media_staging_root)
+        self.source_media_root = (
+            Path(source_media_root) if source_media_root is not None else None
+        )
         self.ledger = ledger
         self.issues = issue_collector if issue_collector is not None else []
         self.media_references: dict[str, list[dict[str, object]]] = {}
