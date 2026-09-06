@@ -502,6 +502,12 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                     issue_id = _issue(context, "identity_invalid", source_ref, str(error))
                     decision = _decision(context, issue_id)
                     if decision and decision.get("resolution") == "ARCHIVE":
+                        for relationship in dependent:
+                            relationship_map[(relationship.source_table, relationship.source_primary_key)] = (
+                                Disposition.ARCHIVED_EXCEPTION,
+                                None,
+                                "reviewed invalid-identity archive decision",
+                            )
                         _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=f"archive:legacy-identity:{values['id']}", reason="reviewed archive decision")
                         processed += 1
                         continue

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import hmac
 import sqlite3
 from pathlib import Path
 
+from django.conf import settings
+from django.contrib.auth.hashers import check_password
 import pytest
 from sqlmodel import Session, create_engine, select
 
@@ -16,18 +17,12 @@ from app.legacy_migration.types import RunStatus
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
 from app.services import local_auth
 from tests.helpers.legacy_database import build_legacy_database
+if not settings.configured:
+    settings.configure(PASSWORD_HASHERS=["django.contrib.auth.hashers.PBKDF2PasswordHasher"])
+
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
-
-def _django_check_password(password: str, encoded: str) -> bool:
-    algorithm, iteration_text, salt, digest = encoded.split("$", 3)
-    if algorithm != "pbkdf2_sha256":
-        return False
-    calculated = base64.b64encode(
-        hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iteration_text))
-    ).decode()
-    return hmac.compare_digest(calculated, digest)
 
 
 def test_django_pbkdf2_parser_preserves_salt_and_digest() -> None:
@@ -41,8 +36,8 @@ def test_django_pbkdf2_parser_preserves_salt_and_digest() -> None:
         iterations=parsed.iterations,
     )
 
-    assert _django_check_password("legacy fixture pass", encoded)
-    assert not _django_check_password("wrong password", encoded)
+    assert check_password("legacy fixture pass", encoded)
+    assert not check_password("wrong password", encoded)
     assert local_auth.verify_password("legacy fixture pass", credential)
     assert not local_auth.verify_password("wrong password", credential)
     assert parsed.iterations == 210_000
