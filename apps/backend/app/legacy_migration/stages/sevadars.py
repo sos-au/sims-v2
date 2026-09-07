@@ -26,6 +26,8 @@ from app.legacy_migration.types import (
     StageResult,
     issue_id_for,
 )
+from app.legacy_migration.media import copy_media_file
+from app.models.file import File
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sangat import Sangat
@@ -153,10 +155,8 @@ def _token(row: Mapping[str, Any]) -> str | None:
     if not isinstance(value, str):
         raise MappingError("legacy QR token is not text")
     return value if value.strip() else None
-
-
 def _photo_reference(
-    context: MigrationContext, source_ref: SourceRef, value: Any
+    context: MigrationContext, source_ref: SourceRef, value: Any, session: Session | None
 ) -> str | None:
     if value is None or not str(value).strip():
         return None
@@ -179,9 +179,35 @@ def _photo_reference(
             media_hash = media.sha256
             size = media.size
             missing = False
+    if not missing and root is not None and session is not None:
+        result = copy_media_file(
+            root,
+            relative,
+            context.media_staging_root / "blobs",
+            destination_relative_path=f"{media_hash[:2]}/{media_hash}",
+            expected_sha256=media_hash,
+            expected_size=size,
+        )
+        file = File(
+            id=str(context.target_id("file", source_ref.source_primary_key)),
+            entity_type="sevadar",
+            entity_id=str(context.target_id(_SEVADAR_TABLE, source_ref.source_primary_key)),
+            document_type="profile_photo",
+            storage_key=f"media/{result.destination.relative_to(context.media_staging_root).as_posix()}",
+            original_filename=relative.name[:255],
+            content_type="application/octet-stream",
+            size_bytes=size,
+            checksum=media_hash,
+            created_by=None,
+            updated_by=None,
+        )
+        session.add(file)
+        sevadar = session.get(Sevadar, file.entity_id)
+        if sevadar is not None:
+            sevadar.photo_file_id = file.id
     disposition = "MIGRATE" if not missing else "REVIEW"
     media_ledger = getattr(context, "media_ledger", None)
-    if media_ledger is not None:
+    if media_ledger is not None and session is not None:
         media_ledger.add_entry(
             MediaLedgerEntry(
                 "database",
@@ -304,7 +330,7 @@ def _preflight(
             else:
                 mark(source_id, f"LANGUAGE_MAPPING_INVALID::{error}")
         try:
-            _photo_reference(context, source_ref, values.get("image"))
+            _photo_reference(context, source_ref, values.get("image"), None)
             card_id = _card_identifier(source_id)
             previous = card_ids.setdefault(card_id, source_id)
             if previous != source_id:
@@ -611,6 +637,7 @@ def migrate_sevadars(
                     sevadar = Sevadar(**mapped, created_at=created_at, updated_at=updated_at)
                     session.add(sevadar)
                     session.flush()
+                    _photo_reference(context, source_ref, values.get("image"), session)
                     for contact in contacts:
                         session.add(contact)
                     alias_external_id = str(source_id)

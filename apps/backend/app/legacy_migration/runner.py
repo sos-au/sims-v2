@@ -281,10 +281,12 @@ def _publish_target(target: Path, destination: Path) -> None:
         if descriptor is not None:
             os.close(descriptor)
 def _publish_media_tree(source: Path, destination: Path) -> None:
-    if not source.exists():
-        return
     if destination.exists():
         raise TargetError(f"published media destination already exists: {destination}")
+    if not source.exists():
+        return
+    if not source.is_dir() or source.is_symlink():
+        raise TargetError(f"candidate media source is not a directory: {source}")
     temporary = destination.with_name(f".{destination.name}.publish-{uuid.uuid4().hex}")
     try:
         shutil.copytree(source, temporary)
@@ -767,11 +769,13 @@ def _checkpoint_and_digest(path: Path) -> str:
 def _media_tree_digest(path: Path) -> tuple[str, int]:
     digest = hashlib.sha256()
     count = 0
-    if not path.exists():
-        return digest.hexdigest(), 0
     for item in sorted(path.rglob("*")):
-        if not item.is_file() or item.is_symlink():
+        if item.is_symlink():
             raise TargetError(f"candidate media contains unsafe path: {item}")
+        if item.is_dir():
+            continue
+        if not item.is_file():
+            raise TargetError(f"candidate media contains non-regular path: {item}")
         relative = item.relative_to(path).as_posix().encode()
         digest.update(len(relative).to_bytes(8, "big"))
         digest.update(relative)
@@ -801,6 +805,7 @@ def _candidate_manifest(
         "run_id": run_id,
         "database": path.name,
         "database_sha256": _checkpoint_and_digest(path),
+        "reconciliation_digest": reconciliation,
         "media_sha256": media_digest,
         "media_file_count": media_count,
         "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
