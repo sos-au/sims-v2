@@ -98,10 +98,10 @@ def _root(root: Path) -> Path:
     return root
 
 
-def _open_source(root: Path, relative: PurePosixPath) -> tuple[int, os.stat_result]:
+def _open_source(root: Path | int, relative: PurePosixPath) -> tuple[int, os.stat_result]:
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    root_fd = os.open(root, directory_flags)
+    file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    root_fd = os.dup(root) if isinstance(root, int) else os.open(root, directory_flags)
     current = root_fd
     try:
         for component in relative.parts[:-1]:

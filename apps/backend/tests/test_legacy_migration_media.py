@@ -24,6 +24,7 @@ from app.legacy_migration.runner import (
     TargetError,
     _build_media_ledger,
     _publish_media_tree,
+    _remove_candidate_tree,
     _remove_published_media,
     run_migration,
 )
@@ -221,6 +222,19 @@ def test_published_media_rollback_removes_read_only_root(tmp_path: Path) -> None
     os.chmod(root / "blobs", 0o500)
     os.chmod(root, 0o500)
     _remove_published_media(root)
+
+    assert not root.exists()
+
+
+def test_prepublication_candidate_cleanup_removes_sealed_tree(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    nested = root / "media" / "blobs" / "aa"
+    nested.mkdir(parents=True)
+    (nested / "blob").write_bytes(b"sealed")
+    for path in (nested / "blob", nested, root / "media" / "blobs", root / "media", root):
+        os.chmod(path, 0o400 if path.is_file() else 0o500)
+
+    _remove_candidate_tree(root)
 
     assert not root.exists()
 

@@ -93,3 +93,25 @@ def test_media_ledger_requires_reference_shape() -> None:
         MediaLedgerEntry("database", None, "photos/a.bin", "a" * 64, 1, "MIGRATE")
     with pytest.raises(ValueError, match="database reference"):
         MediaLedgerEntry("blob", "sangat_person:1:image", "photos/a.bin", "a" * 64, 1, "REUSE")
+
+
+def test_archive_reference_merge_preserves_prior_provenance() -> None:
+    row = source("sangat_person", 1)
+    ledger = DispositionLedger(
+        [LedgerEntry(row, Disposition.RETAIN, archive_ref="archive-a")],
+        expected_sources=[row],
+    )
+    assert ledger.merge_archive_ref(row, "archive-a")
+    assert ledger.merge_archive_ref(row, "archive-b")
+    assert tuple(ledger.iter_records())[0]["archive_ref"] == "archive-a|archive-b"
+
+def test_field_archive_entry_is_idempotent_and_conflict_safe() -> None:
+    field_source = SourceRef("legacy_table#archive_fields", 1, "c" * 64)
+    entry = LedgerEntry(field_source, Disposition.RETAIN, archive_ref="retired.zip")
+    ledger = DispositionLedger(expected_sources=[source("legacy_table", 1)])
+    ledger.add_field_entry(entry)
+    ledger.add_field_entry(entry)
+    assert tuple(ledger.iter_records()) == ()
+    conflicting = LedgerEntry(field_source, Disposition.RETAIN, archive_ref="other.zip")
+    with pytest.raises(ValueError, match="duplicate field"):
+        ledger.add_field_entry(conflicting)

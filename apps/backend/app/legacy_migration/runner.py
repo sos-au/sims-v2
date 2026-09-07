@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import shutil
 import sqlite3
 import subprocess
@@ -30,6 +31,7 @@ from app.legacy_migration.ledger import (
     MediaLedgerEntry,
     write_ledgers,
 )
+from app.legacy_migration.archive import verify_archive
 from app.legacy_migration.manifest import (
     MediaManifestEntry,
     build_media_manifest,
@@ -48,17 +50,18 @@ from app.legacy_migration.stages import (
     STAGE_ORDER,
     attendance_decision_issues,
     evidence_decision_issues,
+    migrate_archive,
     migrate_attendance,
     migrate_cards,
     migrate_evidence,
-    identity_decision_issues,
     migrate_identities,
     migrate_operations,
-    operations_decision_issues,
-    reconcile_attendance,
     migrate_people,
     migrate_reference,
     migrate_sevadars,
+    operations_decision_issues,
+    reconcile_attendance,
+    identity_decision_issues,
     sevadars_decision_issues,
 )
 from app.legacy_migration.stages.people import family_decision_issues
@@ -249,6 +252,75 @@ def _fsync_path(path: Path) -> None:
         os.close(descriptor)
 
 
+
+
+def _open_archive_parent(path: Path) -> tuple[Path, int]:
+    archive = Path(path).absolute()
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(archive.anchor, flags)
+    try:
+        for component in archive.parent.parts[1:]:
+            next_descriptor = os.open(component, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = next_descriptor
+        return archive, descriptor
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
+def _publish_staged_archive(
+    source: Path, destination: Path, passphrase_file: Path
+) -> bool:
+    archive, parent_fd = _open_archive_parent(destination)
+    published = False
+    source_fd: int | None = None
+    try:
+        try:
+            existing_info = os.stat(archive.name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(existing_info.st_mode):
+                raise TargetError(f"archive destination is not a regular file: {archive}")
+            source_manifest = verify_archive(source, passphrase_file)
+            existing_manifest = verify_archive(archive, passphrase_file)
+            if (
+                source_manifest["payload_sha256"] == existing_manifest["payload_sha256"]
+                and source_manifest.get("pending_ledger_sha256")
+                == existing_manifest.get("pending_ledger_sha256")
+            ):
+                return False
+            raise TargetError(f"archive destination already exists: {archive}")
+        source_fd = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        os.fsync(source_fd)
+        os.link(source, archive.name, dst_dir_fd=parent_fd, follow_symlinks=False)
+        published = True
+        os.fsync(parent_fd)
+        return True
+    except Exception:
+        if published:
+            os.unlink(archive.name, dir_fd=parent_fd)
+            os.fsync(parent_fd)
+        raise
+    finally:
+        if source_fd is not None:
+            os.close(source_fd)
+        os.close(parent_fd)
+
+
+
+def _remove_published_archive(path: Path) -> None:
+    archive, descriptor = _open_archive_parent(path)
+    try:
+        os.unlink(archive.name, dir_fd=descriptor)
+        os.fsync(descriptor)
+    except FileNotFoundError:
+        pass
+    finally:
+        os.close(descriptor)
+
+
 def _remove_published_target(path: Path) -> None:
     path.unlink(missing_ok=True)
     _fsync_directory(path.parent)
@@ -270,6 +342,23 @@ def _remove_published_media(path: Path) -> None:
     if path.exists():
         raise TargetError(f"published media rollback left stale path: {path}")
     _fsync_directory(path.parent)
+
+
+def _remove_candidate_tree(path: Path) -> None:
+    if not path.exists() and not path.is_symlink():
+        return
+    if path.is_symlink():
+        path.unlink()
+    else:
+        os.chmod(path, 0o700)
+        for item in path.rglob("*"):
+            if item.is_symlink():
+                item.unlink()
+            elif item.is_dir():
+                os.chmod(item, 0o700)
+            else:
+                os.chmod(item, 0o600)
+        shutil.rmtree(path)
 
 
 
@@ -998,8 +1087,13 @@ def _candidate_manifest(
     return manifest
 
 
-def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator[SourceRef]:
-    for table in (
+def _stage_sources(
+    source: sqlite3.Connection,
+    config: SourceConfig,
+    *,
+    include_retired: bool = False,
+) -> Iterator[SourceRef]:
+    tables = (
         "configmgmt_sotsuser",
         "configmgmt_sotsgroup",
         "configmgmt_sotsuser_groups",
@@ -1028,7 +1122,17 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "attandancemgmt_sangat_attendance",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
-    ):
+    )
+    if include_retired:
+        tables += (
+            "sevamgmt_sevadar_availability",
+            "sevamgmt_skill",
+            "sevamgmt_sevadar_skills",
+            "configmgmt_dataimport",
+            "django_admin_log",
+            "django_migrations",
+        )
+    for table in tables:
         for row in iter_row_manifests(source, table, batch_size=config.batch_size):
             primary_key = row.primary_key
             if table == "django_session":
@@ -1162,6 +1266,14 @@ def _write_final_report(
     _atomic_json_write(path, payload)
 
 
+def _write_failed_final_report(
+    root: Path, stages: list[StageResult], issue_ids: list[str]
+) -> None:
+    os.chmod(root, 0o700)
+    _write_final_report(root, RunStatus.FAILED, stages, issue_ids)
+    _seal_evidence(root)
+
+
 def _write_publication_failure_receipt(
     destination: Path, target: Path, run_id: str, error: Exception
 ) -> Path:
@@ -1262,20 +1374,47 @@ def run_migration(
     application_revision: str | None = None,
     decisions: tuple[dict[str, Any], ...] = (),
     destination_qr_digest_key_fingerprint: str | None = None,
+    archive_destination: Path | None = None,
+    passphrase_file: Path | None = None,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
+    if (archive_destination is None) != (passphrase_file is None):
+        raise TargetError("archive_destination and passphrase_file must be supplied together")
     source_db = Path(source_db).expanduser()
     source_media = Path(source_media).expanduser()
     destination_db = Path(destination_db).expanduser().absolute()
     config = source_config or SourceConfig()
     _reject_destination_inside_media(source_media, destination_db)
     destination_db = _assert_fresh_target(destination_db)
+    if archive_destination is not None:
+        archive_path = Path(os.path.normpath(Path(archive_destination).absolute()))
+        _reject_destination_inside_media(source_media, archive_path)
+        target_media_root = Path(
+            os.path.normpath((destination_db.parent / "media").absolute())
+        )
+        try:
+            archive_path.relative_to(target_media_root)
+        except ValueError:
+            pass
+        else:
+            raise TargetError("archive destination cannot be inside target media root")
+        try:
+            _, archive_parent_fd = _open_archive_parent(archive_path)
+            if os.fstat(archive_parent_fd).st_dev != os.stat(destination_db.parent).st_dev:
+                raise TargetError("archive destination must use the migration filesystem")
+        except OSError as error:
+            raise TargetError("archive destination parent must exist and be safe") from error
+        finally:
+            if "archive_parent_fd" in locals():
+                os.close(archive_parent_fd)
     manifest, media_digest, media_manifest = _source_manifest(source_db, source_media, config)
     run_id = uuid.uuid4().hex
     run_root = destination_db.parent / f".{destination_db.name}.migration-{run_id}"
     target = run_root / "target" / destination_db.name
     stage_results: list[StageResult] = []
     sealed = False
+    archive_staged = False
+    archive_published = False
     try:
         _mkdir_durable(run_root, mode=0o700, exist_ok=False)
         os.chmod(run_root, 0o700)
@@ -1287,7 +1426,7 @@ def run_migration(
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
         if run_root.is_dir():
             try:
-                _write_final_report(run_root, RunStatus.FAILED, [failed], [])
+                _write_failed_final_report(run_root, [failed], [])
             except Exception:
                 pass
         return MigrationResult(run_id, RunStatus.FAILED, target, (failed,))
@@ -1315,7 +1454,13 @@ def run_migration(
                 raise RuntimeError("source or media changed after manifest creation")
             bundle = MappingBundle.load(source_connection=source)
             bundle.copy_to(run_root)
-            ledger = DispositionLedger(expected_sources=_stage_sources(source, config))
+            ledger = DispositionLedger(
+                expected_sources=_stage_sources(
+                    source,
+                    config,
+                    include_retired=archive_destination is not None,
+                )
+            )
             media_ledger = _build_media_ledger(source, media_manifest)
             identity = source_identity_for(
                 manifest.schema_signature,
@@ -1370,8 +1515,19 @@ def run_migration(
                     media_ledger=media_ledger,
                 )
                 for stage in STAGE_ORDER:
+                    if stage == "archive" and archive_destination is None:
+                        continue
                     result = (
-                        migrate_reference(context, source, batch_size=config.batch_size)
+                        migrate_archive(
+                            context,
+                            source,
+                            destination=run_root / "retired-archive.zip",
+                            passphrase_file=Path(passphrase_file),
+                            mapping_bundle=bundle,
+                            media_root=source_media,
+                        )
+                        if stage == "archive"
+                        else migrate_reference(context, source, batch_size=config.batch_size)
                         if stage == "reference"
                         else migrate_identities(
                             context,
@@ -1413,6 +1569,8 @@ def run_migration(
                             batch_size=config.batch_size,
                         )
                     )
+                    if stage == "archive" and result.status is RunStatus.SUCCEEDED:
+                        archive_staged = True
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:
                         blocked = True
@@ -1598,9 +1756,8 @@ def run_migration(
                         issue_ids,
                         reconciliation=reconciliation_detail,
                     )
-                if stopped is not None:
-                    session.rollback()
-        engine.dispose()
+        if archive_published and (stopped is not None or blocked):
+            _remove_published_archive(Path(archive_destination))
         if stopped is not None:
             return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
         if blocked:
@@ -1624,6 +1781,7 @@ def run_migration(
             },
         )
         published_media = False
+        published_target = False
         try:
             candidate_media_digest, candidate_media_count = _media_tree_digest(
                 run_root / "target" / "media"
@@ -1644,6 +1802,12 @@ def run_migration(
             ):
                 raise RuntimeError("candidate media changed while sealing")
             sealed = True
+            if archive_staged:
+                archive_published = _publish_staged_archive(
+                    run_root / "retired-archive.zip",
+                    Path(archive_destination),
+                    Path(passphrase_file),
+                )
             media_root = destination_db.parent / "media"
             _validate_migration_storage_contract(media_root)
             if os.path.lexists(media_root):
@@ -1656,17 +1820,31 @@ def run_migration(
             )
             os.chmod(media_root, 0o500)
             _fsync_directory(media_root)
-            published_media = True
             _publish_target(target, destination_db)
+            published_target = True
         except Exception as error:
             failure_error: Exception = error
+            if archive_published:
+                try:
+                    _remove_published_archive(Path(archive_destination))
+                except Exception as cleanup_error:
+                    failure_error = TargetError(
+                        f"{error}; archive rollback failed: {cleanup_error}"
+                    )
+            if published_target:
+                try:
+                    _remove_published_target(destination_db)
+                except Exception as cleanup_error:
+                    failure_error = TargetError(
+                        f"{failure_error}; target rollback failed: {cleanup_error}"
+                    )
             if published_media:
                 media_destination = destination_db.parent / "media"
                 try:
                     _remove_published_media(media_destination)
                 except Exception as cleanup_error:
                     failure_error = TargetError(
-                        f"{error}; media rollback failed: {cleanup_error}"
+                        f"{failure_error}; media rollback failed: {cleanup_error}"
                     )
             receipt: Path | None = None
             try:
@@ -1679,26 +1857,40 @@ def run_migration(
             if receipt is not None:
                 failure = f"{failure} (failure receipt: {receipt})"
             failed = StageResult("runner", RunStatus.FAILED, error=failure)
+            stage_results.append(failed)
+            try:
+                _write_failed_final_report(run_root, stage_results, issue_ids)
+            except Exception:
+                pass
             return MigrationResult(
-                run_id, RunStatus.FAILED, target, tuple([*stage_results, failed])
+                run_id, RunStatus.FAILED, target, tuple(stage_results)
             )
         return MigrationResult(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )
     except Exception as error:
         engine.dispose()
-        if sealed:
-            return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
         stage_results.append(failed)
-        try:
-            _write_final_report(run_root, RunStatus.FAILED, stage_results, issue_ids)
-        except Exception:
-            pass
+        if sealed:
+            try:
+                _write_failed_final_report(run_root, stage_results, issue_ids)
+            except Exception:
+                pass
+            return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
+        if archive_published:
+            try:
+                _remove_published_archive(Path(archive_destination))
+            except Exception:
+                pass
         candidate_root = run_root / "target"
         try:
-            shutil.rmtree(candidate_root, ignore_errors=False)
-        except FileNotFoundError:
+            _remove_candidate_tree(candidate_root)
+        except Exception:
+            pass
+        try:
+            _write_failed_final_report(run_root, stage_results, issue_ids)
+        except Exception:
             pass
         return MigrationResult(
             run_id, RunStatus.FAILED, target, tuple(stage_results)

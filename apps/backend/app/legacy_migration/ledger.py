@@ -98,6 +98,7 @@ class DispositionLedger:
         self._expected_connection: sqlite3.Connection | None = None
         self._expected_bound = False
         self._sealed = False
+        self._field_entries: list[LedgerEntry] = []
         self.bind(expected_sources)
         for entry in entries:
             self.add(entry)
@@ -208,6 +209,86 @@ class DispositionLedger:
 
     def add_entry(self, entry: LedgerEntry) -> None:
         self.add(entry)
+    def merge_archive_ref(
+        self,
+        source: SourceRef,
+        archive_ref: str,
+        reason: str = "",
+    ) -> bool:
+        """Attach an archive reference to an already-dispositioned source row."""
+        if (
+            not isinstance(archive_ref, str)
+            or not archive_ref
+            or archive_ref != archive_ref.strip()
+            or "|" in archive_ref
+            or "\n" in archive_ref
+        ):
+            raise ValueError("archive reference must be one non-empty value")
+        if self._sealed:
+            raise ValueError("sealed ledger cannot be changed")
+        connection = self._expected_connection
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        values = self._inventory_values(source)
+        row = connection.execute(
+            "SELECT record_json FROM ledger_entries "
+            "WHERE source_table = ? AND key_type = ? AND source_primary_key = ?",
+            values[:3],
+        ).fetchone()
+        if row is None:
+            return False
+        record = json.loads(row[0])
+        if record["source_row_hash"] != source.source_row_hash:
+            raise ValueError("archive source row hash does not match ledger entry")
+        if record["disposition"] in {"MIGRATE", "QUARANTINED"}:
+            return False
+        existing = record.get("archive_ref")
+        refs = [] if not existing else existing.split("|")
+        if archive_ref not in refs:
+            refs.append(archive_ref)
+        record["archive_ref"] = "|".join(refs)
+        if reason and reason not in record.get("reason", "").split("; "):
+            record["reason"] = "; ".join(filter(None, (record.get("reason", ""), reason)))
+        connection.execute(
+            "UPDATE ledger_entries SET record_json = ? "
+            "WHERE source_table = ? AND key_type = ? AND source_primary_key = ?",
+            (_json_line(record).rstrip("\n"), *values[:3]),
+        )
+        return True
+    def add_field_entry(self, entry: LedgerEntry) -> None:
+        """Record a field-level archive disposition outside row inventory."""
+        if self._sealed:
+            raise ValueError("sealed ledger cannot be changed")
+        if entry.disposition is not Disposition.RETAIN or not entry.archive_ref:
+            raise ValueError("field archive entries must be RETAIN with archive reference")
+        if entry in self._field_entries:
+            return
+        if any(existing.source == entry.source for existing in self._field_entries):
+            raise ValueError("duplicate field archive entry")
+        self._field_entries.append(entry)
+
+    def begin_archive_transaction(self) -> int:
+        connection = self._expected_connection
+        if connection is None or self._sealed:
+            raise ValueError("ledger storage is unavailable")
+        connection.execute("SAVEPOINT archive_update")
+        return len(self._field_entries)
+
+    def commit_archive_transaction(self) -> None:
+        connection = self._expected_connection
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        connection.execute("RELEASE SAVEPOINT archive_update")
+
+    def rollback_archive_transaction(self, field_count: int) -> None:
+        connection = self._expected_connection
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        connection.execute("ROLLBACK TO SAVEPOINT archive_update")
+        connection.execute("RELEASE SAVEPOINT archive_update")
+        del self._field_entries[field_count:]
+
+
 
     append = add
 
@@ -291,6 +372,11 @@ class DispositionLedger:
                 descriptor = -1
                 for record in self._iter_records():
                     stream.write(_json_line(record))
+                for entry in sorted(
+                    self._field_entries,
+                    key=lambda item: (item.source.source_table, str(item.source.source_primary_key)),
+                ):
+                    stream.write(_json_line(entry.record()))
                 stream.flush()
                 os.fsync(stream.fileno())
             _fsync_directory(path.parent)
@@ -438,12 +524,23 @@ def write_disposition_summary(root: Path, rows: DispositionLedger, media: MediaL
     row_count = 0
     rows_digest = hashlib.sha256()
     ledger_digest = hashlib.sha256()
-    for record in rows._iter_records():
-        line = _json_line(record).encode()
-        rows_digest.update(line)
-        ledger_digest.update(line)
-        row_counts[record["disposition"]] += 1
-        row_count += 1
+    record_streams = (
+        rows._iter_records(),
+        (
+            entry.record()
+            for entry in sorted(
+                rows._field_entries,
+                key=lambda item: (item.source.source_table, str(item.source.source_primary_key)),
+            )
+        ),
+    )
+    for records in record_streams:
+        for record in records:
+            line = _json_line(record).encode()
+            rows_digest.update(line)
+            ledger_digest.update(line)
+            row_counts[record["disposition"]] += 1
+            row_count += 1
     media_digest = hashlib.sha256()
     media_counts: Counter[str] = Counter()
     media_count = 0
