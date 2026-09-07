@@ -19,6 +19,28 @@ from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.suburb import Suburb
 
 
+_STATE_TIMEZONES = {
+    "VIC": "Australia/Melbourne",
+    "NSW": "Australia/Sydney",
+    "ACT": "Australia/Sydney",
+    "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide",
+    "WA": "Australia/Perth",
+    "TAS": "Australia/Hobart",
+    "NT": "Australia/Darwin",
+}
+
+
+def _centre_state_timezone(source: sqlite3.Connection, address_id: Any) -> tuple[AustralianState, str]:
+    row = source.execute(
+        'SELECT "state_id" FROM "configmgmt_address" WHERE "address_id" = ?',
+        (address_id,),
+    ).fetchone()
+    state = str(row[0]).strip().upper() if row is not None else ""
+    timezone = _STATE_TIMEZONES.get(state)
+    if timezone is None:
+        raise ValueError(f"centre address has no configured IANA timezone: {state or 'missing'}")
+    return AustralianState(state), timezone
 def _bundle(context: MigrationContext) -> MappingBundle:
     return context.mapping_bundle or MappingBundle.load()
 def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) -> dict[str, Any]:
@@ -72,8 +94,6 @@ def _rows(
     cursor = connection.execute(f'SELECT * FROM "{table}" ORDER BY {order} ASC')
     while batch := cursor.fetchmany(batch_size):
         yield from batch
-
-
 def migrate_reference(
     context: MigrationContext,
     source: sqlite3.Connection,
@@ -92,6 +112,8 @@ def migrate_reference(
                 source_ref = SourceRef.from_row("configmgmt_centre", values["centre_id"], values)
                 try:
                     mapped = _mapped_fields(bundle, "configmgmt_centre", values)
+                    state, timezone = _centre_state_timezone(source, values["centre_address_id"])
+                    mapped.update({"state": state, "timezone": timezone})
                     target_id = str(source_to_target_id(context.source_system, "configmgmt_centre", values["centre_id"]))
                     mapped.update({"id": target_id, "code": f"L{values['centre_id']}"})
                     centre = Centre(**mapped)

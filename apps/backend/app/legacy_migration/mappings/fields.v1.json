@@ -1365,18 +1365,21 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "created_at",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "updated_dttm",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "updated_at",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "seva_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "logical_event_key",
+          "transform": "legacy_attendance_seva_reference"
         }
       ]
     },
@@ -1395,8 +1398,9 @@
         },
         {
           "source_column": "created_dttm",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "created_at",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "updated_by",
@@ -1405,13 +1409,14 @@
         },
         {
           "source_column": "updated_dttm",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "updated_at",
+          "transform": "legacy_datetime"
         },
         {
           "source_column": "event_date",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "attendance_date"
         },
         {
           "source_column": "cars",
@@ -1435,8 +1440,8 @@
         },
         {
           "source_column": "children_lwr_story_time",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "children_story_time"
         },
         {
           "source_column": "children_life_talk",
@@ -1445,8 +1450,9 @@
         },
         {
           "source_column": "event_id",
-          "action": "archive",
-          "target_column": null
+          "action": "transform",
+          "target_column": "centre_id",
+          "transform": "legacy_sangat_event_centre_reference"
         },
         {
           "source_column": "sangat_in_buses",

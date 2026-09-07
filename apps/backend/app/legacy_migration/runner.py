@@ -46,13 +46,16 @@ from app.legacy_migration.source import (
 from app.legacy_migration.media import canonical_media_ledger_path, copy_media_file
 from app.legacy_migration.stages import (
     STAGE_ORDER,
+    attendance_decision_issues,
     evidence_decision_issues,
+    migrate_attendance,
     migrate_cards,
     migrate_evidence,
     identity_decision_issues,
     migrate_identities,
     migrate_operations,
     operations_decision_issues,
+    reconcile_attendance,
     migrate_people,
     migrate_reference,
     migrate_sevadars,
@@ -467,6 +470,8 @@ def reconciliation_digest(session: Session) -> str:
         "waitlist_contact_attempt",
         "id_card",
         "id_card_event",
+        "sevadar_attendance",
+        "sangat_attendance",
     )
     inspected = sa.inspect(session.get_bind())
     digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
@@ -1019,6 +1024,8 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "sevamgmt_event",
         "sevamgmt_waitlist",
         "sevamgmt_sevadar_idcard",
+        "attandancemgmt_attendance",
+        "attandancemgmt_sangat_attendance",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
     ):
@@ -1330,10 +1337,15 @@ def run_migration(
                     source,
                     batch_size=config.batch_size,
                 )
+                + attendance_decision_issues(source, decisions=tuple(decisions), source_system=source_system, batch_size=config.batch_size)
             )
             known_centre_ids = tuple(
-                str(row[0])
+                value
                 for row in source.execute('SELECT "centre_id" FROM "configmgmt_centre"')
+                for value in (
+                    str(row[0]),
+                    str(source_to_target_id(source_system, "configmgmt_centre", row[0])),
+                )
             )
             validated_decisions = validate_decisions(
                 decisions,
@@ -1393,6 +1405,13 @@ def run_migration(
                             validated_decisions,
                             batch_size=config.batch_size,
                         )
+                        if stage == "operations"
+                        else migrate_attendance(
+                            context,
+                            source,
+                            validated_decisions,
+                            batch_size=config.batch_size,
+                        )
                     )
                     stage_results.append(result)
                     if result.status is RunStatus.BLOCKED:
@@ -1409,6 +1428,32 @@ def run_migration(
                     stage_results.append(
                         StageResult(
                             "cards-reconciliation",
+                            RunStatus.BLOCKED,
+                            issue_ids=(reconciliation_issue,),
+                        )
+                    )
+                invalid_seva_ids = frozenset(
+                    str(entry.source.source_primary_key)
+                    for entry in context.ledger.entries
+                    if entry.source.source_table == "sevamgmt_seva"
+                    and entry.disposition in {Disposition.QUARANTINED, Disposition.ARCHIVED_EXCEPTION}
+                ) if context.ledger is not None else frozenset()
+                attendance_reconciliation = reconcile_attendance(
+                    source,
+                    session,
+                    source_system,
+                    batch_size=config.batch_size,
+                    decisions=validated_decisions,
+                    invalid_seva_ids=invalid_seva_ids,
+                )
+                if not attendance_reconciliation["ok"]:
+                    blocked = True
+                    reconciliation_issue = "attendance_projection_invariant"
+                    if reconciliation_issue not in issue_ids:
+                        issue_ids.append(reconciliation_issue)
+                    stage_results.append(
+                        StageResult(
+                            "attendance-reconciliation",
                             RunStatus.BLOCKED,
                             issue_ids=(reconciliation_issue,),
                         )
@@ -1435,6 +1480,8 @@ def run_migration(
                 issue_ids = [issue.issue_id for issue in context.issues]
                 if not card_reconciliation["ok"] and "cards_projection_invariant" not in issue_ids:
                     issue_ids.append("cards_projection_invariant")
+                if not attendance_reconciliation["ok"] and "attendance_projection_invariant" not in issue_ids:
+                    issue_ids.append("attendance_projection_invariant")
                 if stopped is None:
                     ledger.seal()
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
@@ -1541,6 +1588,7 @@ def run_migration(
                     }
                 if reconciliation_detail is not None:
                     reconciliation_detail = dict(reconciliation_detail)
+                    reconciliation_detail["attendance_reconciliation"] = attendance_reconciliation
                     reconciliation_detail["card_reconciliation"] = card_reconciliation
                 if reconciliation_detail is not None:
                     _write_final_report(
@@ -1572,6 +1620,7 @@ def run_migration(
                 "assignment_disposition_breakdown": assignment_disposition_breakdown,
                 "assignment_disposition_total": assignment_disposition_total,
                 "card_reconciliation": card_reconciliation,
+                "attendance_reconciliation": attendance_reconciliation,
             },
         )
         published_media = False

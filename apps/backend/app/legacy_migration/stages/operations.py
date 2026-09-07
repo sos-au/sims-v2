@@ -778,11 +778,14 @@ def _import_assignments(
                         selected_area_id = str(selected_area)
                     area = session.get(SevaArea, selected_area_id)
                 selected_centre = decision.get("selected_centre_id") if decision else None
-                selected_target_centre = (
-                    str(context.target_id("configmgmt_centre", int(str(selected_centre))))
-                    if selected_centre is not None and str(selected_centre).isdigit()
-                    else None
-                )
+                selected_target_centre = None
+                if selected_centre is not None:
+                    selected_value = str(selected_centre)
+                    selected_target_centre = (
+                        str(context.target_id("configmgmt_centre", int(selected_value)))
+                        if selected_value.isdigit()
+                        else selected_value
+                    )
                 valid_scope = (
                     area is not None
                     and area.depth == 2

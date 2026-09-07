@@ -180,6 +180,26 @@ def test_dependent_exception_must_match_issue_evidence() -> None:
     decision["dependent_row_ids"] = [3]
     with pytest.raises(MappingError, match="affected row evidence"):
         validate_decisions([decision], identity, [issue])
+
+def test_ambiguity_decision_timestamp_field_matches_issue_kind() -> None:
+    identity = SourceIdentity("schema", "media", ("a" * 64,))
+    issue = MigrationIssue(
+        "ATTENDANCE_AMBIGUOUS_START_TIME",
+        SourceRef("attandancemgmt_attendance:1:start_time", "x", "b" * 64),
+    )
+    decision = {
+        "issue_id": issue.issue_id,
+        "resolution": "MIGRATE",
+        "source_identity_digest": identity.digest,
+        "fold": 0,
+        "timestamp_field": "end_time",
+    }
+    with pytest.raises(MappingError, match="timestamp field"):
+        validate_decisions([decision], identity, [issue])
+    missing_fold = dict(decision, fold=None)
+    missing_fold.pop("fold")
+    with pytest.raises(MappingError, match="fold"):
+        validate_decisions([missing_fold], identity, [issue])
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
     import sqlite3
     from tests.helpers.legacy_database import build_legacy_database

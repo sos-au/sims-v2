@@ -267,6 +267,8 @@ _ALLOWED_TRANSFORMS = frozenset(
         "legacy_contact_preference",
         "legacy_sevadar_person",
         "legacy_language_links",
+        "legacy_attendance_seva_reference",
+        "legacy_sangat_event_centre_reference",
         "legacy_emergency_contact",
         "legacy_datetime",
         "django_pbkdf2_to_local_credential",
@@ -306,6 +308,12 @@ _REVIEWED_HANDLERS = {
     ("sevamgmt_seva", "status_id"): ("code_lookup:Status", "seva", "status"),
     ("sevamgmt_waitlist", "status_id"): ("code_lookup:Waitlist", "waitlist_entry", "status"),
     ("sevamgmt_waitlist", "transport_id"): ("code_lookup:Transport", "waitlist_entry", "transport_mode"),
+    ("attandancemgmt_attendance", "created_dttm"): ("legacy_datetime", "sevadar_attendance", "created_at"),
+    ("attandancemgmt_attendance", "updated_dttm"): ("legacy_datetime", "sevadar_attendance", "updated_at"),
+    ("attandancemgmt_attendance", "seva_id"): ("legacy_attendance_seva_reference", "sevadar_attendance", "logical_event_key"),
+    ("attandancemgmt_sangat_attendance", "created_dttm"): ("legacy_datetime", "sangat_attendance", "created_at"),
+    ("attandancemgmt_sangat_attendance", "updated_dttm"): ("legacy_datetime", "sangat_attendance", "updated_at"),
+    ("attandancemgmt_sangat_attendance", "event_id"): ("legacy_sangat_event_centre_reference", "sangat_attendance", "centre_id"),
 }
 _REVIEWED_CODE_KEYS = frozenset(
     {
@@ -609,7 +617,7 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     required = items.get("required")
     if not isinstance(properties, dict) or not isinstance(required, list):
         raise MappingError("decisions schema must declare properties and required fields")
-    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale"}
+    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "fold", "timestamp_field"}
     if set(properties) != expected_properties or set(required) != {"issue_id", "resolution", "source_identity_digest"}:
         raise MappingError("decisions schema has incomplete field handlers")
     if set(properties["resolution"].get("enum", ())) != set(_ALLOWED_RESOLUTIONS):
@@ -629,6 +637,8 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
         "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True},
         "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": True},
         "rationale": {"type": "string"},
+        "fold": {"type": "integer", "enum": [0, 1]},
+        "timestamp_field": {"enum": ["scheduled_time", "start_time", "end_time"]},
     }
     if properties != expected_rules:
         raise MappingError("decisions schema property rules differ from the reviewed contract")
@@ -679,7 +689,7 @@ def _known_issue_map(known_issues: Iterable[Any] | Mapping[str, Any]) -> dict[st
     return result
 
 def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
-    allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale"}
+    allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "fold", "timestamp_field"}
     unknown = set(item) - allowed
     if unknown:
         raise MappingError(f"unknown decision fields at {index}: {sorted(unknown)}")
@@ -716,6 +726,14 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
             raise MappingError(f"invalid dependent row hashes at {index}")
     if "rationale" in item and not isinstance(item["rationale"], str):
         raise MappingError(f"invalid rationale at {index}")
+    if "fold" in item and (
+        isinstance(item["fold"], bool)
+        or not isinstance(item["fold"], int)
+        or item["fold"] not in (0, 1)
+    ):
+        raise MappingError(f"invalid attendance fold at {index}")
+    if "timestamp_field" in item and item["timestamp_field"] not in {"scheduled_time", "start_time", "end_time"}:
+        raise MappingError(f"invalid attendance timestamp field at {index}")
 def validate_decisions(
     decisions: Iterable[Mapping[str, Any]],
     identity: SourceIdentity,
@@ -744,6 +762,12 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
+        if issue_kind.startswith("ATTENDANCE_AMBIGUOUS_"):
+            expected_field = issue_kind.removeprefix("ATTENDANCE_AMBIGUOUS_").lower()
+            if item.get("timestamp_field") != expected_field or "fold" not in item:
+                raise MappingError("attendance ambiguity decisions require matching timestamp field and fold")
+            if item["resolution"] != "MIGRATE":
+                raise MappingError("attendance ambiguity decisions require MIGRATE resolution")
         if issue_kind in {"identity_invalid", "identity_collision"} and item["resolution"] != "ARCHIVE":
             raise MappingError("identity collision or invalid exceptions only accept archive resolution")
         if issue_kind == "FAMILY_MEMBER_LIMIT":
