@@ -45,8 +45,9 @@ from app.legacy_migration.source import (
 )
 from app.legacy_migration.stages import (
     STAGE_ORDER,
-    identity_decision_issues,
+    evidence_decision_issues,
     migrate_evidence,
+    identity_decision_issues,
     migrate_identities,
     migrate_operations,
     operations_decision_issues,
@@ -1139,7 +1140,7 @@ def run_migration(
                     )
                 )
                 + identity_decision_issues(source, bundle, batch_size=config.batch_size)
-                + sevadars_decision_issues(source, bundle)
+                + evidence_decision_issues(source, source_media)
                 + operations_decision_issues(
                     source,
                     batch_size=config.batch_size,
@@ -1364,10 +1365,20 @@ def run_migration(
         )
         _seal_evidence(run_root)
         sealed = True
+        published_media = False
         try:
             _publish_media_tree(run_root / "target" / "media", destination_db.parent / "media")
+            published_media = True
             _publish_target(target, destination_db)
         except Exception as error:
+            if published_media:
+                media_destination = destination_db.parent / "media"
+                for item in media_destination.rglob("*"):
+                    if item.is_file():
+                        os.chmod(item, 0o600)
+                    elif item.is_dir():
+                        os.chmod(item, 0o700)
+                shutil.rmtree(media_destination, ignore_errors=True)
             receipt: Path | None = None
             try:
                 receipt = _write_publication_failure_receipt(

@@ -1,4 +1,4 @@
-from .evidence import migrate_evidence, run_evidence_stage
+from .evidence import evidence_decision_issues, migrate_evidence, run_evidence_stage
 
 from .identities import identity_decision_issues, migrate_identities
 from .operations import migrate_operations, operations_decision_issues, order_area_rows, run_operations_stage
@@ -10,6 +10,7 @@ STAGE_ORDER = ("reference", "identities", "people", "sevadars", "evidence", "ope
 
 
 __all__ = [
+    "evidence_decision_issues",
     "STAGE_ORDER",
     "identity_decision_issues",
     "migrate_identities",
