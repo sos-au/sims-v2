@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from app.legacy_migration.ledger import MediaLedgerEntry
 from app.legacy_migration.media import (
     MediaCopyError,
     copy_media_file,
@@ -60,3 +61,10 @@ def test_media_paths_and_symlinks_are_rejected_without_writing(tmp_path: Path) -
 def test_ingest_image_can_join_transaction_without_committing(monkeypatch: pytest.MonkeyPatch) -> None:
     # The service contract is checked without relying on a production storage backend.
     assert "commit" in __import__("inspect").signature(ingest_image).parameters
+
+
+def test_media_ledger_accepts_retired_and_approved_missing_dispositions() -> None:
+    digest = "a" * 64
+    for disposition in ("ARCHIVED_RETIRED", "MISSING_APPROVED", "QUARANTINED"):
+        entry = MediaLedgerEntry("unreferenced", None, "docs/proof.pdf", digest, 0, disposition)
+        assert entry.disposition == disposition

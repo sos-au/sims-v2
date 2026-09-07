@@ -179,7 +179,7 @@ def _photo_reference(
             media_hash = media.sha256
             size = media.size
             missing = False
-    disposition = "REVIEW"
+    disposition = "MIGRATE" if not missing else "REVIEW"
     media_ledger = getattr(context, "media_ledger", None)
     if media_ledger is not None:
         media_ledger.add_entry(

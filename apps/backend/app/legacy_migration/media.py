@@ -182,7 +182,11 @@ def copy_media_file(
     if expected_sha256 is not None and digest != expected_sha256:
         destination.unlink(missing_ok=True)
         raise MediaCopyError("media digest does not match the source manifest")
-    return MediaCopyResult(relative.as_posix(), digest, size, destination)
+    installed_hash, installed_size = _hash_existing(destination, chunk_size=chunk_size, max_bytes=max_bytes)
+    if installed_hash != digest or installed_size != size:
+        destination.unlink(missing_ok=True)
+        raise MediaCopyError("installed media failed post-copy verification")
+    return MediaCopyResult(relative.as_posix(), installed_hash, installed_size, destination)
 
 
 def copy_referenced_media(

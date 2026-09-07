@@ -280,6 +280,23 @@ def _publish_target(target: Path, destination: Path) -> None:
     finally:
         if descriptor is not None:
             os.close(descriptor)
+def _publish_media_tree(source: Path, destination: Path) -> None:
+    if not source.exists():
+        return
+    if destination.exists():
+        raise TargetError(f"published media destination already exists: {destination}")
+    temporary = destination.with_name(f".{destination.name}.publish-{uuid.uuid4().hex}")
+    try:
+        shutil.copytree(source, temporary)
+        for path in temporary.rglob("*"):
+            if path.is_file():
+                os.chmod(path, 0o400)
+        os.chmod(temporary, 0o500)
+        os.replace(temporary, destination)
+        _fsync_directory(destination.parent)
+    except Exception as error:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise TargetError(f"sealed media could not be published: {destination}") from error
 
 
 def _enable_sqlite_foreign_keys(
@@ -731,6 +748,7 @@ def _checkpoint_and_digest(path: Path) -> str:
     finally:
         connection.close()
     for suffix in ("-wal", "-shm", "-journal"):
+
         sidecar = Path(f"{path}{suffix}")
         if sidecar.exists() or sidecar.is_symlink():
             raise RuntimeError(f"SQLite sidecar remains after checkpoint: {sidecar.name}")
@@ -746,6 +764,28 @@ def _checkpoint_and_digest(path: Path) -> str:
         while chunk := stream.read(1_048_576):
             digest.update(chunk)
     return digest.hexdigest()
+def _media_tree_digest(path: Path) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    count = 0
+    if not path.exists():
+        return digest.hexdigest(), 0
+    for item in sorted(path.rglob("*")):
+        if not item.is_file() or item.is_symlink():
+            raise TargetError(f"candidate media contains unsafe path: {item}")
+        relative = item.relative_to(path).as_posix().encode()
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        digest.update(bytes.fromhex(_file_digest(item)))
+        count += 1
+    return digest.hexdigest(), count
+
+
+def _file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1_048_576):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _candidate_manifest(
@@ -756,11 +796,13 @@ def _candidate_manifest(
     qr_digest_key_fingerprint: str,
 ) -> Path:
     manifest = root / "candidate-manifest.json"
+    media_digest, media_count = _media_tree_digest(root / "target" / "media")
     payload = {
         "run_id": run_id,
         "database": path.name,
         "database_sha256": _checkpoint_and_digest(path),
-        "reconciliation_digest": reconciliation,
+        "media_sha256": media_digest,
+        "media_file_count": media_count,
         "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
         "qr_digest_key_fingerprint": qr_digest_key_fingerprint,
     }
@@ -833,12 +875,14 @@ def _build_media_ledger(
                 relative_path,
                 media.sha256 if media is not None else source_ref.source_row_hash,
                 media.size if media is not None else 0,
-                "REVIEW",
+                "MIGRATE" if media is not None else "REVIEW",
             )
         )
     for table, column in (
         ("sevamgmt_sevadar_certificate", "document"),
         ("sevamgmt_sevadar_document", "document_path"),
+        ("sangat_person", "phonetree_form"),
+        ("sangat_family", "family_phonetree_form"),
     ):
         for row in source.execute(f'SELECT * FROM "{table}" ORDER BY "id"'):
             value = row[column]
@@ -848,17 +892,16 @@ def _build_media_ledger(
             referenced_paths.add(relative_path)
             source_ref = SourceRef.from_row(table, row["id"], dict(row))
             media = manifest_by_path.get(relative_path)
-            if media is not None:
-                database_entries.append(
-                    MediaLedgerEntry(
-                        "database",
-                        f"{table}:{row['id']}:{column}",
-                        relative_path,
-                        media.sha256,
-                        media.size,
-                        "REVIEW",
-                    )
+            database_entries.append(
+                MediaLedgerEntry(
+                    "database",
+                    f"{table}:{row['id']}:{column}",
+                    relative_path,
+                    media.sha256 if media is not None else source_ref.source_row_hash,
+                    media.size if media is not None else 0,
+                    "MIGRATE" if media is not None else "REVIEW",
                 )
+            )
     blob_entries: list[MediaLedgerEntry] = []
     seen_digests: set[str] = set()
     for media in media_manifest:
@@ -869,7 +912,7 @@ def _build_media_ledger(
             seen_digests.add(media.sha256)
             blob_entries.append(
                 MediaLedgerEntry(
-                    "blob", None, relative_path, media.sha256, media.size, "REVIEW"
+                    "blob", None, relative_path, media.sha256, media.size, "MIGRATE"
                 )
             )
         else:
@@ -880,7 +923,7 @@ def _build_media_ledger(
                     relative_path,
                     media.sha256,
                     media.size,
-                    "REVIEW",
+                    "ARCHIVED_RETIRED",
                 )
             )
     expected = [*database_entries, *blob_entries]
@@ -1116,7 +1159,7 @@ def run_migration(
                 context = MigrationContext(
                     source_system,
                     session,
-                    run_root,
+                    run_root / "target" / "media",
                     ledger,
                     mapping_bundle=bundle,
                     decisions=validated_decisions,
@@ -1317,7 +1360,7 @@ def run_migration(
         _seal_evidence(run_root)
         sealed = True
         try:
-            _fsync_directory(run_root)
+            _publish_media_tree(run_root / "target" / "media", destination_db.parent / "media")
             _publish_target(target, destination_db)
         except Exception as error:
             receipt: Path | None = None
@@ -1341,9 +1384,9 @@ def run_migration(
         engine.dispose()
         if sealed:
             return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
+        shutil.rmtree(run_root, ignore_errors=True)
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
         stage_results.append(failed)
-        _write_final_report(run_root, RunStatus.FAILED, stage_results, issue_ids)
         return MigrationResult(
             run_id, RunStatus.FAILED, target, tuple(stage_results)
         )

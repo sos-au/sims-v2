@@ -324,7 +324,16 @@ class MediaLedgerEntry:
         parts = self.relative_path.replace("\\", "/").split("/")
         if not self.relative_path or self.relative_path.startswith("/") or ".." in parts or "." in parts:
             raise ValueError("media path must be relative and normalised")
-        if self.disposition not in {"MIGRATE", "REUSE", "RETAIN", "SKIP", "REVIEW"}:
+        if self.disposition not in {
+            "MIGRATE",
+            "REUSE",
+            "RETAIN",
+            "SKIP",
+            "REVIEW",
+            "ARCHIVED_RETIRED",
+            "QUARANTINED",
+            "MISSING_APPROVED",
+        }:
             raise ValueError(f"unknown media disposition: {self.disposition}")
 
     def record(self) -> dict[str, Any]:
