@@ -47,6 +47,7 @@ from app.legacy_migration.media import canonical_media_ledger_path, copy_media_f
 from app.legacy_migration.stages import (
     STAGE_ORDER,
     evidence_decision_issues,
+    migrate_cards,
     migrate_evidence,
     identity_decision_issues,
     migrate_identities,
@@ -464,6 +465,8 @@ def reconciliation_digest(session: Session) -> str:
         "waitlist_entry",
         "waitlist_seva_restriction",
         "waitlist_contact_attempt",
+        "id_card",
+        "id_card_event",
     )
     inspected = sa.inspect(session.get_bind())
     digest = hashlib.sha256(b"legacy-reconciliation-v1\0[")
@@ -812,6 +815,105 @@ def _verify_operations_reconciliation(
     if sum(sum(table_counts.values()) for table_counts in dispositions.values()) != sum(source_counts.values()):
         raise RuntimeError("operations outcome total does not equal source total")
     return True
+def _verify_cards_reconciliation(
+    source: sqlite3.Connection,
+    session: Session,
+    ledger: DispositionLedger,
+) -> dict[str, object]:
+    source_rows = source.execute(
+        'SELECT "id", "sevadar_id" FROM "sevamgmt_sevadar_idcard"'
+    ).fetchall()
+    source_groups = Counter(str(row[1]) for row in source_rows)
+    records = list(ledger.iter_records(source_table="sevamgmt_sevadar_idcard"))
+    dispositions = Counter(str(record["disposition"]) for record in records)
+    transformed_by_sevadar: Counter[str] = Counter()
+    source_sevadar_by_id = {str(row[0]): str(row[1]) for row in source_rows}
+    for record in records:
+        if record["disposition"] == "TRANSFORMED":
+            sevadar_id = source_sevadar_by_id.get(str(record["source_primary_key"]))
+            if sevadar_id is not None:
+                transformed_by_sevadar[sevadar_id] += 1
+    expected_cards = sum(
+        count
+        == transformed_by_sevadar.get(sevadar_id, 0)
+        for sevadar_id, count in source_groups.items()
+    )
+    connection = session.connection()
+    target_events = int(
+        connection.execute(sa.text('SELECT COUNT(*) FROM "id_card_event"')).scalar_one()
+    )
+    target_cards = int(
+        connection.execute(sa.text('SELECT COUNT(*) FROM "id_card"')).scalar_one()
+    )
+    invalid_links = int(
+        connection.execute(
+            sa.text(
+                'SELECT COUNT(*) FROM "id_card_event" event '
+                'LEFT JOIN "id_card" card ON card.id = event.id_card_id '
+                "WHERE card.id IS NULL OR card.centre_id <> event.centre_id"
+            )
+        ).scalar_one()
+    )
+    invalid_cards = int(
+        connection.execute(
+            sa.text(
+                'SELECT COUNT(*) FROM "id_card" card '
+                'LEFT JOIN "qr_credential" qr ON qr.id = card.qr_credential_id '
+                "WHERE card.status NOT IN ('ACTIVE', 'DISTRIBUTION_PENDING') "
+                "OR card.active_key IS NULL OR card.active_key <> card.sevadar_id "
+                "OR qr.id IS NULL OR qr.sevadar_id <> card.sevadar_id "
+                "OR qr.centre_id <> card.centre_id"
+            )
+        ).scalar_one()
+    )
+    projection_rows = {
+        "cards": [
+            tuple(row)
+            for row in connection.execute(
+                sa.text(
+                    'SELECT id, centre_id, sevadar_id, card_code, status, issued_at, '
+                    'qr_credential_id, replaced_by_id, replaces_id, handed_over_at, '
+                    'handed_to, handover_details, comments, active_key '
+                    'FROM "id_card" ORDER BY id'
+                )
+            ).fetchall()
+        ],
+        "events": [
+            tuple(row)
+            for row in connection.execute(
+                sa.text(
+                    'SELECT id, id_card_id, centre_id, event_type, actor_user_id, source, '
+                    'reason, occurred_at, evidence_ref '
+                    'FROM "id_card_event" ORDER BY id'
+                )
+            ).fetchall()
+        ],
+    }
+    projection_digest = hashlib.sha256(
+        json.dumps(projection_rows, default=str, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    ok = (
+        len(records) == len(source_rows)
+        and target_events == dispositions.get("TRANSFORMED", 0)
+        and target_cards == expected_cards
+        and invalid_links == 0
+        and invalid_cards == 0
+    )
+    return {
+        "ok": ok,
+        "source_event_rows": len(source_rows),
+        "ledger_event_rows": len(records),
+        "ledger_dispositions": dict(dispositions),
+        "transformed_event_rows": dispositions.get("TRANSFORMED", 0),
+        "target_event_rows": target_events,
+        "expected_current_cards": expected_cards,
+        "target_current_cards": target_cards,
+        "invalid_event_links": invalid_links,
+        "invalid_card_fields": invalid_cards,
+        "projection_digest": projection_digest,
+    }
+
+
 def _media_reconciliation_blocked(media_ledger: MediaLedger) -> bool:
     return any(entry.disposition == "REVIEW" for entry in media_ledger)
 
@@ -915,9 +1017,10 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "sevamgmt_sevadardoc",
         "sevamgmt_sevadar_document",
         "sevamgmt_event",
+        "sevamgmt_waitlist",
+        "sevamgmt_sevadar_idcard",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
-        "sevamgmt_waitlist",
     ):
         for row in iter_row_manifests(source, table, batch_size=config.batch_size):
             primary_key = row.primary_key
@@ -1275,6 +1378,13 @@ def run_migration(
                         if stage == "people"
                         else migrate_sevadars(context, source, validated_decisions)
                         if stage == "sevadars"
+                        else migrate_cards(
+                            context,
+                            source,
+                            validated_decisions,
+                            batch_size=config.batch_size,
+                        )
+                        if stage == "cards"
                         else migrate_evidence(context, source, validated_decisions)
                         if stage == "evidence"
                         else migrate_operations(
@@ -1290,6 +1400,19 @@ def run_migration(
                     if result.status is RunStatus.FAILED:
                         stopped = result
                         break
+                card_reconciliation = _verify_cards_reconciliation(source, session, ledger)
+                if not card_reconciliation["ok"]:
+                    blocked = True
+                    reconciliation_issue = "cards_projection_invariant"
+                    if reconciliation_issue not in issue_ids:
+                        issue_ids.append(reconciliation_issue)
+                    stage_results.append(
+                        StageResult(
+                            "cards-reconciliation",
+                            RunStatus.BLOCKED,
+                            issue_ids=(reconciliation_issue,),
+                        )
+                    )
                 final_media_digest = media_manifest_digest(
                     build_media_manifest(
                         source_media,
@@ -1310,6 +1433,8 @@ def run_migration(
                     else RunStatus.SUCCEEDED
                 )
                 issue_ids = [issue.issue_id for issue in context.issues]
+                if not card_reconciliation["ok"] and "cards_projection_invariant" not in issue_ids:
+                    issue_ids.append("cards_projection_invariant")
                 if stopped is None:
                     ledger.seal()
                 _write_final_report(run_root, report_status, stage_results, issue_ids)
@@ -1415,6 +1540,9 @@ def run_migration(
                         "assignment_disposition_breakdown": assignment_disposition_breakdown,
                     }
                 if reconciliation_detail is not None:
+                    reconciliation_detail = dict(reconciliation_detail)
+                    reconciliation_detail["card_reconciliation"] = card_reconciliation
+                if reconciliation_detail is not None:
                     _write_final_report(
                         run_root,
                         RunStatus.BLOCKED,
@@ -1443,6 +1571,7 @@ def run_migration(
                 "assignment_projection_digest": assignment_projection_digest,
                 "assignment_disposition_breakdown": assignment_disposition_breakdown,
                 "assignment_disposition_total": assignment_disposition_total,
+                "card_reconciliation": card_reconciliation,
             },
         )
         published_media = False

@@ -5,8 +5,9 @@ from .operations import migrate_operations, operations_decision_issues, order_ar
 from .people import migrate_people
 from .reference import migrate_reference
 from .sevadars import migrate_sevadars, sevadars_decision_issues
+from .cards import migrate_card_history, migrate_cards, run_cards_stage
 
-STAGE_ORDER = ("reference", "identities", "people", "sevadars", "evidence", "operations")
+STAGE_ORDER = ("reference", "identities", "people", "sevadars", "cards", "evidence", "operations")
 
 
 __all__ = [
@@ -24,4 +25,7 @@ __all__ = [
     "order_area_rows",
     "run_operations_stage",
     "sevadars_decision_issues",
+    "migrate_cards",
+    "migrate_card_history",
+    "run_cards_stage",
 ]
