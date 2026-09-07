@@ -46,6 +46,7 @@ from app.legacy_migration.source import (
 from app.legacy_migration.stages import (
     STAGE_ORDER,
     identity_decision_issues,
+    migrate_evidence,
     migrate_identities,
     migrate_operations,
     operations_decision_issues,
@@ -786,6 +787,10 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
         "sangat_family_member",
         "sevamgmt_sevadar",
         "sevamgmt_sevadar_languages",
+        "sevamgmt_certificate",
+        "sevamgmt_sevadar_certificate",
+        "sevamgmt_sevadardoc",
+        "sevamgmt_sevadar_document",
         "sevamgmt_event",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
@@ -831,6 +836,29 @@ def _build_media_ledger(
                 "REVIEW",
             )
         )
+    for table, column in (
+        ("sevamgmt_sevadar_certificate", "document"),
+        ("sevamgmt_sevadar_document", "document_path"),
+    ):
+        for row in source.execute(f'SELECT * FROM "{table}" ORDER BY "id"'):
+            value = row[column]
+            if value is None or not str(value).strip():
+                continue
+            relative_path = _canonical_media_path(value)
+            referenced_paths.add(relative_path)
+            source_ref = SourceRef.from_row(table, row["id"], dict(row))
+            media = manifest_by_path.get(relative_path)
+            if media is not None:
+                database_entries.append(
+                    MediaLedgerEntry(
+                        "database",
+                        f"{table}:{row['id']}:{column}",
+                        relative_path,
+                        media.sha256,
+                        media.size,
+                        "REVIEW",
+                    )
+                )
     blob_entries: list[MediaLedgerEntry] = []
     seen_digests: set[str] = set()
     for media in media_manifest:
@@ -1116,6 +1144,8 @@ def run_migration(
                         if stage == "people"
                         else migrate_sevadars(context, source, validated_decisions)
                         if stage == "sevadars"
+                        else migrate_evidence(context, source, validated_decisions)
+                        if stage == "evidence"
                         else migrate_operations(
                             context,
                             source,

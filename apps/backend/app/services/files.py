@@ -155,6 +155,7 @@ def ingest_image(
     y: float = 0,
     width: float = 1,
     height: float = 1,
+    commit: bool = True,
 ) -> File:
     """Validate + normalize an image, store it, and create the authoritative row."""
     data, content_type, ext = _validate_and_normalize_image(
@@ -184,8 +185,12 @@ def ingest_image(
             image_height=_HEADSHOT_SIZE[1],
         )
         db.add(f)
-        db.commit()
-        db.refresh(f)
+        if commit:
+            db.commit()
+            db.refresh(f)
+        else:
+            db.flush()
+            db.refresh(f)
         return f
     except Exception:
         # Compensate: never leave an orphan blob if the row write fails. Guard the
