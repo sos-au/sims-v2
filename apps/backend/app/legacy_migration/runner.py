@@ -877,26 +877,26 @@ def _build_media_ledger(
         database_entries.append(
             MediaLedgerEntry(
                 "database",
-                f"sevamgmt_sevadar:{row[0]}:image",
+                f"sevamgmt_sevadar:{row['id']}:image",
                 relative_path,
                 media.sha256 if media is not None else source_ref.source_row_hash,
                 media.size if media is not None else 0,
                 "MIGRATE" if media is not None else "REVIEW",
             )
         )
-    for table, column in (
-        ("sevamgmt_sevadar_certificate", "document"),
-        ("sevamgmt_sevadar_document", "document_path"),
-        ("sangat_person", "phonetree_form"),
-        ("sangat_family", "family_phonetree_form"),
+    for table, column, primary_key in (
+        ("sevamgmt_sevadar_certificate", "document", "id"),
+        ("sevamgmt_sevadar_document", "document_path", "id"),
+        ("sangat_person", "phonetree_form", "id"),
+        ("sangat_family", "family_phonetree_form", "family_id"),
     ):
-        for row in source.execute(f'SELECT * FROM "{table}" ORDER BY "id"'):
+        for row in source.execute(f'SELECT * FROM "{table}" ORDER BY "{primary_key}"'):
             value = row[column]
             if value is None or not str(value).strip():
                 continue
             relative_path = _canonical_media_path(value)
             referenced_paths.add(relative_path)
-            source_ref = SourceRef.from_row(table, row["id"], dict(row))
+            source_ref = SourceRef.from_row(table, row[primary_key], dict(row))
             media = manifest_by_path.get(relative_path)
             database_entries.append(
                 MediaLedgerEntry(

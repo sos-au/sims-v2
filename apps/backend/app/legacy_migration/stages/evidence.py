@@ -82,18 +82,19 @@ def _file(context: MigrationContext, ref: SourceRef, row: Mapping[str, Any], sev
 
 
 def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issues: list[str], session: Session) -> None:
-    for table, column, label in (("sangat_person", "phonetree_form", "person_phonetree"), ("sangat_family", "family_phonetree_form", "family_phonetree")):
-        for row in _rows(source, table, '"id"'):
+    for table, column, label, primary_key in (("sangat_person", "phonetree_form", "person_phonetree", "id"), ("sangat_family", "family_phonetree_form", "family_phonetree", "family_id")):
+        for row in _rows(source, table, f'"{primary_key}"'):
             value = row[column]
             if value is None or not str(value).strip():
                 continue
-            ref = SourceRef.from_row(table, row["id"], dict(row))
-            source_reference = f"{table}:{row['id']}:{column}"
+            source_id = row[primary_key]
+            ref = SourceRef.from_row(table, source_id, dict(row))
+            source_reference = f"{table}:{source_id}:{column}"
             try:
                 destination, checksum, size = _copy_media(context, ref, value, source_reference)
-                context.media_references.setdefault(label, []).append({"source_table": table, "source_primary_key": row["id"], "relative_path": str(value).replace("\\", "/"), "sha256": checksum, "size": size, "destination": destination})
+                context.media_references.setdefault(label, []).append({"source_table": table, "source_primary_key": source_id, "relative_path": str(value).replace("\\", "/"), "sha256": checksum, "size": size, "destination": destination})
                 if table == "sangat_family":
-                    family_id = str(context.target_id(table, row["id"]))
+                    family_id = str(context.target_id(table, source_id))
                     file = File(
                         id=str(context.target_id("file", source_reference)),
                         entity_type="family",
@@ -169,7 +170,7 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
                             key = (values["cert_name_id"], centre_id)
                             target_type = cert_targets.get(key)
                             if target_type is None:
-                                target_type = CertificateType(id=str(context.target_id("certificate_type", f"{key[0]}:{key[1]}")), centre_id=centre_id, name="Legacy certificate", created_by=source_type.get("created_by"), updated_by=source_type.get("updated_by"))
+                                target_type = CertificateType(id=str(context.target_id("certificate_type", f"{key[0]}:{key[1]}")), centre_id=centre_id, name=str(source_type.get("name") or "Legacy certificate")[:100], created_by=source_type.get("created_by"), updated_by=source_type.get("updated_by"))
                                 session.add(target_type)
                                 cert_targets[key] = target_type
                             target_id = str(context.target_id(table, values["id"]))

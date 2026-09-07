@@ -12,11 +12,11 @@ Commands run from `apps/backend`:
   - Result: 5 passed.
 - `APP_ENV=test SECRET_KEY=test-only uv run python -m compileall -q app/legacy_migration app/services/files.py`
   - Result: passed with no output.
-- Disposable migration smoke using generated SQLite/media fixture
-  - Result: all migration stages reached expected blocked/reconciliation outcomes; no runner inventory or publication exception.
 - `git diff --check`
   - Result: passed with no output.
+- Disposable migration smoke using generated SQLite/media fixture
+  - Result: all stages reached expected blocked/reconciliation outcomes; no inventory/publication exception.
 
-The media ledger covers database references, unique blobs and unreferenced files. Candidate media is hashed and published beside the candidate database. Missing evidence can use the reviewed `ARCHIVE` decision path and retains metadata with a null file link.
+The media ledger uses source primary-key columns, including `family_id`, and the candidate media tree uses durable digest/publication handling. Family and sevadar media links point to published candidate media. Catalogue names are preserved; archive-only fields are not projected.
 
 No production database or media was used.
