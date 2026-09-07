@@ -43,6 +43,7 @@ from app.legacy_migration.source import (
     open_source,
     iter_row_manifests,
 )
+from app.legacy_migration.media import canonical_media_ledger_path, copy_media_file
 from app.legacy_migration.stages import (
     STAGE_ORDER,
     evidence_decision_issues,
@@ -209,8 +210,13 @@ def _seal_evidence(root: Path) -> None:
     target_root = root / "target"
     directories: list[Path] = []
     files: list[Path] = []
+    target_media = target_root / "media"
     for path in root.rglob("*"):
-        if target_root in path.parents:
+        if (
+            target_root in path.parents
+            and path != target_media
+            and target_media not in path.parents
+        ):
             continue
         if path.is_symlink():
             raise RuntimeError(f"sealed evidence must not be a symlink: {path.name}")
@@ -242,6 +248,26 @@ def _fsync_path(path: Path) -> None:
 def _remove_published_target(path: Path) -> None:
     path.unlink(missing_ok=True)
     _fsync_directory(path.parent)
+def _remove_published_media(path: Path) -> None:
+    if not path.exists() and not path.is_symlink():
+        return
+    if path.is_symlink():
+        path.unlink()
+    else:
+        os.chmod(path, 0o700)
+        for item in path.rglob("*"):
+            if item.is_symlink():
+                item.unlink()
+            elif item.is_dir():
+                os.chmod(item, 0o700)
+            else:
+                os.chmod(item, 0o600)
+        shutil.rmtree(path)
+    if path.exists():
+        raise TargetError(f"published media rollback left stale path: {path}")
+    _fsync_directory(path.parent)
+
+
 
 
 def _publish_target(target: Path, destination: Path) -> None:
@@ -281,24 +307,73 @@ def _publish_target(target: Path, destination: Path) -> None:
     finally:
         if descriptor is not None:
             os.close(descriptor)
+def _validate_migration_storage_contract(media_root: Path) -> None:
+    if settings.STORAGE_BACKEND.strip().lower() != "local":
+        raise TargetError("legacy migration publication requires local file storage")
+    configured_root = Path(settings.STORAGE_LOCAL_ROOT).expanduser().absolute()
+    if configured_root != media_root.absolute():
+        raise TargetError(
+            f"legacy migration media root must match STORAGE_LOCAL_ROOT: {media_root}"
+        )
+
+
 def _publish_media_tree(source: Path, destination: Path) -> None:
-    if destination.exists():
+    if os.path.lexists(destination):
         raise TargetError(f"published media destination already exists: {destination}")
-    if not source.exists():
+    if not os.path.lexists(source):
         return
     if not source.is_dir() or source.is_symlink():
         raise TargetError(f"candidate media source is not a directory: {source}")
     temporary = destination.with_name(f".{destination.name}.publish-{uuid.uuid4().hex}")
+    installed = False
     try:
-        shutil.copytree(source, temporary)
+        temporary.mkdir(parents=True, exist_ok=False)
+        for directory, directories, files in os.walk(source, followlinks=False):
+            directory_path = Path(directory)
+            for name in [*directories, *files]:
+                candidate = directory_path / name
+                if candidate.is_symlink():
+                    raise TargetError(f"candidate media tree contains a symlink: {candidate}")
+            for name in files:
+                candidate = directory_path / name
+                relative = candidate.relative_to(source)
+                copy_media_file(
+                    source,
+                    relative,
+                    temporary,
+                    destination_relative_path=relative,
+                )
         for path in temporary.rglob("*"):
             if path.is_file():
                 os.chmod(path, 0o400)
+                with path.open("rb") as media_file:
+                    os.fsync(media_file.fileno())
+        directories = sorted(
+            (item for item in temporary.rglob("*") if item.is_dir()),
+            key=lambda item: len(item.parts),
+            reverse=True,
+        )
+        for path in directories:
+            os.chmod(path, 0o500)
         os.chmod(temporary, 0o500)
+        for path in [*directories, temporary]:
+            _fsync_directory(path)
         os.replace(temporary, destination)
+        installed = True
         _fsync_directory(destination.parent)
     except Exception as error:
-        shutil.rmtree(temporary, ignore_errors=True)
+        cleanup_error: Exception | None = None
+        try:
+            if installed:
+                _remove_published_media(destination)
+            else:
+                _remove_published_media(temporary)
+        except Exception as failure:
+            cleanup_error = failure
+        if cleanup_error is not None:
+            raise TargetError(
+                f"sealed media publication cleanup was not durable: {destination}"
+            ) from cleanup_error
         raise TargetError(f"sealed media could not be published: {destination}") from error
 
 
@@ -850,7 +925,7 @@ def _stage_sources(source: sqlite3.Connection, config: SourceConfig) -> Iterator
                 primary_key = hashlib.sha256(str(primary_key).encode("utf-8")).hexdigest()
             yield SourceRef(table, primary_key, row.digest)
 def _canonical_media_path(value: Any) -> str:
-    return PurePosixPath(str(value).replace("\\", "/")).as_posix()
+    return canonical_media_ledger_path(value) or ""
 
 
 def _build_media_ledger(
@@ -858,7 +933,9 @@ def _build_media_ledger(
     media_manifest: tuple[MediaManifestEntry, ...],
 ) -> MediaLedger:
     manifest_by_path = {
-        _canonical_media_path(entry.relative_path): entry for entry in media_manifest
+        _canonical_media_path(entry.relative_path): entry
+        for entry in media_manifest
+        if not _canonical_media_path(entry.relative_path).startswith("__unsafe__/")
     }
     referenced_paths: set[str] = set()
     database_entries: list[MediaLedgerEntry] = []
@@ -869,7 +946,8 @@ def _build_media_ledger(
         if image is None or not str(image).strip():
             continue
         relative_path = _canonical_media_path(image)
-        referenced_paths.add(relative_path)
+        if not relative_path.startswith("__unsafe__/"):
+            referenced_paths.add(relative_path)
         source_ref = SourceRef.from_row(
             "sevamgmt_sevadar", row["id"], dict(row)
         )
@@ -895,17 +973,20 @@ def _build_media_ledger(
             if value is None or not str(value).strip():
                 continue
             relative_path = _canonical_media_path(value)
-            referenced_paths.add(relative_path)
+            archive_only = table in {"sangat_person", "sangat_family"}
+            if not archive_only and not relative_path.startswith("__unsafe__/"):
+                referenced_paths.add(relative_path)
             source_ref = SourceRef.from_row(table, row[primary_key], dict(row))
             media = manifest_by_path.get(relative_path)
+            disposition = "ARCHIVED_RETIRED" if archive_only else ("MIGRATE" if media is not None else "REVIEW")
             database_entries.append(
                 MediaLedgerEntry(
                     "database",
-                    f"{table}:{row['id']}:{column}",
+                    f"{table}:{row[primary_key]}:{column}",
                     relative_path,
                     media.sha256 if media is not None else source_ref.source_row_hash,
                     media.size if media is not None else 0,
-                    "MIGRATE" if media is not None else "REVIEW",
+                    disposition,
                 )
             )
     blob_entries: list[MediaLedgerEntry] = []
@@ -1140,6 +1221,7 @@ def run_migration(
                     )
                 )
                 + identity_decision_issues(source, bundle, batch_size=config.batch_size)
+                + sevadars_decision_issues(source, bundle)
                 + evidence_decision_issues(source, source_media)
                 + operations_decision_issues(
                     source,
@@ -1363,30 +1445,59 @@ def run_migration(
                 "assignment_disposition_total": assignment_disposition_total,
             },
         )
-        _seal_evidence(run_root)
-        sealed = True
         published_media = False
         try:
-            _publish_media_tree(run_root / "target" / "media", destination_db.parent / "media")
+            candidate_media_digest, candidate_media_count = _media_tree_digest(
+                run_root / "target" / "media"
+            )
+            candidate_payload = json.loads(candidate.read_text())
+            if (
+                candidate_media_digest != candidate_payload["media_sha256"]
+                or candidate_media_count != candidate_payload["media_file_count"]
+            ):
+                raise RuntimeError("candidate media changed before publication")
+            _seal_evidence(run_root)
+            sealed_media_digest, sealed_media_count = _media_tree_digest(
+                run_root / "target" / "media"
+            )
+            if (
+                sealed_media_digest != candidate_payload["media_sha256"]
+                or sealed_media_count != candidate_payload["media_file_count"]
+            ):
+                raise RuntimeError("candidate media changed while sealing")
+            sealed = True
+            media_root = destination_db.parent / "media"
+            _validate_migration_storage_contract(media_root)
+            if os.path.lexists(media_root):
+                raise TargetError(f"published media root already exists: {media_root}")
+            media_root.mkdir(mode=0o700)
+            published_media = True
+            _publish_media_tree(
+                run_root / "target" / "media" / "blobs",
+                media_root / "blobs",
+            )
+            os.chmod(media_root, 0o500)
+            _fsync_directory(media_root)
             published_media = True
             _publish_target(target, destination_db)
         except Exception as error:
+            failure_error: Exception = error
             if published_media:
                 media_destination = destination_db.parent / "media"
-                for item in media_destination.rglob("*"):
-                    if item.is_file():
-                        os.chmod(item, 0o600)
-                    elif item.is_dir():
-                        os.chmod(item, 0o700)
-                shutil.rmtree(media_destination, ignore_errors=True)
+                try:
+                    _remove_published_media(media_destination)
+                except Exception as cleanup_error:
+                    failure_error = TargetError(
+                        f"{error}; media rollback failed: {cleanup_error}"
+                    )
             receipt: Path | None = None
             try:
                 receipt = _write_publication_failure_receipt(
-                    destination_db, target, run_id, error
+                    destination_db, target, run_id, failure_error
                 )
             except Exception:
                 pass
-            failure = str(error)
+            failure = str(failure_error)
             if receipt is not None:
                 failure = f"{failure} (failure receipt: {receipt})"
             failed = StageResult("runner", RunStatus.FAILED, error=failure)
@@ -1400,9 +1511,17 @@ def run_migration(
         engine.dispose()
         if sealed:
             return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
-        shutil.rmtree(run_root, ignore_errors=True)
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
         stage_results.append(failed)
+        try:
+            _write_final_report(run_root, RunStatus.FAILED, stage_results, issue_ids)
+        except Exception:
+            pass
+        candidate_root = run_root / "target"
+        try:
+            shutil.rmtree(candidate_root, ignore_errors=False)
+        except FileNotFoundError:
+            pass
         return MigrationResult(
             run_id, RunStatus.FAILED, target, tuple(stage_results)
         )

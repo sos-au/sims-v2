@@ -587,7 +587,11 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
     )
     for f in stale:
         if not dry_run:
-            storage.delete(f.storage_key)
+            shared = db.exec(
+                select(File.id).where(File.storage_key == f.storage_key, File.id != f.id)
+            ).first()
+            if shared is None:
+                storage.delete(f.storage_key)
             db.delete(f)
             db.commit()
         purged += 1

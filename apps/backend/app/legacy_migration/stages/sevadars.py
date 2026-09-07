@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
@@ -26,7 +27,13 @@ from app.legacy_migration.types import (
     StageResult,
     issue_id_for,
 )
-from app.legacy_migration.media import copy_media_file
+from app.legacy_migration.media import (
+    MediaCopyError,
+    canonical_media_ledger_path,
+    copy_media_file,
+    safe_media_path,
+    validate_media_content,
+)
 from app.models.file import File
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
@@ -82,8 +89,16 @@ def _issue(
 ) -> str:
     issue = MigrationIssue(kind, source_ref, summary)
     context.add_issue(issue)
-    if record:
-        _record(context, source_ref, Disposition.QUARANTINED, reason=summary)
+    if record and context.ledger is not None:
+        already_recorded = next(
+            context.ledger.iter_records(
+                source_table=source_ref.source_table,
+                source_primary_key=source_ref.source_primary_key,
+            ),
+            None,
+        )
+        if already_recorded is None:
+            _record(context, source_ref, Disposition.QUARANTINED, reason=summary)
     return issue.issue_id
 
 
@@ -155,14 +170,56 @@ def _token(row: Mapping[str, Any]) -> str | None:
     if not isinstance(value, str):
         raise MappingError("legacy QR token is not text")
     return value if value.strip() else None
+def _record_photo_failure(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    value: Any,
+    *,
+    disposition: str = "REVIEW",
+) -> None:
+    media_ledger = getattr(context, "media_ledger", None)
+    ledger_path = canonical_media_ledger_path(value)
+    if media_ledger is None or ledger_path is None:
+        return
+    source_reference = f"{source_ref.source_table}:{source_ref.source_primary_key}:image"
+    if any(entry.source_reference == source_reference for entry in media_ledger.entries):
+        return
+    media_hash = source_ref.source_row_hash
+    size = 0
+    root = getattr(context, "source_media_root", None)
+    if isinstance(value, str) and root is not None:
+        try:
+            media = hash_media_file(root, safe_media_path(value.strip()))
+        except (MediaCopyError, SourceError):
+            pass
+        else:
+            media_hash = media.sha256
+            size = media.size
+    media_ledger.add_entry(
+        MediaLedgerEntry(
+            "database",
+            source_reference,
+            ledger_path,
+            media_hash,
+            size,
+            disposition,
+        )
+    )
+
+
 def _photo_reference(
-    context: MigrationContext, source_ref: SourceRef, value: Any, session: Session | None
+    context: MigrationContext,
+    source_ref: SourceRef,
+    value: Any,
+    session: Session | None,
+    *,
+    record_ledger: bool = True,
 ) -> str | None:
-    if value is None or not str(value).strip():
+    if value is None:
         return None
-    relative = PurePosixPath(str(value).replace("\\", "/"))
-    if relative.is_absolute() or ".." in relative.parts or "." in relative.parts:
-        raise MappingError("photo reference must be relative and normalised")
+    if not isinstance(value, str) or not value.strip():
+        raise MediaCopyError("photo reference must be non-blank text")
+    relative = safe_media_path(str(value).strip())
     root = getattr(context, "source_media_root", None)
     if root is None:
         media_hash = source_ref.source_row_hash
@@ -179,7 +236,25 @@ def _photo_reference(
             media_hash = media.sha256
             size = media.size
             missing = False
+    media_ledger = getattr(context, "media_ledger", None)
+    if not missing and root is not None and session is None:
+        validate_media_content(root, relative)
     if not missing and root is not None and session is not None:
+        try:
+            content_type = validate_media_content(root, relative)
+        except MediaCopyError:
+            if record_ledger and media_ledger is not None:
+                media_ledger.add_entry(
+                    MediaLedgerEntry(
+                        "database",
+                        f"{source_ref.source_table}:{source_ref.source_primary_key}:image",
+                        canonical_media_ledger_path(value) or "__unsafe__",
+                        media_hash,
+                        size,
+                        "REVIEW",
+                    )
+                )
+            raise
         result = copy_media_file(
             root,
             relative,
@@ -193,9 +268,9 @@ def _photo_reference(
             entity_type="sevadar",
             entity_id=str(context.target_id(_SEVADAR_TABLE, source_ref.source_primary_key)),
             document_type="profile_photo",
-            storage_key=f"media/{result.destination.relative_to(context.media_staging_root).as_posix()}",
+            storage_key=result.destination.relative_to(context.media_staging_root).as_posix(),
             original_filename=relative.name[:255],
-            content_type="application/octet-stream",
+            content_type=content_type,
             size_bytes=size,
             checksum=media_hash,
             created_by=None,
@@ -207,29 +282,30 @@ def _photo_reference(
             sevadar.photo_file_id = file.id
     disposition = "MIGRATE" if not missing else "REVIEW"
     media_ledger = getattr(context, "media_ledger", None)
-    if media_ledger is not None and session is not None:
+    if record_ledger and media_ledger is not None:
         media_ledger.add_entry(
             MediaLedgerEntry(
                 "database",
                 f"{source_ref.source_table}:{source_ref.source_primary_key}:image",
-                relative.as_posix(),
+                canonical_media_ledger_path(value) or "__unsafe__",
                 media_hash,
                 size,
                 disposition,
             )
         )
-    context.media_references.setdefault("sevadar_photo", []).append(
-        {
-            "source_table": source_ref.source_table,
-            "source_primary_key": source_ref.source_primary_key,
-            "source_row_hash": source_ref.source_row_hash,
-            "relative_path": relative.as_posix(),
-            "sha256": media_hash,
-            "size": size,
-            "disposition": disposition,
-            "missing": missing,
-        }
-    )
+    if record_ledger:
+        context.media_references.setdefault("sevadar_photo", []).append(
+            {
+                "source_table": source_ref.source_table,
+                "source_primary_key": source_ref.source_primary_key,
+                "source_row_hash": source_ref.source_row_hash,
+                "relative_path": canonical_media_ledger_path(value) or "__unsafe__",
+                "sha256": media_hash,
+                "size": size,
+                "disposition": disposition,
+                "missing": missing,
+            }
+        )
     return "PHOTO_MEDIA_MISSING" if missing else "PHOTO_MEDIA_REVIEW"
 
 
@@ -330,7 +406,7 @@ def _preflight(
             else:
                 mark(source_id, f"LANGUAGE_MAPPING_INVALID::{error}")
         try:
-            _photo_reference(context, source_ref, values.get("image"), None)
+            _photo_reference(context, source_ref, values.get("image"), None, record_ledger=False)
             card_id = _card_identifier(source_id)
             previous = card_ids.setdefault(card_id, source_id)
             if previous != source_id:
@@ -600,10 +676,15 @@ def migrate_sevadars(
             for row in _rows(source, _SEVADAR_TABLE, '"id"'):
                 values = dict(row)
                 source_id = values["id"]
-                if source_id in preflight:
-                    continue
                 source_ref = SourceRef.from_row(_SEVADAR_TABLE, source_id, values)
+                if source_id in preflight:
+                    try:
+                        _photo_reference(context, source_ref, values.get("image"), None)
+                    except (MappingError, MediaCopyError, SourceError):
+                        _record_photo_failure(context, source_ref, values.get("image"))
+                    continue
                 target_id = str(context.target_id(_SEVADAR_TABLE, source_id))
+                sevadar: Sevadar | None = None
                 row_migrated = False
                 try:
                     person_id = values.get("person_id")
@@ -637,7 +718,11 @@ def migrate_sevadars(
                     sevadar = Sevadar(**mapped, created_at=created_at, updated_at=updated_at)
                     session.add(sevadar)
                     session.flush()
-                    _photo_reference(context, source_ref, values.get("image"), session)
+                    try:
+                        _photo_reference(context, source_ref, values.get("image"), session)
+                    except (MediaCopyError, SourceError):
+                        _record_photo_failure(context, source_ref, values.get("image"))
+                        raise
                     for contact in contacts:
                         session.add(contact)
                     alias_external_id = str(source_id)
@@ -676,6 +761,8 @@ def migrate_sevadars(
                         )
                     row_migrated = True
                 except (MappingError, TypeError, ValueError) as error:
+                    if sevadar is not None:
+                        session.delete(sevadar)
                     issue_ids.append(_issue(context, "SEVADAR_MAPPING_INVALID", source_ref, str(error)))
                 if not row_migrated:
                     continue

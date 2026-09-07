@@ -2,18 +2,38 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import sqlite3
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from app.legacy_migration.ledger import MediaLedgerEntry
+from app.legacy_migration.manifest import build_media_manifest, hash_media_file
+from app.legacy_migration.source import SourceError
 from app.legacy_migration.media import (
     MediaCopyError,
+    canonical_media_ledger_path,
     copy_media_file,
     safe_media_path,
+    validate_media_content,
 )
-from app.services.files import ingest_image
+from app.legacy_migration.runner import (
+    TargetError,
+    _build_media_ledger,
+    _publish_media_tree,
+    _remove_published_media,
+    run_migration,
+)
+from app.legacy_migration.stages.evidence import _decision, evidence_decision_issues
+from app.legacy_migration.types import RunStatus, SourceRef, issue_id_for
+from app.core.time import utc_now_naive
+from app.models.file import File
+from app.services.files import ingest_image, purge_files
+from app.storage.local import LocalDiskStorage
+from tests.helpers.legacy_database import build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -58,6 +78,53 @@ def test_media_paths_and_symlinks_are_rejected_without_writing(tmp_path: Path) -
     assert tuple(target.rglob("*")) == ()
 
 
+def test_known_media_extensions_require_matching_signature(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    invalid = source / "photo.jpg"
+    invalid.write_bytes(b"not a jpeg")
+    with pytest.raises(MediaCopyError):
+        validate_media_content(source, safe_media_path("photo.jpg"))
+    valid = source / "photo.png"
+    valid.write_bytes(b"\x89PNG\r\n\x1a\n" + b"payload")
+    assert validate_media_content(source, safe_media_path("photo.png")) == "image/png"
+
+
+def test_hash_media_rejects_oversized_file_before_read(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    oversized = source / "large.bin"
+    with oversized.open("wb") as stream:
+        stream.truncate(100 * 1024 * 1024 + 1)
+
+    with pytest.raises(SourceError, match="size bound"):
+        hash_media_file(source, "large.bin")
+
+
+def test_word_media_extensions_require_container_signatures(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "proof.doc").write_bytes(b"not an OLE document")
+    (source / "proof.docx").write_bytes(b"not an OOXML package")
+
+    with pytest.raises(MediaCopyError):
+        validate_media_content(source, safe_media_path("proof.doc"))
+    with pytest.raises(MediaCopyError):
+        validate_media_content(source, safe_media_path("proof.docx"))
+
+    (source / "proof.doc").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"payload")
+    (source / "proof.docx").write_bytes(b"PK\x03\x04" + b"payload")
+    assert validate_media_content(source, safe_media_path("proof.doc")) == "application/msword"
+    assert validate_media_content(source, safe_media_path("proof.docx")) == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def test_media_paths_reject_drives_and_non_text_values() -> None:
+    for value in ("C:/photo.jpg", "~/photo.jpg"):
+        with pytest.raises(MediaCopyError):
+            safe_media_path(value)
+    assert canonical_media_ledger_path(123) is not None
+
+
 def test_ingest_image_can_join_transaction_without_committing(monkeypatch: pytest.MonkeyPatch) -> None:
     # The service contract is checked without relying on a production storage backend.
     assert "commit" in __import__("inspect").signature(ingest_image).parameters
@@ -68,3 +135,401 @@ def test_media_ledger_accepts_retired_and_approved_missing_dispositions() -> Non
     for disposition in ("ARCHIVED_RETIRED", "MISSING_APPROVED", "QUARANTINED"):
         entry = MediaLedgerEntry("unreferenced", None, "docs/proof.pdf", digest, 0, disposition)
         assert entry.disposition == disposition
+
+
+def test_unsafe_ledger_namespace_cannot_resolve_to_source_media(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    value = "../escape.pdf"
+    unsafe_path = canonical_media_ledger_path(value)
+    assert unsafe_path is not None
+    collision = fixture.media_root / unsafe_path
+    collision.parent.mkdir(parents=True)
+    collision.write_bytes(b"%PDF-1.4\ncollision")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar_document SET document_path = ? WHERE id = ?",
+            (value, 901),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    with fixture.connect() as source:
+        ledger = _build_media_ledger(source, build_media_manifest(fixture.media_root))
+
+    entry = next(
+        item
+        for item in ledger._expected or ()
+        if item[0] == "database"
+        and item[1] == "sevamgmt_sevadar_document:901:document_path"
+    )
+    assert entry[2] == unsafe_path
+    assert entry[4] == 0
+
+
+
+
+def test_evidence_decision_requires_evidence_issue_identity() -> None:
+    ref = SourceRef("sangat_family", "200", "a" * 64)
+    unrelated = {
+        "issue_id": issue_id_for(
+            "FAMILY_CENTRE_UNRESOLVED",
+            ref.source_table,
+            ref.source_primary_key,
+            ref.source_row_hash,
+        ),
+        "resolution": "ARCHIVE",
+    }
+
+    assert _decision((unrelated,), ref) is None
+
+def test_family_media_uses_family_id_in_preflight_and_ledger(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    family_media = fixture.media_root / "families" / "200.pdf"
+    family_media.parent.mkdir()
+    family_media.write_bytes(b"family evidence")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sangat_family SET family_phonetree_form = ? WHERE family_id = ?",
+            ("families/200.pdf", "200"),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    with fixture.connect() as source:
+        issues = evidence_decision_issues(source, fixture.media_root)
+        ledger = _build_media_ledger(source, build_media_manifest(fixture.media_root))
+
+    assert not any(issue.source.source_table == "sangat_family" for issue in issues)
+    assert any(
+        entry[1] == "sangat_family:200:family_phonetree_form"
+        for entry in ledger._expected or ()
+        if entry[0] == "database"
+    )
+
+
+def test_published_media_rollback_removes_read_only_root(tmp_path: Path) -> None:
+    root = tmp_path / "media"
+    nested = root / "blobs" / "aa"
+    nested.mkdir(parents=True)
+    (nested / "blob").write_bytes(b"sealed")
+    os.chmod(nested / "blob", 0o400)
+    os.chmod(nested, 0o500)
+    os.chmod(root / "blobs", 0o500)
+    os.chmod(root, 0o500)
+    _remove_published_media(root)
+
+    assert not root.exists()
+
+
+def test_published_media_seals_nested_directories(tmp_path: Path) -> None:
+    source = tmp_path / "candidate"
+    nested = source / "blobs" / "aa"
+    nested.mkdir(parents=True)
+    (nested / "blob").write_bytes(b"sealed")
+    destination = tmp_path / "published"
+
+    _publish_media_tree(source, destination)
+
+    assert destination.stat().st_mode & 0o777 == 0o500
+    assert (destination / "blobs").stat().st_mode & 0o777 == 0o500
+    assert (destination / "blobs" / "aa").stat().st_mode & 0o777 == 0o500
+    assert (destination / "blobs" / "aa" / "blob").stat().st_mode & 0o777 == 0o400
+
+
+def test_published_media_rejects_dangling_destination_symlink(tmp_path: Path) -> None:
+    source = tmp_path / "candidate"
+    source.mkdir()
+    (source / "blob").write_bytes(b"sealed")
+    destination = tmp_path / "published"
+    os.symlink(tmp_path / "missing", destination)
+
+    with pytest.raises(TargetError):
+        _publish_media_tree(source, destination)
+
+
+
+def test_published_media_rejects_source_symlink(tmp_path: Path) -> None:
+    source = tmp_path / "candidate"
+    source.mkdir()
+    external = tmp_path / "outside"
+    external.write_bytes(b"must not publish")
+    (source / "blob").symlink_to(external)
+
+    with pytest.raises(TargetError):
+        _publish_media_tree(source, tmp_path / "published")
+
+def test_published_media_post_replace_fsync_failure_rolls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "candidate"
+    source.mkdir()
+    (source / "blob").write_bytes(b"sealed")
+    destination = tmp_path / "published"
+
+    def fail_fsync(_: Path) -> None:
+        raise OSError("synthetic fsync failure")
+
+    monkeypatch.setattr("app.legacy_migration.runner._fsync_directory", fail_fsync)
+
+    with pytest.raises(TargetError):
+        _publish_media_tree(source, destination)
+
+    assert not destination.exists()
+    assert tuple(tmp_path.glob(".published.publish-*")) == ()
+
+
+
+def test_blank_document_path_is_quarantined_without_empty_media_ledger_path(
+    tmp_path: Path,
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar_document SET document_path = ? WHERE id = ?",
+            ("   ", 901),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    media_records = [
+        line
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    assert all('"relative_path":""' not in line for line in media_records)
+
+
+def test_invalid_evidence_content_records_one_review_entry(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    invalid = fixture.media_root / "docs" / "800.pdf"
+    invalid.parent.mkdir()
+    invalid.write_bytes(b"not a PDF")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar_certificate SET document = ? WHERE id = ?",
+            ("docs/800.pdf", 800),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    certificate = [
+        item
+        for item in records
+        if item["source_reference"] == "sevamgmt_sevadar_certificate:800:document"
+    ]
+    assert len(certificate) == 1
+    assert certificate[0]["disposition"] == "REVIEW"
+
+
+def test_invalid_auxiliary_content_records_one_review_entry(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    invalid = fixture.media_root / "families" / "200.pdf"
+    invalid.parent.mkdir()
+    invalid.write_bytes(b"not a PDF")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sangat_family SET family_phonetree_form = ? WHERE family_id = ?",
+            ("families/200.pdf", "200"),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    family = [
+        item
+        for item in records
+        if item["source_reference"] == "sangat_family:200:family_phonetree_form"
+    ]
+    assert len(family) == 1
+    assert family[0]["disposition"] == "REVIEW"
+
+
+def test_photo_copy_failure_records_review_media_identity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+
+    def fail_copy(*_args: object, **_kwargs: object) -> None:
+        raise MediaCopyError("synthetic destination failure")
+
+    monkeypatch.setattr(
+        "app.legacy_migration.stages.sevadars.copy_media_file",
+        fail_copy,
+    )
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    photo = next(
+        item
+        for item in records
+        if item["source_reference"] == "sevamgmt_sevadar:600:image"
+    )
+    assert photo["disposition"] == "REVIEW"
+    assert photo["size"] == fixture.media_manifest[0].size
+
+
+def test_invalid_evidence_date_is_quarantined_not_approved_media(
+    tmp_path: Path,
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar_certificate SET expiry_date = ?, document = ? WHERE id = ?",
+            ("not-a-date", "photos/600.bin", 800),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    certificate = next(
+        record
+        for record in records
+        if record["source_table"] == "sevamgmt_sevadar_certificate"
+    )
+    assert certificate["disposition"] == "QUARANTINED"
+    media_records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    certificate_media = next(
+        record
+        for record in media_records
+        if record["source_reference"] == "sevamgmt_sevadar_certificate:800:document"
+    )
+    assert certificate_media["disposition"] == "MIGRATE"
+    assert certificate_media["size"] == fixture.media_manifest[0].size
+
+
+def test_unsafe_document_path_is_blocked_with_safe_ledger_identity(
+    tmp_path: Path,
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar_document SET document_path = ? WHERE id = ?",
+            ("../escape.pdf", 901),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line
+    ]
+    document = next(
+        record
+        for record in records
+        if record["source_reference"] == "sevamgmt_sevadar_document:901:document_path"
+    )
+    assert document["relative_path"].startswith("__unsafe__/")
+
+
+def test_purge_files_keeps_blob_referenced_by_live_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = LocalDiskStorage(str(tmp_path / "storage"))
+    storage.save("shared/blob", b"shared", "application/octet-stream")
+    old = utc_now_naive() - timedelta(days=8)
+    deleted = File(
+        id="deleted",
+        entity_type="sevadar",
+        entity_id="600",
+        document_type="document",
+        storage_key="shared/blob",
+        content_type="application/octet-stream",
+        deleted_at=old,
+        created_at=old,
+        updated_at=old,
+    )
+    live = File(
+        id="live",
+        entity_type="sevadar",
+        entity_id="601",
+        document_type="document",
+        storage_key="shared/blob",
+        content_type="application/octet-stream",
+    )
+
+    class Result:
+        def __init__(self, rows: list[File]) -> None:
+            self._rows = rows
+
+        def all(self) -> list[File]:
+            return self._rows
+        def first(self) -> File | None:
+            return self._rows[0] if self._rows else None
+
+    class FakeSession:
+        def __init__(self) -> None:
+            self.rows = [deleted, live]
+            self.calls = 0
+
+        def execute(self, *_args: object, **_kwargs: object) -> None:
+            return None
+
+        def exec(self, *_args: object, **_kwargs: object) -> Result:
+            self.calls += 1
+            return Result([deleted] if self.calls == 1 else list(self.rows))
+
+        def delete(self, row: File) -> None:
+            self.rows.remove(row)
+
+        def commit(self) -> None:
+            return None
+
+    monkeypatch.setattr("app.services.files.get_storage", lambda: storage)
+    result = purge_files(FakeSession())
+
+    assert result["purged_deleted"] == 1
+    assert storage.exists("shared/blob")

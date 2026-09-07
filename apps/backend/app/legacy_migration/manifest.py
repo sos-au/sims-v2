@@ -8,9 +8,10 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterator
-
 from app.legacy_migration.source import SourceConfig, SourceError
 from app.legacy_migration.types import canonical_media_manifest_digest
+DEFAULT_MAX_MEDIA_BYTES = 100 * 1024 * 1024
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,15 +81,19 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
     relative = _relative_path(relative_path)
     descriptor = _open_relative_file(root, relative)
     reopened_descriptor: int | None = None
+    digest = hashlib.sha256()
+    size = 0
     try:
         before = os.fstat(descriptor)
         if not stat.S_ISREG(before.st_mode):
             raise SourceError(f"media path is not a regular file: {relative.as_posix()}")
-        digest = hashlib.sha256()
-        size = 0
+        if before.st_size > DEFAULT_MAX_MEDIA_BYTES:
+            raise SourceError(f"media file exceeds the configured size bound: {relative.as_posix()}")
         with os.fdopen(os.dup(descriptor), "rb", buffering=0) as media_file:
             while chunk := media_file.read(chunk_size):
                 size += len(chunk)
+                if size > DEFAULT_MAX_MEDIA_BYTES:
+                    raise SourceError(f"media file exceeds the configured size bound: {relative.as_posix()}")
                 digest.update(chunk)
         after = os.fstat(descriptor)
         reopened_descriptor = _open_relative_file(root, relative)
@@ -113,11 +118,15 @@ def _hash_directory_entry(directory_descriptor: int, name: str, relative: str, c
         before = os.fstat(descriptor)
         if not stat.S_ISREG(before.st_mode):
             raise SourceError(f"media path is not a regular file: {relative}")
+        if before.st_size > DEFAULT_MAX_MEDIA_BYTES:
+            raise SourceError(f"media file exceeds the configured size bound: {relative}")
         digest = hashlib.sha256()
         size = 0
         with os.fdopen(os.dup(descriptor), "rb", buffering=0) as media_file:
             while chunk := media_file.read(chunk_size):
                 size += len(chunk)
+                if size > DEFAULT_MAX_MEDIA_BYTES:
+                    raise SourceError(f"media file exceeds the configured size bound: {relative}")
                 digest.update(chunk)
         after = os.fstat(descriptor)
         reopened_descriptor = os.open(name, file_flags, dir_fd=directory_descriptor)

@@ -33,14 +33,63 @@ def safe_media_path(value: str | os.PathLike[str]) -> PurePosixPath:
     raw = os.fspath(value)
     if not isinstance(raw, str) or not raw or "\x00" in raw:
         raise MediaCopyError("media path must be a non-empty text value")
-    normalised = raw.replace("\\", "/")
+    normalised = raw.replace("\\", "/").strip()
     raw_parts = normalised.split("/")
     if any(part in {"", ".", ".."} for part in raw_parts):
+        raise MediaCopyError("media path must be relative and normalised")
+    if raw_parts[0] == "__unsafe__" or normalised.startswith("~") or ":" in raw_parts[0]:
         raise MediaCopyError("media path must be relative and normalised")
     path = PurePosixPath(normalised)
     if path.is_absolute() or not path.parts:
         raise MediaCopyError("media path must be relative and normalised")
     return path
+def canonical_media_ledger_path(value: str | os.PathLike[str] | None) -> str | None:
+    """Return one stable ledger path for valid, blank or unsafe references."""
+    if value is None:
+        return None
+    if not isinstance(value, (str, os.PathLike)):
+        raw = str(value)
+        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        return f"__unsafe__/{digest}"
+    raw = os.fspath(value)
+    if not isinstance(raw, str):
+        digest = hashlib.sha256(str(raw).encode("utf-8")).hexdigest()
+        return f"__unsafe__/{digest}"
+    normalised = raw.replace("\\", "/").strip()
+    if not normalised:
+        return None
+    try:
+        return safe_media_path(normalised).as_posix()
+    except MediaCopyError:
+        digest = hashlib.sha256(normalised.encode("utf-8")).hexdigest()
+        return f"__unsafe__/{digest}"
+def validate_media_content(root: Path, relative: PurePosixPath) -> str:
+    """Validate bounded signatures for known media extensions."""
+    suffix = relative.suffix.lower()
+    expected = {
+        ".jpg": ("image/jpeg", (b"\xff\xd8\xff",)),
+        ".jpeg": ("image/jpeg", (b"\xff\xd8\xff",)),
+        ".png": ("image/png", (b"\x89PNG\r\n\x1a\n",)),
+        ".gif": ("image/gif", (b"GIF87a", b"GIF89a")),
+        ".webp": ("image/webp", (b"RIFF",)),
+        ".pdf": ("application/pdf", (b"%PDF-",)),
+        ".doc": ("application/msword", (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",)),
+        ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", (b"PK\x03\x04",)),
+    }.get(suffix)
+    if expected is None:
+        return "application/octet-stream"
+    content_type, signatures = expected
+    try:
+        with (Path(root) / relative).open("rb") as media_file:
+            prefix = media_file.read(16)
+    except OSError as error:
+        raise MediaCopyError(f"cannot read media content: {error}") from error
+    if not any(prefix.startswith(signature) for signature in signatures):
+        raise MediaCopyError(f"media content does not match {relative.name}")
+    if suffix == ".webp" and prefix[8:12] != b"WEBP":
+        raise MediaCopyError(f"media content does not match {relative.name}")
+    return content_type
+
 
 def _root(root: Path) -> Path:
     root = Path(root).expanduser().absolute()
@@ -227,6 +276,8 @@ __all__ = [
     "DEFAULT_COPY_CHUNK_SIZE",
     "DEFAULT_MAX_MEDIA_BYTES",
     "MediaCopyError",
+    "canonical_media_ledger_path",
+    "validate_media_content",
     "MediaCopyResult",
     "copy_media_file",
     "copy_referenced_media",
