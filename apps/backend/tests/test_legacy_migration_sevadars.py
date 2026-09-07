@@ -81,7 +81,7 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
         json.loads(line)
         for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
     ]
-    assert sum(record["source_kind"] == "database" for record in media_records) == 2
+    assert sum(record["source_kind"] == "database" for record in media_records) == 3
     assert sum(record["source_kind"] == "blob" for record in media_records) == 1
 
 
