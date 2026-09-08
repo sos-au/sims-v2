@@ -253,6 +253,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
       return;
     }
     setToken(nextToken);
+    window.history.replaceState(null, "", "/check-in");
     setResolved(null);
     setResolvedToken("");
     setCheckedIn(null);
@@ -277,6 +278,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     initialTokenHandled.current = initialToken;
     const nextToken = extractQrToken(initialToken);
     if (!nextToken) return;
+    window.history.replaceState(null, "", "/check-in");
     const requestGeneration = ++previewGenerationRef.current;
     preview.mutate(
       { token: nextToken },
@@ -292,8 +294,8 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           setError(apiDetail(requestError, "QR credential not found.")),
       },
     );
-    window.history.replaceState({}, "", "/check-in");
   }, [initialToken, preview]);
+
 
   function confirmCheckIn() {
     if (!resolved || token !== resolvedToken || !resolved.can_check_in) return;
