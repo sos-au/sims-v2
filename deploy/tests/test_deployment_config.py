@@ -69,6 +69,15 @@ class DeploymentConfigurationTests(unittest.TestCase):
             self.env_example,
         )
 
+    def test_backup_current_database_mount_allows_sqlite_checkpoint(self) -> None:
+        backup = self.compose.split("  backup:\n", 1)[1].split(
+            "\nnetworks:\n", 1
+        )[0]
+        self.assertIn(
+            "      - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current:/data:rw",
+            backup,
+        )
+
     def test_production_example_secret_is_not_validator_accepted(self) -> None:
         secret = next(
             line.split("=", 1)[1]

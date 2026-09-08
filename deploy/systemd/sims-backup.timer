@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule SIMS verified application backups
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+Persistent=yes
+RandomizedDelaySec=15m
+Unit=sims-backup.service
+
+[Install]
+WantedBy=timers.target

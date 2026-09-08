@@ -169,9 +169,8 @@ services:
     image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
     user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
     volumes:
-      - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current:/data:ro
+      - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current:/data:rw
       - ${SIMS_BACKUP_DIR:?Set SIMS_BACKUP_DIR}:/backups:rw
-      - ${SIMS_BACKUP_PASSPHRASE_FILE:?Set SIMS_BACKUP_PASSPHRASE_FILE}:/run/secrets/backup-passphrase:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=128m
@@ -187,7 +186,7 @@ services:
       - >-
         from pathlib import Path;
         from desktop_backup import create_verified_backup;
-        archive = create_verified_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase'));
+        archive = create_verified_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'));
         raise SystemExit(0 if archive else 1)
 
 networks:
