@@ -32,6 +32,8 @@ from app.legacy_migration.ledger import (
     write_ledgers,
 )
 from app.legacy_migration.archive import verify_archive
+from app.legacy_migration.reconcile import _reject_sqlite_sidecars, reconciliation_payload_digest, run_target_checks
+from app.legacy_migration.reports import final_report_payload_digest
 from app.legacy_migration.manifest import (
     MediaManifestEntry,
     build_media_manifest,
@@ -117,6 +119,10 @@ def _assert_fresh_target(path: Path) -> Path:
         current /= component
         if current.is_symlink():
             raise TargetError("destination path must not contain symlink components")
+    try:
+        _reject_sqlite_sidecars(absolute)
+    except ValueError as error:
+        raise TargetError(str(error)) from error
     if absolute.exists():
         raise TargetError("destination target must be empty and run-owned; use a new path")
     _mkdir_durable(absolute.parent)
@@ -845,6 +851,38 @@ def _assignment_disposition_breakdown(ledger: DispositionLedger) -> dict[str, in
     return breakdown
 
 
+def _report_counts(
+    source: sqlite3.Connection,
+    session: Session,
+    stages: list[StageResult],
+    issue_ids: list[str],
+) -> dict[str, int]:
+    counts: dict[str, int] = {"issues": len(issue_ids)}
+    source_tables = source.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+    ).fetchall()
+    for (table,) in source_tables:
+        if not str(table).startswith("sqlite_"):
+            counts[f"source:{table}"] = int(
+                source.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            )
+    target_connection = session.connection()
+    target_tables = list(
+        target_connection.execute(
+            sa.text("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        ).scalars()
+    )
+    for table in target_tables:
+        if not str(table).startswith("sqlite_"):
+            counts[f"target:{table}"] = int(
+                target_connection.execute(sa.text(f'SELECT COUNT(*) FROM "{table}"')).scalar_one()
+            )
+    for result in stages:
+        counts[f"stage:{result.stage}:processed"] = result.processed
+        counts[f"stage:{result.stage}:issues"] = len(result.issue_ids)
+    return counts
+
+
 def _verify_operations_reconciliation(
     source: sqlite3.Connection,
     session: Session,
@@ -1068,21 +1106,76 @@ def _candidate_manifest(
     path: Path,
     root: Path,
     run_id: str,
-    reconciliation: str,
+    reconciliation: Mapping[str, Any],
     qr_digest_key_fingerprint: str,
 ) -> Path:
     manifest = root / "candidate-manifest.json"
+    database_digest = _checkpoint_and_digest(path)
     media_digest, media_count = _media_tree_digest(root / "target" / "media")
+    artefacts: dict[str, dict[str, int | str]] = {}
+
+    def add_file(candidate: Path, name: str) -> None:
+        if candidate.is_file():
+            artefacts[name] = {
+                "sha256": _file_digest(candidate),
+                "size": candidate.stat().st_size,
+            }
+
+    add_file(path, f"target/{path.name}")
+    for name in (
+        "source-manifest.json",
+        "media-manifest.jsonl",
+        "media-references.json",
+        "issues.json",
+        "media-ledger.jsonl",
+        "ledger.jsonl",
+        "disposition.json",
+        "resolved-decisions.json",
+        "issue-details.jsonl",
+        "final-report.json",
+    ):
+        add_file(root / name, name)
+    target_media = root / "target" / "media"
+    if target_media.is_dir():
+        for candidate in sorted(item for item in target_media.rglob("*") if item.is_file()):
+            add_file(candidate, candidate.relative_to(root).as_posix())
+    add_file(root / "retired-archive.zip", "retired-archive.zip")
+    mapping_bundle = root / "mapping-bundle"
+    if mapping_bundle.is_dir():
+        for candidate in sorted(item for item in mapping_bundle.rglob("*") if item.is_file()):
+            add_file(candidate, candidate.relative_to(root).as_posix())
+    mapping_digest = hashlib.sha256()
+    for name, value in sorted(artefacts.items()):
+        if name.startswith("mapping-bundle/"):
+            mapping_digest.update(name.encode())
+            mapping_digest.update(bytes.fromhex(str(value["sha256"])))
+    def artefact_digest(name: str) -> str | None:
+        value = artefacts.get(name)
+        return str(value["sha256"]) if value else None
+    semantic_payload = dict(reconciliation)
+    semantic_digest = reconciliation_payload_digest(semantic_payload)
     payload = {
+        "format": "legacy-candidate-v2",
         "run_id": run_id,
         "database": path.name,
-        "database_sha256": _checkpoint_and_digest(path),
-        "reconciliation_digest": reconciliation,
+        "database_sha256": database_digest,
+        "media_manifest_sha256": artefact_digest("media-manifest.jsonl"),
+        "archive_sha256": artefact_digest("retired-archive.zip"),
+        "mappings_sha256": mapping_digest.hexdigest(),
+        "decisions_sha256": artefact_digest("resolved-decisions.json"),
+        "reconciliation_digest": semantic_digest,
+        "reconciliation_payload": semantic_payload,
         "media_sha256": media_digest,
         "media_file_count": media_count,
         "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
         "qr_digest_key_fingerprint": qr_digest_key_fingerprint,
+        "artefacts": artefacts,
     }
+    payload["candidate_digest"] = hashlib.sha256(
+        json.dumps(
+            payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")
+        ).encode()
+    ).hexdigest()
     _atomic_json_write(manifest, payload)
     return manifest
 
@@ -1243,11 +1336,13 @@ def _write_final_report(
     issue_ids: list[str],
     *,
     reconciliation: Mapping[str, object] | None = None,
+    counts: Mapping[str, int] | None = None,
 ) -> None:
-    payload = {
+    semantic_reconciliation = dict(reconciliation or {})
+    payload: dict[str, object] = {
+        "format": "legacy-final-report-v2",
         "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
-        "qr_digest_key_fingerprint": _qr_digest_key_fingerprint(),
-        "status": status.value,
+        "status": "SUCCESS" if status in {RunStatus.SUCCEEDED, RunStatus.SEALED} else status.value,
         "stages": [
             {
                 "stage": result.stage,
@@ -1259,18 +1354,22 @@ def _write_final_report(
             for result in stages
         ],
         "issue_count": len(issue_ids),
+        "counts": dict(sorted((counts or {}).items())),
+        "reconciliation": semantic_reconciliation,
+        "reconciliation_digest": reconciliation_payload_digest(semantic_reconciliation),
     }
-    if reconciliation is not None:
-        payload["reconciliation"] = reconciliation
+    payload["report_digest"] = final_report_payload_digest(payload)
     path = root / "final-report.json"
     _atomic_json_write(path, payload)
-
-
 def _write_failed_final_report(
-    root: Path, stages: list[StageResult], issue_ids: list[str]
+    root: Path,
+    stages: list[StageResult],
+    issue_ids: list[str],
+    *,
+    counts: Mapping[str, int] | None = None,
 ) -> None:
     os.chmod(root, 0o700)
-    _write_final_report(root, RunStatus.FAILED, stages, issue_ids)
+    _write_final_report(root, RunStatus.FAILED, stages, issue_ids, counts=counts)
     _seal_evidence(root)
 
 
@@ -1376,6 +1475,7 @@ def run_migration(
     destination_qr_digest_key_fingerprint: str | None = None,
     archive_destination: Path | None = None,
     passphrase_file: Path | None = None,
+    publish: bool = True,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     if (archive_destination is None) != (passphrase_file is None):
@@ -1437,6 +1537,25 @@ def run_migration(
     )
     sa.event.listen(engine, "connect", _enable_sqlite_foreign_keys)
     issue_ids: list[str] = []
+    report_counts: dict[str, int] = {}
+    def refresh_report_counts() -> None:
+        nonlocal report_counts
+        try:
+            with sqlite3.connect(source_db) as failure_source, Session(engine) as failure_session:
+                report_counts = _report_counts(
+                    failure_source,
+                    failure_session,
+                    stage_results,
+                    issue_ids,
+                )
+        except Exception:
+            report_counts = {"issues": len(issue_ids)}
+            report_counts.update(
+                {
+                    f"stage:{result.stage}:processed": result.processed
+                    for result in stage_results
+                }
+            )
     try:
         stopped: StageResult | None = None
         blocked = False
@@ -1642,7 +1761,8 @@ def run_migration(
                     issue_ids.append("attendance_projection_invariant")
                 if stopped is None:
                     ledger.seal()
-                _write_final_report(run_root, report_status, stage_results, issue_ids)
+                report_counts = _report_counts(source, session, stage_results, issue_ids)
+                _write_final_report(run_root, report_status, stage_results, issue_ids, counts=report_counts)
                 assignment_disposition_breakdown = _assignment_disposition_breakdown(ledger)
                 assignment_disposition_total = sum(assignment_disposition_breakdown.values())
                 reconciliation_detail: Mapping[str, object] | None = None
@@ -1682,9 +1802,12 @@ def run_migration(
                             "assignment_disposition_total": assignment_disposition_total,
                         }
                     else:
-                        qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
-                            destination_qr_digest_key_fingerprint
-                        )
+                        if publish:
+                            qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
+                                destination_qr_digest_key_fingerprint
+                            )
+                        else:
+                            qr_digest_key_fingerprint = "rehearsal-no-publication"
                         _verify_sevadar_reconciliation(source, session, source_system)
                         if not _verify_operations_reconciliation(source, session, ledger):
                             blocked = True
@@ -1737,6 +1860,7 @@ def run_migration(
                                         reconciliation_digest=digest,
                                     )
                                 )
+                            report_counts = _report_counts(source, session, stage_results, issue_ids)
                 if stopped is None and blocked and reconciliation_detail is None:
                     reconciliation_detail = {
                         "issue": "stage_blocked",
@@ -1749,12 +1873,14 @@ def run_migration(
                     reconciliation_detail["attendance_reconciliation"] = attendance_reconciliation
                     reconciliation_detail["card_reconciliation"] = card_reconciliation
                 if reconciliation_detail is not None:
+                    report_counts = _report_counts(source, session, stage_results, issue_ids)
                     _write_final_report(
                         run_root,
                         RunStatus.BLOCKED,
                         stage_results,
                         issue_ids,
                         reconciliation=reconciliation_detail,
+                        counts=report_counts,
                     )
         if archive_published and (stopped is not None or blocked):
             _remove_published_archive(Path(archive_destination))
@@ -1763,22 +1889,54 @@ def run_migration(
         if blocked:
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         assert digest is not None
-        assert qr_digest_key_fingerprint is not None
-        candidate = _candidate_manifest(
-            target, run_root, run_id, digest, qr_digest_key_fingerprint
+        target_checks = run_target_checks(
+            target,
+            expected_alembic_head="0127_restricted_auth_sessions",
+            uniqueness=(("alembic_version", ("version_num",)),),
+            invariants=(("alembic_head_present", "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1"),),
         )
+        if not target_checks["ok"]:
+            _write_final_report(
+                run_root,
+                RunStatus.BLOCKED,
+                stage_results,
+                issue_ids,
+                reconciliation={"source_comparison": {"ok": False, "checks": target_checks}},
+                counts=report_counts,
+            )
+            return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
+        ledger_records = ledger.records()
+        ledger_requires_archive = archive_destination is not None and any(entry.get("disposition") in {"ARCHIVED_EXCEPTION", "SECURITY_RETIRED", "RETAIN", "SKIP", "REVIEW", "QUARANTINED", "TRANSFORMED"} for entry in ledger_records)
+        ledger_publishable = all(result.status in {RunStatus.SUCCEEDED, RunStatus.SEALED} for result in stage_results) and (not ledger_requires_archive or archive_staged)
+        if not ledger_publishable:
+            _write_final_report(
+                run_root,
+                RunStatus.BLOCKED,
+                stage_results,
+                issue_ids,
+                reconciliation={"ledger": {"publishable": False, "archive_required": ledger_requires_archive, "archive_staged": archive_staged}},
+                counts=report_counts,
+            )
+            return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
+        final_reconciliation = {
+            "assignment_projection_digest": assignment_projection_digest,
+            "assignment_disposition_breakdown": assignment_disposition_breakdown,
+            "assignment_disposition_total": assignment_disposition_total,
+            "ledger": {"publishable": ledger_publishable},
+            "source_comparison": {"ok": bool(target_checks["ok"] and card_reconciliation["ok"] and attendance_reconciliation["ok"]), "checks": target_checks, "mapped_reconciliation": {"cards": card_reconciliation, "attendance": attendance_reconciliation, "assignment_projection_digest": assignment_projection_digest}, "reconciliation_digest": digest},
+            "card_reconciliation": card_reconciliation,
+            "attendance_reconciliation": attendance_reconciliation,
+        }
         _write_final_report(
             run_root,
             RunStatus.SEALED,
             stage_results,
             issue_ids,
-            reconciliation={
-                "assignment_projection_digest": assignment_projection_digest,
-                "assignment_disposition_breakdown": assignment_disposition_breakdown,
-                "assignment_disposition_total": assignment_disposition_total,
-                "card_reconciliation": card_reconciliation,
-                "attendance_reconciliation": attendance_reconciliation,
-            },
+            reconciliation=final_reconciliation,
+            counts=report_counts,
+        )
+        candidate = _candidate_manifest(
+            target, run_root, run_id, final_reconciliation, qr_digest_key_fingerprint
         )
         published_media = False
         published_target = False
@@ -1802,6 +1960,9 @@ def run_migration(
             ):
                 raise RuntimeError("candidate media changed while sealing")
             sealed = True
+            if not publish:
+                engine.dispose()
+                return MigrationResult(run_id, RunStatus.SEALED, target, tuple(stage_results), digest, candidate)
             if archive_staged:
                 archive_published = _publish_staged_archive(
                     run_root / "retired-archive.zip",
@@ -1858,8 +2019,9 @@ def run_migration(
                 failure = f"{failure} (failure receipt: {receipt})"
             failed = StageResult("runner", RunStatus.FAILED, error=failure)
             stage_results.append(failed)
+            refresh_report_counts()
             try:
-                _write_failed_final_report(run_root, stage_results, issue_ids)
+                _write_failed_final_report(run_root, stage_results, issue_ids, counts=report_counts)
             except Exception:
                 pass
             return MigrationResult(
@@ -1869,12 +2031,13 @@ def run_migration(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )
     except Exception as error:
-        engine.dispose()
         failed = StageResult("runner", RunStatus.FAILED, error=str(error))
         stage_results.append(failed)
+        refresh_report_counts()
+        engine.dispose()
         if sealed:
             try:
-                _write_failed_final_report(run_root, stage_results, issue_ids)
+                _write_failed_final_report(run_root, stage_results, issue_ids, counts=report_counts)
             except Exception:
                 pass
             return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
@@ -1889,7 +2052,7 @@ def run_migration(
         except Exception:
             pass
         try:
-            _write_failed_final_report(run_root, stage_results, issue_ids)
+            _write_failed_final_report(run_root, stage_results, issue_ids, counts=report_counts)
         except Exception:
             pass
         return MigrationResult(

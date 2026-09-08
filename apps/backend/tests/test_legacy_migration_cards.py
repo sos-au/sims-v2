@@ -9,6 +9,7 @@ import pytest
 from sqlmodel import Session, create_engine
 
 from app.legacy_migration.context import source_to_target_id
+import app.legacy_migration.runner as runner_module
 from app.legacy_migration.runner import reconciliation_digest, run_migration
 from app.legacy_migration.types import RunStatus
 from app.services.id_cards import get_id_card_detail
@@ -34,6 +35,10 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     assert card_reconciliation["target_event_rows"] == 2
     assert card_reconciliation["expected_current_cards"] == 1
     assert card_reconciliation["target_current_cards"] == 1
+    assert report["counts"]["target:migration_provenance"] == _rows(
+        result.target_db,
+        "SELECT COUNT(*) FROM migration_provenance",
+    )[0][0]
 
     assert next(stage for stage in result.stages if stage.stage == "cards").processed == 2
     with Session(create_engine(f"sqlite:///{result.target_db}")) as session:
@@ -41,9 +46,32 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     assert _rows(
         result.target_db,
         "SELECT card_code, status, qr_credential_id FROM id_card",
+
     ) == [("30600", "ACTIVE", str(source_to_target_id("legacy-django", "qr_credential", 600)))]
     assert len(_rows(result.target_db, "SELECT id FROM id_card_event")) == 2
     assert len(_rows(result.target_db, "SELECT id FROM id_card")) == 1
+def test_failed_report_counts_include_terminal_runner_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+
+    def fail_foreign_keys(*_: object, **__: object) -> None:
+        raise RuntimeError("integrity failure")
+
+    monkeypatch.setattr(runner_module, "_verify_foreign_keys", fail_foreign_keys)
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        application_revision="test-revision",
+        publish=False,
+    )
+    report = json.loads((result.target_db.parent.parent / "final-report.json").read_text())
+    assert result.status is RunStatus.FAILED
+    assert report["status"] == RunStatus.FAILED.value
+    assert report["counts"]["stage:runner:processed"] == 0
+    assert any(stage["stage"] == "runner" and stage["status"] == "FAILED" for stage in report["stages"])
+
 
 
 def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path) -> None:

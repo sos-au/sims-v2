@@ -33,8 +33,8 @@ MANIFEST_NAME = "manifest.json"
 PAYLOAD_NAME = "payload.tar"
 DEFAULT_MAX_MEMBERS = 128
 DEFAULT_MAX_TOTAL_BYTES = 256 * 1024 * 1024
-DEFAULT_MAX_MEMBER_BYTES = 64 * 1024 * 1024
-DEFAULT_MAX_ARTEFACT_BYTES = 64 * 1024 * 1024
+DEFAULT_MAX_MEMBER_BYTES = 100 * 1024 * 1024
+DEFAULT_MAX_ARTEFACT_BYTES = 100 * 1024 * 1024
 RETIRED_TABLES = frozenset({
     "sevamgmt_sevadar_availability", "sevamgmt_skill", "sevamgmt_sevadar_skills",
     "configmgmt_dataimport", "django_admin_log", "django_migrations",

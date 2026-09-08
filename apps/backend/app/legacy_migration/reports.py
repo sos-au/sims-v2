@@ -1,0 +1,433 @@
+"""Protected final reports and non-mutating publication checks."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from collections.abc import Iterable, Mapping
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from app.legacy_migration.reconcile import (
+    FIXED_STAGE_REGISTRY,
+    MAX_EXPORT_MEMBER_BYTES,
+    MAX_EXPORT_MEMBERS,
+    MAX_EXPORT_TOTAL_BYTES,
+    _read_bounded_json,
+    _reject_sqlite_sidecars,
+    _sha256,
+    constant_time_equal,
+    reconcile_ledgers,
+    reconciliation_payload_digest,
+    run_target_checks,
+    safe_path,
+    verify_candidate_manifest,
+)
+
+class ReportStatus(StrEnum):
+    SUCCESS = "SUCCESS"
+    BLOCKED = "BLOCKED"
+    FAILED = "FAILED"
+
+
+def _json_write(path: Path, payload: Mapping[str, Any], mode: int = 0o400, *, exclusive: bool = False) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, mode)
+        if exclusive:
+            os.link(temporary, path)
+            os.unlink(temporary)
+        else:
+            os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+    return path
+
+
+def _status(value: ReportStatus | str) -> ReportStatus:
+    text = str(value).upper()
+    if text in {"SEALED", "SUCCEEDED", "SUCCESS"}:
+        return ReportStatus.SUCCESS
+    if text == "BLOCKED":
+        return ReportStatus.BLOCKED
+    if text == "FAILED":
+        return ReportStatus.FAILED
+    raise ValueError(f"unknown report status: {value}")
+
+
+_EXPECTED_SUCCESS_STAGES = frozenset(stage.name for stage in FIXED_STAGE_REGISTRY if stage.name != "archive")
+_VALID_STAGE_STATUSES = frozenset({"PENDING", "RUNNING", "BLOCKED", "FAILED", "SUCCEEDED", "SEALED"})
+
+
+def _validate_stage_records(payload: Mapping[str, Any]) -> None:
+    stages = payload.get("stages")
+    if not isinstance(stages, list):
+        raise ValueError("final report stages are invalid")
+    names: list[str] = []
+    for stage in stages:
+        if not isinstance(stage, Mapping):
+            raise ValueError("final report stage record is invalid")
+        name = stage.get("stage")
+        status = str(stage.get("status", "")).upper()
+        processed = stage.get("processed")
+        issue_count = stage.get("issue_count")
+        if (
+            not isinstance(name, str)
+            or not name
+            or status not in _VALID_STAGE_STATUSES
+            or not isinstance(processed, int)
+            or isinstance(processed, bool)
+            or processed < 0
+            or not isinstance(issue_count, int)
+            or isinstance(issue_count, bool)
+            or issue_count < 0
+            or not (stage.get("error") is None or isinstance(stage.get("error"), str))
+        ):
+            raise ValueError("final report stage record is invalid")
+        names.append(name)
+    if len(names) != len(set(names)):
+        raise ValueError("final report stages must be unique")
+
+
+def _stages_publishable(report: Mapping[str, Any]) -> bool:
+    stages = report.get("stages")
+    if not isinstance(stages, list):
+        return False
+    names = {str(stage.get("stage")) for stage in stages if isinstance(stage, Mapping)}
+    expected = {_EXPECTED_SUCCESS_STAGES, _EXPECTED_SUCCESS_STAGES | {"archive"}}
+    if names not in expected:
+        return False
+    return all(
+        isinstance(stage, Mapping)
+        and str(stage.get("status", "")).upper() in {"SUCCEEDED", "SEALED"}
+        and stage.get("issue_count") == 0
+        and stage.get("error") is None
+        for stage in stages
+    )
+
+
+def _validate_report_count_bindings(payload: Mapping[str, Any]) -> None:
+    counts = payload["counts"]
+    issue_count = payload["issue_count"]
+    if "issues" in counts and counts["issues"] != issue_count:
+        raise ValueError("final report counts contradict issue_count")
+    for stage in payload["stages"]:
+        name = stage["stage"]
+        processed_key = f"stage:{name}:processed"
+        issue_key = f"stage:{name}:issues"
+        if processed_key in counts and counts[processed_key] != stage["processed"]:
+            raise ValueError("final report counts contradict stage records")
+        if issue_key in counts and counts[issue_key] != stage["issue_count"]:
+            raise ValueError("final report counts contradict stage records")
+
+
+def final_report_payload_digest(payload: Mapping[str, Any]) -> str:
+    unsigned = dict(payload)
+    unsigned.pop("report_digest", None)
+    return hashlib.sha256(json.dumps(unsigned, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _normalise_counts(counts: Mapping[str, int] | None) -> dict[str, int]:
+    if counts is None:
+        return {}
+    if not isinstance(counts, Mapping) or len(counts) > MAX_EXPORT_MEMBERS:
+        raise ValueError("report counts schema is invalid")
+    normalised: dict[str, int] = {}
+    for key, value in counts.items():
+        if (
+            not isinstance(key, str)
+            or not key
+            or not isinstance(value, int)
+            or isinstance(value, bool)
+            or value < 0
+        ):
+            raise ValueError("report counts schema is invalid")
+        normalised[key] = value
+    return dict(sorted(normalised.items()))
+
+
+def build_final_report(*, status: ReportStatus | str, stages: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), reconciliation: Mapping[str, Any] | None = None, counts: Mapping[str, int] | None = None, error: str | None = None) -> dict[str, Any]:
+    final_status = _status(status)
+    stage_rows = []
+    for stage in stages:
+        row = dict(stage)
+        row.setdefault("processed", 0)
+        row.setdefault("issue_count", 0)
+        row.setdefault("error", None)
+        stage_rows.append(row)
+    issue_rows = [dict(issue) for issue in issues]
+    semantic_reconciliation = dict(reconciliation or {})
+    payload: dict[str, Any] = {
+        "format": "legacy-final-report-v2",
+        "status": final_status.value,
+        "stages": stage_rows,
+        "issue_count": len(issue_rows),
+        "counts": _normalise_counts(counts),
+        "reconciliation": semantic_reconciliation,
+        "reconciliation_digest": reconciliation_payload_digest(semantic_reconciliation),
+        "error": error,
+    }
+    payload["report_digest"] = final_report_payload_digest(payload)
+    return payload
+
+
+def write_final_report(run_path: Path, *, status: ReportStatus | str, stages: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), reconciliation: Mapping[str, Any] | None = None, counts: Mapping[str, int] | None = None, error: str | None = None) -> Path:
+    """Write the terminal report. Details remain in the run directory."""
+    payload = build_final_report(status=status, stages=stages, issues=issues, reconciliation=reconciliation, counts=counts, error=error)
+    run_root = safe_path(run_path)
+    return _json_write(run_root / "final-report.json", payload)
+
+
+def read_final_report(run_path: Path) -> dict[str, Any]:
+    root = safe_path(run_path, must_exist=True, directory=True)
+    path = safe_path(root / "final-report.json", must_exist=True)
+    payload = _read_bounded_json(path)
+    if (
+        not isinstance(payload, dict)
+        or len(payload) > 1_000
+        or payload.get("format") != "legacy-final-report-v2"
+        or not isinstance(payload.get("stages"), list)
+        or len(payload["stages"]) > MAX_EXPORT_MEMBERS
+        or not isinstance(payload.get("issue_count"), int)
+        or not isinstance(payload.get("counts"), Mapping)
+        or len(payload["counts"]) > MAX_EXPORT_MEMBERS
+        or not isinstance(payload.get("reconciliation"), dict)
+    ):
+        raise ValueError("final report schema is invalid")
+    if isinstance(payload["issue_count"], bool) or payload["issue_count"] < 0:
+        raise ValueError("final report schema is invalid")
+    try:
+        _normalise_counts(payload["counts"])
+    except ValueError as error:
+        raise ValueError("final report schema is invalid") from error
+    expected_payload_digest = final_report_payload_digest(payload)
+    if not isinstance(payload.get("report_digest"), str) or not constant_time_equal(payload["report_digest"], expected_payload_digest):
+        raise ValueError("final report payload digest mismatch")
+    _validate_stage_records(payload)
+    _validate_report_count_bindings(payload)
+    status = str(payload.get("status", "")).upper() if isinstance(payload, dict) else ""
+    if status not in {"SUCCESS", "SUCCEEDED", "SEALED", "BLOCKED", "FAILED"}:
+        raise ValueError("final report is invalid")
+    if status in {"SUCCESS", "SUCCEEDED", "SEALED"} and not _stages_publishable(payload):
+        raise ValueError("final report stages are incomplete")
+    expected_digest = reconciliation_payload_digest(payload["reconciliation"])
+    if not constant_time_equal(str(payload.get("reconciliation_digest", "")), expected_digest):
+        raise ValueError("final report reconciliation digest mismatch")
+    return payload
+
+
+def write_report_from_ledgers(run_path: Path, *, status: ReportStatus | str, ledger: Any, media: Any, stages: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), reconciliation: Mapping[str, Any] | None = None, archive_projection: Iterable[Mapping[str, Any]] = (), security_retired: Iterable[Mapping[str, Any]] = ()) -> Path:
+    summary = reconcile_ledgers(ledger, archive_projection=archive_projection, security_retired=security_retired, media_projection=media.records() if hasattr(media, "records") else media)
+    return write_final_report(run_path, status=status, stages=stages, issues=issues, reconciliation=dict(reconciliation or {}) | {"ledger": summary}, counts=summary["counts"])
+
+
+def _candidate_digest(manifest: Mapping[str, Any]) -> str:
+    payload = dict(manifest)
+    payload.pop("candidate_digest", None)
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _fresh_destination(path: Path) -> bool:
+    candidate = Path(path).expanduser().absolute()
+    if os.path.lexists(candidate) or not candidate.parent.is_dir():
+        return False
+    try:
+        _reject_sqlite_sidecars(candidate)
+    except ValueError:
+        return False
+    current = Path(candidate.anchor)
+    for component in candidate.parts[1:-1]:
+        current /= component
+        if current.is_symlink():
+            return False
+    return True
+
+
+def _issue_evidence_consistent(root: Path, report: Mapping[str, Any]) -> bool:
+    issue_count = report.get("issue_count")
+    if not isinstance(issue_count, int) or issue_count < 0:
+        return False
+    public_path = root / "issues.json"
+    details_path = root / "issue-details.jsonl"
+    if not public_path.exists() and not details_path.exists():
+        return issue_count == 0
+    if not public_path.is_file() or not details_path.is_file():
+        return False
+    try:
+        public_records = json.loads(public_path.read_text(encoding="utf-8"))
+        detail_records = [
+            json.loads(line)
+            for line in details_path.read_text(encoding="utf-8").splitlines()
+            if line
+        ]
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(public_records, list) or not all(isinstance(record, Mapping) for record in public_records):
+        return False
+    if not all(isinstance(record, Mapping) for record in detail_records):
+        return False
+    public_ids = [record.get("issue_id") for record in public_records]
+    detail_ids = [record.get("issue_id") for record in detail_records]
+    return (
+        len(public_records) == issue_count
+        and len(detail_records) == issue_count
+        and all(isinstance(issue_id, str) and issue_id for issue_id in public_ids)
+        and public_ids == detail_ids
+        and len(set(public_ids)) == issue_count
+    )
+
+
+def _bounded_descendants(root: Path) -> list[Path]:
+    descendants: list[Path] = []
+    total_bytes = 0
+    for item in root.rglob("*"):
+        if len(descendants) >= MAX_EXPORT_MEMBERS:
+            raise ValueError("run contains too many evidence paths")
+        descendants.append(item)
+        if item.is_symlink():
+            raise ValueError("run contains unsafe symlink")
+        if item.is_file():
+            size = item.stat().st_size
+            if size > MAX_EXPORT_MEMBER_BYTES:
+                raise ValueError("run evidence member is too large")
+            total_bytes += size
+            if total_bytes > MAX_EXPORT_TOTAL_BYTES:
+                raise ValueError("run evidence is too large")
+    return descendants
+def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: Path | None = None, destination_qr_digest_key_fingerprint: str | None = None, passphrase_file: Path | None = None) -> dict[str, Any]:
+    """Validate a sealed candidate without promoting or changing its target."""
+    root = safe_path(run_path, must_exist=True, directory=True)
+    report = read_final_report(root)
+    descendants = _bounded_descendants(root)
+    candidate_path = root / "candidate-manifest.json"
+    candidate = verify_candidate_manifest(candidate_path)
+    listed_files = set(candidate.get("artefacts", {})) | {"candidate-manifest.json"}
+    unlisted = [item for item in descendants if item.is_file() and item.relative_to(root).as_posix() not in listed_files]
+    if unlisted:
+        raise ValueError("run contains unlisted evidence")
+    archive_path = root / "retired-archive.zip"
+    if "retired-archive.zip" in candidate.get("artefacts", {}):
+        if passphrase_file is None:
+            raise ValueError("passphrase file is required to verify retired archive")
+        try:
+            verify_archive(archive_path, safe_path(passphrase_file, must_exist=True))
+        except Exception as error:
+            raise ValueError("retired archive verification failed") from error
+    digest = _candidate_digest(candidate)
+    reconciliation = report.get("reconciliation", {})
+    source_comparison = reconciliation.get("source_comparison")
+    candidate_reconciliation = candidate.get("reconciliation_payload")
+    reconciliation_binding = (
+        isinstance(candidate_reconciliation, Mapping)
+        and candidate_reconciliation == reconciliation
+        and constant_time_equal(
+            str(candidate.get("reconciliation_digest", "")),
+            str(report.get("reconciliation_digest", "")),
+        )
+    )
+    issue_evidence_ok = _issue_evidence_consistent(root, report)
+    fallback_source_comparison = reconciliation.get("source_comparison_ok")
+    if isinstance(source_comparison, Mapping):
+        source_comparison_ok = source_comparison.get("ok") is True and fallback_source_comparison is not False
+    elif source_comparison is True:
+        source_comparison_ok = fallback_source_comparison is not False
+    elif source_comparison is None:
+        source_comparison_ok = fallback_source_comparison is True
+    else:
+        source_comparison_ok = False
+    destination_path = safe_path(destination)
+    if destination_path == root or root in destination_path.parents:
+        raise ValueError("destination database must be outside run directory")
+    fingerprint = str(candidate.get("qr_digest_key_fingerprint", ""))
+    destination_fingerprint = destination_qr_digest_key_fingerprint or os.getenv("DESTINATION_QR_DIGEST_KEY_FINGERPRINT", "")
+    stage_rows = report["stages"]
+    stages_ok = _stages_publishable(report)
+    ledger_ok = report.get("reconciliation", {}).get("ledger", {}).get("publishable") is True
+    database_digest = str(candidate.get("database_sha256", ""))
+    database_name = candidate.get("database")
+    database_target = f"target/{database_name}" if isinstance(database_name, str) else ""
+    database_value = candidate.get("artefacts", {}).get(database_target)
+    target_files = (
+        [root / database_target]
+        if database_target
+        and isinstance(database_value, Mapping)
+        and str(database_value.get("sha256")) == database_digest
+        and (root / database_target).is_file()
+        else []
+    )
+    target_integrity_ok = False
+    if len(target_files) == 1:
+        try:
+            initial_digest = _sha256(target_files[0])
+            target_checks = run_target_checks(
+                target_files[0],
+                expected_alembic_head="0127_restricted_auth_sessions",
+                uniqueness=(("alembic_version", ("version_num",)),),
+                invariants=(("alembic_head_present", "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1"),),
+            )
+            target_integrity_ok = (
+                target_checks.get("ok") is True
+                and initial_digest == _sha256(target_files[0]) == database_digest
+            )
+        except Exception:
+            target_integrity_ok = False
+    checks: dict[str, bool] = {
+        "report_success": str(report.get("status", "")).upper() in {"SUCCESS", "SUCCEEDED", "SEALED"},
+        "no_blocking_issues": int(report.get("issue_count", 0)) == 0,
+        "issue_evidence": issue_evidence_ok,
+        "stages_successful": stages_ok,
+        "ledger_publishable": ledger_ok,
+        "source_comparison_ok": source_comparison_ok,
+        "report_artefact": "final-report.json" in candidate.get("artefacts", {}),
+        "candidate_digest": constant_time_equal(str(candidate.get("candidate_digest", "")), digest),
+        "approval": constant_time_equal(str(approve), digest),
+        "fresh_target": _fresh_destination(destination_path) and not (root / "published-target").exists(),
+        "qr_contract": candidate.get("qr_digest_key_contract") == "hmac-sha256:settings.SECRET_KEY" and len(fingerprint) == 64 and fingerprint != "0" * 64 and len(destination_fingerprint) == 64 and constant_time_equal(fingerprint, destination_fingerprint) and all(character in "0123456789abcdef" for character in fingerprint) and all(character in "0123456789abcdef" for character in destination_fingerprint),
+        "reconciliation_binding": reconciliation_binding,
+        "target_integrity": target_integrity_ok,
+    }
+    permission_paths: set[Path] = {root, candidate_path}
+    permission_paths.update(item for item in root.rglob("*") if item.is_dir())
+    for name in candidate.get("artefacts", {}):
+        artefact = root / name
+        permission_paths.add(artefact)
+        permission_paths.update(parent for parent in artefact.parents if root in parent.parents or parent == root)
+    for path in permission_paths:
+        try:
+            if path.stat().st_mode & 0o222:
+                checks["permissions"] = False
+        except OSError:
+            checks["permissions"] = False
+    accepted = all(checks.values())
+    if receipt is None:
+        receipt_path = root.parent / f"{root.name}.publish-receipt.json"
+    else:
+        receipt_path = safe_path(receipt)
+        if receipt_path == root or root in receipt_path.parents:
+            raise ValueError("publish receipt must be outside run directory")
+    if receipt_path == destination_path:
+        raise ValueError("publish receipt must not equal destination database")
+    if os.path.lexists(receipt_path):
+        raise ValueError("publish receipt already exists")
+    payload = {
+        "format": "legacy-publish-receipt-v1",
+        "candidate_digest": digest,
+        "checks": checks,
+        "status": ReportStatus.SUCCESS.value if accepted else ReportStatus.BLOCKED.value,
+    }
+    _json_write(receipt_path, payload, 0o400, exclusive=True)
+    return payload | {"receipt": str(receipt_path)}
+
+
+final_report = build_final_report
+check_publish = publish_check
+
+__all__ = ["ReportStatus", "build_final_report", "check_publish", "final_report", "final_report_payload_digest", "publish_check", "read_final_report", "write_final_report", "write_report_from_ledgers"]
