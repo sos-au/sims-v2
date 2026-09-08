@@ -1,9 +1,12 @@
 {
+	email {$SIMS_ACME_EMAIL}
+	acme_ca {$SIMS_ACME_CA}
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 	auto_https disable_redirects
 }
 
 # The old HTTP hostname is a redirect-only bridge. It never reaches the app.
-http://sims.sots.local {
+http://{$SIMS_LEGACY_HOST} {
 	log {
 		output discard
 	}
@@ -50,7 +53,15 @@ https://{$SIMS_CANONICAL_HOST} {
 	header {
 		Referrer-Policy "no-referrer"
 	}
+	@api path /api/*
 	@checkIn path /check-in*
 	header @checkIn Cache-Control "no-store"
-	reverse_proxy frontend:3000
+	route {
+		handle @api {
+			reverse_proxy backend:8000
+		}
+		handle {
+			reverse_proxy frontend:3000
+		}
+	}
 }

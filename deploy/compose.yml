@@ -1,0 +1,209 @@
+name: ${SIMS_COMPOSE_PROJECT:-sims-production}
+
+x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/caddy/Dockerfile
+    image: ${SIMS_CADDY_IMAGE:-sims-caddy:2.11.4-cloudflare}
+    environment:
+      SIMS_CANONICAL_HOST: ${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
+      SIMS_LEGACY_HOST: ${SIMS_LEGACY_HOST:?Set SIMS_LEGACY_HOST}
+      SIMS_ACME_EMAIL: ${SIMS_ACME_EMAIL:?Set SIMS_ACME_EMAIL}
+      SIMS_ACME_CA: ${SIMS_ACME_CA:?Set SIMS_ACME_CA}
+      SIMS_ACME_STORAGE_MODE: ${SIMS_ACME_STORAGE_MODE:?Set SIMS_ACME_STORAGE_MODE}
+      CLOUDFLARE_API_TOKEN: ${SIMS_CLOUDFLARE_API_TOKEN:?Set SIMS_CLOUDFLARE_API_TOKEN}
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      - caddy_${SIMS_ACME_STORAGE_MODE:?Set SIMS_ACME_STORAGE_MODE}_data:/data
+      - caddy_${SIMS_ACME_STORAGE_MODE:?Set SIMS_ACME_STORAGE_MODE}_config:/config
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      sims:
+        ipv4_address: ${SIMS_CADDY_IP:-172.30.0.2}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  legacy-mdns:
+    build:
+      context: mdns
+      dockerfile: Dockerfile
+    image: ${SIMS_MDNS_IMAGE:-sims-legacy-mdns:0.8-16}
+    environment:
+      SIMS_EXPECTED_LAN_IP: ${SIMS_EXPECTED_LAN_IP:?Set SIMS_EXPECTED_LAN_IP}
+      SIMS_LEGACY_HOST: ${SIMS_LEGACY_HOST:?Set SIMS_LEGACY_HOST}
+      SIMS_LAN_INTERFACE: ${SIMS_LAN_INTERFACE:?Set SIMS_LAN_INTERFACE}
+    network_mode: host
+    read_only: true
+    tmpfs:
+      - /run:rw,noexec,nosuid,nodev,size=8m
+      - /etc/avahi:rw,noexec,nosuid,nodev,size=1m
+      - /var/run:rw,noexec,nosuid,nodev,size=1m
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+      - SETUID
+      - SETGID
+      - SETPCAP
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      test: ["CMD-SHELL", "avahi-daemon --check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  frontend:
+    build:
+      context: ../apps/frontend
+      dockerfile: Dockerfile
+      target: production
+      additional_contexts:
+        api_contracts: ../packages/api-contracts
+      args:
+        NEXT_PUBLIC_API_URL: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
+        NEXT_PUBLIC_APP_ORIGIN: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
+        NEXT_PUBLIC_LEGACY_HOST: ${SIMS_LEGACY_HOST:?Set SIMS_LEGACY_HOST}
+    image: ${SIMS_FRONTEND_IMAGE:-sims-frontend:production}
+    user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
+    networks:
+      sims:
+        ipv4_address: ${SIMS_FRONTEND_IP:-172.30.0.4}
+    expose:
+      - "3000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend:
+    build:
+      context: ../apps/backend
+      dockerfile: Dockerfile
+      target: production
+    image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
+    user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
+    environment:
+      APP_ENV: production
+      DB_URL: sqlite:////data/database.sqlite
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_ROOT: /data/media
+      SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}
+      PUBLIC_APP_ORIGIN: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
+      ALLOWED_ORIGINS: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
+      TRUSTED_PROXY_IPS: ${SIMS_CADDY_IP:-172.30.0.2}
+      SESSION_COOKIE_DOMAIN: ""
+    volumes:
+      - type: bind
+        source: ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current
+        target: /data
+        read_only: false
+        bind:
+          create_host_path: false
+    networks:
+      sims:
+        ipv4_address: ${SIMS_BACKEND_IP:-172.30.0.3}
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  backup:
+    profiles:
+      - backup
+    build:
+      context: ../apps/backend
+      dockerfile: Dockerfile
+      target: production
+    image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
+    user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
+    volumes:
+      - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current:/data:ro
+      - ${SIMS_BACKUP_DIR:?Set SIMS_BACKUP_DIR}:/backups:rw
+      - ${SIMS_BACKUP_PASSPHRASE_FILE:?Set SIMS_BACKUP_PASSPHRASE_FILE}:/run/secrets/backup-passphrase:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    logging: *bounded-logs
+    command:
+      - python
+      - -c
+      - >-
+        from pathlib import Path;
+        from desktop_backup import create_verified_backup;
+        archive = create_verified_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase'));
+        raise SystemExit(0 if archive else 1)
+
+networks:
+  sims:
+    name: ${SIMS_COMPOSE_PROJECT:-sims-production}_network
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${SIMS_COMPOSE_SUBNET:-172.30.0.0/24}
+
+volumes:
+  caddy_staging_data:
+    name: ${SIMS_COMPOSE_PROJECT:-sims-production}_caddy_staging_data
+  caddy_staging_config:
+    name: ${SIMS_COMPOSE_PROJECT:-sims-production}_caddy_staging_config
+  caddy_production_data:
+    name: ${SIMS_COMPOSE_PROJECT:-sims-production}_caddy_production_data
+  caddy_production_config:
+    name: ${SIMS_COMPOSE_PROJECT:-sims-production}_caddy_production_config

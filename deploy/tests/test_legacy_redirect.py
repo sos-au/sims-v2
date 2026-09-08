@@ -14,7 +14,7 @@ class LegacyRedirectConfigurationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.config = CADDYFILE.read_text(encoding="utf-8")
-        cls.legacy_site = cls.config.split("http://sims.sots.local {", 1)[
+        cls.legacy_site = cls.config.split("http://{$SIMS_LEGACY_HOST} {", 1)[
             1
         ].split("# Canonical HTTP", 1)[0]
 
@@ -71,6 +71,7 @@ class LegacyRedirectConfigurationTests(unittest.TestCase):
     def test_http_host_fallback_is_explicit_and_legacy_is_http_only(self) -> None:
         self.assertIn(":80 {", self.config)
         self.assertIn(":80 {\n\tlog {\n\t\toutput discard\n\t}\n\trespond 404", self.config)
+        self.assertIn("http://{$SIMS_LEGACY_HOST} {", self.config)
         self.assertNotIn("https://sims.sots.local", self.config)
         self.assertNotIn("Strict-Transport-Security", self.config)
 
