@@ -91,6 +91,20 @@ def test_source_gender_and_title_values_match_target_enums() -> None:
     assert bundle.code("Title", "OTHER", "sangat", "title") == "OTHER"
 
 
+def test_approved_source_sangat_status_values_map_to_target_enum() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    mappings = {
+        "NOTREAC": "UNREACHABLE_BY_PHONE",
+        "MOVEINT": "MOVED_INTERSTATE",
+        "OPTOUT": "OPTOUT",
+        "LEFTCO": "LEFT_COUNTRY",
+    }
+    assert all(
+        bundle.code("Status", source, "sangat", "status") == target
+        for source, target in mappings.items()
+    )
+
+
 def test_unknown_source_code_is_blocked() -> None:
     bundle = load_mapping_bundle(ROOT)
     with pytest.raises(MappingError, match="unknown source code"):
