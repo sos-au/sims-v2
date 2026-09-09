@@ -75,6 +75,14 @@ export default function IdCardsPage() {
     return () => clearTimeout(t);
   }, [q]);
 
+  function clearAllFilters() {
+    setQ("");
+    setDebounced("");
+    setStatus("");
+    setPage(0);
+    setSelected(new Set());
+  }
+
   const filterKey = `${centreId}|${debounced}|${status}`;
   const [prevKey, setPrevKey] = React.useState(filterKey);
   if (filterKey !== prevKey) {
@@ -211,6 +219,13 @@ export default function IdCardsPage() {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={clearAllFilters}
+        >
+          Clear All
+        </button>
         <button
           className="btn btn-ghost btn-sm"
           type="button"

@@ -12,6 +12,7 @@ import type {
 } from "@/lib/api-types";
 import { displayReference } from "@/lib/id-display";
 import { extractQrToken } from "@/lib/qr-checkin";
+import { formatDisplayTime } from "@/lib/utils";
 
 type Barcode = { rawValue?: string };
 type BarcodeDetectorInstance = {
@@ -40,11 +41,7 @@ function apiDetail(error: unknown, fallback: string): string {
 }
 
 function formatRecordedAt(value: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(value));
+  return formatDisplayTime(value, timeZone) ?? value;
 }
 
 function GateRow({ gate }: { gate: CheckInGateRead }) {

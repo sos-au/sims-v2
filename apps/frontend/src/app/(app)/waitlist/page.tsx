@@ -105,6 +105,17 @@ export default function WaitlistPage() {
     return () => clearTimeout(t);
   }, [q]);
 
+  function clearAllFilters() {
+    setQ("");
+    setDebounced("");
+    setStatus("");
+    setWednesday("");
+    setTransport("");
+    setYear("");
+    setPage(0);
+    setSelected(new Set());
+  }
+
   // Adjusting state during render (React-sanctioned pattern) instead of an
   // effect: reset pagination + selection whenever a filter actually changes.
   const filterKey = [
@@ -323,6 +334,13 @@ export default function WaitlistPage() {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={clearAllFilters}
+        >
+          Clear All
+        </button>
         <span className="muted list-toolbar-results">
           {total.toLocaleString()} results
         </span>

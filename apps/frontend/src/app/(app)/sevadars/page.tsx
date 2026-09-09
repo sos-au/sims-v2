@@ -180,6 +180,20 @@ export default function SevadarsPage() {
   function clearSelection() {
     setSelection({ key: selectionKey, ids: EMPTY_SELECTION });
   }
+
+  function clearAllFilters() {
+    setQ("");
+    setDebounced("");
+    setCat("All");
+    setStatus("All");
+    setGender("");
+    setInitiated("");
+    setSevaAreaId("");
+    setPage(0);
+    setShowFilters(false);
+    clearSelection();
+  }
+
   const [downloading, setDownloading] = React.useState(false);
   const [downloadingAssignments, setDownloadingAssignments] =
     React.useState(false);
@@ -449,6 +463,13 @@ export default function SevadarsPage() {
             {activeFilterCount > 0 && (
               <span className="filter-count">{activeFilterCount}</span>
             )}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
           </button>
           <span className="muted list-toolbar-results">
             {total.toLocaleString()} results

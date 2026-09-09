@@ -126,6 +126,15 @@ export default function AttendancePage() {
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(0);
 
+  function clearAllFilters() {
+    setSearch("");
+    setSevaAreaId("");
+    setPreset("year");
+    setCustomFrom("");
+    setCustomTo("");
+    setPage(0);
+  }
+
   // Persist filters in the URL so leaving for a sevadar and coming back
   // (browser Back) restores them instead of resetting to defaults.
   React.useEffect(() => {
@@ -354,6 +363,13 @@ export default function AttendancePage() {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
           <span className="muted list-toolbar-results">
             {total.toLocaleString()} results
           </span>

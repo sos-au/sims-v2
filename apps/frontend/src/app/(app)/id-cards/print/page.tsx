@@ -83,6 +83,17 @@ export default function IdCardPaperPrintPage() {
     return () => clearTimeout(t);
   }, [q]);
 
+  function clearAllFilters() {
+    setQ("");
+    setDebounced("");
+    setPage(0);
+    setSelected(new Set());
+    setHandoffIds(new Set());
+    setHandoffRevision(null);
+    setBatchId(null);
+    setBadgyPassword(null);
+  }
+
   const filterKey = `${centreId}|${debounced}`;
   const [prevKey, setPrevKey] = React.useState(filterKey);
   if (filterKey !== prevKey) {
@@ -545,6 +556,13 @@ export default function IdCardPaperPrintPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={clearAllFilters}
+        >
+          Clear All
+        </button>
         <button
           className="btn btn-ghost btn-sm"
           type="button"

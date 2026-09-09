@@ -88,6 +88,12 @@ export default function AllocationDemandPage() {
   const [eventFilter, setEventFilter] = React.useState("");
   const [areaFilter, setAreaFilter] = React.useState("");
 
+  function clearAllFilters() {
+    setSearch("");
+    setEventFilter("");
+    setAreaFilter("");
+  }
+
   const demandEventTypeId = React.useMemo(
     () => events.find((ev) => ev.id === demandEventId)?.event_type_id ?? null,
     [events, demandEventId],
@@ -347,6 +353,13 @@ export default function AllocationDemandPage() {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={clearAllFilters}
+        >
+          Clear All
+        </button>
         <span className="muted list-toolbar-results">
           {rows.length.toLocaleString()} results
         </span>
