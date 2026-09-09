@@ -13,16 +13,12 @@ import {
   type PlacementRecord,
 } from "@/lib/sevadar-placements-api";
 import { exportPlacementHandoff } from "@/lib/hosted-guests-api";
+import { formatDisplayDate } from "@/lib/utils";
 
 const PLACEMENT_ROW_COLUMNS = "1.3fr 0.9fr 1fr 1fr 1.4fr 1.4fr";
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return "—";
-  try {
-    return new Date(value).toLocaleDateString();
-  } catch {
-    return value;
-  }
+  return formatDisplayDate(value) ?? "—";
 }
 
 function errDetail(error: unknown, fallback: string): string {

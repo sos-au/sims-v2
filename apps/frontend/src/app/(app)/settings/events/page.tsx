@@ -15,6 +15,7 @@ import {
   useUpdateEventType,
   type EventRecord,
 } from "@/lib/events-api";
+import { formatDisplayDate } from "@/lib/utils";
 interface EventDraft {
   name: string;
   eventTypeId: string;
@@ -510,9 +511,11 @@ export default function EventsPage() {
 }
 
 function formatSchedule(event: EventRecord): string {
-  if (!event.start_date && !event.end_date) return "Open dates";
-  if (!event.end_date) return `${event.start_date} onwards`;
-  if (!event.start_date) return `Until ${event.end_date}`;
-  if (event.start_date === event.end_date) return event.start_date;
-  return `${event.start_date} to ${event.end_date}`;
+  const start = formatDisplayDate(event.start_date);
+  const end = formatDisplayDate(event.end_date);
+  if (!start && !end) return "Open dates";
+  if (!end) return `${start} onwards`;
+  if (!start) return `Until ${end}`;
+  if (event.start_date === event.end_date) return start;
+  return `${start} to ${end}`;
 }

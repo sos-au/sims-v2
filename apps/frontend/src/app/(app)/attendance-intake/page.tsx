@@ -28,6 +28,7 @@ import {
   useIssueTemporaryCard,
   useTemporarySubjects,
 } from "@/lib/temporary-subjects-api";
+import { formatDisplayDateTime } from "@/lib/utils";
 
 const STATES: Array<IntakeState | "ALL"> = [
   "ALL",
@@ -482,14 +483,14 @@ function ReviewPanel({
           <strong>Check-in</strong>
           <br />
           {record.event_time
-            ? new Date(record.event_time).toLocaleString()
+            ? (formatDisplayDateTime(record.event_time) ?? "Not supplied")
             : "Not supplied"}
         </span>
         <span>
           <strong>Check-out</strong>
           <br />
           {record.event_end_time
-            ? new Date(record.event_end_time).toLocaleString()
+            ? (formatDisplayDateTime(record.event_end_time) ?? "Not supplied")
             : "Not supplied"}
         </span>
       </div>
