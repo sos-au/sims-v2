@@ -81,10 +81,14 @@ def test_closed_role_policy_matches_approved_permissions() -> None:
     )
 
 
-def test_source_gender_values_match_target_enums() -> None:
+def test_source_gender_and_title_values_match_target_enums() -> None:
     bundle = load_mapping_bundle(ROOT)
     assert bundle.code("Gender", "MALE", "sangat", "gender") == "MALE"
     assert bundle.code("Gender", "FEMALE", "sangat", "gender") == "FEMALE"
+    assert bundle.code("Title", "MR", "sangat", "title") == "MR"
+    assert bundle.code("Title", "MRS", "sangat", "title") == "MRS"
+    assert bundle.code("Title", "MS", "sangat", "title") == "MS"
+    assert bundle.code("Title", "OTHER", "sangat", "title") == "OTHER"
 
 
 def test_unknown_source_code_is_blocked() -> None:
