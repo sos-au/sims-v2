@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import mimetypes
+import re
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
@@ -466,6 +467,7 @@ def _preflight(
 
 _MAX_LANGUAGE_INPUT_LENGTH = 4096
 _MAX_LANGUAGE_VALUES = 64
+_LANGUAGE_SEPARATOR = re.compile(r"\s*(?:[,;/&]|\band\b)\s*", re.IGNORECASE)
 
 
 def _language_values(value: Any) -> tuple[str, ...]:
@@ -481,10 +483,17 @@ def _language_values(value: Any) -> tuple[str, ...]:
     if isinstance(decoded, list):
         values = decoded
     else:
-        values = raw.replace(";", ",").split(",")
-    if len(values) > _MAX_LANGUAGE_VALUES:
-        raise MappingError("legacy language input has too many values")
-    return tuple(str(item).strip() for item in values if str(item).strip())
+        values = (raw,)
+    expanded: list[str] = []
+    for item in values:
+        expanded.extend(
+            part.strip()
+            for part in _LANGUAGE_SEPARATOR.split(str(item))
+            if part.strip()
+        )
+        if len(expanded) > _MAX_LANGUAGE_VALUES:
+            raise MappingError("legacy language input has too many values")
+    return tuple(expanded)
 
 
 def _has_unmapped_languages(bundle: MappingBundle, value: Any) -> bool:

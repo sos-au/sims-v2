@@ -10,6 +10,7 @@ from typing import Iterator
 
 import pytest
 
+from app.legacy_migration.stages.sevadars import _language_values
 from app.legacy_migration.runner import run_migration
 from app.legacy_migration.types import RunStatus
 from app.services.qr_credentials import digest_token
@@ -26,6 +27,33 @@ def _connection(path: Path) -> Iterator[sqlite3.Connection]:
         yield connection
     finally:
         connection.close()
+
+
+def test_language_values_split_explicit_combined_languages() -> None:
+    assert _language_values("SWAHILI AND SPANISH") == ("SWAHILI", "SPANISH")
+    assert _language_values("GUJRATI & TAMIL") == ("GUJRATI", "TAMIL")
+def test_combined_free_text_languages_create_two_links(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    with _connection(fixture.database_path) as connection:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar SET other_languages = ? WHERE id = ?",
+            ("SWAHILI AND SPANISH", 600),
+        )
+        connection.commit()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    with _connection(result.target_db) as connection:
+        codes = connection.execute(
+            "SELECT language.code FROM sevadar_language "
+            "JOIN sevadar ON sevadar.id = sevadar_language.sevadar_id "
+            "JOIN language ON language.id = sevadar_language.language_id "
+            "WHERE sevadar.simsv1_sevadar_id = ? ORDER BY language.code",
+            (600,),
+        ).fetchall()
+    assert [row[0] for row in codes] == ["hindi", "spanish", "swahili"]
+
+
 
 
 
