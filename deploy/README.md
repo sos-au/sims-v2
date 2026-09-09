@@ -643,46 +643,19 @@ test -z "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 write_media_phase services-stopped
 ```
 
-Move the old media to rollback storage and promote the fresh tree with
-same-filesystem renames. Keep `PREVIOUS_ARCHIVE` for database rollback:
+Keep the old media in place while `simsctl deploy` promotes the database. This
+ensures that its internal backup contains the old database and old media, rather
+than a mixed state:
 
 ```sh
 had_current=1
 test "$PREVIOUS_MEDIA_STATE" = present || test "$PREVIOUS_MEDIA_STATE" = empty
 test -d "$CURRENT_MEDIA" && test ! -L "$CURRENT_MEDIA"
-if ! mv -- "$CURRENT_MEDIA" "$ROLLBACK_MEDIA"; then
-  write_media_phase media-promotion-failed
-  exit 1
-fi
-write_media_phase rollback-retained
-if ! mv -- "$MEDIA_STAGE" "$CURRENT_MEDIA"; then
-  write_media_phase media-promotion-failed
-  if test "$had_current" -eq 1; then
-    if ! mv -- "$ROLLBACK_MEDIA" "$CURRENT_MEDIA"; then
-      write_media_phase media-rollback-failed
-      exit 1
-    fi
-  fi
-  write_media_phase rolled-back
-  exit 1
-fi
-chown -R 10001:10001 "$CURRENT_MEDIA"
-find "$CURRENT_MEDIA" -type d -exec chmod 700 {} +
-find "$CURRENT_MEDIA" -type f -exec chmod 600 {} +
-write_media_phase media-promoted
+write_media_phase database-ready
 if ! simsctl deploy --database "$PUBLISHED_DB"; then
   disable_restarts
+  assert_restarts_disabled
   write_media_phase database-promotion-failed
-  if ! mv -- "$CURRENT_MEDIA" "$FAILED_MEDIA"; then
-    write_media_phase media-rollback-failed
-    exit 1
-  fi
-  if test "$had_current" -eq 1; then
-    if ! mv -- "$ROLLBACK_MEDIA" "$CURRENT_MEDIA"; then
-      write_media_phase media-rollback-failed
-      exit 1
-    fi
-  fi
   write_media_phase rolled-back
   exit 1
 fi
@@ -691,6 +664,42 @@ assert_restarts_disabled
 test -z "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
   -p "$COMPOSE_PROJECT" ps --status running --services backend)"
+write_media_phase database-deployed
+```
+
+After the database deployment succeeds, move the old media to rollback storage
+and promote the fresh tree with same-filesystem renames. If media promotion
+fails, restore `PREVIOUS_ARCHIVE_NAME`, which is the coherent pre-change
+database/media archive:
+
+```sh
+if ! mv -- "$CURRENT_MEDIA" "$ROLLBACK_MEDIA"; then
+  write_media_phase media-promotion-failed
+  if ! simsctl restore "$PREVIOUS_ARCHIVE_NAME"; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  write_media_phase rolled-back
+  exit 1
+fi
+write_media_phase rollback-retained
+if ! mv -- "$MEDIA_STAGE" "$CURRENT_MEDIA"; then
+  write_media_phase media-promotion-failed
+  if ! mv -- "$ROLLBACK_MEDIA" "$CURRENT_MEDIA"; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  if ! simsctl restore "$PREVIOUS_ARCHIVE_NAME"; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  write_media_phase rolled-back
+  exit 1
+fi
+chown -R 10001:10001 "$CURRENT_MEDIA"
+find "$CURRENT_MEDIA" -type d -exec chmod 700 {} +
+find "$CURRENT_MEDIA" -type f -exec chmod 600 {} +
+write_media_phase media-promoted
 write_media_phase database-promoted
 ```
 Current `simsctl deploy` behaviour is a blocking limitation: even when the
