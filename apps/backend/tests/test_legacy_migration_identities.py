@@ -8,12 +8,13 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 import pytest
+from sqlalchemy import event
 from sqlmodel import Session, create_engine, select
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import DispositionLedger
 from app.legacy_migration.mappings import MappingBundle
 from app.legacy_migration.types import Disposition, RunStatus
-from app.legacy_migration.runner import _stage_sources, initialise_target
+from app.legacy_migration.runner import _enable_sqlite_foreign_keys, _stage_sources, initialise_target
 from app.legacy_migration.source import SourceConfig
 from app.legacy_migration.stages.identities import identity_decision_issues, migrate_identities, parse_django_pbkdf2
 from app.models.centre import Centre
@@ -68,6 +69,7 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
     fixture = build_legacy_database(tmp_path / "source")
     target = initialise_target(tmp_path / "target.sqlite")
     engine = create_engine(f"sqlite:///{target}")
+    event.listen(engine, "connect", _enable_sqlite_foreign_keys)
     password = "legacy fixture pass"
     salt = "fixture-salt"
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 210_000)

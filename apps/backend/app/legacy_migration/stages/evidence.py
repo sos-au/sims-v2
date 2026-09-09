@@ -163,6 +163,7 @@ def _record_metadata_media(
 def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issues: list[str], session: Session) -> None:
     for table, column, label, primary_key in (("sangat_person", "phonetree_form", "person_phonetree", "id"), ("sangat_family", "family_phonetree_form", "family_id", "family_id")):
         for row in _rows(source, table, f'"{primary_key}"'):
+            values = dict(row)
             value = row[column]
             if value is None or not str(value).strip():
                 continue
@@ -219,10 +220,11 @@ def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issu
                     content_type=mimetypes.guess_type(str(value))[0] or "application/octet-stream",
                     size_bytes=size,
                     checksum=checksum,
-                    created_by=row.get("created_by"),
-                    updated_by=row.get("updated_by"),
+                    created_by=values.get("created_by"),
+                    updated_by=values.get("updated_by"),
                 )
                 session.add(file)
+                session.flush()
                 family.phone_tree_file_id = file.id
                 session.add(family)
             except (MediaCopyError, OSError, TypeError, ValueError) as error:

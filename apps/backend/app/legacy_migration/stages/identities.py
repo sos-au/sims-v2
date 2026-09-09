@@ -511,6 +511,7 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                         updated_at=joined or datetime.now(timezone.utc),
                     )
                     session.add(user)
+                    session.flush()
                     session.add(
                         IdentityAccount(
                             id=str(context.target_id("identity_account", values["id"])),

@@ -10,7 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from sqlalchemy import event
+from sqlmodel import Session, create_engine, select
 from app.legacy_migration.ledger import MediaLedgerEntry
+from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.manifest import build_media_manifest, hash_media_file
 from app.legacy_migration.source import SourceError
 from app.legacy_migration.media import (
@@ -23,14 +26,17 @@ from app.legacy_migration.media import (
 from app.legacy_migration.runner import (
     TargetError,
     _build_media_ledger,
+    _enable_sqlite_foreign_keys,
     _publish_media_tree,
     _remove_candidate_tree,
     _remove_published_media,
+    initialise_target,
     run_migration,
 )
-from app.legacy_migration.stages.evidence import _decision, evidence_decision_issues
+from app.legacy_migration.stages.evidence import _auxiliary_media, _decision, evidence_decision_issues
 from app.legacy_migration.types import RunStatus, SourceRef, issue_id_for
 from app.core.time import utc_now_naive
+from app.models.family import Family
 from app.models.file import File
 from app.services.files import ingest_image, purge_files
 from app.storage.local import LocalDiskStorage
@@ -210,6 +216,44 @@ def test_family_media_uses_family_id_in_preflight_and_ledger(tmp_path: Path) -> 
         for entry in ledger._expected or ()
         if entry[0] == "database"
     )
+
+def test_auxiliary_family_media_import_accepts_sqlite_rows(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    family_media = fixture.media_root / "families" / "200.pdf"
+    family_media.parent.mkdir()
+    family_media.write_bytes(b"%PDF-1.4\n/Type /Page\nfamily evidence")
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sangat_family SET family_phonetree_form = ? WHERE family_id = ?",
+            ("families/200.pdf", "200"),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    target = initialise_target(tmp_path / "target.sqlite")
+    engine = create_engine(f"sqlite:///{target}")
+    event.listen(engine, "connect", _enable_sqlite_foreign_keys)
+    family_id = str(source_to_target_id("legacy-django", "sangat_family", "200"))
+    with Session(engine) as session:
+        session.add(Family(id=family_id))
+        session.commit()
+        context = MigrationContext(
+            "legacy-django",
+            session,
+            tmp_path / "staging",
+            None,
+            source_media_root=fixture.media_root,
+        )
+        with fixture.connect() as source:
+            with session.begin():
+                _auxiliary_media(context, source, [], session)
+        family = session.get(Family, family_id)
+        assert family is not None and family.phone_tree_file_id is not None
+        file = session.exec(select(File).where(File.id == family.phone_tree_file_id)).one()
+        assert file.original_filename == "200.pdf"
+    engine.dispose()
 
 
 def test_published_media_rollback_removes_read_only_root(tmp_path: Path) -> None:
