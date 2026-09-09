@@ -178,6 +178,26 @@ def test_source_validation_and_manifest_are_deterministic(tmp_path: Path) -> Non
     assert source.source_sha256 == source_file_sha256(fixture.database_path)
 
 
+def test_unregistered_source_tables_are_ignored(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path)
+    baseline_signature = validate_source(fixture.database_path)
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "CREATE TABLE allocation_sevademand (id INTEGER PRIMARY KEY, demand INTEGER)"
+        )
+        connection.execute(
+            "INSERT INTO allocation_sevademand(id, demand) VALUES (1, 42)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    assert validate_source(fixture.database_path) == baseline_signature
+    manifest = build_source_manifest(fixture.database_path)
+    assert len(manifest.tables) == len(LEGACY_SOURCE_TABLES)
+    assert all(table.name in LEGACY_SOURCE_TABLES for table in manifest.tables)
+
+
 def test_row_manifest_stream_uses_small_batches(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     seen_sizes: list[int] = []

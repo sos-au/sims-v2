@@ -291,10 +291,9 @@ def _validate_contract(connection: sqlite3.Connection, config: SourceConfig) -> 
     rows = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()
     actual = {str(row[0]) for row in rows}
     expected = set(config.required_tables)
-    if actual != expected:
-        missing = sorted(expected - actual)
-        extra = sorted(actual - expected)
-        raise SourceError(f"source table contract mismatch; missing={missing}, extra={extra}")
+    missing = sorted(expected - actual)
+    if missing:
+        raise SourceError(f"source table contract mismatch; missing={missing}")
     for table in config.required_tables:
         columns = tuple(str(row[1]) for row in connection.execute(f"PRAGMA table_info({_quoted(table)})"))
         required = tuple(config.required_columns.get(table, ()))
@@ -351,10 +350,15 @@ def schema_manifest(connection: sqlite3.Connection, *, config: SourceConfig | No
 def schema_signature(connection: sqlite3.Connection, *, config: SourceConfig | None = None) -> str:
     """Hash the sorted schema manifest and source DDL."""
     manifest = schema_manifest(connection, config=config)
-    objects = connection.execute(
-        "SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master "
-        "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
-    ).fetchall()
+    registered_tables = frozenset(config.required_tables)
+    objects = [
+        row
+        for row in connection.execute(
+            "SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master "
+            "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+        ).fetchall()
+        if str(row[2]) in registered_tables
+    ]
     payload = json.dumps([
         [table.name, [[column.name, column.declared_type, column.not_null, column.default, column.primary_key_order] for column in table.columns],
          [[index.name, index.unique, index.origin, index.partial, list(index.columns)] for index in table.indexes]]
