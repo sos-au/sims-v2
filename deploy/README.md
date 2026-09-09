@@ -46,9 +46,11 @@ egress; do not claim disconnected renewal readiness.
 
 ## 2. Debian host preparation
 
-Use a dedicated Debian host with a local filesystem for the data tree. NFS, CIFS,
-SMB, FUSE and SSHFS deployment paths are rejected by `simsctl`. Keep the repository
-at `/opt/sims` in the examples below.
+Use a dedicated Debian host with a local filesystem for the data tree. The
+controller rejects NFS, CIFS, SMB3, filesystem types matching `fuse.*`, and
+SSHFS; its match does not include `fuseblk`. The deployment preflight below
+rejects filesystem types beginning with `fuse`, including `fuse.*` and `fuseblk`,
+before the transaction. Keep the repository at `/opt/sims` in the examples below.
 
 Install the host packages using the centre's approved Debian repository process:
 
@@ -121,14 +123,17 @@ Compose file and templates:
 cd /opt/sims
 chmod 0755 deploy/simsctl
 export PATH=/opt/sims/deploy:$PATH
+SIMS_BACKUP_PASSPHRASE_FILE=/etc/sims/backup-passphrase
+test ! -L "$SIMS_BACKUP_PASSPHRASE_FILE"
 simsctl init
 ```
-
 `init` copies `deploy/.env.example`, creates a random application secret, creates
 the random backup passphrase at the configured absolute path and applies mode
-`0600`. If the passphrase already exists, `init` requires a regular non-symlink file
-with exactly mode `0600`. Keep `.env` and the passphrase under separate access
-controls. Never paste either value into a ticket, shell transcript or chat.
+`0600`. The explicit preflight above rejects an existing passphrase symlink,
+including a dangling symlink, before `init` runs. If a regular passphrase file
+already exists, retain exactly mode `0600`. Keep `.env` and the passphrase under
+separate access controls. Never paste either value into a ticket, shell transcript
+or chat.
 
 Edit `/opt/sims/deploy/.env` and set every required key. The template is the source
 of the accepted key names and defaults. In particular set:
@@ -148,6 +153,11 @@ of the accepted key names and defaults. In particular set:
 - `SIMS_APP_REVISION`, data/backup paths, service identity and the bounded byte/file
   limits. `SIMS_SCHEMA_REVISION` must remain
   `0127_restricted_auth_sessions` for this release.
+- `SIMS_MIN_FREE_BYTES` to an explicit numeric free-space floor before any
+  command that loads configuration. The shipped example uses `10737418240`
+  (10 GiB); replace it with the approved value after measuring the data and
+  backup filesystems. This floor is required for staging and rollback headroom,
+  not an optional tuning value.
 
 The service identity is fixed at UID/GID `10001`. Do not change `SIMS_UID` or
 `SIMS_GID`; `simsctl` rejects another identity. Do not place the data or backup
@@ -177,44 +187,30 @@ cannot undo upstream exposure.
 The legacy `.local` name is also advertised by Avahi; it is not suitable for the
 public certificate.
 
-On the Debian host, build the pinned images before starting any service. The mDNS
-container renders `deploy/mdns/avahi-daemon.conf` and `hosts.template` from
-`SIMS_EXPECTED_LAN_IP`, `SIMS_LEGACY_HOST` and `SIMS_LAN_INTERFACE`. Start it and
-poll its healthcheck to a bounded healthy result:
+On the Debian host, build the pinned images and install the firewall before the
+handoff. Do not start `legacy-mdns` or poll its healthcheck in this pre-handoff
+stage; activation starts it only after `database-promoted` and the digest
+checks.
 
 ```sh
 set -eu
 cd /opt/sims
 simsctl build
-COMPOSE_PROJECT=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_COMPOSE_PROJECT=")))' deploy/.env)
-test -n "$COMPOSE_PROJECT"
-env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
-  docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" up -d --no-deps legacy-mdns
-MDNS_CONTAINER=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
-  docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" ps -q legacy-mdns)
-test -n "$MDNS_CONTAINER"
-attempt=1
-status=starting
-while test "$attempt" -le 30; do
-  status=$(docker inspect --format '{{.State.Health.Status}}' "$MDNS_CONTAINER")
-  case "$status" in
-    healthy) break ;;
-    starting) sleep 2 ;;
-    unhealthy) echo "legacy-mdns healthcheck failed" >&2; exit 1 ;;
-    *) echo "legacy-mdns returned unknown health status: $status" >&2; exit 1 ;;
-  esac
-  attempt=$((attempt + 1))
-done
-test "$status" = healthy
+simsctl firewall install
 ```
 
 The pinned host-network `legacy-mdns` container runs `avahi-daemon` and owns UDP
 5353. The image does not include `avahi-resolve-host-name`, so no container-side
-resolver command is provided. `simsctl mdns start` starts the container but then
-uses the host Avahi IPC socket; it is not usable while the host daemon is
+resolver command is provided. The post-handoff activation sequence starts the
+container and polls its healthcheck while `restart=no`; `simsctl mdns start`
+then uses the host Avahi IPC socket and is not usable while the host daemon is
 disabled. Acceptance must use the actual per-client mDNS and browser tests below.
+Do not run the client checks below during pre-handoff preparation. Run them only
+after `database-promoted`, all four service healthchecks are healthy and
+`restart=no`; repeat them after production ingress bootstrap as part of the
+activation evidence gate. Before that point, this section is limited to the
+firewall, DNS authority and configuration checks above.
+
 
 Test from each supported client class (macOS, iOS, Windows and Android), not only
 from the Debian host. Use the actual unicast DNS and mDNS paths; do not use
@@ -260,60 +256,64 @@ revision. The firewall command updates `SIMSCTL-WEB` in Docker's `DOCKER-USER`
 chain and `SIMSCTL-INPUT` in `INPUT`, saves `/etc/iptables/rules.v4` and reloads
 persistent rules. It restores the previous rules if an installation step fails.
 
-Start the frontend and backend with the Compose file. There is intentionally no
-`up` subcommand in `simsctl`:
+Create the frontend and backend containers without starting them. There is
+intentionally no `up` subcommand in `simsctl`; do not start application services
+until the selected current database handoff is complete:
 
 ```sh
+set -eu
 COMPOSE_PROJECT=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_COMPOSE_PROJECT=")))' deploy/.env)
 test -n "$COMPOSE_PROJECT"
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" up -d frontend backend
+  -p "$COMPOSE_PROJECT" create --no-start --no-deps frontend backend
+CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$CONTAINERS"; then
+  /usr/bin/docker update --restart=no $CONTAINERS
+fi
+for container in $CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
 ```
 
 The command reads `SIMS_COMPOSE_PROJECT` from the validated `.env` without
 evaluating shell code.
-Bootstrap Caddy
-only after DNS and the firewall are ready. Staging uses a separate Caddy data and
-config volume from production and the Let's Encrypt staging directory:
+Prepare the Caddy settings only after DNS and the firewall are ready. Staging
+uses separate Caddy data and config volumes from production and the Let's
+Encrypt staging directory. Do not run `ingress bootstrap`, start Caddy or run a
+TLS handshake in this pre-handoff section. Those operations are deferred until
+the `database-promoted` activation sequence below.
 
-```sh
-COMPOSE_PROJECT=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_COMPOSE_PROJECT=")))' deploy/.env)
-test -n "$COMPOSE_PROJECT"
-CANONICAL_HOST=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_CANONICAL_HOST=")))' deploy/.env)
-simsctl ingress bootstrap staging
-openssl s_client -connect "${CANONICAL_HOST}:443" \
-  -servername "${CANONICAL_HOST}" -showcerts </dev/null 2>/dev/null \
-  | openssl x509 -noout -issuer -subject
-```
+Record the approved staging `SIMS_ACME_CA` and token custody, then record the
+approved production `SIMS_ACME_CA` and token custody separately. Keep production
+storage and configuration untouched while staging is tested. The renewal-failure
+test is unavailable with the current repository tooling:
+`simsctl ingress bootstrap staging` starts Caddy with the selected staging
+volumes and waits for certificate readiness; it has no force-renew or
+renew-on-demand control. An invalid token against an existing volume can pass
+without an ACME attempt and is not renewal evidence. Keep this acceptance item
+blocked.
 
-Inspect the served staging issuer and chain, then test the canonical HTTPS route
-and legacy redirect from every required LAN client. Staging trust failure is
-expected; a missing staging issuer or an incomplete chain is not. Stop Caddy
-before changing mode because bootstrap refuses an active Caddy service:
+When a reviewed force-renew control is available, the bounded staging-only test
+must use a fresh isolated Compose project with separate `caddy_staging_data` and
+`caddy_staging_config` volumes. Obtain a staging certificate with the approved
+token, invoke force-renew with a controlled invalid DNS-01 token and a
+90-second timeout, expect failure, prove the existing staging certificate
+remains retained, and record only exit status, issuer/serial/fingerprint and
+redacted error classification. Restore the approved token and configuration,
+complete staging bootstrap successfully, prove the staging handshake and issuer,
+run the all-service restart guard after each bootstrap/recreate and remove the
+isolated test project. Never place tokens or token-bearing logs in evidence.
+Until implemented and evidenced, production certificate acceptance remains
+blocked.
 
-```sh
-env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
-  docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" stop caddy
-```
-
-Change `.env` to `SIMS_ACME_STORAGE_MODE=production` and the production
-`SIMS_ACME_CA`, then run:
-
-```sh
-simsctl ingress bootstrap production
-openssl s_client -connect "${CANONICAL_HOST}:443" \
-  -servername "${CANONICAL_HOST}" \
-  -verify_return_error -verify_hostname "${CANONICAL_HOST}" \
-  -CAfile /etc/ssl/certs/ca-certificates.crt </dev/null
-```
-
-The production command must show a trusted chain and the expected production
-issuer. The mode change selects different Caddy data/config volume names; inspect
-the Compose configuration and served certificate to confirm that staging state was
-not reused. It uses Cloudflare DNS-01 and does not open inbound public HTTP for the
-challenge.
+The post-handoff activation sequence runs staging bootstrap and its issuer,
+canonical HTTPS and redirect checks first, stops Caddy, changes to production
+storage and CA, then runs production bootstrap and its trusted handshake. It
+re-applies and asserts `restart=no` after each bootstrap/recreate before any
+service is active. If any guard fails, keep activation blocked.
 
 Check the full non-mDNS state:
 
@@ -364,15 +364,19 @@ change in the system that issues cards or QR codes:
 3. Record the issuance setting, active-card inventory, reprint or retirement
    evidence, and the change identifier. The evidence must not contain raw
    tokens.
-4. After the owner approves bridge retirement, apply a reviewed Caddy
-   configuration change that makes the legacy host return a safe 404 before
-   any frontend or backend route. Keep the canonical HTTPS route unchanged.
-   Unknown or malformed legacy paths must remain 404; they must never fall
-   through to application content.
-5. From one macOS, iOS, Windows and Android client, test the canonical route,
-   one retired legacy URL, and one malformed legacy URL. Record DNS, mDNS,
-   HTTP status, redirect location without the token value, and the deployed
-   Caddy configuration digest.
+4. Before bridge retirement, the owner must approve credential retirement or
+   revocation for every active legacy token and record the retirement map without
+   raw token values. This repository has no safe operator command for token
+   revocation, so retirement remains blocked until the external credential owner
+   completes and evidences that step. Do not apply a legacy 404 while any active
+   token remains usable at canonical HTTPS.
+5. After credential retirement is evidenced, apply a reviewed Caddy configuration
+   change that makes the legacy host return a safe 404 before any frontend or
+   backend route. Keep the canonical HTTPS route unchanged. From macOS, iOS,
+   Windows and Android clients, verify one retired legacy URL and one malformed
+   legacy URL return 404, then verify the old token is rejected at the canonical
+   HTTPS check-in route. Record DNS, mDNS, status, token-free evidence and the
+   deployed Caddy configuration digest.
 
 If a post-cutoff test shows an active card no longer works, stop the retirement
 change and restore the last approved redirect-only Caddy configuration. Re-run
@@ -396,6 +400,7 @@ Before selection, obtain the centre owner's approval and verify the matching
 references with the deployment change, stop writers if the source is currently in
 use, and obtain a reviewed checksum. Complete the published media handoff below
 before activation.
+
 The combined media handoff requires an existing current database because
 `simsctl backup` cannot create an archive without one. Check
 `/var/lib/sims/current/database.sqlite` before starting the handoff. A first
@@ -411,19 +416,149 @@ the migration publication. Before activation, the authorised publication process
 must provide a current-schema database, a published media tree and its sealed
 run manifest:
 
+The CLI `publish-check` receipt at
+`/data/centres/CENTRE/receipts/RELEASE_ID.publish-receipt.json` must be a
+successful, read-only receipt for this candidate. It is evidence of the checks
+the CLI can perform, but it does not bind the release destination or media
+handoff. Before staging, the authorised publication owner must create
+`/data/centres/CENTRE/receipts/RELEASE_ID.publication-approval.json` as a
+separate, read-only approval record. It must contain `status: "SUCCESS"`,
+`release_id`, `candidate_digest`, `destination_db`, `destination_media`,
+`database_sha256`, `media_digest`, `media_file_count` and
+`qr_digest_key_fingerprint`; the values must match the sealed candidate and the
+paths and digests below. Do not include secrets, tokens or customer data.
+
+The publication and media-handoff shell blocks below form one executable
+script. Concatenate them in document order and run the result in one root
+`bash` process; do not paste an individual fence into a new shell. Variables and
+functions intentionally persist only within that single process, and every
+failure exits before the next block.
+
 ```sh
 set -eu
 RELEASE_ID=RELEASE_ID
+case "$RELEASE_ID" in
+  ""|RELEASE_ID|*[!A-Za-z0-9_-]*) echo "use a fresh release ID" >&2; exit 1 ;;
+esac
 PUBLISHED_RUN="/data/centres/CENTRE/published-runs/PUBLISHED_RUN_ID"
 PUBLISHED_DB="/data/centres/CENTRE/published/${RELEASE_ID}/database.sqlite"
 PUBLISHED_MEDIA="/data/centres/CENTRE/published/${RELEASE_ID}/media"
-test -f "$PUBLISHED_RUN/candidate-manifest.json"
+CANDIDATE_MANIFEST="$PUBLISHED_RUN/candidate-manifest.json"
+MEDIA_MANIFEST="$PUBLISHED_RUN/media-manifest.jsonl"
+test -f "$CANDIDATE_MANIFEST" && test ! -L "$CANDIDATE_MANIFEST"
+python3 - "$CANDIDATE_MANIFEST" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+manifest = json.loads(path.read_text(encoding="utf-8"))
+if manifest.get("format") != "legacy-candidate-v2":
+    raise SystemExit("candidate manifest format is invalid")
+candidate_digest = manifest.get("candidate_digest")
+payload = dict(manifest)
+payload.pop("candidate_digest", None)
+recomputed = hashlib.sha256(
+    json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+).hexdigest()
+if not isinstance(candidate_digest, str) or candidate_digest != recomputed:
+    raise SystemExit("candidate manifest self-digest is invalid")
+artefacts = manifest.get("artefacts")
+database = manifest.get("database")
+database_digest = manifest.get("database_sha256")
+media_manifest_digest = manifest.get("media_manifest_sha256")
+media_digest = manifest.get("media_sha256")
+media_count = manifest.get("media_file_count")
+fingerprint = manifest.get("qr_digest_key_fingerprint")
+if (
+    not isinstance(artefacts, dict)
+    or not isinstance(database, str)
+    or Path(database).name != database
+    or not isinstance(media_count, int)
+    or media_count < 0
+    or not isinstance(fingerprint, str)
+    or len(fingerprint) != 64
+    or any(character not in "0123456789abcdef" for character in fingerprint)
+):
+    raise SystemExit("candidate manifest fields are invalid")
+for digest in (database_digest, media_manifest_digest, media_digest):
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+    ):
+        raise SystemExit("candidate manifest digest field is invalid")
+database_artefact = artefacts.get(f"target/{database}")
+media_manifest_artefact = artefacts.get("media-manifest.jsonl")
+if (
+    not isinstance(database_artefact, dict)
+    or database_artefact.get("sha256") != database_digest
+    or not isinstance(media_manifest_artefact, dict)
+    or media_manifest_artefact.get("sha256") != media_manifest_digest
+):
+    raise SystemExit("candidate manifest artefact bindings are invalid")
+PY
 test -f "$PUBLISHED_DB"
 test -d "$PUBLISHED_MEDIA"
 test ! -L "$PUBLISHED_MEDIA"
-EXPECTED_DB_DIGEST=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["database_sha256"])' "$PUBLISHED_RUN/candidate-manifest.json")
+CANDIDATE_MANIFEST_DIGEST=$(sha256sum "$CANDIDATE_MANIFEST" | cut -d" " -f1)
+EXPECTED_MEDIA_MANIFEST_DIGEST=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["media_manifest_sha256"])' "$CANDIDATE_MANIFEST")
+test -f "$MEDIA_MANIFEST"
+ACTUAL_MEDIA_MANIFEST_DIGEST=$(sha256sum "$MEDIA_MANIFEST" | cut -d" " -f1)
+test "$ACTUAL_MEDIA_MANIFEST_DIGEST" = "$EXPECTED_MEDIA_MANIFEST_DIGEST"
+EXPECTED_DB_DIGEST=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["database_sha256"])' "$CANDIDATE_MANIFEST")
 ACTUAL_DB_DIGEST=$(sha256sum "$PUBLISHED_DB" | cut -d" " -f1)
 test "$ACTUAL_DB_DIGEST" = "$EXPECTED_DB_DIGEST"
+CANDIDATE_DIGEST=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate_digest"])' "$CANDIDATE_MANIFEST")
+EXPECTED_QR_DIGEST_KEY_FINGERPRINT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["qr_digest_key_fingerprint"])' "$CANDIDATE_MANIFEST")
+EXPECTED_MEDIA_DIGEST=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["media_sha256"])' "$CANDIDATE_MANIFEST")
+EXPECTED_MEDIA_COUNT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["media_file_count"])' "$CANDIDATE_MANIFEST")
+PUBLISH_CHECK_RECEIPT="/data/centres/CENTRE/receipts/${RELEASE_ID}.publish-receipt.json"
+test -f "$PUBLISH_CHECK_RECEIPT" && test ! -L "$PUBLISH_CHECK_RECEIPT"
+test "$(stat -c '%a' "$PUBLISH_CHECK_RECEIPT")" = "400"
+python3 - "$PUBLISH_CHECK_RECEIPT" "$CANDIDATE_DIGEST" <<'PY'
+import json
+import sys
+
+receipt = json.load(open(sys.argv[1], encoding="utf-8"))
+checks = receipt.get("checks")
+if (
+    receipt.get("format") != "legacy-publish-receipt-v1"
+    or receipt.get("status") != "SUCCESS"
+    or receipt.get("candidate_digest") != sys.argv[2]
+    or not isinstance(checks, dict)
+    or not checks
+    or not all(value is True for value in checks.values())
+):
+    raise SystemExit("publish-check receipt is not a successful match for the candidate")
+PY
+PUBLISH_RECEIPT="/data/centres/CENTRE/receipts/${RELEASE_ID}.publication-approval.json"
+test -f "$PUBLISH_RECEIPT" && test ! -L "$PUBLISH_RECEIPT"
+test "$(stat -c '%a' "$PUBLISH_RECEIPT")" = "400"
+python3 - "$PUBLISH_RECEIPT" "$RELEASE_ID" "$CANDIDATE_DIGEST" \
+  "$PUBLISHED_DB" "$PUBLISHED_MEDIA" "$EXPECTED_DB_DIGEST" \
+  "$EXPECTED_MEDIA_DIGEST" "$EXPECTED_MEDIA_COUNT" \
+  "$EXPECTED_QR_DIGEST_KEY_FINGERPRINT" <<'PY'
+import json
+import sys
+
+receipt = json.load(open(sys.argv[1], encoding="utf-8"))
+release_id, candidate_digest, database, media, database_digest, media_digest, media_count, fingerprint = sys.argv[2:]
+expected = {
+    "status": "SUCCESS",
+    "release_id": release_id,
+    "candidate_digest": candidate_digest,
+    "destination_db": database,
+    "destination_media": media,
+    "database_sha256": database_digest,
+    "media_digest": media_digest,
+    "media_file_count": int(media_count),
+    "qr_digest_key_fingerprint": fingerprint,
+}
+if any(receipt.get(key) != value for key, value in expected.items()):
+    raise SystemExit("publication approval receipt does not match the sealed release")
+PY
 DB_DIGEST_EVIDENCE="/data/centres/CENTRE/receipts/${RELEASE_ID}.database-sha256"
 test ! -e "$DB_DIGEST_EVIDENCE" && test ! -L "$DB_DIGEST_EVIDENCE"
 printf '%s  %s\n' "$ACTUAL_DB_DIGEST" "$PUBLISHED_DB" > "$DB_DIGEST_EVIDENCE"
@@ -432,27 +567,33 @@ chmod 0400 "$DB_DIGEST_EVIDENCE"
 
 Verify that the published media manifest and media tree match the sealed
 candidate manifest before stopping the service. `media_manifest_sha256` covers
-`media-manifest.jsonl`; `media_sha256` and `media_file_count` use the migration
-runner's `_media_tree_digest` contract for the deployed tree:
+`media-manifest.jsonl`; `media_sha256` and `media_file_count` are the candidate
+tree digest and file count emitted by the migration runner. Verify each listed
+media artefact and apply the runner's `_media_tree_digest` contract, then
+compare the resulting digest and count with those candidate fields:
 
 ```sh
-python3 - "$PUBLISHED_RUN/candidate-manifest.json" "$PUBLISHED_MEDIA" \
-  "$PUBLISHED_RUN/media-manifest.jsonl" <<'PY'
+python3 - "$CANDIDATE_MANIFEST" "$PUBLISHED_MEDIA" "$MEDIA_MANIFEST" "${EXPECTED_MEDIA_DIGEST:-}" "${EXPECTED_MEDIA_COUNT:-}" <<'PY'
 import hashlib
 import json
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 root = Path(sys.argv[2])
+expected_marker_digest = sys.argv[4] or None
+expected_marker_count = sys.argv[5]
 media_manifest = Path(sys.argv[3])
 expected_manifest_digest = manifest.get("media_manifest_sha256")
-expected_digest = manifest.get("media_sha256")
-expected_count = manifest.get("media_file_count")
-if not isinstance(expected_manifest_digest, str):
-    raise SystemExit("candidate manifest has no media manifest digest")
-if not isinstance(expected_digest, str) or not isinstance(expected_count, int):
-    raise SystemExit("candidate manifest has no media tree digest")
+candidate_tree_digest = manifest.get("media_sha256")
+candidate_tree_count = manifest.get("media_file_count")
+if (
+    not isinstance(expected_manifest_digest, str)
+    or not isinstance(candidate_tree_digest, str)
+    or not isinstance(candidate_tree_count, int)
+    or candidate_tree_count < 0
+):
+    raise SystemExit("candidate manifest media fields are invalid")
 if not media_manifest.is_file() or media_manifest.is_symlink():
     raise SystemExit("published media manifest is unsafe")
 manifest_hash = hashlib.sha256()
@@ -461,55 +602,129 @@ with media_manifest.open("rb") as stream:
         manifest_hash.update(chunk)
 if manifest_hash.hexdigest() != expected_manifest_digest:
     raise SystemExit("published media manifest does not match candidate")
+
+artefacts = manifest.get("artefacts")
+if not isinstance(artefacts, dict):
+    raise SystemExit("candidate manifest has no artefacts")
+expected_files = {}
+for name, info in artefacts.items():
+    if not isinstance(name, str) or not name.startswith("target/media/"):
+        continue
+    relative = name.removeprefix("target/media/")
+    parts = PurePosixPath(relative).parts
+    if not relative or any(part in {"", ".", ".."} for part in parts):
+        raise SystemExit("candidate media artefact path is unsafe")
+    if not isinstance(info, dict):
+        raise SystemExit("candidate media artefact metadata is invalid")
+    file_digest = info.get("sha256")
+    file_size = info.get("size")
+    if (
+        not isinstance(file_digest, str)
+        or len(file_digest) != 64
+        or any(character not in "0123456789abcdef" for character in file_digest)
+        or not isinstance(file_size, int)
+        or file_size < 0
+    ):
+        raise SystemExit("candidate media artefact metadata is invalid")
+    if relative in expected_files:
+        raise SystemExit("candidate media artefact is duplicated")
+    expected_files[relative] = (file_digest, file_size)
+
 if not root.is_dir() or root.is_symlink():
     raise SystemExit("published media root is unsafe")
+actual_files = {}
+for item in sorted(root.rglob("*")):
+    if item.is_symlink():
+        raise SystemExit(f"media symlink: {item}")
+    if item.is_dir():
+        continue
+    if not item.is_file():
+        raise SystemExit(f"media member is not a regular file: {item}")
+    relative = item.relative_to(root).as_posix()
+    file_digest = hashlib.sha256()
+    with item.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1_048_576), b""):
+            file_digest.update(chunk)
+    actual_files[relative] = (file_digest.hexdigest(), item.stat().st_size)
+if actual_files != expected_files:
+    raise SystemExit("published media does not match candidate artefacts")
 
-def media_tree_digest(path: Path) -> tuple[str, int]:
+def tree_digest(files):
     digest = hashlib.sha256()
-    count = 0
-    for item in sorted(path.rglob("*")):
-        if item.is_symlink():
-            raise SystemExit(f"media symlink: {item}")
-        if item.is_dir():
-            continue
-        if not item.is_file():
-            raise SystemExit(f"media member is not a regular file: {item}")
-        relative = item.relative_to(path).as_posix().encode()
-        file_digest = hashlib.sha256()
-        with item.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1_048_576), b""):
-                file_digest.update(chunk)
-        digest.update(len(relative).to_bytes(8, "big"))
-        digest.update(relative)
-        digest.update(file_digest.digest())
-        count += 1
-    return digest.hexdigest(), count
+    for relative, (file_digest, _) in sorted(files.items()):
+        relative_bytes = relative.encode()
+        digest.update(len(relative_bytes).to_bytes(8, "big"))
+        digest.update(relative_bytes)
+        digest.update(bytes.fromhex(file_digest))
+    return digest.hexdigest(), len(files)
 
-actual_digest, actual_count = media_tree_digest(root)
-if (actual_digest, actual_count) != (expected_digest, expected_count):
-    raise SystemExit("published media does not match candidate manifest")
+actual_tree = tree_digest(actual_files)
+if actual_tree != tree_digest(expected_files):
+    raise SystemExit("published media tree digest does not match candidate artefacts")
+if actual_tree != (candidate_tree_digest, candidate_tree_count):
+    raise SystemExit("published media tree does not match candidate fields")
+if expected_marker_digest is not None:
+    try:
+        marker_count = int(expected_marker_count)
+    except ValueError as error:
+        raise SystemExit("media marker tree count is invalid") from error
+    if actual_tree != (expected_marker_digest, marker_count):
+        raise SystemExit("published media tree does not match media marker")
 PY
 ```
 
-Stage the verified tree into a fresh same-filesystem path. The destination must
-be absent; never copy into an existing deployment media directory:
+The current runtime does not hold `/run/lock/simsctl.lock` across the direct
+media renames, marker writes and nested `simsctl` calls. Do not execute the media
+handoff below: acceptance is blocked until one controller operation owns that
+lock across every database, media, archive and marker change. A shell wrapper
+cannot provide inherited lock ownership safely.
 
 ```sh
 SIMS_DATA_DIR=/var/lib/sims
 MEDIA_STAGE="${SIMS_DATA_DIR}/staging/media-${RELEASE_ID}"
+CURRENT_DB="${SIMS_DATA_DIR}/current/database.sqlite"
 CURRENT_MEDIA="${SIMS_DATA_DIR}/current/media"
 ROLLBACK_MEDIA="${SIMS_DATA_DIR}/rollback/media-${RELEASE_ID}"
 FAILED_MEDIA="${SIMS_DATA_DIR}/rollback/failed-media-${RELEASE_ID}"
 set -eu
-test -f "${SIMS_DATA_DIR}/current/database.sqlite"
-PREVIOUS_MEDIA_STATE=unknown
+echo "BLOCKED: media handoff requires controller-owned serialisation" >&2
+exit 1
 COMPOSE_PROJECT=$(python3 -c 'import re, sys; text=open(sys.argv[1], encoding="utf-8").read(); match=re.search(r"^SIMS_COMPOSE_PROJECT=([A-Za-z0-9_-]+)$", text, re.MULTILINE); print(match.group(1) if match else "")' deploy/.env)
 test -n "$COMPOSE_PROJECT"
+SIMS_MIN_FREE_BYTES=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_MIN_FREE_BYTES=")))' deploy/.env)
+test "$SIMS_MIN_FREE_BYTES" -ge 0
+for path in "${SIMS_DATA_DIR}/current" "${SIMS_DATA_DIR}/staging" "${SIMS_DATA_DIR}/rollback"; do
+  fs_type=$(findmnt -n -o FSTYPE -T "$path")
+  case "$fs_type" in
+    fuse*) echo "FUSE filesystem is not allowed for deployment paths: $path ($fs_type)" >&2; exit 1 ;;
+  esac
+done
+test -f "$CURRENT_DB"
+PREVIOUS_MEDIA_STATE=unknown
+PREVIOUS_ARCHIVE_NAME=
+PREVIOUS_DB_DIGEST=
+PREVIOUS_MEDIA_DIGEST=
+PREVIOUS_MEDIA_COUNT=0
+EXPECTED_DB_DIGEST=${EXPECTED_DB_DIGEST:-}
+EXPECTED_MEDIA_DIGEST=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["media_sha256"])' "$CANDIDATE_MANIFEST")
+EXPECTED_MEDIA_COUNT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["media_file_count"])' "$CANDIDATE_MANIFEST")
+test "${#EXPECTED_MEDIA_DIGEST}" -eq 64
+test "$EXPECTED_MEDIA_COUNT" -ge 0
+CANDIDATE_MANIFEST_DIGEST=${CANDIDATE_MANIFEST_DIGEST:-}
 MEDIA_PHASE="${SIMS_DATA_DIR}/operation/media-release-${RELEASE_ID}.json"
+test ! -L "${SIMS_DATA_DIR}/operation"
 install -d -m 0700 "${SIMS_DATA_DIR}/operation"
+test ! -e "$MEDIA_PHASE" && test ! -L "$MEDIA_PHASE"
+for existing_marker in "${SIMS_DATA_DIR}/operation"/media-release-*.json; do
+  if test -e "$existing_marker" || test -L "$existing_marker"; then
+    echo "existing media marker requires owner acceptance before a new release" >&2
+    exit 1
+  fi
+done
+test -n "$COMPOSE_PROJECT"
 write_media_phase() {
   phase=$1
-  python3 - "$MEDIA_PHASE" "$RELEASE_ID" "$phase" "$PUBLISHED_DB" "$PUBLISHED_MEDIA" "$PREVIOUS_MEDIA_STATE" <<'PY'
+  python3 - "$MEDIA_PHASE" "$RELEASE_ID" "$phase" "$PUBLISHED_DB" "$PUBLISHED_MEDIA" "$PREVIOUS_MEDIA_STATE" "$PREVIOUS_ARCHIVE_NAME" "$PREVIOUS_DB_DIGEST" "$PREVIOUS_MEDIA_DIGEST" "$PREVIOUS_MEDIA_COUNT" "$CURRENT_DB" "$CURRENT_MEDIA" "$MEDIA_STAGE" "$ROLLBACK_MEDIA" "$FAILED_MEDIA" "$EXPECTED_DB_DIGEST" "$EXPECTED_MEDIA_DIGEST" "$EXPECTED_MEDIA_COUNT" "$CANDIDATE_MANIFEST" "$CANDIDATE_MANIFEST_DIGEST" "$CANDIDATE_DIGEST" "$MEDIA_MANIFEST" "$EXPECTED_MEDIA_MANIFEST_DIGEST" <<'PY'
 import json
 import os
 import sys
@@ -517,12 +732,53 @@ import tempfile
 from pathlib import Path
 
 path = Path(sys.argv[1])
+(
+    release_id,
+    phase,
+    database,
+    media,
+    previous_media_state,
+    previous_archive,
+    previous_db_digest,
+    previous_media_digest,
+    previous_media_count,
+    current_database,
+    current_media,
+    media_stage,
+    rollback_media,
+    failed_media,
+    expected_db_digest,
+    expected_media_digest,
+    expected_media_count,
+    candidate_manifest,
+    candidate_manifest_digest,
+    candidate_digest,
+    media_manifest,
+    media_manifest_digest,
+) = sys.argv[2:]
 payload = {
-    "release_id": sys.argv[2],
-    "phase": sys.argv[3],
-    "database": sys.argv[4],
-    "media": sys.argv[5],
-    "previous_media_state": sys.argv[6],
+    "release_id": release_id,
+    "phase": phase,
+    "database": database,
+    "media": media,
+    "previous_media_state": previous_media_state,
+    "previous_archive_name": previous_archive,
+    "previous_db_digest": previous_db_digest,
+    "previous_media_digest": previous_media_digest,
+    "previous_media_count": int(previous_media_count),
+    "current_database": current_database,
+    "current_media": current_media,
+    "media_stage": media_stage,
+    "rollback_media": rollback_media,
+    "failed_media": failed_media,
+    "expected_db_digest": expected_db_digest,
+    "expected_media_digest": expected_media_digest,
+    "expected_media_count": expected_media_count,
+    "candidate_manifest": candidate_manifest,
+    "candidate_manifest_digest": candidate_manifest_digest,
+    "candidate_digest": candidate_digest,
+    "media_manifest": media_manifest,
+    "media_manifest_digest": media_manifest_digest,
 }
 fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
 try:
@@ -543,13 +799,43 @@ finally:
         os.unlink(temporary)
 PY
 }
+media_tree_digest() {
+  python3 - "$1" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+if not root.is_dir() or root.is_symlink():
+    raise SystemExit("media root is unsafe")
+digest = hashlib.sha256()
+count = 0
+for item in sorted(root.rglob("*")):
+    if item.is_symlink():
+        raise SystemExit("media tree contains a symlink")
+    if item.is_dir():
+        continue
+    if not item.is_file():
+        raise SystemExit("media tree contains a non-file")
+    relative = item.relative_to(root).as_posix().encode()
+    file_digest = hashlib.sha256()
+    with item.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1_048_576), b""):
+            file_digest.update(chunk)
+    digest.update(len(relative).to_bytes(8, "big"))
+    digest.update(relative)
+    digest.update(file_digest)
+    count += 1
+print(f"{digest.hexdigest()}|{count}")
+PY
+}
 disable_restarts() {
   containers=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
     docker compose --env-file deploy/.env -f deploy/compose.yml \
     -p "$COMPOSE_PROJECT" ps --all -q)
   if test -n "$containers"; then
     env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
-      docker update --restart=no $containers
+      /usr/bin/docker update --restart=no $containers
   fi
 }
 enable_restarts() {
@@ -558,7 +844,7 @@ enable_restarts() {
     -p "$COMPOSE_PROJECT" ps --all -q)
   if test -n "$containers"; then
     env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
-      docker update --restart=unless-stopped $containers
+      /usr/bin/docker update --restart=unless-stopped $containers
   fi
 }
 assert_restarts_disabled() {
@@ -566,32 +852,103 @@ assert_restarts_disabled() {
     docker compose --env-file deploy/.env -f deploy/compose.yml \
     -p "$COMPOSE_PROJECT" ps --all -q)
   for container in $containers; do
-    test "$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+    test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+  done
+}
+assert_restarts_enabled() {
+  containers=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps --all -q)
+  for container in $containers; do
+    test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = unless-stopped
   done
 }
 test ! -e "$MEDIA_STAGE" && test ! -L "$MEDIA_STAGE"
 test ! -e "$ROLLBACK_MEDIA" && test ! -L "$ROLLBACK_MEDIA"
 test ! -e "$FAILED_MEDIA" && test ! -L "$FAILED_MEDIA"
-mkdir -m 0500 -- "$MEDIA_STAGE"
-cp -a --no-preserve=ownership "$PUBLISHED_MEDIA"/. "$MEDIA_STAGE"/
+BACKUP_TREE_BEFORE=$(python3 - /var/backups/sims <<'PY'
+import sys
+from pathlib import Path
 
-chown -R 10001:10001 "$MEDIA_STAGE"
-find "$MEDIA_STAGE" -type d -exec chmod 500 {} +
-find "$MEDIA_STAGE" -type f -exec chmod 400 {} +
+root = Path(sys.argv[1])
+total = files = 0
+def add_file_tree(path):
+    global total, files
+    for child in path.rglob("*"):
+        if child.is_symlink() or (not child.is_file() and not child.is_dir()):
+            raise SystemExit("backup temporary entry is unsafe")
+        if child.is_file():
+            total += child.stat().st_size
+            files += 1
+for item in root.iterdir():
+    if item.name == ".tmp":
+        if item.is_symlink() or not item.is_dir():
+            raise SystemExit("backup temporary directory is unsafe")
+        entries = list(item.iterdir())
+        if len(entries) > 1024:
+            raise SystemExit("backup temporary directory is too large")
+        for entry in entries:
+            if not entry.name.startswith(("sims-server-", ".sims-server-")):
+                raise SystemExit("backup temporary entry is unsafe")
+            if entry.is_symlink() or not entry.is_dir():
+                raise SystemExit("backup temporary entry is unsafe")
+            add_file_tree(entry)
+    elif item.is_symlink() or not item.is_file():
+        raise SystemExit("backup tree contains an unsafe entry")
+    else:
+        total += item.stat().st_size
+        files += 1
+print(f"{total}|{files}")
+PY
+)
+IFS='|' read -r BACKUP_BYTES_BEFORE BACKUP_FILES_BEFORE <<< "$BACKUP_TREE_BEFORE"
+test "$BACKUP_BYTES_BEFORE" -ge 0
+MEDIA_SOURCE_BYTES=$(du -sb "$PUBLISHED_MEDIA" | cut -f1)
+test "$MEDIA_SOURCE_BYTES" -ge 0
+MEDIA_STAGE_RESERVATION=$((MEDIA_SOURCE_BYTES * 2 + SIMS_MIN_FREE_BYTES))
+DATA_FREE_BYTES=$(df -Pk "$SIMS_DATA_DIR" | awk 'NR==2 {print $4 * 1024}')
+test "$DATA_FREE_BYTES" -ge "$MEDIA_STAGE_RESERVATION"
+mkdir -m 0500 -- "$MEDIA_STAGE"
 write_media_phase staged
+if ! cp -a --no-preserve=ownership "$PUBLISHED_MEDIA"/. "$MEDIA_STAGE"/; then
+  if rm -rf -- "$MEDIA_STAGE"; then
+    echo "partial media stage cleaned; retain staged marker and stop before recovery" >&2
+  else
+    echo "partial media stage retained under the staged marker; preserve evidence" >&2
+  fi
+  exit 1
+fi
 ```
 
 Run the preceding exact manifest check again with `"$MEDIA_STAGE"` as its
 second argument and the same candidate manifest and `media-manifest.jsonl` as
 its first and third arguments. Do not continue unless both checks return
-success. After `write_media_phase media-promoted`, repeat the check with
-`"$CURRENT_MEDIA"` as the second argument before database deployment.
+success. `CURRENT_MEDIA` intentionally still contains the old media at this
+point; after `write_media_phase media-promoted`, repeat the check with
+`"$CURRENT_MEDIA"` as the second argument before writing `database-promoted`.
 Under the approved operator/TOTP gate, stop all services before creating a
 verified pre-change backup. `simsctl backup` requires `current/media`; if it is
 absent, create an empty service-owned directory first. The backup records
-no-media as an empty media tree, not as an absent path:
+no-media as an empty media tree, not as an absent path.
+
+`simsctl deploy` creates another backup and can run `prune_backup_overflow`
+before applying `SIMS_BACKUP_RETENTION_COUNT`. Retention count alone does not
+protect the exact rollback archive. Require configured backup capacity for two
+archives, pin the verified `PREVIOUS_ARCHIVE_NAME` outside the prunable backup
+tree, and re-check or restore that exact archive before any media rename. If
+the capacity precondition fails, abort before the database transaction. Keep
+the archive, pin and verification evidence until the owner accepts the
+deployment. After acceptance, record the retention decision and remove only the
+exact archive and pin under the approved retention procedure; never remove them
+with a wildcard.
 
 ```sh
+BACKUP_RETENTION_COUNT=$(python3 -c 'import re, sys; text=open(sys.argv[1], encoding="utf-8").read(); match=re.search(r"^SIMS_BACKUP_RETENTION_COUNT=([0-9]+)$", text, re.MULTILINE); print(match.group(1) if match else "")' deploy/.env)
+case "$BACKUP_RETENTION_COUNT" in
+  ''|*[!0-9]*) echo "SIMS_BACKUP_RETENTION_COUNT must be at least 2" >&2; exit 1 ;;
+esac
+test "$BACKUP_RETENTION_COUNT" -ge 2
+
 if test -e "$CURRENT_MEDIA" || test -L "$CURRENT_MEDIA"; then
   test -d "$CURRENT_MEDIA" && test ! -L "$CURRENT_MEDIA"
   PREVIOUS_MEDIA_STATE=present
@@ -599,6 +956,10 @@ else
   install -d -o 10001 -g 10001 -m 0700 "$CURRENT_MEDIA"
   PREVIOUS_MEDIA_STATE=empty
 fi
+IFS='|' read -r PREVIOUS_MEDIA_DIGEST PREVIOUS_MEDIA_COUNT <<< "$(media_tree_digest "$CURRENT_MEDIA")"
+test "${#PREVIOUS_MEDIA_DIGEST}" -eq 64
+test "$PREVIOUS_MEDIA_COUNT" -ge 0
+PREVIOUS_DB_DIGEST=$(sha256sum "$CURRENT_DB" | cut -d" " -f1)
 write_media_phase media-state-recorded
 disable_restarts
 assert_restarts_disabled
@@ -635,6 +996,18 @@ case "$PREVIOUS_ARCHIVE_NAME" in
   *) echo "new backup has an unsafe basename" >&2; exit 1 ;;
 esac
 simsctl backup verify "$PREVIOUS_ARCHIVE_NAME"
+BACKUP_MAX_BYTES=$(python3 -c 'import re, sys; text=open(sys.argv[1], encoding="utf-8").read(); match=re.search(r"^SIMS_MAX_BACKUP_BYTES=([0-9]+)$", text, re.MULTILINE); print(match.group(1) if match else "")' deploy/.env)
+BACKUP_MAX_FILES=$(python3 -c 'import re, sys; text=open(sys.argv[1], encoding="utf-8").read(); match=re.search(r"^SIMS_MAX_BACKUP_FILES=([0-9]+)$", text, re.MULTILINE); print(match.group(1) if match else "")' deploy/.env)
+PREVIOUS_ARCHIVE_BYTES=$(stat -c '%s' "$PREVIOUS_ARCHIVE")
+case "$BACKUP_MAX_BYTES:$BACKUP_MAX_FILES" in
+  ''|*[!0-9:]*|*:) echo "backup limits are not numeric" >&2; exit 1 ;;
+esac
+test "$BACKUP_MAX_FILES" -ge "$((BACKUP_FILES_BEFORE + 2))"
+test "$BACKUP_MAX_BYTES" -ge "$((BACKUP_BYTES_BEFORE + PREVIOUS_ARCHIVE_BYTES * 2))"
+PREVIOUS_ARCHIVE_PIN="${SIMS_DATA_DIR}/operation/${RELEASE_ID}-${PREVIOUS_ARCHIVE_NAME}.pin"
+test ! -e "$PREVIOUS_ARCHIVE_PIN" && test ! -L "$PREVIOUS_ARCHIVE_PIN"
+cp -- "$PREVIOUS_ARCHIVE" "$PREVIOUS_ARCHIVE_PIN"
+chmod 0400 "$PREVIOUS_ARCHIVE_PIN"
 disable_restarts
 assert_restarts_disabled
 test -z "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
@@ -651,20 +1024,63 @@ than a mixed state:
 had_current=1
 test "$PREVIOUS_MEDIA_STATE" = present || test "$PREVIOUS_MEDIA_STATE" = empty
 test -d "$CURRENT_MEDIA" && test ! -L "$CURRENT_MEDIA"
+CURRENT_DB="${SIMS_DATA_DIR}/current/database.sqlite"
+test -f "$CURRENT_DB" && test ! -L "$CURRENT_DB"
+PREVIOUS_DB_DIGEST=$(sha256sum "$CURRENT_DB" | cut -d" " -f1)
 write_media_phase database-ready
 if ! simsctl deploy --database "$PUBLISHED_DB"; then
   disable_restarts
   assert_restarts_disabled
   write_media_phase database-promotion-failed
+  JOURNAL_PHASE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["phase"])' /var/lib/simsctl/operation.json)
+  CURRENT_DB_DIGEST=$(sha256sum "$CURRENT_DB" | cut -d" " -f1)
+  CURRENT_MEDIA_TREE=$(media_tree_digest "$CURRENT_MEDIA")
+  RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps --status running --services)
+  if test "$JOURNAL_PHASE" != recovered ||
+    test "$CURRENT_DB_DIGEST" != "$PREVIOUS_DB_DIGEST" ||
+    test "$CURRENT_MEDIA_TREE" != "$PREVIOUS_MEDIA_DIGEST|$PREVIOUS_MEDIA_COUNT" ||
+    test -n "$RUNNING_SERVICES"; then
+    echo "database rollback is uncertain; preserve failure marker and evidence" >&2
+    exit 1
+  fi
   write_media_phase rolled-back
   exit 1
 fi
 disable_restarts
 assert_restarts_disabled
-test -z "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" ps --status running --services backend)"
+  -p "$COMPOSE_PROJECT" ps --status running --services)
+test -z "$RUNNING_SERVICES"
+if ! test -f "$CURRENT_DB" || test -L "$CURRENT_DB"; then
+  write_media_phase database-promotion-failed
+  echo "promoted database is missing or is a symlink" >&2
+  exit 1
+fi
+CURRENT_DB_DIGEST=$(sha256sum "$CURRENT_DB" | cut -d" " -f1)
+if test "$CURRENT_DB_DIGEST" != "$EXPECTED_DB_DIGEST"; then
+  write_media_phase database-promotion-failed
+  echo "promoted database digest does not match the approved manifest" >&2
+  exit 1
+fi
 write_media_phase database-deployed
+if test -L "$PREVIOUS_ARCHIVE" || { test -e "$PREVIOUS_ARCHIVE" && ! test -f "$PREVIOUS_ARCHIVE"; }; then
+  write_media_phase media-promotion-failed
+  echo "rollback archive path is unsafe; preserve evidence" >&2
+  exit 1
+fi
+if ! test -f "$PREVIOUS_ARCHIVE" || test "$(sha256sum "$PREVIOUS_ARCHIVE" | cut -d" " -f1)" != "$(sha256sum "$PREVIOUS_ARCHIVE_PIN" | cut -d" " -f1)"; then
+  cp -- "$PREVIOUS_ARCHIVE_PIN" "$PREVIOUS_ARCHIVE"
+  chmod 0400 "$PREVIOUS_ARCHIVE"
+fi
+if ! test -f "$PREVIOUS_ARCHIVE" || test "$(sha256sum "$PREVIOUS_ARCHIVE" | cut -d" " -f1)" != "$(sha256sum "$PREVIOUS_ARCHIVE_PIN" | cut -d" " -f1)"; then
+  write_media_phase media-promotion-failed
+  echo "coherent rollback archive cannot be proven; preserve evidence" >&2
+  exit 1
+fi
+simsctl backup verify "$PREVIOUS_ARCHIVE_NAME"
 ```
 
 After the database deployment succeeds, move the old media to rollback storage
@@ -673,9 +1089,66 @@ fails, restore `PREVIOUS_ARCHIVE_NAME`, which is the coherent pre-change
 database/media archive:
 
 ```sh
+verify_current_media() {
+  python3 - "$CURRENT_MEDIA" "$EXPECTED_MEDIA_DIGEST" "$EXPECTED_MEDIA_COUNT" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+expected_digest = sys.argv[2]
+expected_count = int(sys.argv[3])
+if not root.is_dir() or root.is_symlink():
+    raise SystemExit("current media root is unsafe")
+digest = hashlib.sha256()
+count = 0
+for item in sorted(root.rglob("*")):
+    if item.is_symlink():
+        raise SystemExit(f"media symlink: {item}")
+    if item.is_dir():
+        continue
+    if not item.is_file():
+        raise SystemExit(f"media member is not a regular file: {item}")
+    relative = item.relative_to(root).as_posix().encode()
+    file_digest = hashlib.sha256()
+    with item.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1_048_576), b""):
+            file_digest.update(chunk)
+    digest.update(len(relative).to_bytes(8, "big"))
+    digest.update(relative)
+    digest.update(file_digest.digest())
+    count += 1
+if (digest.hexdigest(), count) != (expected_digest, expected_count):
+    raise SystemExit("current media does not match the approved marker")
+PY
+}
+verify_rollback_restore() {
+  disable_restarts
+  assert_restarts_disabled
+  JOURNAL_PHASE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["phase"])' /var/lib/simsctl/operation.json)
+  test "$JOURNAL_PHASE" = complete
+  test -f "$CURRENT_DB" && test ! -L "$CURRENT_DB"
+  test "$(sha256sum "$CURRENT_DB" | cut -d" " -f1)" = "$PREVIOUS_DB_DIGEST"
+  test "$PREVIOUS_MEDIA_STATE" = present || test "$PREVIOUS_MEDIA_STATE" = empty
+  test -d "$CURRENT_MEDIA" && test ! -L "$CURRENT_MEDIA"
+  CURRENT_MEDIA_TREE=$(media_tree_digest "$CURRENT_MEDIA")
+  test "$CURRENT_MEDIA_TREE" = "$PREVIOUS_MEDIA_DIGEST|$PREVIOUS_MEDIA_COUNT"
+  if test "$PREVIOUS_MEDIA_STATE" = empty; then
+    test "$PREVIOUS_MEDIA_COUNT" -eq 0
+  fi
+  simsctl backup verify "$PREVIOUS_ARCHIVE_NAME"
+  RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps --status running --services)
+  test -z "$RUNNING_SERVICES"
+}
 if ! mv -- "$CURRENT_MEDIA" "$ROLLBACK_MEDIA"; then
   write_media_phase media-promotion-failed
   if ! simsctl restore "$PREVIOUS_ARCHIVE_NAME"; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  if ! verify_rollback_restore; then
     write_media_phase media-rollback-failed
     exit 1
   fi
@@ -693,6 +1166,10 @@ if ! mv -- "$MEDIA_STAGE" "$CURRENT_MEDIA"; then
     write_media_phase media-rollback-failed
     exit 1
   fi
+  if ! verify_rollback_restore; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
   write_media_phase rolled-back
   exit 1
 fi
@@ -700,29 +1177,253 @@ chown -R 10001:10001 "$CURRENT_MEDIA"
 find "$CURRENT_MEDIA" -type d -exec chmod 700 {} +
 find "$CURRENT_MEDIA" -type f -exec chmod 600 {} +
 write_media_phase media-promoted
+if ! verify_current_media; then
+  write_media_phase media-promotion-failed
+  echo "current media does not match the approved marker" >&2
+  exit 1
+fi
+if ! test -f "$CURRENT_DB" || test -L "$CURRENT_DB"; then
+  write_media_phase database-promotion-failed
+  echo "current database is missing or is a symlink before database-promoted" >&2
+  exit 1
+fi
+CURRENT_DB_DIGEST=$(sha256sum "$CURRENT_DB" | cut -d" " -f1)
+if test "$CURRENT_DB_DIGEST" != "$EXPECTED_DB_DIGEST"; then
+  write_media_phase database-promotion-failed
+  echo "current database digest changed before database-promoted" >&2
+  exit 1
+fi
 write_media_phase database-promoted
 ```
+Before ingress issuance, create the required containers without starting them,
+disable and assert `restart=no`, then start `legacy-mdns`, frontend and backend.
+Wait for their bounded healthchecks while keeping Caddy stopped; this makes the
+staging route check meaningful without permitting an uncontrolled restart:
+
+```sh
+set -eu
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" create --no-start --no-deps legacy-mdns frontend backend caddy
+disable_restarts
+assert_restarts_disabled
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" start legacy-mdns frontend backend
+for service in legacy-mdns frontend backend; do
+  container=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps -q "$service")
+  test -n "$container"
+  attempt=1
+  status=starting
+  while test "$attempt" -le 30; do
+    status=$(/usr/bin/docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
+    case "$status" in
+      healthy) break ;;
+      starting) sleep 2 ;;
+      *) echo "$service healthcheck failed: $status" >&2; exit 1 ;;
+    esac
+    attempt=$((attempt + 1))
+  done
+  test "$status" = healthy
+done
+```
+
+With the `database-promoted` marker recorded and the three non-Caddy services
+healthy, prepare the deferred staging and production ingress checks. Keep
+`restart=no` before and after each bootstrap or recreate:
+
+The pre-create and guard control existing containers, but the current
+`simsctl ingress bootstrap` implementation can run Compose and recreate Caddy
+with `unless-stopped` during issuance. Therefore the operator cannot prove
+`restart=no` for that interval. Treat ingress activation as blocked until the
+CLI provides a no-recreate/no-start control or an equivalent reviewed safe
+operation. The commands below are a controlled diagnostic sequence only; never
+claim an accepted activation from their post-bootstrap guard alone.
+
+
+```sh
+set -eu
+CANONICAL_HOST=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_CANONICAL_HOST=")))' deploy/.env)
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" create --no-start --no-deps caddy
+disable_restarts
+assert_restarts_disabled
+simsctl ingress bootstrap staging
+disable_restarts
+assert_restarts_disabled
+openssl s_client -connect "${CANONICAL_HOST}:443" \
+  -servername "${CANONICAL_HOST}" -showcerts </dev/null 2>/dev/null \
+  | openssl x509 -noout -issuer -subject
+```
+From each required LAN client, not the Debian host, test the staging canonical
+HTTPS status and the legacy QR redirect before stopping staging Caddy:
+
+```sh
+set -eu
+CANONICAL_HOST=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_CANONICAL_HOST=")))' /opt/sims/deploy/.env)
+LEGACY_HOST=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_LEGACY_HOST=")))' /opt/sims/deploy/.env)
+TOKEN=AAAAAAAAAAAAAAAAAAAAAAAAAAAA
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+CANONICAL_STATUS=$(curl --silent --show-error --insecure --output /dev/null \
+  --write-out '%{http_code}' "https://${CANONICAL_HOST}/")
+test "$CANONICAL_STATUS" = 200
+LEGACY_HEADERS="$TMP_DIR/legacy.headers"
+LEGACY_BODY="$TMP_DIR/legacy.body"
+LEGACY_STATUS=$(curl --silent --show-error --dump-header "$LEGACY_HEADERS" \
+  --output "$LEGACY_BODY" --write-out '%{http_code}' \
+  "http://${LEGACY_HOST}/qr_code/${TOKEN}")
+test "$LEGACY_STATUS" = 308
+LOCATION=$(sed -n 's/^[Ll]ocation: //p' "$LEGACY_HEADERS" | tr -d '\r')
+test "$LOCATION" = "https://${CANONICAL_HOST}/check-in?token=${TOKEN}"
+test ! -s "$LEGACY_BODY"
+```
+
+Record the client matrix and stop staging Caddy before changing to production:
+
+```sh
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" stop caddy
+```
+
+Change `.env` to the approved production `SIMS_ACME_CA` and
+`SIMS_ACME_STORAGE_MODE=production`, then run the production bootstrap and
+trusted handshake. Do not start another service until its result and policy
+guard are recorded:
+
+```sh
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" create --no-start --no-deps caddy
+disable_restarts
+assert_restarts_disabled
+simsctl ingress bootstrap production
+disable_restarts
+assert_restarts_disabled
+openssl s_client -connect "${CANONICAL_HOST}:443" \
+  -servername "${CANONICAL_HOST}" \
+  -verify_return_error -verify_hostname "${CANONICAL_HOST}" \
+  -CAfile /etc/ssl/certs/ca-certificates.crt </dev/null
+```
+
 Current `simsctl deploy` behaviour is a blocking limitation: even when the
 backend was stopped and `restart=no`, it starts the backend for a health check
 and stops it before returning. The stop-state check above proves only that the
 backend is stopped at handoff; it cannot prove that no transient start occurred.
-Do not record this transaction as accepted or start the stack until an
-implementation or runtime control provides a no-start database promotion path.
+Do not record this transaction as accepted until an implementation or runtime
+control provides a no-start database promotion path. Any controlled validation
+below remains acceptance-blocked until that evidence exists.
 
-Only after both database deployment and media promotion succeed, and after
-`disable_restarts` has been run again for any containers recreated by
-`simsctl deploy`, start the frontend, backend and ingress using the
-environment-sanitised commands in section 5 and the ingress procedure in
-section 6. Start services only after the `database-promoted` marker and the
-database/media digest checks. Run the LAN client and media smoke tests, then
-keep the same shell session and record the durable marker. Reapply the normal
-restart policy only after the marker is active:
+After production ingress issuance, reassert `restart=no` for every container
+recreated by `simsctl deploy` or `ingress bootstrap`. Reconcile all four required
+services with the environment-sanitised commands below, then run the all-service
+restart guard after every bootstrap or recreate. Keep `restart=no` while running
+the LAN client, media smoke and health checks. If the guard cannot prove
+`restart=no`, keep activation blocked and leave services stopped.
+Create `legacy-mdns`, frontend, backend and Caddy without starting them. Disable
+and assert `restart=no` before starting any service; then run the bounded
+`legacy-mdns` healthcheck and all-service readiness check:
+
+```sh
+set -eu
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" create --no-start --no-deps legacy-mdns frontend backend caddy
+disable_restarts
+assert_restarts_disabled
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" start legacy-mdns frontend backend caddy
+MDNS_CONTAINER=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps -q legacy-mdns)
+test -n "$MDNS_CONTAINER"
+attempt=1
+status=starting
+while test "$attempt" -le 30; do
+  status=$(/usr/bin/docker inspect --format '{{.State.Health.Status}}' "$MDNS_CONTAINER")
+  case "$status" in
+    healthy) break ;;
+    starting) sleep 2 ;;
+    *) echo "legacy-mdns healthcheck failed: $status" >&2; exit 1 ;;
+  esac
+  attempt=$((attempt + 1))
+done
+test "$status" = healthy
+RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --status running --services)
+for service in legacy-mdns frontend backend caddy; do
+  case " $RUNNING_SERVICES " in
+    *" $service "*) ;;
+    *) echo "$service is not running" >&2; exit 1 ;;
+  esac
+done
+for service in frontend backend caddy; do
+  container=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps -q "$service")
+  test -n "$container"
+  attempt=1
+  status=starting
+  while test "$attempt" -le 30; do
+    status=$(/usr/bin/docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
+    case "$status" in
+      healthy) break ;;
+      starting) sleep 2 ;;
+      *) echo "$service healthcheck failed: $status" >&2; exit 1 ;;
+    esac
+    attempt=$((attempt + 1))
+  done
+  test "$status" = healthy
+done
+```
+
+After all four services report ready, keep `restart=no` and repeat the required
+LAN-client matrix from section 4 against production: canonical HTTPS status and
+trusted certificate, legacy mDNS QR redirect with exact `Location` and no
+profile/session authorisation, and the approved client DNS/mDNS results. Then
+perform a representative non-sensitive media upload and read-back, and record
+application health and the returned media result. These checks are an evidence
+gate, not an optional smoke test. If any check fails, keep services stopped and
+run the activation-failure containment block before touching media or restart
+policies.
+
+Only after the LAN, HTTPS, redirect, media and health evidence is complete may
+the operator enable restart policies and write `active`:
 
 ```sh
 disable_restarts
 assert_restarts_disabled
+if ! enable_restarts || ! assert_restarts_enabled; then
+  write_media_phase activation-failed
+  if ! disable_restarts || ! assert_restarts_disabled; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  if ! env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" stop caddy legacy-mdns frontend backend; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  if ! RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps --status running --services); then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  if test -n "$RUNNING_SERVICES"; then
+    write_media_phase media-rollback-failed
+    exit 1
+  fi
+  exit 1
+fi
 write_media_phase active
-enable_restarts
 ```
 
 If activation or health fails, keep services stopped and record the failure before
@@ -732,10 +1433,24 @@ archive therefore restores an empty media tree; it never represents an absent
 path:
 
 ```sh
+set -eu
 write_media_phase activation-failed
-env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+if ! env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" stop caddy legacy-mdns frontend backend
+  -p "$COMPOSE_PROJECT" stop caddy legacy-mdns frontend backend; then
+  write_media_phase media-rollback-failed
+  exit 1
+fi
+if ! RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --status running --services); then
+  write_media_phase media-rollback-failed
+  exit 1
+fi
+if test -n "$RUNNING_SERVICES"; then
+  write_media_phase media-rollback-failed
+  exit 1
+fi
 if ! mv -- "$CURRENT_MEDIA" "$FAILED_MEDIA"; then
   write_media_phase media-rollback-failed
   exit 1
@@ -748,6 +1463,31 @@ if ! simsctl restore "$PREVIOUS_ARCHIVE_NAME"; then
   write_media_phase media-rollback-failed
   exit 1
 fi
+CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$CONTAINERS"; then
+  /usr/bin/docker update --restart=no $CONTAINERS
+fi
+for container in $CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
+JOURNAL_PHASE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["phase"])' /var/lib/simsctl/operation.json)
+test "$JOURNAL_PHASE" = complete
+test -f "$CURRENT_DB" && test ! -L "$CURRENT_DB"
+test "$(sha256sum "$CURRENT_DB" | cut -d" " -f1)" = "$PREVIOUS_DB_DIGEST"
+test "$PREVIOUS_MEDIA_STATE" = present || test "$PREVIOUS_MEDIA_STATE" = empty
+test -d "$CURRENT_MEDIA" && test ! -L "$CURRENT_MEDIA"
+CURRENT_MEDIA_TREE=$(media_tree_digest "$CURRENT_MEDIA")
+test "$CURRENT_MEDIA_TREE" = "$PREVIOUS_MEDIA_DIGEST|$PREVIOUS_MEDIA_COUNT"
+if test "$PREVIOUS_MEDIA_STATE" = empty; then
+  test "$PREVIOUS_MEDIA_COUNT" -eq 0
+fi
+simsctl backup verify "$PREVIOUS_ARCHIVE_NAME"
+RUNNING_SERVICES=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --status running --services)
+test -z "$RUNNING_SERVICES"
 write_media_phase rolled-back
 ```
 
@@ -756,20 +1496,334 @@ records acceptance; do not delete or merge either tree by hand.
 
 The media phase marker at `MEDIA_PHASE` is durable but is not part of the
 `simsctl` operation journal. Its phases are `media-state-recorded`, `staged`,
-`services-stopped`, `rollback-retained`, `media-promoted`, `database-promoted`,
-`active`, `activation-failed`, `media-promotion-failed`,
-`database-promotion-failed`, `rolled-back` and `media-rollback-failed`. The
-`previous_media_state` field records `present` or `empty`; the backup contract
-does not represent an absent media path. If the host stops or a command fails,
-do not restart any service automatically. Read the marker and `simsctl status`,
-rerun the exact media manifest check against `CURRENT_MEDIA`, and compare the
-current database digest with the candidate manifest. A deliberate start or
-restart is permitted only when the marker is `database-promoted` or `active` and
-the database release, database digest, media release and media digest/count all
-match the approved publication record. If they do not match, keep services
-stopped, preserve the marker and evidence, and perform the approved database and
-media rollback.
+`services-stopped`, `database-ready`, `database-deployed`,
+`rollback-retained`, `media-promoted`, `database-promoted`, `active`,
+`activation-failed`, `media-promotion-failed`, `database-promotion-failed`,
+`rolled-back` and `media-rollback-failed`. The `previous_media_state` field
+records `present` or `empty`, while `PREVIOUS_MEDIA_DIGEST` and
+`PREVIOUS_MEDIA_COUNT` bind rollback to the exact pre-change tree; the backup
+contract does not represent an absent media path.
 
+If the host stops or a command fails, first stop every service and disable and
+assert `restart=no` for every existing Compose container. Then read the media
+marker and `/var/lib/simsctl/operation.json`, and rerun the exact approved
+database and media digest checks against the paths named by the marker. Use the
+following recovery table; it is a procedure, not a permission to edit files by
+hand:
+
+Each marker write also stores `PREVIOUS_ARCHIVE_NAME`, `PREVIOUS_DB_DIGEST`,
+`PREVIOUS_MEDIA_DIGEST`, `PREVIOUS_MEDIA_COUNT`, `EXPECTED_DB_DIGEST`,
+`EXPECTED_MEDIA_DIGEST`, `EXPECTED_MEDIA_COUNT`, `CANDIDATE_MANIFEST_DIGEST`,
+`CANDIDATE_DIGEST`, `EXPECTED_MEDIA_MANIFEST_DIGEST`, `CURRENT_DB`,
+`CURRENT_MEDIA`, `MEDIA_STAGE`, `ROLLBACK_MEDIA` and `FAILED_MEDIA`, together
+with the candidate and media manifest paths and published database and media
+paths. The marker is written by the atomic, fsynced JSON procedure above before
+any media rename. A missing, changed or unsafe recovery input, or a
+candidate/manifest digest mismatch, makes the transaction uncertain: keep
+services stopped and escalate rather than reconstructing a path by hand.
+
+| Media phase | Recovery action |
+|---|---|
+| `media-state-recorded` | No rename has started. Keep services stopped and `restart=no`. If the marker has empty pre-backup archive/digest fields, do not attempt rollback; resume only at the authorised backup boundary. If the fields are populated, verify them before resuming. |
+| `staged` | The candidate media copy may be in progress, and the old media is still current. Treat service state as unknown after a copy failure: prove every service stopped and `restart=no` before any retry or recovery. Empty pre-backup archive/digest fields mean that rollback is not yet available: verify or clean the staged path, then resume only from the authorised backup boundary. Otherwise verify the staged tree, then resume the stopped-service handoff or restore the coherent `PREVIOUS_ARCHIVE_NAME`. |
+| `services-stopped` | No database or media promotion is expected. Keep the all-service stop and `restart=no` proof. If pre-backup fields are empty, do not restore an archive; resume only from the authorised backup boundary. Otherwise resume the handoff or restore the coherent archive. |
+| `database-ready` | Bind the operation journal to this marker before any `simsctl status`; compare release/operation identity, current/previous/staging paths and digests, then prove all services stopped and `restart=no`. The current journal schema lacks those binding fields, so status-driven recovery is blocked until the controller adds them. |
+| `database-ready` with operation journal `complete` | Do not let `simsctl status` act until the same marker-journal binding succeeds. The current journal schema lacks release/media identity and digest fields, so keep services stopped, preserve the marker and evidence, and escalate rather than assuming the old database or continuing the handoff. |
+| `database-deployed` | This is the mixed state: candidate database with old current media. Keep services stopped, prove the candidate database digest and staged media digest, then continue the captured media renames only. Never activate this state. |
+| `rollback-retained` | The old media has moved to `ROLLBACK_MEDIA`, so `CURRENT_MEDIA` may be absent. If `CURRENT_MEDIA` is absent and the verified `MEDIA_STAGE` exists, move it to `CURRENT_MEDIA`; if `CURRENT_MEDIA` exists and `MEDIA_STAGE` is absent, verify the candidate tree and write `media-promoted`; otherwise move `ROLLBACK_MEDIA` back to `CURRENT_MEDIA` and restore `PREVIOUS_ARCHIVE_NAME`. |
+| `media-promoted` | Candidate media is current and rollback media remains retained. Keep every service stopped; verify the current media tree and candidate database digest against the approved marker, then write `database-promoted` only when both match. If either check fails, restore the coherent rollback database/media state and preserve the failure marker. |
+| `database-promoted` | Candidate database and media are current. Keep services stopped until the digest, health, LAN and media smoke evidence is complete; start the required services with `restart=no`, then run `enable_restarts` and `assert_restarts_enabled` before writing `active`. If the policy check fails, keep activation blocked. |
+| `active` | Treat the marker as a claim that activation evidence exists, not as proof after a crash. Recheck release, database and media digests, start the required services with `restart=no` and prove health, then run `enable_restarts` and `assert_restarts_enabled` before retaining `active`. If any check fails, record `activation-failed` and use the approved rollback path. |
+| `activation-failed` | Keep services stopped. Complete the recorded `CURRENT_MEDIA` to `FAILED_MEDIA` move, restore `ROLLBACK_MEDIA` and `PREVIOUS_ARCHIVE_NAME`, and write `rolled-back` only after journal, database digest, exact `CURRENT_MEDIA` tree digest/count against `PREVIOUS_MEDIA_DIGEST`/`PREVIOUS_MEDIA_COUNT`, and service-state proof. |
+| `media-promotion-failed` | Do not retry activation. If `CURRENT_MEDIA` is absent and `ROLLBACK_MEDIA` exists, restore it with the recorded same-filesystem move; if `CURRENT_MEDIA` is still the old tree, leave it in place; then restore `PREVIOUS_ARCHIVE_NAME` and prove the coherent database and exact previous media tree state. |
+| `database-promotion-failed` | Preserve this failure marker. Write `rolled-back` only when the operation journal reports successful recovery, the current database digest equals `PREVIOUS_DB_DIGEST`, the current media tree digest/count equals `PREVIOUS_MEDIA_DIGEST`/`PREVIOUS_MEDIA_COUNT` (including count zero for `empty`), and no service is running. |
+| `rolled-back` | Verify the old database and exact previous media tree digest/count, all services stopped and `previous_media_state` preserved. For `empty`, keep the service-owned empty `CURRENT_MEDIA` directory and prove count zero; do not treat it as an absent path. |
+| `media-rollback-failed` | Rollback is not proven. Keep every service stopped and every marker, journal, archive, rollback tree and failure tree; escalate to the owner using the incident procedure. Do not activate or delete either tree. |
+
+Keep exactly one unresolved media marker in `/var/lib/sims/operation`. Terminal
+`active` or `rolled-back` markers remain there until the owner records
+acceptance; unresolved or failure markers are never deleted. After acceptance,
+archive the terminal marker outside the active glob, preserving its release
+binding and read-only evidence. Run the archive command after the recovery
+prelude below has set `MEDIA_PHASE` and `RELEASE_ID` from the validated marker:
+
+```sh
+RETAINED_MARKER="/var/lib/sims/retained-migration-evidence/${RELEASE_ID}/$(basename -- "$MEDIA_PHASE")"
+test ! -e "$RETAINED_MARKER" && test ! -L "$RETAINED_MARKER"
+install -d -m 0500 "$(dirname -- "$RETAINED_MARKER")"
+mv -- "$MEDIA_PHASE" "$RETAINED_MARKER"
+chmod 0400 "$RETAINED_MARKER"
+```
+
+If more than one marker remains in the active operation directory, stop and
+escalate; do not select one by timestamp or delete the others.
+
+For a crash, use the following safe first response before applying the phase
+action. The journal binding in this prelude must match release and operation
+identity, current/previous/staging database paths and both database digests
+before status or recovery. The current journal schema does not expose these
+fields, so the binding fails closed until the controller adds them.
+Read `RELEASE_ID`, `EXPECTED_DB_DIGEST`, `PREVIOUS_DB_DIGEST`,
+`PREVIOUS_MEDIA_DIGEST`, `PREVIOUS_MEDIA_COUNT`, `EXPECTED_MEDIA_DIGEST`,
+`EXPECTED_MEDIA_COUNT`, `CANDIDATE_MANIFEST_DIGEST`, `CANDIDATE_DIGEST`,
+`EXPECTED_MEDIA_MANIFEST_DIGEST`, `MEDIA_PHASE`, `CURRENT_DB`, `CURRENT_MEDIA`,
+`MEDIA_STAGE`, `ROLLBACK_MEDIA`, `FAILED_MEDIA`, `PREVIOUS_ARCHIVE_NAME`,
+`CANDIDATE_MANIFEST` and `MEDIA_MANIFEST` from the durable marker; do not
+guess them:
+
+After `simsctl status` or journal recovery, repeat the restart and stop proof
+because recovery may recreate a service; the commands below include that second
+proof before any media-phase action.
+```sh
+set -eu
+OPERATION_ROOT=/var/lib/sims/operation
+for parent in /var /var/lib /var/lib/sims "$OPERATION_ROOT"; do
+  test -d "$parent" && test ! -L "$parent"
+done
+MARKERS=("$OPERATION_ROOT"/media-release-*.json)
+test "${#MARKERS[@]}" -eq 1
+MEDIA_PHASE=${MARKERS[0]}
+MARKER_NAME=${MEDIA_PHASE##*/}
+case "$MARKER_NAME" in
+  media-release-*.json) ;;
+  *) echo "media marker filename is unsafe" >&2; exit 1 ;;
+esac
+MARKER_RELEASE_ID=${MARKER_NAME#media-release-}
+MARKER_RELEASE_ID=${MARKER_RELEASE_ID%.json}
+test -n "$MARKER_RELEASE_ID"
+test "$MEDIA_PHASE" = "$OPERATION_ROOT/$MARKER_NAME"
+test -f "$MEDIA_PHASE" && test ! -L "$MEDIA_PHASE"
+RECOVERY_ASSIGNMENTS=$(python3 - "$MEDIA_PHASE" <<'PY'
+import json
+import re
+import shlex
+import sys
+from pathlib import Path
+
+marker = Path(sys.argv[1])
+marker_match = re.fullmatch(r"media-release-([A-Za-z0-9_-]+)\.json", marker.name)
+if marker_match is None:
+    raise SystemExit("media marker filename is invalid")
+payload = json.loads(marker.read_text(encoding="utf-8"))
+path_fields = {
+    "database": "PUBLISHED_DB",
+    "media": "PUBLISHED_MEDIA",
+    "current_database": "CURRENT_DB",
+    "current_media": "CURRENT_MEDIA",
+    "media_stage": "MEDIA_STAGE",
+    "rollback_media": "ROLLBACK_MEDIA",
+    "failed_media": "FAILED_MEDIA",
+    "candidate_manifest": "CANDIDATE_MANIFEST",
+    "media_manifest": "MEDIA_MANIFEST",
+}
+required = {
+    "release_id", "phase", "database", "media", "previous_media_state",
+    "previous_archive_name", "previous_db_digest", "previous_media_digest",
+    "previous_media_count", "current_database",
+    "current_media", "media_stage", "rollback_media", "failed_media",
+    "expected_db_digest", "expected_media_digest", "expected_media_count",
+    "candidate_manifest", "candidate_manifest_digest", "candidate_digest",
+    "media_manifest", "media_manifest_digest",
+}
+if not isinstance(payload, dict) or not required <= payload.keys():
+    raise SystemExit("media marker is missing required recovery fields")
+release_id = str(payload["release_id"])
+if not re.fullmatch(r"[A-Za-z0-9_-]+", release_id):
+    raise SystemExit("media marker release id is invalid")
+if release_id != marker_match.group(1):
+    raise SystemExit("media marker filename does not match release id")
+phase = payload["phase"]
+phases = {
+    "media-state-recorded", "staged", "services-stopped", "database-ready",
+    "database-deployed", "rollback-retained", "media-promoted",
+    "database-promoted", "active", "activation-failed",
+    "media-promotion-failed", "database-promotion-failed", "rolled-back",
+    "media-rollback-failed",
+}
+if phase not in phases:
+    raise SystemExit("media marker phase is invalid")
+early_phases = {"media-state-recorded", "staged", "services-stopped"}
+if payload["previous_media_state"] not in {"present", "empty", "unknown"}:
+    raise SystemExit("media marker previous media state is invalid")
+archive_name = payload["previous_archive_name"]
+previous_db_digest = payload["previous_db_digest"]
+if phase in early_phases and archive_name == "" and previous_db_digest == "":
+    pass
+elif not re.fullmatch(r"sims-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}\.zip", str(archive_name)):
+    raise SystemExit("media marker archive name is invalid")
+elif not re.fullmatch(r"[0-9a-f]{64}", str(previous_db_digest)):
+    raise SystemExit("media marker previous database digest is invalid")
+previous_media_digest = payload["previous_media_digest"]
+previous_media_count = payload["previous_media_count"]
+if (
+    phase == "staged"
+    and payload["previous_media_state"] == "unknown"
+    and previous_media_digest == ""
+    and previous_media_count == 0
+):
+    pass
+elif not isinstance(previous_media_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", previous_media_digest):
+    raise SystemExit("media marker previous media digest is invalid")
+elif not isinstance(previous_media_count, int) or previous_media_count < 0:
+    raise SystemExit("media marker previous media count is invalid")
+paths = {key: Path(payload[key]) for key in path_fields}
+for key, path in paths.items():
+    if not isinstance(payload[key], str) or not path.is_absolute() or any(part in {".", ".."} for part in path.parts):
+        raise SystemExit(f"media marker path is invalid: {key}")
+    current = Path("/")
+    for part in path.parts[1:]:
+        current /= part
+        if current.is_symlink():
+            raise SystemExit(f"media marker path contains symlink: {key}")
+published_db = paths["database"]
+published_media = paths["media"]
+if (
+    published_db.name != "database.sqlite"
+    or published_media.name != "media"
+    or published_db.parent.name != release_id
+    or published_db.parent.parent.name != "published"
+    or published_media.parent != published_db.parent
+    or len(published_db.parts) < 7
+    or published_db.parts[1:3] != ("data", "centres")
+):
+    raise SystemExit("published database/media paths are outside the managed release root")
+candidate_manifest = paths["candidate_manifest"]
+media_manifest = paths["media_manifest"]
+if (
+    candidate_manifest.name != "candidate-manifest.json"
+    or media_manifest.name != "media-manifest.jsonl"
+    or candidate_manifest.parent != media_manifest.parent
+    or candidate_manifest.parent.name == ""
+    or candidate_manifest.parent.parent.name != "published-runs"
+    or candidate_manifest.parts[1:3] != ("data", "centres")
+    or candidate_manifest.parts[3] != published_db.parts[3]
+):
+    raise SystemExit("manifest paths are outside the managed publication root")
+expected_paths = {
+    "current_database": Path("/var/lib/sims/current/database.sqlite"),
+    "current_media": Path("/var/lib/sims/current/media"),
+    "media_stage": Path(f"/var/lib/sims/staging/media-{release_id}"),
+    "rollback_media": Path(f"/var/lib/sims/rollback/media-{release_id}"),
+    "failed_media": Path(f"/var/lib/sims/rollback/failed-media-{release_id}"),
+}
+for key, expected in expected_paths.items():
+    if paths[key] != expected:
+        raise SystemExit(f"media marker path is not the managed {key} path")
+for key in (
+    "expected_db_digest", "expected_media_digest",
+    "candidate_manifest_digest", "candidate_digest", "media_manifest_digest",
+):
+    value = payload[key]
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise SystemExit(f"media marker digest is invalid: {key}")
+if not isinstance(payload["expected_media_count"], int) or payload["expected_media_count"] < 0:
+    raise SystemExit("media marker media count is invalid")
+for key, shell_name in path_fields.items():
+    print(f"{shell_name}={shlex.quote(payload[key])}")
+print(f"RELEASE_ID={shlex.quote(release_id)}")
+print(f"MEDIA_MARKER_PHASE={shlex.quote(payload['phase'])}")
+print(f"PREVIOUS_MEDIA_STATE={shlex.quote(payload['previous_media_state'])}")
+print(f"PREVIOUS_ARCHIVE_NAME={shlex.quote(payload['previous_archive_name'])}")
+print(f"PREVIOUS_DB_DIGEST={shlex.quote(payload['previous_db_digest'])}")
+print(f"PREVIOUS_MEDIA_DIGEST={shlex.quote(payload['previous_media_digest'])}")
+print(f"PREVIOUS_MEDIA_COUNT={payload['previous_media_count']}")
+print(f"EXPECTED_DB_DIGEST={shlex.quote(payload['expected_db_digest'])}")
+print(f"EXPECTED_MEDIA_DIGEST={shlex.quote(payload['expected_media_digest'])}")
+print(f"EXPECTED_MEDIA_COUNT={payload['expected_media_count']}")
+print(f"CANDIDATE_MANIFEST_DIGEST={shlex.quote(payload['candidate_manifest_digest'])}")
+print(f"CANDIDATE_DIGEST={shlex.quote(payload['candidate_digest'])}")
+print(f"EXPECTED_MEDIA_MANIFEST_DIGEST={shlex.quote(payload['media_manifest_digest'])}")
+PY
+) || { echo "media marker validation failed" >&2; exit 1; }
+eval "$RECOVERY_ASSIGNMENTS"
+test "$RELEASE_ID" = "$MARKER_RELEASE_ID"
+test "$MEDIA_PHASE" = "/var/lib/sims/operation/media-release-${RELEASE_ID}.json"
+case "$MEDIA_MARKER_PHASE" in
+  media-state-recorded|staged|services-stopped|database-ready|database-deployed|rollback-retained|media-promoted|database-promoted|active|activation-failed|media-promotion-failed|database-promotion-failed|rolled-back|media-rollback-failed) ;;
+  *) echo "unknown media marker phase" >&2; exit 1 ;;
+esac
+COMPOSE_PROJECT=$(python3 -c 'import re, sys; text=open(sys.argv[1], encoding="utf-8").read(); match=re.search(r"^SIMS_COMPOSE_PROJECT=([A-Za-z0-9_-]+)$", text, re.MULTILINE); print(match.group(1) if match else "")' deploy/.env)
+test -n "$COMPOSE_PROJECT"
+CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$CONTAINERS"; then
+  /usr/bin/docker update --restart=no $CONTAINERS
+fi
+for container in $CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" stop caddy legacy-mdns frontend backend
+test -z "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --status running --services)"
+JOURNAL_BINDING=$(python3 - /var/lib/simsctl/operation.json "$RELEASE_ID" "$CURRENT_DB" "$MEDIA_STAGE" "$PREVIOUS_DB_DIGEST" "$EXPECTED_DB_DIGEST" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+journal = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+release_id, current_db, media_stage, previous_digest, expected_digest = sys.argv[2:]
+data_root = Path(current_db).parent.parent
+expected_previous = str(data_root / "rollback" / "database.sqlite")
+expected_staging = str(Path(media_stage).parent / "database.sqlite")
+required = {
+    "release_id": release_id,
+    "operation_id": f"media-release-{release_id}",
+    "database": current_db,
+    "previous": expected_previous,
+    "staging": expected_staging,
+    "previous_db_digest": previous_digest,
+    "database_digest": expected_digest,
+}
+if any(journal.get(key) != value for key, value in required.items()):
+    raise SystemExit("operation journal is not bound to the media marker")
+previous_path = Path(journal["previous"])
+if not previous_path.is_file() or hashlib.sha256(previous_path.read_bytes()).hexdigest() != previous_digest:
+    raise SystemExit("operation journal previous database digest does not match")
+print(journal.get("phase", ""))
+PY
+)
+case "$JOURNAL_BINDING" in
+  staged|promoted|complete|rollback_pending|recovered) ;;
+  *) echo "operation journal phase is not recoverable" >&2; exit 1 ;;
+esac
+python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["phase"])' /var/lib/simsctl/operation.json
+CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$CONTAINERS"; then
+  /usr/bin/docker update --restart=no $CONTAINERS
+fi
+for container in $CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" stop caddy legacy-mdns frontend backend
+test -z "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --status running --services)"
+test "$(sha256sum "$CANDIDATE_MANIFEST" | cut -d" " -f1)" = "$CANDIDATE_MANIFEST_DIGEST"
+test "$(sha256sum "$MEDIA_MANIFEST" | cut -d" " -f1)" = "$EXPECTED_MEDIA_MANIFEST_DIGEST"
+test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate_digest"])' "$CANDIDATE_MANIFEST")" = "$CANDIDATE_DIGEST"
+test "${#EXPECTED_MEDIA_DIGEST}" -eq 64
+test "$EXPECTED_MEDIA_COUNT" -ge 0
+test "${#PREVIOUS_MEDIA_DIGEST}" -eq 64
+test "$PREVIOUS_MEDIA_COUNT" -ge 0
+```
+
+If `CURRENT_MEDIA` is absent after `rollback-retained`, do not create it by
+hand: complete the verified `MEDIA_STAGE` rename or restore `ROLLBACK_MEDIA`
+as the table requires. If the previous state was `empty`, the archive restore
+must leave an empty service-owned directory. Run the exact media manifest check
+against the resulting `CURRENT_MEDIA` and compare `CURRENT_DB` with the
+approved database digest before writing any later marker. Activation is
+permitted only after `active` evidence is recorded; a failed or uncertain
+rollback remains blocked and must be escalated.
 
 The deploy step copies the candidate database to same-filesystem staging,
 creates a rollback snapshot of the current database, checkpoints and validates
@@ -790,16 +1844,20 @@ can write the database or media. Confirm the source service is stopped, no write
 holds the files, and SQLite has no `-wal`, `-shm` or `-journal` sidecars. Keep the
 source workspace read-only for the migration run; the CLI rejects sidecars but
 cannot quiesce a live source. Use one immutable snapshot and one disposable
-rehearsal run directory per centre. Snapshot evidence is sealed read-only;
-rehearsal output is sealed read-only evidence (run mode `0500`, directories and
-files `0400`) and cannot pass `publish-check`. Keep any authorised sealed final
-run in a separate run path. The commands require explicit source and destination
-arguments:
+rehearsal run directory per centre. Snapshot evidence is sealed read-only. A
+successful/sealed rehearsal output is also retained read-only (run mode `0500`,
+root and directories `0500`, files `0400`); a blocked or failed rehearsal that
+returns before sealing remains mutable operator-protected evidence (run mode
+`0700`, root and directories `0700`, files `0600`). Neither rehearsal result is
+authorised custody or publication evidence or can pass `publish-check`. Keep any
+authorised final run in a separate run path. The commands require explicit source
+and destination arguments:
 
-The migration CLI accepts dedicated external paths, but `simsctl deploy` rejects
-the `/srv` tree and the managed `/var/lib/sims` and `/var/backups/sims` trees.
-Use a local filesystem handoff root such as `/data/centres/CENTRE`: it is not a
-blocked root, has dedicated path components and must contain no symlinked
+The migration CLI accepts dedicated external paths. `simsctl deploy` rejects a
+selected database inside the managed `/var/lib/sims` or `/var/backups/sims`
+trees, and requires an absolute regular non-symlink file; it does not reject
+every descendant of `/srv`. Use a local filesystem handoff root such as
+`/data/centres/CENTRE`, with dedicated path components and no symlinked
 components. Create it with restricted ownership before the run:
 
 ```sh
@@ -905,10 +1963,13 @@ this worktree.
 not alter the source; the later rehearsal explicitly uses the immutable
 `source.sqlite` and `source-media/` outputs. `rehearse` creates a fresh disposable
 target and does not publish it. It can also create an AES-256 encrypted retired
-archive when `--archive` and `--passphrase-file` are provided. The retained
-rehearsal directory remains sealed read-only evidence (run mode `0500`, directories
-and files `0400`); its final report contains the mapped source comparison and
-reconciliation result. Its target is at
+archive when `--archive` and `--passphrase-file` are provided. A successful
+sealed rehearsal is retained read-only (run mode `0500`, root and directories
+`0500`, files `0400`). If the runner returns blocked or failed before sealing,
+the retained rehearsal evidence remains mutable operator-protected (run mode
+`0700`, root and directories `0700`, files `0600`); it is not custody or
+publication evidence and cannot pass `publish-check`. Its final report contains
+source comparison and reconciliation result. Its target is at
 `/data/centres/CENTRE/runs/REHEARSAL_ID/target/database.sqlite`.
 
 The generic `compare` command compares physical table names and is not a migration
@@ -917,7 +1978,7 @@ legacy source and a v2 target. Do not use that result as evidence of migration
 failure or success.
 
 An authorised process must produce and seal a final run before evidence
-transfer. The sealed `REHEARSAL_ID` directory is not that run and must not be
+transfer. The mutable `REHEARSAL_ID` directory is not that run and must not be
 passed to `export`, `import` or `publish-check`. Use a distinct
 `SEALED_RUN_ID` produced by that authorised process. The current CLI has no
 operator sealing command.
@@ -1149,19 +2210,77 @@ recipient, receipt, retention and the next restore date. Never copy
 `database.sqlite`, media, extracted payloads or the passphrase together. A missing
 receipt or failed digest is a failed transfer; do not call an older archive current.
 
-After the external approval and TOTP audit gate succeeds, stop writers and
-confirm the archive name, off-VM receipt and passphrase custody. Then run:
+After the external approval and TOTP audit gate succeeds, stop external workers
+that can write the database or media, but keep the backend running until
+`simsctl restore` starts its controlled stop and restore. Confirm the archive
+name, off-VM receipt and passphrase custody. This documented restore rehearsal
+requires the backend to be running before the restore, so `restore` performs
+its backend readiness and database read check and returns the service to its
+prior running state.
+
+The post-restore guard is mandatory because controller recovery may recreate the
+backend or change its container policy. If the prior service state was stopped,
+stop it after the guard and prove all services stopped before continuing.
+
 
 ```sh
+set -eu
+COMPOSE_PROJECT=$(python3 -c 'import re, sys; text=open(sys.argv[1], encoding="utf-8").read(); match=re.search(r"^SIMS_COMPOSE_PROJECT=([A-Za-z0-9_-]+)$", text, re.MULTILINE); print(match.group(1) if match else "")' deploy/.env)
+test -n "$COMPOSE_PROJECT"
+CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$CONTAINERS"; then
+  /usr/bin/docker update --restart=no $CONTAINERS
+fi
+for container in $CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
+test -n "$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --status running --services backend)"
 simsctl restore sims-backup-YYYYMMDDTHHMMSSZ-32HEX.zip
+CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$CONTAINERS"; then
+  /usr/bin/docker update --restart=no $CONTAINERS
+fi
+for container in $CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
+BACKEND_CONTAINER=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps -q backend)
+test -n "$BACKEND_CONTAINER"
+attempt=1
+status=starting
+while test "$attempt" -le 30; do
+  status=$(/usr/bin/docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$BACKEND_CONTAINER")
+  case "$status" in
+    healthy) break ;;
+    starting) sleep 2 ;;
+    *) echo "backend restore healthcheck failed: $status" >&2; exit 1 ;;
+  esac
+  attempt=$((attempt + 1))
+done
+test "$status" = healthy
 ```
 
 `restore` verifies the encrypted archive, expected image and current schema before
 atomically staging and promoting database, media, retained evidence and the
-application secret. It health-checks the backend and restores the previous state if
-promotion or health fails. If the operation journal reports an interrupted restore
-or backup, re-run `simsctl status` and the same command only after the journal
-recovery message is understood; do not delete journal or rollback files by hand.
+application secret. It health-checks the backend when the precondition above is
+met and restores the previous state if promotion or health fails. This
+documented restore acceptance path requires the backend to be running before
+the command; do not use it with a stopped backend because no stopped-state
+restore evidence procedure is defined here.
+required. If the operation journal reports an interrupted restore or backup,
+do not run `simsctl status` until the marker-journal binding procedure above
+passes. After `simsctl status`, repeat the all-service `restart=no` and stopped
+proof from the recovery prelude before rerunning restore or backup; do not let
+status mutation stand without this re-guard. Never delete journal or rollback
+files by hand.
+
 
 ## 10. Upgrade and rollback
 
@@ -1176,9 +2295,50 @@ For an application image upgrade:
    the new pinned images with `simsctl build` while connected to the approved build
    sources. Do not rebuild over the image name recorded by the backup.
 4. Re-run `simsctl doctor` and capture the result.
-5. Recreate frontend and backend with the Compose command in section 5.
+5. Recreate frontend and backend with a controlled Compose operation. Do not use
+`up` because it can start dependencies before the restart guard:
+
+```sh
+set -eu
+COMPOSE_PROJECT=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_COMPOSE_PROJECT=")))' deploy/.env)
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" create --force-recreate --no-start --no-deps frontend backend >/dev/null
+UPGRADE_CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" ps --all -q)
+if test -n "$UPGRADE_CONTAINERS"; then
+  /usr/bin/docker update --restart=no $UPGRADE_CONTAINERS
+fi
+for container in $UPGRADE_CONTAINERS; do
+  test "$(/usr/bin/docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")" = no
+done
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+  docker compose --env-file deploy/.env -f deploy/compose.yml \
+  -p "$COMPOSE_PROJECT" start frontend backend
+for service in frontend backend; do
+  container=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
+    docker compose --env-file deploy/.env -f deploy/compose.yml \
+    -p "$COMPOSE_PROJECT" ps -q "$service")
+  test -n "$container"
+  attempt=1
+  status=starting
+  while test "$attempt" -le 30; do
+    status=$(/usr/bin/docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
+    case "$status" in
+      healthy) break ;;
+      starting) sleep 2 ;;
+      *) echo "$service healthcheck failed: $status" >&2; exit 1 ;;
+    esac
+    attempt=$((attempt + 1))
+  done
+  test "$status" = healthy
+done
+```
+
 6. Test the canonical HTTPS `/` route, login, a representative read and one
-   approved write from a LAN client.
+approved write from a LAN client while the upgraded frontend and backend remain
+under the verified restart guard.
 7. Keep both image names/digests and the verified archive until the acceptance owner
    signs the result.
 
@@ -1297,10 +2457,12 @@ clients. Unit tests, Compose parsing and a macOS host check do not prove this
 record. The following remain unchecked until an operator captures evidence:
 
 - [ ] Media/database transaction evidence shows every Compose container had
-      `restart=no` before the transaction and after each recreate; services were
-      started only after the `database-promoted` marker and digest match, then
-      `unless-stopped` was re-applied after `active`. If this guard cannot be
-      evidenced, acceptance is blocked.
+      `restart=no` before the transaction and after each recreate; `legacy-mdns`,
+      frontend, backend and Caddy were started and checked while `restart=no`
+      after the `database-promoted` marker and digest match; then
+      `unless-stopped` was enabled and asserted before `active`. The crash
+      recovery record proves this ordering and policy state; otherwise acceptance
+      is blocked.
 - [ ] Database promotion has a no-start control or independently verified runtime
       guard. The current transient backend health start is a blocker; do not
       mark acceptance complete until this condition is cleared.
@@ -1327,8 +2489,9 @@ record. The following remain unchecked until an operator captures evidence:
       stopped state and `restart=no` policies are reasserted and the marker is
       written again before any media rename or database promotion.
 - [ ] `media_manifest_sha256` matches the published `media-manifest.jsonl`, and
-      `media_sha256`/`media_file_count` match the published, staged and current
-      media trees; the phase marker records database/media release match.
+      the candidate `media_sha256` and `media_file_count` match the published,
+      staged and current media trees under the exact `_media_tree_digest`
+      contract; the phase marker records database/media release match.
 - [ ] Media promotion and any rollback result are recorded, including failure
       phase or recovery evidence; rollback media remains until owner acceptance.
 - [ ] Post-activation LAN media smoke evidence proves representative upload,
