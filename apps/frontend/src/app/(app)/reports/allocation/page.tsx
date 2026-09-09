@@ -93,6 +93,15 @@ export default function AllocationReportPage() {
     }
   }
 
+  function clearAllFilters() {
+    setSearch("");
+    setEventId("");
+    setAreaId("");
+    setCategoryId("");
+    setSubAreaId("");
+    setMoreOpen(false);
+  }
+
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -193,6 +202,13 @@ export default function AllocationReportPage() {
             onClick={() => setMoreOpen((v) => !v)}
           >
             More filters
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
           </button>
           <span className="muted list-toolbar-results">
             {rows.length.toLocaleString()} results

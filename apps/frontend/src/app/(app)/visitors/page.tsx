@@ -59,6 +59,11 @@ export default function InterstateSevadarsPage() {
   const [q, setQ] = React.useState("");
   const [status, setStatus] = React.useState<StatusFilter>("All");
 
+  function clearAllFilters() {
+    setQ("");
+    setStatus("All");
+  }
+
   const items = data?.items ?? [];
   const activeCount = items.filter((g) => g.status === "ACTIVE").length;
 
@@ -203,6 +208,13 @@ export default function InterstateSevadarsPage() {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
           <span className="muted list-toolbar-results">
             {activeCount} active · {filtered.length} total
           </span>

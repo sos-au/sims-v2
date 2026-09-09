@@ -99,6 +99,13 @@ export default function AttendanceIntakePage() {
   const createImport = useCreateAttendanceImport();
   const decide = useDecideAttendanceRecord();
   const publish = usePublishAttendanceRecord();
+
+  function clearAllFilters() {
+    setSearch("");
+    setState("SUGGESTIONS_READY");
+    setSelectedId(null);
+  }
+
   const effectiveSelectedId = records.some((record) => record.id === selectedId)
     ? selectedId
     : null;
@@ -338,6 +345,13 @@ export default function AttendanceIntakePage() {
               ))}
             </SelectContent>
           </Select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
         </div>
         <div className="intake-layout">
           <div className="intake-list">
