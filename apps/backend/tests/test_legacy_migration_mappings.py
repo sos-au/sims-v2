@@ -105,6 +105,54 @@ def test_approved_source_sangat_status_values_map_to_target_enum() -> None:
     )
 
 
+
+def test_clear_free_text_languages_are_normalised() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    mappings = {
+        "SINDHI": "sindhi",
+        "GUJARATI": "gujarati",
+        "GUJRATI": "gujarati",
+        "MARATHI": "marathi",
+        "TAGALOG": "tagalog",
+        "URDU": "urdu",
+        "GERMAN": "german",
+        "TAMIL": "tamil",
+        "HARYANVI": "haryanvi",
+        "MALAY": "malay",
+        "INDONESIAN": "indonesian",
+        "JAPANESE": "japanese",
+        "TELUGU": "telugu",
+        "TELEGU": "telugu",
+        "TELAGU": "telugu",
+        "NEPALI": "nepali",
+        "NEPALESE": "nepali",
+        "BENGALI": "bengali",
+        "DOGRI": "dogri",
+        "ARABIC": "arabic",
+        "SANSKRIT": "sanskrit",
+        "ODIYA": "odiya",
+        "MACEDONIAN": "macedonian",
+        "CEBUANO": "cebuano",
+        "SWAHILI": "swahili",
+        "BHOJPURI": "bhojpuri",
+        "GREEK": "greek",
+        "SPANISH": "spanish",
+        "KOREAN": "korean",
+        "MARWADI": "marwadi",
+        "FILIPINO": "filipino",
+        "ITALIAN": "italian",
+        "ZULU": "zulu",
+        "BANGLA": "bangla",
+        "HIMACHALI": "himachali",
+        "POLISH": "polish",
+        "CHINESE": "chinese",
+        "BAHASA INDONESIA": "indonesian",
+    }
+    assert all(
+        bundle.code("Language", source, "language", "code") == target
+        for source, target in mappings.items()
+    )
+
 def test_unknown_source_code_is_blocked() -> None:
     bundle = load_mapping_bundle(ROOT)
     with pytest.raises(MappingError, match="unknown source code"):
