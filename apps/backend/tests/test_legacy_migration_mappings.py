@@ -81,11 +81,16 @@ def test_closed_role_policy_matches_approved_permissions() -> None:
     )
 
 
+def test_source_gender_values_match_target_enums() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    assert bundle.code("Gender", "MALE", "sangat", "gender") == "MALE"
+    assert bundle.code("Gender", "FEMALE", "sangat", "gender") == "FEMALE"
+
+
 def test_unknown_source_code_is_blocked() -> None:
     bundle = load_mapping_bundle(ROOT)
     with pytest.raises(MappingError, match="unknown source code"):
         bundle.code("Gender", "UNKNOWN")
-
 
 def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
     bundle = load_mapping_bundle(ROOT)

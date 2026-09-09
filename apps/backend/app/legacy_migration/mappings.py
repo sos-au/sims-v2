@@ -317,7 +317,7 @@ _REVIEWED_HANDLERS = {
 }
 _REVIEWED_CODE_KEYS = frozenset(
     {
-        ("Gender", "F"), ("Title", "MS"),
+        ("Gender", "F"), ("Gender", "MALE"), ("Gender", "FEMALE"), ("Title", "MS"),
         ("Language", "ENG"), ("Language", "HIN"), ("Language", "PUN"),
         ("ContactRelationship", "PARENT"),
         ("ContactRelationship", "GUARDIAN"),
@@ -342,6 +342,8 @@ _REVIEWED_CODE_KEYS = frozenset(
 )
 _REVIEWED_CODE_DOMAINS = {
     ("Gender", "F"): ("sangat.gender",),
+    ("Gender", "MALE"): ("sangat.gender",),
+    ("Gender", "FEMALE"): ("sangat.gender",),
     ("Title", "MS"): ("sangat.title",),
     ("Language", "ENG"): ("language.code",),
     ("Language", "HIN"): ("language.code",),
