@@ -168,9 +168,22 @@ services:
       target: production
     image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
     user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
+    environment:
+      SIMS_SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}
+      SIMS_APP_REVISION: ${SIMS_APP_REVISION:-unknown}
+      SIMS_SCHEMA_REVISION: 0127_restricted_auth_sessions
+      SIMS_BACKUP_RETENTION_COUNT: ${SIMS_BACKUP_RETENTION_COUNT:-}
+      SIMS_BACKUP_IMAGE: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
+      SIMS_MAX_SOURCE_BYTES: ${SIMS_MAX_SOURCE_BYTES:?Set SIMS_MAX_SOURCE_BYTES}
+      SIMS_MAX_MEDIA_BYTES: ${SIMS_MAX_MEDIA_BYTES:?Set SIMS_MAX_MEDIA_BYTES}
+      SIMS_MAX_MEDIA_FILES: ${SIMS_MAX_MEDIA_FILES:?Set SIMS_MAX_MEDIA_FILES}
+      SIMS_MAX_BACKUP_BYTES: ${SIMS_MAX_BACKUP_BYTES:?Set SIMS_MAX_BACKUP_BYTES}
+      SIMS_MAX_BACKUP_FILES: ${SIMS_MAX_BACKUP_FILES:?Set SIMS_MAX_BACKUP_FILES}
     volumes:
       - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current:/data:rw
       - ${SIMS_BACKUP_DIR:?Set SIMS_BACKUP_DIR}:/backups:rw
+      - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/retained-migration-evidence:/evidence:rw
+      - ${SIMS_BACKUP_PASSPHRASE_FILE:?Set SIMS_BACKUP_PASSPHRASE_FILE}:/run/secrets/backup-passphrase:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=128m
@@ -184,9 +197,10 @@ services:
       - python
       - -c
       - >-
+        import os;
         from pathlib import Path;
-        from desktop_backup import create_verified_backup;
-        archive = create_verified_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'));
+        from app.server_backup import create_server_backup;
+        archive = create_server_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), evidence_dir=Path('/evidence'), app_secret=os.environ['SIMS_SECRET_KEY'], app_revision=os.environ['SIMS_APP_REVISION'], schema_revision=os.environ['SIMS_SCHEMA_REVISION'], image_revision=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), retention_count=os.environ.get('SIMS_BACKUP_RETENTION_COUNT'));
         raise SystemExit(0 if archive else 1)
 
 networks:

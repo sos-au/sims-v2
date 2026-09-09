@@ -37,7 +37,8 @@ Commands:
   ingress bootstrap <staging|production>
   mdns start
   firewall install
-  backup
+  backup [verify ARCHIVE]
+  restore ARCHIVE
   status
   logs [service]
   down
@@ -80,6 +81,54 @@ finally: os.close(fd)
 PY
 }
 
+
+cleanup_backup_staging() {
+    python3 - "$SIMS_BACKUP_DIR" "$SIMS_DATA_DIR" <<'PY'
+import shutil
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+data = Path(sys.argv[2])
+if root.is_symlink() or (root.exists() and not root.is_dir()):
+    raise SystemExit("backup directory is unsafe")
+if not root.exists():
+    raise SystemExit(0)
+temporary_root = root / ".tmp"
+if temporary_root.is_symlink() or (temporary_root.exists() and not temporary_root.is_dir()):
+    raise SystemExit("backup temporary directory is unsafe")
+def remove_safe(path: Path) -> None:
+    if path.is_symlink() or not path.is_dir():
+        raise SystemExit("temporary staging entry is unsafe")
+    for child in path.rglob("*"):
+        if child.is_symlink() or (not child.is_file() and not child.is_dir()):
+            raise SystemExit("temporary staging entry is unsafe")
+    shutil.rmtree(path)
+if temporary_root.exists():
+    entries = list(temporary_root.iterdir())
+    if len(entries) > 1024:
+        raise SystemExit("backup temporary directory is too large")
+    for path in entries:
+        if not path.name.startswith(("sims-server-", ".sims-server-")):
+            raise SystemExit("backup temporary entry is unsafe")
+        remove_safe(path)
+archives = list(root.glob(".sims-backup-*.zip.*.tmp"))
+if len(archives) > 1024:
+    raise SystemExit("backup temporary files are too many")
+for path in archives:
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit("backup temporary file is unsafe")
+    path.unlink()
+for directory, pattern in ((data, ".restore-env.*"), (data / "rollback", ".restore-state.*")):
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        raise SystemExit("restore staging parent is unsafe")
+    if directory.exists():
+        entries = list(directory.glob(pattern))
+        if len(entries) > 1024:
+            raise SystemExit("restore staging directory is too large")
+        for path in entries:
+            remove_safe(path)
+PY
+}
 remove_database_sidecars() {
     local database=$1 suffix sidecar
     for suffix in -wal -shm -journal; do
@@ -109,12 +158,16 @@ write_journal_state() {
     local backend_running=${4:-0}
     local backend_image=${5:-}
     local staging=${6:-}
-    python3 - "$JOURNAL_PATH" "$phase" "$database" "$previous" "$backend_running" "$backend_image" "$staging" <<'PY'
+    local environment=${7:-}
+    local had_current=${8:-0}
+    local had_media=${9:-1}
+    local had_evidence=${10:-1}
+    python3 - "$JOURNAL_PATH" "$phase" "$database" "$previous" "$backend_running" "$backend_image" "$staging" "$environment" "$had_current" "$had_media" "$had_evidence" <<'PY'
 import json, os, sys, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 journal = Path(sys.argv[1])
-phase, database, previous, backend_running, backend_image, staging = sys.argv[2:]
+phase, database, previous, backend_running, backend_image, staging, environment, had_current, had_media, had_evidence = sys.argv[2:]
 journal.parent.mkdir(parents=True, exist_ok=True)
 payload = {
     "schema": 1,
@@ -124,7 +177,11 @@ payload = {
     "staging": staging,
     "backend_running": backend_running == "1",
     "backend_image": backend_image,
+    "environment": environment,
     "updated_at": datetime.now(timezone.utc).isoformat(),
+    "had_current": had_current == "1",
+    "had_media": had_media == "1",
+    "had_evidence": had_evidence == "1",
 }
 fd, name = tempfile.mkstemp(prefix=f".{journal.name}.", dir=journal.parent)
 try:
@@ -145,32 +202,71 @@ PY
 
 recover_interrupted() {
     [[ -f "$JOURNAL_PATH" ]] || return 0
+    local journal_phase
+    journal_phase=$(python3 -c 'import json,sys; print(json.loads(open(sys.argv[1], encoding="utf-8").read()).get("phase", ""))' "$JOURNAL_PATH")
+    if [[ "$journal_phase" = restore || "$journal_phase" = backup ]]; then
+        load_config
+    fi
+    if [[ "$journal_phase" = restore ]]; then
+        compose stop backend || fail "restore recovery could not stop backend"
+    fi
     local restart_state restart backend_image pending=0 cleanup=0
-    restart_state=$(python3 - "$JOURNAL_PATH" <<'PY'
+    restart_state=$(python3 - "$JOURNAL_PATH" "${SIMS_BACKUP_DIR:-}" <<'PY'
 import json, os, shutil, sys, tempfile
 from pathlib import Path
 journal = Path(sys.argv[1])
+backup_dir_value = sys.argv[2] if len(sys.argv) > 2 else ""
 try:
     state = json.loads(journal.read_text(encoding="utf-8"))
 except (OSError, ValueError) as exc:
     raise SystemExit(f"simsctl: invalid operation journal: {exc}")
 phase = state.get("phase")
-if not isinstance(phase, str) or phase not in {"backup", "staged", "promoted", "rollback_pending", "complete", "recovered", "idle"}:
+if not isinstance(phase, str) or phase not in {"backup", "restore", "staged", "promoted", "rollback_pending", "complete", "recovered", "idle"}:
     raise SystemExit("simsctl: invalid operation journal phase")
+if backup_dir_value:
+    backup_dir = Path(backup_dir_value)
+    if backup_dir.is_symlink() or (backup_dir.exists() and not backup_dir.is_dir()):
+        raise SystemExit("simsctl: backup directory is unsafe")
+    temporary_root = backup_dir / ".tmp"
+    if temporary_root.is_symlink() or (temporary_root.exists() and not temporary_root.is_dir()):
+        raise SystemExit("simsctl: backup temporary directory is unsafe")
+    if temporary_root.exists():
+        entries = list(temporary_root.iterdir())
+        if len(entries) > 1024:
+            raise SystemExit("simsctl: backup temporary directory is too large")
+        for path in entries:
+            if path.is_symlink() or not path.is_dir() or not path.name.startswith(("sims-server-", ".sims-server-")):
+                raise SystemExit("simsctl: backup temporary entry is unsafe")
+            shutil.rmtree(path)
+    temporary_archives = list(backup_dir.glob(".sims-backup-*.zip.*.tmp")) if backup_dir.exists() else []
+    if len(temporary_archives) > 1024:
+        raise SystemExit("simsctl: backup temporary files are too many")
+    for path in temporary_archives:
+        if path.is_symlink() or not path.is_file():
+            raise SystemExit("simsctl: backup temporary file is unsafe")
+        path.unlink()
 if phase == "idle":
     print("skip|")
     raise SystemExit(0)
-pending = phase == "rollback_pending"
+pending = phase in {"restore", "rollback_pending"}
 database_value = state.get("database") or ""
 rollback_value = state.get("previous") or ""
 staging_value = state.get("staging") or ""
-if not all(isinstance(value, str) for value in (database_value, rollback_value, staging_value)):
+environment_value = state.get("environment") or ""
+if not all(isinstance(value, str) for value in (database_value, rollback_value, staging_value, environment_value)):
     raise SystemExit("simsctl: invalid operation journal paths")
-if any(value and not Path(value).is_absolute() for value in (database_value, rollback_value, staging_value)):
+if any(value and not Path(value).is_absolute() for value in (database_value, rollback_value, staging_value, environment_value)):
     raise SystemExit("simsctl: operation journal paths must be absolute")
 database = Path(database_value) if database_value else None
 rollback = Path(rollback_value) if rollback_value else None
 staging = Path(staging_value) if staging_value else None
+had_current = state.get("had_current", bool(rollback and rollback.exists()))
+had_media = state.get("had_media", True)
+had_evidence = state.get("had_evidence", True)
+if not isinstance(had_current, bool) or not isinstance(had_media, bool) or not isinstance(had_evidence, bool):
+    raise SystemExit("simsctl: invalid operation journal target state")
+environment = Path(environment_value) if environment_value else None
+bundle = (database.parent.parent / "rollback" / "restore-state") if database is not None else None
 if database is not None and database.name != "database.sqlite":
     raise SystemExit("simsctl: journal database path is unsafe")
 if rollback is not None and rollback.name != "database.sqlite":
@@ -181,6 +277,8 @@ if database is not None and database.parent.name != "current":
     raise SystemExit("simsctl: journal database root is unsafe")
 if rollback is not None and rollback.parent.name != "rollback":
     raise SystemExit("simsctl: journal rollback root is unsafe")
+if environment is not None and environment.name != ".env":
+    raise SystemExit("simsctl: journal environment path is unsafe")
 if staging is not None and staging.parent.name != "staging":
     raise SystemExit("simsctl: journal staging root is unsafe")
 roots = [path.parent.parent for path in (database, rollback, staging) if path is not None]
@@ -198,6 +296,11 @@ if rollback is not None and rollback.is_symlink():
     raise SystemExit("simsctl: journal rollback path is a symlink")
 if rollback is not None and rollback.exists() and not rollback.is_file():
     raise SystemExit("simsctl: journal rollback path is not a regular file")
+if rollback is not None:
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(f"{rollback}{suffix}")
+        if sidecar.is_symlink() or (sidecar.exists() and not sidecar.is_file()):
+            raise SystemExit("simsctl: journal rollback sidecar is unsafe")
 
 def atomic_service_copy(source: Path, destination: Path) -> None:
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{destination.name}.", dir=destination.parent)
@@ -224,16 +327,38 @@ def cleanup_copy_temps(directory: Path) -> None:
     entries = list(directory.iterdir())
     if len(entries) > 1024:
         raise SystemExit("simsctl: recovery temporary directory is too large")
-    prefixes = (".database.sqlite.", "database.sqlite.tmp.")
+    prefixes = (".database.sqlite.", "database.sqlite.tmp.", ".database.sqlite-wal.previous-", ".database.sqlite-shm.previous-", ".database.sqlite-journal.previous-")
     for path in entries:
         if not path.name.startswith(prefixes):
             continue
         if path.is_symlink() or not path.is_file():
             raise SystemExit("simsctl: recovery temporary file is unsafe")
         path.unlink()
+
+def cleanup_named_temps(directory: Path, prefixes: tuple[str, ...]) -> None:
+    if not directory.is_dir() or directory.is_symlink():
+        raise SystemExit("simsctl: recovery temporary parent is unsafe")
+    entries = list(directory.iterdir())
+    if len(entries) > 2048:
+        raise SystemExit("simsctl: recovery temporary directory is too large")
+    for path in entries:
+        if not path.name.startswith(prefixes):
+            continue
+        if path.is_symlink() or (not path.is_file() and not path.is_dir()):
+            raise SystemExit("simsctl: recovery temporary entry is unsafe")
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
 for path in (rollback, staging):
     if path is not None:
         cleanup_copy_temps(path.parent)
+if database is not None:
+    cleanup_named_temps(database.parent, (".database.sqlite.restore-", ".database.sqlite.previous-", ".database.sqlite-wal.previous-", ".database.sqlite-shm.previous-", ".database.sqlite-journal.previous-"))
+    cleanup_named_temps(database.parent, (".media.restore-", ".media.previous-"))
+    cleanup_named_temps(database.parent.parent, (".retained-migration-evidence.restore-", ".retained-migration-evidence.previous-"))
+if environment is not None:
+    cleanup_named_temps(environment.parent, (".env.restore-", ".env.rollback-", ".env.recovery-"))
 if state.get("phase") in {"complete", "recovered"}:
     for path in (rollback, staging):
         if path is None:
@@ -246,21 +371,42 @@ if state.get("phase") in {"complete", "recovered"}:
                 raise SystemExit("simsctl: completed journal cleanup sidecar is unsafe")
             if target.exists():
                 target.unlink()
+    if bundle is not None and (bundle.is_symlink() or (bundle.exists() and not bundle.is_dir())):
+        raise SystemExit("simsctl: completed restore bundle is unsafe")
+    if bundle is not None and bundle.exists():
+        shutil.rmtree(bundle)
     print("skip|")
     raise SystemExit(0)
 if pending:
-    if database is None or rollback is None:
-        raise SystemExit("simsctl: pending rollback paths are missing")
-    if rollback.exists():
+    if database is None:
+        raise SystemExit("simsctl: pending database path is missing")
+    if pending and (bundle.is_symlink() or (bundle.exists() and not bundle.is_dir())):
+        raise SystemExit("simsctl: pending restore rollback bundle is unsafe")
+    if had_current and rollback is None and phase != "restore":
+        raise SystemExit("simsctl: pending rollback path is missing")
+    if pending and bundle.is_dir():
+        for path in bundle.rglob("*"):
+            if path.is_symlink() or (not path.is_dir() and not path.is_file()):
+                raise SystemExit("simsctl: pending restore rollback bundle is unsafe")
+    if rollback is not None and rollback.exists():
         if database.exists() or database.is_symlink():
             if database.is_symlink() or not database.is_file():
                 raise SystemExit("simsctl: pending rollback destination is unsafe")
+        atomic_service_copy(rollback, database)
         for suffix in ("-wal", "-shm", "-journal"):
             sidecar = Path(f"{database}{suffix}")
             if sidecar.exists() or sidecar.is_symlink():
                 sidecar.unlink()
-        atomic_service_copy(rollback, database)
-    elif (staging is None or not staging.exists()) and (database.exists() or database.is_symlink()):
+            source = Path(f"{rollback}{suffix}")
+            if bundle.is_dir() and not bundle.is_symlink():
+                bundled_source = bundle / f"database.sqlite{suffix}"
+                if bundled_source.exists():
+                    source = bundled_source
+            if source.exists():
+                if source.is_symlink() or not source.is_file() or sidecar.is_symlink():
+                    raise SystemExit("simsctl: restore rollback sidecar is unsafe")
+                atomic_service_copy(source, sidecar)
+    elif (not had_current) and (staging is None or not staging.exists()) and (database.exists() or database.is_symlink()):
         if database.is_symlink() or not database.is_file():
             raise SystemExit("simsctl: pending candidate database is unsafe")
         for suffix in ("-wal", "-shm", "-journal"):
@@ -269,8 +415,103 @@ if pending:
                 sidecar.unlink()
         database.unlink()
         fd = os.open(database.parent, os.O_RDONLY)
-        try: os.fsync(fd)
-        finally: os.close(fd)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    if pending and bundle.exists():
+        def restore_tree(source_name: str, target: Path) -> None:
+            source = bundle / source_name
+            if source.is_symlink() or not source.is_dir():
+                raise SystemExit("simsctl: restore rollback bundle is unsafe")
+            for path in source.rglob("*"):
+                if path.is_symlink() or (not path.is_dir() and not path.is_file()):
+                    raise SystemExit("simsctl: restore rollback bundle is unsafe")
+            if target.is_symlink():
+                raise SystemExit("simsctl: restore rollback target is unsafe")
+            temporary = Path(tempfile.mkdtemp(prefix=f".{target.name}.recovery-", dir=target.parent))
+            try:
+                shutil.copytree(source, temporary, dirs_exist_ok=True)
+                def secure_entry(path: Path, mode: int) -> None:
+                    path.chmod(mode)
+                    if os.geteuid() == 0:
+                        os.chown(path, 10001, 10001)
+                    metadata = path.stat()
+                    if metadata.st_uid != 10001 or metadata.st_gid != 10001 or metadata.st_mode & 0o777 != mode:
+                        raise SystemExit("simsctl: recovery tree ownership is unsafe")
+                for path in sorted(temporary.rglob("*")):
+                    if path.is_file():
+                        secure_entry(path, 0o600)
+                        with path.open("rb") as stream:
+                            os.fsync(stream.fileno())
+                directories = sorted(
+                    (path for path in temporary.rglob("*") if path.is_dir()),
+                    key=lambda path: len(path.parts),
+                    reverse=True,
+                )
+                for directory in [*directories, temporary]:
+                    secure_entry(directory, 0o700)
+                    fd = os.open(directory, os.O_RDONLY)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+                if target.exists():
+                    if target.is_dir():
+                        shutil.rmtree(target)
+                    else:
+                        target.unlink()
+                temporary.replace(target)
+                fd = os.open(target.parent, os.O_RDONLY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            finally:
+                if temporary.exists():
+                    shutil.rmtree(temporary)
+        def remove_tree(target: Path) -> None:
+            if target.is_symlink():
+                raise SystemExit("simsctl: restore rollback target is unsafe")
+            if target.exists():
+                if not target.is_dir():
+                    raise SystemExit("simsctl: restore rollback target is unsafe")
+                shutil.rmtree(target)
+                fd = os.open(target.parent, os.O_RDONLY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+        media_target = database.parent / "media"
+        evidence_target = database.parent.parent / "retained-migration-evidence"
+        if had_media:
+            restore_tree("media", media_target)
+        else:
+            remove_tree(media_target)
+        if had_evidence:
+            restore_tree("evidence", evidence_target)
+        else:
+            remove_tree(evidence_target)
+        if environment is not None:
+            source = bundle / "sims.env"
+            if source.is_symlink() or not source.is_file() or environment.is_symlink():
+                raise SystemExit("simsctl: restore rollback environment is unsafe")
+            descriptor, temporary_name = tempfile.mkstemp(prefix=f".{environment.name}.recovery-", dir=environment.parent)
+            temporary = Path(temporary_name)
+            os.close(descriptor)
+            try:
+                shutil.copyfile(source, temporary)
+                os.chmod(temporary, 0o600)
+                with temporary.open("rb") as stream:
+                    os.fsync(stream.fileno())
+                os.replace(temporary, environment)
+                fd = os.open(environment.parent, os.O_RDONLY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            finally:
+                temporary.unlink(missing_ok=True)
     print("pending" + ("1" if state.get("backend_running") else "0") + "|" + str(state.get("backend_image") or ""))
     raise SystemExit(0)
 restored = False
@@ -282,7 +523,7 @@ if database is not None and rollback is not None and rollback.exists():
     if database.exists() or database.is_symlink(): database.unlink()
     atomic_service_copy(rollback, database)
     restored = True
-elif phase == "promoted" and database is not None and staging is not None and not staging.exists():
+elif phase in {"staged", "promoted"} and not had_current and database is not None and staging is not None and not staging.exists():
     for suffix in ("-wal", "-shm", "-journal"):
         sidecar = Path(f"{database}{suffix}")
         if sidecar.exists() or sidecar.is_symlink():
@@ -337,6 +578,7 @@ PY
         validate_safe_path "$SIMS_DATA_DIR" SIMS_DATA_DIR
         rm -f -- "$SIMS_DATA_DIR/rollback/database.sqlite" "$SIMS_DATA_DIR/staging/database.sqlite"
         rm -f -- "$SIMS_DATA_DIR/rollback/database.sqlite-"* "$SIMS_DATA_DIR/staging/database.sqlite-"*
+        rm -rf -- "$SIMS_DATA_DIR/rollback/restore-state"
     fi
     write_journal_state recovered "" "" "$restart" "$backend_image"
 }
@@ -355,6 +597,10 @@ acquire_lock() {
         LOCK_DIR="${LOCK_PATH}.d"
         mkdir "$LOCK_DIR" 2>/dev/null || fail "another operation is running"
         trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+    fi
+    if [[ -f "$ENV_FILE" ]]; then
+        load_config
+        cleanup_backup_staging
     fi
     [[ -e "$JOURNAL_PATH" ]] || write_journal_state idle
     recover_interrupted
@@ -418,6 +664,7 @@ load_config() {
     [[ -f "$ENV_FILE" ]] || fail "missing deploy/.env; run simsctl init"
     [[ $((8#$(stat_mode "$ENV_FILE") & 8#0077)) -eq 0 ]] || fail "deploy/.env mode is broader than 0600"
     local line key value required seen_keys=""
+    SIMS_SCHEMA_REVISION=$TARGET_REVISION
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
         [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=([^[:cntrl:]]*)$ ]] || fail "invalid .env line"
@@ -425,7 +672,7 @@ load_config() {
         case " $seen_keys " in *" $key "*) fail "duplicate .env key: $key";; esac
         seen_keys="$seen_keys $key"
         case "$key" in
-            SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES)
+            SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_APP_REVISION|SIMS_SCHEMA_REVISION|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_BACKUP_RETENTION_COUNT|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES)
                 [[ "$value" != *'$'* && "$value" != *'`'* && "$value" != *';'* && "$value" != *'|'* && "$value" != *'&'* && "$value" != *'<'* && "$value" != *'>'* && "$value" != *'\\'* && "$value" != *\"* && "$value" != *"'"* ]] || fail "unsafe .env value for $key"
                 printf -v "$key" '%s' "$value"
                 ;;
@@ -435,17 +682,21 @@ load_config() {
     for required in SIMS_CANONICAL_HOST SIMS_LEGACY_HOST SIMS_EXPECTED_LAN_IP SIMS_LAN_INTERFACE SIMS_LAN_CIDRS SIMS_ADMIN_CIDR SIMS_ACME_EMAIL SIMS_ACME_CA SIMS_ACME_STORAGE_MODE SIMS_CLOUDFLARE_API_TOKEN SIMS_SECRET_KEY SIMS_DATA_DIR SIMS_BACKUP_DIR SIMS_BACKUP_PASSPHRASE_FILE SIMS_UID SIMS_GID SIMS_COMPOSE_PROJECT SIMS_COMPOSE_SUBNET SIMS_CADDY_IP SIMS_BACKEND_IP SIMS_FRONTEND_IP SIMS_MAX_SOURCE_BYTES SIMS_MAX_MEDIA_BYTES SIMS_MAX_MEDIA_FILES SIMS_MAX_BACKUP_BYTES SIMS_MAX_BACKUP_FILES; do
         case " $seen_keys " in *" $required "*) ;; *) fail "missing .env key: $required";; esac
     done
+    [[ "$SIMS_SCHEMA_REVISION" = "$TARGET_REVISION" ]] || fail "SIMS_SCHEMA_REVISION must be $TARGET_REVISION"
     SIMS_CADDY_IMAGE=${SIMS_CADDY_IMAGE:-sims-caddy:2.11.4-cloudflare}
     SIMS_MDNS_IMAGE=${SIMS_MDNS_IMAGE:-sims-legacy-mdns:0.8-16}
     SIMS_FRONTEND_IMAGE=${SIMS_FRONTEND_IMAGE:-sims-frontend:production}
     SIMS_BACKEND_IMAGE=${SIMS_BACKEND_IMAGE:-sims-backend:production}
-    SIMS_MIN_FREE_BYTES=${SIMS_MIN_FREE_BYTES:-0}
+    SIMS_BACKUP_RETENTION_COUNT=${SIMS_BACKUP_RETENTION_COUNT:-}
     for required in SIMS_MAX_SOURCE_BYTES SIMS_MAX_MEDIA_BYTES SIMS_MAX_MEDIA_FILES SIMS_MAX_BACKUP_BYTES SIMS_MAX_BACKUP_FILES SIMS_MIN_FREE_BYTES; do
         [[ "${!required}" =~ ^[0-9]+$ ]] || fail "$required must be numeric"
     done
     for required in SIMS_MAX_SOURCE_BYTES SIMS_MAX_MEDIA_BYTES SIMS_MAX_MEDIA_FILES SIMS_MAX_BACKUP_BYTES SIMS_MAX_BACKUP_FILES; do
         [[ "${!required}" -gt 0 ]] || fail "$required must be greater than zero"
     done
+    if [[ -n "$SIMS_BACKUP_RETENTION_COUNT" && ! "$SIMS_BACKUP_RETENTION_COUNT" =~ ^[1-9][0-9]*$ ]]; then
+        fail "SIMS_BACKUP_RETENTION_COUNT must be a positive integer or empty"
+    fi
     [[ "$SIMS_UID" = "$SERVICE_UID" && "$SIMS_GID" = "$SERVICE_GID" ]] || fail "SIMS_UID and SIMS_GID must be 10001"
     [[ "$SIMS_SECRET_KEY" != replace-* && ${#SIMS_SECRET_KEY} -ge 32 ]] || fail "invalid application secret"
     [[ "$SIMS_ACME_STORAGE_MODE" = staging || "$SIMS_ACME_STORAGE_MODE" = production ]] || fail "invalid Caddy storage mode"
@@ -532,8 +783,61 @@ for directory, names, filenames in os.walk(root, followlinks=False):
 PY
 }
 
+copy_durable_tree() {
+    python3 - "$1" "$2" "$3" "$4" "$5" <<'PY'
+import os
+import shutil
+import sys
+from pathlib import Path
+
+source, destination = Path(sys.argv[1]), Path(sys.argv[2])
+max_bytes, max_files, label = int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+if source.is_symlink() or not source.is_dir():
+    raise SystemExit(f"{label} path is missing or is a symlink")
+files = []
+total = 0
+for directory, names, filenames in os.walk(source, followlinks=False):
+    for name in names:
+        candidate = Path(directory) / name
+        if candidate.is_symlink():
+            raise SystemExit(f"{label} contains a symlink: {candidate}")
+        if not candidate.is_dir():
+            raise SystemExit(f"{label} contains an unsafe directory entry: {candidate}")
+    for name in filenames:
+        candidate = Path(directory) / name
+        if candidate.is_symlink() or not candidate.is_file():
+            raise SystemExit(f"{label} contains an unsafe file: {candidate}")
+        files.append(candidate)
+        total += candidate.stat().st_size
+        if len(files) > max_files or total > max_bytes:
+            raise SystemExit(f"{label} exceeds configured size or file limit")
+destination.mkdir(mode=0o700)
+for source_file in sorted(files):
+    relative = source_file.relative_to(source)
+    target = destination / relative
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.copyfile(source_file, target)
+    os.chmod(target, 0o600)
+    with target.open("rb") as stream:
+        os.fsync(stream.fileno())
+for directory in sorted((path for path in destination.rglob("*") if path.is_dir()), reverse=True):
+    os.chmod(directory, 0o700)
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+fd = os.open(destination, os.O_RDONLY)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+PY
+}
+
 check_data_limits() {
     check_bounded_tree "$SIMS_DATA_DIR/current/media" "$SIMS_MAX_MEDIA_BYTES" "$SIMS_MAX_MEDIA_FILES" media
+    check_bounded_tree "$SIMS_DATA_DIR/retained-migration-evidence" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" evidence
     local database="$SIMS_DATA_DIR/current/database.sqlite" suffix sidecar_size
     if [[ ! -e "$database" && ! -L "$database" ]]; then
         for suffix in -wal -shm -journal; do
@@ -552,6 +856,27 @@ check_data_limits() {
         fi
     done
     check_bounded_tree "$SIMS_BACKUP_DIR" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" backups
+}
+check_backup_staging_space() {
+    local usage free required
+    usage=$(python3 - "$SIMS_BACKUP_DIR" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+total = 0
+for path in root.rglob("*"):
+    if path.is_symlink():
+        raise SystemExit("backup directory contains a symbolic link")
+    if path.is_file():
+        total += path.stat().st_size
+    elif not path.is_dir():
+        raise SystemExit("backup directory contains a non-regular entry")
+print(total)
+PY
+    ) || fail "unable to estimate backup staging space"
+    free=$(df -Pk "$SIMS_BACKUP_DIR" | awk 'NR==2 {print $4 * 1024}')
+    required=$((usage + SIMS_MAX_BACKUP_BYTES * 5 + SIMS_MIN_FREE_BYTES))
+    [[ "$free" =~ ^[0-9]+$ && "$free" -ge "$required" ]] || fail "insufficient free space for backup staging"
 }
 prune_runs() {
     python3 - "$SIMS_DATA_DIR/runs" "$SIMS_MAX_SOURCE_BYTES" "$SIMS_MAX_MEDIA_FILES" <<'PY'
@@ -616,6 +941,24 @@ for _, path, size in sorted(items):
     files -= 1
 if total > max_bytes or files > max_files:
     raise SystemExit("backup output exceeds configured limits")
+PY
+}
+prune_backup_retention() {
+    python3 - "$SIMS_BACKUP_DIR" "$SIMS_BACKUP_RETENTION_COUNT" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+raw = sys.argv[2]
+if not raw.isdigit() or int(raw) < 1:
+    raise SystemExit(0)
+count = int(raw)
+archives = sorted(
+    (path for path in root.glob("sims-backup-*.zip") if path.is_file()),
+    key=lambda path: path.stat().st_mtime_ns,
+    reverse=True,
+)
+for path in archives[count:]:
+    path.unlink()
 PY
 }
 
@@ -691,8 +1034,9 @@ compose_env() {
     local -a keys=(
         SIMS_CANONICAL_HOST SIMS_LEGACY_HOST SIMS_EXPECTED_LAN_IP SIMS_LAN_INTERFACE
         SIMS_LAN_CIDRS SIMS_ADMIN_CIDR SIMS_ACME_EMAIL SIMS_ACME_CA SIMS_ACME_STORAGE_MODE
-        SIMS_CLOUDFLARE_API_TOKEN SIMS_SECRET_KEY SIMS_DATA_DIR SIMS_BACKUP_DIR
-        SIMS_BACKUP_PASSPHRASE_FILE SIMS_UID SIMS_GID SIMS_COMPOSE_PROJECT SIMS_COMPOSE_SUBNET
+        SIMS_CLOUDFLARE_API_TOKEN SIMS_SECRET_KEY SIMS_APP_REVISION SIMS_SCHEMA_REVISION
+        SIMS_DATA_DIR SIMS_BACKUP_DIR SIMS_BACKUP_PASSPHRASE_FILE SIMS_BACKUP_RETENTION_COUNT
+        SIMS_UID SIMS_GID SIMS_COMPOSE_PROJECT SIMS_COMPOSE_SUBNET
         SIMS_CADDY_IP SIMS_BACKEND_IP SIMS_FRONTEND_IP SIMS_CADDY_IMAGE SIMS_MDNS_IMAGE
         SIMS_FRONTEND_IMAGE SIMS_BACKEND_IMAGE SIMS_MAX_SOURCE_BYTES SIMS_MAX_MEDIA_BYTES
         SIMS_MAX_MEDIA_FILES SIMS_MAX_BACKUP_BYTES SIMS_MAX_BACKUP_FILES SIMS_MIN_FREE_BYTES
@@ -704,6 +1048,8 @@ compose_env() {
         clean_env+=("SIMS_ACME_STORAGE_MODE=staging" "SIMS_ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory")
     elif [[ "$mode" = production ]]; then
         clean_env+=("SIMS_ACME_STORAGE_MODE=production" "SIMS_ACME_CA=$SIMS_ACME_CA")
+    elif [[ "$mode" = backup ]]; then
+        clean_env+=("SIMS_BACKUP_RETENTION_COUNT=")
     fi
     [[ -z "${COMPOSE_BACKEND_IMAGE_OVERRIDE:-}" ]] || clean_env+=("SIMS_BACKEND_IMAGE=$COMPOSE_BACKEND_IMAGE_OVERRIDE")
     (cd "$REPO_DIR" && env "${clean_env[@]}" "${command[@]}" "$@")
@@ -724,11 +1070,15 @@ compose_mode() {
 }
 
 validate_database() {
-    local db=$1
+    local db=$1 allow_sidecars=${2:-0}
     [[ "$db" = /* ]] || fail "database path must be absolute"
     [[ -f "$db" && ! -L "$db" ]] || fail "database must be a regular non-symlink file"
     for suffix in -wal -shm -journal; do
-        [[ ! -e "${db}${suffix}" && ! -L "${db}${suffix}" ]] || fail "database has an unsafe SQLite sidecar: ${db}${suffix}"
+        if [[ "$allow_sidecars" = 1 ]]; then
+            [[ ! -L "${db}${suffix}" && ( ! -e "${db}${suffix}" || -f "${db}${suffix}" ) ]] || fail "database has an unsafe SQLite sidecar: ${db}${suffix}"
+        else
+            [[ ! -e "${db}${suffix}" && ! -L "${db}${suffix}" ]] || fail "database has an unsafe SQLite sidecar: ${db}${suffix}"
+        fi
     done
     python3 - "$db" "$TARGET_REVISION" <<'PY'
 import sqlite3, sys
@@ -957,6 +1307,8 @@ backup() {
     check_free_space
     [[ -f "$SIMS_DATA_DIR/current/database.sqlite" && ! -L "$SIMS_DATA_DIR/current/database.sqlite" ]] || fail "backup requires a current database"
     check_data_limits
+    validate_database "$SIMS_DATA_DIR/current/database.sqlite" 1
+    check_backup_staging_space
     local backend_running=0 backend_container backend_image=""
     local running_services
     running_services=$(compose ps --status running --services 2>/dev/null) || fail "unable to determine previous backend service state"
@@ -967,29 +1319,262 @@ backup() {
         backend_image=$(docker inspect --format '{{.Image}}' "$backend_container" 2>/dev/null) || fail "unable to determine running backend image"
         [[ "$backend_image" = sha256:* ]] || fail "running backend image digest is invalid"
     fi
+    local backup_image
+    backup_image=$(docker image inspect --format '{{.Id}}' "$SIMS_BACKEND_IMAGE" 2>/dev/null) || fail "configured backend image is missing"
+    [[ "$backup_image" = sha256:* ]] || fail "configured backend image digest is invalid"
     local backup_manifest
-    if ! backup_manifest=$(mktemp); then
-        fail "unable to snapshot backup output"
-    fi
-    if ! snapshot_backup_tree "$backup_manifest"; then
-        rm -f -- "$backup_manifest"
-        fail "unable to snapshot backup output"
-    fi
+    backup_manifest=$(mktemp) || fail "unable to snapshot backup output"
+    snapshot_backup_tree "$backup_manifest" || { rm -f -- "$backup_manifest"; fail "unable to snapshot backup output"; }
     write_journal_state backup "" "" "$backend_running" "$backend_image"
-    if ! compose --profile backup run --rm backup; then
+    if [[ "$backend_running" = 1 ]] && ! compose stop backend; then
+        rm -f -- "$backup_manifest"
+        fail "unable to stop backend writer"
+    fi
+    if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$backup_image" SIMS_BACKUP_IMAGE="$backup_image" compose_env backup --profile backup run --rm backup; then
         if ! clean_failed_backup_tree "$backup_manifest"; then
             rm -f -- "$backup_manifest"
-            fail "failed to clean failed backup output"
+            fail "backup failed and cleanup failed; operation remains pending"
         fi
         rm -f -- "$backup_manifest"
+        if [[ "$backend_running" = 1 ]]; then
+            if ! compose_backend_image "$backend_image" up -d --force-recreate backend || ! wait_backend_healthy; then
+                fail "backup failed and backend service recovery failed; operation remains pending"
+            fi
+        fi
         fail "backup failed"
     fi
     rm -f -- "$backup_manifest"
+    if [[ "$backend_running" = 1 ]]; then
+        compose_backend_image "$backend_image" up -d --force-recreate backend || fail "unable to restore backend service state"
+        wait_backend_healthy || fail "backend health check failed after backup"
+    else
+        compose stop backend >/dev/null 2>&1 || true
+    fi
     if ! check_bounded_tree "$SIMS_BACKUP_DIR" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" backups; then
-        if ! prune_backup_overflow; then fail "failed to clean oversized backup output"; fi
+        prune_backup_overflow || fail "failed to clean oversized backup output"
         fail "backup output exceeds configured limits"
     fi
+    prune_backup_retention || fail "backup retention cleanup failed"
     write_journal_state complete
+}
+valid_backup_archive_name() {
+    [[ "$1" =~ ^sims-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}\.zip$ ]] || fail "unsafe backup archive filename"
+}
+
+backup_verify() {
+    local archive=${1:-}
+    valid_backup_archive_name "$archive"
+    load_config
+    prepare_paths
+    [[ -f "$SIMS_BACKUP_DIR/$archive" && ! -L "$SIMS_BACKUP_DIR/$archive" ]] || fail "backup archive is missing or unsafe"
+    check_backup_staging_space
+    local configured_image
+    configured_image=$(docker image inspect --format '{{.Id}}' "$SIMS_BACKEND_IMAGE" 2>/dev/null) || fail "configured backend image is missing"
+    [[ "$configured_image" = sha256:* ]] || fail "configured backend image digest is invalid"
+    if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$configured_image" SIMS_BACKUP_IMAGE="$configured_image" compose --profile backup run --rm --entrypoint python backup -c \
+        "import os,sys; from pathlib import Path; from app.server_backup import verify_server_backup; verify_server_backup(Path('/backups') / sys.argv[1], Path('/run/secrets/backup-passphrase').read_bytes().strip(), expected_schema_revision=os.environ['SIMS_SCHEMA_REVISION'], expected_image=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_database_bytes=int(os.environ['SIMS_MAX_SOURCE_BYTES']), max_media_bytes=int(os.environ['SIMS_MAX_MEDIA_BYTES']), max_media_files=int(os.environ['SIMS_MAX_MEDIA_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']))" "$archive" >/dev/null; then
+        fail "backup verification failed"
+    fi
+}
+restore_prepare_failure() {
+    local message=$1
+    if [[ -n "${restore_bundle_tmp:-}" ]]; then
+        rm -rf -- "$restore_bundle_tmp" || true
+    fi
+    if [[ -n "${restore_env_dir:-}" ]]; then
+        rm -rf -- "$restore_env_dir" || true
+    fi
+    if recover_interrupted >/dev/null; then
+        fail "$message; previous state restored"
+    fi
+    fail "$message; operation remains pending"
+}
+
+
+restore() {
+    local archive=${1:-}
+    valid_backup_archive_name "$archive"
+    load_config
+    local restore_had_media=0 restore_had_evidence=0
+    if [[ -e "$SIMS_DATA_DIR/current/media" || -L "$SIMS_DATA_DIR/current/media" ]]; then
+        check_bounded_tree "$SIMS_DATA_DIR/current/media" "$SIMS_MAX_MEDIA_BYTES" "$SIMS_MAX_MEDIA_FILES" media
+        restore_had_media=1
+    fi
+    if [[ -e "$SIMS_DATA_DIR/retained-migration-evidence" || -L "$SIMS_DATA_DIR/retained-migration-evidence" ]]; then
+        check_bounded_tree "$SIMS_DATA_DIR/retained-migration-evidence" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" evidence
+        restore_had_evidence=1
+    fi
+    prepare_paths
+    [[ -f "$SIMS_BACKUP_DIR/$archive" && ! -L "$SIMS_BACKUP_DIR/$archive" ]] || fail "restore archive is missing or unsafe"
+    [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || fail "application environment file is unsafe"
+    check_backup_staging_space
+    check_free_space
+    [[ "$(file_size_bytes "$SIMS_BACKUP_DIR/$archive")" -le "$SIMS_MAX_BACKUP_BYTES" ]] || fail "backup archive exceeds configured limits"
+    backup_verify "$archive" || fail "restore archive verification failed"
+    local backend_running=0 backend_container backend_image=""
+    local running_services
+    running_services=$(compose ps --status running --services 2>/dev/null) || fail "unable to determine previous backend service state"
+    if [[ "$running_services" == *"backend"* ]]; then
+        backend_running=1
+        backend_container=$(compose ps -q backend) || fail "unable to determine running backend container"
+        backend_image=$(docker inspect --format '{{.Image}}' "$backend_container" 2>/dev/null) || fail "unable to determine running backend image"
+    fi
+    local restore_current="$SIMS_DATA_DIR/current/database.sqlite"
+    local restore_rollback="$SIMS_DATA_DIR/rollback/database.sqlite"
+    local restore_bundle="$SIMS_DATA_DIR/rollback/restore-state"
+    local restore_had_current=0
+    if [[ -e "$restore_current" || -L "$restore_current" ]]; then
+        [[ -f "$restore_current" && ! -L "$restore_current" ]] || fail "current database is unsafe"
+        restore_had_current=1
+    fi
+    validate_database_sidecars "$restore_current"
+    local restore_snapshot_bytes=0
+    if [[ "$restore_had_current" = 1 ]]; then
+        restore_snapshot_bytes=$(file_size_bytes "$restore_current")
+        [[ "$restore_snapshot_bytes" -le "$SIMS_MAX_SOURCE_BYTES" ]] || fail "current database exceeds configured source limit"
+    fi
+    for suffix in -wal -shm -journal; do
+        if [[ -e "${restore_current}${suffix}" ]]; then
+            local sidecar_size
+            sidecar_size=$(file_size_bytes "${restore_current}${suffix}")
+            [[ "$sidecar_size" -le "$SIMS_MAX_SOURCE_BYTES" ]] || fail "database sidecar exceeds configured source limit"
+            restore_snapshot_bytes=$((restore_snapshot_bytes + sidecar_size))
+        fi
+    done
+    [[ "$restore_snapshot_bytes" -le "$SIMS_MAX_SOURCE_BYTES" ]] || fail "database rollback snapshot exceeds configured source limit"
+    if [[ "$restore_had_current" = 0 ]]; then
+        for suffix in -wal -shm -journal; do
+            [[ ! -e "${restore_current}${suffix}" && ! -L "${restore_current}${suffix}" ]] || fail "database sidecar exists without database"
+        done
+    fi
+    local restore_source_bytes restore_payload_headroom free_bytes required_free
+    restore_source_bytes=$(python3 - "$restore_current" "${restore_current}-wal" "${restore_current}-shm" "${restore_current}-journal" "$SIMS_DATA_DIR/current/media" "$SIMS_DATA_DIR/retained-migration-evidence" "$ENV_FILE" <<'PY'
+from pathlib import Path
+import sys
+total = 0
+for value in sys.argv[1:]:
+    path = Path(value)
+    if not path.exists():
+        continue
+    if path.is_symlink():
+        raise SystemExit("restore source contains a symbolic link")
+    if path.is_file():
+        total += path.stat().st_size
+    elif path.is_dir():
+        for child in path.rglob("*"):
+            if child.is_symlink():
+                raise SystemExit("restore source contains a symbolic link")
+            if child.is_file():
+                total += child.stat().st_size
+            elif not child.is_dir():
+                raise SystemExit("restore source contains a non-regular entry")
+    else:
+        raise SystemExit("restore source contains a non-regular entry")
+print(total)
+PY
+    ) || fail "unable to estimate restore space"
+    free_bytes=$(df -Pk "$SIMS_DATA_DIR" | awk 'NR==2 {print $4 * 1024}')
+    restore_payload_headroom=$((SIMS_MAX_BACKUP_BYTES * 3))
+    required_free=$((restore_payload_headroom + restore_source_bytes + SIMS_MIN_FREE_BYTES))
+    [[ "$free_bytes" =~ ^[0-9]+$ && "$free_bytes" -ge "$required_free" ]] || fail "insufficient free space for restore staging and rollback"
+    if [[ -L "$restore_bundle" || ( -e "$restore_bundle" && ! -d "$restore_bundle" ) ]]; then
+        fail "existing restore rollback bundle is unsafe"
+    fi
+    clear_rollback_snapshot "$restore_rollback"
+    rm -rf -- "$restore_bundle"
+    write_journal_state restore "$restore_current" "" "$backend_running" "$backend_image" "" "$ENV_FILE" "$restore_had_current" "$restore_had_media" "$restore_had_evidence"
+    compose stop backend || fail "unable to stop backend writer"
+    local restore_bundle_tmp="" restore_env_dir=""
+    if [[ "$restore_had_current" = 1 ]] && ! compose run --rm backend python -c "import sqlite3; db=sqlite3.connect('/data/database.sqlite', timeout=2); assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0; db.close()"; then
+        restore_prepare_failure "current database checkpoint failed"
+    fi
+    restore_bundle_tmp=$(mktemp -d "$SIMS_DATA_DIR/rollback/.restore-state.XXXXXX") || restore_prepare_failure "unable to prepare restore rollback bundle"
+    chmod 0700 "$restore_bundle_tmp" || restore_prepare_failure "unable to prepare restore rollback bundle"
+    if [[ "$restore_had_current" = 1 ]]; then
+        if ! copy_service_file "$restore_current" "$restore_rollback"; then
+            clear_rollback_snapshot "$restore_rollback" || true
+            restore_prepare_failure "unable to snapshot current state"
+        fi
+        for suffix in -wal -shm -journal; do
+            if [[ -e "${restore_current}${suffix}" ]] && ! copy_service_file "${restore_current}${suffix}" "${restore_rollback}${suffix}"; then
+                clear_rollback_snapshot "$restore_rollback" || true
+                restore_prepare_failure "unable to snapshot database sidecar"
+            fi
+        done
+        fsync_directory "$(dirname -- "$restore_rollback")" || restore_prepare_failure "unable to sync database rollback state"
+    write_journal_state restore "$restore_current" "$restore_rollback" "$backend_running" "$backend_image" "" "$ENV_FILE" "$restore_had_current" "$restore_had_media" "$restore_had_evidence" || restore_prepare_failure "unable to journal database rollback state"
+    fi
+    if [[ "$restore_had_media" = 1 ]] && ! copy_durable_tree "$SIMS_DATA_DIR/current/media" "$restore_bundle_tmp/media" "$SIMS_MAX_MEDIA_BYTES" "$SIMS_MAX_MEDIA_FILES" media; then
+        restore_prepare_failure "unable to snapshot current media"
+    fi
+    if [[ "$restore_had_evidence" = 1 ]] && ! copy_durable_tree "$SIMS_DATA_DIR/retained-migration-evidence" "$restore_bundle_tmp/evidence" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" evidence; then
+        restore_prepare_failure "unable to snapshot retained evidence"
+    fi
+    if ! cp -- "$ENV_FILE" "$restore_bundle_tmp/sims.env" || ! fsync_path "$restore_bundle_tmp/sims.env"; then
+        restore_prepare_failure "unable to snapshot application environment"
+    fi
+    chmod 0600 "$restore_bundle_tmp/sims.env" || restore_prepare_failure "unable to secure environment snapshot"
+    fsync_directory "$restore_bundle_tmp" || restore_prepare_failure "unable to sync restore rollback bundle"
+    mv -f -- "$restore_bundle_tmp" "$restore_bundle" || restore_prepare_failure "unable to commit restore rollback bundle"
+    restore_bundle_tmp=""
+    fsync_directory "$(dirname -- "$restore_bundle")" || restore_prepare_failure "unable to sync restore rollback bundle"
+    write_journal_state restore "$restore_current" "$restore_rollback" "$backend_running" "$backend_image" "" "$ENV_FILE" "$restore_had_current" "$restore_had_media" "$restore_had_evidence" || restore_prepare_failure "unable to journal restore rollback bundle"
+    local configured_image
+    configured_image=$(docker image inspect --format '{{.Id}}' "$SIMS_BACKEND_IMAGE" 2>/dev/null) || restore_prepare_failure "configured backend image is missing"
+    [[ "$configured_image" = sha256:* ]] || restore_prepare_failure "configured backend image digest is invalid"
+    restore_env_dir=$(mktemp -d "$SIMS_DATA_DIR/.restore-env.XXXXXX") || restore_prepare_failure "unable to prepare environment restore"
+    chmod 0700 "$restore_env_dir" || restore_prepare_failure "unable to prepare environment restore"
+    if [[ $(id -u) -eq 0 ]]; then chown "$SERVICE_UID:$SERVICE_GID" "$restore_env_dir" || restore_prepare_failure "unable to secure environment restore"; fi
+    cp -- "$ENV_FILE" "$restore_env_dir/sims.env" || restore_prepare_failure "unable to prepare environment restore"
+    chmod 0600 "$restore_env_dir/sims.env" || restore_prepare_failure "unable to secure environment restore"
+    if [[ $(id -u) -eq 0 ]]; then chown "$SERVICE_UID:$SERVICE_GID" "$restore_env_dir/sims.env" || restore_prepare_failure "unable to secure environment restore"; fi
+    if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$configured_image" SIMS_BACKUP_IMAGE="$configured_image" compose --profile backup run --rm --entrypoint python -v "$restore_env_dir:/run/config:rw" backup -c \
+        "import os,sys; from pathlib import Path; from app.server_backup import restore_server_backup; restore_server_backup(Path('/backups') / sys.argv[1], Path('/data/database.sqlite'), Path('/data/media'), Path('/evidence'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), env_file=Path('/run/config/sims.env'), expected_schema_revision=os.environ['SIMS_SCHEMA_REVISION'], expected_image=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_database_bytes=int(os.environ['SIMS_MAX_SOURCE_BYTES']), max_media_bytes=int(os.environ['SIMS_MAX_MEDIA_BYTES']), max_media_files=int(os.environ['SIMS_MAX_MEDIA_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']))" "$archive"; then
+        rm -rf -- "$restore_env_dir"
+        if ! recover_interrupted >/dev/null; then
+            fail "restore failed and state recovery failed; operation remains pending"
+        fi
+        if [[ "$backend_running" = 1 ]]; then
+            if ! compose_backend_image "$backend_image" up -d --force-recreate backend || ! wait_backend_healthy; then
+                fail "restore failed and backend service recovery failed; operation remains pending"
+            fi
+        else
+            compose stop backend >/dev/null 2>&1 || fail "restore failed and service state recovery failed; operation remains pending"
+        fi
+        fail "restore failed; previous state restored"
+    fi
+    [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || restore_prepare_failure "application environment file is unsafe"
+    local env_promote_tmp env_uid env_gid
+    env_uid=$(stat_uid "$ENV_FILE")
+    env_gid=$(stat_gid "$ENV_FILE")
+    env_promote_tmp=$(mktemp "$(dirname -- "$ENV_FILE")/.env.restore.XXXXXX") || restore_prepare_failure "unable to prepare environment replacement"
+    if ! install -m 0600 "$restore_env_dir/sims.env" "$env_promote_tmp" || ! chown "$env_uid:$env_gid" "$env_promote_tmp" || ! fsync_path "$env_promote_tmp"; then
+        rm -f -- "$env_promote_tmp"
+        restore_prepare_failure "unable to prepare environment replacement"
+    fi
+    mv -f -- "$env_promote_tmp" "$ENV_FILE" || restore_prepare_failure "unable to promote environment replacement"
+    fsync_path "$ENV_FILE" || restore_prepare_failure "unable to sync environment replacement"
+    rm -rf -- "$restore_env_dir"
+    restore_env_dir=""
+    if [[ "$backend_running" = 1 ]]; then
+        compose_backend_image "$configured_image" up -d --force-recreate backend || restore_prepare_failure "unable to recreate backend after restore"
+        if ! wait_backend_healthy; then
+            if ! recover_interrupted >/dev/null; then
+                fail "backend health check failed and state recovery failed; operation remains pending"
+            fi
+            if [[ "$backend_running" = 1 ]]; then
+                if ! compose_backend_image "$backend_image" up -d --force-recreate backend || ! wait_backend_healthy; then
+                    fail "backend health check failed and backend recovery failed; operation remains pending"
+                fi
+            else
+                compose stop backend >/dev/null 2>&1 || fail "backend health check failed and service recovery failed; operation remains pending"
+            fi
+            fail "backend health check failed after restore; previous state restored"
+        fi
+    fi
+    write_journal_state complete "$restore_current" "$restore_rollback" "$backend_running" "$backend_image" "" "$ENV_FILE"
+    rm -rf -- "$restore_bundle"
+    rm -f -- "$restore_rollback" "${restore_rollback}-wal" "${restore_rollback}-shm" "${restore_rollback}-journal"
 }
 wait_backend_healthy() {
     local attempt container health
@@ -1143,15 +1728,39 @@ PY
         previous_digest=$(docker inspect --format '{{.Image}}' "$previous_container" 2>/dev/null) || fail "unable to determine running backend image"
         [[ "$previous_digest" = sha256:* ]] || fail "running backend image digest is invalid"
     fi
+    local backup_image
+    backup_image=$(docker image inspect --format '{{.Id}}' "$SIMS_BACKEND_IMAGE" 2>/dev/null) || fail "configured backend image is missing"
+    [[ "$backup_image" = sha256:* ]] || fail "configured backend image digest is invalid"
     printf '%s\n' "service-state=$previous_state" >"$run/service-state"
     printf '%s\n' "backend-image=$previous_digest" >>"$run/service-state"
-    write_journal_state staged "$current" "$rollback" "$was_running" "$previous_digest" "$staging"
+    write_journal_state staged "$current" "$rollback" "$was_running" "$previous_digest" "$staging" "" "$has_current"
     if ! compose stop backend; then
         fail "failed to stop backend; no database files were changed"
         return 1
     fi
     if [[ -f "$current" && ! -L "$current" ]]; then
         validate_database_sidecars "$current"
+        local rollback_source_bytes
+        rollback_source_bytes=$(file_size_bytes "$current")
+        [[ "$rollback_source_bytes" -le "$SIMS_MAX_SOURCE_BYTES" ]] || {
+            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
+            fail "current database exceeds configured source limit; previous service state restored"
+        }
+        for suffix in -wal -shm -journal; do
+            if [[ -e "${current}${suffix}" ]]; then
+                local sidecar_size
+                sidecar_size=$(file_size_bytes "${current}${suffix}")
+                [[ "$sidecar_size" -le "$SIMS_MAX_SOURCE_BYTES" ]] || {
+                    deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
+                    fail "current database sidecar exceeds configured source limit; previous service state restored"
+                }
+                rollback_source_bytes=$((rollback_source_bytes + sidecar_size))
+            fi
+        done
+        [[ "$rollback_source_bytes" -le "$SIMS_MAX_SOURCE_BYTES" ]] || {
+            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
+            fail "database rollback snapshot exceeds configured source limit; previous service state restored"
+        }
         if ! compose run --rm backend python -c "import sqlite3; db=sqlite3.connect('/data/database.sqlite', timeout=2); assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0; db.close()"; then
             deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
             fail "current database checkpoint failed; previous service state restored"
@@ -1182,7 +1791,7 @@ PY
             deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
             fail "unable to snapshot backup output; previous service state restored"
         fi
-        if ! compose --profile backup run --rm backup; then
+        if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$backup_image" SIMS_BACKUP_IMAGE="$backup_image" compose --profile backup run --rm backup; then
             if ! clean_failed_backup_tree "$backup_manifest"; then
                 rm -f -- "$backup_manifest"
                 deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
@@ -1542,8 +2151,17 @@ main() {
             build_images
             ;;
         backup)
-            [[ $# -eq 1 ]] || { fail "backup takes no arguments"; return 1; }
-            backup
+            if [[ $# -eq 1 ]]; then
+                backup
+            elif [[ $# -eq 3 && "$2" = verify ]]; then
+                backup_verify "$3"
+            else
+                fail "use backup or backup verify ARCHIVE"
+            fi
+            ;;
+        restore)
+            [[ $# -eq 2 ]] || { fail "restore requires ARCHIVE"; return 1; }
+            restore "$2"
             ;;
         deploy)
             [[ $# -eq 3 && "$2" = --database ]] || { fail "deploy requires --database PATH"; return 1; }
