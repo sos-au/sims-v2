@@ -8,11 +8,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  AttendanceCorrectRequest,
   AttendanceCreate,
   AttendanceDashboard,
   AttendanceListResponse,
   AttendanceRecord,
   AttendanceTodayStatus,
+  AttendanceVoidRequest,
   QrCheckInPreviewResponse,
   QrCredentialCheckInRequest,
   QrCredentialPreviewRequest,
@@ -87,6 +89,54 @@ export function useCheckoutAttendance(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
       qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
+    },
+  });
+}
+
+export function useVoidAttendance(sevadarId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      attendanceId,
+      body,
+    }: {
+      attendanceId: string;
+      body: AttendanceVoidRequest;
+    }) => {
+      const { data } = await api.post<AttendanceRecord>(
+        `/api/v1/sevadars/${sevadarId}/attendance/${attendanceId}/void`,
+        body,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
+    },
+  });
+}
+
+export function useCorrectAttendance(sevadarId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      attendanceId,
+      body,
+    }: {
+      attendanceId: string;
+      body: AttendanceCorrectRequest;
+    }) => {
+      const { data } = await api.post<AttendanceRecord>(
+        `/api/v1/sevadars/${sevadarId}/attendance/${attendanceId}/correct`,
+        body,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
     },
   });
 }

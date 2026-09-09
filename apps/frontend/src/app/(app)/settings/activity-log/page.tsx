@@ -104,6 +104,8 @@ const ACTION_LABEL: Record<string, string> = {
   "sevadar.update": "Sevadar updated",
   "attendance.record": "Attendance recorded",
   "attendance.checkout": "Attendance checked out",
+  "attendance.void": "Attendance voided",
+  "attendance.correct": "Attendance corrected",
   "sangat_attendance.create": "Sangat attendance recorded",
   "sangat_attendance.update": "Sangat attendance updated",
   "waitlist.create": "Waitlist entry created",

@@ -68,6 +68,7 @@ function Field({
 
 type FamilyMode = "existing" | "new";
 const FAMILY_OPTION_LIMIT = 50;
+const PHONE_TREE_ACCEPT = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
 export default function AddSangatPage() {
   const router = useRouter();
@@ -89,6 +90,7 @@ export default function AddSangatPage() {
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
     null,
   );
+  const phoneTreeInputRef = React.useRef<HTMLInputElement>(null);
   const [isUploadingPhoneTree, setIsUploadingPhoneTree] = React.useState(false);
   const [familySearchInput, setFamilySearchInput] = React.useState("");
   const [familySearch, setFamilySearch] = React.useState("");
@@ -157,6 +159,13 @@ export default function AddSangatPage() {
     setForm((f) => ({ ...f, [k]: v }));
   const setWaitlist = (patch: Partial<SangatCreateForm["waitlist"]>) =>
     setForm((f) => ({ ...f, waitlist: { ...f.waitlist, ...patch } }));
+
+  const clearPendingPhoneTree = () => {
+    setPendingPhoneTree(null);
+    if (phoneTreeInputRef.current) {
+      phoneTreeInputRef.current.value = "";
+    }
+  };
 
   const selectedFamilyForCentre =
     selectedFamily?.centre_id === centreId ? selectedFamily : null;
@@ -631,25 +640,48 @@ export default function AddSangatPage() {
               Suburb comes from the selected family.
             </p>
           )}
-          <label className="phone-tree-pending">
+          <div className="phone-tree-pending" style={{ cursor: "default" }}>
             <span className="row" style={{ gap: 8 }}>
               <Icon name="file" style={{ width: 16, height: 16 }} />
               <strong>Phone-tree form</strong>
             </span>
             <span className="faint">
               {pendingPhoneTree
-                ? pendingPhoneTree.name
-                : "Optional. Upload after creating this person."}
+                ? `${pendingPhoneTree.name} · uploaded when you save`
+                : "Optional. Uploaded when you save this person."}
             </span>
-            <input
-              type="file"
-              accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-              aria-label="Upload household phone-tree form"
-              onChange={(event) =>
-                setPendingPhoneTree(event.target.files?.[0] ?? null)
-              }
-            />
-          </label>
+            <div className="row phone-tree-actions" style={{ gap: 8 }}>
+              <input
+                ref={phoneTreeInputRef}
+                type="file"
+                accept={PHONE_TREE_ACCEPT}
+                hidden
+                aria-label="Upload household phone-tree form"
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null;
+                  setPendingPhoneTree(file);
+                  event.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => phoneTreeInputRef.current?.click()}
+              >
+                <Icon name="upload" style={{ width: 14, height: 14 }} />
+                {pendingPhoneTree ? "Replace form" : "Choose form"}
+              </button>
+              {pendingPhoneTree ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={clearPendingPhoneTree}
+                >
+                  Remove
+                </button>
+              ) : null}
+            </div>
+          </div>
         </div>
 
         <label className="row" style={{ gap: 8, alignItems: "center" }}>

@@ -41,3 +41,52 @@ export function familyOptionLabel(family: FamilyItem): string {
   const reference = family.human_ref ? ` · ${family.human_ref}` : "";
   return `${household} · ${suburb} · ${family.sangat_count} member(s)${reference}`;
 }
+
+/** Build a FamilyItem snapshot from sangat detail for picker display. */
+export function familyItemFromSangat(sangat: {
+  id: string;
+  family_id?: string | null;
+  family_label?: string | null;
+  suburb?: string | null;
+  centre_id?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  human_ref?: string | null;
+  household: ReadonlyArray<{
+    id: string;
+    first_name?: string | null;
+    last_name?: string | null;
+    is_sevadar?: boolean;
+    human_ref?: string | null;
+    relationship?: string | null;
+  }>;
+}): FamilyItem | null {
+  if (!sangat.family_id) return null;
+  const members = [
+    {
+      id: sangat.id,
+      first_name: sangat.first_name,
+      last_name: sangat.last_name,
+      is_sevadar: false,
+      human_ref: sangat.human_ref ?? null,
+      relationship: null,
+    },
+    ...sangat.household.map((member) => ({
+      id: member.id,
+      first_name: member.first_name,
+      last_name: member.last_name,
+      is_sevadar: member.is_sevadar ?? false,
+      human_ref: member.human_ref ?? null,
+      relationship: member.relationship ?? null,
+    })),
+  ];
+  return {
+    id: sangat.family_id,
+    centre_id: sangat.centre_id,
+    human_ref: sangat.family_label,
+    suburb: sangat.suburb,
+    sangat_count: members.length,
+    sevadar_count: members.filter((member) => member.is_sevadar).length,
+    sangats: members,
+  };
+}

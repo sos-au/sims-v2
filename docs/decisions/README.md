@@ -38,6 +38,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`030-default-assignable-seva-area-leaf.md`](030-default-assignable-seva-area-leaf.md)
 - [`031-family-owned-household-address.md`](031-family-owned-household-address.md)
 - [`032-retire-sevadar-skills.md`](032-retire-sevadar-skills.md)
+- [`033-sevadar-attendance-corrections.md`](033-sevadar-attendance-corrections.md)
 
 ## Decision States
 
@@ -68,7 +69,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Fixtures, repositories, packaging and releases | 004, 008, 009 |
 | Identifiers, QR and cards | 005, 006, 015, 017, 020, 021, 022 |
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
-| Attendance and temporary subjects | 012, 015, 016, 017, 022, 024 |
+| Attendance and temporary subjects | 012, 015, 016, 017, 022, 024, 033 |
 | Tour EOI and allocation | 024 |
 | Ordinary seva staffing and allocation | 025, 029, 030 |
 | Contact audience exports | 026 |
