@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -84,7 +85,7 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
     password = "legacy fixture pass"
     salt = "fixture-salt"
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 210_000)
-    with sqlite3.connect(fixture.database_path) as source:
+    with closing(sqlite3.connect(fixture.database_path)) as source, source:
         source.execute(
             "UPDATE configmgmt_sotsuser "
             "SET password=?, must_change_password=0, is_superuser=1 WHERE id=1",
@@ -179,7 +180,7 @@ def test_identity_stage_applies_custom_role_and_deactivate_decisions(tmp_path: P
     target = initialise_target(tmp_path / "target.sqlite")
     engine = create_engine(f"sqlite:///{target}")
     encoded = "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w="
-    with sqlite3.connect(fixture.database_path) as source:
+    with closing(sqlite3.connect(fixture.database_path)) as source, source:
         source.execute("DELETE FROM configmgmt_sotsuser_user_permissions WHERE sotsuser_id=1")
         source.execute(
             "UPDATE configmgmt_sotsuser SET password=?, is_superuser=0 WHERE id=1",
@@ -282,7 +283,7 @@ def test_identity_stage_quarantines_casefold_username_collision(tmp_path: Path) 
     target = initialise_target(tmp_path / "target.sqlite")
     engine = create_engine(f"sqlite:///{target}")
     encoded = "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w="
-    with sqlite3.connect(fixture.database_path) as source:
+    with closing(sqlite3.connect(fixture.database_path)) as source, source:
         source.execute(
             "UPDATE configmgmt_sotsuser SET is_superuser=1, password=? WHERE id=1",
             (encoded,),
@@ -326,7 +327,7 @@ def test_identity_stage_quarantines_casefold_username_collision(tmp_path: Path) 
 def test_identity_preflight_reserves_reviewed_role_identity(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     encoded = "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w="
-    with sqlite3.connect(fixture.database_path) as source:
+    with closing(sqlite3.connect(fixture.database_path)) as source, source:
         source.execute(
             "UPDATE configmgmt_sotsuser SET password=?, is_superuser=0, centre_id=? WHERE id=1",
             (encoded, None),
@@ -370,7 +371,7 @@ def test_identity_stage_honours_archived_collision_after_archived_role(tmp_path:
     target = initialise_target(tmp_path / "target.sqlite")
     engine = create_engine(f"sqlite:///{target}")
     encoded = "pbkdf2_sha256$210000$fixture-salt$Sj4Y6L+GEa6pFjjh/IwgBJ3fvODm+EERg7zqnUomS7w="
-    with sqlite3.connect(fixture.database_path) as source:
+    with closing(sqlite3.connect(fixture.database_path)) as source, source:
         source.execute(
             "UPDATE configmgmt_sotsuser SET password=?, is_superuser=0, centre_id=? WHERE id=1",
             (encoded, None),
@@ -426,7 +427,7 @@ def test_invalid_identity_archive_carries_dependent_evidence(tmp_path: Path) -> 
     fixture = build_legacy_database(tmp_path / "source")
     target = initialise_target(tmp_path / "target.sqlite")
     engine = create_engine(f"sqlite:///{target}")
-    with sqlite3.connect(fixture.database_path) as source:
+    with closing(sqlite3.connect(fixture.database_path)) as source, source:
         source.execute(
             "UPDATE configmgmt_sotsuser SET password=?, is_superuser=1 WHERE id=1",
             ("not-a-django-hash",),

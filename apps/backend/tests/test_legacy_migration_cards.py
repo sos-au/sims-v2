@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
 
 def _rows(path: Path, query: str) -> list[tuple[object, ...]]:
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         return [tuple(row) for row in connection.execute(query).fetchall()]
 
 
@@ -57,7 +58,7 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
 
 def test_expiry_before_issue_is_retained_as_history_exception(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard SET expiry_date = '2020-01-01' WHERE id = 1001"
         )
@@ -97,7 +98,7 @@ def test_failed_report_counts_include_terminal_runner_stage(
 
 def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute("UPDATE sevamgmt_sevadar_idcard SET card_number = '' WHERE id = 1001")
         connection.commit()
 
@@ -117,7 +118,7 @@ def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path)
 
 def test_invalid_card_timestamp_quarantines_every_row_in_history(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard SET updated_dttm = 'not-a-timestamp' WHERE id = 1001"
         )
@@ -137,7 +138,7 @@ def test_invalid_card_timestamp_quarantines_every_row_in_history(tmp_path: Path)
 
 def test_malformed_card_date_is_quarantined(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard SET expiry_date = '2024-12-31 trailing' WHERE id = 1001"
         )
@@ -154,7 +155,7 @@ def test_malformed_card_date_is_quarantined(tmp_path: Path) -> None:
 
 def test_repeated_source_card_numbers_are_audited_without_target_collision(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard SET card_number = 'CARD-600-OLD' WHERE id = 1001"
         )
@@ -170,7 +171,7 @@ def test_repeated_source_card_numbers_are_audited_without_target_collision(tmp_p
 
 def test_card_detail_orders_equal_issue_dates_by_stable_event_id(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard SET issue_date = '2023-01-01' WHERE sevadar_id = 600"
         )
@@ -195,7 +196,7 @@ def test_card_detail_orders_equal_issue_dates_by_stable_event_id(tmp_path: Path)
 
 def test_other_handover_requires_details(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard "
             "SET handed_to = 'other', handover_details = '' WHERE id = 1001"
@@ -212,7 +213,7 @@ def test_other_handover_requires_details(tmp_path: Path) -> None:
 
 def test_pending_latest_card_clears_previous_handover_fields(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    with sqlite3.connect(fixture.database_path) as connection:
+    with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
             "UPDATE sevamgmt_sevadar_idcard SET distribution_status = 0 WHERE id = 1001"
         )
