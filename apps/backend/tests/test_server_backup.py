@@ -14,6 +14,8 @@ from app.server_backup import (
     verify_server_backup,
 )
 
+pytestmark = pytest.mark.runtime
+
 
 def make_db(path: Path, value: str = "before") -> None:
     with closing(sqlite3.connect(path)) as connection:
