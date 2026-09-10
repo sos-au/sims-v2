@@ -13,6 +13,8 @@ EXAMPLE = ROOT / "deploy" / ".env.example"
 SERVICE = ROOT / "deploy" / "systemd" / "sims-backup.service"
 TIMER = ROOT / "deploy" / "systemd" / "sims-backup.timer"
 
+pytestmark = pytest.mark.runtime
+
 
 def run_ctl(
     deploy: Path, lock: Path, journal: Path, *args: str
@@ -154,7 +156,7 @@ def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     assert "rollback_pending" in utility
     assert "pending candidate database is unsafe" in utility
     assert "staging is None or not staging.exists()" in utility
-    assert 'phase == "promoted"' in utility
+    assert 'phase in {"staged", "promoted"}' in utility
     assert "shutil.copyfile(rollback, database)" not in utility
     assert "atomic_service_copy(rollback, database)" in utility
     assert "tempfile.mkstemp" in utility
