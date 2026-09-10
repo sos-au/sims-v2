@@ -78,3 +78,18 @@
 - Final relevant type check:
   - `npm run typecheck`
   - Passed with no TypeScript errors.
+
+## Round 3 format fix
+
+- Ran Prettier only on the two changed QR component files.
+- `968f43fd` — `style(qr): format QR parity components`
+
+### Round 3 verification
+
+- `npm run test:component -- --run src/components/attendance/qr-check-in.test.tsx`
+  — `1 passed`, `7 tests passed`.
+- `npm run typecheck` — passed with no TypeScript errors.
+- `npm run lint` — passed with no ESLint errors or warnings.
+- `npx prettier --check src/components/attendance/qr-check-in.test.tsx
+  src/components/attendance/qr-check-in.tsx` — all matched files passed.
+- Vitest still prints the existing Vite CommonJS/ESM configuration warning.
