@@ -84,22 +84,28 @@ def _resolve_ops_centre_id(db, sevadar_id: str, requested: str | None) -> str:
     return ops
 
 
-def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
-    """Serialise attendance writes and reject inactive subjects."""
+def get_sevadar_status(db: SessionDep, sevadar_id: str, *, lock: bool = False) -> str | None:
+    """Return the current sevadar status, taking the SQLite write lock when requested."""
     dialect = db.get_bind().dialect.name
-    if dialect == "sqlite":
+    if lock and dialect == "sqlite":
         db.execute(
             text("UPDATE sevadar SET updated_at = updated_at WHERE id = :sid"),
             {"sid": sevadar_id},
         )
-    lock_clause = " FOR UPDATE" if dialect != "sqlite" else ""
+    lock_clause = " FOR UPDATE" if lock and dialect != "sqlite" else ""
     row = db.execute(
-        text("SELECT id, status FROM sevadar WHERE id = :sid" + lock_clause),
+        text("SELECT status FROM sevadar WHERE id = :sid" + lock_clause),
         {"sid": sevadar_id},
     ).first()
-    if row is None:
+    return row.status if row is not None else None
+
+
+def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
+    """Serialise attendance writes and reject inactive subjects."""
+    sevadar_status = get_sevadar_status(db, sevadar_id, lock=True)
+    if sevadar_status is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
-    if row.status != "Active":
+    if sevadar_status != "Active":
         raise HTTPException(
             status_code=409,
             detail="Sevadar is not active",

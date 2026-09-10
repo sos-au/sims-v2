@@ -371,6 +371,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Accepted token-only QR check-in preview",
         ),
         _action(
+            "qr_credential.check_out",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Accepted QR credential check-out",
+        ),
+        _action(
             "qr_credential.resolve_rejected",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             redaction_policy="security-v2",
@@ -1249,6 +1256,15 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "attendance.record",
             "qr_credential.resolve",
+            "qr_credential.resolve_rejected",
+        ),
+    ),
+    CoverageEntry(
+        site="app.api.routes.qr_credentials:check_out_qr",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "attendance.checkout",
+            "qr_credential.check_out",
             "qr_credential.resolve_rejected",
         ),
     ),

@@ -1,5 +1,9 @@
 """Scoped QR credential resolution and revocation endpoints."""
 
+from datetime import datetime
+
+from app.core.time import centre_timezone, centre_today
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -13,8 +17,14 @@ from app.api.deps import (
     require_permission,
     require_privileged_permission,
 )
-from app.api.routes.attendance import lock_active_sevadar, record_qr_attendance
-from app.core.time import centre_timezone, centre_today
+from app.api.routes.attendance import (
+    _api_utc,
+    _attendance_record,
+    _event_values,
+    get_sevadar_status,
+    lock_active_sevadar,
+    record_qr_attendance,
+)
 from app.models.attendance import AttendanceCreate, AttendanceRecord
 from app.models.check_in import (
     CheckInPersonRead,
@@ -82,6 +92,7 @@ def _preview_credential(
                 token=token,
                 centre_id=centre_id,
                 actor_id=actor_id,
+                allow_inactive_sevadar=True,
             )
             if credential is not None:
                 return credential
@@ -115,19 +126,24 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
     )
 
 
-def _attendance_status(db: Session, *, sevadar_id: str, centre_id: str) -> str:
+def _attendance_status(
+    db: Session, *, sevadar_id: str, centre_id: str
+) -> tuple[str, datetime | None]:
     today = centre_today(db, centre_id)
     row = db.execute(
         text(
-            "SELECT end_time FROM sevadar_attendance "
-            "WHERE sevadar_id = :sid AND business_day = :today AND deleted_at IS NULL "
+            "SELECT event_time, end_time FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND centre_id = :centre_id "
+            "AND business_day = :today AND deleted_at IS NULL "
             "ORDER BY event_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "today": today},
+        {"sid": sevadar_id, "centre_id": centre_id, "today": today},
     ).first()
     if row is None:
-        return "NONE"
-    return "CHECKED_IN" if row.end_time is None else "CHECKED_OUT"
+        return "NONE", None
+    if row.end_time is None:
+        return "CHECKED_IN", _api_utc(row.event_time)
+    return "CHECKED_OUT", None
 
 
 def _centre_for_sevadar(db: Session, sevadar_id: str) -> str | None:
@@ -333,6 +349,35 @@ def preview_qr(
         centre_id=credential.centre_id,
         sevadar_id=credential.sevadar_id,
     )
+    person_status = get_sevadar_status(db, credential.sevadar_id)
+    if person_status is None:
+        _record_resolution(
+            db,
+            credential_id=credential.id,
+            centre_id=credential.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            accepted=False,
+            reason="sevadar_not_found",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Sevadar not found",
+            headers={"Cache-Control": "no-store"},
+        )
+    attendance_status, attendance_started_at = _attendance_status(
+        db,
+        sevadar_id=credential.sevadar_id,
+        centre_id=credential.centre_id,
+    )
+    blocked_reason = (
+        "Sevadar is blocked"
+        if person_status == "Blocked"
+        else "Sevadar is not active"
+        if person_status != "Active"
+        else None
+    )
     _record_resolution(
         db,
         credential_id=credential.id,
@@ -348,13 +393,13 @@ def preview_qr(
         centre_id=credential.centre_id,
         credential_kind=credential.kind,
         credential_expires_at=credential.expires_at,
-        attendance_status=_attendance_status(
-            db,
-            sevadar_id=credential.sevadar_id,
-            centre_id=credential.centre_id,
-        ),
+        attendance_status=attendance_status,
+        attendance_started_at=attendance_started_at,
+        person_status=person_status,
+        blocked_reason=blocked_reason,
         gates=gates,
-        can_check_in=not any(gate.blocks_check_in for gate in gates),
+        can_check_in=person_status == "Active"
+        and not any(gate.blocks_check_in for gate in gates),
         pool_seva=pool_seva,
         centre_timezone=centre_timezone(db, credential.centre_id).key,
     )
@@ -535,6 +580,158 @@ def check_in_qr(
             detail="Check-in is busy; retry",
             headers={"Cache-Control": "no-store"},
         ) from exc
+
+
+@router.post(
+    "/check-out",
+    response_model=AttendanceRecord,
+    responses={
+        400: {"model": QrCredentialErrorResponse},
+        403: {"model": QrCredentialErrorResponse},
+        404: {"model": QrCredentialErrorResponse},
+        409: {"model": QrCredentialErrorResponse},
+        422: {"model": QrCredentialErrorResponse},
+        429: {"model": QrCredentialErrorResponse},
+    },
+    dependencies=[Depends(require_permission("attendance.write"))],
+)
+def check_out_qr(
+    *,
+    request: Request,
+    response: Response,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: QrCredentialCheckInRequest,
+) -> AttendanceRecord:
+    """Resolve a QR credential and close its latest open attendance session."""
+    response.headers["Cache-Control"] = "no-store"
+    if request.query_params:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="QR tokens must be sent in the request body",
+            headers={"Cache-Control": "no-store"},
+        )
+    if (
+        db.execute(
+            text("SELECT 1 FROM centre WHERE id = :centre_id"),
+            {"centre_id": body.centre_id},
+        ).first()
+        is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Centre not found",
+            headers={"Cache-Control": "no-store"},
+        )
+    assert_centre_access(access, body.centre_id)
+    if "sevadar.read" not in access.permissions_for(body.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission: sevadar.read",
+            headers={"Cache-Control": "no-store"},
+        )
+    try:
+        check_resolution_rate_limit(
+            db,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+        )
+        credential = resolve_qr_credential(
+            db,
+            token=body.token,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+        )
+    except QrCredentialError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+            headers={"Cache-Control": "no-store"},
+        ) from exc
+    if credential is None:
+        _record_resolution(
+            db,
+            credential_id=None,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            accepted=False,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="QR credential not found",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    centre_tz = centre_timezone(db, body.centre_id)
+    now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)
+    row = db.execute(
+        text(
+            "SELECT id FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND centre_id = :centre_id "
+            "AND deleted_at IS NULL AND business_day = :business_day "
+            "AND end_time IS NULL ORDER BY event_time DESC LIMIT 1"
+        ),
+        {
+            "sid": credential.sevadar_id,
+            "centre_id": body.centre_id,
+            "business_day": today,
+        },
+    ).first()
+    if row is None:
+        db.rollback()
+        _record_resolution(
+            db,
+            credential_id=credential.id,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            accepted=False,
+            reason="check_out_rejected",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No open check-in for today",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    db.execute(
+        text(
+            "UPDATE sevadar_attendance SET end_time = :now, event_end_time = :event_end_time, "
+            "updated_at = CURRENT_TIMESTAMP, updated_by = :uid WHERE id = :id"
+        ),
+        {
+            "now": now_local,
+            "event_end_time": now_utc,
+            "uid": current_user.id,
+            "id": row.id,
+        },
+    )
+    record_registered(
+        db,
+        action="attendance.checkout",
+        entity_type="sevadar_attendance",
+        entity_id=row.id,
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+        field="end_time",
+        old_value=None,
+        new_value=now_local,
+    )
+    _record_resolution(
+        db,
+        credential_id=credential.id,
+        centre_id=body.centre_id,
+        actor_id=current_user.id,
+        token=body.token,
+        accepted=True,
+        action="qr_credential.check_out",
+    )
+    db.commit()
+    return _attendance_record(db, row.id)
 
 
 @router.post(

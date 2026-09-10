@@ -1168,6 +1168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qr-credentials/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Out Qr
+         * @description Resolve a QR credential and close its latest open attendance session.
+         */
+        post: operations["check_out_qr_api_v1_qr_credentials_check_out_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qr-credentials/preview": {
         parameters: {
             query?: never;
@@ -5885,8 +5905,12 @@ export interface components {
         ProposalStatus: "DRAFT" | "CONFIRMED";
         /** QrCheckInPreviewResponse */
         QrCheckInPreviewResponse: {
+            /** Attendance Started At */
+            attendance_started_at?: string | null;
             /** Attendance Status */
             attendance_status: string;
+            /** Blocked Reason */
+            blocked_reason?: string | null;
             /** Can Check In */
             can_check_in: boolean;
             /** Centre Id */
@@ -5900,6 +5924,8 @@ export interface components {
             /** Gates */
             gates: components["schemas"]["CheckInGateRead"][];
             person: components["schemas"]["CheckInPersonRead"];
+            /** Person Status */
+            person_status: string;
             /** Pool Seva */
             pool_seva?: string | null;
         };
@@ -10657,6 +10683,84 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRecord"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+        };
+    };
+    check_out_qr_api_v1_qr_credentials_check_out_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrCredentialCheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
