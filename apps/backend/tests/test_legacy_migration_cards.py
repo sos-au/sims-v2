@@ -50,6 +50,20 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     ) == [("30600", "ACTIVE", str(source_to_target_id("legacy-django", "qr_credential", 600)))]
     assert len(_rows(result.target_db, "SELECT id FROM id_card_event")) == 2
     assert len(_rows(result.target_db, "SELECT id FROM id_card")) == 1
+def test_expiry_before_issue_is_retained_as_history_exception(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    with sqlite3.connect(fixture.database_path) as connection:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar_idcard SET expiry_date = '2020-01-01' WHERE id = 1001"
+        )
+        connection.commit()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    cards_stage = next(stage for stage in result.stages if stage.stage == "cards")
+    assert cards_stage.status is RunStatus.SUCCEEDED
+    reasons = _rows(result.target_db, "SELECT reason FROM id_card_event")
+    assert any('"chronology_exception":"expiry_precedes_issue"' in str(row[0]) for row in reasons)
+
 def test_failed_report_counts_include_terminal_runner_stage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

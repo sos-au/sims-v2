@@ -1,18 +1,58 @@
 """Focused tests for legacy operational migration contracts."""
-from __future__ import annotations
-
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.stages.operations import (
     AreaHierarchyError,
+    _ensure_operational_placement,
     _source_status_active,
     operations_decision_issues,
     order_area_rows,
 )
 from tests.helpers.legacy_database import build_legacy_database
+
+def test_cross_centre_placements_include_event_centre_in_id(tmp_path: Path) -> None:
+    session = Mock()
+    session.exec.return_value.first.return_value = None
+    context = MigrationContext("legacy", session, tmp_path, ledger=[])
+    placements: dict[tuple[str, str], str] = {}
+    values = {
+        "sevadar_id": 601,
+        "centre_id": 7,
+        "created_dttm": "2024-01-01T00:00:00+00:00",
+        "updated_dttm": "2024-01-01T00:00:00+00:00",
+    }
+    for centre_id in ("centre-8", "centre-9"):
+        _ensure_operational_placement(
+            context,
+            session,
+            values,
+            SimpleNamespace(centre_id=centre_id),
+            SimpleNamespace(id="sevadar-601"),
+            SimpleNamespace(centre_id="centre-7"),
+            placements,
+        )
+    assert len(placements) == 2
+    assert len({call.args[0].id for call in session.add.call_args_list}) == 2
+
+def test_invalid_event_date_is_reported_as_a_row_issue(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    source = sqlite3.connect(fixture.database_path)
+    source.row_factory = sqlite3.Row
+    try:
+        source.execute('UPDATE "sevamgmt_event" SET "start_date" = ? WHERE "id" = ?', ("not-a-date", 401))
+        source.commit()
+        issues = operations_decision_issues(source)
+    finally:
+        source.close()
+    issue = next(item for item in issues if item.source.source_primary_key == 401)
+    assert issue.kind == "EVENT_MAPPING_INVALID"
+    assert "event date is invalid" in issue.summary
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 

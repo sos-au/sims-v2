@@ -10,8 +10,15 @@ from typing import Iterator
 
 import pytest
 
-from app.legacy_migration.stages.sevadars import _language_values
+from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
+from app.legacy_migration.mappings import MappingBundle, source_identity_for
 from app.legacy_migration.runner import run_migration
+from app.legacy_migration.source import SourceConfig, build_source_manifest
+from app.legacy_migration.stages.sevadars import (
+    _incomplete_contact_note,
+    _language_values,
+    sevadars_decision_issues,
+)
 from app.legacy_migration.types import RunStatus
 from app.services.qr_credentials import digest_token
 from tests.helpers.legacy_database import build_legacy_database
@@ -32,6 +39,24 @@ def _connection(path: Path) -> Iterator[sqlite3.Connection]:
 def test_language_values_split_explicit_combined_languages() -> None:
     assert _language_values("SWAHILI AND SPANISH") == ("SWAHILI", "SPANISH")
     assert _language_values("GUJRATI & TAMIL") == ("GUJRATI", "TAMIL")
+
+
+def test_incomplete_contact_data_is_retained_in_sevadar_note() -> None:
+    note = _incomplete_contact_note(
+        {
+            "emergency_contact_name": None,
+            "emergency_contact_phone": "0400000000",
+            "contact_relationship_id": "FAMILY",
+            "parent_1_name": None,
+            "parent_1_number": None,
+            "parent_2_name": None,
+            "parent_2_number": None,
+        }
+    )
+    assert note is not None
+    assert "0400000000" in note
+    assert "FAMILY" in note
+
 def test_combined_free_text_languages_create_two_links(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with _connection(fixture.database_path) as connection:
@@ -147,3 +172,63 @@ def test_qr_digest_collision_is_quarantined_before_import(tmp_path: Path) -> Non
     with _connection(result.target_db) as connection:
         assert connection.execute("SELECT COUNT(*) FROM sevadar").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM qr_credential").fetchone()[0] == 0
+
+
+def test_approved_profile_photo_omission_retains_sevadar(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    media = build_media_manifest(fixture.media_root)
+    manifest = build_source_manifest(
+        fixture.database_path,
+        config=SourceConfig(),
+        media_manifest_digest=media_manifest_digest(media),
+    )
+    with _connection(fixture.database_path) as connection:
+        bundle = MappingBundle.load(source_connection=connection)
+        issue = next(
+            item
+            for item in sevadars_decision_issues(connection, bundle, fixture.media_root)
+            if item.kind == "PHOTO_MEDIA_MISSING"
+        )
+    decision = {
+        "issue_id": issue.issue_id,
+        "resolution": "ARCHIVE",
+        "source_identity_digest": source_identity_for(
+            manifest.schema_signature,
+            manifest.ordered_row_digests,
+            media_manifest_digest(media),
+        ).digest,
+        "source_table": issue.source.source_table,
+        "source_primary_key": issue.source.source_primary_key,
+        "source_row_hash": issue.source.source_row_hash,
+        "rationale": (
+            "Approved omission of unavailable legacy sevadar profile photo; "
+            "retain sevadar metadata and omit unavailable file reference."
+        ),
+    }
+
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        application_revision="test-profile-photo-approval",
+        decisions=(decision,),
+        publish=False,
+    )
+
+    assert result.status is RunStatus.BLOCKED
+    with _connection(result.target_db) as connection:
+        missing = connection.execute(
+            "SELECT photo_file_id FROM sevadar WHERE simsv1_sevadar_id = ?",
+            (601,),
+        ).fetchone()
+    assert missing[0] is None
+    media_records = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+    ]
+    photo = next(
+        item
+        for item in media_records
+        if item["source_reference"] == "sevamgmt_sevadar:601:image"
+    )
+    assert photo["disposition"] == "MISSING_APPROVED"

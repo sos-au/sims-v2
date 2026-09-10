@@ -96,6 +96,7 @@ class DispositionLedger:
         expected_sources: Iterable[SourceRef],
     ) -> None:
         self._expected_connection: sqlite3.Connection | None = None
+        self._expected_keys: set[tuple[str, str, str, str]] = set()
         self._expected_bound = False
         self._sealed = False
         self._field_entries: list[LedgerEntry] = []
@@ -118,15 +119,18 @@ class DispositionLedger:
             raise ValueError("sealed ledger cannot be rebound")
         if self._expected_bound:
             raise ValueError("source inventory is immutable")
+        expected_keys: set[tuple[str, str, str, str]] = set()
+        for source in sources:
+            values = self._inventory_values(source)
+            if values in expected_keys:
+                raise ValueError(
+                    "expected source inventory must be non-empty and unique"
+                )
+            expected_keys.add(values)
+        if not expected_keys:
+            raise ValueError("expected source inventory must be non-empty and unique")
         connection = sqlite3.connect("")
         try:
-            connection.execute(
-                "CREATE TABLE expected_sources ("
-                "source_table TEXT NOT NULL, key_type TEXT NOT NULL, "
-                "source_primary_key TEXT NOT NULL, source_row_hash TEXT NOT NULL, "
-                "PRIMARY KEY (source_table, key_type, source_primary_key, source_row_hash), "
-                "UNIQUE (source_table, key_type, source_primary_key))"
-            )
             connection.execute(
                 "CREATE TABLE ledger_entries ("
                 "source_table TEXT NOT NULL, key_type TEXT NOT NULL, "
@@ -135,26 +139,11 @@ class DispositionLedger:
                 "PRIMARY KEY (source_table, key_type, source_primary_key, source_row_hash), "
                 "UNIQUE (source_table, key_type, source_primary_key))"
             )
-            for source in sources:
-                try:
-                    connection.execute(
-                        "INSERT INTO expected_sources VALUES (?, ?, ?, ?)",
-                        self._inventory_values(source),
-                    )
-                except sqlite3.IntegrityError as error:
-                    raise ValueError(
-                        "expected source inventory must be non-empty and unique"
-                    ) from error
-            if connection.execute(
-                "SELECT count(*) FROM expected_sources"
-            ).fetchone()[0] == 0:
-                raise ValueError(
-                    "expected source inventory must be non-empty and unique"
-                )
             connection.commit()
         except BaseException:
             connection.close()
             raise
+        self._expected_keys = expected_keys
         self._expected_connection = connection
         self._expected_bound = True
 
@@ -166,17 +155,13 @@ class DispositionLedger:
         if connection is None:
             raise ValueError("ledger storage is unavailable")
         values = self._inventory_values(entry.source)
-        if connection.execute(
-            "SELECT 1 FROM ledger_entries WHERE source_table = ? "
-            "AND key_type = ? AND source_primary_key = ?",
-            values[:3],
-        ).fetchone() is not None:
-            raise ValueError(f"duplicate row ledger entry: {key!r}")
-        if connection.execute(
-            "SELECT 1 FROM expected_sources WHERE source_table = ? "
-            "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
-            values,
-        ).fetchone() is None:
+        if values not in self._expected_keys:
+            if connection.execute(
+                "SELECT 1 FROM ledger_entries WHERE source_table = ? "
+                "AND key_type = ? AND source_primary_key = ?",
+                values[:3],
+            ).fetchone() is not None:
+                raise ValueError(f"duplicate row ledger entry: {key!r}")
             raise ValueError(f"unexpected source row: {key!r}")
         requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
         requires_archive = entry.disposition in {
@@ -201,11 +186,7 @@ class DispositionLedger:
             )
         except sqlite3.IntegrityError as error:
             raise ValueError(f"duplicate row ledger entry: {key!r}") from error
-        connection.execute(
-            "DELETE FROM expected_sources WHERE source_table = ? "
-            "AND key_type = ? AND source_primary_key = ? AND source_row_hash = ?",
-            values,
-        )
+        self._expected_keys.remove(values)
 
     def add_entry(self, entry: LedgerEntry) -> None:
         self.add(entry)
@@ -301,7 +282,7 @@ class DispositionLedger:
             raise ValueError("ledger storage is unavailable")
         if connection.execute("SELECT count(*) FROM ledger_entries").fetchone()[0] == 0:
             raise ValueError("cannot seal an empty ledger")
-        if connection.execute("SELECT 1 FROM expected_sources LIMIT 1").fetchone() is not None:
+        if self._expected_keys:
             raise ValueError("ledger source inventory mismatch")
         connection.commit()
         self._sealed = True
@@ -310,6 +291,22 @@ class DispositionLedger:
         connection = getattr(self, "_expected_connection", None)
         if connection is not None:
             connection.close()
+
+    def contains(self, source: SourceRef) -> bool:
+        """Return whether a source row already has a disposition."""
+        connection = self._expected_connection
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        table, key_type, primary_key, _ = self._inventory_values(source)
+        return (
+            connection.execute(
+                "SELECT 1 FROM ledger_entries "
+                "WHERE source_table = ? AND key_type = ? AND source_primary_key = ? "
+                "LIMIT 1",
+                (table, key_type, primary_key),
+            ).fetchone()
+            is not None
+        )
 
     def iter_records(
         self,
@@ -326,12 +323,19 @@ class DispositionLedger:
             clauses.append("source_table = ?")
             parameters.append(source_table)
         if source_primary_key is not None:
-            clauses.append("source_primary_key = ?")
-            parameters.append(str(source_primary_key))
+            key_type = (
+                "int"
+                if isinstance(source_primary_key, int)
+                and not isinstance(source_primary_key, bool)
+                else "str"
+            )
+            clauses.extend(("key_type = ?", "source_primary_key = ?"))
+            parameters.extend((key_type, str(source_primary_key)))
         query = "SELECT record_json FROM ledger_entries"
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
-        query += " ORDER BY source_table, source_primary_key"
+        if source_primary_key is None:
+            query += " ORDER BY source_table, key_type, source_primary_key"
         rows = connection.execute(query, parameters)
         for (record_json,) in rows:
             yield json.loads(record_json)

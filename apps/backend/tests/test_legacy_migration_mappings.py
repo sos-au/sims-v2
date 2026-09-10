@@ -75,9 +75,8 @@ def test_closed_role_policy_matches_approved_permissions() -> None:
     assert CLOSED_ROLE_POLICY["Admin"].role == "CENTRE_ADMIN"
     assert CLOSED_ROLE_POLICY["Data Entry"].permissions == (
         "centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write",
-        "qr_credential.write", "attendance.read", "attendance.write", "sangat_attendance.read",
-        "sangat_attendance.write", "waitlist.read", "waitlist.write", "event.read",
-        "reports.attendance.read", "reports.seva.read", "id_cards.read", "id_cards.write",
+        "attendance.read", "attendance.write", "sangat_attendance.read",
+        "sangat_attendance.write", "event.read",
     )
 
 
@@ -187,6 +186,7 @@ def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
     assert all(bundle.code("Role", source, "seva", "role") == target for source, target in roles.items())
     assert bundle.code("Status", "CLOSD", "seva", "status") == "CLOSED"
     assert bundle.code("Status", "INACTV", "seva", "status") == "INACTIVE"
+    assert bundle.code("Status", "INACTIV", "sevadar", "status") == "Cancelled"
     assert bundle.code("Status", "P2014", "seva", "status") == "INACTIVE"
     assert bundle.code("Transport", "TRAIN", "waitlist_entry", "transport_mode") == "PUBLIC"
     waitlist = {

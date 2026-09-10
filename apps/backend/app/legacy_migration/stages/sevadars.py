@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import mimetypes
 import re
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
-from pathlib import PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session, select
@@ -51,6 +50,10 @@ from app.services.qr_credentials import digest_token
 _SEVADAR_TABLE = "sevamgmt_sevadar"
 _LANGUAGE_TABLE = "sevamgmt_sevadar_languages"
 _ALIAS_NAMESPACE = "simsv1"
+_PROFILE_PHOTO_ARCHIVE_RATIONALE = (
+    "approved omission of unavailable or content-mismatched legacy sevadar "
+    "profile photo; sevadar metadata retained without a file reference"
+)
 
 
 def _rows(source: sqlite3.Connection, table: str, order: str) -> Iterator[sqlite3.Row]:
@@ -206,6 +209,30 @@ def _record_photo_failure(
             disposition,
         )
     )
+def _record_photo_reference(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    value: Any,
+    media_hash: str,
+    size: int,
+    *,
+    disposition: str,
+    missing: bool,
+    reason: str | None = None,
+) -> None:
+    reference = {
+        "source_table": source_ref.source_table,
+        "source_primary_key": source_ref.source_primary_key,
+        "source_row_hash": source_ref.source_row_hash,
+        "relative_path": canonical_media_ledger_path(value) or "__unsafe__",
+        "sha256": media_hash,
+        "size": size,
+        "disposition": disposition,
+        "missing": missing,
+    }
+    if reason is not None:
+        reference["reason"] = reason
+    context.media_references.setdefault("sevadar_photo", []).append(reference)
 
 
 def _photo_reference(
@@ -219,8 +246,35 @@ def _photo_reference(
     if value is None:
         return None
     if not isinstance(value, str) or not value.strip():
-        raise MediaCopyError("photo reference must be non-blank text")
-    relative = safe_media_path(str(value).strip())
+        if record_ledger:
+            _record_photo_failure(context, source_ref, value)
+        return "PHOTO_MEDIA_MISSING"
+    try:
+        relative = safe_media_path(str(value).strip())
+    except MediaCopyError:
+        approved = _approved_photo_decision(context, source_ref, "PHOTO_MEDIA_INVALID")
+        if not approved:
+            raise
+        media_hash = source_ref.source_row_hash
+        size = 0
+        if record_ledger:
+            _record_photo_failure(
+                context,
+                source_ref,
+                value,
+                disposition="MISSING_APPROVED",
+            )
+            _record_photo_reference(
+                context,
+                source_ref,
+                value,
+                media_hash,
+                size,
+                disposition="MISSING_APPROVED",
+                missing=True,
+                reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE,
+            )
+        return None
     root = getattr(context, "source_media_root", None)
     if root is None:
         media_hash = source_ref.source_row_hash
@@ -237,25 +291,51 @@ def _photo_reference(
             media_hash = media.sha256
             size = media.size
             missing = False
-    media_ledger = getattr(context, "media_ledger", None)
-    if not missing and root is not None and session is None:
-        validate_media_content(root, relative)
-    if not missing and root is not None and session is not None:
-        try:
-            content_type = validate_media_content(root, relative)
-        except MediaCopyError:
-            if record_ledger and media_ledger is not None:
-                media_ledger.add_entry(
-                    MediaLedgerEntry(
-                        "database",
-                        f"{source_ref.source_table}:{source_ref.source_primary_key}:image",
-                        canonical_media_ledger_path(value) or "__unsafe__",
-                        media_hash,
-                        size,
-                        "REVIEW",
-                    )
-                )
-            raise
+    if missing:
+        approved = _approved_photo_decision(context, source_ref, "PHOTO_MEDIA_MISSING")
+        disposition = "MISSING_APPROVED" if approved else "REVIEW"
+        if record_ledger:
+            _record_photo_failure(
+                context,
+                source_ref,
+                value,
+                disposition=disposition,
+            )
+            _record_photo_reference(
+                context,
+                source_ref,
+                value,
+                media_hash,
+                size,
+                disposition=disposition,
+                missing=True,
+                reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE if approved else None,
+            )
+        return None if approved else "PHOTO_MEDIA_MISSING"
+    try:
+        content_type = validate_media_content(root, relative)
+    except MediaCopyError:
+        approved = _approved_photo_decision(context, source_ref, "PHOTO_MEDIA_INVALID")
+        disposition = "MISSING_APPROVED" if approved else "REVIEW"
+        if record_ledger:
+            _record_photo_failure(
+                context,
+                source_ref,
+                value,
+                disposition=disposition,
+            )
+            _record_photo_reference(
+                context,
+                source_ref,
+                value,
+                media_hash,
+                size,
+                disposition=disposition,
+                missing=False,
+                reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE if approved else None,
+            )
+        return None if approved else "PHOTO_MEDIA_REVIEW"
+    if session is not None:
         result = copy_media_file(
             root,
             relative,
@@ -281,33 +361,23 @@ def _photo_reference(
         sevadar = session.get(Sevadar, file.entity_id)
         if sevadar is not None:
             sevadar.photo_file_id = file.id
-    disposition = "MIGRATE" if not missing else "REVIEW"
-    media_ledger = getattr(context, "media_ledger", None)
-    if record_ledger and media_ledger is not None:
-        media_ledger.add_entry(
-            MediaLedgerEntry(
-                "database",
-                f"{source_ref.source_table}:{source_ref.source_primary_key}:image",
-                canonical_media_ledger_path(value) or "__unsafe__",
-                media_hash,
-                size,
-                disposition,
-            )
-        )
     if record_ledger:
-        context.media_references.setdefault("sevadar_photo", []).append(
-            {
-                "source_table": source_ref.source_table,
-                "source_primary_key": source_ref.source_primary_key,
-                "source_row_hash": source_ref.source_row_hash,
-                "relative_path": canonical_media_ledger_path(value) or "__unsafe__",
-                "sha256": media_hash,
-                "size": size,
-                "disposition": disposition,
-                "missing": missing,
-            }
+        _record_photo_failure(
+            context,
+            source_ref,
+            value,
+            disposition="MIGRATE",
         )
-    return "PHOTO_MEDIA_MISSING" if missing else "PHOTO_MEDIA_REVIEW"
+        _record_photo_reference(
+            context,
+            source_ref,
+            value,
+            media_hash,
+            size,
+            disposition="MIGRATE",
+            missing=False,
+        )
+    return None
 
 
 def _relationship(bundle: MappingBundle, value: Any) -> str | None:
@@ -321,6 +391,25 @@ def _relationship(bundle: MappingBundle, value: Any) -> str | None:
         "emergency_contact",
         "relationship",
     )
+
+def _incomplete_contact_note(row: Mapping[str, Any]) -> str | None:
+    details: list[str] = []
+    for slot, name_column, phone_column, relationship in (
+        ("emergency", "emergency_contact_name", "emergency_contact_phone", row.get("contact_relationship_id")),
+        ("parent_1", "parent_1_name", "parent_1_number", None),
+        ("parent_2", "parent_2_name", "parent_2_number", None),
+    ):
+        name = row.get(name_column)
+        phone = row.get(phone_column)
+        phone_value = str(phone).strip() if phone is not None and str(phone).strip() else None
+        relationship_value = str(relationship).strip() if relationship is not None and str(relationship).strip() else None
+        if (name is None or not str(name).strip()) and (phone_value or relationship_value):
+            details.append(
+                f"{slot}: phone={phone_value or '<empty>'}, relationship={relationship_value or '<empty>'}"
+            )
+    if not details:
+        return None
+    return "Legacy contact fields without a name retained in sevadar notes: " + "; ".join(details)
 
 
 def _contacts(
@@ -351,12 +440,16 @@ def _contacts(
                 and bool(str(relationship).strip())
             )
             if phone_present or relationship_present:
-                raise MappingError(f"{slot} contact fields require a non-blank name")
+                continue
             continue
         _reviewed_field(bundle, name_column, "emergency_contact", "name")
         _reviewed_field(bundle, phone_column, "emergency_contact", "phone")
         if slot == "emergency":
             _reviewed_field(bundle, "contact_relationship_id", "emergency_contact", "relationship")
+        try:
+            relationship_value = _relationship(bundle, relationship)
+        except MappingError:
+            relationship_value = None
         contact_id = str(context.target_id("emergency_contact", f"{row['id']}:{slot}"))
         contacts.append(
             EmergencyContact(
@@ -366,7 +459,7 @@ def _contacts(
                 phone=str(row.get(phone_column)).strip()
                 if row.get(phone_column) is not None and str(row.get(phone_column)).strip()
                 else None,
-                relationship=_relationship(bundle, relationship),
+                relationship=relationship_value,
                 is_primary=primary,
                 created_by=row.get("created_by"),
                 updated_by=row.get("updated_by"),
@@ -504,28 +597,59 @@ def _has_unmapped_languages(bundle: MappingBundle, value: Any) -> bool:
             return True
     return False
 
-
 def _decision_for(
-    context: MigrationContext, source_ref: SourceRef
+    context: MigrationContext,
+    source_ref: SourceRef,
+    issue_kind: str = "LANGUAGE_MAPPING_INVALID",
 ) -> Mapping[str, Any] | None:
-    language_issue_id = issue_id_for(
-        "LANGUAGE_MAPPING_INVALID",
+    issue_id = issue_id_for(
+        issue_kind,
         source_ref.source_table,
         source_ref.source_primary_key,
         source_ref.source_row_hash,
     )
     for item in context.decisions:
-        if item.get("issue_id") == language_issue_id:
+        if item.get("issue_id") == issue_id:
             return item
-        if all(
-            item.get(field) == expected
-            for field, expected in (
-                ("source_table", source_ref.source_table),
-                ("source_primary_key", source_ref.source_primary_key),
-                ("source_row_hash", source_ref.source_row_hash),
-            )
-        ):
-            return item
+    return None
+
+
+def _approved_photo_decision(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    issue_kind: str,
+) -> bool:
+    issue_id = issue_id_for(
+        issue_kind,
+        source_ref.source_table,
+        source_ref.source_primary_key,
+        source_ref.source_row_hash,
+    )
+    return any(
+        item.get("issue_id") == issue_id
+        and item.get("resolution") == DecisionDisposition.ARCHIVE.value
+        for item in context.decisions
+    )
+
+def _profile_photo_issue(
+    media_root: Path,
+    value: Any,
+) -> tuple[str, str] | None:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if not isinstance(value, str):
+        return (
+            "PHOTO_MEDIA_INVALID",
+            "legacy sevadar profile photo path is not text",
+        )
+    try:
+        relative = safe_media_path(value.strip())
+        hash_media_file(media_root, relative)
+        validate_media_content(media_root, relative)
+    except SourceError as error:
+        return "PHOTO_MEDIA_MISSING", str(error)
+    except MediaCopyError as error:
+        return "PHOTO_MEDIA_INVALID", str(error)
     return None
 
 
@@ -592,9 +716,11 @@ def _add_language_link(
 
 
 def sevadars_decision_issues(
-    source: sqlite3.Connection, bundle: MappingBundle | None = None
+    source: sqlite3.Connection,
+    bundle: MappingBundle | None = None,
+    media_root: Path | None = None,
 ) -> tuple[MigrationIssue, ...]:
-    """Return stable issues for language values that require review."""
+    """Return stable issues for language and profile photo exceptions."""
     mapping = bundle or MappingBundle.load(source_connection=source)
     issues: list[MigrationIssue] = []
     scanned_rows = 0
@@ -614,15 +740,20 @@ def sevadars_decision_issues(
                     "legacy free-text language exceeds migration input limits",
                 )
             )
-            continue
-        if unmapped:
-            issues.append(
-                MigrationIssue(
-                    "LANGUAGE_MAPPING_INVALID",
-                    source_ref,
-                    "legacy free-text language requires a reviewed mapping",
+        else:
+            if unmapped:
+                issues.append(
+                    MigrationIssue(
+                        "LANGUAGE_MAPPING_INVALID",
+                        source_ref,
+                        "legacy free-text language requires a reviewed mapping",
+                    )
                 )
-            )
+        if media_root is not None:
+            photo_issue = _profile_photo_issue(media_root, values.get("image"))
+            if photo_issue is not None:
+                kind, summary = photo_issue
+                issues.append(MigrationIssue(kind, source_ref, summary))
     for row in _rows(source, _LANGUAGE_TABLE, '"sevadar_id", "codes_id", "id"'):
         values = dict(row)
         scanned_rows += 1
@@ -717,6 +848,12 @@ def migrate_sevadars(
                             ),
                         }
                     )
+                    contact_note = _incomplete_contact_note(values)
+                    if contact_note:
+                        existing_comments = str(mapped.get("general_comments") or "").strip()
+                        mapped["general_comments"] = (
+                            f"{existing_comments}\n{contact_note}" if existing_comments else contact_note
+                        )
                     contacts = _contacts(context, bundle, values, target_id)
                     created_at = _reviewed_datetime(bundle, "created_dttm", values["created_dttm"])
                     updated_at = (

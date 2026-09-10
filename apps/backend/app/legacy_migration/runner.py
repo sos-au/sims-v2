@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
@@ -43,11 +43,18 @@ from app.legacy_migration.mappings import MappingBundle, source_identity_for, va
 from app.legacy_migration.source import (
     SourceConfig,
     SourceManifest,
+    SourceError,
     build_source_manifest,
     open_source,
     iter_row_manifests,
 )
-from app.legacy_migration.media import canonical_media_ledger_path, copy_media_file
+from app.legacy_migration.media import (
+    MediaCopyError,
+    canonical_media_ledger_path,
+    copy_media_file,
+    safe_media_path,
+    validate_media_content,
+)
 from app.legacy_migration.stages import (
     STAGE_ORDER,
     attendance_decision_issues,
@@ -74,6 +81,7 @@ from app.legacy_migration.types import (
     SourceRef,
     StageResult,
     write_issue_artifacts,
+    issue_id_for,
 )
 _EXPECTED_SEVA_ASSIGNMENTS = 7696
 from app.models.migration_provenance import MigrationProvenance
@@ -96,6 +104,19 @@ class MigrationResult:
     @property
     def stage_results(self) -> tuple[StageResult, ...]:
         return self.stages
+
+
+def _unresolved_issues(
+    issues: list[MigrationIssue],
+    decisions: tuple[Mapping[str, Any], ...],
+) -> tuple[MigrationIssue, ...]:
+    resolved_ids = {
+        str(decision["issue_id"])
+        for decision in decisions
+        if decision.get("resolution") in {"MIGRATE", "ARCHIVE", "DEACTIVATE"}
+        and decision.get("issue_id")
+    }
+    return tuple(issue for issue in issues if issue.issue_id not in resolved_ids)
 
 
 def _sqlite_url(path: Path) -> str:
@@ -797,6 +818,53 @@ def _assignment_projection_digest(
                     if str(selected_area).isdigit()
                     else str(selected_area)
                 )
+                selected_area_event_type = connection.execute(
+                    sa.text('SELECT "event_type_id" FROM "seva_area" WHERE "id" = :area_id'),
+                    {"area_id": expected_area_id},
+                ).scalar_one_or_none()
+                event_source = source.execute(
+                    'SELECT "centre_id", "type_id" FROM "sevamgmt_event" WHERE "id" = ?',
+                    (row["event_id"],),
+                ).fetchone()
+                if event_source is not None:
+                    event_centre = str(
+                        source_to_target_id(
+                            source_system,
+                            "configmgmt_centre",
+                            event_source["centre_id"],
+                        )
+                    )
+                    event_type = str(
+                        source_to_target_id(
+                            source_system,
+                            "configmgmt_codes",
+                            event_source["type_id"],
+                        )
+                    )
+                    if selected_area_event_type is not None and str(selected_area_event_type) != event_type:
+                        expected_area_id = str(
+                            source_to_target_id(
+                                source_system,
+                                "sevamgmt_seva_area_detail",
+                                f"derived:{selected_area}:{event_type}:{event_centre}",
+                            )
+                        )
+            expected_start_date = (
+                date.fromisoformat(str(row["start_date"])[:10]).isoformat()
+                if row["start_date"] not in (None, "")
+                else None
+            )
+            expected_end_date = (
+                date.fromisoformat(str(row["end_date"])[:10]).isoformat()
+                if row["end_date"] not in (None, "")
+                else None
+            )
+            if (
+                expected_start_date is not None
+                and expected_end_date is not None
+                and expected_end_date < expected_start_date
+            ):
+                expected_end_date = expected_start_date
             expected = {
                 "id": str(source_to_target_id(source_system, "sevamgmt_seva", row["id"])),
                 "sevadar_id": str(
@@ -808,22 +876,22 @@ def _assignment_projection_digest(
                 "seva_area_id": expected_area_id,
                 "role": bundle.code("Role", str(row["role_id"]), "seva", "role"),
                 "status": expected_status,
-                "start_date": (
-                    date.fromisoformat(str(row["start_date"])[:10]).isoformat()
-                    if row["start_date"] not in (None, "")
-                    else None
-                ),
-                "end_date": (
-                    date.fromisoformat(str(row["end_date"])[:10]).isoformat()
-                    if row["end_date"] not in (None, "")
-                    else None
-                ),
+                "start_date": expected_start_date,
+                "end_date": expected_end_date,
                 "comments": row["comments"],
                 "created_by": row["created_by"],
                 "updated_by": row["updated_by"],
             }
-            if any(str(target.get(key)) != str(value) for key, value in expected.items()):
-                raise RuntimeError(f"assignment projection mismatch for source row {row['id']}")
+            mismatches = {
+                key: {"expected": value, "actual": target.get(key)}
+                for key, value in expected.items()
+                if str(target.get(key)) != str(value)
+            }
+            if mismatches:
+                raise RuntimeError(
+                    f"assignment projection mismatch for source row {row['id']}: "
+                    f"{mismatches}"
+                )
         if not first_projection:
             digest.update(b",")
         digest.update(
@@ -934,9 +1002,17 @@ def _verify_operations_reconciliation(
             connection.execute(sa.text('SELECT COUNT(*) FROM "waitlist_entry"')).scalar_one()
         ),
     }
+    derived_area_count = int(
+        connection.execute(
+            sa.text(
+                'SELECT COUNT(*) FROM "seva_area" '
+                'WHERE depth = 2 AND code LIKE \'legacy-derived-%\''
+            )
+        ).scalar_one()
+    )
     expected_targets = {
         "event": dispositions["sevamgmt_event"]["MIGRATE"],
-        "area_leaf": dispositions["sevamgmt_seva_area_detail"]["MIGRATE"],
+        "area_leaf": dispositions["sevamgmt_seva_area_detail"]["MIGRATE"] + derived_area_count,
         "seva": dispositions["sevamgmt_seva"]["MIGRATE"],
         "waitlist_entry": dispositions["sevamgmt_waitlist"]["TRANSFORMED"],
     }
@@ -1238,6 +1314,8 @@ def _canonical_media_path(value: Any) -> str:
 def _build_media_ledger(
     source: sqlite3.Connection,
     media_manifest: tuple[MediaManifestEntry, ...],
+    media_root: Path | None = None,
+    decisions: tuple[Mapping[str, Any], ...] = (),
 ) -> MediaLedger:
     manifest_by_path = {
         _canonical_media_path(entry.relative_path): entry
@@ -1253,12 +1331,45 @@ def _build_media_ledger(
         if image is None or not str(image).strip():
             continue
         relative_path = _canonical_media_path(image)
-        if not relative_path.startswith("__unsafe__/"):
-            referenced_paths.add(relative_path)
+        media = manifest_by_path.get(relative_path)
+        valid_media = media is not None
+        if valid_media and media_root is not None:
+            try:
+                validate_media_content(media_root, safe_media_path(relative_path))
+            except (MediaCopyError, SourceError):
+                valid_media = False
         source_ref = SourceRef.from_row(
             "sevamgmt_sevadar", row["id"], dict(row)
         )
-        media = manifest_by_path.get(relative_path)
+        issue_kind = (
+            None
+            if valid_media
+            else "PHOTO_MEDIA_MISSING"
+            if media is None
+            else "PHOTO_MEDIA_INVALID"
+        )
+        approved = False
+        if issue_kind is not None:
+            expected_issue_id = issue_id_for(
+                issue_kind,
+                source_ref.source_table,
+                source_ref.source_primary_key,
+                source_ref.source_row_hash,
+            )
+            approved = any(
+                item.get("issue_id") == expected_issue_id
+                and item.get("resolution") == "ARCHIVE"
+                for item in decisions
+            )
+        if valid_media and not relative_path.startswith("__unsafe__/"):
+            referenced_paths.add(relative_path)
+        disposition = (
+            "MIGRATE"
+            if valid_media
+            else "MISSING_APPROVED"
+            if approved
+            else "REVIEW"
+        )
         database_entries.append(
             MediaLedgerEntry(
                 "database",
@@ -1266,7 +1377,7 @@ def _build_media_ledger(
                 relative_path,
                 media.sha256 if media is not None else source_ref.source_row_hash,
                 media.size if media is not None else 0,
-                "MIGRATE" if media is not None else "REVIEW",
+                disposition,
             )
         )
     for table, column, primary_key in (
@@ -1580,7 +1691,6 @@ def run_migration(
                     include_retired=archive_destination is not None,
                 )
             )
-            media_ledger = _build_media_ledger(source, media_manifest)
             identity = source_identity_for(
                 manifest.schema_signature,
                 manifest.ordered_row_digests,
@@ -1595,7 +1705,7 @@ def run_migration(
                     )
                 )
                 + identity_decision_issues(source, bundle, batch_size=config.batch_size)
-                + sevadars_decision_issues(source, bundle)
+                + sevadars_decision_issues(source, bundle, source_media)
                 + evidence_decision_issues(source, source_media)
                 + operations_decision_issues(
                     source,
@@ -1622,6 +1732,12 @@ def run_migration(
                 resolved_path,
                 _json_value(validated_decisions),
             )
+            media_ledger = _build_media_ledger(
+                source,
+                media_manifest,
+                source_media,
+                validated_decisions,
+            )
             with Session(engine) as session:
                 context = MigrationContext(
                     source_system,
@@ -1633,6 +1749,9 @@ def run_migration(
                     source_media_root=source_media,
                     media_ledger=media_ledger,
                 )
+                for issue in known_issues:
+                    if issue.kind in {"PHOTO_MEDIA_MISSING", "PHOTO_MEDIA_INVALID"}:
+                        context.add_issue(issue)
                 for stage in STAGE_ORDER:
                     if stage == "archive" and archive_destination is None:
                         continue
@@ -1710,10 +1829,12 @@ def run_migration(
                         )
                     )
                 invalid_seva_ids = frozenset(
-                    str(entry.source.source_primary_key)
-                    for entry in context.ledger.entries
-                    if entry.source.source_table == "sevamgmt_seva"
-                    and entry.disposition in {Disposition.QUARANTINED, Disposition.ARCHIVED_EXCEPTION}
+                    str(record["source_primary_key"])
+                    for record in context.ledger.iter_records(
+                        source_table="sevamgmt_seva"
+                    )
+                    if record["disposition"]
+                    in {Disposition.QUARANTINED.value, Disposition.ARCHIVED_EXCEPTION.value}
                 ) if context.ledger is not None else frozenset()
                 attendance_reconciliation = reconcile_attendance(
                     source,
@@ -1746,7 +1867,8 @@ def run_migration(
                 _verify_foreign_keys(engine)
                 _write_media_references(run_root, context.media_references)
                 write_ledgers(run_root, ledger, media_ledger)
-                write_issue_artifacts(run_root, context.issues)
+                report_issues = _unresolved_issues(context.issues, validated_decisions)
+                write_issue_artifacts(run_root, report_issues)
                 report_status = (
                     RunStatus.FAILED
                     if stopped is not None
@@ -1754,7 +1876,7 @@ def run_migration(
                     if blocked
                     else RunStatus.SUCCEEDED
                 )
-                issue_ids = [issue.issue_id for issue in context.issues]
+                issue_ids = [issue.issue_id for issue in report_issues]
                 if not card_reconciliation["ok"] and "cards_projection_invariant" not in issue_ids:
                     issue_ids.append("cards_projection_invariant")
                 if not attendance_reconciliation["ok"] and "attendance_projection_invariant" not in issue_ids:

@@ -18,7 +18,7 @@ from app.legacy_migration.runner import _enable_sqlite_foreign_keys, _stage_sour
 from app.legacy_migration.source import SourceConfig
 from app.legacy_migration.stages.identities import identity_decision_issues, migrate_identities, parse_django_pbkdf2
 from app.models.centre import Centre
-from app.models.user import AuthSession, IdentityAccount, LocalCredential, Role as RoleModel, User, UserCentreRole
+from app.models.user import AuthSession, LocalCredential, Role as RoleModel, User, UserCentreRole
 from app.services import local_auth
 from tests.helpers.legacy_database import build_legacy_database
 if not settings.configured:
@@ -163,7 +163,7 @@ def test_identity_stage_applies_custom_role_and_deactivate_decisions(tmp_path: P
         migrate_issue = next(issue for issue in known_issues if issue.source_ref.source_primary_key == 1 and issue.kind == "unknown_group")
         deactivate_issue = next(issue for issue in known_issues if issue.source_ref.source_primary_key == 2 and issue.kind == "direct_permission")
         decisions = (
-            {"issue_id": migrate_issue.issue_id, "resolution": "MIGRATE", "approved_role": "DATA_ENTRY", "selected_centre_id": "10"},
+            {"issue_id": migrate_issue.issue_id, "resolution": "MIGRATE", "approved_role": "DATA_ENTRY", "selected_centre_id": "10", "expires_at": "2025-01-31"},
             {"issue_id": deactivate_issue.issue_id, "resolution": "DEACTIVATE"},
         )
         session.add(
@@ -185,6 +185,7 @@ def test_identity_stage_applies_custom_role_and_deactivate_decisions(tmp_path: P
         assignment = session.exec(select(UserCentreRole)).one()
         assert assignment.role_id == role.id
         assert assignment.centre_id == str(source_to_target_id("legacy-django", "configmgmt_centre", 10))
+        assert assignment.expires_at.isoformat() == "2025-01-31T23:59:59.999999+00:00"
         entries = {(entry.source.source_table, entry.source.source_primary_key): entry for entry in ledger.entries}
         assert entries[("configmgmt_sotsuser_groups", 1)].disposition is Disposition.TRANSFORMED
         assert entries[("configmgmt_sotsuser_user_permissions", 2)].disposition is Disposition.ARCHIVED_EXCEPTION

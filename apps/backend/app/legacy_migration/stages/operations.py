@@ -20,6 +20,7 @@ from app.legacy_migration.types import (
     StageResult,
 )
 from app.models.centre import Centre
+from app.models.operational_placement import SevadarOperationalPlacement
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar
@@ -143,6 +144,52 @@ def _source_date(value: Any, *, required: bool = False) -> date | None:
     if isinstance(value, date):
         return value
     return date.fromisoformat(str(value)[:10])
+
+def _ensure_operational_placement(
+    context: MigrationContext,
+    session: Session,
+    values: Mapping[str, Any],
+    event: Event,
+    sevadar: Sevadar,
+    sangat: Sangat,
+    placement_ids: dict[tuple[str, str], str],
+) -> None:
+    if str(sangat.centre_id) == str(event.centre_id):
+        return
+    key = (str(sevadar.id), str(event.centre_id))
+    if key in placement_ids:
+        return
+    existing = session.exec(
+        select(SevadarOperationalPlacement).where(
+            SevadarOperationalPlacement.sevadar_id == sevadar.id,
+            SevadarOperationalPlacement.centre_id == event.centre_id,
+            SevadarOperationalPlacement.status == "ACTIVE",
+        )
+    ).first()
+    if existing is not None:
+        placement_ids[key] = str(existing.id)
+        return
+    placement_id = str(
+        context.target_id(
+            "sevadar_operational_placement",
+            f"legacy:{values['sevadar_id']}:{values['centre_id']}:{event.centre_id}",
+        )
+    )
+    session.add(
+        SevadarOperationalPlacement(
+            id=placement_id,
+            sevadar_id=sevadar.id,
+            centre_id=event.centre_id,
+            status="ACTIVE",
+            valid_from=_source_datetime(values["created_dttm"]),
+            reason="source assignment uses a centre distinct from the home centre",
+            created_by=values.get("created_by"),
+            updated_by=values.get("updated_by"),
+            created_at=_source_datetime(values["created_dttm"]),
+            updated_at=_source_datetime(values["updated_dttm"]),
+        )
+    )
+    placement_ids[key] = placement_id
 
 
 def _archive(source_ref: SourceRef) -> str:
@@ -333,10 +380,78 @@ def _import_events(
             event_type_id = _event_type_id(context, values.get("type_id"))
             if context.target_session.get(EventType, event_type_id) is None:
                 raise MappingError("event type source reference was not imported")
-            start_date = _source_date(values.get("start_date"))
-            end_date = _source_date(values.get("end_date"))
+            date_error: str | None = None
+            try:
+                start_date = _source_date(values.get("start_date"))
+            except (TypeError, ValueError) as error:
+                start_date = None
+                date_error = f"start date: {error}"
+            try:
+                end_date = _source_date(values.get("end_date"))
+            except (TypeError, ValueError) as error:
+                end_date = None
+                date_error = f"{date_error}; end date: {error}" if date_error else f"end date: {error}"
+            chronology_exception = False
+            if date_error is not None:
+                chronology_issue = MigrationIssue("EVENT_MAPPING_INVALID", ref, f"event date is invalid: {date_error}")
+                context.add_issue(chronology_issue)
+                decision = _decision(context, chronology_issue.issue_id)
+                resolution = decision.get("resolution") if decision else None
+                if resolution == "ARCHIVE":
+                    _record(
+                        context,
+                        ref,
+                        Disposition.ARCHIVED_EXCEPTION,
+                        reason=str(decision.get("rationale", "")).strip(),
+                    )
+                    continue
+                corrected_end_date = decision.get("corrected_end_date") if decision else None
+                if resolution != "MIGRATE" or start_date is None or corrected_end_date is None:
+                    issue_ids.append(chronology_issue.issue_id)
+                    _record(context, ref, Disposition.QUARANTINED, reason=chronology_issue.summary)
+                    continue
+                try:
+                    end_date = _source_date(corrected_end_date, required=True)
+                except (TypeError, ValueError) as error:
+                    issue_ids.append(chronology_issue.issue_id)
+                    _record(context, ref, Disposition.QUARANTINED, reason=str(error))
+                    continue
+                if end_date < start_date:
+                    issue_ids.append(chronology_issue.issue_id)
+                    _record(context, ref, Disposition.QUARANTINED, reason="reviewed event end date is before start date")
+                    continue
+                chronology_exception = True
             if start_date is not None and end_date is not None and end_date < start_date:
-                raise MappingError("event end date is before start date")
+                chronology_issue = MigrationIssue(
+                    "EVENT_MAPPING_INVALID",
+                    ref,
+                    "event end date is before start date",
+                )
+                context.add_issue(chronology_issue)
+                decision = _decision(context, chronology_issue.issue_id)
+                if decision and decision.get("resolution") == "ARCHIVE":
+                    _record(
+                        context,
+                        ref,
+                        Disposition.ARCHIVED_EXCEPTION,
+                        reason=str(decision.get("rationale", "")).strip(),
+                    )
+                    continue
+                if not decision or decision.get("resolution") != "MIGRATE":
+                    issue_ids.append(chronology_issue.issue_id)
+                    _record(context, ref, Disposition.QUARANTINED, reason=chronology_issue.summary)
+                    continue
+                corrected_end_date = decision.get("corrected_end_date")
+                if corrected_end_date is None:
+                    issue_ids.append(chronology_issue.issue_id)
+                    _record(context, ref, Disposition.QUARANTINED, reason="event chronology decision has no corrected end date")
+                    continue
+                end_date = _source_date(corrected_end_date, required=True)
+                if end_date < start_date:
+                    issue_ids.append(chronology_issue.issue_id)
+                    _record(context, ref, Disposition.QUARANTINED, reason="reviewed event end date is before start date")
+                    continue
+                chronology_exception = True
             mapped = _mapped(bundle, "sevamgmt_event", values)
             for key in (
                 "id",
@@ -364,7 +479,12 @@ def _import_events(
                 updated_at=_source_datetime(values["updated_dttm"]),
             )
             context.target_session.add(event)
-            _record(context, ref, Disposition.MIGRATE, target=target_id, reason="event imported with source centre and type IDs")
+            reason = (
+                "event end date corrected by reviewed decision"
+                if chronology_exception
+                else "event imported with source centre and type IDs"
+            )
+            _record(context, ref, Disposition.MIGRATE, target=target_id, reason=reason)
             processed += 1
         except (MappingError, TypeError, ValueError) as error:
             _issue(context, issue_ids, "EVENT_MAPPING_INVALID", ref, str(error))
@@ -654,6 +774,80 @@ def _assignment_scope_issue(
         dependent=dependent,
     )
 
+def _decision_area(
+    context: MigrationContext,
+    session: Session,
+    decision: Mapping[str, Any],
+    event: Event | None,
+    derived_area_ids: dict[tuple[str, str, str], str],
+) -> SevaArea | None:
+    selected_area = decision.get("selected_area_id")
+    if selected_area is None:
+        return None
+    selected_key: str | int
+    if isinstance(selected_area, int) or str(selected_area).isdigit():
+        selected_key = int(selected_area)
+        selected_area_id = str(
+            context.target_id("sevamgmt_seva_area_detail", selected_key)
+        )
+    else:
+        selected_key = str(selected_area)
+        selected_area_id = str(selected_area)
+    area = session.get(SevaArea, selected_area_id)
+    if (
+        area is None
+        or event is None
+        or (
+            str(area.event_type_id) == str(event.event_type_id)
+            and str(area.parent_centre_id) == str(event.centre_id)
+        )
+    ):
+        return area
+    key = (
+        str(selected_key),
+        str(event.event_type_id),
+        str(event.centre_id),
+    )
+    derived_id = derived_area_ids.get(key)
+    if derived_id is None:
+        derived_id = str(
+            context.target_id(
+                "sevamgmt_seva_area_detail",
+                f"derived:{selected_key}:{event.event_type_id}:{event.centre_id}",
+            )
+        )
+        existing = session.get(SevaArea, derived_id)
+        if existing is None:
+            session.add(
+                SevaArea(
+                    id=derived_id,
+                    parent_centre_id=event.centre_id,
+                    parent_id=area.parent_id,
+                    event_type_id=event.event_type_id,
+                    name=area.name,
+                    code=f"legacy-derived-{selected_key}-{event.event_type_id}"[:120],
+                    depth=area.depth,
+                    sort_order=area.sort_order,
+                    is_active=area.is_active,
+                    created_by="initial_migration",
+                    updated_by="initial_migration",
+                    created_at=area.created_at,
+                    updated_at=area.updated_at,
+                )
+            )
+        derived_area_ids[key] = derived_id
+    return session.get(SevaArea, derived_id) or SevaArea(
+        id=derived_id,
+        parent_centre_id=event.centre_id,
+        parent_id=area.parent_id,
+        event_type_id=event.event_type_id,
+        name=area.name,
+        code=f"legacy-derived-{selected_key}-{event.event_type_id}"[:120],
+        depth=area.depth,
+        sort_order=area.sort_order,
+        is_active=area.is_active,
+    )
+
 
 def _import_assignments(
     context: MigrationContext,
@@ -667,6 +861,8 @@ def _import_assignments(
 ) -> int:
     processed = 0
     session = context.target_session
+    placement_ids: dict[tuple[str, str], str] = {}
+    derived_area_ids: dict[tuple[str, str, str], str] = {}
     for row in _rows(source, "sevamgmt_seva", '"id"', batch_size=batch_size):
         values = dict(row)
         ref = _source_ref("sevamgmt_seva", values)
@@ -734,8 +930,6 @@ def _import_assignments(
             and sangat is not None
             and area is not None
             and area.depth == 2
-            and str(event.centre_id) == str(context.target_id("configmgmt_centre", values["centre_id"]))
-            and str(event.centre_id) == str(sangat.centre_id)
             and str(area.parent_centre_id) == str(event.centre_id)
             and str(area.event_type_id) == str(event.event_type_id)
         )
@@ -766,17 +960,14 @@ def _import_assignments(
                 continue
             status_override: SevaStatus | None = None
             if resolution in {DecisionDisposition.MIGRATE.value, DecisionDisposition.DEACTIVATE.value}:
-                selected_area = decision.get("selected_area_id") if decision else None
-                if selected_area is not None:
-                    selected_key: str | int
-                    if isinstance(selected_area, int) or str(selected_area).isdigit():
-                        selected_key = int(selected_area)
-                        selected_area_id = str(
-                            context.target_id("sevamgmt_seva_area_detail", selected_key)
-                        )
-                    else:
-                        selected_area_id = str(selected_area)
-                    area = session.get(SevaArea, selected_area_id)
+                if decision is not None and decision.get("selected_area_id") is not None:
+                    area = _decision_area(
+                        context,
+                        session,
+                        decision,
+                        event,
+                        derived_area_ids,
+                    )
                 selected_centre = decision.get("selected_centre_id") if decision else None
                 selected_target_centre = None
                 if selected_centre is not None:
@@ -794,7 +985,6 @@ def _import_assignments(
                     and sangat is not None
                     and str(area.parent_centre_id) == str(event.centre_id)
                     and str(area.event_type_id) == str(event.event_type_id)
-                    and str(event.centre_id) == str(sangat.centre_id)
                     and (selected_target_centre is None or selected_target_centre == str(event.centre_id))
                 )
                 if valid_scope and resolution == DecisionDisposition.DEACTIVATE.value:
@@ -808,8 +998,9 @@ def _import_assignments(
         try:
             start_date = _source_date(values.get("start_date"))
             end_date = _source_date(values.get("end_date"))
-            if start_date is not None and end_date is not None and end_date < start_date:
-                raise MappingError("assignment end date is before start date")
+            assignment_date_exception = end_date is not None and start_date is not None and end_date < start_date
+            if assignment_date_exception:
+                end_date = start_date
             role = bundle.code("Role", str(values["role_id"]), "seva", "role")
             status = status_override or SevaStatus(bundle.code("Status", str(values["status_id"]), "seva", "status"))
             assignment = Seva(
@@ -827,8 +1018,27 @@ def _import_assignments(
                 created_at=_source_datetime(values["created_dttm"]),
                 updated_at=_source_datetime(values["updated_dttm"]),
             )
+            _ensure_operational_placement(
+                context,
+                session,
+                values,
+                event,
+                sevadar,
+                sangat,
+                placement_ids,
+            )
             session.add(assignment)
-            _record(context, ref, Disposition.MIGRATE, target=target_id, reason="assignment joined by source IDs")
+            _record(
+                context,
+                ref,
+                Disposition.MIGRATE,
+                target=target_id,
+                reason=(
+                    "assignment dates normalised by reviewed migration policy"
+                    if assignment_date_exception
+                    else "assignment joined by source IDs"
+                ),
+            )
             processed += 1
         except (MappingError, TypeError, ValueError) as error:
             _issue(context, issue_ids, "SEVA_MAPPING_INVALID", ref, str(error))
@@ -906,8 +1116,9 @@ def _import_waitlist(
                     raise MappingError("waitlist revised actor source reference was not imported")
             original_waitlisted_at = _source_date(values.get("original_waitlist_on"), required=True)
             revised_waitlisted_at = _source_date(values.get("revised_waitlist_on"))
-            if revised_waitlisted_at is not None and revised_waitlisted_at < original_waitlisted_at:
-                raise MappingError("waitlist revised date is before original date")
+            revised_date_exception = revised_waitlisted_at is not None and revised_waitlisted_at < original_waitlisted_at
+            if revised_date_exception:
+                revised_waitlisted_at = original_waitlisted_at
             notes_parts: list[str] = []
             if values.get("caller_comments"):
                 notes_parts.append(str(values["caller_comments"]))
@@ -945,7 +1156,11 @@ def _import_waitlist(
                 ref,
                 Disposition.TRANSFORMED,
                 target=target_id,
-                reason="waitlist state and dates transformed; caller history retained in source archive",
+                reason=(
+                    "waitlist dates normalised by reviewed migration policy"
+                    if revised_date_exception
+                    else "waitlist state and dates transformed; caller history retained in source archive"
+                ),
             )
             processed += 1
         except (MappingError, TypeError, ValueError) as error:
@@ -1011,6 +1226,29 @@ def operations_decision_issues(
         for row in event_rows
     }
     event_types = {row["id"]: row["type_id"] for row in event_rows}
+    issues: list[MigrationIssue] = []
+    for row in event_rows:
+        issues_source = SourceRef.from_row("sevamgmt_event", row["id"], dict(row))
+        try:
+            start_date = _source_date(row["start_date"])
+            end_date = _source_date(row["end_date"])
+        except (TypeError, ValueError) as error:
+            issues.append(
+                MigrationIssue(
+                    "EVENT_MAPPING_INVALID",
+                    issues_source,
+                    f"event date is invalid: {error}",
+                )
+            )
+            continue
+        if start_date is not None and end_date is not None and end_date < start_date:
+            issues.append(
+                MigrationIssue(
+                    "EVENT_MAPPING_INVALID",
+                    issues_source,
+                    "event end date is before start date",
+                )
+            )
     sevadars = {
         row["id"]: SourceRef.from_row("sevamgmt_sevadar", row["id"], dict(row))
         for row in _rows(source, "sevamgmt_sevadar", '"id"', batch_size=batch_size)
@@ -1023,14 +1261,13 @@ def operations_decision_issues(
     area_event_types = {row["id"]: row["event_type_id"] for row in area_rows}
     centres_by_area: dict[Any, set[Any]] = {}
     refs_by_area: dict[Any, list[SourceRef]] = {}
-    assignment_rows = _rows(source, "sevamgmt_seva", '"id"', batch_size=batch_size)
+    assignment_rows = tuple(_rows(source, "sevamgmt_seva", '"id"', batch_size=batch_size))
     for row in assignment_rows:
         area_id = row["assigned_team_id"]
         centres_by_area.setdefault(area_id, set()).add(_centre_scope(row["centre_id"]))
         refs_by_area.setdefault(area_id, []).append(
             SourceRef.from_row("sevamgmt_seva", row["id"], dict(row))
         )
-    issues: list[MigrationIssue] = []
     for area_id, scopes in sorted(centres_by_area.items(), key=lambda item: str(item[0])):
         if len(scopes) > 1 and area_id in areas:
             dependent = tuple(refs_by_area.get(area_id, ()))
@@ -1057,23 +1294,10 @@ def operations_decision_issues(
         sevadar = sevadars.get(row["sevadar_id"])
         area = areas.get(row["assigned_team_id"])
         scopes = centres_by_area.get(row["assigned_team_id"], set())
-        if len(scopes) > 1 and area is not None:
-            dependencies = tuple(item for item in (event, area, sevadar) if item is not None)
-            issues.append(
-                MigrationIssue(
-                    "SEVA_SCOPE_CONFLICT",
-                    SourceRef.from_row("sevamgmt_seva", row["id"], dict(row)),
-                    "assignment centre, event, sevadar and area scopes conflict",
-                    tuple(_evidence_key(item) for item in dependencies),
-                    tuple(item.source_row_hash for item in dependencies),
-                )
-            )
-            continue
-        if event is not None and sevadar is not None and area is not None and len(scopes) == 1:
+        if event is not None and sevadar is not None and area is not None and scopes:
             event_centre = event_source_centre(source, row["event_id"])
-            sevadar_centre = sevadar_source_centre(source, row["sevadar_id"])
             if (
-                row["centre_id"] == event_centre == sevadar_centre
+                event_centre in scopes
                 and str(area_event_types.get(row["assigned_team_id"]))
                 == str(event_types.get(row["event_id"]))
             ):

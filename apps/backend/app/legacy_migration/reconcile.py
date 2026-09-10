@@ -21,8 +21,8 @@ from app.legacy_migration.source import SOURCE_TABLES
 from app.legacy_migration.types import Disposition
 _SQLITE_SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 MAX_EXPORT_MEMBERS = 10_000
-MAX_EXPORT_TOTAL_BYTES = 512 * 1024 * 1024
-MAX_EXPORT_MEMBER_BYTES = 100 * 1024 * 1024
+MAX_EXPORT_TOTAL_BYTES = 8 * 1024 * 1024 * 1024
+MAX_EXPORT_MEMBER_BYTES = 512 * 1024 * 1024
 
 
 def safe_path(path: Path, *, must_exist: bool = False, directory: bool = False) -> Path:
@@ -209,7 +209,9 @@ def run_target_checks(target: Path | sqlite3.Connection, *, expected_alembic_hea
     close = False
     if isinstance(target, (str, Path)):
         database = safe_path(Path(target), must_exist=True)
-        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+        sidecars = any(os.path.lexists(f"{database}{suffix}") for suffix in _SQLITE_SIDECAR_SUFFIXES)
+        mode = "mode=ro" if sidecars else "mode=ro&immutable=1"
+        connection = sqlite3.connect(f"file:{database}?{mode}", uri=True)
         close = True
     else:
         connection = target

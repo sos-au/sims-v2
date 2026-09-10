@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -234,10 +234,23 @@ _CODE_TARGET_VALUES = {
 }
 
 
+_LIMITED_DATA_PERMISSIONS = (
+    "centre.read",
+    "sangat.read",
+    "sangat.write",
+    "sevadar.read",
+    "sevadar.write",
+    "attendance.read",
+    "attendance.write",
+    "sangat_attendance.read",
+    "sangat_attendance.write",
+    "event.read",
+)
+
 _APPROVED_CUSTOM_PERMISSIONS = {
-    "Data Entry": ("DATA_ENTRY", ("centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write", "qr_credential.write", "attendance.read", "attendance.write", "sangat_attendance.read", "sangat_attendance.write", "waitlist.read", "waitlist.write", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read", "id_cards.write")),
+    "Data Entry": ("DATA_ENTRY", _LIMITED_DATA_PERMISSIONS),
     "Checkin": ("CHECKIN", ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read")),
-    "Seva Desk": ("SEVA_DESK", ("centre.read", "sevadar.read")),
+    "Seva Desk": ("SEVA_DESK", _LIMITED_DATA_PERMISSIONS),
     "ViewOnly": ("VIEW_ONLY", ("centre.read", "sangat.read", "sevadar.read", "attendance.read", "sangat_attendance.read", "waitlist.read", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read")),
 }
 
@@ -435,7 +448,7 @@ _REVIEWED_CODE_DOMAINS = {
     ("ContactRelationship", "OTHER"): ("emergency_contact.relationship",),
     ("Status", "ACTIVE"): ("sangat.status", "seva.status", "sevadar.status"),
     ("Status", "CLOSED"): ("seva.status", "sevadar.status"),
-    ("Status", "INACTIV"): ("sangat.status", "seva.status"),
+    ("Status", "INACTIV"): ("sangat.status", "seva.status", "sevadar.status"),
     ("Status", "ONBREAK"): ("sevadar.status",),
     ("Status", "DRAFT"): ("rotation_cycle.status", "rotation_proposal.status", "sevadar.status"),
     ("Status", "BLOCK"): ("sevadar.status",),
@@ -696,12 +709,12 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     required = items.get("required")
     if not isinstance(properties, dict) or not isinstance(required, list):
         raise MappingError("decisions schema must declare properties and required fields")
-    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "fold", "timestamp_field"}
+    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "corrected_end_date", "expires_at", "fold", "timestamp_field"}
     if set(properties) != expected_properties or set(required) != {"issue_id", "resolution", "source_identity_digest"}:
         raise MappingError("decisions schema has incomplete field handlers")
     if set(properties["resolution"].get("enum", ())) != set(_ALLOWED_RESOLUTIONS):
         raise MappingError("decisions schema resolution enum is not the reviewed contract")
-    if set(properties["approved_role"].get("enum", ())) != {"CENTRE_ADMIN", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
+    if set(properties["approved_role"].get("enum", ())) != {"CENTRE_ADMIN", "COORDINATOR", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
         raise MappingError("decisions schema role enum is not the reviewed contract")
     expected_rules = {
         "issue_id": {"type": "string", "pattern": "^issue_[0-9a-f]{64}$"},
@@ -712,10 +725,12 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
         "source_row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "selected_centre_id": {"type": "string", "minLength": 1},
         "selected_area_id": {"type": "string", "minLength": 1},
-        "approved_role": {"enum": ["CENTRE_ADMIN", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"]},
+        "approved_role": {"enum": ["CENTRE_ADMIN", "COORDINATOR", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"]},
         "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True},
         "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": True},
         "rationale": {"type": "string"},
+        "corrected_end_date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "expires_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
         "fold": {"type": "integer", "enum": [0, 1]},
         "timestamp_field": {"enum": ["scheduled_time", "start_time", "end_time"]},
     }
@@ -768,7 +783,7 @@ def _known_issue_map(known_issues: Iterable[Any] | Mapping[str, Any]) -> dict[st
     return result
 
 def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
-    allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "fold", "timestamp_field"}
+    allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "corrected_end_date", "expires_at", "fold", "timestamp_field"}
     unknown = set(item) - allowed
     if unknown:
         raise MappingError(f"unknown decision fields at {index}: {sorted(unknown)}")
@@ -790,7 +805,7 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
     for key in ("selected_centre_id", "selected_area_id"):
         if key in item and (not isinstance(item[key], str) or not item[key]):
             raise MappingError(f"invalid {key} at {index}")
-    if "approved_role" in item and item["approved_role"] not in {"CENTRE_ADMIN", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
+    if "approved_role" in item and item["approved_role"] not in {"CENTRE_ADMIN", "COORDINATOR", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
         raise MappingError(f"invalid approved role at {index}")
     for key in ("dependent_row_ids", "dependent_row_hashes"):
         if key in item and not isinstance(item[key], list):
@@ -805,6 +820,15 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
             raise MappingError(f"invalid dependent row hashes at {index}")
     if "rationale" in item and not isinstance(item["rationale"], str):
         raise MappingError(f"invalid rationale at {index}")
+    for key in ("corrected_end_date", "expires_at"):
+        if key in item:
+            value = item[key]
+            if not isinstance(value, str):
+                raise MappingError(f"invalid {key} at {index}")
+            try:
+                date.fromisoformat(value)
+            except ValueError as error:
+                raise MappingError(f"invalid {key} at {index}") from error
     if "fold" in item and (
         isinstance(item["fold"], bool)
         or not isinstance(item["fold"], int)
@@ -856,6 +880,24 @@ def validate_decisions(
         is_area_reuse = issue_kind == "SEVA_AREA_CENTRE_REUSE"
         is_area_unresolved = issue_kind == "SEVA_AREA_CENTRE_UNRESOLVED"
         is_family_centre = issue_kind == "FAMILY_CENTRE_UNRESOLVED"
+        is_event_mapping = issue_kind == "EVENT_MAPPING_INVALID"
+        is_profile_photo = issue_kind in {"PHOTO_MEDIA_MISSING", "PHOTO_MEDIA_INVALID"}
+        if is_event_mapping:
+            if item["resolution"] not in {"MIGRATE", "ARCHIVE"}:
+                raise MappingError("event mapping exceptions require migrate or archive resolution")
+            if item["resolution"] == "MIGRATE" and "corrected_end_date" not in item:
+                raise MappingError("event mapping MIGRATE decisions require a corrected end date")
+            if item["resolution"] == "ARCHIVE" and not str(item.get("rationale", "")).strip():
+                raise MappingError("event mapping ARCHIVE decisions require an explicit reason")
+        if is_profile_photo:
+            if item["resolution"] != "ARCHIVE":
+                raise MappingError("profile photo exceptions only accept archive resolution")
+            if not str(item.get("rationale", "")).strip():
+                raise MappingError("profile photo archive decisions require an explicit reason")
+        if "corrected_end_date" in item and (not is_event_mapping or item["resolution"] != "MIGRATE"):
+            raise MappingError("corrected end dates are valid only for event MIGRATE decisions")
+        if "expires_at" in item and (not needs_access or item["resolution"] != "MIGRATE"):
+            raise MappingError("role expiry dates are valid only for access MIGRATE decisions")
         if selected_centre is not None and centres is not None and selected_centre not in centres:
             raise MappingError(f"selected centre is not in the reviewed centre inventory: {selected_centre}")
         if selected_centre is not None and centres is None:

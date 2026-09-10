@@ -5,7 +5,7 @@ import mimetypes
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, date, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session
@@ -61,6 +61,17 @@ def _record(context: MigrationContext, ref: SourceRef, disposition: Disposition,
 def _existing_disposition(context: MigrationContext, ref: SourceRef) -> Disposition | None:
     if context.ledger is None:
         return None
+    if hasattr(context.ledger, "iter_records"):
+        record = next(
+            context.ledger.iter_records(
+                source_table=ref.source_table,
+                source_primary_key=ref.source_primary_key,
+            ),
+            None,
+        )
+        if record is None or record["source_row_hash"] != ref.source_row_hash:
+            return None
+        return Disposition(record["disposition"])
     return next(
         (
             entry.disposition
@@ -306,13 +317,13 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
                             key = (values["sevadardoc_name_id"], centre_id)
                             target_type = doc_targets.get(key)
                             if target_type is None:
-                                target_type = SevadarDocumentType(id=str(context.target_id("sevadar_document_type", f"{key[0]}:{key[1]}")), centre_id=centre_id, name="Legacy document", created_by=source_type.get("created_by"), updated_by=source_type.get("updated_by"))
+                                target_type = SevadarDocumentType(id=str(context.target_id("sevadar_document_type", f"{key[0]}:{key[1]}")), centre_id=centre_id, name=str(source_type.get("doc_name") or source_type.get("name") or f"Legacy document {key[0]}")[:100], created_by=source_type.get("created_by"), updated_by=source_type.get("updated_by"))
                                 session.add(target_type)
                                 doc_targets[key] = target_type
                             target_id = str(context.target_id(table, values["id"]))
                             target = SevadarDocument(id=target_id, sevadar_id=sevadar_id, document_type_id=target_type.id, document_date=None, created_by=values.get("created_by"), updated_by=values.get("updated_by"))
                         session.flush()
-                        file = _file(context, ref, values, sevadar_id, kind, relative) if relative is not None else None
+                        file = _file(context, ref, values, sevadar_id, kind, relative) if relative is not None and str(relative).strip() else None
                         if file is not None:
                             session.add(file)
                             target.file_id = file.id

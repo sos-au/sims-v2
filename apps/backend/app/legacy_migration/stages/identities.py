@@ -13,7 +13,7 @@ import tempfile
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid5
@@ -130,6 +130,13 @@ def _parse_datetime(value: Any) -> datetime | None:
         except ValueError as error:
             raise ValueError("invalid legacy user date") from error
     return result if result.tzinfo is not None else result.replace(tzinfo=timezone.utc)
+
+def _decision_expiry(decision: Mapping[str, Any] | None) -> datetime | None:
+    value = decision.get("expires_at") if decision else None
+    if value is None:
+        return None
+    expiry = datetime.combine(date.fromisoformat(value), time.max, tzinfo=timezone.utc)
+    return expiry
 
 def _dependent_evidence(dependent: tuple[SourceRef, ...]) -> tuple[tuple[str | int, ...], tuple[str, ...]]:
     ids = tuple(item.source_primary_key for item in dependent)
@@ -578,13 +585,18 @@ def migrate_identities(context: MigrationContext, source: sqlite3.Connection, de
                                 assignment_id,
                                 relationship_reasons.get(values["id"], "role assignment consumed"),
                             )
+                        expires_at = _decision_expiry(decision)
+                        valid_from = joined or datetime.now(timezone.utc)
+                        if expires_at is not None and expires_at <= valid_from:
+                            valid_from = expires_at - timedelta(microseconds=1)
                         session.add(UserCentreRole(
                             id=assignment_id,
                             user_id=user_id,
                             role_id=role.id,
                             centre_id=centre_id,
-                            granted_at=joined or datetime.now(timezone.utc),
-                            valid_from=joined or datetime.now(timezone.utc),
+                            granted_at=valid_from,
+                            valid_from=valid_from,
+                            expires_at=expires_at,
                             grant_source="LEGACY_MIGRATION",
                         ))
                         counts["role_assignments"] += 1

@@ -31,7 +31,7 @@ from app.legacy_migration.types import Disposition, SourceRef
 ARCHIVE_VERSION = "legacy-retired-v1"
 MANIFEST_NAME = "manifest.json"
 PAYLOAD_NAME = "payload.tar"
-DEFAULT_MAX_MEMBERS = 128
+DEFAULT_MAX_MEMBERS = 512
 DEFAULT_MAX_TOTAL_BYTES = 256 * 1024 * 1024
 DEFAULT_MAX_MEMBER_BYTES = 100 * 1024 * 1024
 DEFAULT_MAX_ARTEFACT_BYTES = 100 * 1024 * 1024
@@ -243,11 +243,17 @@ def _append_ledger(
     if ledger is None:
         return
     source_ref = _source_ref(table, primary_key, digest)
-    existing = any(
-        record.get("source_table") == table
-        and str(record.get("source_primary_key")) == str(source_ref.source_primary_key)
-        for record in ledger.iter_records(source_table=table)
-    )
+    contains = getattr(ledger, "contains", None)
+    if contains is not None:
+        existing = contains(source_ref)
+    else:
+        existing = next(
+            ledger.iter_records(
+                source_table=table,
+                source_primary_key=source_ref.source_primary_key,
+            ),
+            None,
+        ) is not None
     if existing:
         merge = getattr(ledger, "merge_archive_ref", None)
         merged = merge(source_ref, archive_ref, reason) if pending is None and merge else False
@@ -291,7 +297,10 @@ def _artefact_bytes(
     if not clean:
         return {"reference": _json_value(relative), "status": "EMPTY"}, None, None
     if clean.startswith("__unsafe__/"):
-        raise ArchiveError(f"unsafe data-import artefact path: {relative!r}")
+        return {
+            "reference": _json_value(relative),
+            "status": "MISSING",
+        }, None, None
     if media_root is None:
         raise ArchiveError("data-import artefact requires a source media root")
     try:
@@ -362,6 +371,8 @@ def _revalidate_cached_artefact(
     token: tuple[int, int, int, int, int] | None,
 ) -> None:
     clean = canonical_media_ledger_path(relative)
+    if clean and clean.startswith("__unsafe__/") and reference.get("status") == "MISSING":
+        return
     if media_root is None or not clean or clean.startswith("__unsafe__/"):
         raise ArchiveError("cached artefact reference is unsafe")
     try:
@@ -666,9 +677,33 @@ def _pending_ledger_digest(pending: Iterable[tuple[Any, Any]]) -> str:
 
 
 def _apply_pending_ledger(pending: Iterable[tuple[Any, Any]]) -> None:
+    pending_entries: dict[tuple[int, SourceRef], LedgerEntry] = {}
     for ledger, entry in pending:
         if isinstance(entry, LedgerEntry):
-            if entry not in getattr(ledger, "entries", ()):
+            key = (id(ledger), entry.source)
+            previous = pending_entries.get(key)
+            if previous is not None:
+                if previous == entry:
+                    continue
+                ledger.add_entry(entry)
+                continue
+            pending_entries[key] = entry
+            contains = getattr(ledger, "contains", None)
+            if contains is None:
+                if entry not in getattr(ledger, "entries", ()):
+                    ledger.add_entry(entry)
+                continue
+            if not contains(entry.source):
+                ledger.add_entry(entry)
+                continue
+            existing = next(
+                ledger.iter_records(
+                    source_table=entry.source.source_table,
+                    source_primary_key=entry.source.source_primary_key,
+                ),
+                None,
+            )
+            if existing != entry.record():
                 ledger.add_entry(entry)
             continue
         if entry[0] != "merge":

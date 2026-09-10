@@ -194,6 +194,7 @@ def _event_reason(
         else None,
         "history_order": order,
         "transformation": "legacy_physical_card_history",
+        "chronology_exception": row.get("_chronology_exception"),
     }
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))[:500]
 
@@ -216,7 +217,7 @@ def _ordered_group(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
             sort_time = datetime.combine(issue, datetime.min.time(), tzinfo=timezone.utc) if issue else created
             prepared.append(((sort_time, updated, int(row["id"])), row))
             if expiry is not None and expiry < (issue or sort_time.date()):
-                errors.append(f"row {row['id']} expiry precedes issue")
+                row["_chronology_exception"] = "expiry_precedes_issue"
         except (MappingError, TypeError, ValueError) as error:
             errors.append(f"row {row.get('id')}: {error}")
     prepared.sort(key=lambda item: item[0])

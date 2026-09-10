@@ -14,7 +14,6 @@ from typing import Any
 
 from app.legacy_migration.reconcile import (
     compare_source_target,
-    create_candidate_manifest,
     export_run,
     import_run,
     reconciliation_payload_digest,
@@ -252,7 +251,11 @@ def main(argv: list[str] | None = None) -> int:
             if not args.application_revision:
                 raise ValueError("--application-revision is required")
             from app.legacy_migration.runner import run_migration
-            with tempfile.TemporaryDirectory(prefix="legacy-rehearsal-") as temporary:
+            rehearsal_destination.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(
+                prefix="legacy-rehearsal-",
+                dir=rehearsal_destination.parent,
+            ) as temporary:
                 rehearsal_archive = Path(temporary) / "retired-archive.zip" if args.archive else None
                 result = run_migration(args.source_db, source_media, rehearsal_destination, source_system=args.source_system, application_revision=args.application_revision, decisions=decisions, archive_destination=rehearsal_archive, passphrase_file=args.passphrase_file, publish=False)
                 _retain_rehearsal_evidence(result, rehearsal_run_path)

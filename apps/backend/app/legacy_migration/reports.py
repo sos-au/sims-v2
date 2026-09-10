@@ -9,6 +9,7 @@ from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
+from app.legacy_migration.archive import verify_archive
 
 from app.legacy_migration.reconcile import (
     FIXED_STAGE_REGISTRY,
@@ -348,7 +349,6 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
         raise ValueError("destination database must be outside run directory")
     fingerprint = str(candidate.get("qr_digest_key_fingerprint", ""))
     destination_fingerprint = destination_qr_digest_key_fingerprint or os.getenv("DESTINATION_QR_DIGEST_KEY_FINGERPRINT", "")
-    stage_rows = report["stages"]
     stages_ok = _stages_publishable(report)
     ledger_ok = report.get("reconciliation", {}).get("ledger", {}).get("publishable") is True
     database_digest = str(candidate.get("database_sha256", ""))

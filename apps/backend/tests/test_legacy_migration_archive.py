@@ -125,6 +125,32 @@ def test_data_import_artefact_bytes_are_included(tmp_path: Path) -> None:
     imports = files["retired_imports.jsonl"].decode()
     assert '"status":"INCLUDED"' in imports
 
+def test_unsafe_data_import_reference_is_retained_without_file_access(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    unsafe_reference = "/outside/source-media/import.csv"
+    with closing(sqlite3.connect(fixture.database_path)) as source:
+        source.execute(
+            "UPDATE configmgmt_dataimport SET input_file = ? WHERE id = 1600",
+            (unsafe_reference,),
+        )
+        source.commit()
+        files, metadata = collect_retired_data(source, media_root=fixture.media_root)
+    imports = json.loads(files["retired_imports.jsonl"].decode())
+    input_reference = next(
+        item for item in imports["artefacts"] if item["field"] == "input_file"
+    )
+    assert input_reference == {
+        "field": "input_file",
+        "reference": unsafe_reference,
+        "status": "MISSING",
+    }
+    archive_module._revalidate_cached_artefact(
+        fixture.media_root,
+        unsafe_reference,
+        input_reference,
+        None,
+    )
+
 
 
 def test_same_size_artefact_mutation_with_restored_mtime_is_rejected(

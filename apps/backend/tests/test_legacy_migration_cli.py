@@ -366,6 +366,24 @@ def test_compare_does_not_mutate_source_database(tmp_path: Path) -> None:
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
 
+def test_target_checks_accept_sealed_readonly_database(tmp_path: Path) -> None:
+    target = tmp_path / "target.sqlite"
+    connection = sqlite3.connect(target)
+    try:
+        connection.execute("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
+        connection.execute("INSERT INTO alembic_version VALUES ('0127_restricted_auth_sessions')")
+        connection.commit()
+    finally:
+        connection.close()
+    target.chmod(0o400)
+    checks = run_target_checks(
+        target,
+        expected_alembic_head="0127_restricted_auth_sessions",
+        uniqueness=(("alembic_version", ("version_num",)),),
+    )
+    assert checks["ok"] is True
+
+
 def test_target_checks_and_candidate_publish_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     target = tmp_path / "target.sqlite"
     connection = sqlite3.connect(target)
@@ -411,7 +429,7 @@ def test_target_checks_and_candidate_publish_check(tmp_path: Path, monkeypatch: 
     with pytest.raises(ValueError, match="export member is too large"):
         export_run(run, tmp_path / "oversized-export.zip")
     monkeypatch.setattr(reconcile_module, "MAX_EXPORT_MEMBER_BYTES", 100 * 1024 * 1024)
-    bundle = export_run(run, tmp_path / "run-export.zip")
+    export_run(run, tmp_path / "run-export.zip")
     for item in sorted(run.rglob("*"), key=lambda path: len(path.parts), reverse=True):
         item.chmod(0o400 if item.is_file() else 0o500)
     run.chmod(0o500)
@@ -427,9 +445,12 @@ def test_target_checks_and_candidate_publish_check(tmp_path: Path, monkeypatch: 
     run.chmod(0o700)
     target_copy.chmod(0o600)
     original_target_bytes = target_copy.read_bytes()
-    with sqlite3.connect(target_copy) as connection:
+    connection = sqlite3.connect(target_copy)
+    try:
         connection.execute("UPDATE alembic_version SET version_num = 'wrong'")
         connection.commit()
+    finally:
+        connection.close()
     (run / "candidate-manifest.json").unlink()
     wrong_candidate = create_candidate_manifest(run, run_id="wrong-head", reconciliation=reconciliation)
     wrong_manifest = verify_candidate_manifest(wrong_candidate)

@@ -71,7 +71,7 @@
     {"source_field":"ContactRelationship","source_value":"OTHER","target_values":{"emergency_contact.relationship":"OTHER"}},
     {"source_field":"Status","source_value":"ACTIVE","target_values":{"sangat.status":"ACTIVE","seva.status":"ACTIVE","sevadar.status":"Active"}},
     {"source_field":"Status","source_value":"CLOSED","target_values":{"seva.status":"CLOSED","sevadar.status":"Closed"}},
-    {"source_field":"Status","source_value":"INACTIV","target_values":{"sangat.status":"INACTIVE","seva.status":"INACTIVE"}},
+    {"source_field":"Status","source_value":"INACTIV","target_values":{"sangat.status":"INACTIVE","seva.status":"INACTIVE","sevadar.status":"Cancelled"}},
     {"source_field":"Status","source_value":"ONBREAK","target_values":{"sevadar.status":"On Break"}},
     {"source_field":"Status","source_value":"DRAFT","target_values":{"rotation_cycle.status":"DRAFT","rotation_proposal.status":"DRAFT","sevadar.status":"Pipeline"}},
     {"source_field":"Status","source_value":"BLOCK","target_values":{"sevadar.status":"Blocked"}},

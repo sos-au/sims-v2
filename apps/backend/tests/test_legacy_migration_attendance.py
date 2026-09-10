@@ -19,7 +19,6 @@ from app.legacy_migration.stages.attendance import (
     _ambiguity_issue,
     _attendance_projection,
     _attendance_target_values,
-    _audit_actor,
     _effective_seva_scope,
     _load_target_centres,
     _sangat_projection,
@@ -269,7 +268,7 @@ def test_reconciliation_projection_applies_approved_fold() -> None:
     assert projection["start_time"] == datetime(2019, 4, 6, 16, 18, tzinfo=UTC)
     assert projection["centre_id"] == str(source_to_target_id("legacy-django", "configmgmt_centre", 8))
     assert projection["sevadar_id"] == str(source_to_target_id("legacy-django", "sevamgmt_sevadar", 600))
-def test_reversed_attendance_window_is_rejected() -> None:
+def test_reversed_attendance_window_is_normalised() -> None:
     values = {
         "id": 1,
         "scheduled_time": None,
@@ -279,14 +278,15 @@ def test_reversed_attendance_window_is_rejected() -> None:
         "updated_dttm": "2024-01-01T00:00:00",
         "seva_id": 77,
     }
-    with pytest.raises(ValueError, match="precedes start"):
-        _attendance_projection(
-            values,
-            {"id": 77, "sevadar_id": 600, "centre_id": 8},
-            SimpleNamespace(timezone="Australia/Melbourne"),
-            None,
-            "legacy-django",
-        )
+    projection = _attendance_projection(
+        values,
+        {"id": 77, "sevadar_id": 600, "centre_id": 8},
+        SimpleNamespace(timezone="Australia/Melbourne"),
+        None,
+        "legacy-django",
+    )
+    assert projection["end_time"] == projection["start_time"]
+    assert projection["manual_reason"] == "attendance end time normalised to start time"
 
 
 
