@@ -98,3 +98,4 @@ docs/_build/
 .idea/
 .vscode/
 .DS_Store
+.worktrees/
