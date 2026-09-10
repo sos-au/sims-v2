@@ -3,7 +3,11 @@
 import * as React from "react";
 import axios from "axios";
 import { Icon } from "@/components/icon";
-import { useQrCheckIn, usePreviewQrCredential } from "@/lib/attendance-api";
+import {
+  usePreviewQrCredential,
+  useQrCheckIn,
+  useQrCheckOut,
+} from "@/lib/attendance-api";
 import { fileUrl } from "@/lib/api";
 import type {
   AttendanceRecord,
@@ -14,20 +18,6 @@ import { displayReference } from "@/lib/id-display";
 import { extractQrToken } from "@/lib/qr-checkin";
 import { formatDisplayTime } from "@/lib/utils";
 
-type Barcode = { rawValue?: string };
-type BarcodeDetectorInstance = {
-  detect(source: HTMLVideoElement): Promise<Barcode[]>;
-};
-type BarcodeDetectorConstructor = new (options?: {
-  formats?: string[];
-}) => BarcodeDetectorInstance;
-
-declare global {
-  interface Window {
-    BarcodeDetector?: BarcodeDetectorConstructor;
-  }
-}
-
 function apiDetail(error: unknown, fallback: string): string {
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
     const detail = error.response?.data?.detail;
@@ -37,15 +27,20 @@ function apiDetail(error: unknown, fallback: string): string {
       if (typeof message === "string") return message;
     }
   }
+  if (error instanceof Error && error.message) return error.message;
   return fallback;
 }
 
-function formatRecordedAt(value: string, timeZone: string): string {
-  return formatDisplayTime(value, timeZone) ?? value;
+function apiStatus(error: unknown): number | undefined {
+  return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
+
+function formatRecordedAt(value: string | null | undefined, timeZone: string) {
+  return value ? (formatDisplayTime(value, timeZone) ?? value) : "Unknown";
 }
 
 function GateRow({ gate }: { gate: CheckInGateRead }) {
-  const blocked = gate.status === "BLOCKED";
+  const blocked = gate.status === "BLOCKED" || gate.blocks_check_in;
   const passed = gate.status === "PASS";
   return (
     <li
@@ -60,21 +55,21 @@ function GateRow({ gate }: { gate: CheckInGateRead }) {
       <span
         aria-hidden="true"
         style={{
-          width: 22,
-          height: 22,
+          width: 24,
+          height: 24,
           borderRadius: "50%",
           display: "grid",
           placeItems: "center",
           flex: "0 0 auto",
           color: blocked
-            ? "var(--danger, #b42318)"
+            ? "var(--danger)"
             : passed
-              ? "var(--success, #18794e)"
+              ? "var(--ok)"
               : "var(--ink-faint)",
           background: blocked
-            ? "var(--danger-tint, #fef3f2)"
+            ? "var(--danger-tint)"
             : passed
-              ? "var(--success-tint, #ecfdf3)"
+              ? "var(--ok-tint)"
               : "var(--surface-2)",
           fontSize: 13,
           fontWeight: 800,
@@ -92,136 +87,10 @@ function GateRow({ gate }: { gate: CheckInGateRead }) {
   );
 }
 
-function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
-  const videoRef = React.useRef<HTMLVideoElement>(null);
-  const streamRef = React.useRef<MediaStream | null>(null);
-  const timerRef = React.useRef<number | null>(null);
-  const activeRef = React.useRef(false);
-  const startingRef = React.useRef(false);
-  const mountedRef = React.useRef(true);
-  const [scanning, setScanning] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  function stopScanner() {
-    activeRef.current = false;
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setScanning(false);
-  }
-
-  async function startScanner() {
-    if (startingRef.current || activeRef.current) return;
-    startingRef.current = true;
-    setError(null);
-    if (!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia) {
-      setError("Camera scanning is not available. Use token entry below.");
-      startingRef.current = false;
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-      if (!mountedRef.current || !videoRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      activeRef.current = true;
-      setScanning(true);
-      videoRef.current.srcObject = stream;
-      await videoRef.current.play();
-      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-      const scan = async () => {
-        if (!activeRef.current || !videoRef.current) return;
-        try {
-          const match = (await detector.detect(videoRef.current))[0]?.rawValue;
-          if (!activeRef.current || !mountedRef.current) return;
-          if (match) {
-            stopScanner();
-            onDetected(match);
-            return;
-          }
-        } catch {
-          stopScanner();
-          setError(
-            "Camera could not read this QR code. Use token entry below.",
-          );
-          return;
-        }
-        timerRef.current = window.setTimeout(scan, 250);
-      };
-      void scan();
-    } catch {
-      stopScanner();
-      setError("Camera permission was not granted. Use token entry below.");
-    } finally {
-      startingRef.current = false;
-    }
-  }
-
-  React.useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-      activeRef.current = false;
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
-
-  return (
-    <div>
-      <div
-        style={{
-          minHeight: 190,
-          borderRadius: 12,
-          overflow: "hidden",
-          background: "var(--surface-2)",
-          border: "1px solid var(--line)",
-          display: "grid",
-          placeItems: "center",
-        }}
-      >
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          aria-label="QR code camera preview"
-          style={{ display: scanning ? "block" : "none", width: "100%" }}
-        />
-        {!scanning && (
-          <div style={{ padding: 24, textAlign: "center" }}>
-            <Icon
-              name="qr"
-              style={{ width: 34, height: 34, color: "var(--indigo)" }}
-            />
-            <p className="faint" style={{ margin: "10px 0 0", fontSize: 12.5 }}>
-              Scan a sevadar card with your phone camera.
-            </p>
-          </div>
-        )}
-      </div>
-      <div className="row" style={{ gap: 8, marginTop: 10 }}>
-        <button
-          className="btn btn-soft"
-          type="button"
-          onClick={scanning ? stopScanner : startScanner}
-        >
-          <Icon name="qr" /> {scanning ? "Stop camera" : "Start camera"}
-        </button>
-        {error && (
-          <span role="status" style={{ color: "var(--warn)", fontSize: 12 }}>
-            {error}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
+type Outcome =
+  | { kind: "success"; action: "checkin" | "checkout"; record: AttendanceRecord }
+  | { kind: "cancelled"; action: "checkin" | "checkout" }
+  | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
 
 export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [token, setToken] = React.useState(() =>
@@ -230,32 +99,35 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [resolved, setResolved] =
     React.useState<QrCheckInPreviewResponse | null>(null);
   const [resolvedToken, setResolvedToken] = React.useState("");
-  const [checkedIn, setCheckedIn] = React.useState<AttendanceRecord | null>(
-    null,
-  );
-  const [checkedInTimezone, setCheckedInTimezone] = React.useState(
-    "Australia/Melbourne",
-  );
-  const [error, setError] = React.useState<string | null>(null);
+  const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const tokenInputRef = React.useRef<HTMLInputElement>(null);
   const preview = usePreviewQrCredential();
   const checkIn = useQrCheckIn();
+  const checkOut = useQrCheckOut();
   const previewGenerationRef = React.useRef(0);
   const initialTokenHandled = React.useRef<string | null>(null);
+  const tokenRef = React.useRef(token);
+  const previewMutateRef = React.useRef(preview.mutate);
+  tokenRef.current = token;
+  previewMutateRef.current = preview.mutate;
 
-  function resolveToken(rawValue = token) {
-    const nextToken = extractQrToken(rawValue);
+  const resolveToken = React.useCallback((rawValue?: string) => {
+    const nextToken = extractQrToken(rawValue ?? tokenRef.current);
     if (!nextToken) {
-      setError("Enter or scan a QR token first.");
+      setOutcome({
+        kind: "error",
+        message: "Enter or scan a QR token first.",
+        retryable: false,
+      });
       return;
     }
+    tokenRef.current = nextToken;
     setToken(nextToken);
-    window.history.replaceState(null, "", "/check-in");
     setResolved(null);
     setResolvedToken("");
-    setCheckedIn(null);
+    setOutcome(null);
     const requestGeneration = ++previewGenerationRef.current;
-    preview.mutate(
+    previewMutateRef.current(
       { token: nextToken },
       {
         onSuccess: (result) => {
@@ -263,57 +135,95 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           setResolved(result);
           setResolvedToken(nextToken);
         },
-        onError: (requestError) =>
-          previewGenerationRef.current === requestGeneration &&
-          setError(apiDetail(requestError, "QR credential not found.")),
+        onError: (requestError) => {
+          if (previewGenerationRef.current !== requestGeneration) return;
+          const notFound = apiStatus(requestError) === 404;
+          setOutcome({
+            kind: "error",
+            message: notFound
+              ? "Sevadar not found"
+              : apiDetail(requestError, "Could not load preview."),
+            retryable: true,
+            notFound,
+          });
+        },
       },
     );
-  }
+  }, []);
+
+  const initialTokenValue = React.useMemo(
+    () => extractQrToken(initialToken ?? ""),
+    [initialToken],
+  );
 
   React.useEffect(() => {
-    if (!initialToken || initialTokenHandled.current === initialToken) return;
-    initialTokenHandled.current = initialToken;
-    const nextToken = extractQrToken(initialToken);
-    if (!nextToken) return;
-    window.history.replaceState(null, "", "/check-in");
-    const requestGeneration = ++previewGenerationRef.current;
-    preview.mutate(
-      { token: nextToken },
-      {
-        onSuccess: (result) => {
-          if (previewGenerationRef.current !== requestGeneration) return;
-          setToken(nextToken);
-          setResolved(result);
-          setResolvedToken(nextToken);
-        },
-        onError: (requestError) =>
-          previewGenerationRef.current === requestGeneration &&
-          setError(apiDetail(requestError, "QR credential not found.")),
-      },
-    );
-  }, [initialToken, preview]);
+    if (
+      !initialTokenValue ||
+      initialTokenHandled.current === initialTokenValue
+    ) {
+      return;
+    }
+    initialTokenHandled.current = initialTokenValue;
+    resolveToken(initialTokenValue);
+  }, [initialTokenValue, resolveToken]);
+
+  function resetForNext() {
+    ++previewGenerationRef.current;
+    setResolved(null);
+    setResolvedToken("");
+    setOutcome(null);
+    tokenRef.current = "";
+    setToken("");
+    tokenInputRef.current?.focus();
+  }
 
   function confirmCheckIn() {
     if (!resolved || token !== resolvedToken || !resolved.can_check_in) return;
     checkIn.mutate(
       { token: resolvedToken, centre_id: resolved.centre_id },
       {
-        onSuccess: (record) => {
-          setCheckedIn(record);
-          setCheckedInTimezone(resolved.centre_timezone);
-          setResolved(null);
-          setResolvedToken("");
-          setToken("");
-          setError(null);
-        },
+        onSuccess: (record) =>
+          setOutcome({ kind: "success", action: "checkin", record }),
         onError: (requestError) =>
-          setError(apiDetail(requestError, "Could not record check-in.")),
+          setOutcome({
+            kind: "error",
+            message: apiDetail(requestError, "Could not record check-in."),
+            retryable: true,
+          }),
       },
     );
   }
 
+  function confirmCheckOut() {
+    if (!resolved || token !== resolvedToken) return;
+    checkOut.mutate(
+      { token: resolvedToken, centre_id: resolved.centre_id },
+      {
+        onSuccess: (record) =>
+          setOutcome({ kind: "success", action: "checkout", record }),
+        onError: (requestError) =>
+          setOutcome({
+            kind: "error",
+            message: apiDetail(requestError, "Could not record check-out."),
+            retryable: true,
+          }),
+      },
+    );
+  }
+
+  function cancel() {
+    if (!resolved) return;
+    setOutcome({
+      kind: "cancelled",
+      action: resolved.attendance_status === "CHECKED_IN" ? "checkout" : "checkin",
+    });
+  }
+
   return (
-    <section className="card card-pad" style={{ marginBottom: 18 }}>
+    <section
+      className="card card-pad"
+      style={{ width: "100%", maxWidth: 480, margin: "0 auto 18px" }}
+    >
       <div className="row" style={{ gap: 10, marginBottom: 14 }}>
         <Icon name="qr" style={{ color: "var(--indigo)" }} />
         <div>
@@ -321,87 +231,77 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
             QR check-in
           </h2>
           <p className="faint" style={{ margin: "4px 0 0", fontSize: 12.5 }}>
-            Scan, review identity and gates, then record attendance.
+            Scan a sevadar card or review a card link.
           </p>
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-          <QrCamera onDetected={resolveToken} />
+      {preview.isPending && (
+        <div role="status" className="empty" style={{ marginBottom: 14 }}>
+          Loading preview…
         </div>
-        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-          <label
-            htmlFor="qr-token"
-            className="faint"
-            style={{ display: "block", fontSize: 12 }}
-          >
-            QR token or card URL
-          </label>
-          <input
-            id="qr-token"
-            ref={tokenInputRef}
-            value={token}
-            onChange={(event) => {
-              previewGenerationRef.current += 1;
-              setToken(event.target.value);
-              setResolved(null);
-              setResolvedToken("");
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") resolveToken();
-            }}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Paste token or card URL"
-            style={{ width: "100%", marginTop: 6 }}
-          />
-          <button
-            className="btn btn-primary"
-            type="button"
-            style={{ marginTop: 10 }}
-            onClick={() => resolveToken()}
-            disabled={!token.trim() || preview.isPending}
-          >
-            {preview.isPending ? "Loading preview…" : "Review check-in"}
-          </button>
+      )}
 
-          {resolved && (
-            <PreviewCard
-              preview={resolved}
-              onConfirm={confirmCheckIn}
-              pending={checkIn.isPending}
-            />
-          )}
-          {checkedIn && (
-            <div
-              role="status"
-              style={{ marginTop: 14, color: "var(--success, #18794e)" }}
-            >
-              <strong>Attendance recorded.</strong>
-              <div className="faint" style={{ fontSize: 12, marginTop: 3 }}>
-                Saved at{" "}
-                {formatRecordedAt(checkedIn.recorded_at, checkedInTimezone)}.
-              </div>
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                style={{ marginTop: 10 }}
-                onClick={() => {
-                  setCheckedIn(null);
-                  tokenInputRef.current?.focus();
-                }}
-              >
-                Scan next
-              </button>
-            </div>
-          )}
-          {error && (
-            <p role="alert" style={{ color: "var(--warn)", fontSize: 12.5 }}>
-              {error}
-            </p>
-          )}
-        </div>
+      {outcome ? (
+        <OutcomeCard
+          outcome={outcome}
+          preview={resolved}
+          onRetry={outcome.kind === "error" && outcome.retryable ? () => resolveToken() : undefined}
+          onNext={resetForNext}
+        />
+      ) : resolved ? (
+        <PreviewCard
+          preview={resolved}
+          onCheckIn={confirmCheckIn}
+          onCheckOut={confirmCheckOut}
+          onCancel={cancel}
+          pending={checkIn.isPending || checkOut.isPending}
+        />
+      ) : null}
+
+      <div
+        style={{
+          marginTop: 18,
+          paddingTop: 14,
+          borderTop: "1px solid var(--line)",
+        }}
+      >
+        <label
+          htmlFor="qr-token"
+          className="faint"
+          style={{ display: "block", fontSize: 12 }}
+        >
+          Manual fallback: QR token or card URL
+        </label>
+        <input
+          id="qr-token"
+          ref={tokenInputRef}
+          value={token}
+          onChange={(event) => {
+            ++previewGenerationRef.current;
+            tokenRef.current = event.target.value;
+            setToken(event.target.value);
+            setResolved(null);
+            setResolvedToken("");
+            setOutcome(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") resolveToken();
+          }}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Paste token or card URL"
+          style={{ width: "100%", marginTop: 6, minHeight: 44 }}
+        />
+        <button
+          className="btn btn-soft"
+          type="button"
+          style={{ marginTop: 10, minHeight: 44, width: "100%" }}
+          onClick={() => resolveToken()}
+          disabled={!token.trim() || preview.isPending}
+        >
+          {preview.isPending ? "Loading preview…" : "Review check-in"}
+        </button>
       </div>
     </section>
   );
@@ -409,122 +309,270 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
 
 function PreviewCard({
   preview,
-  onConfirm,
+  onCheckIn,
+  onCheckOut,
+  onCancel,
   pending,
 }: {
   preview: QrCheckInPreviewResponse;
-  onConfirm: () => void;
+  onCheckIn: () => void;
+  onCheckOut: () => void;
+  onCancel: () => void;
   pending: boolean;
 }) {
   const reference = displayReference(
     preview.person.human_ref,
     preview.person.simsv1_sevadar_id,
   );
+  const blockedGate = preview.gates.find(
+    (gate) => gate.status === "BLOCKED" || gate.blocks_check_in,
+  );
+  const hardBlocked = preview.person_status === "Blocked";
+  const inactive = preview.person_status !== "Active";
+  const refused = hardBlocked || inactive || Boolean(blockedGate);
+  const heading = hardBlocked
+    ? "ENTRY NOT ALLOWED"
+    : refused
+      ? "Attendance not recorded"
+      : preview.attendance_status === "CHECKED_IN"
+        ? "Attendance check out"
+        : "Attendance check in";
+
   return (
-    <div
-      role="status"
-      style={{
-        marginTop: 14,
-        padding: 14,
-        borderRadius: 12,
-        border: "1px solid var(--line)",
-        background: "var(--surface-2)",
-      }}
-    >
-      <div className="row" style={{ gap: 12, alignItems: "center" }}>
-        {preview.person.photo_url ? (
-          <div
-            role="img"
-            aria-label="Sevadar photo"
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: "50%",
-              backgroundImage: `url(${fileUrl(preview.person.photo_url)})`,
-              backgroundPosition: "center",
-              backgroundSize: "cover",
-              flex: "0 0 auto",
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: "50%",
-              display: "grid",
-              placeItems: "center",
-              background: "var(--indigo-tint2)",
-              color: "var(--indigo)",
-              fontWeight: 800,
-            }}
-          >
-            {preview.person.display_name.slice(0, 1).toUpperCase()}
-          </div>
-        )}
-        <div>
-          <strong style={{ display: "block" }}>
-            {preview.person.display_name}
-          </strong>
-          <span className="faint" style={{ fontSize: 12 }}>
-            {reference} · {preview.credential_kind} card
-          </span>
-          {preview.person.simsv1_card_id && (
-            <span className="faint" style={{ display: "block", fontSize: 12 }}>
-              SIMS v1 card ID: {preview.person.simsv1_card_id}
-            </span>
-          )}
-        </div>
-      </div>
-      <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
-        {preview.gates.map((gate) => (
-          <GateRow key={gate.code} gate={gate} />
-        ))}
-      </ul>
-      {preview.pool_seva && (
-        <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>
-          Pool seva: <strong>Active · {preview.pool_seva}</strong>
-        </p>
-      )}
-      {!preview.pool_seva && (
-        <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>
-          Pool seva: <strong>None</strong>
-        </p>
-      )}
-      {!preview.can_check_in && (
-        <p
-          role="alert"
+    <div>
+      <div
+        role="status"
+        style={{
+          marginBottom: 14,
+          padding: 14,
+          borderRadius: 12,
+          border: "1px solid var(--line)",
+          background: hardBlocked ? "var(--danger-tint)" : "var(--surface-2)",
+        }}
+      >
+        <h1
           style={{
-            color: "var(--danger, #b42318)",
-            fontSize: 12.5,
-            margin: "10px 0 0",
+            margin: 0,
+            color: hardBlocked ? "var(--danger)" : undefined,
+            fontSize: hardBlocked ? 26 : 21,
+            lineHeight: 1.1,
           }}
         >
-          Check-in cannot be completed. Please see the admin office.
-        </p>
+          {heading}
+        </h1>
+        {hardBlocked ? (
+          <p style={{ margin: "10px 0 0", fontWeight: 800, color: "var(--danger)" }}>
+            DO NOT ENTER
+            <br />
+            <span style={{ fontWeight: 600 }}>Please Turn Back</span>
+          </p>
+        ) : inactive ? (
+          <p style={{ margin: "10px 0 0", color: "var(--warn)" }}>
+            <strong>Sevadar not Active!</strong>
+            <br />
+            Please check with office
+          </p>
+        ) : blockedGate ? (
+          <p style={{ margin: "10px 0 0", color: "var(--danger)" }}>
+            <strong>{blockedGate.label}</strong>
+            <br />
+            {blockedGate.detail}
+            <br />
+            Please check with office
+          </p>
+        ) : null}
+        {!refused && preview.attendance_status === "CHECKED_IN" && (
+          <p className="faint" style={{ margin: "10px 0 0" }}>
+            Checked in at {formatRecordedAt(preview.attendance_started_at, preview.centre_timezone)} ({preview.centre_timezone})
+          </p>
+        )}
+      </div>
+
+      <PersonDetails preview={preview} reference={reference} />
+
+      {preview.gates.some((gate) => gate.status !== "INFO") && (
+        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+          {preview.gates
+            .filter((gate) => gate.status !== "INFO")
+            .map((gate) => (
+              <GateRow key={gate.code} gate={gate} />
+            ))}
+        </ul>
       )}
-      {preview.attendance_status === "CHECKED_IN" && (
-        <p style={{ color: "var(--warn)", fontSize: 12, margin: "10px 0 0" }}>
-          Already checked in today. Check out before starting another session.
-        </p>
+
+      <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>
+        Pool seva: <strong>{preview.pool_seva ?? "None"}</strong>
+      </p>
+
+      {!refused && (
+        <div className="row" style={{ gap: 8, marginTop: 14 }}>
+          <button
+            className="btn btn-primary"
+            type="button"
+            style={{ minHeight: 44, flex: 1 }}
+            onClick={
+              preview.attendance_status === "CHECKED_IN"
+                ? onCheckOut
+                : onCheckIn
+            }
+            disabled={pending}
+          >
+            {pending
+              ? preview.attendance_status === "CHECKED_IN"
+                ? "Checking out…"
+                : "Checking in…"
+              : preview.attendance_status === "CHECKED_IN"
+                ? "Checkout"
+                : "Checkin"}
+          </button>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            style={{ minHeight: 44, flex: 1 }}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+        </div>
       )}
-      <button
-        className="btn btn-primary"
-        type="button"
-        style={{ marginTop: 12, width: "100%" }}
-        onClick={onConfirm}
-        disabled={
-          pending ||
-          !preview.can_check_in ||
-          preview.attendance_status === "CHECKED_IN"
-        }
+    </div>
+  );
+}
+
+function PersonDetails({
+  preview,
+  reference,
+}: {
+  preview: QrCheckInPreviewResponse;
+  reference: string;
+}) {
+  return (
+    <div>
+      {preview.person.photo_url ? (
+        <div
+          role="img"
+          aria-label="Sevadar photo"
+          style={{
+            width: "100%",
+            aspectRatio: "4 / 3",
+            borderRadius: 12,
+            backgroundImage: `url(${fileUrl(preview.person.photo_url)})`,
+            backgroundPosition: "center",
+            backgroundSize: "cover",
+          }}
+        />
+      ) : (
+        <div
+          role="img"
+          aria-label="Sevadar photo"
+          style={{
+            width: "100%",
+            aspectRatio: "4 / 3",
+            borderRadius: 12,
+            display: "grid",
+            placeItems: "center",
+            background: "var(--indigo-tint2)",
+            color: "var(--indigo)",
+            fontSize: 64,
+            fontWeight: 800,
+          }}
+        >
+          {preview.person.display_name.slice(0, 1).toUpperCase()}
+        </div>
+      )}
+      <div style={{ marginTop: 12 }}>
+        <strong style={{ display: "block", fontSize: 18 }}>
+          {preview.person.display_name}
+        </strong>
+        <span className="faint" style={{ fontSize: 12 }}>
+          {reference} · {preview.credential_kind} card
+        </span>
+        {preview.person.simsv1_card_id && (
+          <span className="faint" style={{ display: "block", fontSize: 12 }}>
+            SIMS v1 card ID: {preview.person.simsv1_card_id}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OutcomeCard({
+  outcome,
+  preview,
+  onRetry,
+  onNext,
+}: {
+  outcome: Outcome;
+  preview: QrCheckInPreviewResponse | null;
+  onRetry?: () => void;
+  onNext: () => void;
+}) {
+  const title =
+    outcome.kind === "success"
+      ? "Attendance recorded"
+      : outcome.kind === "cancelled"
+        ? "Attendance not recorded"
+        : outcome.notFound
+          ? "Attendance not recorded"
+          : "Attendance Error";
+  const message =
+    outcome.kind === "success"
+      ? `✓ checked ${outcome.action === "checkin" ? "in" : "out"}`
+      : outcome.kind === "cancelled"
+        ? `⚠ ${outcome.action === "checkin" ? "checkin" : "checkout"} cancelled`
+        : `⚠ ${outcome.message}`;
+
+  return (
+    <div>
+      <div
+        role="alert"
+        style={{
+          marginTop: preview ? 14 : 0,
+          padding: 14,
+          borderRadius: 12,
+          background:
+            outcome.kind === "success"
+              ? "var(--ok-tint)"
+              : outcome.kind === "error"
+                ? "var(--danger-tint)"
+                : "var(--warn-tint)",
+          color:
+            outcome.kind === "success"
+              ? "var(--ok)"
+              : outcome.kind === "error"
+                ? "var(--danger)"
+                : "var(--warn)",
+        }}
       >
-        {pending
-          ? "Checking in…"
-          : preview.can_check_in
-            ? "Confirm check-in"
-            : "Check-in blocked"}
-      </button>
+        <h1 style={{ margin: 0, fontSize: 21 }}>{title}</h1>
+        <p style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}>{message}</p>
+        {outcome.kind === "error" && outcome.message === "Sevadar not found" && (
+          <p style={{ margin: "6px 0 0" }}>Please check with office</p>
+        )}
+        {outcome.kind === "error" && outcome.message !== "Sevadar not found" && (
+          <p style={{ margin: "6px 0 0" }}>Please check with office</p>
+        )}
+      </div>
+      {preview && (
+        <PersonDetails
+          preview={preview}
+          reference={displayReference(
+            preview.person.human_ref,
+            preview.person.simsv1_sevadar_id,
+          )}
+        />
+      )}
+      <div className="row" style={{ gap: 8, marginTop: 14 }}>
+        {onRetry && (
+          <button className="btn btn-primary" type="button" style={{ minHeight: 44, flex: 1 }} onClick={onRetry}>
+            Retry
+          </button>
+        )}
+        <button className="btn btn-ghost" type="button" style={{ minHeight: 44, flex: 1 }} onClick={onNext}>
+          Scan next
+        </button>
+      </div>
     </div>
   );
 }

@@ -182,6 +182,23 @@ export function useQrCheckIn() {
     },
   });
 }
+export function useQrCheckOut() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: QrCredentialCheckInRequest) => {
+      const { data } = await api.post<AttendanceRecord>(
+        "/api/v1/qr-credentials/check-out",
+        body,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
+    },
+  });
+}
 
 export interface DashboardParams {
   centreId: string | null;
