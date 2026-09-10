@@ -14,7 +14,7 @@
 ## Commits
 
 - `8c394bdb` — `feat(qr): add credential check-out`
-- Report commit: pending
+- `f4fdb305` — `docs(qr): record backend parity report` (initial report commit)
 
 ## Focused tests and output
 
