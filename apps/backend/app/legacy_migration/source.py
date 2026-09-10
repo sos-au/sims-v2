@@ -16,56 +16,373 @@ from typing import Iterator, Mapping, Sequence
 from app.legacy_migration.types import canonical_row_digest, source_identity_digest
 
 SOURCE_TABLES = (
-    "configmgmt_sotsuser", "configmgmt_sotsgroup", "configmgmt_sotsuser_groups",
-    "configmgmt_sotsuser_user_permissions", "auth_group", "auth_group_permissions",
-    "auth_permission", "django_content_type", "configmgmt_centre", "configmgmt_address",
-    "configmgmt_codes", "sangat_person", "sangat_family", "sangat_family_member",
-    "sevamgmt_sevadar", "sevamgmt_sevadar_languages", "sevamgmt_certificate",
-    "sevamgmt_sevadar_certificate", "sevamgmt_sevadardoc", "sevamgmt_sevadar_document",
-    "sevamgmt_event", "sevamgmt_seva_area_detail", "sevamgmt_seva", "sevamgmt_waitlist",
-    "sevamgmt_sevadar_idcard", "attandancemgmt_attendance", "attandancemgmt_sangat_attendance",
-    "sevamgmt_sevadar_availability", "sevamgmt_skill", "sevamgmt_sevadar_skills",
-    "configmgmt_dataimport", "django_admin_log", "django_migrations", "django_session",
+    "configmgmt_sotsuser",
+    "configmgmt_sotsgroup",
+    "configmgmt_sotsuser_groups",
+    "configmgmt_sotsuser_user_permissions",
+    "auth_group",
+    "auth_group_permissions",
+    "auth_permission",
+    "django_content_type",
+    "configmgmt_centre",
+    "configmgmt_address",
+    "configmgmt_codes",
+    "sangat_person",
+    "sangat_family",
+    "sangat_family_member",
+    "sevamgmt_sevadar",
+    "sevamgmt_sevadar_languages",
+    "sevamgmt_certificate",
+    "sevamgmt_sevadar_certificate",
+    "sevamgmt_sevadardoc",
+    "sevamgmt_sevadar_document",
+    "sevamgmt_event",
+    "sevamgmt_seva_area_detail",
+    "sevamgmt_seva",
+    "sevamgmt_waitlist",
+    "sevamgmt_sevadar_idcard",
+    "attandancemgmt_attendance",
+    "attandancemgmt_sangat_attendance",
+    "sevamgmt_sevadar_availability",
+    "sevamgmt_skill",
+    "sevamgmt_sevadar_skills",
+    "configmgmt_dataimport",
+    "django_admin_log",
+    "django_migrations",
+    "django_session",
 )
 
 # This is the source contract, not a list inferred from the database being checked.
-REQUIRED_SOURCE_COLUMNS = MappingProxyType({
-    "configmgmt_sotsuser": ("id", "password", "last_login", "is_superuser", "username", "first_name", "last_name", "email", "is_staff", "is_active", "date_joined", "designation", "centre_id", "must_change_password"),
-    "configmgmt_sotsgroup": ("group_ptr_id",),
-    "configmgmt_sotsuser_groups": ("id", "sotsuser_id", "group_id"),
-    "configmgmt_sotsuser_user_permissions": ("id", "sotsuser_id", "permission_id"),
-    "auth_group": ("id", "name"),
-    "auth_group_permissions": ("id", "group_id", "permission_id"),
-    "auth_permission": ("id", "content_type_id", "codename", "name"),
-    "django_content_type": ("id", "app_label", "model"),
-    "configmgmt_centre": ("created_by", "created_dttm", "updated_by", "updated_dttm", "centre_id", "centre_name", "notes", "centre_address_id", "type_id"),
-    "configmgmt_address": ("created_by", "created_dttm", "updated_by", "updated_dttm", "address_id", "street_address", "suburb", "pin", "country_id", "state_id"),
-    "configmgmt_codes": ("created_by", "created_dttm", "updated_by", "updated_dttm", "field_name", "field_value", "sequence", "effective_date", "effective_status", "long_description", "short_description"),
-    "sangat_person": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "first_name", "middle_name", "last_name", "nick_name", "mobile", "home_phone", "address_id", "centre_id", "gender_id", "title_id", "comments", "status_id", "phonetree_form", "contact_preference"),
-    "sangat_family": ("created_by", "created_dttm", "updated_by", "updated_dttm", "family_id", "family_phonetree_form", "comments", "address_id"),
-    "sangat_family_member": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "family_id", "sangat_member_id"),
-    "sevamgmt_sevadar": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "image", "birth_year", "email", "emergency_contact_name", "emergency_contact_phone", "initiated", "year_initiated", "current_occupation", "previous_occupation", "other_languages", "other_skill", "general_comments", "verified", "last_verify_date", "contact_relationship_id", "person_id", "status_id", "induction_completed", "waitlisted_for_satsang_seva", "qr_code", "parent_1_name", "parent_1_number", "parent_2_name", "parent_2_number", "relevant_experience"),
- 
-    "sevamgmt_sevadar_languages": ("id", "sevadar_id", "codes_id"),
-    "sevamgmt_certificate": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "name", "requires_id", "requires_exp_dt", "add_to_seva_report"),
-    "sevamgmt_sevadar_certificate": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "cert_id", "expiry_date", "cert_name_id", "sevadar_id", "document"),
-    "sevamgmt_sevadardoc": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "doc_name"),
-    "sevamgmt_sevadar_document": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "doc_date", "sevadar_id", "sevadardoc_name_id", "document_path"),
-    "sevamgmt_event": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "name", "start_date", "end_date", "centre_id", "type_id"),
-    "sevamgmt_seva_area_detail": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "seva_sub_area", "category_id", "event_type_id", "seva_area_id", "status_id"),
-    "sevamgmt_seva": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "start_date", "end_date", "assigned_team_id", "centre_id", "event_id", "role_id", "sevadar_id", "status_id", "comments"),
-    "sevamgmt_waitlist": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "can_reach_on_time", "family_dependent", "family_arrangement", "caller_comments", "caller_attempts", "original_waitlist_on", "revised_waitlist_on", "available", "revised_waitlist_by_id", "sevadar_id", "status_id", "transport_id"),
-    "sevamgmt_sevadar_idcard": ("updated_by", "created_by", "id", "distribution_status", "card_number", "issue_date", "expiry_date", "handed_to", "handover_details", "comments", "created_dttm", "updated_dttm", "sevadar_id"),
-    "attandancemgmt_attendance": ("id", "created_by", "updated_by", "scheduled_time", "start_time", "end_time", "created_dttm", "updated_dttm", "seva_id"),
-    "attandancemgmt_sangat_attendance": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "event_date", "cars", "adults_main_hall", "adults_family_area", "children_family_area", "children_lwr_story_time", "children_life_talk", "event_id", "sangat_in_buses", "comments"),
-    "sevamgmt_sevadar_availability": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "centre_id", "seva_type_id", "sevadar_id", "weekday_id"),
-    "sevamgmt_skill": ("created_by", "created_dttm", "updated_by", "updated_dttm", "id", "name", "demand", "status", "type_id"),
-    "sevamgmt_sevadar_skills": ("id", "sevadar_id", "skill_id"),
-    "configmgmt_dataimport": ("id", "created_by", "created_dttm", "updated_by", "updated_dttm", "input_file", "import_date", "total_rows", "row_created", "row_errors", "import_type_id", "error_log", "info_log"),
-    "django_admin_log": ("id", "action_time", "object_id", "object_repr", "change_message", "content_type_id", "user_id", "action_flag"),
-    "django_migrations": ("id", "app", "name", "applied"),
-    "django_session": ("session_key", "session_data", "expire_date"),
-})
+REQUIRED_SOURCE_COLUMNS = MappingProxyType(
+    {
+        "configmgmt_sotsuser": (
+            "id",
+            "password",
+            "last_login",
+            "is_superuser",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "is_staff",
+            "is_active",
+            "date_joined",
+            "designation",
+            "centre_id",
+            "must_change_password",
+        ),
+        "configmgmt_sotsgroup": ("group_ptr_id",),
+        "configmgmt_sotsuser_groups": ("id", "sotsuser_id", "group_id"),
+        "configmgmt_sotsuser_user_permissions": ("id", "sotsuser_id", "permission_id"),
+        "auth_group": ("id", "name"),
+        "auth_group_permissions": ("id", "group_id", "permission_id"),
+        "auth_permission": ("id", "content_type_id", "codename", "name"),
+        "django_content_type": ("id", "app_label", "model"),
+        "configmgmt_centre": (
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "centre_id",
+            "centre_name",
+            "notes",
+            "centre_address_id",
+            "type_id",
+        ),
+        "configmgmt_address": (
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "address_id",
+            "street_address",
+            "suburb",
+            "pin",
+            "country_id",
+            "state_id",
+        ),
+        "configmgmt_codes": (
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "field_name",
+            "field_value",
+            "sequence",
+            "effective_date",
+            "effective_status",
+            "long_description",
+            "short_description",
+        ),
+        "sangat_person": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "first_name",
+            "middle_name",
+            "last_name",
+            "nick_name",
+            "mobile",
+            "home_phone",
+            "address_id",
+            "centre_id",
+            "gender_id",
+            "title_id",
+            "comments",
+            "status_id",
+            "phonetree_form",
+            "contact_preference",
+        ),
+        "sangat_family": (
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "family_id",
+            "family_phonetree_form",
+            "comments",
+            "address_id",
+        ),
+        "sangat_family_member": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "family_id",
+            "sangat_member_id",
+        ),
+        "sevamgmt_sevadar": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "image",
+            "birth_year",
+            "email",
+            "emergency_contact_name",
+            "emergency_contact_phone",
+            "initiated",
+            "year_initiated",
+            "current_occupation",
+            "previous_occupation",
+            "other_languages",
+            "other_skill",
+            "general_comments",
+            "verified",
+            "last_verify_date",
+            "contact_relationship_id",
+            "person_id",
+            "status_id",
+            "induction_completed",
+            "waitlisted_for_satsang_seva",
+            "qr_code",
+            "parent_1_name",
+            "parent_1_number",
+            "parent_2_name",
+            "parent_2_number",
+            "relevant_experience",
+        ),
+        "sevamgmt_sevadar_languages": ("id", "sevadar_id", "codes_id"),
+        "sevamgmt_certificate": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "name",
+            "requires_id",
+            "requires_exp_dt",
+            "add_to_seva_report",
+        ),
+        "sevamgmt_sevadar_certificate": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "cert_id",
+            "expiry_date",
+            "cert_name_id",
+            "sevadar_id",
+            "document",
+        ),
+        "sevamgmt_sevadardoc": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "doc_name",
+        ),
+        "sevamgmt_sevadar_document": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "doc_date",
+            "sevadar_id",
+            "sevadardoc_name_id",
+            "document_path",
+        ),
+        "sevamgmt_event": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "name",
+            "start_date",
+            "end_date",
+            "centre_id",
+            "type_id",
+        ),
+        "sevamgmt_seva_area_detail": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "seva_sub_area",
+            "category_id",
+            "event_type_id",
+            "seva_area_id",
+            "status_id",
+        ),
+        "sevamgmt_seva": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "start_date",
+            "end_date",
+            "assigned_team_id",
+            "centre_id",
+            "event_id",
+            "role_id",
+            "sevadar_id",
+            "status_id",
+            "comments",
+        ),
+        "sevamgmt_waitlist": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "can_reach_on_time",
+            "family_dependent",
+            "family_arrangement",
+            "caller_comments",
+            "caller_attempts",
+            "original_waitlist_on",
+            "revised_waitlist_on",
+            "available",
+            "revised_waitlist_by_id",
+            "sevadar_id",
+            "status_id",
+            "transport_id",
+        ),
+        "sevamgmt_sevadar_idcard": (
+            "updated_by",
+            "created_by",
+            "id",
+            "distribution_status",
+            "card_number",
+            "issue_date",
+            "expiry_date",
+            "handed_to",
+            "handover_details",
+            "comments",
+            "created_dttm",
+            "updated_dttm",
+            "sevadar_id",
+        ),
+        "attandancemgmt_attendance": (
+            "id",
+            "created_by",
+            "updated_by",
+            "scheduled_time",
+            "start_time",
+            "end_time",
+            "created_dttm",
+            "updated_dttm",
+            "seva_id",
+        ),
+        "attandancemgmt_sangat_attendance": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "event_date",
+            "cars",
+            "adults_main_hall",
+            "adults_family_area",
+            "children_family_area",
+            "children_lwr_story_time",
+            "children_life_talk",
+            "event_id",
+            "sangat_in_buses",
+            "comments",
+        ),
+        "sevamgmt_sevadar_availability": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "centre_id",
+            "seva_type_id",
+            "sevadar_id",
+            "weekday_id",
+        ),
+        "sevamgmt_skill": (
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "id",
+            "name",
+            "demand",
+            "status",
+            "type_id",
+        ),
+        "sevamgmt_sevadar_skills": ("id", "sevadar_id", "skill_id"),
+        "configmgmt_dataimport": (
+            "id",
+            "created_by",
+            "created_dttm",
+            "updated_by",
+            "updated_dttm",
+            "input_file",
+            "import_date",
+            "total_rows",
+            "row_created",
+            "row_errors",
+            "import_type_id",
+            "error_log",
+            "info_log",
+        ),
+        "django_admin_log": (
+            "id",
+            "action_time",
+            "object_id",
+            "object_repr",
+            "change_message",
+            "content_type_id",
+            "user_id",
+            "action_flag",
+        ),
+        "django_migrations": ("id", "app", "name", "applied"),
+        "django_session": ("session_key", "session_data", "expire_date"),
+    }
+)
 
 
 class SourceError(ValueError):
@@ -81,11 +398,20 @@ class SourceConfig:
     hash_chunk_size: int = 1_048_576
     max_family_members: int = 10_000
     required_tables: tuple[str, ...] = SOURCE_TABLES
-    required_columns: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: REQUIRED_SOURCE_COLUMNS)
+    required_columns: Mapping[str, tuple[str, ...]] = field(
+        default_factory=lambda: REQUIRED_SOURCE_COLUMNS
+    )
 
     def __post_init__(self) -> None:
-        if self.max_source_size_bytes < 1 or self.batch_size < 1 or self.hash_chunk_size < 1 or self.max_family_members < 1:
-            raise ValueError("source size, batch size, hash chunk and family member limits must be positive")
+        if (
+            self.max_source_size_bytes < 1
+            or self.batch_size < 1
+            or self.hash_chunk_size < 1
+            or self.max_family_members < 1
+        ):
+            raise ValueError(
+                "source size, batch size, hash chunk and family member limits must be positive"
+            )
         object.__setattr__(self, "required_tables", tuple(self.required_tables))
         object.__setattr__(self, "required_columns", MappingProxyType(dict(self.required_columns)))
 
@@ -154,8 +480,15 @@ def _quoted(identifier: str) -> str:
         raise SourceError(f"invalid SQLite identifier: {identifier!r}")
     return '"' + identifier + '"'
 
+
 def _stat_value(stat_result: os.stat_result) -> SourceStat:
-    return SourceStat(stat_result.st_size, stat_result.st_mtime_ns, stat_result.st_ino, stat_result.st_dev, stat_result.st_ctime_ns)
+    return SourceStat(
+        stat_result.st_size,
+        stat_result.st_mtime_ns,
+        stat_result.st_ino,
+        stat_result.st_dev,
+        stat_result.st_ctime_ns,
+    )
 
 
 def _source_stat(path: Path) -> SourceStat:
@@ -172,13 +505,17 @@ def _reject_sidecars(path: Path) -> None:
     for suffix in ("-wal", "-shm", "-journal"):
         sidecar = Path(f"{path}{suffix}")
         if sidecar.exists() or sidecar.is_symlink():
-            raise SourceError(f"SQLite sidecar exists: {sidecar.name}; create a consistent backup snapshot first")
+            raise SourceError(
+                f"SQLite sidecar exists: {sidecar.name}; create a consistent backup snapshot first"
+            )
 
 
 class _PinnedSource:
     __slots__ = ("descriptor", "path", "before", "config")
 
-    def __init__(self, descriptor: int, path: Path, before: SourceStat, config: SourceConfig) -> None:
+    def __init__(
+        self, descriptor: int, path: Path, before: SourceStat, config: SourceConfig
+    ) -> None:
         self.descriptor = descriptor
         self.path = path
         self.before = before
@@ -203,7 +540,10 @@ class _PinnedSource:
             raise SourceError("source database changed while it was being opened")
         if checked.size > config.max_source_size_bytes:
             os.close(descriptor)
-            raise SourceError(f"source database exceeds maximum size ({checked.size} > {config.max_source_size_bytes})")
+            raise SourceError(
+                "source database exceeds maximum size "
+                f"({checked.size} > {config.max_source_size_bytes})"
+            )
         return cls(descriptor, path, checked, config)
 
     def digest(self) -> str:
@@ -211,7 +551,11 @@ class _PinnedSource:
         offset = 0
         try:
             while offset < self.before.size:
-                chunk = os.pread(self.descriptor, min(self.config.hash_chunk_size, self.before.size - offset), offset)
+                chunk = os.pread(
+                    self.descriptor,
+                    min(self.config.hash_chunk_size, self.before.size - offset),
+                    offset,
+                )
                 if not chunk:
                     raise SourceError("source database ended while it was being hashed")
                 digest.update(chunk)
@@ -281,26 +625,34 @@ def open_source(path: Path, *, config: SourceConfig | None = None) -> Iterator[s
 def _validate_integrity(connection: sqlite3.Connection) -> None:
     integrity = connection.execute("PRAGMA integrity_check").fetchone()
     if integrity is None or integrity[0] != "ok":
-        raise SourceError(f"SQLite integrity check failed: {integrity[0] if integrity else 'no result'}")
+        raise SourceError(
+            f"SQLite integrity check failed: {integrity[0] if integrity else 'no result'}"
+        )
     foreign_key_cursor = connection.execute("PRAGMA foreign_key_check")
     if foreign_key_cursor.fetchmany(1):
         raise SourceError("SQLite foreign-key check failed (at least one violation)")
 
 
 def _validate_contract(connection: sqlite3.Connection, config: SourceConfig) -> None:
-    rows = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()
+    rows = connection.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
     actual = {str(row[0]) for row in rows}
     expected = set(config.required_tables)
     missing = sorted(expected - actual)
     if missing:
         raise SourceError(f"source table contract mismatch; missing={missing}")
     for table in config.required_tables:
-        columns = tuple(str(row[1]) for row in connection.execute(f"PRAGMA table_info({_quoted(table)})"))
+        columns = tuple(
+            str(row[1]) for row in connection.execute(f"PRAGMA table_info({_quoted(table)})")
+        )
         required = tuple(config.required_columns.get(table, ()))
         if columns != required:
             missing = sorted(set(required) - set(columns))
             extra = sorted(set(columns) - set(required))
-            raise SourceError(f"source table {table!r} column contract mismatch; missing={missing}, extra={extra}")
+            raise SourceError(
+                f"source table {table!r} column contract mismatch; missing={missing}, extra={extra}"
+            )
 
 
 def validate_source(path: Path, *, config: SourceConfig | None = None) -> str:
@@ -326,26 +678,47 @@ def _index_manifest(connection: sqlite3.Connection, table: str) -> tuple[IndexMa
     indexes: list[IndexManifest] = []
     for row in connection.execute(f"PRAGMA index_list({_quoted(table)})").fetchall():
         name = str(row[1])
-        columns = tuple(str(item[2]) for item in connection.execute(f"PRAGMA index_info({_quoted(name)})").fetchall())
+        columns = tuple(
+            str(item[2])
+            for item in connection.execute(f"PRAGMA index_info({_quoted(name)})").fetchall()
+        )
         indexes.append(IndexManifest(name, bool(row[2]), str(row[3]), bool(row[4]), columns))
     return tuple(sorted(indexes, key=lambda item: item.name))
 
 
-def table_manifest(connection: sqlite3.Connection, table: str, *, row_digests: Sequence[str] = ()) -> TableManifest:
+def table_manifest(
+    connection: sqlite3.Connection, table: str, *, row_digests: Sequence[str] = ()
+) -> TableManifest:
     """Build deterministic metadata for one source table."""
     rows = connection.execute(f"PRAGMA table_info({_quoted(table)})").fetchall()
     if not rows:
         raise SourceError(f"source table does not exist: {table}")
-    columns = tuple(ColumnManifest(str(row[1]), str(row[2]), bool(row[3]), row[4], int(row[5])) for row in rows)
-    primary_key = tuple(item.name for item in sorted(columns, key=lambda item: item.primary_key_order) if item.primary_key_order)
-    return TableManifest(table, columns, _index_manifest(connection, table), primary_key, len(row_digests), tuple(row_digests))
+    columns = tuple(
+        ColumnManifest(str(row[1]), str(row[2]), bool(row[3]), row[4], int(row[5])) for row in rows
+    )
+    primary_key = tuple(
+        item.name
+        for item in sorted(columns, key=lambda item: item.primary_key_order)
+        if item.primary_key_order
+    )
+    return TableManifest(
+        table,
+        columns,
+        _index_manifest(connection, table),
+        primary_key,
+        len(row_digests),
+        tuple(row_digests),
+    )
 
 
-def schema_manifest(connection: sqlite3.Connection, *, config: SourceConfig | None = None) -> tuple[TableManifest, ...]:
+def schema_manifest(
+    connection: sqlite3.Connection, *, config: SourceConfig | None = None
+) -> tuple[TableManifest, ...]:
     """Return sorted table, column and index metadata."""
     config = config or SourceConfig()
     _validate_contract(connection, config)
     return tuple(table_manifest(connection, table) for table in sorted(config.required_tables))
+
 
 def schema_signature(connection: sqlite3.Connection, *, config: SourceConfig | None = None) -> str:
     """Hash the sorted schema manifest and source DDL."""
@@ -359,16 +732,38 @@ def schema_signature(connection: sqlite3.Connection, *, config: SourceConfig | N
         ).fetchall()
         if str(row[2]) in registered_tables
     ]
-    payload = json.dumps([
-        [table.name, [[column.name, column.declared_type, column.not_null, column.default, column.primary_key_order] for column in table.columns],
-         [[index.name, index.unique, index.origin, index.partial, list(index.columns)] for index in table.indexes]]
-        for table in manifest
-    ] + [[str(row[0]), str(row[1]), str(row[2]), str(row[3])] for row in objects],
-        ensure_ascii=True, separators=(",", ":"), sort_keys=False).encode()
+    payload = json.dumps(
+        [
+            [
+                table.name,
+                [
+                    [
+                        column.name,
+                        column.declared_type,
+                        column.not_null,
+                        column.default,
+                        column.primary_key_order,
+                    ]
+                    for column in table.columns
+                ],
+                [
+                    [index.name, index.unique, index.origin, index.partial, list(index.columns)]
+                    for index in table.indexes
+                ],
+            ]
+            for table in manifest
+        ]
+        + [[str(row[0]), str(row[1]), str(row[2]), str(row[3])] for row in objects],
+        ensure_ascii=True,
+        separators=(",", ":"),
+        sort_keys=False,
+    ).encode()
     return hashlib.sha256(b"legacy-schema-v1\0" + payload).hexdigest()
 
 
-def iter_row_manifests(connection: sqlite3.Connection, table: TableManifest | str, *, batch_size: int = 256) -> Iterator[RowManifest]:
+def iter_row_manifests(
+    connection: sqlite3.Connection, table: TableManifest | str, *, batch_size: int = 256
+) -> Iterator[RowManifest]:
     """Yield rows in primary-key order using bounded ``fetchmany`` batches."""
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
@@ -378,15 +773,26 @@ def iter_row_manifests(connection: sqlite3.Connection, table: TableManifest | st
         raise SourceError(f"source table has no primary key: {table_name}")
     columns = tuple(column.name for column in metadata.columns)
     order = ", ".join(f"{_quoted(column)} ASC" for column in metadata.primary_key)
-    query = f"SELECT {', '.join(_quoted(column) for column in columns)} FROM {_quoted(table_name)} ORDER BY {order}"
+    query = (
+        f"SELECT {', '.join(_quoted(column) for column in columns)} "
+        f"FROM {_quoted(table_name)} ORDER BY {order}"
+    )
     cursor = connection.execute(query)
     while batch := cursor.fetchmany(batch_size):
         for row in batch:
             primary_key = row[metadata.primary_key[0]]
             values = MappingProxyType({column: row[column] for column in columns})
-            yield RowManifest(table_name, primary_key, values, canonical_row_digest(table_name, primary_key, values))
+            yield RowManifest(
+                table_name,
+                primary_key,
+                values,
+                canonical_row_digest(table_name, primary_key, values),
+            )
 
-def build_source_manifest(path: Path, *, config: SourceConfig | None = None, media_manifest_digest: str = "") -> SourceManifest:
+
+def build_source_manifest(
+    path: Path, *, config: SourceConfig | None = None, media_manifest_digest: str = ""
+) -> SourceManifest:
     """Validate and build the physical and semantic source manifest."""
     config = config or SourceConfig()
     path = Path(path)
@@ -400,7 +806,12 @@ def build_source_manifest(path: Path, *, config: SourceConfig | None = None, med
             tables: list[TableManifest] = []
             ordered: list[str] = []
             for table_name in sorted(config.required_tables):
-                digests = tuple(row.digest for row in iter_row_manifests(connection, table_name, batch_size=config.batch_size))
+                digests = tuple(
+                    row.digest
+                    for row in iter_row_manifests(
+                        connection, table_name, batch_size=config.batch_size
+                    )
+                )
                 ordered.extend(digests)
                 tables.append(table_manifest(connection, table_name, row_digests=digests))
         pinned.recheck()
@@ -414,8 +825,22 @@ def build_source_manifest(path: Path, *, config: SourceConfig | None = None, med
 
 
 __all__ = [
-    "SOURCE_TABLES", "REQUIRED_SOURCE_COLUMNS", "SourceError", "SourceConfig", "SourceStat",
-    "ColumnManifest", "IndexManifest", "TableManifest", "RowManifest", "SourceManifest",
-    "open_source", "source_file_sha256", "validate_source", "table_manifest", "schema_manifest",
-    "schema_signature", "iter_row_manifests", "build_source_manifest",
+    "SOURCE_TABLES",
+    "REQUIRED_SOURCE_COLUMNS",
+    "SourceError",
+    "SourceConfig",
+    "SourceStat",
+    "ColumnManifest",
+    "IndexManifest",
+    "TableManifest",
+    "RowManifest",
+    "SourceManifest",
+    "open_source",
+    "source_file_sha256",
+    "validate_source",
+    "table_manifest",
+    "schema_manifest",
+    "schema_signature",
+    "iter_row_manifests",
+    "build_source_manifest",
 ]

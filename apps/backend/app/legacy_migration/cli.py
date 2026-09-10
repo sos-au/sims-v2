@@ -1,4 +1,5 @@
 """Explicit, operator-facing commands for per-centre legacy migration."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 from app.legacy_migration.reconcile import (
     compare_source_target,
     export_run,
@@ -22,7 +24,6 @@ from app.legacy_migration.reconcile import (
 )
 from app.legacy_migration.reports import publish_check, read_final_report
 from app.legacy_migration.source import SourceConfig, build_source_manifest
-from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 
 
 def _path(value: str) -> Path:
@@ -43,7 +44,9 @@ def _common_source(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m app.legacy_migration", description="Controlled per-centre legacy migration")
+    parser = argparse.ArgumentParser(
+        prog="python -m app.legacy_migration", description="Controlled per-centre legacy migration"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     inspect = commands.add_parser("inspect", help="inspect an immutable source")
     _required(inspect, "--source-db")
@@ -82,12 +85,15 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--qr-key-fingerprint", help="destination SECRET_KEY fingerprint")
     return parser
 
+
 def _manifest_payload(source_db: Path, source_media: Path) -> tuple[dict[str, Any], str]:
     source_db = safe_path(source_db, must_exist=True)
     source_media = safe_path(source_media, must_exist=True, directory=True)
     media = build_media_manifest(source_media)
     media_digest = media_manifest_digest(media)
-    manifest = build_source_manifest(source_db, config=SourceConfig(), media_manifest_digest=media_digest)
+    manifest = build_source_manifest(
+        source_db, config=SourceConfig(), media_manifest_digest=media_digest
+    )
     payload = dataclasses.asdict(manifest)
     payload["source_path"] = str(source_db)
     payload["media_manifest_digest"] = media_digest
@@ -140,9 +146,14 @@ def _read_decisions(path: Path) -> tuple[dict[str, Any], ...]:
     values = _read_bounded_json(path)
     if isinstance(values, dict):
         values = values.get("decisions")
-    if not isinstance(values, list) or len(values) > 10_000 or not all(isinstance(value, dict) for value in values):
+    if (
+        not isinstance(values, list)
+        or len(values) > 10_000
+        or not all(isinstance(value, dict) for value in values)
+    ):
         raise ValueError("decisions must be a bounded JSON list or object")
     return tuple(values)
+
 
 def _write_snapshot(source_db: Path, source_media: Path, run_path: Path) -> dict[str, Any]:
     run_root = safe_path(run_path)
@@ -156,11 +167,17 @@ def _write_snapshot(source_db: Path, source_media: Path, run_path: Path) -> dict
         raise
 
 
-def _write_snapshot_unchecked(source_db: Path, source_media: Path, run_path: Path) -> dict[str, Any]:
+def _write_snapshot_unchecked(
+    source_db: Path, source_media: Path, run_path: Path
+) -> dict[str, Any]:
     source_db = safe_path(source_db, must_exist=True)
     source_media = safe_path(source_media, must_exist=True, directory=True)
     run_path = safe_path(run_path)
-    if source_media == run_path or source_media in run_path.parents or run_path in source_media.parents:
+    if (
+        source_media == run_path
+        or source_media in run_path.parents
+        or run_path in source_media.parents
+    ):
         raise ValueError("snapshot run path must be outside source media")
     if os.path.lexists(run_path):
         raise ValueError("run path already exists")
@@ -181,7 +198,13 @@ def _write_snapshot_unchecked(source_db: Path, source_media: Path, run_path: Pat
             target = media_target / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, target)
-            media_manifest.append({"relative_path": relative.as_posix(), "sha256": hashlib.sha256(item.read_bytes()).hexdigest(), "size": item.stat().st_size})
+            media_manifest.append(
+                {
+                    "relative_path": relative.as_posix(),
+                    "sha256": hashlib.sha256(item.read_bytes()).hexdigest(),
+                    "size": item.stat().st_size,
+                }
+            )
     copied_sha256 = hashlib.sha256((run_path / "source.sqlite").read_bytes()).hexdigest()
     if copied_sha256 != payload["source_sha256"]:
         shutil.rmtree(run_path)
@@ -190,20 +213,48 @@ def _write_snapshot_unchecked(source_db: Path, source_media: Path, run_path: Pat
     if copied_media_digest != media_digest:
         shutil.rmtree(run_path)
         raise ValueError("source media changed while snapshot was copied")
-    (run_path / "source-manifest.json").write_text(json.dumps(payload, default=str, sort_keys=True) + "\n", encoding="utf-8")
-    (run_path / "media-manifest.json").write_text(json.dumps(media_manifest, sort_keys=True) + "\n", encoding="utf-8")
+    (run_path / "source-manifest.json").write_text(
+        json.dumps(payload, default=str, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (run_path / "media-manifest.json").write_text(
+        json.dumps(media_manifest, sort_keys=True) + "\n", encoding="utf-8"
+    )
     for item in sorted(run_path.rglob("*"), key=lambda path: len(path.parts), reverse=True):
         if item.is_file():
             item.chmod(0o400)
         elif item.is_dir():
             item.chmod(0o500)
     run_path.chmod(0o500)
-    return {"source_digest": payload["source_sha256"], "media_digest": media_digest, "tables": len(payload["tables"])}
+    return {
+        "source_digest": payload["source_sha256"],
+        "media_digest": media_digest,
+        "tables": len(payload["tables"]),
+    }
 
 
 def _summary(payload: dict[str, Any]) -> None:
-    safe = {key: value for key, value in payload.items() if key in {"status", "source_digest", "media_digest", "reconciliation_digest", "candidate_digest", "tables", "accepted", "counts", "receipt", "source_db_sha256", "target_db_sha256", "source_canonical_sha256", "target_canonical_sha256"}}
+    safe = {
+        key: value
+        for key, value in payload.items()
+        if key
+        in {
+            "status",
+            "source_digest",
+            "media_digest",
+            "reconciliation_digest",
+            "candidate_digest",
+            "tables",
+            "accepted",
+            "counts",
+            "receipt",
+            "source_db_sha256",
+            "target_db_sha256",
+            "source_canonical_sha256",
+            "target_canonical_sha256",
+        }
+    }
     print(json.dumps(safe, sort_keys=True, separators=(",", ":")))
+
 
 def _retain_rehearsal_evidence(result: Any, run_path: Path) -> None:
     run_path = safe_path(run_path)
@@ -224,13 +275,20 @@ def _retain_rehearsal_evidence(result: Any, run_path: Path) -> None:
     if source.exists():
         raise RuntimeError("failed to remove rehearsal staging evidence")
 
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         validate_stage_registry()
         if args.command == "inspect":
             payload, media_digest = _manifest_payload(args.source_db, args.source_media)
-            _summary({"source_digest": payload["source_sha256"], "media_digest": media_digest, "tables": len(payload["tables"])})
+            _summary(
+                {
+                    "source_digest": payload["source_sha256"],
+                    "media_digest": media_digest,
+                    "tables": len(payload["tables"]),
+                }
+            )
             return 0
         if args.command == "snapshot":
             _summary(_write_snapshot(args.source_db, args.source_media, args.run_path))
@@ -241,9 +299,17 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("rehearsal destination already exists")
             source_media = safe_path(args.source_media, must_exist=True, directory=True)
             rehearsal_run_path = safe_path(args.run_path)
-            if source_media == rehearsal_run_path or source_media in rehearsal_run_path.parents or rehearsal_run_path in source_media.parents:
+            if (
+                source_media == rehearsal_run_path
+                or source_media in rehearsal_run_path.parents
+                or rehearsal_run_path in source_media.parents
+            ):
                 raise ValueError("rehearsal run path must be outside source media")
-            if rehearsal_destination == rehearsal_run_path or rehearsal_destination in rehearsal_run_path.parents or rehearsal_run_path in rehearsal_destination.parents:
+            if (
+                rehearsal_destination == rehearsal_run_path
+                or rehearsal_destination in rehearsal_run_path.parents
+                or rehearsal_run_path in rehearsal_destination.parents
+            ):
                 raise ValueError("rehearsal destination and run path must be separate")
             decisions: tuple[dict[str, Any], ...] = ()
             if args.decisions:
@@ -251,13 +317,26 @@ def main(argv: list[str] | None = None) -> int:
             if not args.application_revision:
                 raise ValueError("--application-revision is required")
             from app.legacy_migration.runner import run_migration
+
             rehearsal_destination.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(
                 prefix="legacy-rehearsal-",
                 dir=rehearsal_destination.parent,
             ) as temporary:
-                rehearsal_archive = Path(temporary) / "retired-archive.zip" if args.archive else None
-                result = run_migration(args.source_db, source_media, rehearsal_destination, source_system=args.source_system, application_revision=args.application_revision, decisions=decisions, archive_destination=rehearsal_archive, passphrase_file=args.passphrase_file, publish=False)
+                rehearsal_archive = (
+                    Path(temporary) / "retired-archive.zip" if args.archive else None
+                )
+                result = run_migration(
+                    args.source_db,
+                    source_media,
+                    rehearsal_destination,
+                    source_system=args.source_system,
+                    application_revision=args.application_revision,
+                    decisions=decisions,
+                    archive_destination=rehearsal_archive,
+                    passphrase_file=args.passphrase_file,
+                    publish=False,
+                )
                 _retain_rehearsal_evidence(result, rehearsal_run_path)
             if args.archive and result.status.value in {"SEALED", "SUCCEEDED"}:
                 archive_output = safe_path(args.archive)
@@ -265,7 +344,10 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError("archive output must be outside source media")
                 if os.path.lexists(archive_output):
                     raise ValueError("archive output already exists")
-                if archive_output == rehearsal_run_path or rehearsal_run_path in archive_output.parents:
+                if (
+                    archive_output == rehearsal_run_path
+                    or rehearsal_run_path in archive_output.parents
+                ):
                     raise ValueError("archive output must be outside run path")
                 staged_archive = rehearsal_run_path / "retired-archive.zip"
                 if not staged_archive.is_file():
@@ -273,13 +355,26 @@ def main(argv: list[str] | None = None) -> int:
                 shutil.copy2(staged_archive, archive_output)
                 archive_output.chmod(0o400)
             report = read_final_report(rehearsal_run_path)
-            candidate = json.loads((rehearsal_run_path / "candidate-manifest.json").read_text(encoding="utf-8")) if (rehearsal_run_path / "candidate-manifest.json").is_file() else {}
-            payload = {"status": result.status.value, "reconciliation_digest": report.get("reconciliation_digest"), "candidate_digest": candidate.get("candidate_digest"), "stages": len(result.stages)}
+            candidate = (
+                json.loads(
+                    (rehearsal_run_path / "candidate-manifest.json").read_text(encoding="utf-8")
+                )
+                if (rehearsal_run_path / "candidate-manifest.json").is_file()
+                else {}
+            )
+            payload = {
+                "status": result.status.value,
+                "reconciliation_digest": report.get("reconciliation_digest"),
+                "candidate_digest": candidate.get("candidate_digest"),
+                "stages": len(result.stages),
+            }
             _summary(payload)
             return 0 if result.status.value in {"SEALED", "SUCCEEDED"} else 2
         if args.command == "export":
             output = export_run(args.run_path, args.output, passphrase_file=args.passphrase_file)
-            manifest = json.loads((args.run_path / "candidate-manifest.json").read_text(encoding="utf-8"))
+            manifest = json.loads(
+                (args.run_path / "candidate-manifest.json").read_text(encoding="utf-8")
+            )
             _summary({"status": "SUCCESS", "candidate_digest": manifest.get("candidate_digest")})
             return 0
         if args.command == "import":
@@ -292,27 +387,84 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError("compare databases must be existing regular files")
             if (args.source_projection is None) != (args.target_projection is None):
                 raise ValueError("source and target projections must be supplied together")
-            source_projection = _read_projection(args.source_projection) if args.source_projection else None
-            target_projection = _read_projection(args.target_projection) if args.target_projection else None
-            result = compare_source_target(args.source_db, args.destination_db, source_projection=source_projection, target_projection=target_projection)
+            source_projection = (
+                _read_projection(args.source_projection) if args.source_projection else None
+            )
+            target_projection = (
+                _read_projection(args.target_projection) if args.target_projection else None
+            )
+            result = compare_source_target(
+                args.source_db,
+                args.destination_db,
+                source_projection=source_projection,
+                target_projection=target_projection,
+            )
             status = "SUCCESS" if result["ok"] else "BLOCKED"
             comparison_payload = {
-                "source": {"counts": result["source_counts"], "canonical_sha256": result["source_canonical_sha256"], "database_sha256": result["source_db_sha256"]},
-                "target": {"counts": result["target_counts"], "canonical_sha256": result["target_canonical_sha256"], "database_sha256": result["target_db_sha256"]},
+                "source": {
+                    "counts": result["source_counts"],
+                    "canonical_sha256": result["source_canonical_sha256"],
+                    "database_sha256": result["source_db_sha256"],
+                },
+                "target": {
+                    "counts": result["target_counts"],
+                    "canonical_sha256": result["target_canonical_sha256"],
+                    "database_sha256": result["target_db_sha256"],
+                },
             }
             summary_digest = reconciliation_payload_digest(comparison_payload)
-            _summary({"status": status, "counts": {"source": sum(result["source_counts"].values()), "target": sum(result["target_counts"].values())}, "source_db_sha256": result["source_db_sha256"], "target_db_sha256": result["target_db_sha256"], "source_canonical_sha256": result["source_canonical_sha256"], "target_canonical_sha256": result["target_canonical_sha256"], "reconciliation_digest": summary_digest})
+            _summary(
+                {
+                    "status": status,
+                    "counts": {
+                        "source": sum(result["source_counts"].values()),
+                        "target": sum(result["target_counts"].values()),
+                    },
+                    "source_db_sha256": result["source_db_sha256"],
+                    "target_db_sha256": result["target_db_sha256"],
+                    "source_canonical_sha256": result["source_canonical_sha256"],
+                    "target_canonical_sha256": result["target_canonical_sha256"],
+                    "reconciliation_digest": summary_digest,
+                }
+            )
             return 0 if result["ok"] else 2
         if args.command == "report":
             report = read_final_report(args.run_path)
-            _summary({"status": report["status"], "counts": report.get("counts", {}), "reconciliation_digest": report.get("reconciliation_digest")})
+            _summary(
+                {
+                    "status": report["status"],
+                    "counts": report.get("counts", {}),
+                    "reconciliation_digest": report.get("reconciliation_digest"),
+                }
+            )
             return 0 if report["status"] == "SUCCESS" else 2 if report["status"] == "BLOCKED" else 1
         if args.command == "publish-check":
-            result = publish_check(args.run, approve=args.approve, destination=args.destination_db, receipt=args.receipt, destination_qr_digest_key_fingerprint=args.qr_key_fingerprint, passphrase_file=args.passphrase_file)
-            _summary({"status": result["status"], "accepted": result["status"] == "SUCCESS", "candidate_digest": result["candidate_digest"], "receipt": result["receipt"]})
+            result = publish_check(
+                args.run,
+                approve=args.approve,
+                destination=args.destination_db,
+                receipt=args.receipt,
+                destination_qr_digest_key_fingerprint=args.qr_key_fingerprint,
+                passphrase_file=args.passphrase_file,
+            )
+            _summary(
+                {
+                    "status": result["status"],
+                    "accepted": result["status"] == "SUCCESS",
+                    "candidate_digest": result["candidate_digest"],
+                    "receipt": result["receipt"],
+                }
+            )
             return 0 if result["status"] == "SUCCESS" else 2
     except Exception as error:
-        print(json.dumps({"status": "FAILED", "error": type(error).__name__}, sort_keys=True, separators=(",", ":")), file=sys.stderr)
+        print(
+            json.dumps(
+                {"status": "FAILED", "error": type(error).__name__},
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            file=sys.stderr,
+        )
         return 1
     return 1
 

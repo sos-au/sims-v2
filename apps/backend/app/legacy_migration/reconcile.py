@@ -1,4 +1,5 @@
 """Deterministic reconciliation and candidate sealing for legacy migrations."""
+
 from __future__ import annotations
 
 import hashlib
@@ -19,6 +20,7 @@ from app.legacy_migration.archive import verify_archive
 from app.legacy_migration.ledger import DispositionLedger
 from app.legacy_migration.source import SOURCE_TABLES
 from app.legacy_migration.types import Disposition
+
 _SQLITE_SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 MAX_EXPORT_MEMBERS = 10_000
 MAX_EXPORT_TOTAL_BYTES = 8 * 1024 * 1024 * 1024
@@ -35,7 +37,11 @@ def safe_path(path: Path, *, must_exist: bool = False, directory: bool = False) 
             break
         if os.path.lexists(parent) and parent.is_symlink():
             raise ValueError(f"unsafe symlink parent: {parent}")
-    if must_exist and (not candidate.exists() or (directory and not candidate.is_dir()) or (not directory and not candidate.is_file())):
+    if must_exist and (
+        not candidate.exists()
+        or (directory and not candidate.is_dir())
+        or (not directory and not candidate.is_file())
+    ):
         raise ValueError(f"path does not meet required type: {candidate}")
     return candidate
 
@@ -76,11 +82,24 @@ def _parse_bounded_json(raw: bytes, *, max_bytes: int = 8 * 1024 * 1024) -> Any:
 def _read_bounded_json(path: Path, *, max_bytes: int = 8 * 1024 * 1024) -> Any:
     safe_file = safe_path(path, must_exist=True)
     return _parse_bounded_json(safe_file.read_bytes(), max_bytes=max_bytes)
+
+
 _HEX = frozenset("0123456789abcdef")
-_OPERATIONAL_KEYS = frozenset({
-    "run_id", "created_at", "updated_at", "timestamp", "timestamps", "ciphertext",
-    "source_path", "target_path", "sqlite_path", "provenance", "operational_provenance",
-})
+_OPERATIONAL_KEYS = frozenset(
+    {
+        "run_id",
+        "created_at",
+        "updated_at",
+        "timestamp",
+        "timestamps",
+        "ciphertext",
+        "source_path",
+        "target_path",
+        "sqlite_path",
+        "provenance",
+        "operational_provenance",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +118,10 @@ class StageSpec:
             raise ValueError(f"stage {self.name} must declare source tables read")
         if not self.target_models and not self.artefacts:
             raise ValueError(f"stage {self.name} must declare target models or artefacts written")
-        if any(not isinstance(value, str) or not value.strip() for value in (*self.source_tables, *self.target_models, *self.artefacts)):
+        if any(
+            not isinstance(value, str) or not value.strip()
+            for value in (*self.source_tables, *self.target_models, *self.artefacts)
+        ):
             raise ValueError(f"stage {self.name} contains an empty declaration")
         object.__setattr__(self, "source_tables", tuple(self.source_tables))
         object.__setattr__(self, "target_models", tuple(self.target_models))
@@ -107,21 +129,106 @@ class StageSpec:
 
 
 _FIXED_STAGE_DATA = (
-    ("reference", ("configmgmt_codes", "configmgmt_centre", "configmgmt_address"), ("centre", "legacy_configuration_code", "suburb", "event_type", "seva_area"), ()),
-    ("identities", ("configmgmt_sotsuser", "configmgmt_sotsgroup", "configmgmt_sotsuser_groups", "configmgmt_sotsuser_user_permissions", "auth_group", "auth_group_permissions", "auth_permission", "django_content_type"), ("user", "identity_account", "local_credential", "role", "user_centre_role", "role_permission"), ("resolved-decisions.json",)),
-    ("people", ("sangat_person", "sangat_family", "sangat_family_member"), ("sangat", "sangat_address", "family", "family_sangat"), ("ledger.jsonl",)),
-    ("sevadars", ("sevamgmt_sevadar", "sevamgmt_sevadar_languages"), ("sevadar", "language", "sevadar_language", "emergency_contact", "qr_credential", "external_identifier_alias"), ("ledger.jsonl",)),
+    (
+        "reference",
+        ("configmgmt_codes", "configmgmt_centre", "configmgmt_address"),
+        ("centre", "legacy_configuration_code", "suburb", "event_type", "seva_area"),
+        (),
+    ),
+    (
+        "identities",
+        (
+            "configmgmt_sotsuser",
+            "configmgmt_sotsgroup",
+            "configmgmt_sotsuser_groups",
+            "configmgmt_sotsuser_user_permissions",
+            "auth_group",
+            "auth_group_permissions",
+            "auth_permission",
+            "django_content_type",
+        ),
+        (
+            "user",
+            "identity_account",
+            "local_credential",
+            "role",
+            "user_centre_role",
+            "role_permission",
+        ),
+        ("resolved-decisions.json",),
+    ),
+    (
+        "people",
+        ("sangat_person", "sangat_family", "sangat_family_member"),
+        ("sangat", "sangat_address", "family", "family_sangat"),
+        ("ledger.jsonl",),
+    ),
+    (
+        "sevadars",
+        ("sevamgmt_sevadar", "sevamgmt_sevadar_languages"),
+        (
+            "sevadar",
+            "language",
+            "sevadar_language",
+            "emergency_contact",
+            "qr_credential",
+            "external_identifier_alias",
+        ),
+        ("ledger.jsonl",),
+    ),
     ("cards", ("sevamgmt_sevadar_idcard",), ("id_card", "id_card_event"), ("ledger.jsonl",)),
-    ("evidence", ("sevamgmt_certificate", "sevamgmt_sevadar_certificate", "sevamgmt_sevadardoc", "sevamgmt_sevadar_document"), ("document", "certificate", "sevadar_document"), ("media-ledger.jsonl",)),
-    ("operations", ("sevamgmt_event", "sevamgmt_seva_area_detail", "sevamgmt_seva", "sevamgmt_waitlist"), ("event", "seva", "waitlist_type", "waitlist_entry", "waitlist_seva_restriction", "waitlist_contact_attempt"), ("ledger.jsonl",)),
-    ("attendance", ("attandancemgmt_attendance", "attandancemgmt_sangat_attendance"), ("sevadar_attendance", "sangat_attendance"), ("ledger.jsonl",)),
-    ("archive", ("sevamgmt_sevadar_availability", "sevamgmt_skill", "sevamgmt_sevadar_skills", "configmgmt_dataimport", "django_admin_log", "django_migrations", "django_session"), (), ("retired-archive.zip",)),
+    (
+        "evidence",
+        (
+            "sevamgmt_certificate",
+            "sevamgmt_sevadar_certificate",
+            "sevamgmt_sevadardoc",
+            "sevamgmt_sevadar_document",
+        ),
+        ("document", "certificate", "sevadar_document"),
+        ("media-ledger.jsonl",),
+    ),
+    (
+        "operations",
+        ("sevamgmt_event", "sevamgmt_seva_area_detail", "sevamgmt_seva", "sevamgmt_waitlist"),
+        (
+            "event",
+            "seva",
+            "waitlist_type",
+            "waitlist_entry",
+            "waitlist_seva_restriction",
+            "waitlist_contact_attempt",
+        ),
+        ("ledger.jsonl",),
+    ),
+    (
+        "attendance",
+        ("attandancemgmt_attendance", "attandancemgmt_sangat_attendance"),
+        ("sevadar_attendance", "sangat_attendance"),
+        ("ledger.jsonl",),
+    ),
+    (
+        "archive",
+        (
+            "sevamgmt_sevadar_availability",
+            "sevamgmt_skill",
+            "sevamgmt_sevadar_skills",
+            "configmgmt_dataimport",
+            "django_admin_log",
+            "django_migrations",
+            "django_session",
+        ),
+        (),
+        ("retired-archive.zip",),
+    ),
 )
 FIXED_STAGE_REGISTRY = tuple(StageSpec(*item) for item in _FIXED_STAGE_DATA)
 STAGE_REGISTRY = FIXED_STAGE_REGISTRY
 
 
-def validate_stage_registry(registry: Iterable[StageSpec] = FIXED_STAGE_REGISTRY) -> tuple[StageSpec, ...]:
+def validate_stage_registry(
+    registry: Iterable[StageSpec] = FIXED_STAGE_REGISTRY,
+) -> tuple[StageSpec, ...]:
     stages = tuple(registry)
     if not stages or len({stage.name for stage in stages}) != len(stages):
         raise ValueError("stage registry must contain unique non-empty stages")
@@ -139,10 +246,19 @@ def validate_stage_registry(registry: Iterable[StageSpec] = FIXED_STAGE_REGISTRY
 
 def _normalise(value: Any, *, root: bool = False) -> Any:
     if isinstance(value, Mapping):
-        return {str(key): _normalise(item) for key, item in sorted(value.items(), key=lambda item: str(item[0])) if str(key) not in _OPERATIONAL_KEYS}
+        return {
+            str(key): _normalise(item)
+            for key, item in sorted(value.items(), key=lambda item: str(item[0]))
+            if str(key) not in _OPERATIONAL_KEYS
+        }
     if isinstance(value, (list, tuple, set, frozenset)):
         values = [_normalise(item) for item in value]
-        return sorted(values, key=lambda item: json.dumps(item, ensure_ascii=True, sort_keys=True, separators=(",", ":")))
+        return sorted(
+            values,
+            key=lambda item: json.dumps(
+                item, ensure_ascii=True, sort_keys=True, separators=(",", ":")
+            ),
+        )
     if hasattr(value, "value"):
         return _normalise(value.value)
     if isinstance(value, Path):
@@ -152,7 +268,18 @@ def _normalise(value: Any, *, root: bool = False) -> Any:
     return value
 
 
-def reconciliation_payload(*, source: Mapping[str, Any] | None = None, target: Mapping[str, Any] | None = None, ledger: Iterable[Mapping[str, Any]] = (), media: Iterable[Mapping[str, Any]] = (), archive: Iterable[Mapping[str, Any]] = (), security_retired: Iterable[Mapping[str, Any]] = (), decisions: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), checks: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def reconciliation_payload(
+    *,
+    source: Mapping[str, Any] | None = None,
+    target: Mapping[str, Any] | None = None,
+    ledger: Iterable[Mapping[str, Any]] = (),
+    media: Iterable[Mapping[str, Any]] = (),
+    archive: Iterable[Mapping[str, Any]] = (),
+    security_retired: Iterable[Mapping[str, Any]] = (),
+    decisions: Iterable[Mapping[str, Any]] = (),
+    issues: Iterable[Mapping[str, Any]] = (),
+    checks: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build semantic inputs only; IDs and operational provenance are excluded."""
     rows = [dict(row) for row in ledger]
     media_rows = [dict(row) for row in media]
@@ -174,8 +301,11 @@ def reconciliation_payload(*, source: Mapping[str, Any] | None = None, target: M
 
 
 def reconciliation_payload_digest(payload: Mapping[str, Any]) -> str:
-    encoded = json.dumps(_normalise(payload), ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    encoded = json.dumps(
+        _normalise(payload), ensure_ascii=True, sort_keys=True, separators=(",", ":")
+    ).encode()
     return hashlib.sha256(b"legacy-reconciliation-payload-v2\0" + encoded).hexdigest()
+
 
 semantic_reconciliation_digest = reconciliation_payload_digest
 
@@ -198,18 +328,34 @@ def _reject_sqlite_sidecars(path: Path) -> None:
         if os.path.lexists(sidecar):
             raise ValueError("SQLite sidecar files are not allowed")
 
+
 def _count_rows(path: Path) -> dict[str, int]:
     with sqlite3.connect(path) as connection:
-        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        return {table: int(connection.execute(f' SELECT count(*) FROM "{table}"').fetchone()[0]) for table in sorted(tables) if not table.startswith("sqlite_")}
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        return {
+            table: int(connection.execute(f' SELECT count(*) FROM "{table}"').fetchone()[0])
+            for table in sorted(tables)
+            if not table.startswith("sqlite_")
+        }
 
 
-def run_target_checks(target: Path | sqlite3.Connection, *, expected_alembic_head: str | None = None, uniqueness: Sequence[tuple[str, Sequence[str]]] = (), invariants: Iterable[tuple[str, str]] = ()) -> dict[str, Any]:
+def run_target_checks(
+    target: Path | sqlite3.Connection,
+    *,
+    expected_alembic_head: str | None = None,
+    uniqueness: Sequence[tuple[str, Sequence[str]]] = (),
+    invariants: Iterable[tuple[str, str]] = (),
+) -> dict[str, Any]:
     """Run bounded SQLite integrity, FK, head, uniqueness and business checks."""
     close = False
     if isinstance(target, (str, Path)):
         database = safe_path(Path(target), must_exist=True)
-        sidecars = any(os.path.lexists(f"{database}{suffix}") for suffix in _SQLITE_SIDECAR_SUFFIXES)
+        sidecars = any(
+            os.path.lexists(f"{database}{suffix}") for suffix in _SQLITE_SIDECAR_SUFFIXES
+        )
         mode = "mode=ro" if sidecars else "mode=ro&immutable=1"
         connection = sqlite3.connect(f"file:{database}?{mode}", uri=True)
         close = True
@@ -217,30 +363,63 @@ def run_target_checks(target: Path | sqlite3.Connection, *, expected_alembic_hea
         connection = target
     try:
         integrity = str(connection.execute("PRAGMA integrity_check").fetchone()[0])
-        foreign_keys = [tuple(row) for row in connection.execute("PRAGMA foreign_key_check").fetchmany(1000)]
+        foreign_keys = [
+            tuple(row) for row in connection.execute("PRAGMA foreign_key_check").fetchmany(1000)
+        ]
         alembic_head: str | None = None
-        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='alembic_version'").fetchone():
-            rows = connection.execute("SELECT version_num FROM alembic_version ORDER BY version_num").fetchall()
+        if connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alembic_version'"
+        ).fetchone():
+            rows = connection.execute(
+                "SELECT version_num FROM alembic_version ORDER BY version_num"
+            ).fetchall()
             alembic_head = ",".join(str(row[0]) for row in rows)
         unique_failures: list[str] = []
         for table, columns in uniqueness:
             names = tuple(columns)
             columns_sql = ",".join('"' + name.replace('"', '""') + '"' for name in names)
-            if connection.execute(f'SELECT 1 FROM "{table}" GROUP BY {columns_sql} HAVING count(*) > 1 LIMIT 1').fetchone():
+            if connection.execute(
+                f'SELECT 1 FROM "{table}" GROUP BY {columns_sql} HAVING count(*) > 1 LIMIT 1'
+            ).fetchone():
                 unique_failures.append(f"{table}:{','.join(names)}")
         invariant_failures: list[str] = []
         for name, query in invariants:
             if connection.execute(query).fetchone():
                 invariant_failures.append(name)
-        checks = {"integrity_check": integrity == "ok", "foreign_key_check": not foreign_keys, "alembic_head": alembic_head, "alembic_head_match": expected_alembic_head is None or alembic_head == expected_alembic_head, "uniqueness": not unique_failures, "business_invariants": not invariant_failures, "foreign_key_violations": foreign_keys, "uniqueness_failures": unique_failures, "invariant_failures": invariant_failures}
-        checks["ok"] = all((checks["integrity_check"], checks["foreign_key_check"], checks["alembic_head_match"], checks["uniqueness"], checks["business_invariants"]))
+        checks = {
+            "integrity_check": integrity == "ok",
+            "foreign_key_check": not foreign_keys,
+            "alembic_head": alembic_head,
+            "alembic_head_match": expected_alembic_head is None
+            or alembic_head == expected_alembic_head,
+            "uniqueness": not unique_failures,
+            "business_invariants": not invariant_failures,
+            "foreign_key_violations": foreign_keys,
+            "uniqueness_failures": unique_failures,
+            "invariant_failures": invariant_failures,
+        }
+        checks["ok"] = all(
+            (
+                checks["integrity_check"],
+                checks["foreign_key_check"],
+                checks["alembic_head_match"],
+                checks["uniqueness"],
+                checks["business_invariants"],
+            )
+        )
         return checks
     finally:
         if close:
             connection.close()
 
 
-def reconcile_ledgers(ledger: DispositionLedger | Iterable[Mapping[str, Any]], *, archive_projection: Iterable[Mapping[str, Any]] = (), security_retired: Iterable[Mapping[str, Any]] = (), media_projection: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+def reconcile_ledgers(
+    ledger: DispositionLedger | Iterable[Mapping[str, Any]],
+    *,
+    archive_projection: Iterable[Mapping[str, Any]] = (),
+    security_retired: Iterable[Mapping[str, Any]] = (),
+    media_projection: Iterable[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
     records = list(ledger.records() if isinstance(ledger, DispositionLedger) else ledger)
     archived = list(archive_projection)
     retired = list(security_retired)
@@ -255,7 +434,16 @@ def reconcile_ledgers(ledger: DispositionLedger | Iterable[Mapping[str, Any]], *
         }
     )
     counts = Counter(str(row.get("disposition", "UNKNOWN")) for row in records)
-    media_allowed_dispositions = {"MIGRATE", "REUSE", "RETAIN", "SKIP", "REVIEW", "ARCHIVED_RETIRED", "QUARANTINED", "MISSING_APPROVED"}
+    media_allowed_dispositions = {
+        "MIGRATE",
+        "REUSE",
+        "RETAIN",
+        "SKIP",
+        "REVIEW",
+        "ARCHIVED_RETIRED",
+        "QUARANTINED",
+        "MISSING_APPROVED",
+    }
     invalid_media_dispositions = sorted(
         {
             str(row.get("disposition", "UNKNOWN"))
@@ -264,14 +452,19 @@ def reconcile_ledgers(ledger: DispositionLedger | Iterable[Mapping[str, Any]], *
             or str(row.get("disposition", "UNKNOWN")) not in media_allowed_dispositions
         }
     )
-    media_quarantined = sum(str(row.get("disposition")) in {"QUARANTINED", "REVIEW"} for row in media_rows)
+    media_quarantined = sum(
+        str(row.get("disposition")) in {"QUARANTINED", "REVIEW"} for row in media_rows
+    )
     quarantined = [row for row in records if row.get("disposition") in {"QUARANTINED", "REVIEW"}]
     archive_keys = {str(row.get("archive_ref")) for row in archived if row.get("archive_ref")}
-    archive_refs = {ref for row in records for ref in str(row.get("archive_ref") or "").split("|") if ref}
+    archive_refs = {
+        ref for row in records for ref in str(row.get("archive_ref") or "").split("|") if ref
+    }
     ledger_security_digests = {
         str(row.get("archive_ref")).rsplit("sha256:", 1)[1]
         for row in records
-        if row.get("disposition") == "SECURITY_RETIRED" and "sha256:" in str(row.get("archive_ref") or "")
+        if row.get("disposition") == "SECURITY_RETIRED"
+        and "sha256:" in str(row.get("archive_ref") or "")
     }
     security_digests = sorted(ledger_security_digests)
     ledger_security_row_hashes = {
@@ -295,7 +488,24 @@ def reconcile_ledgers(ledger: DispositionLedger | Iterable[Mapping[str, Any]], *
         archive_missing.append("security_archive_digest_mismatch")
     if ledger_security_row_hashes != projected_security_row_hashes:
         archive_missing.append("security_retired_row_hash_mismatch")
-    return {"counts": dict(sorted(counts.items())), "media_counts": dict(sorted(Counter(str(row.get("disposition", "UNKNOWN")) for row in media_rows).items())), "total": len(records), "archive_projection_count": len(archived), "archive_references_missing": sorted(set(archive_missing)), "security_retired_digests": security_digests, "quarantined_count": len(quarantined) + media_quarantined, "invalid_dispositions": invalid_dispositions, "invalid_media_dispositions": invalid_media_dispositions, "publishable": not invalid_dispositions and not invalid_media_dispositions and not quarantined and not media_quarantined and not archive_missing}
+    return {
+        "counts": dict(sorted(counts.items())),
+        "media_counts": dict(
+            sorted(Counter(str(row.get("disposition", "UNKNOWN")) for row in media_rows).items())
+        ),
+        "total": len(records),
+        "archive_projection_count": len(archived),
+        "archive_references_missing": sorted(set(archive_missing)),
+        "security_retired_digests": security_digests,
+        "quarantined_count": len(quarantined) + media_quarantined,
+        "invalid_dispositions": invalid_dispositions,
+        "invalid_media_dispositions": invalid_media_dispositions,
+        "publishable": not invalid_dispositions
+        and not invalid_media_dispositions
+        and not quarantined
+        and not media_quarantined
+        and not archive_missing,
+    }
 
 
 CANONICAL_MAPPING_FILES = (
@@ -331,18 +541,47 @@ def _mapping_bundle_digest(artefacts: Mapping[str, Any]) -> str:
     return digest.hexdigest()
 
 
-def create_candidate_manifest(run_path: Path, *, run_id: str | None = None, reconciliation: Mapping[str, Any] | None = None, archive_path: Path | None = None, mapping_paths: Iterable[Path] = (), decisions_path: Path | None = None, issue_details_path: Path | None = None) -> Path:
+def create_candidate_manifest(
+    run_path: Path,
+    *,
+    run_id: str | None = None,
+    reconciliation: Mapping[str, Any] | None = None,
+    archive_path: Path | None = None,
+    mapping_paths: Iterable[Path] = (),
+    decisions_path: Path | None = None,
+    issue_details_path: Path | None = None,
+) -> Path:
     root = safe_path(run_path, must_exist=True, directory=True)
     output = root / "candidate-manifest.json"
     if output.exists():
         raise ValueError("candidate manifest already exists and is immutable")
     candidates: list[Path] = []
     target = root / "target"
-    if target.is_dir() and any(_is_sqlite_sidecar(item) for item in target.rglob("*") if item.is_file()):
+    if target.is_dir() and any(
+        _is_sqlite_sidecar(item) for item in target.rglob("*") if item.is_file()
+    ):
         raise ValueError("candidate target contains SQLite sidecar files")
     if target.is_dir():
         candidates.extend(item for item in target.rglob("*") if item.is_file())
-    candidates.extend(item for item in (root / name for name in ("source-manifest.json", "media-manifest.jsonl", "media-references.json", "issues.json", "media-ledger.jsonl", "ledger.jsonl", "disposition.json", "issue-details.jsonl", "resolved-decisions.json", "final-report.json")) if item.is_file())
+    candidates.extend(
+        item
+        for item in (
+            root / name
+            for name in (
+                "source-manifest.json",
+                "media-manifest.jsonl",
+                "media-references.json",
+                "issues.json",
+                "media-ledger.jsonl",
+                "ledger.jsonl",
+                "disposition.json",
+                "issue-details.jsonl",
+                "resolved-decisions.json",
+                "final-report.json",
+            )
+        )
+        if item.is_file()
+    )
     candidates.extend(_mapping_bundle_files(root))
     if archive_path is not None and Path(archive_path).is_file():
         candidates.append(Path(archive_path))
@@ -361,11 +600,17 @@ def create_candidate_manifest(run_path: Path, *, run_id: str | None = None, reco
         except ValueError as error:
             raise ValueError("candidate artefact must be inside run path") from error
         unique[name] = resolved
-    artefacts = {name: {"sha256": _sha256(path), "size": path.stat().st_size} for name, path in sorted(unique.items())}
-    target_database_files = sorted(item for item in target.iterdir() if item.is_file()) if target.is_dir() else []
+    artefacts = {
+        name: {"sha256": _sha256(path), "size": path.stat().st_size}
+        for name, path in sorted(unique.items())
+    }
+    target_database_files = (
+        sorted(item for item in target.iterdir() if item.is_file()) if target.is_dir() else []
+    )
     if len(target_database_files) != 1:
         raise ValueError("candidate target must contain exactly one database file")
     target_database_name = target_database_files[0].relative_to(root).as_posix()
+
     def digest_for(name: str) -> str | None:
         item = unique.get(name)
         return _sha256(item) if item is not None else None
@@ -389,7 +634,9 @@ def create_candidate_manifest(run_path: Path, *, run_id: str | None = None, reco
         "issue_details_sha256": digest_for("issue-details.jsonl"),
         "artefacts": artefacts,
     }
-    manifest["candidate_digest"] = hashlib.sha256(json.dumps(manifest, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    manifest["candidate_digest"] = hashlib.sha256(
+        json.dumps(manifest, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     _write_immutable_json(output, manifest)
     return output
 
@@ -399,7 +646,9 @@ def _write_immutable_json(path: Path, payload: Mapping[str, Any]) -> None:
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n")
+            stream.write(
+                json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n"
+            )
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, 0o400)
@@ -407,10 +656,16 @@ def _write_immutable_json(path: Path, payload: Mapping[str, Any]) -> None:
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+
 def verify_candidate_manifest(path: Path) -> dict[str, Any]:
     manifest_path = safe_path(path, must_exist=True)
     payload = _read_bounded_json(manifest_path)
-    if not isinstance(payload, dict) or len(payload) > 1_000 or payload.get("format") != "legacy-candidate-v2":
+    if (
+        not isinstance(payload, dict)
+        or len(payload) > 1_000
+        or payload.get("format") != "legacy-candidate-v2"
+    ):
         raise ValueError("unsupported candidate manifest")
     artefacts = payload.get("artefacts")
     if not isinstance(artefacts, Mapping) or len(artefacts) > MAX_EXPORT_MEMBERS:
@@ -429,13 +684,20 @@ def verify_candidate_manifest(path: Path) -> dict[str, Any]:
             candidate_path = root / relative
             artefact = candidate_path.resolve()
             artefact.relative_to(root_resolved)
-        except (ValueError, OSError):
+        except ValueError, OSError:
             failures.append(str(name))
             continue
-        if name.startswith("external/") or _is_sqlite_sidecar(relative) or candidate_path.is_symlink() or not candidate_path.is_file():
+        if (
+            name.startswith("external/")
+            or _is_sqlite_sidecar(relative)
+            or candidate_path.is_symlink()
+            or not candidate_path.is_file()
+        ):
             failures.append(name)
             continue
-        if _sha256(artefact) != expected.get("sha256") or artefact.stat().st_size != expected.get("size"):
+        if _sha256(artefact) != expected.get("sha256") or artefact.stat().st_size != expected.get(
+            "size"
+        ):
             failures.append(name)
     if failures:
         raise ValueError("candidate artefact digest mismatch")
@@ -446,7 +708,9 @@ def verify_candidate_manifest(path: Path) -> dict[str, Any]:
         bool(database_name)
         and PurePosixPath(str(database_name)).name == database_name
         and isinstance(database_value, Mapping)
-        and constant_time_equal(str(database_value.get("sha256", "")), str(payload.get("database_sha256", "")))
+        and constant_time_equal(
+            str(database_value.get("sha256", "")), str(payload.get("database_sha256", ""))
+        )
     )
     if "final-report.json" not in artefacts or not database_bound:
         raise ValueError("candidate manifest is missing required evidence")
@@ -464,14 +728,20 @@ def verify_candidate_manifest(path: Path) -> dict[str, Any]:
     if not isinstance(candidate_digest, str) or not candidate_digest:
         raise ValueError("candidate manifest self-digest is required")
     reconciliation = payload.get("reconciliation_payload")
-    if not isinstance(reconciliation, Mapping) or not hmac.compare_digest(str(payload.get("reconciliation_digest", "")), reconciliation_payload_digest(reconciliation)):
+    if not isinstance(reconciliation, Mapping) or not hmac.compare_digest(
+        str(payload.get("reconciliation_digest", "")), reconciliation_payload_digest(reconciliation)
+    ):
         raise ValueError("candidate reconciliation digest mismatch")
     unsigned = dict(payload)
     unsigned.pop("candidate_digest", None)
-    expected_digest = hashlib.sha256(json.dumps(unsigned, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    expected_digest = hashlib.sha256(
+        json.dumps(unsigned, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     if not hmac.compare_digest(candidate_digest, expected_digest):
         raise ValueError("candidate manifest digest mismatch")
     return payload
+
+
 def _bounded_export_files(root: Path) -> list[Path]:
     files: list[Path] = []
     total_bytes = 0
@@ -565,7 +835,9 @@ def import_run(bundle: Path, destination: Path, *, passphrase_file: Path | None 
             member_paths = [_canonical_zip_member(name) for name in names]
             if len(set(names)) != len(names):
                 raise ValueError("export member aliases or directories are not allowed")
-            candidate_info = next((info for info in infos if info.filename == "candidate-manifest.json"), None)
+            candidate_info = next(
+                (info for info in infos if info.filename == "candidate-manifest.json"), None
+            )
             if candidate_info is None:
                 raise ValueError("candidate manifest is required")
             if candidate_info.file_size > 8 * 1024 * 1024:
@@ -574,7 +846,10 @@ def import_run(bundle: Path, destination: Path, *, passphrase_file: Path | None 
             if not isinstance(imported_manifest, Mapping) or len(imported_manifest) > 1_000:
                 raise ValueError("candidate manifest is invalid")
             imported_artefacts = imported_manifest.get("artefacts")
-            if not isinstance(imported_artefacts, Mapping) or len(imported_artefacts) > MAX_EXPORT_MEMBERS:
+            if (
+                not isinstance(imported_artefacts, Mapping)
+                or len(imported_artefacts) > MAX_EXPORT_MEMBERS
+            ):
                 raise ValueError("candidate artefacts are invalid")
             expected_names = set(imported_artefacts) | {"candidate-manifest.json"}
             if set(names) != expected_names:
@@ -615,6 +890,8 @@ def import_run(bundle: Path, destination: Path, *, passphrase_file: Path | None 
         output.rmdir()
         raise
     return output
+
+
 def _typed_sqlite_value(value: Any) -> list[Any]:
     if value is None:
         return ["null", None]
@@ -627,6 +904,7 @@ def _typed_sqlite_value(value: Any) -> list[Any]:
     if isinstance(value, float):
         return ["real", value]
     return ["text", str(value)]
+
 
 def _canonical_db_digest(path: Path) -> tuple[dict[str, int], str]:
     path = Path(path).expanduser()
@@ -651,16 +929,24 @@ def _canonical_db_digest(path: Path) -> tuple[dict[str, int], str]:
                 typed_row = [_typed_sqlite_value(value) for value in raw_row]
                 pending.append((json.dumps(typed_row, ensure_ascii=True, separators=(",", ":")),))
                 if len(pending) >= 4096:
-                    connection.executemany("INSERT INTO _legacy_digest_rows (row_key) VALUES (?)", pending)
+                    connection.executemany(
+                        "INSERT INTO _legacy_digest_rows (row_key) VALUES (?)", pending
+                    )
                     connection.commit()
                     pending.clear()
             if pending:
-                connection.executemany("INSERT INTO _legacy_digest_rows (row_key) VALUES (?)", pending)
+                connection.executemany(
+                    "INSERT INTO _legacy_digest_rows (row_key) VALUES (?)", pending
+                )
                 connection.commit()
-            header = json.dumps([table, columns], ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+            header = json.dumps(
+                [table, columns], ensure_ascii=True, sort_keys=True, separators=(",", ":")
+            )
             digest.update((header[:-1] + ",[").encode())
             count = 0
-            for (row_key,) in connection.execute("SELECT row_key FROM _legacy_digest_rows ORDER BY row_key"):
+            for (row_key,) in connection.execute(
+                "SELECT row_key FROM _legacy_digest_rows ORDER BY row_key"
+            ):
                 if count:
                     digest.update(b",")
                 digest.update(row_key.encode())
@@ -669,6 +955,8 @@ def _canonical_db_digest(path: Path) -> tuple[dict[str, int], str]:
             counts[table] = count
         connection.execute("DROP TABLE _legacy_digest_rows")
     return counts, digest.hexdigest()
+
+
 def _database_projection_rows(path: Path) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as connection:
@@ -687,7 +975,9 @@ def _database_projection_rows(path: Path) -> list[dict[str, str]]:
                     sort_keys=True,
                     separators=(",", ":"),
                 )
-                rows.append({"table": table, "key": key, "digest": hashlib.sha256(key.encode()).hexdigest()})
+                rows.append(
+                    {"table": table, "key": key, "digest": hashlib.sha256(key.encode()).hexdigest()}
+                )
                 if len(rows) > MAX_EXPORT_MEMBERS:
                     raise ValueError("projection contains too many database rows")
     return sorted(rows, key=lambda row: (row["table"], row["key"]))
@@ -699,7 +989,6 @@ def _stable_canonical_db_digest(path: Path) -> tuple[dict[str, int], str, str]:
     if _sha256(path) != initial_digest:
         raise ValueError("database changed during reconciliation")
     return counts, canonical, initial_digest
-
 
 
 def _validate_projection_content(projection: Mapping[str, Any]) -> dict[str, int]:
@@ -717,7 +1006,13 @@ def _validate_projection_content(projection: Mapping[str, Any]) -> dict[str, int
         raise ValueError("projection canonical schema is incomplete")
     normalised_counts: dict[str, int] = {}
     for table, count in counts.items():
-        if not isinstance(table, str) or not table or not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        if (
+            not isinstance(table, str)
+            or not table
+            or not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+        ):
             raise ValueError("projection counts are invalid")
         normalised_counts[table] = count
     observed_counts: Counter[str] = Counter()
@@ -742,7 +1037,9 @@ def _validate_projection_content(projection: Mapping[str, Any]) -> dict[str, int
     expected_counts = {table: count for table, count in normalised_counts.items() if count}
     if dict(sorted(observed_counts.items())) != dict(sorted(expected_counts.items())):
         raise ValueError("projection counts do not match row records")
-    expected_projection_digest = reconciliation_payload_digest({"counts": normalised_counts, "rows": rows})
+    expected_projection_digest = reconciliation_payload_digest(
+        {"counts": normalised_counts, "rows": rows}
+    )
     if not hmac.compare_digest(canonical, expected_projection_digest):
         raise ValueError("projection canonical digest does not match row records")
     return normalised_counts
@@ -765,14 +1062,21 @@ def compare_source_target(
     if source_projection is not None and target_projection is not None:
         source_db_sha256 = _sha256(source_db)
         target_db_sha256 = _sha256(target_db)
-        if source_projection.get("database_sha256") != source_db_sha256 or target_projection.get("database_sha256") != target_db_sha256:
+        if (
+            source_projection.get("database_sha256") != source_db_sha256
+            or target_projection.get("database_sha256") != target_db_sha256
+        ):
             raise ValueError("projections are not bound to supplied databases")
         source_projection_counts = _validate_projection_content(source_projection)
         target_projection_counts = _validate_projection_content(target_projection)
         if _sha256(source_db) != source_db_sha256 or _sha256(target_db) != target_db_sha256:
             raise ValueError("database changed during reconciliation")
-        source_database_counts, source_database_canonical, stable_source_digest = _stable_canonical_db_digest(source_db)
-        target_database_counts, target_database_canonical, stable_target_digest = _stable_canonical_db_digest(target_db)
+        source_database_counts, source_database_canonical, stable_source_digest = (
+            _stable_canonical_db_digest(source_db)
+        )
+        target_database_counts, target_database_canonical, stable_target_digest = (
+            _stable_canonical_db_digest(target_db)
+        )
         if stable_source_digest != source_db_sha256 or stable_target_digest != target_db_sha256:
             raise ValueError("projections are not bound to supplied databases")
         source_projection_rows = source_projection.get("rows")
@@ -809,13 +1113,16 @@ def compare_source_target(
         "target_database_canonical_sha256": target_database_canonical,
         "canonical_match": hmac.compare_digest(source_canonical, target_canonical),
         "projection_rows_match": projection_rows_match,
-        "ok": source_counts == target_counts and hmac.compare_digest(source_canonical, target_canonical) and projection_rows_match,
+        "ok": source_counts == target_counts
+        and hmac.compare_digest(source_canonical, target_canonical)
+        and projection_rows_match,
         "matching_tables": sorted(set(source_counts) & set(target_counts)),
     }
 
 
 def constant_time_equal(left: str, right: str) -> bool:
     return hmac.compare_digest(str(left), str(right))
+
 
 reconcile_run = reconciliation_payload
 build_reconciliation_payload = reconciliation_payload
@@ -824,4 +1131,27 @@ build_candidate_manifest = create_candidate_manifest
 export_artifacts = export_run
 import_artifacts = import_run
 
-__all__ = ["FIXED_STAGE_REGISTRY", "STAGE_REGISTRY", "StageSpec", "build_candidate_manifest", "build_reconciliation_payload", "compare_source_target", "constant_time_equal", "create_candidate_manifest", "export_artifacts", "export_run", "import_artifacts", "import_run", "reconcile_ledgers", "reconcile_run", "reconciliation_digest", "reconciliation_payload", "reconciliation_payload_digest", "run_target_checks", "safe_path", "semantic_reconciliation_digest", "validate_stage_registry", "verify_candidate_manifest"]
+__all__ = [
+    "FIXED_STAGE_REGISTRY",
+    "STAGE_REGISTRY",
+    "StageSpec",
+    "build_candidate_manifest",
+    "build_reconciliation_payload",
+    "compare_source_target",
+    "constant_time_equal",
+    "create_candidate_manifest",
+    "export_artifacts",
+    "export_run",
+    "import_artifacts",
+    "import_run",
+    "reconcile_ledgers",
+    "reconcile_run",
+    "reconciliation_digest",
+    "reconciliation_payload",
+    "reconciliation_payload_digest",
+    "run_target_checks",
+    "safe_path",
+    "semantic_reconciliation_digest",
+    "validate_stage_registry",
+    "verify_candidate_manifest",
+]

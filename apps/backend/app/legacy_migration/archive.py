@@ -1,4 +1,5 @@
 """Collect and protect retired legacy records in one encrypted archive."""
+
 from __future__ import annotations
 
 import base64
@@ -35,14 +36,24 @@ DEFAULT_MAX_MEMBERS = 512
 DEFAULT_MAX_TOTAL_BYTES = 256 * 1024 * 1024
 DEFAULT_MAX_MEMBER_BYTES = 100 * 1024 * 1024
 DEFAULT_MAX_ARTEFACT_BYTES = 100 * 1024 * 1024
-RETIRED_TABLES = frozenset({
-    "sevamgmt_sevadar_availability", "sevamgmt_skill", "sevamgmt_sevadar_skills",
-    "configmgmt_dataimport", "django_admin_log", "django_migrations",
-})
+RETIRED_TABLES = frozenset(
+    {
+        "sevamgmt_sevadar_availability",
+        "sevamgmt_skill",
+        "sevamgmt_sevadar_skills",
+        "configmgmt_dataimport",
+        "django_admin_log",
+        "django_migrations",
+    }
+)
 SESSION_TABLE = "django_session"
 ARTEFACT_COLUMNS = ("input_file", "error_log", "info_log")
 GENERIC_RECORD_NAMES = {
-    "retired_catalogue.jsonl": ("sevamgmt_sevadar_availability", "sevamgmt_skill", "sevamgmt_sevadar_skills"),
+    "retired_catalogue.jsonl": (
+        "sevamgmt_sevadar_availability",
+        "sevamgmt_skill",
+        "sevamgmt_sevadar_skills",
+    ),
     "retired_imports.jsonl": ("configmgmt_dataimport",),
     "retired_history.jsonl": ("django_admin_log", "django_migrations"),
     "retired_fields.jsonl": (),
@@ -94,7 +105,9 @@ def _json_value(value: Any) -> Any:
 
 
 def _json_line(value: Mapping[str, Any]) -> bytes:
-    return (json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    return (
+        json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n"
+    ).encode("utf-8")
 
 
 def _safe_internal_name(name: str) -> str:
@@ -116,6 +129,7 @@ def _safe_internal_name(name: str) -> str:
 def _validate_positive(name: str, value: int) -> None:
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
         raise ArchiveError(f"{name} must be a positive integer")
+
 
 def _open_no_follow_file(path: Path) -> int:
     absolute = Path(path).absolute()
@@ -216,6 +230,7 @@ def _record_for_row(
         "values": {key: _json_value(value) for key, value in sorted(selected.items())},
     }
 
+
 def _archive_field_columns(mapping_bundle: Any | None, table: str) -> tuple[str, ...]:
     if mapping_bundle is None:
         return ()
@@ -247,13 +262,16 @@ def _append_ledger(
     if contains is not None:
         existing = contains(source_ref)
     else:
-        existing = next(
-            ledger.iter_records(
-                source_table=table,
-                source_primary_key=source_ref.source_primary_key,
-            ),
-            None,
-        ) is not None
+        existing = (
+            next(
+                ledger.iter_records(
+                    source_table=table,
+                    source_primary_key=source_ref.source_primary_key,
+                ),
+                None,
+            )
+            is not None
+        )
     if existing:
         merge = getattr(ledger, "merge_archive_ref", None)
         merged = merge(source_ref, archive_ref, reason) if pending is None and merge else False
@@ -265,7 +283,9 @@ def _append_ledger(
         add_field = getattr(ledger, "add_field_entry", None)
         if add_field is not None:
             field_source = SourceRef(f"{table}#archive_fields", str(primary_key), digest)
-            field_entry = LedgerEntry(field_source, Disposition.RETAIN, archive_ref=archive_ref, reason=reason)
+            field_entry = LedgerEntry(
+                field_source, Disposition.RETAIN, archive_ref=archive_ref, reason=reason
+            )
             if pending is None:
                 add_field(field_entry)
             else:
@@ -297,10 +317,14 @@ def _artefact_bytes(
     if not clean:
         return {"reference": _json_value(relative), "status": "EMPTY"}, None, None
     if clean.startswith("__unsafe__/"):
-        return {
-            "reference": _json_value(relative),
-            "status": "MISSING",
-        }, None, None
+        return (
+            {
+                "reference": _json_value(relative),
+                "status": "MISSING",
+            },
+            None,
+            None,
+        )
     if media_root is None:
         raise ArchiveError("data-import artefact requires a source media root")
     try:
@@ -360,10 +384,18 @@ def _artefact_bytes(
         before.st_ctime_ns,
     )
     return (
-        {"reference": clean, "status": "INCLUDED", "sha256": value, "size": len(data), "archive_name": generic},
+        {
+            "reference": clean,
+            "status": "INCLUDED",
+            "sha256": value,
+            "size": len(data),
+            "archive_name": generic,
+        },
         (generic, data),
         token,
     )
+
+
 def _revalidate_cached_artefact(
     media_root: Path | None,
     relative: Any,
@@ -430,6 +462,7 @@ def collect_retired_data(
     _validate_positive("max_total_bytes", max_total_bytes)
     if mapping_bundle is None:
         from app.legacy_migration.mappings import MappingBundle
+
         mapping_bundle = MappingBundle.load(source_connection=source)
     records: dict[str, list[dict[str, Any]]] = {name: [] for name in GENERIC_RECORD_NAMES}
     artefacts: dict[str, bytes] = {}
@@ -588,7 +621,12 @@ def collect_retired_data(
     counts["retired_fields"] = len(records["retired_fields.jsonl"])
     files = {name: b"".join(_json_line(item) for item in items) for name, items in records.items()}
     files.update(artefacts)
-    return files, {"counts": counts, "artefact_bytes": total_artefact_bytes, "artefact_count": len(artefacts), "pending_ledger": pending_ledger}
+    return files, {
+        "counts": counts,
+        "artefact_bytes": total_artefact_bytes,
+        "artefact_count": len(artefacts),
+        "pending_ledger": pending_ledger,
+    }
 
 
 class _HashWriter:
@@ -642,6 +680,8 @@ def _manifest(
         "artefact_bytes": metadata["artefact_bytes"],
         "pending_ledger_sha256": _pending_ledger_digest(metadata["pending_ledger"]),
     }
+
+
 def _zip_info(name: str) -> pyzipper.ZipInfo:
     info = pyzipper.AESZipFile.zipinfo_cls(name)
     info.date_time = (1980, 1, 1, 0, 0, 0)
@@ -649,6 +689,7 @@ def _zip_info(name: str) -> pyzipper.ZipInfo:
     info.external_attr = 0o400 << 16
     info.compress_type = pyzipper.ZIP_DEFLATED
     return info
+
 
 def _pending_ledger_digest(pending: Iterable[tuple[Any, Any]]) -> str:
     records: list[dict[str, Any]] = []
@@ -889,9 +930,13 @@ def create_archive(
             except Exception as error:
                 publication_error = error
         if rollback_error is not None:
-            raise ArchiveError(f"archive ledger rollback failed: {rollback_error}") from rollback_error
+            raise ArchiveError(
+                f"archive ledger rollback failed: {rollback_error}"
+            ) from rollback_error
         if publication_error is not None:
-            raise ArchiveError(f"archive rollback failed: {publication_error}") from publication_error
+            raise ArchiveError(
+                f"archive rollback failed: {publication_error}"
+            ) from publication_error
         raise
     finally:
         if temp_root is not None:
@@ -930,19 +975,14 @@ def _extract_safely(root: Path, files: Mapping[str, bytes]) -> None:
                         pass
                     next_fd = os.open(
                         component,
-                        os.O_RDONLY
-                        | getattr(os, "O_DIRECTORY", 0)
-                        | getattr(os, "O_NOFOLLOW", 0),
+                        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
                         dir_fd=directory_fd,
                     )
                     opened.append(next_fd)
                     directory_fd = next_fd
                 descriptor = os.open(
                     components[-1],
-                    os.O_WRONLY
-                    | os.O_CREAT
-                    | os.O_EXCL
-                    | getattr(os, "O_NOFOLLOW", 0),
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
                     0o400,
                     dir_fd=directory_fd,
                 )
@@ -1121,7 +1161,11 @@ def verify_archive(
                 if len(archive.filelist) > max_members:
                     raise ArchiveVerificationError("archive has too many members")
                 names = [info.filename for info in archive.filelist]
-                if len(names) != 2 or len(set(names)) != 2 or set(names) != {MANIFEST_NAME, PAYLOAD_NAME}:
+                if (
+                    len(names) != 2
+                    or len(set(names)) != 2
+                    or set(names) != {MANIFEST_NAME, PAYLOAD_NAME}
+                ):
                     raise ArchiveVerificationError("archive has unexpected members")
                 for name in names:
                     try:
@@ -1132,7 +1176,7 @@ def verify_archive(
                 payload_digest_actual, payload_size_actual = _stream_encrypted(
                     archive, PAYLOAD_NAME, password, payload_file, max_total_bytes
                 )
-    except (ArchiveError, ArchiveVerificationError):
+    except ArchiveError, ArchiveVerificationError:
         payload_file.close()
         raise
     except Exception as error:
@@ -1147,7 +1191,11 @@ def verify_archive(
     except (TypeError, ValueError) as error:
         payload_file.close()
         raise ArchiveVerificationError("archive manifest is invalid") from error
-    if not isinstance(manifest, dict) or manifest.get("format") != ARCHIVE_VERSION or manifest.get("payload_name") != PAYLOAD_NAME:
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("format") != ARCHIVE_VERSION
+        or manifest.get("payload_name") != PAYLOAD_NAME
+    ):
         payload_file.close()
         raise ArchiveVerificationError("unsupported archive manifest")
     payload_digest = manifest.get("payload_sha256")
@@ -1256,11 +1304,7 @@ def verify_archive(
                 except ArchiveError as error:
                     payload_file.close()
                     raise ArchiveVerificationError("payload has unsafe member path") from error
-                if (
-                    not member.isfile()
-                    or member.size < 0
-                    or member.size > max_member_bytes
-                ):
+                if not member.isfile() or member.size < 0 or member.size > max_member_bytes:
                     payload_file.close()
                     raise ArchiveVerificationError("payload contains unsafe member")
                 if member.name not in expected or member.name in seen_members:
@@ -1308,7 +1352,7 @@ def verify_archive(
                     and len(summary["row_digests"]) == counts[SESSION_TABLE]
                     and all(_is_digest(digest) for digest in summary["row_digests"])
                 )
-            except (IndexError, KeyError, TypeError, ValueError):
+            except IndexError, KeyError, TypeError, ValueError:
                 valid = False
         else:
             allowed_tables = FIELD_ARCHIVE_TABLES if name == "retired_fields.jsonl" else set(tables)
@@ -1343,7 +1387,7 @@ def verify_archive(
                     valid = len(lines) == counts["retired_fields"]
                 else:
                     valid = all(observed[table] == counts[table] for table in tables)
-            except (AttributeError, KeyError, TypeError, ValueError, ArchiveVerificationError):
+            except AttributeError, KeyError, TypeError, ValueError, ArchiveVerificationError:
                 valid = False
         if not valid:
             payload_file.close()
@@ -1371,4 +1415,14 @@ archive_retired_data = create_archive
 build_archive = create_archive
 verify_encrypted_archive = verify_archive
 
-__all__ = ["ARCHIVE_VERSION", "ArchiveError", "ArchiveVerificationError", "collect_retired_data", "create_archive", "build_archive", "archive_retired_data", "verify_archive", "verify_encrypted_archive"]
+__all__ = [
+    "ARCHIVE_VERSION",
+    "ArchiveError",
+    "ArchiveVerificationError",
+    "collect_retired_data",
+    "create_archive",
+    "build_archive",
+    "archive_retired_data",
+    "verify_archive",
+    "verify_encrypted_archive",
+]

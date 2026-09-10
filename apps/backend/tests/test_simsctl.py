@@ -14,7 +14,9 @@ SERVICE = ROOT / "deploy" / "systemd" / "sims-backup.service"
 TIMER = ROOT / "deploy" / "systemd" / "sims-backup.timer"
 
 
-def run_ctl(deploy: Path, lock: Path, journal: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run_ctl(
+    deploy: Path, lock: Path, journal: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.update(
         {
@@ -56,10 +58,16 @@ def test_init_is_non_destructive_and_keeps_secrets_private(tmp_path: Path) -> No
     assert first.returncode == 0, first.stderr
     env_file = deploy / ".env"
     passphrase = tmp_path / "backup-passphrase"
-    before = (hashlib.sha256(env_file.read_bytes()).digest(), hashlib.sha256(passphrase.read_bytes()).digest())
+    before = (
+        hashlib.sha256(env_file.read_bytes()).digest(),
+        hashlib.sha256(passphrase.read_bytes()).digest(),
+    )
     second = run_ctl(deploy, lock, journal, "init")
     assert second.returncode == 0, second.stderr
-    after = (hashlib.sha256(env_file.read_bytes()).digest(), hashlib.sha256(passphrase.read_bytes()).digest())
+    after = (
+        hashlib.sha256(env_file.read_bytes()).digest(),
+        hashlib.sha256(passphrase.read_bytes()).digest(),
+    )
     assert before == after
     assert env_file.stat().st_mode & 0o077 == 0
     assert passphrase.stat().st_mode & 0o077 == 0
@@ -114,6 +122,7 @@ def test_help_does_not_acquire_lock(tmp_path: Path) -> None:
     assert result.returncode == 0
     assert "Usage:" in result.stdout
 
+
 def test_operator_never_removes_volumes_and_timer_calls_backup() -> None:
     utility = UTILITY.read_text(encoding="utf-8")
     assert "compose down --remove-orphans" in utility
@@ -134,7 +143,7 @@ def test_deploy_requires_absolute_selected_database(tmp_path: Path, bad_path: st
 def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     utility = UTILITY.read_text(encoding="utf-8")
     assert "validate_safe_path" in utility
-    assert "Path(\"/var\")" in utility
+    assert 'Path("/var")' in utility
     assert "SIMS_MAX_SOURCE_BYTES" in utility
     assert "database has an unsafe SQLite sidecar" in utility
     assert '--volume "$SIMS_DATA_DIR/staging:/data:rw"' in utility
@@ -145,12 +154,15 @@ def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     assert "rollback_pending" in utility
     assert "pending candidate database is unsafe" in utility
     assert "staging is None or not staging.exists()" in utility
-    assert "phase == \"promoted\"" in utility
+    assert 'phase == "promoted"' in utility
     assert "shutil.copyfile(rollback, database)" not in utility
     assert "atomic_service_copy(rollback, database)" in utility
     assert "tempfile.mkstemp" in utility
     assert "timeout 10s avahi-resolve-host-name" in utility
-    assert 'IFS="|" read -r restart backend_image' in utility or "IFS='|' read -r restart backend_image" in utility
+    assert (
+        'IFS="|" read -r restart backend_image' in utility
+        or "IFS='|' read -r restart backend_image" in utility
+    )
     assert "os.chown(temporary, 10001, 10001)" in utility
     assert "clear_rollback_snapshot" in utility
     assert '[[ -z "$persistent_backup" ]] || rm -f -- "$persistent_backup"' in utility
@@ -159,8 +171,8 @@ def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     assert "cleanup_copy_temps" in utility
     assert "sqlite3.connect(path, uri=False, timeout=2)" in utility
     assert "snapshot_backup_tree" in utility and "clean_failed_backup_tree" in utility
-    assert "mktemp \"${destination}.tmp.XXXXXX\"" in utility
-    assert 'previous_digest=$(docker inspect --format \'{{.Image}}\'' in utility
+    assert 'mktemp "${destination}.tmp.XXXXXX"' in utility
+    assert "previous_digest=$(docker inspect --format '{{.Image}}'" in utility
     assert 'write_journal_state recovered "$current" "$rollback"' in utility
     assert "backup service requires default persistent paths" in utility
     assert "cannot bootstrap ingress while Caddy is active" in utility
@@ -172,10 +184,11 @@ def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     assert "caddy_endpoint" in utility and 'caddy_endpoint" = 0.0.0.0:443' in utility
     assert "invalid operation journal phase" in utility
     assert "firewall_abort" in utility
-    assert 'input_chain=SIMSCTL-INPUT' in utility
-    assert '-j DROP' in utility
+    assert "input_chain=SIMSCTL-INPUT" in utility
+    assert "-j DROP" in utility
     assert "iptables-save" in utility and "iptables-restore" in utility
     assert "current database sidecar exists without database" in utility
+
 
 def test_logs_firewall_and_redaction_are_bounded_and_allow_listed() -> None:
     utility = UTILITY.read_text(encoding="utf-8")
@@ -183,6 +196,6 @@ def test_logs_firewall_and_redaction_are_bounded_and_allow_listed() -> None:
     assert "number < 200" in utility
     assert "IFS=\\, read -r -a cidrs" not in utility
     assert "IFS=','" in utility
-    assert 'SIMS_ADMIN_CIDR must be a restricted IPv4 network' in utility
+    assert "SIMS_ADMIN_CIDR must be a restricted IPv4 network" in utility
     assert "%3a" in utility and "%3d" in utility
     assert "password" in utility and "session" in utility

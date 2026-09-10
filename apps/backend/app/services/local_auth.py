@@ -87,6 +87,7 @@ def _strict_b64(value: str) -> bytes:
         raise ValueError("noncanonical credential encoding")
     return decoded
 
+
 def canonical_username(value: str) -> str:
     return value.strip().casefold()
 
@@ -142,8 +143,11 @@ def hash_password(password: str) -> tuple[str, str, int]:
         PASSWORD_ITERATIONS,
     )
 
+
 def _derive(password: str, salt: bytes, iterations: int) -> bytes:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+
+
 def verify_password(password: str, credential: LocalCredential | None) -> bool:
     if len(password) > PASSWORD_VERIFY_MAX_LENGTH:
         hmac.compare_digest(_derive("", _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
@@ -160,7 +164,7 @@ def verify_password(password: str, credential: LocalCredential | None) -> bool:
         if iterations < 1 or iterations > PASSWORD_MAX_ITERATIONS:
             raise ValueError("invalid credential iterations")
         actual = _derive(password, salt, iterations)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         hmac.compare_digest(_derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
         return False
     matched = hmac.compare_digest(actual, expected)

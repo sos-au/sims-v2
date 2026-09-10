@@ -1,4 +1,5 @@
 """Focused tests for protected migration ledgers."""
+
 from __future__ import annotations
 
 import json
@@ -48,7 +49,9 @@ def test_row_ledger_can_stream_records_for_one_source_table() -> None:
 
 def test_media_ledger_covers_references_blobs_and_unreferenced_files(tmp_path: Path) -> None:
     entries = [
-        MediaLedgerEntry("database", "sevamgmt_sevadar:600:image", "photos/600.bin", "b" * 64, 10, "MIGRATE"),
+        MediaLedgerEntry(
+            "database", "sevamgmt_sevadar:600:image", "photos/600.bin", "b" * 64, 10, "MIGRATE"
+        ),
         MediaLedgerEntry("blob", None, "photos/600.bin", "b" * 64, 10, "REUSE"),
         MediaLedgerEntry("unreferenced", None, "photos/orphan.bin", "c" * 64, 3, "RETAIN"),
     ]
@@ -104,6 +107,7 @@ def test_archive_reference_merge_preserves_prior_provenance() -> None:
     assert ledger.merge_archive_ref(row, "archive-a")
     assert ledger.merge_archive_ref(row, "archive-b")
     assert tuple(ledger.iter_records())[0]["archive_ref"] == "archive-a|archive-b"
+
 
 def test_field_archive_entry_is_idempotent_and_conflict_safe() -> None:
     field_source = SourceRef("legacy_table#archive_fields", 1, "c" * 64)

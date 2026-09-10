@@ -1,4 +1,5 @@
 """Append-only protected ledgers for migration row and media dispositions."""
+
 from __future__ import annotations
 
 import hashlib
@@ -21,7 +22,6 @@ def _fsync_directory(path: Path) -> None:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
-
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -108,9 +108,7 @@ class DispositionLedger:
     def _inventory_values(source: SourceRef) -> tuple[str, str, str, str]:
         primary_key = source.source_primary_key
         key_type = (
-            "int"
-            if isinstance(primary_key, int) and not isinstance(primary_key, bool)
-            else "str"
+            "int" if isinstance(primary_key, int) and not isinstance(primary_key, bool) else "str"
         )
         return source.source_table, key_type, str(primary_key), source.source_row_hash
 
@@ -123,9 +121,7 @@ class DispositionLedger:
         for source in sources:
             values = self._inventory_values(source)
             if values in expected_keys:
-                raise ValueError(
-                    "expected source inventory must be non-empty and unique"
-                )
+                raise ValueError("expected source inventory must be non-empty and unique")
             expected_keys.add(values)
         if not expected_keys:
             raise ValueError("expected source inventory must be non-empty and unique")
@@ -156,11 +152,14 @@ class DispositionLedger:
             raise ValueError("ledger storage is unavailable")
         values = self._inventory_values(entry.source)
         if values not in self._expected_keys:
-            if connection.execute(
-                "SELECT 1 FROM ledger_entries WHERE source_table = ? "
-                "AND key_type = ? AND source_primary_key = ?",
-                values[:3],
-            ).fetchone() is not None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM ledger_entries WHERE source_table = ? "
+                    "AND key_type = ? AND source_primary_key = ?",
+                    values[:3],
+                ).fetchone()
+                is not None
+            ):
                 raise ValueError(f"duplicate row ledger entry: {key!r}")
             raise ValueError(f"unexpected source row: {key!r}")
         requires_target = entry.disposition in {Disposition.MIGRATE, Disposition.TRANSFORMED}
@@ -178,7 +177,9 @@ class DispositionLedger:
             if target_present or archive_present:
                 raise ValueError("QUARANTINED rows cannot carry target/archive references")
         elif (target_present, archive_present) != (requires_target, requires_archive):
-            raise ValueError(f"{entry.disposition.value} rows require exact target/archive references")
+            raise ValueError(
+                f"{entry.disposition.value} rows require exact target/archive references"
+            )
         try:
             connection.execute(
                 "INSERT INTO ledger_entries VALUES (?, ?, ?, ?, ?)",
@@ -190,6 +191,7 @@ class DispositionLedger:
 
     def add_entry(self, entry: LedgerEntry) -> None:
         self.add(entry)
+
     def merge_archive_ref(
         self,
         source: SourceRef,
@@ -236,6 +238,7 @@ class DispositionLedger:
             (_json_line(record).rstrip("\n"), *values[:3]),
         )
         return True
+
     def add_field_entry(self, entry: LedgerEntry) -> None:
         """Record a field-level archive disposition outside row inventory."""
         if self._sealed:
@@ -269,10 +272,7 @@ class DispositionLedger:
         connection.execute("RELEASE SAVEPOINT archive_update")
         del self._field_entries[field_count:]
 
-
-
     append = add
-
 
     def seal(self) -> None:
         if self._sealed:
@@ -325,8 +325,7 @@ class DispositionLedger:
         if source_primary_key is not None:
             key_type = (
                 "int"
-                if isinstance(source_primary_key, int)
-                and not isinstance(source_primary_key, bool)
+                if isinstance(source_primary_key, int) and not isinstance(source_primary_key, bool)
                 else "str"
             )
             clauses.extend(("key_type = ?", "source_primary_key = ?"))
@@ -378,7 +377,10 @@ class DispositionLedger:
                     stream.write(_json_line(record))
                 for entry in sorted(
                     self._field_entries,
-                    key=lambda item: (item.source.source_table, str(item.source.source_primary_key)),
+                    key=lambda item: (
+                        item.source.source_table,
+                        str(item.source.source_primary_key),
+                    ),
                 ):
                     stream.write(_json_line(entry.record()))
                 stream.flush()
@@ -390,6 +392,7 @@ class DispositionLedger:
             path.unlink(missing_ok=True)
             raise
         return path
+
 
 @dataclass(frozen=True, slots=True)
 class MediaLedgerEntry:
@@ -406,13 +409,20 @@ class MediaLedgerEntry:
         if self.source_kind == "database" and not self.source_reference:
             raise ValueError("database media entries require a source reference")
         if self.source_kind != "database" and self.source_reference is not None:
-            raise ValueError("blob and unreferenced media entries cannot carry a database reference")
+            raise ValueError(
+                "blob and unreferenced media entries cannot carry a database reference"
+            )
         if len(self.sha256) != 64 or any(char not in "0123456789abcdef" for char in self.sha256):
             raise ValueError("media sha256 must be a lowercase SHA-256 digest")
         if self.size < 0:
             raise ValueError("media size cannot be negative")
         parts = self.relative_path.replace("\\", "/").split("/")
-        if not self.relative_path or self.relative_path.startswith("/") or ".." in parts or "." in parts:
+        if (
+            not self.relative_path
+            or self.relative_path.startswith("/")
+            or ".." in parts
+            or "." in parts
+        ):
             raise ValueError("media path must be relative and normalised")
         if self.disposition not in {
             "MIGRATE",
@@ -456,7 +466,13 @@ class MediaLedger:
 
     @staticmethod
     def _key(entry: MediaLedgerEntry) -> tuple[str, str | None, str, str, int]:
-        return (entry.source_kind, entry.source_reference, entry.relative_path, entry.sha256, entry.size)
+        return (
+            entry.source_kind,
+            entry.source_reference,
+            entry.relative_path,
+            entry.sha256,
+            entry.size,
+        )
 
     @staticmethod
     def _logical_key(entry: MediaLedgerEntry) -> tuple[str, str]:
@@ -492,6 +508,7 @@ class MediaLedger:
 
     def add_entry(self, entry: MediaLedgerEntry) -> None:
         self.add(entry)
+
     def seal(self) -> None:
         if self._sealed:
             return
@@ -508,7 +525,16 @@ class MediaLedger:
 
     @property
     def entries(self) -> tuple[MediaLedgerEntry, ...]:
-        return tuple(sorted(self._entries.values(), key=lambda item: (item.relative_path, item.source_kind, item.source_reference or "")))
+        return tuple(
+            sorted(
+                self._entries.values(),
+                key=lambda item: (
+                    item.relative_path,
+                    item.source_kind,
+                    item.source_reference or "",
+                ),
+            )
+        )
 
     def records(self) -> tuple[dict[str, Any], ...]:
         return tuple(entry.record() for entry in self.entries)
@@ -569,7 +595,9 @@ def write_disposition_summary(root: Path, rows: DispositionLedger, media: MediaL
     return path
 
 
-def write_ledgers(root: Path, rows: DispositionLedger, media: MediaLedger) -> tuple[Path, Path, Path]:
+def write_ledgers(
+    root: Path, rows: DispositionLedger, media: MediaLedger
+) -> tuple[Path, Path, Path]:
     row_path = rows.write(root)
     media_path = media.write(root)
     summary_path = write_disposition_summary(root, rows, media)
@@ -582,6 +610,13 @@ disposition_summary = write_disposition_summary
 
 
 __all__ = [
-    "DispositionLedger", "LedgerEntry", "MediaLedger", "MediaLedgerEntry", "MediaDispositionLedger",
-    "ProtectedLedger", "disposition_summary", "write_disposition_summary", "write_ledgers",
+    "DispositionLedger",
+    "LedgerEntry",
+    "MediaLedger",
+    "MediaLedgerEntry",
+    "MediaDispositionLedger",
+    "ProtectedLedger",
+    "disposition_summary",
+    "write_disposition_summary",
+    "write_ledgers",
 ]

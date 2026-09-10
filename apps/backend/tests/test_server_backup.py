@@ -25,9 +25,7 @@ def make_db(path: Path, value: str = "before") -> None:
         connection.execute("INSERT INTO parent VALUES (1)")
         connection.execute("INSERT INTO child VALUES (1, ?)", (value,))
         connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
-        connection.execute(
-            "INSERT INTO alembic_version VALUES ('0127_restricted_auth_sessions')"
-        )
+        connection.execute("INSERT INTO alembic_version VALUES ('0127_restricted_auth_sessions')")
         connection.commit()
 
 
@@ -37,7 +35,16 @@ def make_fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     evidence = tmp_path / "retained-migration-evidence"
     backups = tmp_path / "backups"
     media.mkdir()
-    for name in ("candidate", "mapping", "issue", "ledger", "decision", "report", "retired", "publication"):
+    for name in (
+        "candidate",
+        "mapping",
+        "issue",
+        "ledger",
+        "decision",
+        "report",
+        "retired",
+        "publication",
+    ):
         (evidence / name).mkdir(parents=True)
         (evidence / name / "record.json").write_text(name, encoding="utf-8")
     (media / "photo.txt").write_text("before", encoding="utf-8")
@@ -92,7 +99,9 @@ def test_encrypted_round_trip_has_generic_outer_name_and_restores_all_state(tmp_
 
 def test_wrong_passphrase_tamper_and_unsafe_payload_are_rejected(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence, app_secret="secret")
+    archive = create_server_backup(
+        database, media, backups, b"right", evidence_dir=evidence, app_secret="secret"
+    )
     with pytest.raises(BackupError, match="passphrase"):
         verify_server_backup(archive, b"wrong")
     tampered = tmp_path / "tampered.zip"
@@ -110,6 +119,8 @@ def test_wrong_passphrase_tamper_and_unsafe_payload_are_rejected(tmp_path: Path)
         output.writestr("payload.tar", b"not-a-tar")
     with pytest.raises(BackupError, match="payload"):
         verify_server_backup(unsafe, b"right")
+
+
 def test_application_secret_newline_is_rejected(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
     with pytest.raises(BackupError, match="newline"):
@@ -123,10 +134,13 @@ def test_application_secret_newline_is_rejected(tmp_path: Path) -> None:
         )
 
 
-
-def test_restore_health_failure_rolls_back_database_media_evidence_and_secret(tmp_path: Path) -> None:
+def test_restore_health_failure_rolls_back_database_media_evidence_and_secret(
+    tmp_path: Path,
+) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence, app_secret="old")
+    archive = create_server_backup(
+        database, media, backups, b"right", evidence_dir=evidence, app_secret="old"
+    )
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("UPDATE child SET value = 'current'")
         connection.commit()
@@ -148,9 +162,12 @@ def test_restore_health_failure_rolls_back_database_media_evidence_and_secret(tm
     assert (media / "photo.txt").read_text(encoding="utf-8") == "current"
     assert "SIMS_SECRET_KEY=current" in env.read_text(encoding="utf-8")
 
+
 def test_restore_supports_empty_current_database(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence, app_secret="secret")
+    archive = create_server_backup(
+        database, media, backups, b"right", evidence_dir=evidence, app_secret="secret"
+    )
     database.unlink()
     restore_server_backup(
         archive,
@@ -164,7 +181,9 @@ def test_restore_supports_empty_current_database(tmp_path: Path) -> None:
 
 def test_restore_separate_mount_parents_and_absent_targets_roll_back(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence, app_secret="old")
+    archive = create_server_backup(
+        database, media, backups, b"right", evidence_dir=evidence, app_secret="old"
+    )
     media_target = tmp_path / "mounted-media" / "media"
     evidence_target = tmp_path / "mounted-evidence" / "evidence"
     media_target.parent.mkdir()

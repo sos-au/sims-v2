@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 import sqlite3
 from collections.abc import Iterator, Mapping
+from datetime import date
 from typing import Any
 
 from sqlmodel import Session
@@ -13,11 +12,16 @@ from sqlmodel import Session
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
-from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, RunStatus, StageResult
+from app.legacy_migration.types import (
+    Disposition,
+    MigrationIssue,
+    RunStatus,
+    SourceRef,
+    StageResult,
+)
 from app.models.centre import AustralianState, Centre
 from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.suburb import Suburb
-
 
 _STATE_TIMEZONES = {
     "VIC": "Australia/Melbourne",
@@ -31,7 +35,9 @@ _STATE_TIMEZONES = {
 }
 
 
-def _centre_state_timezone(source: sqlite3.Connection, address_id: Any) -> tuple[AustralianState, str]:
+def _centre_state_timezone(
+    source: sqlite3.Connection, address_id: Any
+) -> tuple[AustralianState, str]:
     row = source.execute(
         'SELECT "state_id" FROM "configmgmt_address" WHERE "address_id" = ?',
         (address_id,),
@@ -41,8 +47,12 @@ def _centre_state_timezone(source: sqlite3.Connection, address_id: Any) -> tuple
     if timezone is None:
         raise ValueError(f"centre address has no configured IANA timezone: {state or 'missing'}")
     return AustralianState(state), timezone
+
+
 def _bundle(context: MigrationContext) -> MappingBundle:
     return context.mapping_bundle or MappingBundle.load()
+
+
 def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for column, mapping in bundle.fields[table].items():
@@ -73,8 +83,6 @@ def _record(
         )
 
 
-
-
 def _issue(context: MigrationContext, kind: str, source: SourceRef, summary: str) -> str:
     issue = MigrationIssue(kind, source, summary)
     context.add_issue(issue)
@@ -94,6 +102,8 @@ def _rows(
     cursor = connection.execute(f'SELECT * FROM "{table}" ORDER BY {order} ASC')
     while batch := cursor.fetchmany(batch_size):
         yield from batch
+
+
 def migrate_reference(
     context: MigrationContext,
     source: sqlite3.Connection,
@@ -114,7 +124,11 @@ def migrate_reference(
                     mapped = _mapped_fields(bundle, "configmgmt_centre", values)
                     state, timezone = _centre_state_timezone(source, values["centre_address_id"])
                     mapped.update({"state": state, "timezone": timezone})
-                    target_id = str(source_to_target_id(context.source_system, "configmgmt_centre", values["centre_id"]))
+                    target_id = str(
+                        source_to_target_id(
+                            context.source_system, "configmgmt_centre", values["centre_id"]
+                        )
+                    )
                     mapped.update({"id": target_id, "code": f"L{values['centre_id']}"})
                     centre = Centre(**mapped)
                     session.add(centre)
@@ -125,7 +139,12 @@ def migrate_reference(
                 except (MappingError, TypeError, ValueError) as error:
                     issues.append(_issue(context, "CENTRE_MAPPING_INVALID", source_ref, str(error)))
 
-            for row in _rows(source, "configmgmt_codes", '"field_name", "sequence", "field_value"', batch_size=batch_size):
+            for row in _rows(
+                source,
+                "configmgmt_codes",
+                '"field_name", "sequence", "field_value"',
+                batch_size=batch_size,
+            ):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_codes", values["field_value"], values)
                 target_id = str(context.target_id("configmgmt_codes", values["field_value"]))
@@ -148,7 +167,9 @@ def migrate_reference(
                             )
                         )
                     else:
-                        issues.append(_issue(context, "CODE_MAPPING_INVALID", source_ref, str(error)))
+                        issues.append(
+                            _issue(context, "CODE_MAPPING_INVALID", source_ref, str(error))
+                        )
 
             seen_suburbs: set[tuple[str, str]] = set()
             for row in _rows(source, "configmgmt_address", '"address_id"', batch_size=batch_size):
@@ -174,11 +195,22 @@ def migrate_reference(
                 key = (str(suburb), canonical_state.value)
                 if key not in seen_suburbs:
                     try:
-                        suburb_id = str(context.target_id("configmgmt_address", values["address_id"]))
-                        session.add(Suburb(id=suburb_id, name=str(suburb), state=canonical_state, postcode=values.get("pin")))
+                        suburb_id = str(
+                            context.target_id("configmgmt_address", values["address_id"])
+                        )
+                        session.add(
+                            Suburb(
+                                id=suburb_id,
+                                name=str(suburb),
+                                state=canonical_state,
+                                postcode=values.get("pin"),
+                            )
+                        )
                         seen_suburbs.add(key)
                     except (TypeError, ValueError) as error:
-                        issues.append(_issue(context, "SUBURB_MAPPING_INVALID", source_ref, str(error)))
+                        issues.append(
+                            _issue(context, "SUBURB_MAPPING_INVALID", source_ref, str(error))
+                        )
                         continue
                 _record(
                     context,

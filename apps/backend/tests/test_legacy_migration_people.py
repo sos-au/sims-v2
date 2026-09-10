@@ -47,14 +47,20 @@ def test_people_ids_are_deterministic_and_duplicate_phones_do_not_link(
             rows.append(
                 tuple(
                     connection.execute(
-                        "SELECT id, mobile FROM sangat WHERE mobile = '0400000001' ORDER BY first_name"
+                        "SELECT id, mobile FROM sangat WHERE mobile = '0400000001' "
+                        "ORDER BY first_name"
                     ).fetchone()
                 )
             )
     assert rows[0] == rows[1]
     assert rows[0][0] != rows[0][1]
     with closing(sqlite3.connect(first.target_db)) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM sangat WHERE mobile = '0400000001'").fetchone()[0] == 2
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM sangat WHERE mobile = '0400000001'"
+            ).fetchone()[0]
+            == 2
+        )
         assert connection.execute("SELECT COUNT(*) FROM family_sangat").fetchone()[0] == 2
 
 
@@ -85,7 +91,9 @@ def test_reconciliation_digest_excludes_operational_provenance(tmp_path: Path) -
                 source_media_digest="c" * 64,
                 mapping_version="v1",
                 application_revision="test",
-                completed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                completed_at=__import__("datetime").datetime.now(
+                    __import__("datetime").timezone.utc
+                ),
                 reconciliation_digest="d" * 64,
             )
         )

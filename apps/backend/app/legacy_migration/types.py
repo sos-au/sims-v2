@@ -45,7 +45,13 @@ def _typed_value(value: object) -> object:
     if isinstance(value, UUID):
         return ["uuid", str(value)]
     if isinstance(value, Mapping):
-        return ["mapping", {str(k): _typed_value(v) for k, v in sorted(value.items(), key=lambda item: str(item[0]))}]
+        return [
+            "mapping",
+            {
+                str(k): _typed_value(v)
+                for k, v in sorted(value.items(), key=lambda item: str(item[0]))
+            },
+        ]
     if isinstance(value, (list, tuple)):
         return ["sequence", [_typed_value(item) for item in value]]
     raise TypeError(f"unsupported source value type: {type(value).__name__}")
@@ -56,26 +62,57 @@ def _digest(payload: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def canonical_row_digest(source_table: str, source_primary_key: str | int, values: Mapping[str, object]) -> str:
+def canonical_row_digest(
+    source_table: str, source_primary_key: str | int, values: Mapping[str, object]
+) -> str:
     """Digest a source row independently of SQLite pages and row order."""
-    return _digest(["legacy-row-v1", source_table, _typed_value(source_primary_key), _typed_value(dict(values))])
+    return _digest(
+        [
+            "legacy-row-v1",
+            source_table,
+            _typed_value(source_primary_key),
+            _typed_value(dict(values)),
+        ]
+    )
 
 
-def canonical_media_manifest_digest(media_manifest: Sequence[Mapping[str, object] | Sequence[object]]) -> str:
+def canonical_media_manifest_digest(
+    media_manifest: Sequence[Mapping[str, object] | Sequence[object]],
+) -> str:
     """Digest media entries in path order, independent of input ordering."""
     entries = [_typed_value(entry) for entry in media_manifest]
-    return _digest(["legacy-media-v1", sorted(entries, key=lambda entry: json.dumps(entry, sort_keys=True))])
+    return _digest(
+        ["legacy-media-v1", sorted(entries, key=lambda entry: json.dumps(entry, sort_keys=True))]
+    )
 
 
-def source_identity_digest(schema_signature: str, ordered_row_digests: Sequence[str], media_manifest_digest: str | Sequence[Mapping[str, object] | Sequence[object]]) -> str:
+def source_identity_digest(
+    schema_signature: str,
+    ordered_row_digests: Sequence[str],
+    media_manifest_digest: str | Sequence[Mapping[str, object] | Sequence[object]],
+) -> str:
     """Digest the canonical semantic source identity."""
-    media_digest = media_manifest_digest if isinstance(media_manifest_digest, str) else canonical_media_manifest_digest(media_manifest_digest)
+    media_digest = (
+        media_manifest_digest
+        if isinstance(media_manifest_digest, str)
+        else canonical_media_manifest_digest(media_manifest_digest)
+    )
     return _digest(["legacy-source-v1", schema_signature, list(ordered_row_digests), media_digest])
 
 
-def issue_id_for(issue_kind: str, source_table: str, source_primary_key: str | int, source_row_hash: str) -> str:
+def issue_id_for(
+    issue_kind: str, source_table: str, source_primary_key: str | int, source_row_hash: str
+) -> str:
     """Create a stable non-PII issue identifier."""
-    return "issue_" + _digest(["legacy-issue-v1", issue_kind, source_table, _typed_value(source_primary_key), source_row_hash])
+    return "issue_" + _digest(
+        [
+            "legacy-issue-v1",
+            issue_kind,
+            source_table,
+            _typed_value(source_primary_key),
+            source_row_hash,
+        ]
+    )
 
 
 def _public_source_primary_key(value: str | int) -> str | int:
@@ -93,6 +130,8 @@ class Disposition(StrEnum):
     QUARANTINED = "QUARANTINED"
     ARCHIVED_EXCEPTION = "ARCHIVED_EXCEPTION"
     SECURITY_RETIRED = "SECURITY_RETIRED"
+
+
 class DecisionDisposition(StrEnum):
     MIGRATE = "MIGRATE"
     REVIEW = "REVIEW"
@@ -122,8 +161,14 @@ class SourceRef:
             raise ValueError("source_row_hash must be a lowercase SHA-256 digest")
 
     @classmethod
-    def from_row(cls, source_table: str, source_primary_key: str | int, values: Mapping[str, object]) -> SourceRef:
-        return cls(source_table, source_primary_key, canonical_row_digest(source_table, source_primary_key, values))
+    def from_row(
+        cls, source_table: str, source_primary_key: str | int, values: Mapping[str, object]
+    ) -> SourceRef:
+        return cls(
+            source_table,
+            source_primary_key,
+            canonical_row_digest(source_table, source_primary_key, values),
+        )
 
     @property
     def table(self) -> str:
@@ -150,7 +195,12 @@ class MigrationIssue:
     def __post_init__(self) -> None:
         ids = tuple(self.dependent_row_ids)
         hashes = tuple(self.dependent_row_hashes)
-        if bool(ids) != bool(hashes) or len(ids) != len(hashes) or len(set(ids)) != len(ids) or len(set(hashes)) != len(hashes):
+        if (
+            bool(ids) != bool(hashes)
+            or len(ids) != len(hashes)
+            or len(set(ids)) != len(ids)
+            or len(set(hashes)) != len(hashes)
+        ):
             raise ValueError("dependent issue evidence must contain matching unique IDs and hashes")
         if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in ids):
             raise ValueError("dependent issue IDs must be strings or integers")
@@ -158,7 +208,16 @@ class MigrationIssue:
             raise ValueError("dependent issue hashes must be lowercase SHA-256 digests")
         object.__setattr__(self, "dependent_row_ids", ids)
         object.__setattr__(self, "dependent_row_hashes", hashes)
-        object.__setattr__(self, "issue_id", issue_id_for(self.kind, self.source.source_table, self.source.source_primary_key, self.source.source_row_hash))
+        object.__setattr__(
+            self,
+            "issue_id",
+            issue_id_for(
+                self.kind,
+                self.source.source_table,
+                self.source.source_primary_key,
+                self.source.source_row_hash,
+            ),
+        )
 
     @property
     def source_ref(self) -> SourceRef:
@@ -170,10 +229,21 @@ class MigrationIssue:
 
     def public_record(self) -> dict[str, object]:
         """Return safe issue identity; operator wording stays protected."""
-        return {"issue_id": self.issue_id, "kind": self.kind, "source_table": self.source.source_table, "source_primary_key": _public_source_primary_key(self.source.source_primary_key), "source_row_hash": self.source.source_row_hash}
+        return {
+            "issue_id": self.issue_id,
+            "kind": self.kind,
+            "source_table": self.source.source_table,
+            "source_primary_key": _public_source_primary_key(self.source.source_primary_key),
+            "source_row_hash": self.source.source_row_hash,
+        }
 
     def protected_record(self) -> dict[str, object]:
-        return self.public_record() | {"summary": self.summary, "source_primary_key": self.source.source_primary_key, "dependent_row_ids": self.dependent_row_ids, "dependent_row_hashes": self.dependent_row_hashes}
+        return self.public_record() | {
+            "summary": self.summary,
+            "source_primary_key": self.source.source_primary_key,
+            "dependent_row_ids": self.dependent_row_ids,
+            "dependent_row_hashes": self.dependent_row_hashes,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,7 +260,18 @@ class MigrationDecision:
             raise TypeError("disposition must use DecisionDisposition")
         if not _HEX_DIGEST.fullmatch(self.source_identity_digest):
             raise ValueError("source_identity_digest must be a lowercase SHA-256 digest")
-        object.__setattr__(self, "decision_id", _digest(["legacy-decision-v1", self.issue_id, self.disposition.value, self.source_identity_digest]))
+        object.__setattr__(
+            self,
+            "decision_id",
+            _digest(
+                [
+                    "legacy-decision-v1",
+                    self.issue_id,
+                    self.disposition.value,
+                    self.source_identity_digest,
+                ]
+            ),
+        )
 
     def seal_candidate(self) -> MigrationDecision:
         return replace(self, candidate_sealed=True)
@@ -241,8 +322,16 @@ def write_issue_artifacts(root: Path, issues: Sequence[MigrationIssue]) -> tuple
     ordered = sorted(issues, key=lambda item: item.issue_id)
     if len({issue.issue_id for issue in ordered}) != len(ordered):
         raise ValueError("duplicate migration issue IDs")
-    _atomic_write(public_path, json.dumps([issue.public_record() for issue in ordered], sort_keys=True) + "\n", 0o644)
-    _atomic_write(details_path, "".join(json.dumps(issue.protected_record(), sort_keys=True) + "\n" for issue in ordered), 0o600)
+    _atomic_write(
+        public_path,
+        json.dumps([issue.public_record() for issue in ordered], sort_keys=True) + "\n",
+        0o644,
+    )
+    _atomic_write(
+        details_path,
+        "".join(json.dumps(issue.protected_record(), sort_keys=True) + "\n" for issue in ordered),
+        0o600,
+    )
     return public_path, details_path
 
 
@@ -266,4 +355,18 @@ def retain_backups(root: Path, keep: int) -> tuple[Path, ...]:
     return tuple(path for _, path in candidates[-keep:])
 
 
-__all__ = ["DecisionDisposition", "Disposition", "MigrationDecision", "MigrationIssue", "RunStatus", "SourceRef", "StageResult", "canonical_media_manifest_digest", "canonical_row_digest", "issue_id_for", "source_identity_digest", "write_issue_artifacts", "retain_backups"]
+__all__ = [
+    "DecisionDisposition",
+    "Disposition",
+    "MigrationDecision",
+    "MigrationIssue",
+    "RunStatus",
+    "SourceRef",
+    "StageResult",
+    "canonical_media_manifest_digest",
+    "canonical_row_digest",
+    "issue_id_for",
+    "source_identity_digest",
+    "write_issue_artifacts",
+    "retain_backups",
+]

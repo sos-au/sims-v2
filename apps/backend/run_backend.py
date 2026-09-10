@@ -293,7 +293,6 @@ def stop_frontend(process: tuple[Popen[bytes], threading.Thread] | None) -> None
     log_thread.join(timeout=1)
 
 
-
 def local_database_path() -> Path:
     database = make_url(settings.DB_URL).database
     if not database or not settings.DB_URL.startswith("sqlite:///"):

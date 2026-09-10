@@ -1,4 +1,5 @@
 """Focused tests for legacy operational migration contracts."""
+
 import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from app.legacy_migration.stages.operations import (
     order_area_rows,
 )
 from tests.helpers.legacy_database import build_legacy_database
+
 
 def test_cross_centre_placements_include_event_centre_in_id(tmp_path: Path) -> None:
     session = Mock()
@@ -40,12 +42,15 @@ def test_cross_centre_placements_include_event_centre_in_id(tmp_path: Path) -> N
     assert len(placements) == 2
     assert len({call.args[0].id for call in session.add.call_args_list}) == 2
 
+
 def test_invalid_event_date_is_reported_as_a_row_issue(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     source = sqlite3.connect(fixture.database_path)
     source.row_factory = sqlite3.Row
     try:
-        source.execute('UPDATE "sevamgmt_event" SET "start_date" = ? WHERE "id" = ?', ("not-a-date", 401))
+        source.execute(
+            'UPDATE "sevamgmt_event" SET "start_date" = ? WHERE "id" = ?', ("not-a-date", 401)
+        )
         source.commit()
         issues = operations_decision_issues(source)
     finally:
@@ -53,6 +58,7 @@ def test_invalid_event_date_is_reported_as_a_row_issue(tmp_path: Path) -> None:
     issue = next(item for item in issues if item.source.source_primary_key == 401)
     assert issue.kind == "EVENT_MAPPING_INVALID"
     assert "event date is invalid" in issue.summary
+
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -81,7 +87,10 @@ def test_closed_and_prior_statuses_make_area_inactive() -> None:
     codes = {
         ("status", "ACTV"): {"short_description": "Active", "long_description": "Active"},
         ("status", "CLOSD"): {"short_description": "Closed", "long_description": "Closed"},
-        ("status", "P2014"): {"short_description": "Prior to 2014", "long_description": "Prior to 2014"},
+        ("status", "P2014"): {
+            "short_description": "Prior to 2014",
+            "long_description": "Prior to 2014",
+        },
     }
 
     assert _source_status_active("ACTV", codes)

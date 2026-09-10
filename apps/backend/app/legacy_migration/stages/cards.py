@@ -214,7 +214,11 @@ def _ordered_group(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
             row["_expiry_date"] = expiry
             row["_distribution"] = _distribution(row.get("distribution_status"))
             row["_handover"] = _handover(row.get("handed_to"))
-            sort_time = datetime.combine(issue, datetime.min.time(), tzinfo=timezone.utc) if issue else created
+            sort_time = (
+                datetime.combine(issue, datetime.min.time(), tzinfo=timezone.utc)
+                if issue
+                else created
+            )
             prepared.append(((sort_time, updated, int(row["id"])), row))
             if expiry is not None and expiry < (issue or sort_time.date()):
                 row["_chronology_exception"] = "expiry_precedes_issue"
@@ -321,7 +325,12 @@ def migrate_cards(
                 sangat = session.get(Sangat, sevadar.sangat_id)
                 qr_id = str(context.target_id("qr_credential", sevadar_source_id))
                 qr = session.get(QrCredential, qr_id)
-                if sangat is None or qr is None or qr.sevadar_id != target_sevadar_id or qr.centre_id != sangat.centre_id:
+                if (
+                    sangat is None
+                    or qr is None
+                    or qr.sevadar_id != target_sevadar_id
+                    or qr.centre_id != sangat.centre_id
+                ):
                     processed += _quarantine_group(
                         context,
                         source_rows,
@@ -364,11 +373,7 @@ def migrate_cards(
                 )
                 latest_handover = (
                     next(
-                        (
-                            row
-                            for row in reversed(ordered)
-                            if row.get("_handover") is not None
-                        ),
+                        (row for row in reversed(ordered) if row.get("_handover") is not None),
                         None,
                     )
                     if latest["_distribution"]
@@ -384,12 +389,16 @@ def migrate_cards(
                     else IdCardStatus.DISTRIBUTION_PENDING,
                     issued_at=earliest["_created_at"]
                     if earliest["_issue_date"] is None
-                    else datetime.combine(earliest["_issue_date"], datetime.min.time(), tzinfo=timezone.utc),
+                    else datetime.combine(
+                        earliest["_issue_date"], datetime.min.time(), tzinfo=timezone.utc
+                    ),
                     qr_credential_id=qr_id,
                     handed_over_at=(
                         latest_handover["_created_at"]
                         if latest_handover is not None and latest_handover["_issue_date"] is None
-                        else datetime.combine(latest_handover["_issue_date"], datetime.min.time(), tzinfo=timezone.utc)
+                        else datetime.combine(
+                            latest_handover["_issue_date"], datetime.min.time(), tzinfo=timezone.utc
+                        )
                         if latest_handover is not None
                         else None
                     ),
@@ -426,12 +435,16 @@ def migrate_cards(
                             latest_expiry_date=latest_expiry_date,
                             card_number_state=_card_number_state(
                                 row.get("card_number"),
-                                occurrences=card_number_occurrences.get(str(row.get("card_number")), 1),
+                                occurrences=card_number_occurrences.get(
+                                    str(row.get("card_number")), 1
+                                ),
                             ),
                             order=order,
                         ),
                         occurred_at=(
-                            datetime.combine(row["_issue_date"], datetime.min.time(), tzinfo=timezone.utc)
+                            datetime.combine(
+                                row["_issue_date"], datetime.min.time(), tzinfo=timezone.utc
+                            )
                             if row["_issue_date"] is not None
                             else row["_created_at"]
                         ),
@@ -442,6 +455,13 @@ def migrate_cards(
                         updated_at=row["_updated_at"],
                     )
                     session.add(event)
+                    card_number_state = _card_number_state(
+                        row.get("card_number"),
+                        occurrences=card_number_occurrences.get(str(row.get("card_number")), 1),
+                    )
+                    card_number_reference = _card_number_reference(
+                        row.get("card_number"), row["id"]
+                    )
                     _record(
                         context,
                         ref,
@@ -449,12 +469,17 @@ def migrate_cards(
                         target=event_id,
                         reason=(
                             "physical card row transformed to id_card_event; "
-                            f"card_number_state={_card_number_state(row.get('card_number'), occurrences=card_number_occurrences.get(str(row.get('card_number')), 1))}; "
-                            f"source_card_number={_card_number_reference(row.get('card_number'), row['id'])}"
+                            f"card_number_state={card_number_state}; "
+                            f"source_card_number={card_number_reference}"
                         ),
                     )
                     processed += 1
-        return StageResult("cards", RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED, processed, tuple(issue_ids))
+        return StageResult(
+            "cards",
+            RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED,
+            processed,
+            tuple(issue_ids),
+        )
     except Exception as error:
         session.rollback()
         return StageResult("cards", RunStatus.FAILED, processed, tuple(issue_ids), str(error))

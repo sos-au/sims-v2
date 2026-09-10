@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import stat
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from sqlmodel import Session, create_engine
 
 from app.core.config import settings
-
+from app.legacy_migration.archive import verify_archive
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import (
     DispositionLedger,
@@ -31,23 +31,12 @@ from app.legacy_migration.ledger import (
     MediaLedgerEntry,
     write_ledgers,
 )
-from app.legacy_migration.archive import verify_archive
-from app.legacy_migration.reconcile import _reject_sqlite_sidecars, reconciliation_payload_digest, run_target_checks
-from app.legacy_migration.reports import final_report_payload_digest
 from app.legacy_migration.manifest import (
     MediaManifestEntry,
     build_media_manifest,
     media_manifest_digest,
 )
 from app.legacy_migration.mappings import MappingBundle, source_identity_for, validate_decisions
-from app.legacy_migration.source import (
-    SourceConfig,
-    SourceManifest,
-    SourceError,
-    build_source_manifest,
-    open_source,
-    iter_row_manifests,
-)
 from app.legacy_migration.media import (
     MediaCopyError,
     canonical_media_ledger_path,
@@ -55,10 +44,25 @@ from app.legacy_migration.media import (
     safe_media_path,
     validate_media_content,
 )
+from app.legacy_migration.reconcile import (
+    _reject_sqlite_sidecars,
+    reconciliation_payload_digest,
+    run_target_checks,
+)
+from app.legacy_migration.reports import final_report_payload_digest
+from app.legacy_migration.source import (
+    SourceConfig,
+    SourceError,
+    SourceManifest,
+    build_source_manifest,
+    iter_row_manifests,
+    open_source,
+)
 from app.legacy_migration.stages import (
     STAGE_ORDER,
     attendance_decision_issues,
     evidence_decision_issues,
+    identity_decision_issues,
     migrate_archive,
     migrate_attendance,
     migrate_cards,
@@ -70,7 +74,6 @@ from app.legacy_migration.stages import (
     migrate_sevadars,
     operations_decision_issues,
     reconcile_attendance,
-    identity_decision_issues,
     sevadars_decision_issues,
 )
 from app.legacy_migration.stages.people import family_decision_issues
@@ -80,12 +83,13 @@ from app.legacy_migration.types import (
     RunStatus,
     SourceRef,
     StageResult,
-    write_issue_artifacts,
     issue_id_for,
+    write_issue_artifacts,
 )
-_EXPECTED_SEVA_ASSIGNMENTS = 7696
 from app.models.migration_provenance import MigrationProvenance
 from app.services.qr_credentials import digest_token
+
+_EXPECTED_SEVA_ASSIGNMENTS = 7696
 
 
 class TargetError(ValueError):
@@ -158,6 +162,7 @@ def _create_exclusive_target(path: Path) -> None:
     else:
         os.close(descriptor)
 
+
 def _fsync_directory(path: Path) -> None:
     descriptor = os.open(path, os.O_RDONLY)
     try:
@@ -166,9 +171,7 @@ def _fsync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def _mkdir_durable(
-    path: Path, *, mode: int = 0o777, exist_ok: bool = True
-) -> None:
+def _mkdir_durable(path: Path, *, mode: int = 0o777, exist_ok: bool = True) -> None:
     missing: list[Path] = []
     current = path
     while not current.exists():
@@ -190,17 +193,14 @@ def _seal_directory(path: Path) -> None:
 
 
 def _atomic_json_write(path: Path, payload: Any) -> None:
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", dir=path.parent
-    )
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
     try:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             descriptor = -1
             stream.write(
-                json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
-                + "\n"
+                json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n"
             )
             stream.flush()
             os.fsync(stream.fileno())
@@ -230,7 +230,6 @@ def _atomic_protected_write(path: Path, content: str) -> None:
             os.close(descriptor)
         temporary.unlink(missing_ok=True)
         raise
-
 
 
 def _atomic_protected_json_write(path: Path, payload: Any) -> None:
@@ -270,15 +269,12 @@ def _seal_evidence(root: Path) -> None:
     _seal_directory(root)
 
 
-
 def _fsync_path(path: Path) -> None:
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
-
-
 
 
 def _open_archive_parent(path: Path) -> tuple[Path, int]:
@@ -296,9 +292,7 @@ def _open_archive_parent(path: Path) -> tuple[Path, int]:
         raise
 
 
-def _publish_staged_archive(
-    source: Path, destination: Path, passphrase_file: Path
-) -> bool:
+def _publish_staged_archive(source: Path, destination: Path, passphrase_file: Path) -> bool:
     archive, parent_fd = _open_archive_parent(destination)
     published = False
     source_fd: int | None = None
@@ -312,10 +306,10 @@ def _publish_staged_archive(
                 raise TargetError(f"archive destination is not a regular file: {archive}")
             source_manifest = verify_archive(source, passphrase_file)
             existing_manifest = verify_archive(archive, passphrase_file)
-            if (
-                source_manifest["payload_sha256"] == existing_manifest["payload_sha256"]
-                and source_manifest.get("pending_ledger_sha256")
-                == existing_manifest.get("pending_ledger_sha256")
+            if source_manifest["payload_sha256"] == existing_manifest[
+                "payload_sha256"
+            ] and source_manifest.get("pending_ledger_sha256") == existing_manifest.get(
+                "pending_ledger_sha256"
             ):
                 return False
             raise TargetError(f"archive destination already exists: {archive}")
@@ -336,7 +330,6 @@ def _publish_staged_archive(
         os.close(parent_fd)
 
 
-
 def _remove_published_archive(path: Path) -> None:
     archive, descriptor = _open_archive_parent(path)
     try:
@@ -351,6 +344,8 @@ def _remove_published_archive(path: Path) -> None:
 def _remove_published_target(path: Path) -> None:
     path.unlink(missing_ok=True)
     _fsync_directory(path.parent)
+
+
 def _remove_published_media(path: Path) -> None:
     if not path.exists() and not path.is_symlink():
         return
@@ -386,8 +381,6 @@ def _remove_candidate_tree(path: Path) -> None:
             else:
                 os.chmod(item, 0o600)
         shutil.rmtree(path)
-
-
 
 
 def _publish_target(target: Path, destination: Path) -> None:
@@ -427,6 +420,8 @@ def _publish_target(target: Path, destination: Path) -> None:
     finally:
         if descriptor is not None:
             os.close(descriptor)
+
+
 def _validate_migration_storage_contract(media_root: Path) -> None:
     if settings.STORAGE_BACKEND.strip().lower() != "local":
         raise TargetError("legacy migration publication requires local file storage")
@@ -497,9 +492,7 @@ def _publish_media_tree(source: Path, destination: Path) -> None:
         raise TargetError(f"sealed media could not be published: {destination}") from error
 
 
-def _enable_sqlite_foreign_keys(
-    dbapi_connection: sqlite3.Connection, _: object
-) -> None:
+def _enable_sqlite_foreign_keys(dbapi_connection: sqlite3.Connection, _: object) -> None:
     dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
 
@@ -541,6 +534,7 @@ def initialise_target(destination_db: Path) -> Path:
     except (OSError, subprocess.SubprocessError) as error:
         raise TargetError(f"could not initialise destination through Alembic: {path}") from error
     return path
+
 
 def _json_value(value: Any) -> Any:
     if isinstance(value, datetime):
@@ -599,9 +593,7 @@ def reconciliation_digest(session: Session) -> str:
         columns = [name for name in columns if name not in {"created_at", "updated_at"}]
         selected = ", ".join(f'"{name}"' for name in columns)
         order_columns = '"role_id", "permission_id"' if table_name == "role_permission" else '"id"'
-        query = sa.text(
-            f'SELECT {selected} FROM "{table_name}" ORDER BY {order_columns}'
-        )
+        query = sa.text(f'SELECT {selected} FROM "{table_name}" ORDER BY {order_columns}')
         prefix = json.dumps(
             {"columns": columns},
             ensure_ascii=True,
@@ -625,9 +617,7 @@ def reconciliation_digest(session: Session) -> str:
                     ).encode()
                 )
         digest.update(b'],"table":')
-        digest.update(
-            json.dumps(table_name, ensure_ascii=True, separators=(",", ":")).encode()
-        )
+        digest.update(json.dumps(table_name, ensure_ascii=True, separators=(",", ":")).encode())
         digest.update(b"}")
     digest.update(b"]")
     return digest.hexdigest()
@@ -656,9 +646,7 @@ def _verify_destination_qr_digest_key(expected: str | None) -> str:
 def _verify_sevadar_reconciliation(
     source: sqlite3.Connection, session: Session, source_system: str
 ) -> None:
-    source_total = int(
-        source.execute('SELECT COUNT(*) FROM "sevamgmt_sevadar"').fetchone()[0]
-    )
+    source_total = int(source.execute('SELECT COUNT(*) FROM "sevamgmt_sevadar"').fetchone()[0])
     source_qr_total = int(
         source.execute(
             'SELECT COUNT(*) FROM "sevamgmt_sevadar" '
@@ -666,9 +654,7 @@ def _verify_sevadar_reconciliation(
         ).fetchone()[0]
     )
     connection = session.connection()
-    target_total = int(
-        connection.execute(sa.text('SELECT COUNT(*) FROM "sevadar"')).scalar_one()
-    )
+    target_total = int(connection.execute(sa.text('SELECT COUNT(*) FROM "sevadar"')).scalar_one())
     target_qr_total = int(
         connection.execute(sa.text('SELECT COUNT(*) FROM "qr_credential"')).scalar_one()
     )
@@ -703,7 +689,7 @@ def _verify_sevadar_reconciliation(
                 'JOIN "sangat" g ON g."id" = s."sangat_id" '
                 'JOIN "qr_credential" q ON q."sevadar_id" = s."id" '
                 'WHERE s."simsv1_sevadar_id" = :source_id '
-                'AND q."status" = \'ACTIVE\' AND q."kind" = \'LEGACY\''
+                "AND q.\"status\" = 'ACTIVE' AND q.\"kind\" = 'LEGACY'"
             ),
             {"source_id": source_id},
         ).fetchall()
@@ -721,7 +707,6 @@ def _verify_sevadar_reconciliation(
             or digest != digest_token(token)
         ):
             raise RuntimeError(f"source QR ownership reconciliation failed: {source_id}")
-
 
 
 def _assignment_projection_digest(
@@ -763,15 +748,19 @@ def _assignment_projection_digest(
             "target": None,
         }
         if record["target_ref"] is not None:
-            target = connection.execute(
-                sa.text(
-                    'SELECT "id", "sevadar_id", "event_id", "seva_area_id", '
-                    '"role", "status", "start_date", "end_date", "comments", '
-                    '"created_by", "updated_by", "deleted_at" '
-                    'FROM "seva" WHERE "id" = :target_id'
-                ),
-                {"target_id": record["target_ref"]},
-            ).mappings().one_or_none()
+            target = (
+                connection.execute(
+                    sa.text(
+                        'SELECT "id", "sevadar_id", "event_id", "seva_area_id", '
+                        '"role", "status", "start_date", "end_date", "comments", '
+                        '"created_by", "updated_by", "deleted_at" '
+                        'FROM "seva" WHERE "id" = :target_id'
+                    ),
+                    {"target_id": record["target_ref"]},
+                )
+                .mappings()
+                .one_or_none()
+            )
             if target is None:
                 raise RuntimeError(f"missing assignment target for source row {row['id']}")
             projection["target"] = dict(target)
@@ -792,7 +781,11 @@ def _assignment_projection_digest(
                 tuple(ref.source_row_hash for ref in dependencies),
             )
             assignment_decision = next(
-                (decision for decision in decisions if decision.get("issue_id") == assignment_issue.issue_id),
+                (
+                    decision
+                    for decision in decisions
+                    if decision.get("issue_id") == assignment_issue.issue_id
+                ),
                 {},
             )
             selected_area = assignment_decision.get("selected_area_id")
@@ -841,7 +834,10 @@ def _assignment_projection_digest(
                             event_source["type_id"],
                         )
                     )
-                    if selected_area_event_type is not None and str(selected_area_event_type) != event_type:
+                    if (
+                        selected_area_event_type is not None
+                        and str(selected_area_event_type) != event_type
+                    ):
                         expected_area_id = str(
                             source_to_target_id(
                                 source_system,
@@ -889,8 +885,7 @@ def _assignment_projection_digest(
             }
             if mismatches:
                 raise RuntimeError(
-                    f"assignment projection mismatch for source row {row['id']}: "
-                    f"{mismatches}"
+                    f"assignment projection mismatch for source row {row['id']}: {mismatches}"
                 )
         if not first_projection:
             digest.update(b",")
@@ -912,8 +907,7 @@ _ASSIGNMENT_DISPOSITIONS = (
 
 def _assignment_disposition_breakdown(ledger: DispositionLedger) -> dict[str, int]:
     counts = Counter(
-        str(record["disposition"])
-        for record in ledger.iter_records(source_table="sevamgmt_seva")
+        str(record["disposition"]) for record in ledger.iter_records(source_table="sevamgmt_seva")
     )
     breakdown = {name: int(counts.get(name, 0)) for name in _ASSIGNMENT_DISPOSITIONS}
     return breakdown
@@ -978,7 +972,8 @@ def _verify_operations_reconciliation(
     if any(record_counts[table] != source_counts[table] for table in tables):
         raise RuntimeError(
             "operations source/disposition invariant failed: "
-            f"{sum(record_counts.values())} ledger rows for {sum(source_counts.values())} source rows"
+            f"{sum(record_counts.values())} ledger rows for "
+            f"{sum(source_counts.values())} source rows"
         )
     if source_counts["sevamgmt_seva"] != _EXPECTED_SEVA_ASSIGNMENTS:
         return False
@@ -995,7 +990,9 @@ def _verify_operations_reconciliation(
     target_counts = {
         "event": int(connection.execute(sa.text('SELECT COUNT(*) FROM "event"')).scalar_one()),
         "area_leaf": int(
-            connection.execute(sa.text('SELECT COUNT(*) FROM "seva_area" WHERE depth = 2')).scalar_one()
+            connection.execute(
+                sa.text('SELECT COUNT(*) FROM "seva_area" WHERE depth = 2')
+            ).scalar_one()
         ),
         "seva": int(connection.execute(sa.text('SELECT COUNT(*) FROM "seva"')).scalar_one()),
         "waitlist_entry": int(
@@ -1006,7 +1003,7 @@ def _verify_operations_reconciliation(
         connection.execute(
             sa.text(
                 'SELECT COUNT(*) FROM "seva_area" '
-                'WHERE depth = 2 AND code LIKE \'legacy-derived-%\''
+                "WHERE depth = 2 AND code LIKE 'legacy-derived-%'"
             )
         ).scalar_one()
     )
@@ -1020,9 +1017,13 @@ def _verify_operations_reconciliation(
         raise RuntimeError(
             f"operations projection invariant failed: {target_counts} != {expected_targets}"
         )
-    if sum(sum(table_counts.values()) for table_counts in dispositions.values()) != sum(source_counts.values()):
+    if sum(sum(table_counts.values()) for table_counts in dispositions.values()) != sum(
+        source_counts.values()
+    ):
         raise RuntimeError("operations outcome total does not equal source total")
     return True
+
+
 def _verify_cards_reconciliation(
     source: sqlite3.Connection,
     session: Session,
@@ -1042,17 +1043,14 @@ def _verify_cards_reconciliation(
             if sevadar_id is not None:
                 transformed_by_sevadar[sevadar_id] += 1
     expected_cards = sum(
-        count
-        == transformed_by_sevadar.get(sevadar_id, 0)
+        count == transformed_by_sevadar.get(sevadar_id, 0)
         for sevadar_id, count in source_groups.items()
     )
     connection = session.connection()
     target_events = int(
         connection.execute(sa.text('SELECT COUNT(*) FROM "id_card_event"')).scalar_one()
     )
-    target_cards = int(
-        connection.execute(sa.text('SELECT COUNT(*) FROM "id_card"')).scalar_one()
-    )
+    target_cards = int(connection.execute(sa.text('SELECT COUNT(*) FROM "id_card"')).scalar_one())
     invalid_links = int(
         connection.execute(
             sa.text(
@@ -1079,9 +1077,9 @@ def _verify_cards_reconciliation(
             tuple(row)
             for row in connection.execute(
                 sa.text(
-                    'SELECT id, centre_id, sevadar_id, card_code, status, issued_at, '
-                    'qr_credential_id, replaced_by_id, replaces_id, handed_over_at, '
-                    'handed_to, handover_details, comments, active_key '
+                    "SELECT id, centre_id, sevadar_id, card_code, status, issued_at, "
+                    "qr_credential_id, replaced_by_id, replaces_id, handed_over_at, "
+                    "handed_to, handover_details, comments, active_key "
                     'FROM "id_card" ORDER BY id'
                 )
             ).fetchall()
@@ -1090,8 +1088,8 @@ def _verify_cards_reconciliation(
             tuple(row)
             for row in connection.execute(
                 sa.text(
-                    'SELECT id, id_card_id, centre_id, event_type, actor_user_id, source, '
-                    'reason, occurred_at, evidence_ref '
+                    "SELECT id, id_card_id, centre_id, event_type, actor_user_id, source, "
+                    "reason, occurred_at, evidence_ref "
                     'FROM "id_card_event" ORDER BY id'
                 )
             ).fetchall()
@@ -1136,7 +1134,6 @@ def _checkpoint_and_digest(path: Path) -> str:
     finally:
         connection.close()
     for suffix in ("-wal", "-shm", "-journal"):
-
         sidecar = Path(f"{path}{suffix}")
         if sidecar.exists() or sidecar.is_symlink():
             raise RuntimeError(f"SQLite sidecar remains after checkpoint: {sidecar.name}")
@@ -1152,6 +1149,8 @@ def _checkpoint_and_digest(path: Path) -> str:
         while chunk := stream.read(1_048_576):
             digest.update(chunk)
     return digest.hexdigest()
+
+
 def _media_tree_digest(path: Path) -> tuple[str, int]:
     digest = hashlib.sha256()
     count = 0
@@ -1225,9 +1224,11 @@ def _candidate_manifest(
         if name.startswith("mapping-bundle/"):
             mapping_digest.update(name.encode())
             mapping_digest.update(bytes.fromhex(str(value["sha256"])))
+
     def artefact_digest(name: str) -> str | None:
         value = artefacts.get(name)
         return str(value["sha256"]) if value else None
+
     semantic_payload = dict(reconciliation)
     semantic_digest = reconciliation_payload_digest(semantic_payload)
     payload = {
@@ -1248,9 +1249,7 @@ def _candidate_manifest(
         "artefacts": artefacts,
     }
     payload["candidate_digest"] = hashlib.sha256(
-        json.dumps(
-            payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")
-        ).encode()
+        json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     _atomic_json_write(manifest, payload)
     return manifest
@@ -1307,6 +1306,8 @@ def _stage_sources(
             if table == "django_session":
                 primary_key = hashlib.sha256(str(primary_key).encode("utf-8")).hexdigest()
             yield SourceRef(table, primary_key, row.digest)
+
+
 def _canonical_media_path(value: Any) -> str:
     return canonical_media_ledger_path(value) or ""
 
@@ -1324,9 +1325,7 @@ def _build_media_ledger(
     }
     referenced_paths: set[str] = set()
     database_entries: list[MediaLedgerEntry] = []
-    for row in source.execute(
-        'SELECT * FROM "sevamgmt_sevadar" ORDER BY "id"'
-    ):
+    for row in source.execute('SELECT * FROM "sevamgmt_sevadar" ORDER BY "id"'):
         image = row["image"]
         if image is None or not str(image).strip():
             continue
@@ -1336,11 +1335,9 @@ def _build_media_ledger(
         if valid_media and media_root is not None:
             try:
                 validate_media_content(media_root, safe_media_path(relative_path))
-            except (MediaCopyError, SourceError):
+            except MediaCopyError, SourceError:
                 valid_media = False
-        source_ref = SourceRef.from_row(
-            "sevamgmt_sevadar", row["id"], dict(row)
-        )
+        source_ref = SourceRef.from_row("sevamgmt_sevadar", row["id"], dict(row))
         issue_kind = (
             None
             if valid_media
@@ -1357,19 +1354,12 @@ def _build_media_ledger(
                 source_ref.source_row_hash,
             )
             approved = any(
-                item.get("issue_id") == expected_issue_id
-                and item.get("resolution") == "ARCHIVE"
+                item.get("issue_id") == expected_issue_id and item.get("resolution") == "ARCHIVE"
                 for item in decisions
             )
         if valid_media and not relative_path.startswith("__unsafe__/"):
             referenced_paths.add(relative_path)
-        disposition = (
-            "MIGRATE"
-            if valid_media
-            else "MISSING_APPROVED"
-            if approved
-            else "REVIEW"
-        )
+        disposition = "MIGRATE" if valid_media else "MISSING_APPROVED" if approved else "REVIEW"
         database_entries.append(
             MediaLedgerEntry(
                 "database",
@@ -1396,7 +1386,11 @@ def _build_media_ledger(
                 referenced_paths.add(relative_path)
             source_ref = SourceRef.from_row(table, row[primary_key], dict(row))
             media = manifest_by_path.get(relative_path)
-            disposition = "ARCHIVED_RETIRED" if archive_only else ("MIGRATE" if media is not None else "REVIEW")
+            disposition = (
+                "ARCHIVED_RETIRED"
+                if archive_only
+                else ("MIGRATE" if media is not None else "REVIEW")
+            )
             database_entries.append(
                 MediaLedgerEntry(
                     "database",
@@ -1416,9 +1410,7 @@ def _build_media_ledger(
                 continue
             seen_digests.add(media.sha256)
             blob_entries.append(
-                MediaLedgerEntry(
-                    "blob", None, relative_path, media.sha256, media.size, "MIGRATE"
-                )
+                MediaLedgerEntry("blob", None, relative_path, media.sha256, media.size, "MIGRATE")
             )
         else:
             blob_entries.append(
@@ -1472,6 +1464,8 @@ def _write_final_report(
     payload["report_digest"] = final_report_payload_digest(payload)
     path = root / "final-report.json"
     _atomic_json_write(path, payload)
+
+
 def _write_failed_final_report(
     root: Path,
     stages: list[StageResult],
@@ -1600,9 +1594,7 @@ def run_migration(
     if archive_destination is not None:
         archive_path = Path(os.path.normpath(Path(archive_destination).absolute()))
         _reject_destination_inside_media(source_media, archive_path)
-        target_media_root = Path(
-            os.path.normpath((destination_db.parent / "media").absolute())
-        )
+        target_media_root = Path(os.path.normpath((destination_db.parent / "media").absolute()))
         try:
             archive_path.relative_to(target_media_root)
         except ValueError:
@@ -1649,6 +1641,7 @@ def run_migration(
     sa.event.listen(engine, "connect", _enable_sqlite_foreign_keys)
     issue_ids: list[str] = []
     report_counts: dict[str, int] = {}
+
     def refresh_report_counts() -> None:
         nonlocal report_counts
         try:
@@ -1662,11 +1655,9 @@ def run_migration(
         except Exception:
             report_counts = {"issues": len(issue_ids)}
             report_counts.update(
-                {
-                    f"stage:{result.stage}:processed": result.processed
-                    for result in stage_results
-                }
+                {f"stage:{result.stage}:processed": result.processed for result in stage_results}
             )
+
     try:
         stopped: StageResult | None = None
         blocked = False
@@ -1711,7 +1702,12 @@ def run_migration(
                     source,
                     batch_size=config.batch_size,
                 )
-                + attendance_decision_issues(source, decisions=tuple(decisions), source_system=source_system, batch_size=config.batch_size)
+                + attendance_decision_issues(
+                    source,
+                    decisions=tuple(decisions),
+                    source_system=source_system,
+                    batch_size=config.batch_size,
+                )
             )
             known_centre_ids = tuple(
                 value
@@ -1828,14 +1824,16 @@ def run_migration(
                             issue_ids=(reconciliation_issue,),
                         )
                     )
-                invalid_seva_ids = frozenset(
-                    str(record["source_primary_key"])
-                    for record in context.ledger.iter_records(
-                        source_table="sevamgmt_seva"
+                invalid_seva_ids = (
+                    frozenset(
+                        str(record["source_primary_key"])
+                        for record in context.ledger.iter_records(source_table="sevamgmt_seva")
+                        if record["disposition"]
+                        in {Disposition.QUARANTINED.value, Disposition.ARCHIVED_EXCEPTION.value}
                     )
-                    if record["disposition"]
-                    in {Disposition.QUARANTINED.value, Disposition.ARCHIVED_EXCEPTION.value}
-                ) if context.ledger is not None else frozenset()
+                    if context.ledger is not None
+                    else frozenset()
+                )
                 attendance_reconciliation = reconcile_attendance(
                     source,
                     session,
@@ -1879,12 +1877,17 @@ def run_migration(
                 issue_ids = [issue.issue_id for issue in report_issues]
                 if not card_reconciliation["ok"] and "cards_projection_invariant" not in issue_ids:
                     issue_ids.append("cards_projection_invariant")
-                if not attendance_reconciliation["ok"] and "attendance_projection_invariant" not in issue_ids:
+                if (
+                    not attendance_reconciliation["ok"]
+                    and "attendance_projection_invariant" not in issue_ids
+                ):
                     issue_ids.append("attendance_projection_invariant")
                 if stopped is None:
                     ledger.seal()
                 report_counts = _report_counts(source, session, stage_results, issue_ids)
-                _write_final_report(run_root, report_status, stage_results, issue_ids, counts=report_counts)
+                _write_final_report(
+                    run_root, report_status, stage_results, issue_ids, counts=report_counts
+                )
                 assignment_disposition_breakdown = _assignment_disposition_breakdown(ledger)
                 assignment_disposition_total = sum(assignment_disposition_breakdown.values())
                 reconciliation_detail: Mapping[str, object] | None = None
@@ -1952,7 +1955,9 @@ def run_migration(
                                 ),
                                 "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
                                 "assignment_disposition_total": assignment_disposition_total,
-                                "assignment_disposition_breakdown": assignment_disposition_breakdown,
+                                "assignment_disposition_breakdown": (
+                                    assignment_disposition_breakdown,
+                                ),
                             }
                         else:
                             assignment_projection_digest = _assignment_projection_digest(
@@ -1966,7 +1971,9 @@ def run_migration(
                             digest = reconciliation_digest(session)
                             revision = application_revision or os.getenv("APP_REVISION")
                             if not revision:
-                                raise RuntimeError("APP_REVISION is required before candidate sealing")
+                                raise RuntimeError(
+                                    "APP_REVISION is required before candidate sealing"
+                                )
                             session.commit()
                             with session.begin():
                                 session.add(
@@ -1982,7 +1989,9 @@ def run_migration(
                                         reconciliation_digest=digest,
                                     )
                                 )
-                            report_counts = _report_counts(source, session, stage_results, issue_ids)
+                            report_counts = _report_counts(
+                                source, session, stage_results, issue_ids
+                            )
                 if stopped is None and blocked and reconciliation_detail is None:
                     reconciliation_detail = {
                         "issue": "stage_blocked",
@@ -2015,7 +2024,12 @@ def run_migration(
             target,
             expected_alembic_head="0127_restricted_auth_sessions",
             uniqueness=(("alembic_version", ("version_num",)),),
-            invariants=(("alembic_head_present", "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1"),),
+            invariants=(
+                (
+                    "alembic_head_present",
+                    "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1",
+                ),
+            ),
         )
         if not target_checks["ok"]:
             _write_final_report(
@@ -2028,15 +2042,35 @@ def run_migration(
             )
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         ledger_records = ledger.records()
-        ledger_requires_archive = archive_destination is not None and any(entry.get("disposition") in {"ARCHIVED_EXCEPTION", "SECURITY_RETIRED", "RETAIN", "SKIP", "REVIEW", "QUARANTINED", "TRANSFORMED"} for entry in ledger_records)
-        ledger_publishable = all(result.status in {RunStatus.SUCCEEDED, RunStatus.SEALED} for result in stage_results) and (not ledger_requires_archive or archive_staged)
+        ledger_requires_archive = archive_destination is not None and any(
+            entry.get("disposition")
+            in {
+                "ARCHIVED_EXCEPTION",
+                "SECURITY_RETIRED",
+                "RETAIN",
+                "SKIP",
+                "REVIEW",
+                "QUARANTINED",
+                "TRANSFORMED",
+            }
+            for entry in ledger_records
+        )
+        ledger_publishable = all(
+            result.status in {RunStatus.SUCCEEDED, RunStatus.SEALED} for result in stage_results
+        ) and (not ledger_requires_archive or archive_staged)
         if not ledger_publishable:
             _write_final_report(
                 run_root,
                 RunStatus.BLOCKED,
                 stage_results,
                 issue_ids,
-                reconciliation={"ledger": {"publishable": False, "archive_required": ledger_requires_archive, "archive_staged": archive_staged}},
+                reconciliation={
+                    "ledger": {
+                        "publishable": False,
+                        "archive_required": ledger_requires_archive,
+                        "archive_staged": archive_staged,
+                    }
+                },
                 counts=report_counts,
             )
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
@@ -2045,7 +2079,20 @@ def run_migration(
             "assignment_disposition_breakdown": assignment_disposition_breakdown,
             "assignment_disposition_total": assignment_disposition_total,
             "ledger": {"publishable": ledger_publishable},
-            "source_comparison": {"ok": bool(target_checks["ok"] and card_reconciliation["ok"] and attendance_reconciliation["ok"]), "checks": target_checks, "mapped_reconciliation": {"cards": card_reconciliation, "attendance": attendance_reconciliation, "assignment_projection_digest": assignment_projection_digest}, "reconciliation_digest": digest},
+            "source_comparison": {
+                "ok": bool(
+                    target_checks["ok"]
+                    and card_reconciliation["ok"]
+                    and attendance_reconciliation["ok"]
+                ),
+                "checks": target_checks,
+                "mapped_reconciliation": {
+                    "cards": card_reconciliation,
+                    "attendance": attendance_reconciliation,
+                    "assignment_projection_digest": assignment_projection_digest,
+                },
+                "reconciliation_digest": digest,
+            },
             "card_reconciliation": card_reconciliation,
             "attendance_reconciliation": attendance_reconciliation,
         }
@@ -2084,7 +2131,9 @@ def run_migration(
             sealed = True
             if not publish:
                 engine.dispose()
-                return MigrationResult(run_id, RunStatus.SEALED, target, tuple(stage_results), digest, candidate)
+                return MigrationResult(
+                    run_id, RunStatus.SEALED, target, tuple(stage_results), digest, candidate
+                )
             if archive_staged:
                 archive_published = _publish_staged_archive(
                     run_root / "retired-archive.zip",
@@ -2146,9 +2195,7 @@ def run_migration(
                 _write_failed_final_report(run_root, stage_results, issue_ids, counts=report_counts)
             except Exception:
                 pass
-            return MigrationResult(
-                run_id, RunStatus.FAILED, target, tuple(stage_results)
-            )
+            return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
         return MigrationResult(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )
@@ -2177,9 +2224,9 @@ def run_migration(
             _write_failed_final_report(run_root, stage_results, issue_ids, counts=report_counts)
         except Exception:
             pass
-        return MigrationResult(
-            run_id, RunStatus.FAILED, target, tuple(stage_results)
-        )
+        return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
+
+
 create_target = initialise_target
 run = run_migration
 

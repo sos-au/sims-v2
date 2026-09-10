@@ -1,4 +1,5 @@
 """Bounded, symlink-safe copying of legacy evidence media."""
+
 from __future__ import annotations
 
 import hashlib
@@ -8,7 +9,6 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
-
 
 DEFAULT_COPY_CHUNK_SIZE = 1024 * 1024
 DEFAULT_MAX_MEDIA_BYTES = 100 * 1024 * 1024
@@ -43,6 +43,8 @@ def safe_media_path(value: str | os.PathLike[str]) -> PurePosixPath:
     if path.is_absolute() or not path.parts:
         raise MediaCopyError("media path must be relative and normalised")
     return path
+
+
 def canonical_media_ledger_path(value: str | os.PathLike[str] | None) -> str | None:
     """Return one stable ledger path for valid, blank or unsafe references."""
     if value is None:
@@ -63,6 +65,8 @@ def canonical_media_ledger_path(value: str | os.PathLike[str] | None) -> str | N
     except MediaCopyError:
         digest = hashlib.sha256(normalised.encode("utf-8")).hexdigest()
         return f"__unsafe__/{digest}"
+
+
 def validate_media_content(root: Path, relative: PurePosixPath) -> str:
     """Validate bounded signatures for known media extensions."""
     suffix = relative.suffix.lower()
@@ -74,7 +78,10 @@ def validate_media_content(root: Path, relative: PurePosixPath) -> str:
         ".webp": ("image/webp", (b"RIFF",)),
         ".pdf": ("application/pdf", (b"%PDF-",)),
         ".doc": ("application/msword", (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",)),
-        ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", (b"PK\x03\x04",)),
+        ".docx": (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            (b"PK\x03\x04",),
+        ),
     }.get(suffix)
     if expected is None:
         return "application/octet-stream"
@@ -146,7 +153,9 @@ def _copy_open_source(
     size = 0
     temporary: Path | None = None
     try:
-        descriptor, temporary_name = tempfile.mkstemp(prefix=f".{destination.name}.", dir=destination.parent)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.", dir=destination.parent
+        )
         temporary = Path(temporary_name)
         with os.fdopen(descriptor, "wb") as output:
             while True:
@@ -202,22 +211,32 @@ def copy_media_file(
         raise ValueError("copy bounds must be positive")
     relative = safe_media_path(relative_path)
     destination_relative = (
-        relative if destination_relative_path is None else safe_media_path(destination_relative_path)
+        relative
+        if destination_relative_path is None
+        else safe_media_path(destination_relative_path)
     )
     source = _root(source_root)
     destination = _safe_destination(Path(destination_root), destination_relative)
     if expected_size is not None and (expected_size < 0 or expected_size > max_bytes):
         raise MediaCopyError("expected media size is outside the configured bound")
     if destination.exists() and not destination.is_symlink():
-        existing_hash, existing_size = _hash_existing(destination, chunk_size=chunk_size, max_bytes=max_bytes)
-        if (expected_sha256 is None or existing_hash == expected_sha256) and (expected_size is None or existing_size == expected_size):
-            return MediaCopyResult(relative.as_posix(), existing_hash, existing_size, destination, reused=True)
+        existing_hash, existing_size = _hash_existing(
+            destination, chunk_size=chunk_size, max_bytes=max_bytes
+        )
+        if (expected_sha256 is None or existing_hash == expected_sha256) and (
+            expected_size is None or existing_size == expected_size
+        ):
+            return MediaCopyResult(
+                relative.as_posix(), existing_hash, existing_size, destination, reused=True
+            )
     try:
         fd, info = _open_source(source, relative)
         try:
             if info.st_size > max_bytes:
                 raise MediaCopyError("media file exceeds the configured size bound")
-            digest, size = _copy_open_source(fd, destination, chunk_size=chunk_size, max_bytes=max_bytes)
+            digest, size = _copy_open_source(
+                fd, destination, chunk_size=chunk_size, max_bytes=max_bytes
+            )
         finally:
             os.close(fd)
     except (OSError, MediaCopyError) as error:
@@ -231,7 +250,9 @@ def copy_media_file(
     if expected_sha256 is not None and digest != expected_sha256:
         destination.unlink(missing_ok=True)
         raise MediaCopyError("media digest does not match the source manifest")
-    installed_hash, installed_size = _hash_existing(destination, chunk_size=chunk_size, max_bytes=max_bytes)
+    installed_hash, installed_size = _hash_existing(
+        destination, chunk_size=chunk_size, max_bytes=max_bytes
+    )
     if installed_hash != digest or installed_size != size:
         destination.unlink(missing_ok=True)
         raise MediaCopyError("installed media failed post-copy verification")
@@ -253,7 +274,9 @@ def copy_referenced_media(
         if relative_path in results:
             continue
         relative = safe_media_path(relative_path)
-        if len(expected_sha256) != 64 or any(character not in "0123456789abcdef" for character in expected_sha256):
+        if len(expected_sha256) != 64 or any(
+            character not in "0123456789abcdef" for character in expected_sha256
+        ):
             raise MediaCopyError("media digest must be a lowercase SHA-256 value")
         blob = blobs / expected_sha256[:2] / expected_sha256
         result = copy_media_file(
@@ -267,7 +290,11 @@ def copy_referenced_media(
             max_bytes=max_bytes,
         )
         results[relative.as_posix()] = MediaCopyResult(
-            relative.as_posix(), result.sha256, result.size, result.destination, reused=result.reused
+            relative.as_posix(),
+            result.sha256,
+            result.size,
+            result.destination,
+            reused=result.reused,
         )
     return results
 

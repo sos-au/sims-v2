@@ -27,8 +27,14 @@ pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
 
 def test_source_identity_is_type_aware_ordered_and_layout_independent() -> None:
-    first_rows = [canonical_row_digest("sangat_person", 100, {"id": 100, "active": True}), canonical_row_digest("sangat_person", 101, {"id": 101, "active": False})]
-    second_rows = [canonical_row_digest("sangat_person", 100, {"active": True, "id": 100}), canonical_row_digest("sangat_person", 101, {"active": False, "id": 101})]
+    first_rows = [
+        canonical_row_digest("sangat_person", 100, {"id": 100, "active": True}),
+        canonical_row_digest("sangat_person", 101, {"id": 101, "active": False}),
+    ]
+    second_rows = [
+        canonical_row_digest("sangat_person", 100, {"active": True, "id": 100}),
+        canonical_row_digest("sangat_person", 101, {"active": False, "id": 101}),
+    ]
     first = source_identity_digest("schema-v1", first_rows, "media-v1")
     assert first == source_identity_digest("schema-v1", second_rows, "media-v1")
     assert first != source_identity_digest("schema-v1", list(reversed(first_rows)), "media-v1")
@@ -41,12 +47,18 @@ def test_source_identity_is_type_aware_ordered_and_layout_independent() -> None:
 
 def test_media_manifest_digest_is_order_independent() -> None:
     entries = [("photos/a.bin", "a" * 64, 1), ("photos/b.bin", "b" * 64, 2)]
-    assert canonical_media_manifest_digest(entries) == canonical_media_manifest_digest(list(reversed(entries)))
+    assert canonical_media_manifest_digest(entries) == canonical_media_manifest_digest(
+        list(reversed(entries))
+    )
 
 
 def test_issue_id_is_stable_and_source_reference_is_safe_to_publish() -> None:
-    source = SourceRef.from_row("sangat_person", 100, {"first_name": "Alex", "mobile": "0400000001"})
-    equivalent = SourceRef.from_row("sangat_person", 100, {"mobile": "0400000001", "first_name": "Alex"})
+    source = SourceRef.from_row(
+        "sangat_person", 100, {"first_name": "Alex", "mobile": "0400000001"}
+    )
+    equivalent = SourceRef.from_row(
+        "sangat_person", 100, {"mobile": "0400000001", "first_name": "Alex"}
+    )
     issue = MigrationIssue("duplicate_identity", source, "Review Alex's repeated phone")
     same_issue = MigrationIssue("duplicate_identity", equivalent, "different operator wording")
     public = issue.public_record()
@@ -61,7 +73,9 @@ def test_issue_id_is_stable_and_source_reference_is_safe_to_publish() -> None:
     with pytest.raises(ValueError):
         SourceRef("sangat_person", 100, "not-a-hash")
     session_key = "synthetic-session-secret"
-    session_issue = MigrationIssue("session", SourceRef("django_session", session_key, "a" * 64), "session details")
+    session_issue = MigrationIssue(
+        "session", SourceRef("django_session", session_key, "a" * 64), "session details"
+    )
     public_session = session_issue.public_record()
     protected_session = session_issue.protected_record()
     assert session_key not in json.dumps(public_session)
@@ -99,7 +113,9 @@ def test_stage_result_has_typed_status_and_normalises_issue_ids() -> None:
 
 
 def test_production_artifact_writer_redacts_and_protects_details(tmp_path: Path) -> None:
-    issue = MigrationIssue("duplicate_identity", SourceRef("sangat_person", 100, "a" * 64), "Alex / 0400000001")
+    issue = MigrationIssue(
+        "duplicate_identity", SourceRef("sangat_person", 100, "a" * 64), "Alex / 0400000001"
+    )
     public_path, details_path = write_issue_artifacts(tmp_path / "evidence", [issue])
     public_text = public_path.read_text(encoding="utf-8")
     assert "Alex" not in public_text and "0400000001" not in public_text
@@ -109,7 +125,10 @@ def test_production_artifact_writer_redacts_and_protects_details(tmp_path: Path)
 
 def test_artifact_writer_rejects_duplicate_issue_ids(tmp_path: Path) -> None:
     source = SourceRef("django_session", "session-key", "a" * 64)
-    issues = [MigrationIssue("session", source, "first"), MigrationIssue("session", source, "second")]
+    issues = [
+        MigrationIssue("session", source, "first"),
+        MigrationIssue("session", source, "second"),
+    ]
     with pytest.raises(ValueError, match="duplicate migration issue IDs"):
         write_issue_artifacts(tmp_path / "evidence", issues)
     assert not (tmp_path / "evidence" / "issues.json").exists()

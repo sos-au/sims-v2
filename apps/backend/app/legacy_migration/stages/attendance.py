@@ -1,4 +1,5 @@
 """Timezone-safe import and reconciliation of legacy attendance rows."""
+
 from __future__ import annotations
 
 import hashlib
@@ -64,11 +65,12 @@ class AmbiguousWallTime(ValueError):
 
 class AttendanceMappingError(ValueError):
     """A source attendance row cannot be mapped without guessing."""
+
+
 class UnresolvedAttendanceAmbiguity(AttendanceMappingError):
     def __init__(self, issue: MigrationIssue) -> None:
         super().__init__(issue.summary)
         self.issue = issue
-
 
 
 def _clean_timestamp(value: Any) -> str | None:
@@ -88,7 +90,9 @@ def _parse_local(value: Any) -> datetime | None:
     return parsed
 
 
-def local_timestamp_to_utc(value: Any, timezone: ZoneInfo, *, fold: int | None = None) -> datetime | None:
+def local_timestamp_to_utc(
+    value: Any, timezone: ZoneInfo, *, fold: int | None = None
+) -> datetime | None:
     """Convert a source centre-local timestamp, refusing gaps and silent folds."""
     local = _parse_local(value)
     if local is None:
@@ -107,10 +111,14 @@ def local_timestamp_to_utc(value: Any, timezone: ZoneInfo, *, fold: int | None =
         raise NonexistentWallTime(f"nonexistent local timestamp {local.isoformat()} in {zone_name}")
     if fold is None and len(unique_instants) > 1:
         raise AmbiguousWallTime(f"ambiguous local timestamp {local.isoformat()} in {zone_name}")
-    if fold is not None and (isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1)):
+    if fold is not None and (
+        isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1)
+    ):
         raise AttendanceMappingError("attendance fold must be 0 or 1")
     if fold is not None and fold not in valid:
-        raise AttendanceMappingError(f"fold={fold} is not valid for {local.isoformat()} in {zone_name}")
+        raise AttendanceMappingError(
+            f"fold={fold} is not valid for {local.isoformat()} in {zone_name}"
+        )
     return next(iter(unique_instants)) if fold is None else valid[fold]
 
 
@@ -138,7 +146,14 @@ def _source_ref(table: str, row: Mapping[str, Any]) -> SourceRef:
     return SourceRef.from_row(table, row["id"], dict(row))
 
 
-def _record(context: MigrationContext, source_ref: SourceRef, disposition: Disposition, *, target: str | None = None, reason: str = "") -> None:
+def _record(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    disposition: Disposition,
+    *,
+    target: str | None = None,
+    reason: str = "",
+) -> None:
     if context.ledger is None:
         return
     archive = (
@@ -151,14 +166,18 @@ def _record(context: MigrationContext, source_ref: SourceRef, disposition: Dispo
     )
 
 
-def _issue(context: MigrationContext, issue_ids: list[str], kind: str, source_ref: SourceRef, summary: str) -> str:
+def _issue(
+    context: MigrationContext, issue_ids: list[str], kind: str, source_ref: SourceRef, summary: str
+) -> str:
     issue = MigrationIssue(kind, source_ref, summary)
     context.add_issue(issue)
     issue_ids.append(issue.issue_id)
     return issue.issue_id
 
 
-def _field_contract(bundle: MappingBundle | None, table: str, values: Mapping[str, Any]) -> Mapping[str, Any]:
+def _field_contract(
+    bundle: MappingBundle | None, table: str, values: Mapping[str, Any]
+) -> Mapping[str, Any]:
     if bundle is None:
         return values
     fields = bundle.fields.get(table)
@@ -175,11 +194,15 @@ def _decision(context: MigrationContext, issue_id: str) -> Mapping[str, Any] | N
     return next((item for item in context.decisions if item.get("issue_id") == issue_id), None)
 
 
-def _decision_from(decisions: tuple[Mapping[str, Any], ...], issue_id: str) -> Mapping[str, Any] | None:
+def _decision_from(
+    decisions: tuple[Mapping[str, Any], ...], issue_id: str
+) -> Mapping[str, Any] | None:
     return next((item for item in decisions if item.get("issue_id") == issue_id), None)
 
 
-def _ambiguity_issue(source_ref: SourceRef, field: str, local: datetime, timezone: ZoneInfo) -> MigrationIssue:
+def _ambiguity_issue(
+    source_ref: SourceRef, field: str, local: datetime, timezone: ZoneInfo
+) -> MigrationIssue:
     return MigrationIssue(
         f"ATTENDANCE_AMBIGUOUS_{field.upper()}",
         SourceRef.from_row(
@@ -191,7 +214,13 @@ def _ambiguity_issue(source_ref: SourceRef, field: str, local: datetime, timezon
     )
 
 
-def _fold_for(context: MigrationContext, source_ref: SourceRef, field: str, local: datetime, timezone: ZoneInfo) -> int | None:
+def _fold_for(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    field: str,
+    local: datetime,
+    timezone: ZoneInfo,
+) -> int | None:
     issue = _ambiguity_issue(source_ref, field, local, timezone)
     decision = _decision(context, issue.issue_id)
     if decision is None:
@@ -199,25 +228,44 @@ def _fold_for(context: MigrationContext, source_ref: SourceRef, field: str, loca
     if decision.get("resolution") not in (None, "MIGRATE"):
         raise AttendanceMappingError(f"attendance decision {issue.issue_id} must resolve MIGRATE")
     if decision.get("timestamp_field") not in (None, field):
-        raise AttendanceMappingError(f"attendance decision {issue.issue_id} names the wrong timestamp field")
+        raise AttendanceMappingError(
+            f"attendance decision {issue.issue_id} names the wrong timestamp field"
+        )
     fold = decision.get("fold")
     if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
-        raise AttendanceMappingError(f"attendance decision {issue.issue_id} requires fold=0 or fold=1")
+        raise AttendanceMappingError(
+            f"attendance decision {issue.issue_id} requires fold=0 or fold=1"
+        )
     return int(fold)
 
 
-def _fold_from_decisions(decisions: tuple[Mapping[str, Any], ...], source_ref: SourceRef, field: str, local: datetime, timezone: ZoneInfo) -> int | None:
+def _fold_from_decisions(
+    decisions: tuple[Mapping[str, Any], ...],
+    source_ref: SourceRef,
+    field: str,
+    local: datetime,
+    timezone: ZoneInfo,
+) -> int | None:
     issue = _ambiguity_issue(source_ref, field, local, timezone)
     decision = _decision_from(decisions, issue.issue_id)
     if decision is None:
         return None
     fold = decision.get("fold")
-    if decision.get("resolution") not in (None, "MIGRATE") or isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
-        raise AttendanceMappingError(f"attendance decision {issue.issue_id} requires MIGRATE with fold=0 or fold=1")
+    if (
+        decision.get("resolution") not in (None, "MIGRATE")
+        or isinstance(fold, bool)
+        or not isinstance(fold, int)
+        or fold not in (0, 1)
+    ):
+        raise AttendanceMappingError(
+            f"attendance decision {issue.issue_id} requires MIGRATE with fold=0 or fold=1"
+        )
     return int(fold)
 
 
-def _timestamp(context: MigrationContext, source_ref: SourceRef, field: str, value: Any, timezone: ZoneInfo) -> datetime | None:
+def _timestamp(
+    context: MigrationContext, source_ref: SourceRef, field: str, value: Any, timezone: ZoneInfo
+) -> datetime | None:
     local = _parse_local(value)
     if local is None:
         return None
@@ -258,6 +306,7 @@ def _load_sevas(source: sqlite3.Connection, *, batch_size: int) -> _SourceLookup
 def _load_events(source: sqlite3.Connection, *, batch_size: int) -> _SourceLookup:
     return _SourceLookup(source, _EVENT_TABLE)
 
+
 def _load_target_centres(session: Session) -> dict[str, Centre]:
     return {str(centre.id): centre for centre in session.exec(select(Centre)).all()}
 
@@ -267,10 +316,20 @@ def _audit_actor(source_system: str, value: Any) -> Any:
         return str(source_to_target_id(source_system, "configmgmt_sotsuser", value))
     return value
 
-def _attendance_target_values(context: MigrationContext, source_row: Mapping[str, Any], seva: Mapping[str, Any], centre: Centre, area_id: str | None, timezone: ZoneInfo) -> dict[str, Any]:
+
+def _attendance_target_values(
+    context: MigrationContext,
+    source_row: Mapping[str, Any],
+    seva: Mapping[str, Any],
+    centre: Centre,
+    area_id: str | None,
+    timezone: ZoneInfo,
+) -> dict[str, Any]:
     ref = _source_ref(_ATTENDANCE_TABLE, source_row)
     mapped = dict(_field_contract(context.mapping_bundle, _ATTENDANCE_TABLE, source_row))
-    scheduled = _timestamp(context, ref, "scheduled_time", source_row.get("scheduled_time"), timezone)
+    scheduled = _timestamp(
+        context, ref, "scheduled_time", source_row.get("scheduled_time"), timezone
+    )
     start = _timestamp(context, ref, "start_time", source_row.get("start_time"), timezone)
     end = _timestamp(context, ref, "end_time", source_row.get("end_time"), timezone)
     manual_reason = None
@@ -342,7 +401,13 @@ def _validate_attendance_window(start: datetime | None, end: datetime | None) ->
     if start is not None and end is not None and end < start:
         raise AttendanceMappingError("attendance end time precedes start time")
 
-def _sangat_target_values(context: MigrationContext, source_row: Mapping[str, Any], event: Mapping[str, Any], centre: Centre) -> dict[str, Any]:
+
+def _sangat_target_values(
+    context: MigrationContext,
+    source_row: Mapping[str, Any],
+    event: Mapping[str, Any],
+    centre: Centre,
+) -> dict[str, Any]:
     mapped = dict(_field_contract(context.mapping_bundle, _SANGAT_TABLE, source_row))
     mapped.update(
         {
@@ -355,14 +420,23 @@ def _sangat_target_values(context: MigrationContext, source_row: Mapping[str, An
             "attendance_date": _sangat_date(source_row["event_date"]),
             "cars": _sangat_count(source_row["cars"], "cars"),
             "adults_main_hall": _sangat_count(source_row["adults_main_hall"], "adults_main_hall"),
-            "adults_family_area": _sangat_count(source_row["adults_family_area"], "adults_family_area"),
-            "children_family_area": _sangat_count(source_row["children_family_area"], "children_family_area"),
-            "children_story_time": _sangat_count(source_row["children_lwr_story_time"], "children_lwr_story_time"),
-            "children_life_talk": _sangat_count(source_row["children_life_talk"], "children_life_talk"),
+            "adults_family_area": _sangat_count(
+                source_row["adults_family_area"], "adults_family_area"
+            ),
+            "children_family_area": _sangat_count(
+                source_row["children_family_area"], "children_family_area"
+            ),
+            "children_story_time": _sangat_count(
+                source_row["children_lwr_story_time"], "children_lwr_story_time"
+            ),
+            "children_life_talk": _sangat_count(
+                source_row["children_life_talk"], "children_life_talk"
+            ),
             "sangat_in_buses": _sangat_count(source_row["sangat_in_buses"], "sangat_in_buses"),
         }
     )
     return mapped
+
 
 def _effective_seva_scope(
     seva: Mapping[str, Any],
@@ -409,8 +483,12 @@ def _effective_seva_scope(
             selected_area = str(decision["selected_area_id"])
             area_id = int(selected_area) if selected_area.isdigit() else selected_area
     except (TypeError, ValueError) as error:
-        raise AttendanceMappingError("reviewed Seva scope selected IDs must be numeric source IDs or target UUIDs") from error
+        raise AttendanceMappingError(
+            "reviewed Seva scope selected IDs must be numeric source IDs or target UUIDs"
+        ) from error
     return centre_id, area_id
+
+
 def _target_area_id(
     source_system: str,
     area_id: Any,
@@ -430,13 +508,11 @@ def _target_area_id(
         return target_area_id
     area = session.get(SevaArea, target_area_id)
     event_type_id = str(source_to_target_id(source_system, "configmgmt_codes", event["type_id"]))
-    event_centre_id = str(source_to_target_id(source_system, "configmgmt_centre", event["centre_id"]))
-    if (
-        area is not None
-        and (
-            str(area.event_type_id) != event_type_id
-            or str(area.parent_centre_id) != event_centre_id
-        )
+    event_centre_id = str(
+        source_to_target_id(source_system, "configmgmt_centre", event["centre_id"])
+    )
+    if area is not None and (
+        str(area.event_type_id) != event_type_id or str(area.parent_centre_id) != event_centre_id
     ):
         return str(
             source_to_target_id(
@@ -446,6 +522,8 @@ def _target_area_id(
             )
         )
     return target_area_id
+
+
 def _source_centre_id(source: sqlite3.Connection, source_system: str, centre_id: Any) -> Any:
     if isinstance(centre_id, int) or str(centre_id).isdigit():
         return int(centre_id)
@@ -453,7 +531,6 @@ def _source_centre_id(source: sqlite3.Connection, source_system: str, centre_id:
         if str(source_to_target_id(source_system, "configmgmt_centre", row[0])) == str(centre_id):
             return row[0]
     raise AttendanceMappingError("reviewed Seva centre target UUID has no source centre")
-
 
 
 def _invalid_seva_ids(context: MigrationContext) -> frozenset[str]:
@@ -476,7 +553,15 @@ def _invalid_seva_ids(context: MigrationContext) -> frozenset[str]:
         if record["disposition"]
         in {Disposition.QUARANTINED.value, Disposition.ARCHIVED_EXCEPTION.value}
     )
-def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, decisions: tuple[Mapping[str, Any], ...] = (), *, batch_size: int = 256) -> StageResult:
+
+
+def migrate_attendance(
+    context: MigrationContext,
+    source: sqlite3.Connection,
+    decisions: tuple[Mapping[str, Any], ...] = (),
+    *,
+    batch_size: int = 256,
+) -> StageResult:
     """Import individual and aggregate attendance in bounded source batches."""
 
     if decisions:
@@ -500,9 +585,13 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
                 try:
                     seva = sevas.get(values.get("seva_id"))
                     if seva is None:
-                        raise AttendanceMappingError("attendance seva source relationship is missing")
+                        raise AttendanceMappingError(
+                            "attendance seva source relationship is missing"
+                        )
                     if str(seva["id"]) in invalid_seva_ids:
-                        raise AttendanceMappingError("attendance seva reviewed outcome is not importable")
+                        raise AttendanceMappingError(
+                            "attendance seva reviewed outcome is not importable"
+                        )
                     event_id = seva["event_id"] if "event_id" in seva.keys() else None
                     event = events.get(event_id)
                     event_centre_id = event["centre_id"] if event is not None else None
@@ -511,13 +600,21 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
                         context.decisions,
                         event_centre_id,
                     )
-                    effective_centre_id = _source_centre_id(source, context.source_system, effective_centre_id)
-                    if event_id is not None and (event is None or event["centre_id"] != effective_centre_id):
-                        raise AttendanceMappingError("attendance seva event centre scope is invalid")
+                    effective_centre_id = _source_centre_id(
+                        source, context.source_system, effective_centre_id
+                    )
+                    if event_id is not None and (
+                        event is None or event["centre_id"] != effective_centre_id
+                    ):
+                        raise AttendanceMappingError(
+                            "attendance seva event centre scope is invalid"
+                        )
                     centre_id = str(context.target_id("configmgmt_centre", effective_centre_id))
                     centre = centres.get(centre_id)
                     if centre is None:
-                        raise AttendanceMappingError("attendance centre source relationship is missing")
+                        raise AttendanceMappingError(
+                            "attendance centre source relationship is missing"
+                        )
                     timezone = _cached_source_timezone(
                         source,
                         effective_centre_id,
@@ -525,7 +622,9 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
                     )
                     sevadar_id = str(context.target_id("sevamgmt_sevadar", seva["sevadar_id"]))
                     if session.get(Sevadar, sevadar_id) is None:
-                        raise AttendanceMappingError("attendance sevadar source relationship is missing")
+                        raise AttendanceMappingError(
+                            "attendance sevadar source relationship is missing"
+                        )
                     area_id = None
                     if effective_area_id is not None:
                         area_id = _target_area_id(
@@ -536,17 +635,26 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
                         )
                         area = session.get(SevaArea, area_id)
                         if area is None or str(area.parent_centre_id) != centre_id:
-                            raise AttendanceMappingError("attendance seva area centre scope is invalid")
+                            raise AttendanceMappingError(
+                                "attendance seva area centre scope is invalid"
+                            )
                     effective_seva = dict(seva)
                     effective_seva["centre_id"] = effective_centre_id
                     effective_seva["assigned_team_id"] = effective_area_id
-                    target_values = _attendance_target_values(context, values, effective_seva, centre, area_id, timezone)
-                    if target_values["start_time"] is not None and target_values["end_time"] is None:
+                    target_values = _attendance_target_values(
+                        context, values, effective_seva, centre, area_id, timezone
+                    )
+                    if (
+                        target_values["start_time"] is not None
+                        and target_values["end_time"] is None
+                    ):
                         open_key = (target_values["sevadar_id"], target_values["business_day"])
                         if open_key in seen_open_sessions:
                             target_values["end_time"] = target_values["start_time"]
                             target_values["event_end_time"] = target_values["start_time"]
-                            target_values["manual_reason"] = "duplicate open attendance session normalised"
+                            target_values["manual_reason"] = (
+                                "duplicate open attendance session normalised"
+                            )
                         else:
                             seen_open_sessions.add(open_key)
                     session.add(SevadarAttendance(**target_values))
@@ -555,12 +663,25 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
                     context.add_issue(error.issue)
                     issue_ids.append(error.issue.issue_id)
                     _record(context, ref, Disposition.QUARANTINED, reason=error.issue.summary)
-                except (AttendanceMappingError, AmbiguousWallTime, NonexistentWallTime, MappingError, TypeError, ValueError) as error:
+                except (
+                    AttendanceMappingError,
+                    AmbiguousWallTime,
+                    NonexistentWallTime,
+                    MappingError,
+                    TypeError,
+                    ValueError,
+                ) as error:
                     _issue(context, issue_ids, "ATTENDANCE_MAPPING_INVALID", ref, str(error))
                     _record(context, ref, Disposition.QUARANTINED, reason=str(error))
             session.flush()
             for pending_ref, target_id in pending_attendance:
-                _record(context, pending_ref, Disposition.TRANSFORMED, target=target_id, reason="legacy local timestamps converted to UTC")
+                _record(
+                    context,
+                    pending_ref,
+                    Disposition.TRANSFORMED,
+                    target=target_id,
+                    reason="legacy local timestamps converted to UTC",
+                )
             pending_sangat: list[tuple[SourceRef, str]] = []
             seen_sangat_keys: set[tuple[str, date]] = set()
             for row in _rows(source, _SANGAT_TABLE, batch_size=batch_size):
@@ -570,30 +691,51 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
                 try:
                     event = events.get(values.get("event_id"))
                     if event is None:
-                        raise AttendanceMappingError("sangat attendance event source relationship is missing")
+                        raise AttendanceMappingError(
+                            "sangat attendance event source relationship is missing"
+                        )
                     centre_id = str(context.target_id("configmgmt_centre", event["centre_id"]))
                     centre = centres.get(centre_id)
                     if centre is None:
-                        raise AttendanceMappingError("sangat attendance centre source relationship is missing")
+                        raise AttendanceMappingError(
+                            "sangat attendance centre source relationship is missing"
+                        )
                     target_values = _sangat_target_values(context, values, event, centre)
                     key = (target_values["centre_id"], target_values["attendance_date"])
-                    if key in seen_sangat_keys or session.exec(
-                        select(SangatAttendance).where(
-                            SangatAttendance.centre_id == key[0],
-                            SangatAttendance.attendance_date == key[1],
-                        )
-                    ).first() is not None:
+                    if (
+                        key in seen_sangat_keys
+                        or session.exec(
+                            select(SangatAttendance).where(
+                                SangatAttendance.centre_id == key[0],
+                                SangatAttendance.attendance_date == key[1],
+                            )
+                        ).first()
+                        is not None
+                    ):
                         raise AttendanceMappingError("duplicate sangat attendance centre/date")
                     session.add(SangatAttendance(**target_values))
                     seen_sangat_keys.add(key)
-                    pending_sangat.append((ref, str(context.target_id(_SANGAT_TABLE, values["id"]))))
+                    pending_sangat.append(
+                        (ref, str(context.target_id(_SANGAT_TABLE, values["id"])))
+                    )
                 except (AttendanceMappingError, MappingError, TypeError, ValueError) as error:
                     _issue(context, issue_ids, "SANGAT_ATTENDANCE_MAPPING_INVALID", ref, str(error))
                     _record(context, ref, Disposition.QUARANTINED, reason=str(error))
             session.flush()
             for pending_ref, target_id in pending_sangat:
-                _record(context, pending_ref, Disposition.TRANSFORMED, target=target_id, reason="legacy aggregate attendance preserved by centre and date")
-        return StageResult("attendance", RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED, processed, tuple(issue_ids))
+                _record(
+                    context,
+                    pending_ref,
+                    Disposition.TRANSFORMED,
+                    target=target_id,
+                    reason="legacy aggregate attendance preserved by centre and date",
+                )
+        return StageResult(
+            "attendance",
+            RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED,
+            processed,
+            tuple(issue_ids),
+        )
     except Exception as error:
         session.rollback()
         return StageResult("attendance", RunStatus.FAILED, processed, tuple(issue_ids), str(error))
@@ -601,7 +743,9 @@ def migrate_attendance(context: MigrationContext, source: sqlite3.Connection, de
 
 def _source_timezone(source: sqlite3.Connection, centre_id: Any) -> ZoneInfo:
     row = source.execute(
-        'SELECT a."state_id" FROM "configmgmt_centre" c JOIN "configmgmt_address" a ON a."address_id" = c."centre_address_id" WHERE c."centre_id" = ?',
+        'SELECT a."state_id" FROM "configmgmt_centre" c '
+        'JOIN "configmgmt_address" a ON a."address_id" = c."centre_address_id" '
+        'WHERE c."centre_id" = ?',
         (centre_id,),
     ).fetchone()
     if row is None:
@@ -609,8 +753,11 @@ def _source_timezone(source: sqlite3.Connection, centre_id: Any) -> ZoneInfo:
     state = str(row[0]).strip().upper()
     timezone_name = _STATE_TIMEZONES.get(state)
     if timezone_name is None:
-        raise AttendanceMappingError(f"source centre state has no configured IANA timezone: {state}")
+        raise AttendanceMappingError(
+            f"source centre state has no configured IANA timezone: {state}"
+        )
     return ZoneInfo(timezone_name)
+
 
 def _cached_source_timezone(
     source: sqlite3.Connection,
@@ -690,7 +837,11 @@ def attendance_decision_issues(
 
 def _projection_value(value: Any) -> Any:
     if isinstance(value, datetime):
-        return value.astimezone(UTC).isoformat() if value.tzinfo is not None else value.replace(tzinfo=UTC).isoformat()
+        return (
+            value.astimezone(UTC).isoformat()
+            if value.tzinfo is not None
+            else value.replace(tzinfo=UTC).isoformat()
+        )
     if isinstance(value, date):
         return value.isoformat()
     if hasattr(value, "value"):
@@ -715,6 +866,8 @@ def _projection_digest(rows: Iterator[Mapping[str, Any]], *, label: str) -> tupl
         _projection_update(digest, row)
         count += 1
     return digest.hexdigest(), count
+
+
 def _reconcile_projection(
     source_rows: Iterator[tuple[Any, Mapping[str, Any]]],
     session: Session,
@@ -751,6 +904,7 @@ def _reconcile_projection(
                     {column: getattr(target, column) for column in columns},
                 )
                 target_count += 1
+
     batch: list[tuple[Any, Mapping[str, Any]]] = []
     for item in source_rows:
         batch.append(item)
@@ -759,11 +913,14 @@ def _reconcile_projection(
             batch = []
     if batch:
         consume(batch)
-    actual_target_count = session.exec(
-        select(sa.func.count()).select_from(model)
-    ).one()
-    return source_digest.hexdigest(), target_digest.hexdigest(), source_count, target_count, actual_target_count
-
+    actual_target_count = session.exec(select(sa.func.count()).select_from(model)).one()
+    return (
+        source_digest.hexdigest(),
+        target_digest.hexdigest(),
+        source_count,
+        target_count,
+        actual_target_count,
+    )
 
 
 def reconcile_attendance(
@@ -782,6 +939,7 @@ def reconcile_attendance(
     seen_recon_open_sessions: set[tuple[str, date]] = set()
     seen_recon_sangat_keys: set[tuple[str, date]] = set()
     timezone_cache: dict[str, ZoneInfo] = {}
+
     def attendance_source_rows() -> Iterator[Mapping[str, Any]]:
         for row in _rows(source, _ATTENDANCE_TABLE, batch_size=batch_size):
             values = dict(row)
@@ -799,12 +957,16 @@ def reconcile_attendance(
                 event_centre_id,
             )
             effective_centre_id = _source_centre_id(source, source_system, effective_centre_id)
-            if event_id is not None and (event is None or event["centre_id"] != effective_centre_id):
+            if event_id is not None and (
+                event is None or event["centre_id"] != effective_centre_id
+            ):
                 continue
             effective_seva = dict(seva)
             effective_seva["centre_id"] = effective_centre_id
             effective_seva["assigned_team_id"] = effective_area_id
-            centre = centres.get(str(source_to_target_id(source_system, "configmgmt_centre", effective_centre_id)))
+            centre = centres.get(
+                str(source_to_target_id(source_system, "configmgmt_centre", effective_centre_id))
+            )
             if centre is None:
                 continue
             area_id = _target_area_id(
@@ -837,7 +999,14 @@ def reconcile_attendance(
                     else:
                         seen_recon_open_sessions.add(open_key)
                 yield values["id"], projection
-            except (AttendanceMappingError, AmbiguousWallTime, NonexistentWallTime, MappingError, TypeError, ValueError):
+            except (
+                AttendanceMappingError,
+                AmbiguousWallTime,
+                NonexistentWallTime,
+                MappingError,
+                TypeError,
+                ValueError,
+            ):
                 continue
 
     def sangat_source_rows() -> Iterator[tuple[Any, Mapping[str, Any]]]:
@@ -846,7 +1015,9 @@ def reconcile_attendance(
             event = events.get(values.get("event_id"))
             if event is None:
                 continue
-            centre = centres.get(str(source_to_target_id(source_system, "configmgmt_centre", event["centre_id"])))
+            centre = centres.get(
+                str(source_to_target_id(source_system, "configmgmt_centre", event["centre_id"]))
+            )
             if centre is not None:
                 try:
                     projection = _sangat_projection(values, event, source_system)
@@ -855,20 +1026,28 @@ def reconcile_attendance(
                         continue
                     seen_recon_sangat_keys.add(key)
                     yield values["id"], projection
-                except (AttendanceMappingError, MappingError, TypeError, ValueError):
+                except AttendanceMappingError, MappingError, TypeError, ValueError:
                     continue
 
-    source_digest, target_digest, source_count, target_count, actual_target_count = _reconcile_projection(
-        attendance_source_rows(),
-        session,
-        "sevadar_attendance",
-        _ATTENDANCE_TABLE,
-        _ATTENDANCE_COLUMNS,
-        source_system,
-        label="sevadar",
-        batch_size=batch_size,
+    source_digest, target_digest, source_count, target_count, actual_target_count = (
+        _reconcile_projection(
+            attendance_source_rows(),
+            session,
+            "sevadar_attendance",
+            _ATTENDANCE_TABLE,
+            _ATTENDANCE_COLUMNS,
+            source_system,
+            label="sevadar",
+            batch_size=batch_size,
+        )
     )
-    sangat_source_digest, sangat_target_digest, sangat_source_count, sangat_target_count, sangat_actual_target_count = _reconcile_projection(
+    (
+        sangat_source_digest,
+        sangat_target_digest,
+        sangat_source_count,
+        sangat_target_count,
+        sangat_actual_target_count,
+    ) = _reconcile_projection(
         sangat_source_rows(),
         session,
         "sangat_attendance",
@@ -894,6 +1073,8 @@ def reconcile_attendance(
         "sangat_source_digest": sangat_source_digest,
         "sangat_target_digest": sangat_target_digest,
     }
+
+
 def _projection_timestamp(
     decisions: tuple[Mapping[str, Any], ...],
     source_ref: SourceRef,
@@ -915,8 +1096,52 @@ def _projection_timestamp(
         return local_timestamp_to_utc(local + timedelta(hours=1), timezone)
 
 
-_ATTENDANCE_COLUMNS = ("id", "sevadar_id", "centre_id", "seva_area_id", "scheduled_time", "start_time", "business_day", "event_time", "event_end_time", "end_time", "source", "capture_method", "provenance_confidence", "recorded_at", "card_reference", "import_batch_id", "source_issuer", "logical_event_key", "manual_reason", "void_reason", "superseded_by_id", "corrects_attendance_id", "deleted_at", "created_by", "created_at", "updated_by", "updated_at")
-_SANGAT_COLUMNS = ("id", "centre_id", "attendance_date", "cars", "adults_main_hall", "adults_family_area", "children_family_area", "children_story_time", "children_life_talk", "sangat_in_buses", "comments", "created_by", "created_at", "updated_by", "updated_at")
+_ATTENDANCE_COLUMNS = (
+    "id",
+    "sevadar_id",
+    "centre_id",
+    "seva_area_id",
+    "scheduled_time",
+    "start_time",
+    "business_day",
+    "event_time",
+    "event_end_time",
+    "end_time",
+    "source",
+    "capture_method",
+    "provenance_confidence",
+    "recorded_at",
+    "card_reference",
+    "import_batch_id",
+    "source_issuer",
+    "logical_event_key",
+    "manual_reason",
+    "void_reason",
+    "superseded_by_id",
+    "corrects_attendance_id",
+    "deleted_at",
+    "created_by",
+    "created_at",
+    "updated_by",
+    "updated_at",
+)
+_SANGAT_COLUMNS = (
+    "id",
+    "centre_id",
+    "attendance_date",
+    "cars",
+    "adults_main_hall",
+    "adults_family_area",
+    "children_family_area",
+    "children_story_time",
+    "children_life_talk",
+    "sangat_in_buses",
+    "comments",
+    "created_by",
+    "created_at",
+    "updated_by",
+    "updated_at",
+)
 
 
 def _attendance_projection(
@@ -932,15 +1157,21 @@ def _attendance_projection(
     ref = SourceRef.from_row(_ATTENDANCE_TABLE, values["id"], values)
     start = _projection_timestamp(decisions, ref, "start_time", values.get("start_time"), timezone)
     end = _projection_timestamp(decisions, ref, "end_time", values.get("end_time"), timezone)
-    scheduled = _projection_timestamp(decisions, ref, "scheduled_time", values.get("scheduled_time"), timezone)
+    scheduled = _projection_timestamp(
+        decisions, ref, "scheduled_time", values.get("scheduled_time"), timezone
+    )
     manual_reason = None
     if start is not None and end is not None and end < start:
         end = start
         manual_reason = "attendance end time normalised to start time"
     return {
         "id": str(source_to_target_id(source_system, _ATTENDANCE_TABLE, values["id"])),
-        "sevadar_id": str(source_to_target_id(source_system, "sevamgmt_sevadar", seva["sevadar_id"])),
-        "centre_id": str(source_to_target_id(source_system, "configmgmt_centre", seva["centre_id"])),
+        "sevadar_id": str(
+            source_to_target_id(source_system, "sevamgmt_sevadar", seva["sevadar_id"])
+        ),
+        "centre_id": str(
+            source_to_target_id(source_system, "configmgmt_centre", seva["centre_id"])
+        ),
         "seva_area_id": area_id,
         "scheduled_time": scheduled,
         "start_time": start,
@@ -968,16 +1199,24 @@ def _attendance_projection(
     }
 
 
-def _sangat_projection(values: Mapping[str, Any], event: Mapping[str, Any], source_system: str) -> dict[str, Any]:
+def _sangat_projection(
+    values: Mapping[str, Any], event: Mapping[str, Any], source_system: str
+) -> dict[str, Any]:
     return {
         "id": str(source_to_target_id(source_system, _SANGAT_TABLE, values["id"])),
-        "centre_id": str(source_to_target_id(source_system, "configmgmt_centre", event["centre_id"])),
+        "centre_id": str(
+            source_to_target_id(source_system, "configmgmt_centre", event["centre_id"])
+        ),
         "attendance_date": _sangat_date(values["event_date"]),
         "cars": _sangat_count(values["cars"], "cars"),
         "adults_main_hall": _sangat_count(values["adults_main_hall"], "adults_main_hall"),
         "adults_family_area": _sangat_count(values["adults_family_area"], "adults_family_area"),
-        "children_family_area": _sangat_count(values["children_family_area"], "children_family_area"),
-        "children_story_time": _sangat_count(values["children_lwr_story_time"], "children_lwr_story_time"),
+        "children_family_area": _sangat_count(
+            values["children_family_area"], "children_family_area"
+        ),
+        "children_story_time": _sangat_count(
+            values["children_lwr_story_time"], "children_lwr_story_time"
+        ),
         "children_life_talk": _sangat_count(values["children_life_talk"], "children_life_talk"),
         "sangat_in_buses": _sangat_count(values["sangat_in_buses"], "sangat_in_buses"),
         "comments": values.get("comments"),
@@ -988,4 +1227,11 @@ def _sangat_projection(values: Mapping[str, Any], event: Mapping[str, Any], sour
     }
 
 
-__all__ = ["AmbiguousWallTime", "NonexistentWallTime", "attendance_decision_issues", "local_timestamp_to_utc", "migrate_attendance", "reconcile_attendance"]
+__all__ = [
+    "AmbiguousWallTime",
+    "NonexistentWallTime",
+    "attendance_decision_issues",
+    "local_timestamp_to_utc",
+    "migrate_attendance",
+    "reconcile_attendance",
+]

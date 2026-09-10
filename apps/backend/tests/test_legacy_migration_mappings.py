@@ -1,4 +1,5 @@
 """Focused tests for reviewed legacy mapping contracts."""
+
 from __future__ import annotations
 
 import json
@@ -19,8 +20,8 @@ from app.legacy_migration.mappings import (
     load_mapping_bundle,
     validate_decisions,
 )
-from app.legacy_migration.types import MigrationIssue, SourceRef
 from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
+from app.legacy_migration.types import MigrationIssue, SourceRef
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -35,6 +36,8 @@ def test_source_ids_are_uuid5_stable_and_table_separated() -> None:
     assert first == UUID(first.hex)
     assert UUID(str(first)).version == 5
     assert LEGACY_MIGRATION_NAMESPACE.version == 5
+
+
 def test_source_identity_copies_digest_sequence() -> None:
     digests = ["a" * 64]
     identity = SourceIdentity("schema", "media", digests)
@@ -47,11 +50,14 @@ def test_context_owns_ids_session_staging_ledger_and_issues(tmp_path: Path) -> N
     issues: list[object] = []
     session = object()
     context = MigrationContext("legacy", session, tmp_path, ledger, issues)
-    assert context.target_id("sangat_person", 100) == source_to_target_id("legacy", "sangat_person", 100)
+    assert context.target_id("sangat_person", 100) == source_to_target_id(
+        "legacy", "sangat_person", 100
+    )
     assert context.target_session is session
     assert context.media_staging_root == tmp_path
     assert context.ledger is ledger
     assert context.issues is issues
+
 
 def test_reviewed_bundle_covers_exact_tables_and_all_fixture_columns(tmp_path: Path) -> None:
     bundle = load_mapping_bundle(ROOT)
@@ -60,11 +66,18 @@ def test_reviewed_bundle_covers_exact_tables_and_all_fixture_columns(tmp_path: P
     assert bundle.fields["sevamgmt_sevadar"]["verified"].action == "archive"
     assert bundle.fields["sevamgmt_sevadar"]["last_verify_date"].action == "archive"
     assert set(bundle.field_contract) == set(REQUIRED_SOURCE_COLUMNS)
-    assert all(set(REQUIRED_SOURCE_COLUMNS[name]) == set(bundle.field_contract[name]) for name in SOURCE_TABLES)
-    assert bundle.tables["configmgmt_sotsuser_groups"].stable_order == ("sotsuser_id", "group_id", "id")
+    assert all(
+        set(REQUIRED_SOURCE_COLUMNS[name]) == set(bundle.field_contract[name])
+        for name in SOURCE_TABLES
+    )
+    assert bundle.tables["configmgmt_sotsuser_groups"].stable_order == (
+        "sotsuser_id",
+        "group_id",
+        "id",
+    )
     destination = bundle.copy_to(tmp_path)
     original = (ROOT / "tables.v1.json").read_bytes()
-    (ROOT / "tables.v1.json").write_bytes(b"{\"broken\":true}")
+    (ROOT / "tables.v1.json").write_bytes(b'{"broken":true}')
     try:
         assert (destination / "tables.v1.json").read_bytes() == original
     finally:
@@ -74,9 +87,16 @@ def test_reviewed_bundle_covers_exact_tables_and_all_fixture_columns(tmp_path: P
 def test_closed_role_policy_matches_approved_permissions() -> None:
     assert CLOSED_ROLE_POLICY["Admin"].role == "CENTRE_ADMIN"
     assert CLOSED_ROLE_POLICY["Data Entry"].permissions == (
-        "centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write",
-        "attendance.read", "attendance.write", "sangat_attendance.read",
-        "sangat_attendance.write", "event.read",
+        "centre.read",
+        "sangat.read",
+        "sangat.write",
+        "sevadar.read",
+        "sevadar.write",
+        "attendance.read",
+        "attendance.write",
+        "sangat_attendance.read",
+        "sangat_attendance.write",
+        "event.read",
     )
 
 
@@ -102,7 +122,6 @@ def test_approved_source_sangat_status_values_map_to_target_enum() -> None:
         bundle.code("Status", source, "sangat", "status") == target
         for source, target in mappings.items()
     )
-
 
 
 def test_clear_free_text_languages_are_normalised() -> None:
@@ -164,10 +183,12 @@ def test_clear_free_text_languages_are_normalised() -> None:
         for source, target in mappings.items()
     )
 
+
 def test_unknown_source_code_is_blocked() -> None:
     bundle = load_mapping_bundle(ROOT)
     with pytest.raises(MappingError, match="unknown source code"):
         bundle.code("Gender", "UNKNOWN")
+
 
 def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
     bundle = load_mapping_bundle(ROOT)
@@ -183,7 +204,9 @@ def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
         "CHAIR": "CHAIRMAN",
         "REPR": "REPRESENTATIVE",
     }
-    assert all(bundle.code("Role", source, "seva", "role") == target for source, target in roles.items())
+    assert all(
+        bundle.code("Role", source, "seva", "role") == target for source, target in roles.items()
+    )
     assert bundle.code("Status", "CLOSD", "seva", "status") == "CLOSED"
     assert bundle.code("Status", "INACTV", "seva", "status") == "INACTIVE"
     assert bundle.code("Status", "INACTIV", "sevadar", "status") == "Cancelled"
@@ -205,13 +228,30 @@ def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
 
 def test_role_policy_blocks_unsafe_combinations_and_preserves_superuser_precedence() -> None:
     from app.legacy_migration.mappings import resolve_role
+
     refs = {
         ("group", "Admin"): SourceRef("configmgmt_sotsuser_groups", 1, "a" * 64),
         ("direct_permission", "x"): SourceRef("configmgmt_sotsuser_user_permissions", 2, "b" * 64),
     }
-    blocked = resolve_role(is_superuser=False, is_active=True, centre_id=10, groups=("Admin", "ViewOnly"), relationship_refs={**refs, ("group", "ViewOnly"): SourceRef("configmgmt_sotsuser_groups", 3, "c" * 64)})
+    blocked = resolve_role(
+        is_superuser=False,
+        is_active=True,
+        centre_id=10,
+        groups=("Admin", "ViewOnly"),
+        relationship_refs={
+            **refs,
+            ("group", "ViewOnly"): SourceRef("configmgmt_sotsuser_groups", 3, "c" * 64),
+        },
+    )
     assert blocked.blocked_reason is not None
-    superuser = resolve_role(is_superuser=True, is_active=True, centre_id=None, groups=("Admin",), direct_permissions=("x",), relationship_refs=refs)
+    superuser = resolve_role(
+        is_superuser=True,
+        is_active=True,
+        centre_id=None,
+        groups=("Admin",),
+        direct_permissions=("x",),
+        relationship_refs=refs,
+    )
     assert superuser.role == "NATIONAL_ADMIN"
     assert len(superuser.transformed_relationships) == 2
 
@@ -222,7 +262,14 @@ def test_bundle_rejects_unknown_table_code_and_privilege_expansion(tmp_path: Pat
         target.write_bytes((ROOT / name).read_bytes())
     (tmp_path / "decisions.schema.json").write_bytes((ROOT / "decisions.schema.json").read_bytes())
     tables = json.loads((tmp_path / "tables.v1.json").read_text())
-    tables["tables"].append({"source_table": "not_a_table", "target_table": "x", "primary_key": "id", "stable_order": ["id"]})
+    tables["tables"].append(
+        {
+            "source_table": "not_a_table",
+            "target_table": "x",
+            "primary_key": "id",
+            "stable_order": ["id"],
+        }
+    )
     (tmp_path / "tables.v1.json").write_text(json.dumps(tables))
     with pytest.raises(MappingError, match="unknown source table"):
         load_mapping_bundle(tmp_path)
@@ -239,13 +286,27 @@ def test_bundle_rejects_unknown_table_code_and_privilege_expansion(tmp_path: Pat
 def test_decisions_require_known_issue_ids_and_current_source_identity() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
     with pytest.raises(MappingError, match="canonical source identity"):
-        validate_decisions([{"issue_id": "issue_missing", "resolution": "SKIP", "source_identity_digest": "b" * 64}], identity, set())
+        validate_decisions(
+            [
+                {
+                    "issue_id": "issue_missing",
+                    "resolution": "SKIP",
+                    "source_identity_digest": "b" * 64,
+                }
+            ],
+            identity,
+            set(),
+        )
 
 
 def test_changed_source_identity_invalidates_reviewed_decision() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
     issue = MigrationIssue("unknown_code", SourceRef("sangat_person", 1, "b" * 64))
-    decision = {"issue_id": issue.issue_id, "resolution": "SKIP", "source_identity_digest": identity.digest}
+    decision = {
+        "issue_id": issue.issue_id,
+        "resolution": "SKIP",
+        "source_identity_digest": identity.digest,
+    }
     assert validate_decisions([decision], identity, [issue]) == (decision,)
     changed = SourceIdentity("schema", "media", ("c" * 64,))
     assert SourceIdentity("schema", "media", ("a" * 64,)).digest == identity.digest
@@ -255,14 +316,26 @@ def test_changed_source_identity_invalidates_reviewed_decision() -> None:
 
 def test_dependent_exception_must_match_issue_evidence() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
-    issue = MigrationIssue("role_conflict", SourceRef("configmgmt_sotsuser", 1, "b" * 64), dependent_row_ids=(2,), dependent_row_hashes=("c" * 64,))
-    decision = {"issue_id": issue.issue_id, "resolution": "ARCHIVE", "source_identity_digest": identity.digest, "dependent_row_ids": [2], "dependent_row_hashes": ["c" * 64]}
+    issue = MigrationIssue(
+        "role_conflict",
+        SourceRef("configmgmt_sotsuser", 1, "b" * 64),
+        dependent_row_ids=(2,),
+        dependent_row_hashes=("c" * 64,),
+    )
+    decision = {
+        "issue_id": issue.issue_id,
+        "resolution": "ARCHIVE",
+        "source_identity_digest": identity.digest,
+        "dependent_row_ids": [2],
+        "dependent_row_hashes": ["c" * 64],
+    }
     validated = validate_decisions([decision], identity, [issue])
     assert validated[0]["dependent_row_ids"] == (2,)
     assert validated[0]["dependent_row_hashes"] == ("c" * 64,)
     decision["dependent_row_ids"] = [3]
     with pytest.raises(MappingError, match="affected row evidence"):
         validate_decisions([decision], identity, [issue])
+
 
 def test_ambiguity_decision_timestamp_field_matches_issue_kind() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
@@ -283,8 +356,11 @@ def test_ambiguity_decision_timestamp_field_matches_issue_kind() -> None:
     missing_fold.pop("fold")
     with pytest.raises(MappingError, match="fold"):
         validate_decisions([missing_fold], identity, [issue])
+
+
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
     import sqlite3
+
     from tests.helpers.legacy_database import build_legacy_database
 
     fixture = build_legacy_database(tmp_path)

@@ -1,4 +1,5 @@
 """Focused tests for bounded legacy evidence and media migration."""
+
 from __future__ import annotations
 
 import hashlib
@@ -9,13 +10,13 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-
 from sqlalchemy import event
 from sqlmodel import Session, create_engine, select
-from app.legacy_migration.ledger import MediaLedgerEntry
+
+from app.core.time import utc_now_naive
 from app.legacy_migration.context import MigrationContext, source_to_target_id
+from app.legacy_migration.ledger import MediaLedgerEntry
 from app.legacy_migration.manifest import build_media_manifest, hash_media_file
-from app.legacy_migration.source import SourceError
 from app.legacy_migration.media import (
     MediaCopyError,
     canonical_media_ledger_path,
@@ -33,9 +34,13 @@ from app.legacy_migration.runner import (
     initialise_target,
     run_migration,
 )
-from app.legacy_migration.stages.evidence import _auxiliary_media, _decision, evidence_decision_issues
+from app.legacy_migration.source import SourceError
+from app.legacy_migration.stages.evidence import (
+    _auxiliary_media,
+    _decision,
+    evidence_decision_issues,
+)
 from app.legacy_migration.types import RunStatus, SourceRef, issue_id_for
-from app.core.time import utc_now_naive
 from app.models.family import Family
 from app.models.file import File
 from app.services.files import ingest_image, purge_files
@@ -122,7 +127,10 @@ def test_word_media_extensions_require_container_signatures(tmp_path: Path) -> N
     (source / "proof.doc").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"payload")
     (source / "proof.docx").write_bytes(b"PK\x03\x04" + b"payload")
     assert validate_media_content(source, safe_media_path("proof.doc")) == "application/msword"
-    assert validate_media_content(source, safe_media_path("proof.docx")) == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert (
+        validate_media_content(source, safe_media_path("proof.docx"))
+        == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
 
 
 def test_media_paths_reject_drives_and_non_text_values() -> None:
@@ -132,7 +140,9 @@ def test_media_paths_reject_drives_and_non_text_values() -> None:
     assert canonical_media_ledger_path(123) is not None
 
 
-def test_ingest_image_can_join_transaction_without_committing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ingest_image_can_join_transaction_without_committing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # The service contract is checked without relying on a production storage backend.
     assert "commit" in __import__("inspect").signature(ingest_image).parameters
 
@@ -168,13 +178,10 @@ def test_unsafe_ledger_namespace_cannot_resolve_to_source_media(tmp_path: Path) 
     entry = next(
         item
         for item in ledger._expected or ()
-        if item[0] == "database"
-        and item[1] == "sevamgmt_sevadar_document:901:document_path"
+        if item[0] == "database" and item[1] == "sevamgmt_sevadar_document:901:document_path"
     )
     assert entry[2] == unsafe_path
     assert entry[4] == 0
-
-
 
 
 def test_evidence_decision_requires_evidence_issue_identity() -> None:
@@ -190,6 +197,7 @@ def test_evidence_decision_requires_evidence_issue_identity() -> None:
     }
 
     assert _decision((unrelated,), ref) is None
+
 
 def test_family_media_uses_family_id_in_preflight_and_ledger(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
@@ -216,6 +224,7 @@ def test_family_media_uses_family_id_in_preflight_and_ledger(tmp_path: Path) -> 
         for entry in ledger._expected or ()
         if entry[0] == "database"
     )
+
 
 def test_auxiliary_family_media_import_accepts_sqlite_rows(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
@@ -309,7 +318,6 @@ def test_published_media_rejects_dangling_destination_symlink(tmp_path: Path) ->
         _publish_media_tree(source, destination)
 
 
-
 def test_published_media_rejects_source_symlink(tmp_path: Path) -> None:
     source = tmp_path / "candidate"
     source.mkdir()
@@ -319,6 +327,7 @@ def test_published_media_rejects_source_symlink(tmp_path: Path) -> None:
 
     with pytest.raises(TargetError):
         _publish_media_tree(source, tmp_path / "published")
+
 
 def test_published_media_post_replace_fsync_failure_rolls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -338,7 +347,6 @@ def test_published_media_post_replace_fsync_failure_rolls_back(
 
     assert not destination.exists()
     assert tuple(tmp_path.glob(".published.publish-*")) == ()
-
 
 
 def test_blank_document_path_is_quarantined_without_empty_media_ledger_path(
@@ -452,9 +460,7 @@ def test_photo_copy_failure_records_review_media_identity(
         if line
     ]
     photo = next(
-        item
-        for item in records
-        if item["source_reference"] == "sevamgmt_sevadar:600:image"
+        item for item in records if item["source_reference"] == "sevamgmt_sevadar:600:image"
     )
     assert photo["disposition"] == "REVIEW"
     assert photo["size"] == fixture.media_manifest[0].size
@@ -483,9 +489,7 @@ def test_invalid_evidence_date_is_quarantined_not_approved_media(
         if line
     ]
     certificate = next(
-        record
-        for record in records
-        if record["source_table"] == "sevamgmt_sevadar_certificate"
+        record for record in records if record["source_table"] == "sevamgmt_sevadar_certificate"
     )
     assert certificate["disposition"] == "QUARANTINED"
     media_records = [
@@ -565,6 +569,7 @@ def test_purge_files_keeps_blob_referenced_by_live_file(
 
         def all(self) -> list[File]:
             return self._rows
+
         def first(self) -> File | None:
             return self._rows[0] if self._rows else None
 

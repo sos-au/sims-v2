@@ -1,10 +1,10 @@
-import run_backend
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+import run_backend
 from run_backend import (
     MAX_FRONTEND_LOG_BYTES,
     instance_lock,

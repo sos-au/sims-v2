@@ -1,4 +1,5 @@
 """Migration stage for the encrypted retired-data archive."""
+
 from __future__ import annotations
 
 import sqlite3

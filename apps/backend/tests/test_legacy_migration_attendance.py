@@ -1,4 +1,5 @@
 """Focused tests for timezone-safe legacy attendance migration."""
+
 from __future__ import annotations
 
 import sqlite3
@@ -12,36 +13,38 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.stages.attendance import (
+    _ATTENDANCE_COLUMNS,
     AmbiguousWallTime,
     NonexistentWallTime,
     UnresolvedAttendanceAmbiguity,
-    _ATTENDANCE_COLUMNS,
     _ambiguity_issue,
     _attendance_projection,
     _attendance_target_values,
     _effective_seva_scope,
     _load_target_centres,
-    _sangat_projection,
     _reconcile_projection,
     _sangat_count,
+    _sangat_projection,
     _source_timezone,
     _timestamp,
     attendance_decision_issues,
+    local_timestamp_to_utc,
     migrate_attendance,
     reconcile_attendance,
-    local_timestamp_to_utc,
 )
-from app.models.attendance import SevadarAttendance
-from app.models.sevadar import Sevadar
-from app.models.centre import Centre
-from app.legacy_migration.types import RunStatus, SourceRef, issue_id_for
 from app.legacy_migration.stages.reference import _centre_state_timezone
+from app.legacy_migration.types import RunStatus, SourceRef, issue_id_for
+from app.models.attendance import SevadarAttendance
+from app.models.centre import Centre
+from app.models.sevadar import Sevadar
+
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
 
 def test_normal_local_time_converts_to_utc() -> None:
     value = local_timestamp_to_utc("2024-04-07T04:30:00", ZoneInfo("Australia/Melbourne"))
     assert value == datetime(2024, 4, 6, 18, 30, tzinfo=UTC)
+
 
 def test_reviewed_seva_scope_decision_redirects_attendance_relationships() -> None:
     seva = {"id": 17, "centre_id": 8, "assigned_team_id": 3}
@@ -73,6 +76,7 @@ def test_reviewed_seva_scope_decision_redirects_attendance_relationships() -> No
     issue_only_decision.pop("source_table")
     issue_only_decision.pop("source_primary_key")
     assert _effective_seva_scope(seva, (issue_only_decision,)) == (9, 4)
+
 
 def test_integer_audit_actors_normalise_in_both_projections() -> None:
     actor_id = str(source_to_target_id("legacy-django", "configmgmt_sotsuser", 42))
@@ -178,6 +182,7 @@ def test_sangat_count_rejects_fractional_and_negative_values() -> None:
     with pytest.raises(ValueError):
         _sangat_count(2**63, "cars")
 
+
 def test_nonexistent_local_time_is_rejected() -> None:
     with pytest.raises(NonexistentWallTime):
         local_timestamp_to_utc("2019-10-06T02:30:00", ZoneInfo("Australia/Melbourne"))
@@ -199,18 +204,28 @@ def test_melbourne_required_decision_is_not_guessed() -> None:
     with pytest.raises(AmbiguousWallTime, match="2019-04-07T02:18:00"):
         local_timestamp_to_utc("2019-04-07T02:18:00", ZoneInfo("Australia/Melbourne"))
 
+
 def test_unresolved_fold_exposes_stable_issue(tmp_path) -> None:
     context = MigrationContext("legacy-django", _FakeSession(), tmp_path, None)
-    ref = SourceRef.from_row("attandancemgmt_attendance", 1, {"id": 1, "start_time": "2019-04-07T02:18:00"})
+    ref = SourceRef.from_row(
+        "attandancemgmt_attendance", 1, {"id": 1, "start_time": "2019-04-07T02:18:00"}
+    )
     with pytest.raises(UnresolvedAttendanceAmbiguity) as error:
-        _timestamp(context, ref, "start_time", "2019-04-07T02:18:00", ZoneInfo("Australia/Melbourne"))
+        _timestamp(
+            context, ref, "start_time", "2019-04-07T02:18:00", ZoneInfo("Australia/Melbourne")
+        )
     assert error.value.issue.kind == "ATTENDANCE_AMBIGUOUS_START_TIME"
-    assert error.value.issue.issue_id == _ambiguity_issue(
-        ref,
-        "start_time",
-        datetime(2019, 4, 7, 2, 18),
-        ZoneInfo("Australia/Melbourne"),
-    ).issue_id
+    assert (
+        error.value.issue.issue_id
+        == _ambiguity_issue(
+            ref,
+            "start_time",
+            datetime(2019, 4, 7, 2, 18),
+            ZoneInfo("Australia/Melbourne"),
+        ).issue_id
+    )
+
+
 def test_explicit_offset_is_preserved() -> None:
     value = local_timestamp_to_utc("2024-01-01T12:00:00+11:00", ZoneInfo("Australia/Melbourne"))
     assert value == datetime(2024, 1, 1, 1, 0, tzinfo=UTC)
@@ -222,14 +237,19 @@ def test_source_centre_timezone_uses_validated_state() -> None:
     source.execute("INSERT INTO configmgmt_address VALUES (80, 'QLD')")
     assert _source_timezone(source, 8).key == "Australia/Brisbane"
     source.close()
+
+
 def test_reference_centre_persists_source_state_timezone() -> None:
     source = sqlite3.connect(":memory:")
-    source.execute("CREATE TABLE configmgmt_address (address_id INTEGER PRIMARY KEY, state_id TEXT)")
+    source.execute(
+        "CREATE TABLE configmgmt_address (address_id INTEGER PRIMARY KEY, state_id TEXT)"
+    )
     source.execute("INSERT INTO configmgmt_address VALUES (80, 'QLD')")
     state, timezone = _centre_state_timezone(source, 80)
     assert state.value == "QLD"
     assert timezone == "Australia/Brisbane"
     source.close()
+
 
 def test_malformed_timestamp_is_reported_by_preflight() -> None:
     source = _attendance_source()
@@ -240,7 +260,6 @@ def test_malformed_timestamp_is_reported_by_preflight() -> None:
     issues = attendance_decision_issues(source)
     assert any(issue.kind == "ATTENDANCE_MAPPING_INVALID" for issue in issues)
     source.close()
-
 
 
 def test_reconciliation_projection_applies_approved_fold() -> None:
@@ -256,18 +275,33 @@ def test_reconciliation_projection_applies_approved_fold() -> None:
         "updated_by": "u",
     }
     source_ref = SourceRef.from_row("attandancemgmt_attendance", 1, values)
-    issue = _ambiguity_issue(source_ref, "start_time", datetime(2019, 4, 7, 2, 18), ZoneInfo("Australia/Melbourne"))
+    issue = _ambiguity_issue(
+        source_ref, "start_time", datetime(2019, 4, 7, 2, 18), ZoneInfo("Australia/Melbourne")
+    )
     projection = _attendance_projection(
         values,
         {"id": 77, "sevadar_id": 600, "centre_id": 8},
         SimpleNamespace(timezone="Australia/Melbourne"),
         None,
         "legacy-django",
-        ({"issue_id": issue.issue_id, "resolution": "MIGRATE", "timestamp_field": "start_time", "fold": 1},),
+        (
+            {
+                "issue_id": issue.issue_id,
+                "resolution": "MIGRATE",
+                "timestamp_field": "start_time",
+                "fold": 1,
+            },
+        ),
     )
     assert projection["start_time"] == datetime(2019, 4, 6, 16, 18, tzinfo=UTC)
-    assert projection["centre_id"] == str(source_to_target_id("legacy-django", "configmgmt_centre", 8))
-    assert projection["sevadar_id"] == str(source_to_target_id("legacy-django", "sevamgmt_sevadar", 600))
+    assert projection["centre_id"] == str(
+        source_to_target_id("legacy-django", "configmgmt_centre", 8)
+    )
+    assert projection["sevadar_id"] == str(
+        source_to_target_id("legacy-django", "sevamgmt_sevadar", 600)
+    )
+
+
 def test_reversed_attendance_window_is_normalised() -> None:
     values = {
         "id": 1,
@@ -287,8 +321,6 @@ def test_reversed_attendance_window_is_normalised() -> None:
     )
     assert projection["end_time"] == projection["start_time"]
     assert projection["manual_reason"] == "attendance end time normalised to start time"
-
-
 
 
 def test_valid_attendance_target_values_include_audit_timestamps(tmp_path) -> None:
@@ -314,6 +346,7 @@ def test_valid_attendance_target_values_include_audit_timestamps(tmp_path) -> No
     )
     assert result["created_at"] == datetime(2024, 1, 1, tzinfo=UTC)
 
+
 class _FakeSession:
     def __init__(self) -> None:
         self.added: list[object] = []
@@ -336,6 +369,8 @@ class _FakeSession:
 
     def rollback(self):
         return None
+
+
 class _TransactionalSession(_FakeSession):
     def __init__(self) -> None:
         super().__init__()
@@ -354,6 +389,7 @@ class _TransactionalSession(_FakeSession):
         assert self.in_transaction
         return SimpleNamespace(all=lambda: [])
 
+
 class _ReconcileSession:
     def __init__(self, centre) -> None:
         self.centre = centre
@@ -364,6 +400,8 @@ class _ReconcileSession:
             first=lambda: None,
             one=lambda: 0,
         )
+
+
 class _SangatSession(_FakeSession):
     def __init__(self, centre) -> None:
         super().__init__()
@@ -371,9 +409,6 @@ class _SangatSession(_FakeSession):
 
     def exec(self, _query):
         return SimpleNamespace(all=lambda: [self.centre], first=lambda: None)
-
-
-
 
 
 class _RecordingCursor:
@@ -393,6 +428,8 @@ class _RecordingConnection:
 
     def execute(self, query, parameters=()):
         return _RecordingCursor(self.connection.execute(query, parameters), self.calls)
+
+
 class _CheckingLedger:
     def __init__(self) -> None:
         self.entries = []
@@ -433,8 +470,13 @@ def _attendance_source(row_count: int = 1) -> sqlite3.Connection:
         )"""
     )
     source.executemany(
-        "INSERT INTO attandancemgmt_attendance VALUES (?, 'u', 'u', ?, ?, NULL, '2024-01-01T00:00:00', '2024-01-01T00:00:00', 999)",
-        [(index, "2024-04-07T04:30:00", "2024-04-07T04:30:00") for index in range(1, row_count + 1)],
+        "INSERT INTO attandancemgmt_attendance "
+        "VALUES (?, 'u', 'u', ?, ?, NULL, '2024-01-01T00:00:00', "
+        "'2024-01-01T00:00:00', 999)",
+        [
+            (index, "2024-04-07T04:30:00", "2024-04-07T04:30:00")
+            for index in range(1, row_count + 1)
+        ],
     )
     source.commit()
     return source
@@ -464,11 +506,14 @@ def test_individual_attendance_row_is_added(tmp_path) -> None:
         timezone="Australia/Melbourne",
     )
     session = _AttendanceSession(centre)
-    result = migrate_attendance(MigrationContext("legacy-django", session, tmp_path, None), source, batch_size=1)
+    result = migrate_attendance(
+        MigrationContext("legacy-django", session, tmp_path, None), source, batch_size=1
+    )
     assert result.status is RunStatus.SUCCEEDED
     assert len(session.added) == 1
     assert isinstance(session.added[0], SevadarAttendance)
     source.close()
+
 
 def test_missing_relationships_block_stage(tmp_path) -> None:
     source = _attendance_source()
@@ -487,6 +532,8 @@ def test_source_lookup_errors_fail_stage(tmp_path) -> None:
     assert result.status is RunStatus.FAILED
     assert "no such table" in (result.error or "")
     source.close()
+
+
 def test_target_centre_lookup_runs_inside_transaction(tmp_path) -> None:
     source = _attendance_source()
     session = _TransactionalSession()
@@ -494,7 +541,6 @@ def test_target_centre_lookup_runs_inside_transaction(tmp_path) -> None:
     result = migrate_attendance(context, _RecordingConnection(source, []), batch_size=1)
     assert result.status is RunStatus.BLOCKED
     source.close()
-
 
 
 def test_quarantined_relationship_has_no_archive_ref(tmp_path) -> None:
@@ -520,6 +566,8 @@ def test_reconciliation_skips_quarantined_dst_gap(tmp_path) -> None:
     assert result["ok"] is True
     assert result["sevadar_source_rows"] == 0
     source.close()
+
+
 def test_reconciliation_skips_malformed_sangat_row(tmp_path) -> None:
     source = _attendance_source()
     source.execute("INSERT INTO sevamgmt_event VALUES (44, 8)")
@@ -538,7 +586,6 @@ def test_reconciliation_skips_malformed_sangat_row(tmp_path) -> None:
     source.close()
 
 
-
 def test_attendance_source_batches_are_bounded(tmp_path) -> None:
     source = _attendance_source(row_count=2)
     calls: list[int] = []
@@ -552,10 +599,44 @@ def test_duplicate_sangat_centre_date_is_quarantined(tmp_path) -> None:
     source = _attendance_source()
     source.execute("INSERT INTO sevamgmt_event VALUES (44, 8)")
     rows = [
-        (1, "u", "2024-01-01T00:00:00", "u", "2024-01-01T00:00:00", "2024-01-07", 1, 1, 1, 1, 1, 1, 44, 1, None),
-        (2, "u", "2024-01-01T00:00:00", "u", "2024-01-01T00:00:00", "2024-01-07", 2, 2, 2, 2, 2, 2, 44, 2, None),
+        (
+            1,
+            "u",
+            "2024-01-01T00:00:00",
+            "u",
+            "2024-01-01T00:00:00",
+            "2024-01-07",
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            44,
+            1,
+            None,
+        ),
+        (
+            2,
+            "u",
+            "2024-01-01T00:00:00",
+            "u",
+            "2024-01-01T00:00:00",
+            "2024-01-07",
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            44,
+            2,
+            None,
+        ),
     ]
-    source.executemany("INSERT INTO attandancemgmt_sangat_attendance VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    source.executemany(
+        "INSERT INTO attandancemgmt_sangat_attendance VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows
+    )
     centre = SimpleNamespace(
         id=source_to_target_id("legacy-django", "configmgmt_centre", 8),
         timezone="Australia/Melbourne",

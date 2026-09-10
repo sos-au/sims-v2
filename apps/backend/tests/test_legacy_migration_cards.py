@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
+
 import pytest
 from sqlmodel import Session, create_engine
 
-from app.legacy_migration.context import source_to_target_id
 import app.legacy_migration.runner as runner_module
+from app.legacy_migration.context import source_to_target_id
 from app.legacy_migration.runner import reconciliation_digest, run_migration
 from app.legacy_migration.types import RunStatus
 from app.services.id_cards import get_id_card_detail
@@ -35,10 +36,13 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     assert card_reconciliation["target_event_rows"] == 2
     assert card_reconciliation["expected_current_cards"] == 1
     assert card_reconciliation["target_current_cards"] == 1
-    assert report["counts"]["target:migration_provenance"] == _rows(
-        result.target_db,
-        "SELECT COUNT(*) FROM migration_provenance",
-    )[0][0]
+    assert (
+        report["counts"]["target:migration_provenance"]
+        == _rows(
+            result.target_db,
+            "SELECT COUNT(*) FROM migration_provenance",
+        )[0][0]
+    )
 
     assert next(stage for stage in result.stages if stage.stage == "cards").processed == 2
     with Session(create_engine(f"sqlite:///{result.target_db}")) as session:
@@ -46,10 +50,11 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     assert _rows(
         result.target_db,
         "SELECT card_code, status, qr_credential_id FROM id_card",
-
     ) == [("30600", "ACTIVE", str(source_to_target_id("legacy-django", "qr_credential", 600)))]
     assert len(_rows(result.target_db, "SELECT id FROM id_card_event")) == 2
     assert len(_rows(result.target_db, "SELECT id FROM id_card")) == 1
+
+
 def test_expiry_before_issue_is_retained_as_history_exception(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with sqlite3.connect(fixture.database_path) as connection:
@@ -63,6 +68,7 @@ def test_expiry_before_issue_is_retained_as_history_exception(tmp_path: Path) ->
     assert cards_stage.status is RunStatus.SUCCEEDED
     reasons = _rows(result.target_db, "SELECT reason FROM id_card_event")
     assert any('"chronology_exception":"expiry_precedes_issue"' in str(row[0]) for row in reasons)
+
 
 def test_failed_report_counts_include_terminal_runner_stage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -84,16 +90,15 @@ def test_failed_report_counts_include_terminal_runner_stage(
     assert result.status is RunStatus.FAILED
     assert report["status"] == RunStatus.FAILED.value
     assert report["counts"]["stage:runner:processed"] == 0
-    assert any(stage["stage"] == "runner" and stage["status"] == "FAILED" for stage in report["stages"])
-
+    assert any(
+        stage["stage"] == "runner" and stage["status"] == "FAILED" for stage in report["stages"]
+    )
 
 
 def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with sqlite3.connect(fixture.database_path) as connection:
-        connection.execute(
-            "UPDATE sevamgmt_sevadar_idcard SET card_number = '' WHERE id = 1001"
-        )
+        connection.execute("UPDATE sevamgmt_sevadar_idcard SET card_number = '' WHERE id = 1001")
         connection.commit()
 
     result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
@@ -108,7 +113,6 @@ def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path)
     assert events[1][2] == "legacy-card:1001:blank"
     assert "CARD-600-CURRENT" not in str(events[1])
     assert "legacy-card:1001:blank" in str(events[1][3])
-
 
 
 def test_invalid_card_timestamp_quarantines_every_row_in_history(tmp_path: Path) -> None:
@@ -128,8 +132,7 @@ def test_invalid_card_timestamp_quarantines_every_row_in_history(tmp_path: Path)
         if "sevamgmt_sevadar_idcard" in row
     ]
     assert len(card_ledger) == 2
-    assert all('\"disposition\":\"QUARANTINED\"' in row for row in card_ledger)
-
+    assert all('"disposition":"QUARANTINED"' in row for row in card_ledger)
 
 
 def test_malformed_card_date_is_quarantined(tmp_path: Path) -> None:
@@ -147,6 +150,7 @@ def test_malformed_card_date_is_quarantined(tmp_path: Path) -> None:
     card_stage = next(stage for stage in result.stages if stage.stage == "cards")
     assert card_stage.processed == 2
     assert card_stage.status is RunStatus.BLOCKED
+
 
 def test_repeated_source_card_numbers_are_audited_without_target_collision(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
@@ -193,7 +197,8 @@ def test_other_handover_requires_details(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with sqlite3.connect(fixture.database_path) as connection:
         connection.execute(
-            "UPDATE sevamgmt_sevadar_idcard SET handed_to = 'other', handover_details = '' WHERE id = 1001"
+            "UPDATE sevamgmt_sevadar_idcard "
+            "SET handed_to = 'other', handover_details = '' WHERE id = 1001"
         )
         connection.commit()
 

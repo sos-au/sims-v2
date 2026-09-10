@@ -1,8 +1,9 @@
 """Focused tests for encrypted retired-data archives."""
+
 from __future__ import annotations
 
-import os
 import json
+import os
 import sqlite3
 import stat
 import zipfile
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 import pyzipper
+
 from app.legacy_migration import archive as archive_module
 from app.legacy_migration.archive import (
     ArchiveError,
@@ -37,7 +39,9 @@ def test_archive_contains_retired_counts_and_no_session_secret(tmp_path: Path) -
     fixture = build_legacy_database(tmp_path / "source")
     password = _password(tmp_path / "passphrase")
     with closing(sqlite3.connect(fixture.database_path)) as source:
-        archive = create_archive(source, tmp_path / "retired.zip", password, media_root=fixture.media_root)
+        archive = create_archive(
+            source, tmp_path / "retired.zip", password, media_root=fixture.media_root
+        )
     manifest = verify_archive(archive, password)
     assert manifest["counts"]["sevamgmt_sevadar_availability"] == 1
     assert manifest["counts"]["sevamgmt_skill"] == 1
@@ -64,7 +68,9 @@ def test_wrong_password_and_tampering_fail(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     password = _password(tmp_path / "passphrase")
     with closing(sqlite3.connect(fixture.database_path)) as source:
-        archive = create_archive(source, tmp_path / "retired.zip", password, media_root=fixture.media_root)
+        archive = create_archive(
+            source, tmp_path / "retired.zip", password, media_root=fixture.media_root
+        )
     wrong = _password(tmp_path / "wrong", b"wrong")
     with pytest.raises(ArchiveVerificationError):
         verify_archive(archive, wrong)
@@ -72,7 +78,13 @@ def test_wrong_password_and_tampering_fail(tmp_path: Path) -> None:
     data = bytearray(archive.read_bytes())
     with zipfile.ZipFile(archive) as plain_zip:
         payload_info = plain_zip.getinfo("payload.tar")
-        offset = payload_info.header_offset + 30 + len(payload_info.filename.encode()) + len(payload_info.extra) + 8
+        offset = (
+            payload_info.header_offset
+            + 30
+            + len(payload_info.filename.encode())
+            + len(payload_info.extra)
+            + 8
+        )
     data[offset] ^= 1
     tampered.write_bytes(data)
     with pytest.raises(ArchiveVerificationError):
@@ -106,7 +118,9 @@ def test_unsafe_paths_and_bounded_extraction_are_rejected(tmp_path: Path) -> Non
     fixture = build_legacy_database(tmp_path / "source")
     password = _password(tmp_path / "passphrase")
     with closing(sqlite3.connect(fixture.database_path)) as source:
-        archive = create_archive(source, tmp_path / "retired.zip", password, media_root=fixture.media_root)
+        archive = create_archive(
+            source, tmp_path / "retired.zip", password, media_root=fixture.media_root
+        )
     with pytest.raises(ArchiveVerificationError):
         verify_archive(archive, password, max_total_bytes=1)
     destination = tmp_path / "extract"
@@ -125,6 +139,7 @@ def test_data_import_artefact_bytes_are_included(tmp_path: Path) -> None:
     imports = files["retired_imports.jsonl"].decode()
     assert '"status":"INCLUDED"' in imports
 
+
 def test_unsafe_data_import_reference_is_retained_without_file_access(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     unsafe_reference = "/outside/source-media/import.csv"
@@ -136,9 +151,7 @@ def test_unsafe_data_import_reference_is_retained_without_file_access(tmp_path: 
         source.commit()
         files, metadata = collect_retired_data(source, media_root=fixture.media_root)
     imports = json.loads(files["retired_imports.jsonl"].decode())
-    input_reference = next(
-        item for item in imports["artefacts"] if item["field"] == "input_file"
-    )
+    input_reference = next(item for item in imports["artefacts"] if item["field"] == "input_file")
     assert input_reference == {
         "field": "input_file",
         "reference": unsafe_reference,
@@ -150,7 +163,6 @@ def test_unsafe_data_import_reference_is_retained_without_file_access(tmp_path: 
         input_reference,
         None,
     )
-
 
 
 def test_same_size_artefact_mutation_with_restored_mtime_is_rejected(
@@ -182,13 +194,17 @@ def test_same_size_artefact_mutation_with_restored_mtime_is_rejected(
         archive_module._artefact_bytes(media_root, "synthetic.csv")
 
 
-def test_duplicate_artefact_reference_is_revalidated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_duplicate_artefact_reference_is_revalidated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     artefact = fixture.media_root / "synthetic.csv"
     artefact.write_bytes(b"row\n")
     with closing(sqlite3.connect(fixture.database_path)) as source:
         columns = [row[1] for row in source.execute("PRAGMA table_info(configmgmt_dataimport)")]
-        values = list(source.execute("SELECT * FROM configmgmt_dataimport WHERE id = 1600").fetchone())
+        values = list(
+            source.execute("SELECT * FROM configmgmt_dataimport WHERE id = 1600").fetchone()
+        )
         values[columns.index("id")] = 1601
         placeholders = ",".join("?" for _ in values)
         source.execute(
@@ -221,7 +237,9 @@ def test_repeated_artefact_references_do_not_re_read_or_recharge(
     artefact.write_bytes(b"row\n")
     with closing(sqlite3.connect(fixture.database_path)) as source:
         columns = [row[1] for row in source.execute("PRAGMA table_info(configmgmt_dataimport)")]
-        values = list(source.execute("SELECT * FROM configmgmt_dataimport WHERE id = 1600").fetchone())
+        values = list(
+            source.execute("SELECT * FROM configmgmt_dataimport WHERE id = 1600").fetchone()
+        )
         placeholders = ",".join("?" for _ in values)
         for row_id in range(1601, 1651):
             duplicate = values.copy()
@@ -259,6 +277,7 @@ def test_existing_destination_is_not_removed_on_failure(tmp_path: Path) -> None:
         create_archive(source, destination, password, media_root=fixture.media_root)
     assert destination.read_bytes() == b"existing"
 
+
 def test_pending_ledger_failure_removes_archive_and_restores_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -282,12 +301,14 @@ def test_pending_ledger_failure_removes_archive_and_restores_ledger(
         ),
     )
     monkeypatch.setattr(archive_module, "verify_archive", lambda *args, **kwargs: {})
-    with closing(sqlite3.connect(":memory:")) as source, pytest.raises(ValueError, match="duplicate"):
+    with (
+        closing(sqlite3.connect(":memory:")) as source,
+        pytest.raises(ValueError, match="duplicate"),
+    ):
         create_archive(source, tmp_path / "retired.zip", password)
     assert not (tmp_path / "retired.zip").exists()
     assert ledger.entries == ()
     assert tuple(ledger.iter_records()) == ()
-
 
 
 def test_existing_row_field_archive_is_included_in_manifest(
@@ -320,6 +341,8 @@ def test_existing_row_field_archive_is_included_in_manifest(
         archive = create_archive(source, tmp_path / "retired.zip", password)
     assert archive.is_file()
     assert ledger._field_entries == [field_entry]
+
+
 def test_published_archive_recovers_ledger_after_process_crash(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -355,6 +378,7 @@ def test_published_archive_recovers_ledger_after_process_crash(
 
     monkeypatch.setattr(archive_module, "_manifest", capture_manifest)
     monkeypatch.setattr(archive_module, "verify_archive", lambda *args, **kwargs: {})
+
     class SimulatedProcessCrash(BaseException):
         pass
 
@@ -465,6 +489,12 @@ def test_archive_destination_inside_media_root_is_rejected(tmp_path: Path) -> No
             password,
             media_root=fixture.media_root,
         )
-    traversal = fixture.media_root.parent / fixture.media_root.name / ".." / fixture.media_root.name / "traversal.zip"
+    traversal = (
+        fixture.media_root.parent
+        / fixture.media_root.name
+        / ".."
+        / fixture.media_root.name
+        / "traversal.zip"
+    )
     with closing(sqlite3.connect(fixture.database_path)) as source, pytest.raises(ArchiveError):
         create_archive(source, traversal, password, media_root=fixture.media_root)

@@ -1,5 +1,7 @@
 """Contract tests for the synthetic legacy source database."""
 
+# ruff: noqa: E501
+# Long SQL literals preserve the legacy schema and row shapes used by tests.
 from __future__ import annotations
 
 import os
@@ -11,9 +13,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 import app.legacy_migration.manifest as manifest_module
 import app.legacy_migration.source as source_module
+from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 from app.legacy_migration.source import (
     SourceConfig,
     SourceError,
@@ -23,7 +25,13 @@ from app.legacy_migration.source import (
     source_file_sha256,
     validate_source,
 )
-from app.legacy_migration.types import DecisionDisposition, MigrationDecision, MigrationIssue, SourceRef, source_identity_digest
+from app.legacy_migration.types import (
+    DecisionDisposition,
+    MigrationDecision,
+    MigrationIssue,
+    SourceRef,
+    source_identity_digest,
+)
 from app.legacy_migration.workspace import create_run_directory, create_run_file
 from tests.helpers.legacy_database import LEGACY_SOURCE_TABLES, build_legacy_database
 
@@ -39,17 +47,30 @@ def test_fixture_has_all_source_tables_and_generated_media(tmp_path: Path) -> No
     assert [entry.relative_path for entry in fixture.media_manifest] == ["photos/600.bin"]
     assert (fixture.media_root / "photos/600.bin").read_bytes() == b"synthetic-fixture-media-v1"
     with fixture.connect() as connection:
-        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence'")}
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence'"
+            )
+        }
     assert tables == set(LEGACY_SOURCE_TABLES)
 
 
 def test_fixture_relationships_cover_people_cards_and_activity(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     with fixture.connect() as connection:
-        repeated_phone = connection.execute("SELECT mobile, COUNT(*) FROM sangat_person GROUP BY mobile HAVING mobile IS NOT NULL AND COUNT(*) > 1").fetchone()
-        family_members = connection.execute("SELECT sangat_member_id FROM sangat_family_member WHERE family_id = 200 ORDER BY sangat_member_id").fetchall()
-        cards = connection.execute("SELECT COUNT(*) FROM sevamgmt_sevadar_idcard WHERE sevadar_id = 600").fetchone()
-        joined_activity = connection.execute("SELECT p.id, sv.id, seva.id, seva.assigned_team_id, attendance.id FROM sangat_person AS p JOIN sevamgmt_sevadar AS sv ON sv.person_id = p.id JOIN sevamgmt_seva AS seva ON seva.sevadar_id = sv.id JOIN attandancemgmt_attendance AS attendance ON attendance.seva_id = seva.id WHERE p.id = 100").fetchone()
+        repeated_phone = connection.execute(
+            "SELECT mobile, COUNT(*) FROM sangat_person GROUP BY mobile HAVING mobile IS NOT NULL AND COUNT(*) > 1"
+        ).fetchone()
+        family_members = connection.execute(
+            "SELECT sangat_member_id FROM sangat_family_member WHERE family_id = 200 ORDER BY sangat_member_id"
+        ).fetchall()
+        cards = connection.execute(
+            "SELECT COUNT(*) FROM sevamgmt_sevadar_idcard WHERE sevadar_id = 600"
+        ).fetchone()
+        joined_activity = connection.execute(
+            "SELECT p.id, sv.id, seva.id, seva.assigned_team_id, attendance.id FROM sangat_person AS p JOIN sevamgmt_sevadar AS sv ON sv.person_id = p.id JOIN sevamgmt_seva AS seva ON seva.sevadar_id = sv.id JOIN attandancemgmt_attendance AS attendance ON attendance.seva_id = seva.id WHERE p.id = 100"
+        ).fetchone()
     assert repeated_phone is not None and repeated_phone[1] == 2
     assert [row[0] for row in family_members] == [100, 101]
     assert cards is not None and cards[0] == 2
@@ -59,16 +80,33 @@ def test_fixture_relationships_cover_people_cards_and_activity(tmp_path: Path) -
 def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     with fixture.connect() as connection:
-        missing_media = connection.execute("SELECT id, image FROM sevamgmt_sevadar WHERE image IS NOT NULL ORDER BY id").fetchall()
-        unknown_codes = connection.execute("SELECT gender_id FROM sangat_person WHERE gender_id = 'UNKNOWN_CODE' UNION ALL SELECT codes_id FROM sevamgmt_sevadar_languages WHERE codes_id = 'UNKNOWN_LANGUAGE'").fetchall()
-        dst_fold = connection.execute("SELECT scheduled_time FROM attandancemgmt_attendance WHERE id = 1300").fetchone()
-        sevadar_statuses = connection.execute("SELECT id, status_id FROM sevamgmt_sevadar ORDER BY id").fetchall()
-        document = connection.execute("SELECT document_path FROM sevamgmt_sevadar_document WHERE id = 901").fetchone()
-    assert [(row[0], row[1]) for row in missing_media] == [(600, "photos/600.bin"), (601, "photos/missing.bin")]
+        missing_media = connection.execute(
+            "SELECT id, image FROM sevamgmt_sevadar WHERE image IS NOT NULL ORDER BY id"
+        ).fetchall()
+        unknown_codes = connection.execute(
+            "SELECT gender_id FROM sangat_person WHERE gender_id = 'UNKNOWN_CODE' UNION ALL SELECT codes_id FROM sevamgmt_sevadar_languages WHERE codes_id = 'UNKNOWN_LANGUAGE'"
+        ).fetchall()
+        dst_fold = connection.execute(
+            "SELECT scheduled_time FROM attandancemgmt_attendance WHERE id = 1300"
+        ).fetchone()
+        sevadar_statuses = connection.execute(
+            "SELECT id, status_id FROM sevamgmt_sevadar ORDER BY id"
+        ).fetchall()
+        document = connection.execute(
+            "SELECT document_path FROM sevamgmt_sevadar_document WHERE id = 901"
+        ).fetchone()
+    assert [(row[0], row[1]) for row in missing_media] == [
+        (600, "photos/600.bin"),
+        (601, "photos/missing.bin"),
+    ]
     assert not (fixture.media_root / "photos/missing.bin").exists()
     missing_ref = SourceRef.from_row("sevamgmt_sevadar", 601, dict(missing_media[1]))
     missing_issue = MigrationIssue("MISSING_MEDIA", missing_ref)
-    blocker = MigrationDecision(missing_issue.issue_id, DecisionDisposition.REVIEW, source_identity_digest("fixture-v1", (), fixture.media_manifest_digest))
+    blocker = MigrationDecision(
+        missing_issue.issue_id,
+        DecisionDisposition.REVIEW,
+        source_identity_digest("fixture-v1", (), fixture.media_manifest_digest),
+    )
     assert blocker.disposition is DecisionDisposition.REVIEW
     assert missing_issue.issue_id.startswith("issue_")
     assert missing_issue.public_record()["source_table"] == "sevamgmt_sevadar"
@@ -77,10 +115,19 @@ def test_fixture_contains_migration_edge_cases(tmp_path: Path) -> None:
     local = datetime.fromisoformat(dst_fold[0]).replace(tzinfo=ZoneInfo("Australia/Melbourne"))
     candidates = [local.replace(fold=n).astimezone(ZoneInfo("UTC")) for n in (0, 1)]
     assert candidates[0] != candidates[1]
-    assert [candidate.astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None) for candidate in candidates] == [local.replace(tzinfo=None)] * 2
+    assert [
+        candidate.astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None)
+        for candidate in candidates
+    ] == [local.replace(tzinfo=None)] * 2
     gap = datetime(2024, 10, 6, 2, 30, tzinfo=ZoneInfo("Australia/Melbourne"))
-    assert gap.astimezone(ZoneInfo("UTC")).astimezone(ZoneInfo("Australia/Melbourne")).replace(tzinfo=None) != gap.replace(tzinfo=None)
-    assert [tuple(row) for row in sevadar_statuses] == [(600, "ACTIVE"), (601, "DRAFT"), (602, "CLOSED")]
+    assert gap.astimezone(ZoneInfo("UTC")).astimezone(ZoneInfo("Australia/Melbourne")).replace(
+        tzinfo=None
+    ) != gap.replace(tzinfo=None)
+    assert [tuple(row) for row in sevadar_statuses] == [
+        (600, "ACTIVE"),
+        (601, "DRAFT"),
+        (602, "CLOSED"),
+    ]
     assert document is not None and document[0] == "docs/901.pdf"
 
 
@@ -138,6 +185,7 @@ def test_foreign_key_validation_fetches_one_violation(tmp_path: Path) -> None:
         source_module._validate_integrity(ConnectionSpy(connection))  # type: ignore[arg-type]
     assert seen_sizes == [1]
 
+
 def test_fixture_builds_same_source_rows_in_different_directories(tmp_path: Path) -> None:
     first = build_legacy_database(tmp_path / "first")
     second = build_legacy_database(tmp_path / "second")
@@ -147,6 +195,7 @@ def test_fixture_builds_same_source_rows_in_different_directories(tmp_path: Path
             right_rows = right.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
             assert [tuple(row) for row in left_rows] == [tuple(row) for row in right_rows]
     assert first.media_manifest_digest == second.media_manifest_digest
+
 
 def test_immutable_source_rejects_dml_and_preserves_digest(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
@@ -186,9 +235,7 @@ def test_unregistered_source_tables_are_ignored(tmp_path: Path) -> None:
         connection.execute(
             "CREATE TABLE allocation_sevademand (id INTEGER PRIMARY KEY, demand INTEGER)"
         )
-        connection.execute(
-            "INSERT INTO allocation_sevademand(id, demand) VALUES (1, 42)"
-        )
+        connection.execute("INSERT INTO allocation_sevademand(id, demand) VALUES (1, 42)")
         connection.commit()
     finally:
         connection.close()
@@ -243,7 +290,9 @@ def test_source_sidecars_and_size_limit_are_rejected(tmp_path: Path) -> None:
 def test_media_manifest_rejects_symlinks_and_hashes_in_chunks(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     manifest = build_media_manifest(fixture.media_root, chunk_size=1)
-    assert build_media_manifest(fixture.media_root, max_files=1)[0].relative_path == "photos/600.bin"
+    assert (
+        build_media_manifest(fixture.media_root, max_files=1)[0].relative_path == "photos/600.bin"
+    )
     assert manifest[0].relative_path == "photos/600.bin"
     assert manifest[0].size == len(b"synthetic-fixture-media-v1")
     outside = tmp_path / "outside.bin"
@@ -252,6 +301,7 @@ def test_media_manifest_rejects_symlinks_and_hashes_in_chunks(tmp_path: Path) ->
     with pytest.raises(SourceError, match="symlink"):
         build_media_manifest(fixture.media_root)
 
+
 def test_media_manifest_enforces_entry_and_depth_limits(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     with pytest.raises(SourceError, match="entry count"):
@@ -259,10 +309,14 @@ def test_media_manifest_enforces_entry_and_depth_limits(tmp_path: Path) -> None:
     with pytest.raises(SourceError, match="depth"):
         build_media_manifest(fixture.media_root, max_depth=0)
 
-def test_media_hash_ignores_access_time_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_media_hash_ignores_access_time_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fixture = build_legacy_database(tmp_path)
     real_fstat = manifest_module.os.fstat
     calls = 0
+
     class AccessTimeShiftedStat:
         def __init__(self, result: os.stat_result) -> None:
             self._result = result
@@ -283,6 +337,7 @@ def test_media_hash_ignores_access_time_changes(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(manifest_module.os, "fstat", fstat_with_access_time_change)
     assert build_media_manifest(fixture.media_root)[0].relative_path == "photos/600.bin"
     assert calls >= 4
+
 
 def test_run_workspace_is_restrictive_and_fresh(tmp_path: Path) -> None:
     run = create_run_directory(tmp_path / "runs", "run-001")

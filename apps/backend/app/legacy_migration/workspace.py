@@ -81,7 +81,9 @@ def create_run_directory(root: Path, run_name: str = "run") -> Path:
             target_identity = _identity(os.fstat(target_descriptor))
             returned_root, returned_root_stat = _reopen_directory(root)
             returned_target, returned_target_stat = _reopen_directory(root / name)
-            if root_identity != _identity(returned_root_stat) or target_identity != _identity(returned_target_stat):
+            if root_identity != _identity(returned_root_stat) or target_identity != _identity(
+                returned_target_stat
+            ):
                 raise SourceError("workspace path changed before it was returned")
         except SourceError:
             raise
@@ -114,18 +116,26 @@ def create_run_file(run_directory: Path, name: str, *, mode: int = 0o600) -> Pat
                 dir_fd=directory_descriptor,
             )
         except FileExistsError as error:
-            raise SourceError(f"run file target already exists: {run_directory / safe_name}") from error
+            raise SourceError(
+                f"run file target already exists: {run_directory / safe_name}"
+            ) from error
         except OSError as error:
             raise SourceError(f"cannot create run file: {run_directory / safe_name}") from error
         os.fchmod(descriptor, mode)
         file_identity = _identity(os.fstat(descriptor))
         returned_directory, returned_directory_stat = _reopen_directory(run_directory)
         try:
-            returned_file = os.open(run_directory / safe_name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            returned_file = os.open(
+                run_directory / safe_name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            )
             returned_file_stat = os.fstat(returned_file)
         except OSError as error:
-            raise SourceError(f"workspace path changed before it was returned: {run_directory / safe_name}") from error
-        if directory_identity != _identity(returned_directory_stat) or file_identity != _identity(returned_file_stat):
+            raise SourceError(
+                f"workspace path changed before it was returned: {run_directory / safe_name}"
+            ) from error
+        if directory_identity != _identity(returned_directory_stat) or file_identity != _identity(
+            returned_file_stat
+        ):
             raise SourceError("workspace path changed before it was returned")
     finally:
         for current in (returned_file, returned_directory, descriptor, directory_descriptor):

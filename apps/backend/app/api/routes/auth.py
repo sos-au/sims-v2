@@ -104,9 +104,7 @@ def login(
             detail="Invalid username or password.",
         ) from exc
     _set_session_cookie(response, result.session_token)
-    return _login_response(
-        result.user, result.session.csrf_token, result.password_change_required
-    )
+    return _login_response(result.user, result.session.csrf_token, result.password_change_required)
 
 
 @router.get("/csrf", response_model=CsrfResponse)

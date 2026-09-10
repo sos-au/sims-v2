@@ -1,4 +1,5 @@
 """Protected final reports and non-mutating publication checks."""
+
 from __future__ import annotations
 
 import hashlib
@@ -9,8 +10,8 @@ from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-from app.legacy_migration.archive import verify_archive
 
+from app.legacy_migration.archive import verify_archive
 from app.legacy_migration.reconcile import (
     FIXED_STAGE_REGISTRY,
     MAX_EXPORT_MEMBER_BYTES,
@@ -27,18 +28,23 @@ from app.legacy_migration.reconcile import (
     verify_candidate_manifest,
 )
 
+
 class ReportStatus(StrEnum):
     SUCCESS = "SUCCESS"
     BLOCKED = "BLOCKED"
     FAILED = "FAILED"
 
 
-def _json_write(path: Path, payload: Mapping[str, Any], mode: int = 0o400, *, exclusive: bool = False) -> Path:
+def _json_write(
+    path: Path, payload: Mapping[str, Any], mode: int = 0o400, *, exclusive: bool = False
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n")
+            stream.write(
+                json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n"
+            )
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, mode)
@@ -64,8 +70,12 @@ def _status(value: ReportStatus | str) -> ReportStatus:
     raise ValueError(f"unknown report status: {value}")
 
 
-_EXPECTED_SUCCESS_STAGES = frozenset(stage.name for stage in FIXED_STAGE_REGISTRY if stage.name != "archive")
-_VALID_STAGE_STATUSES = frozenset({"PENDING", "RUNNING", "BLOCKED", "FAILED", "SUCCEEDED", "SEALED"})
+_EXPECTED_SUCCESS_STAGES = frozenset(
+    stage.name for stage in FIXED_STAGE_REGISTRY if stage.name != "archive"
+)
+_VALID_STAGE_STATUSES = frozenset(
+    {"PENDING", "RUNNING", "BLOCKED", "FAILED", "SUCCEEDED", "SEALED"}
+)
 
 
 def _validate_stage_records(payload: Mapping[str, Any]) -> None:
@@ -133,7 +143,9 @@ def _validate_report_count_bindings(payload: Mapping[str, Any]) -> None:
 def final_report_payload_digest(payload: Mapping[str, Any]) -> str:
     unsigned = dict(payload)
     unsigned.pop("report_digest", None)
-    return hashlib.sha256(json.dumps(unsigned, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(unsigned, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def _normalise_counts(counts: Mapping[str, int] | None) -> dict[str, int]:
@@ -155,7 +167,15 @@ def _normalise_counts(counts: Mapping[str, int] | None) -> dict[str, int]:
     return dict(sorted(normalised.items()))
 
 
-def build_final_report(*, status: ReportStatus | str, stages: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), reconciliation: Mapping[str, Any] | None = None, counts: Mapping[str, int] | None = None, error: str | None = None) -> dict[str, Any]:
+def build_final_report(
+    *,
+    status: ReportStatus | str,
+    stages: Iterable[Mapping[str, Any]] = (),
+    issues: Iterable[Mapping[str, Any]] = (),
+    reconciliation: Mapping[str, Any] | None = None,
+    counts: Mapping[str, int] | None = None,
+    error: str | None = None,
+) -> dict[str, Any]:
     final_status = _status(status)
     stage_rows = []
     for stage in stages:
@@ -180,9 +200,25 @@ def build_final_report(*, status: ReportStatus | str, stages: Iterable[Mapping[s
     return payload
 
 
-def write_final_report(run_path: Path, *, status: ReportStatus | str, stages: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), reconciliation: Mapping[str, Any] | None = None, counts: Mapping[str, int] | None = None, error: str | None = None) -> Path:
+def write_final_report(
+    run_path: Path,
+    *,
+    status: ReportStatus | str,
+    stages: Iterable[Mapping[str, Any]] = (),
+    issues: Iterable[Mapping[str, Any]] = (),
+    reconciliation: Mapping[str, Any] | None = None,
+    counts: Mapping[str, int] | None = None,
+    error: str | None = None,
+) -> Path:
     """Write the terminal report. Details remain in the run directory."""
-    payload = build_final_report(status=status, stages=stages, issues=issues, reconciliation=reconciliation, counts=counts, error=error)
+    payload = build_final_report(
+        status=status,
+        stages=stages,
+        issues=issues,
+        reconciliation=reconciliation,
+        counts=counts,
+        error=error,
+    )
     run_root = safe_path(run_path)
     return _json_write(run_root / "final-report.json", payload)
 
@@ -210,7 +246,9 @@ def read_final_report(run_path: Path) -> dict[str, Any]:
     except ValueError as error:
         raise ValueError("final report schema is invalid") from error
     expected_payload_digest = final_report_payload_digest(payload)
-    if not isinstance(payload.get("report_digest"), str) or not constant_time_equal(payload["report_digest"], expected_payload_digest):
+    if not isinstance(payload.get("report_digest"), str) or not constant_time_equal(
+        payload["report_digest"], expected_payload_digest
+    ):
         raise ValueError("final report payload digest mismatch")
     _validate_stage_records(payload)
     _validate_report_count_bindings(payload)
@@ -225,15 +263,40 @@ def read_final_report(run_path: Path) -> dict[str, Any]:
     return payload
 
 
-def write_report_from_ledgers(run_path: Path, *, status: ReportStatus | str, ledger: Any, media: Any, stages: Iterable[Mapping[str, Any]] = (), issues: Iterable[Mapping[str, Any]] = (), reconciliation: Mapping[str, Any] | None = None, archive_projection: Iterable[Mapping[str, Any]] = (), security_retired: Iterable[Mapping[str, Any]] = ()) -> Path:
-    summary = reconcile_ledgers(ledger, archive_projection=archive_projection, security_retired=security_retired, media_projection=media.records() if hasattr(media, "records") else media)
-    return write_final_report(run_path, status=status, stages=stages, issues=issues, reconciliation=dict(reconciliation or {}) | {"ledger": summary}, counts=summary["counts"])
+def write_report_from_ledgers(
+    run_path: Path,
+    *,
+    status: ReportStatus | str,
+    ledger: Any,
+    media: Any,
+    stages: Iterable[Mapping[str, Any]] = (),
+    issues: Iterable[Mapping[str, Any]] = (),
+    reconciliation: Mapping[str, Any] | None = None,
+    archive_projection: Iterable[Mapping[str, Any]] = (),
+    security_retired: Iterable[Mapping[str, Any]] = (),
+) -> Path:
+    summary = reconcile_ledgers(
+        ledger,
+        archive_projection=archive_projection,
+        security_retired=security_retired,
+        media_projection=media.records() if hasattr(media, "records") else media,
+    )
+    return write_final_report(
+        run_path,
+        status=status,
+        stages=stages,
+        issues=issues,
+        reconciliation=dict(reconciliation or {}) | {"ledger": summary},
+        counts=summary["counts"],
+    )
 
 
 def _candidate_digest(manifest: Mapping[str, Any]) -> str:
     payload = dict(manifest)
     payload.pop("candidate_digest", None)
-    return hashlib.sha256(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def _fresh_destination(path: Path) -> bool:
@@ -269,9 +332,11 @@ def _issue_evidence_consistent(root: Path, report: Mapping[str, Any]) -> bool:
             for line in details_path.read_text(encoding="utf-8").splitlines()
             if line
         ]
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return False
-    if not isinstance(public_records, list) or not all(isinstance(record, Mapping) for record in public_records):
+    if not isinstance(public_records, list) or not all(
+        isinstance(record, Mapping) for record in public_records
+    ):
         return False
     if not all(isinstance(record, Mapping) for record in detail_records):
         return False
@@ -303,7 +368,17 @@ def _bounded_descendants(root: Path) -> list[Path]:
             if total_bytes > MAX_EXPORT_TOTAL_BYTES:
                 raise ValueError("run evidence is too large")
     return descendants
-def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: Path | None = None, destination_qr_digest_key_fingerprint: str | None = None, passphrase_file: Path | None = None) -> dict[str, Any]:
+
+
+def publish_check(
+    run_path: Path,
+    *,
+    approve: str,
+    destination: Path,
+    receipt: Path | None = None,
+    destination_qr_digest_key_fingerprint: str | None = None,
+    passphrase_file: Path | None = None,
+) -> dict[str, Any]:
     """Validate a sealed candidate without promoting or changing its target."""
     root = safe_path(run_path, must_exist=True, directory=True)
     report = read_final_report(root)
@@ -311,7 +386,11 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
     candidate_path = root / "candidate-manifest.json"
     candidate = verify_candidate_manifest(candidate_path)
     listed_files = set(candidate.get("artefacts", {})) | {"candidate-manifest.json"}
-    unlisted = [item for item in descendants if item.is_file() and item.relative_to(root).as_posix() not in listed_files]
+    unlisted = [
+        item
+        for item in descendants
+        if item.is_file() and item.relative_to(root).as_posix() not in listed_files
+    ]
     if unlisted:
         raise ValueError("run contains unlisted evidence")
     archive_path = root / "retired-archive.zip"
@@ -337,7 +416,9 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
     issue_evidence_ok = _issue_evidence_consistent(root, report)
     fallback_source_comparison = reconciliation.get("source_comparison_ok")
     if isinstance(source_comparison, Mapping):
-        source_comparison_ok = source_comparison.get("ok") is True and fallback_source_comparison is not False
+        source_comparison_ok = (
+            source_comparison.get("ok") is True and fallback_source_comparison is not False
+        )
     elif source_comparison is True:
         source_comparison_ok = fallback_source_comparison is not False
     elif source_comparison is None:
@@ -348,7 +429,9 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
     if destination_path == root or root in destination_path.parents:
         raise ValueError("destination database must be outside run directory")
     fingerprint = str(candidate.get("qr_digest_key_fingerprint", ""))
-    destination_fingerprint = destination_qr_digest_key_fingerprint or os.getenv("DESTINATION_QR_DIGEST_KEY_FINGERPRINT", "")
+    destination_fingerprint = destination_qr_digest_key_fingerprint or os.getenv(
+        "DESTINATION_QR_DIGEST_KEY_FINGERPRINT", ""
+    )
     stages_ok = _stages_publishable(report)
     ledger_ok = report.get("reconciliation", {}).get("ledger", {}).get("publishable") is True
     database_digest = str(candidate.get("database_sha256", ""))
@@ -371,7 +454,12 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
                 target_files[0],
                 expected_alembic_head="0127_restricted_auth_sessions",
                 uniqueness=(("alembic_version", ("version_num",)),),
-                invariants=(("alembic_head_present", "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1"),),
+                invariants=(
+                    (
+                        "alembic_head_present",
+                        "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1",
+                    ),
+                ),
             )
             target_integrity_ok = (
                 target_checks.get("ok") is True
@@ -380,7 +468,8 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
         except Exception:
             target_integrity_ok = False
     checks: dict[str, bool] = {
-        "report_success": str(report.get("status", "")).upper() in {"SUCCESS", "SUCCEEDED", "SEALED"},
+        "report_success": str(report.get("status", "")).upper()
+        in {"SUCCESS", "SUCCEEDED", "SEALED"},
         "no_blocking_issues": int(report.get("issue_count", 0)) == 0,
         "issue_evidence": issue_evidence_ok,
         "stages_successful": stages_ok,
@@ -389,8 +478,15 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
         "report_artefact": "final-report.json" in candidate.get("artefacts", {}),
         "candidate_digest": constant_time_equal(str(candidate.get("candidate_digest", "")), digest),
         "approval": constant_time_equal(str(approve), digest),
-        "fresh_target": _fresh_destination(destination_path) and not (root / "published-target").exists(),
-        "qr_contract": candidate.get("qr_digest_key_contract") == "hmac-sha256:settings.SECRET_KEY" and len(fingerprint) == 64 and fingerprint != "0" * 64 and len(destination_fingerprint) == 64 and constant_time_equal(fingerprint, destination_fingerprint) and all(character in "0123456789abcdef" for character in fingerprint) and all(character in "0123456789abcdef" for character in destination_fingerprint),
+        "fresh_target": _fresh_destination(destination_path)
+        and not (root / "published-target").exists(),
+        "qr_contract": candidate.get("qr_digest_key_contract") == "hmac-sha256:settings.SECRET_KEY"
+        and len(fingerprint) == 64
+        and fingerprint != "0" * 64
+        and len(destination_fingerprint) == 64
+        and constant_time_equal(fingerprint, destination_fingerprint)
+        and all(character in "0123456789abcdef" for character in fingerprint)
+        and all(character in "0123456789abcdef" for character in destination_fingerprint),
         "reconciliation_binding": reconciliation_binding,
         "target_integrity": target_integrity_ok,
     }
@@ -399,7 +495,9 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
     for name in candidate.get("artefacts", {}):
         artefact = root / name
         permission_paths.add(artefact)
-        permission_paths.update(parent for parent in artefact.parents if root in parent.parents or parent == root)
+        permission_paths.update(
+            parent for parent in artefact.parents if root in parent.parents or parent == root
+        )
     for path in permission_paths:
         try:
             if path.stat().st_mode & 0o222:
@@ -430,4 +528,14 @@ def publish_check(run_path: Path, *, approve: str, destination: Path, receipt: P
 final_report = build_final_report
 check_publish = publish_check
 
-__all__ = ["ReportStatus", "build_final_report", "check_publish", "final_report", "final_report_payload_digest", "publish_check", "read_final_report", "write_final_report", "write_report_from_ledgers"]
+__all__ = [
+    "ReportStatus",
+    "build_final_report",
+    "check_publish",
+    "final_report",
+    "final_report_payload_digest",
+    "publish_check",
+    "read_final_report",
+    "write_final_report",
+    "write_report_from_ledgers",
+]

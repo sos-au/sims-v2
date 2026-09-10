@@ -1,4 +1,5 @@
 """State shared by the manually invoked legacy migration stages."""
+
 from __future__ import annotations
 
 from collections.abc import MutableSequence
@@ -18,7 +19,10 @@ def source_to_target_id(source_system: str, source_table: str, primary_key: str 
     if isinstance(primary_key, bool) or not isinstance(primary_key, (str, int)):
         raise TypeError("primary_key must be a string or integer")
     key_type = "int" if isinstance(primary_key, int) else "str"
-    return uuid5(LEGACY_MIGRATION_NAMESPACE, f"{source_system}\x00{source_table}\x00{key_type}:{primary_key}")
+    return uuid5(
+        LEGACY_MIGRATION_NAMESPACE, f"{source_system}\x00{source_table}\x00{key_type}:{primary_key}"
+    )
+
 
 deterministic_source_id = source_to_target_id
 stable_target_uuid = source_to_target_id
@@ -59,9 +63,7 @@ class MigrationContext:
         self.source_system = source_system
         self.target_session = target_session
         self.media_staging_root = Path(media_staging_root)
-        self.source_media_root = (
-            Path(source_media_root) if source_media_root is not None else None
-        )
+        self.source_media_root = Path(source_media_root) if source_media_root is not None else None
         self.ledger = ledger
         self.media_ledger = media_ledger
         self.issues = issue_collector if issue_collector is not None else []

@@ -57,6 +57,7 @@ def test_incomplete_contact_data_is_retained_in_sevadar_note() -> None:
     assert "0400000000" in note
     assert "FAMILY" in note
 
+
 def test_combined_free_text_languages_create_two_links(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with _connection(fixture.database_path) as connection:
@@ -77,10 +78,6 @@ def test_combined_free_text_languages_create_two_links(tmp_path: Path) -> None:
             (600,),
         ).fetchall()
     assert [row[0] for row in codes] == ["hindi", "spanish", "swahili"]
-
-
-
-
 
 
 def test_sevadars_import_card_qr_alias_language_and_contact_projections(
@@ -104,20 +101,25 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
             digest_token("synthetic-card-601"),
         }
         assert {(row[1], row[2]) for row in qr_rows} == {("LEGACY", "ACTIVE")}
-        assert connection.execute(
-            "SELECT COUNT(*) FROM qr_credential WHERE token_digest LIKE '%synthetic-card%'"
-        ).fetchone()[0] == 0
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM qr_credential WHERE token_digest LIKE '%synthetic-card%'"
+            ).fetchone()[0]
+            == 0
+        )
 
-        assert connection.execute(
-            "SELECT COUNT(*) FROM language WHERE code = 'hindi'"
-        ).fetchone()[0] == 1
-        contact = connection.execute(
-            "SELECT name, phone FROM emergency_contact"
-        ).fetchone()
+        assert (
+            connection.execute("SELECT COUNT(*) FROM language WHERE code = 'hindi'").fetchone()[0]
+            == 1
+        )
+        contact = connection.execute("SELECT name, phone FROM emergency_contact").fetchone()
         assert tuple(contact) == ("Synthetic Contact", "0400000001")
-        assert connection.execute(
-            "SELECT COUNT(*) FROM external_identifier_alias WHERE identifier_type = 'LEGACY'"
-        ).fetchone()[0] == 2
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM external_identifier_alias WHERE identifier_type = 'LEGACY'"
+            ).fetchone()[0]
+            == 2
+        )
 
     media_manifest = result.target_db.parent.parent / "media-references.json"
     references = json.loads(media_manifest.read_text())
@@ -129,7 +131,10 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
         for line in (result.target_db.parent.parent / "ledger.jsonl").read_text().splitlines()
     ]
     assert sum(record["source_table"] == "sevamgmt_sevadar" for record in ledger_records) == 3
-    assert sum(record["source_table"] == "sevamgmt_sevadar_languages" for record in ledger_records) == 2
+    assert (
+        sum(record["source_table"] == "sevamgmt_sevadar_languages" for record in ledger_records)
+        == 2
+    )
     media_records = [
         json.loads(line)
         for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
@@ -147,10 +152,14 @@ def test_sevadar_projection_ids_and_qr_digests_are_deterministic(tmp_path: Path)
     assert second.status is RunStatus.BLOCKED
     with _connection(first.target_db) as left, _connection(second.target_db) as right:
         left_rows = left.execute(
-            "SELECT sevadar.id, simsv1_card_id, token_digest FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id ORDER BY simsv1_card_id"
+            "SELECT sevadar.id, simsv1_card_id, token_digest "
+            "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
+            "ORDER BY simsv1_card_id"
         ).fetchall()
         right_rows = right.execute(
-            "SELECT sevadar.id, simsv1_card_id, token_digest FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id ORDER BY simsv1_card_id"
+            "SELECT sevadar.id, simsv1_card_id, token_digest "
+            "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
+            "ORDER BY simsv1_card_id"
         ).fetchall()
         assert [tuple(row) for row in left_rows] == [tuple(row) for row in right_rows]
 
@@ -227,8 +236,6 @@ def test_approved_profile_photo_omission_retains_sevadar(tmp_path: Path) -> None
         for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
     ]
     photo = next(
-        item
-        for item in media_records
-        if item["source_reference"] == "sevamgmt_sevadar:601:image"
+        item for item in media_records if item["source_reference"] == "sevamgmt_sevadar:601:image"
     )
     assert photo["disposition"] == "MISSING_APPROVED"

@@ -17,6 +17,13 @@ from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry, MediaLedgerEntry
 from app.legacy_migration.manifest import hash_media_file
 from app.legacy_migration.mappings import MappingBundle, MappingError
+from app.legacy_migration.media import (
+    MediaCopyError,
+    canonical_media_ledger_path,
+    copy_media_file,
+    safe_media_path,
+    validate_media_content,
+)
 from app.legacy_migration.source import SourceError
 from app.legacy_migration.types import (
     DecisionDisposition,
@@ -26,13 +33,6 @@ from app.legacy_migration.types import (
     SourceRef,
     StageResult,
     issue_id_for,
-)
-from app.legacy_migration.media import (
-    MediaCopyError,
-    canonical_media_ledger_path,
-    copy_media_file,
-    safe_media_path,
-    validate_media_content,
 )
 from app.models.file import File
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
@@ -45,7 +45,6 @@ from app.models.sevadar import (
     SevadarLanguage,
 )
 from app.services.qr_credentials import digest_token
-
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
 _LANGUAGE_TABLE = "sevamgmt_sevadar_languages"
@@ -127,7 +126,9 @@ def _reviewed_field(
         or mapping.target_table != target_table
         or mapping.target_column != target_column
     ):
-        raise MappingError(f"legacy field {column} has no reviewed {target_table}.{target_column} mapping")
+        raise MappingError(
+            f"legacy field {column} has no reviewed {target_table}.{target_column} mapping"
+        )
     return mapping
 
 
@@ -163,7 +164,9 @@ def _source_datetime(value: Any) -> datetime:
 
 
 def _reviewed_datetime(bundle: MappingBundle, column: str, value: Any) -> datetime:
-    _reviewed_field(bundle, column, "sevadar", "created_at" if column == "created_dttm" else "updated_at")
+    _reviewed_field(
+        bundle, column, "sevadar", "created_at" if column == "created_dttm" else "updated_at"
+    )
     return _source_datetime(value)
 
 
@@ -174,6 +177,8 @@ def _token(row: Mapping[str, Any]) -> str | None:
     if not isinstance(value, str):
         raise MappingError("legacy QR token is not text")
     return value if value.strip() else None
+
+
 def _record_photo_failure(
     context: MigrationContext,
     source_ref: SourceRef,
@@ -194,7 +199,7 @@ def _record_photo_failure(
     if isinstance(value, str) and root is not None:
         try:
             media = hash_media_file(root, safe_media_path(value.strip()))
-        except (MediaCopyError, SourceError):
+        except MediaCopyError, SourceError:
             pass
         else:
             media_hash = media.sha256
@@ -209,6 +214,8 @@ def _record_photo_failure(
             disposition,
         )
     )
+
+
 def _record_photo_reference(
     context: MigrationContext,
     source_ref: SourceRef,
@@ -392,20 +399,31 @@ def _relationship(bundle: MappingBundle, value: Any) -> str | None:
         "relationship",
     )
 
+
 def _incomplete_contact_note(row: Mapping[str, Any]) -> str | None:
     details: list[str] = []
     for slot, name_column, phone_column, relationship in (
-        ("emergency", "emergency_contact_name", "emergency_contact_phone", row.get("contact_relationship_id")),
+        (
+            "emergency",
+            "emergency_contact_name",
+            "emergency_contact_phone",
+            row.get("contact_relationship_id"),
+        ),
         ("parent_1", "parent_1_name", "parent_1_number", None),
         ("parent_2", "parent_2_name", "parent_2_number", None),
     ):
         name = row.get(name_column)
         phone = row.get(phone_column)
         phone_value = str(phone).strip() if phone is not None and str(phone).strip() else None
-        relationship_value = str(relationship).strip() if relationship is not None and str(relationship).strip() else None
+        relationship_value = (
+            str(relationship).strip()
+            if relationship is not None and str(relationship).strip()
+            else None
+        )
         if (name is None or not str(name).strip()) and (phone_value or relationship_value):
             details.append(
-                f"{slot}: phone={phone_value or '<empty>'}, relationship={relationship_value or '<empty>'}"
+                f"{slot}: phone={phone_value or '<empty>'}, "
+                f"relationship={relationship_value or '<empty>'}"
             )
     if not details:
         return None
@@ -433,11 +451,11 @@ def _contacts(
     for slot, name_column, phone_column, relationship, primary in slots:
         name = row.get(name_column)
         if name is None or not str(name).strip():
-            phone_present = row.get(phone_column) is not None and bool(str(row.get(phone_column)).strip())
+            phone_present = row.get(phone_column) is not None and bool(
+                str(row.get(phone_column)).strip()
+            )
             relationship_present = (
-                slot == "emergency"
-                and relationship is not None
-                and bool(str(relationship).strip())
+                slot == "emergency" and relationship is not None and bool(str(relationship).strip())
             )
             if phone_present or relationship_present:
                 continue
@@ -495,7 +513,10 @@ def _preflight(
             _language_values(values.get("other_languages"))
         except MappingError as error:
             decision = _decision_for(context, source_ref)
-            if decision is not None and decision.get("resolution") == DecisionDisposition.ARCHIVE.value:
+            if (
+                decision is not None
+                and decision.get("resolution") == DecisionDisposition.ARCHIVE.value
+            ):
                 pass
             else:
                 mark(source_id, f"LANGUAGE_MAPPING_INVALID::{error}")
@@ -506,9 +527,10 @@ def _preflight(
             if previous != source_id:
                 mark(source_id, "legacy displayed identifier collides")
                 mark(previous, "legacy displayed identifier collides")
-            if session.exec(
-                select(Sevadar).where(Sevadar.simsv1_card_id == card_id)
-            ).first() is not None:
+            if (
+                session.exec(select(Sevadar).where(Sevadar.simsv1_card_id == card_id)).first()
+                is not None
+            ):
                 mark(source_id, "legacy displayed identifier already exists")
             token = _token(values)
             if token is not None:
@@ -517,17 +539,18 @@ def _preflight(
                 if previous != source_id:
                     mark(source_id, "global QR digest collides")
                     mark(previous, "global QR digest collides")
-                if session.exec(
-                    select(QrCredential).where(QrCredential.token_digest == digest)
-                ).first() is not None:
+                if (
+                    session.exec(
+                        select(QrCredential).where(QrCredential.token_digest == digest)
+                    ).first()
+                    is not None
+                ):
                     mark(source_id, "global QR digest already exists")
             person_id = values.get("person_id")
             if person_id is None:
                 mark(source_id, "source person ID is missing")
             else:
-                sangat = session.get(
-                    Sangat, str(context.target_id("sangat_person", person_id))
-                )
+                sangat = session.get(Sangat, str(context.target_id("sangat_person", person_id)))
                 if sangat is None:
                     mark(source_id, "source person is not present in the target person map")
                 else:
@@ -538,11 +561,14 @@ def _preflight(
                         str(source_id),
                         sangat.centre_id,
                     )
-                    if session.exec(
-                        select(ExternalIdentifierAlias).where(
-                            ExternalIdentifierAlias.active_key == active_key
-                        )
-                    ).first() is not None:
+                    if (
+                        session.exec(
+                            select(ExternalIdentifierAlias).where(
+                                ExternalIdentifierAlias.active_key == active_key
+                            )
+                        ).first()
+                        is not None
+                    ):
                         mark(source_id, "legacy identifier alias already exists")
         except (MappingError, TypeError, ValueError) as error:
             mark(source_id, str(error))
@@ -552,9 +578,7 @@ def _preflight(
         for row in _rows(source, _SEVADAR_TABLE, '"id"'):
             source_id = row["id"]
             if source_id in issues:
-                refs[source_id] = SourceRef.from_row(
-                    _SEVADAR_TABLE, source_id, dict(row)
-                )
+                refs[source_id] = SourceRef.from_row(_SEVADAR_TABLE, source_id, dict(row))
     return {key: tuple(value) for key, value in issues.items()}, refs
 
 
@@ -580,9 +604,7 @@ def _language_values(value: Any) -> tuple[str, ...]:
     expanded: list[str] = []
     for item in values:
         expanded.extend(
-            part.strip()
-            for part in _LANGUAGE_SEPARATOR.split(str(item))
-            if part.strip()
+            part.strip() for part in _LANGUAGE_SEPARATOR.split(str(item)) if part.strip()
         )
         if len(expanded) > _MAX_LANGUAGE_VALUES:
             raise MappingError("legacy language input has too many values")
@@ -596,6 +618,7 @@ def _has_unmapped_languages(bundle: MappingBundle, value: Any) -> bool:
         except MappingError:
             return True
     return False
+
 
 def _decision_for(
     context: MigrationContext,
@@ -631,6 +654,7 @@ def _approved_photo_decision(
         for item in context.decisions
     )
 
+
 def _profile_photo_issue(
     media_root: Path,
     value: Any,
@@ -653,11 +677,10 @@ def _profile_photo_issue(
     return None
 
 
-def _language_name(
-    source: sqlite3.Connection, source_value: str, language_code: str
-) -> str:
+def _language_name(source: sqlite3.Connection, source_value: str, language_code: str) -> str:
     row = source.execute(
-        'SELECT "short_description", "long_description" FROM "configmgmt_codes" WHERE "field_value" = ?',
+        'SELECT "short_description", "long_description" '
+        'FROM "configmgmt_codes" WHERE "field_value" = ?',
         (source_value,),
     ).fetchone()
     return str((row[1] or row[0]) if row else language_code).strip()
@@ -701,9 +724,7 @@ def _add_language_link(
             )
         return
     link_id = str(context.target_id(_LANGUAGE_TABLE, source_id))
-    session.add(
-        SevadarLanguage(id=link_id, sevadar_id=sevadar_id, language_id=language_id)
-    )
+    session.add(SevadarLanguage(id=link_id, sevadar_id=sevadar_id, language_id=language_id))
     if source_ref is not None:
         _record(
             context,
@@ -801,7 +822,9 @@ def migrate_sevadars(
                     )
                     kind = "LANGUAGE_MAPPING_INVALID" if language_reason else "SEVADAR_PREFLIGHT"
                     reason = "; ".join(
-                        item.split("::", 1)[1] if item.startswith("LANGUAGE_MAPPING_INVALID::") else item
+                        item.split("::", 1)[1]
+                        if item.startswith("LANGUAGE_MAPPING_INVALID::")
+                        else item
                         for item in reasons
                     )
                     issue_ids.append(_issue(context, kind, source_ref, reason))
@@ -810,7 +833,12 @@ def migrate_sevadars(
                     if row["sevadar_id"] not in preflight:
                         continue
                     ref = SourceRef.from_row(_LANGUAGE_TABLE, row["id"], dict(row))
-                    _record(context, ref, Disposition.QUARANTINED, reason="parent sevadar preflight failed")
+                    _record(
+                        context,
+                        ref,
+                        Disposition.QUARANTINED,
+                        reason="parent sevadar preflight failed",
+                    )
 
         with session.begin():
             for row in _rows(source, _SEVADAR_TABLE, '"id"'):
@@ -820,7 +848,7 @@ def migrate_sevadars(
                 if source_id in preflight:
                     try:
                         _photo_reference(context, source_ref, values.get("image"), None)
-                    except (MappingError, MediaCopyError, SourceError):
+                    except MappingError, MediaCopyError, SourceError:
                         _record_photo_failure(context, source_ref, values.get("image"))
                     continue
                 target_id = str(context.target_id(_SEVADAR_TABLE, source_id))
@@ -852,7 +880,9 @@ def migrate_sevadars(
                     if contact_note:
                         existing_comments = str(mapped.get("general_comments") or "").strip()
                         mapped["general_comments"] = (
-                            f"{existing_comments}\n{contact_note}" if existing_comments else contact_note
+                            f"{existing_comments}\n{contact_note}"
+                            if existing_comments
+                            else contact_note
                         )
                     contacts = _contacts(context, bundle, values, target_id)
                     created_at = _reviewed_datetime(bundle, "created_dttm", values["created_dttm"])
@@ -866,7 +896,7 @@ def migrate_sevadars(
                     session.flush()
                     try:
                         _photo_reference(context, source_ref, values.get("image"), session)
-                    except (MediaCopyError, SourceError):
+                    except MediaCopyError, SourceError:
                         _record_photo_failure(context, source_ref, values.get("image"))
                         raise
                     for contact in contacts:
@@ -884,8 +914,17 @@ def migrate_sevadars(
                         valid_from=created_at,
                         source_row=source_ref.source_row_hash,
                         confidence="exact",
-                        provenance={"source_table": _SEVADAR_TABLE, "source_row_hash": source_ref.source_row_hash},
-                        active_key=_alias_active_key(context.source_system, _ALIAS_NAMESPACE, "sevadar", alias_external_id, sangat.centre_id),
+                        provenance={
+                            "source_table": _SEVADAR_TABLE,
+                            "source_row_hash": source_ref.source_row_hash,
+                        },
+                        active_key=_alias_active_key(
+                            context.source_system,
+                            _ALIAS_NAMESPACE,
+                            "sevadar",
+                            alias_external_id,
+                            sangat.centre_id,
+                        ),
                         created_by=values.get("created_by"),
                         updated_by=values.get("updated_by"),
                     )
@@ -909,7 +948,9 @@ def migrate_sevadars(
                 except (MappingError, TypeError, ValueError) as error:
                     if sevadar is not None:
                         session.delete(sevadar)
-                    issue_ids.append(_issue(context, "SEVADAR_MAPPING_INVALID", source_ref, str(error)))
+                    issue_ids.append(
+                        _issue(context, "SEVADAR_MAPPING_INVALID", source_ref, str(error))
+                    )
                 if not row_migrated:
                     continue
                 unknown_language = False
@@ -918,7 +959,10 @@ def migrate_sevadars(
                     language_values = _language_values(values.get("other_languages"))
                 except MappingError as error:
                     decision = _decision_for(context, source_ref)
-                    if decision is not None and decision.get("resolution") == DecisionDisposition.ARCHIVE.value:
+                    if (
+                        decision is not None
+                        and decision.get("resolution") == DecisionDisposition.ARCHIVE.value
+                    ):
                         context.add_issue(
                             MigrationIssue(
                                 "LANGUAGE_MAPPING_INVALID",
@@ -942,7 +986,9 @@ def migrate_sevadars(
                     _reviewed_field(bundle, "other_languages", "sevadar_language", "language_id")
                 for language in language_values:
                     try:
-                        language_code = bundle.code("Language", language.upper(), "language", "code")
+                        language_code = bundle.code(
+                            "Language", language.upper(), "language", "code"
+                        )
                         if language_code in mapped_languages:
                             continue
                         _add_language_link(
@@ -955,11 +1001,14 @@ def migrate_sevadars(
                             language_code,
                         )
                         mapped_languages.add(language_code)
-                    except (MappingError, TypeError, ValueError):
+                    except MappingError, TypeError, ValueError:
                         unknown_language = True
                 if unknown_language:
                     decision = _decision_for(context, source_ref)
-                    if decision is not None and decision.get("resolution") == DecisionDisposition.ARCHIVE.value:
+                    if (
+                        decision is not None
+                        and decision.get("resolution") == DecisionDisposition.ARCHIVE.value
+                    ):
                         context.add_issue(
                             MigrationIssue(
                                 "LANGUAGE_MAPPING_INVALID",
@@ -996,7 +1045,14 @@ def migrate_sevadars(
                     continue
                 target_sevadar_id = str(context.target_id(_SEVADAR_TABLE, parent_id))
                 if parent_id not in imported:
-                    issue_ids.append(_issue(context, "SEVADAR_LANGUAGE_DEPENDENCY", source_ref, "parent sevadar was not imported"))
+                    issue_ids.append(
+                        _issue(
+                            context,
+                            "SEVADAR_LANGUAGE_DEPENDENCY",
+                            source_ref,
+                            "parent sevadar was not imported",
+                        )
+                    )
                     continue
                 decision = _decision_for(context, source_ref)
                 try:
@@ -1013,11 +1069,28 @@ def migrate_sevadars(
                         source_ref=source_ref,
                     )
                 except (MappingError, TypeError, ValueError) as error:
-                    if decision is not None and decision.get("resolution") == DecisionDisposition.ARCHIVE.value:
-                        context.add_issue(MigrationIssue("LANGUAGE_MAPPING_INVALID", source_ref, "legacy language requires a reviewed mapping"))
-                        _record(context, source_ref, Disposition.ARCHIVED_EXCEPTION, archive=_archive_ref(source_ref), reason="reviewed language archive exception")
+                    if (
+                        decision is not None
+                        and decision.get("resolution") == DecisionDisposition.ARCHIVE.value
+                    ):
+                        context.add_issue(
+                            MigrationIssue(
+                                "LANGUAGE_MAPPING_INVALID",
+                                source_ref,
+                                "legacy language requires a reviewed mapping",
+                            )
+                        )
+                        _record(
+                            context,
+                            source_ref,
+                            Disposition.ARCHIVED_EXCEPTION,
+                            archive=_archive_ref(source_ref),
+                            reason="reviewed language archive exception",
+                        )
                     else:
-                        issue_ids.append(_issue(context, "LANGUAGE_MAPPING_INVALID", source_ref, str(error)))
+                        issue_ids.append(
+                            _issue(context, "LANGUAGE_MAPPING_INVALID", source_ref, str(error))
+                        )
         status = RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED
         return StageResult("sevadars", status, processed, tuple(issue_ids))
     except Exception as error:

@@ -1,15 +1,34 @@
 from .archive import archive_decision_issues, migrate_archive, run_archive_stage
-from .attendance import attendance_decision_issues, local_timestamp_to_utc, migrate_attendance, reconcile_attendance
+from .attendance import (
+    attendance_decision_issues,
+    local_timestamp_to_utc,
+    migrate_attendance,
+    reconcile_attendance,
+)
+from .cards import migrate_card_history, migrate_cards, run_cards_stage
 from .evidence import evidence_decision_issues, migrate_evidence, run_evidence_stage
-
 from .identities import identity_decision_issues, migrate_identities
-from .operations import migrate_operations, operations_decision_issues, order_area_rows, run_operations_stage
+from .operations import (
+    migrate_operations,
+    operations_decision_issues,
+    order_area_rows,
+    run_operations_stage,
+)
 from .people import migrate_people
 from .reference import migrate_reference
 from .sevadars import migrate_sevadars, sevadars_decision_issues
-from .cards import migrate_card_history, migrate_cards, run_cards_stage
 
-STAGE_ORDER = ("reference", "identities", "people", "sevadars", "cards", "evidence", "operations", "attendance", "archive")
+STAGE_ORDER = (
+    "reference",
+    "identities",
+    "people",
+    "sevadars",
+    "cards",
+    "evidence",
+    "operations",
+    "attendance",
+    "archive",
+)
 
 
 __all__ = [

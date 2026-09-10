@@ -8,10 +8,11 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterator
+
 from app.legacy_migration.source import SourceConfig, SourceError
 from app.legacy_migration.types import canonical_media_manifest_digest
-DEFAULT_MAX_MEDIA_BYTES = 100 * 1024 * 1024
 
+DEFAULT_MAX_MEDIA_BYTES = 100 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,8 +48,17 @@ def _checked_root(root: Path) -> Path:
         raise SourceError("media root could not be checked")
     return root
 
+
 def _stable_media_stat(info: os.stat_result) -> tuple[int, int, int, int, int, int]:
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
 
 def _open_relative_file(root: Path, relative: PurePosixPath) -> int:
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -73,7 +83,9 @@ def _open_relative_file(root: Path, relative: PurePosixPath) -> int:
             os.close(root_descriptor)
 
 
-def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 1_048_576) -> MediaManifestEntry:
+def hash_media_file(
+    root: Path, relative_path: str | Path, *, chunk_size: int = 1_048_576
+) -> MediaManifestEntry:
     """Hash one regular file without following symlinks."""
     if chunk_size < 1:
         raise ValueError("chunk_size must be positive")
@@ -88,12 +100,16 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
         if not stat.S_ISREG(before.st_mode):
             raise SourceError(f"media path is not a regular file: {relative.as_posix()}")
         if before.st_size > DEFAULT_MAX_MEDIA_BYTES:
-            raise SourceError(f"media file exceeds the configured size bound: {relative.as_posix()}")
+            raise SourceError(
+                f"media file exceeds the configured size bound: {relative.as_posix()}"
+            )
         with os.fdopen(os.dup(descriptor), "rb", buffering=0) as media_file:
             while chunk := media_file.read(chunk_size):
                 size += len(chunk)
                 if size > DEFAULT_MAX_MEDIA_BYTES:
-                    raise SourceError(f"media file exceeds the configured size bound: {relative.as_posix()}")
+                    raise SourceError(
+                        f"media file exceeds the configured size bound: {relative.as_posix()}"
+                    )
                 digest.update(chunk)
         after = os.fstat(descriptor)
         reopened_descriptor = _open_relative_file(root, relative)
@@ -104,12 +120,18 @@ def hash_media_file(root: Path, relative_path: str | Path, *, chunk_size: int = 
         if reopened_descriptor is not None:
             os.close(reopened_descriptor)
         os.close(descriptor)
-    if _stable_media_stat(before) != _stable_media_stat(after) or _stable_media_stat(after) != _stable_media_stat(reopened) or size != before.st_size:
+    if (
+        _stable_media_stat(before) != _stable_media_stat(after)
+        or _stable_media_stat(after) != _stable_media_stat(reopened)
+        or size != before.st_size
+    ):
         raise SourceError(f"media file changed while it was being hashed: {relative.as_posix()}")
     return MediaManifestEntry(relative.as_posix(), digest.hexdigest(), size)
 
 
-def _hash_directory_entry(directory_descriptor: int, name: str, relative: str, chunk_size: int) -> tuple[MediaManifestEntry, tuple[int, int, int, int, int, int]]:
+def _hash_directory_entry(
+    directory_descriptor: int, name: str, relative: str, chunk_size: int
+) -> tuple[MediaManifestEntry, tuple[int, int, int, int, int, int]]:
     file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     descriptor: int | None = None
     reopened_descriptor: int | None = None
@@ -138,7 +160,11 @@ def _hash_directory_entry(directory_descriptor: int, name: str, relative: str, c
             os.close(reopened_descriptor)
         if descriptor is not None:
             os.close(descriptor)
-    if _stable_media_stat(before) != _stable_media_stat(after) or _stable_media_stat(after) != _stable_media_stat(reopened) or size != before.st_size:
+    if (
+        _stable_media_stat(before) != _stable_media_stat(after)
+        or _stable_media_stat(after) != _stable_media_stat(reopened)
+        or size != before.st_size
+    ):
         raise SourceError(f"media file changed while it was being hashed: {relative}")
     return MediaManifestEntry(relative, digest.hexdigest(), size), _stable_media_stat(after)
 
@@ -197,15 +223,26 @@ def _walk_directory(
             except OSError as error:
                 if child_descriptor is not None:
                     os.close(child_descriptor)
-                raise SourceError(f"media directory changed while it was being scanned: {relative}") from error
-            if (expected != (actual.st_dev, actual.st_ino, actual.st_mode)):
+                raise SourceError(
+                    f"media directory changed while it was being scanned: {relative}"
+                ) from error
+            if expected != (actual.st_dev, actual.st_ino, actual.st_mode):
                 os.close(child_descriptor)
                 raise SourceError(f"media directory changed while it was being scanned: {relative}")
             child_before = _stable_media_stat(actual)
             try:
                 yield from _walk_directory(
-                    child_descriptor, relative, chunk_size, entry_budget, max_entries, depth + 1, max_depth,
-                    file_evidence, directory_evidence, directory_descriptor, entry.name,
+                    child_descriptor,
+                    relative,
+                    chunk_size,
+                    entry_budget,
+                    max_entries,
+                    depth + 1,
+                    max_depth,
+                    file_evidence,
+                    directory_evidence,
+                    directory_descriptor,
+                    entry.name,
                 )
                 child_after = _stable_media_stat(os.fstat(child_descriptor))
                 reopened_descriptor = os.open(
@@ -218,13 +255,19 @@ def _walk_directory(
                 finally:
                     os.close(reopened_descriptor)
                 if child_before != child_after or child_after != reopened:
-                    raise SourceError(f"media directory changed while it was being scanned: {relative}")
+                    raise SourceError(
+                        f"media directory changed while it was being scanned: {relative}"
+                    )
             except OSError as error:
-                raise SourceError(f"media directory changed while it was being scanned: {relative}") from error
+                raise SourceError(
+                    f"media directory changed while it was being scanned: {relative}"
+                ) from error
             finally:
                 os.close(child_descriptor)
         elif entry.is_file(follow_symlinks=False):
-            manifest_entry, evidence = _hash_directory_entry(directory_descriptor, entry.name, relative, chunk_size)
+            manifest_entry, evidence = _hash_directory_entry(
+                directory_descriptor, entry.name, relative, chunk_size
+            )
             file_evidence.append((relative, evidence))
             yield manifest_entry
         else:
@@ -244,9 +287,13 @@ def _walk_directory(
             finally:
                 os.close(reopened_descriptor)
         except OSError as error:
-            raise SourceError(f"media directory changed while it was being scanned: {prefix or '.'}") from error
+            raise SourceError(
+                f"media directory changed while it was being scanned: {prefix or '.'}"
+            ) from error
         if directory_after != reopened:
-            raise SourceError(f"media directory changed while it was being scanned: {prefix or '.'}")
+            raise SourceError(
+                f"media directory changed while it was being scanned: {prefix or '.'}"
+            )
 
 
 def _walk_files(
@@ -275,8 +322,15 @@ def _walk_files(
             ("", root_before)
         ]
         yield from _walk_directory(
-            descriptor, "", chunk_size, entry_budget, max_entries, 0, max_depth,
-            file_evidence, directory_evidence,
+            descriptor,
+            "",
+            chunk_size,
+            entry_budget,
+            max_entries,
+            0,
+            max_depth,
+            file_evidence,
+            directory_evidence,
         )
         root_after = _stable_media_stat(os.fstat(descriptor))
         reopened_descriptor = os.open(
@@ -307,14 +361,23 @@ def _walk_files(
                 finally:
                     os.close(directory_descriptor)
             if actual != expected:
-                raise SourceError(f"media directory changed while it was being scanned: {relative or '.'}")
+                raise SourceError(
+                    f"media directory changed while it was being scanned: {relative or '.'}"
+                )
     except OSError as error:
         raise SourceError(f"media root changed while it was being scanned: {root}") from error
     finally:
         os.close(descriptor)
 
 
-def build_media_manifest(root: Path, *, chunk_size: int = 1_048_576, max_files: int | None = None, max_entries: int = DEFAULT_MAX_ENTRIES, max_depth: int = DEFAULT_MAX_DEPTH) -> tuple[MediaManifestEntry, ...]:
+def build_media_manifest(
+    root: Path,
+    *,
+    chunk_size: int = 1_048_576,
+    max_files: int | None = None,
+    max_entries: int = DEFAULT_MAX_ENTRIES,
+    max_depth: int = DEFAULT_MAX_DEPTH,
+) -> tuple[MediaManifestEntry, ...]:
     """Return a sorted manifest while hashing each file in bounded chunks."""
     if chunk_size < 1:
         raise ValueError("chunk_size must be positive")
@@ -323,22 +386,36 @@ def build_media_manifest(root: Path, *, chunk_size: int = 1_048_576, max_files: 
     if max_entries < 1 or max_depth < 0:
         raise ValueError("media entry and depth limits must be non-negative, with entries positive")
     entries: list[MediaManifestEntry] = []
-    for entry in _walk_files(root, chunk_size=chunk_size, max_entries=max_entries, max_depth=max_depth):
+    for entry in _walk_files(
+        root, chunk_size=chunk_size, max_entries=max_entries, max_depth=max_depth
+    ):
         if max_files is not None and len(entries) >= max_files:
             raise SourceError(f"media file count exceeds maximum ({max_files})")
         entries.append(entry)
     return tuple(sorted(entries, key=lambda item: item.relative_path))
 
 
-def media_manifest_digest(entries: tuple[MediaManifestEntry, ...] | list[MediaManifestEntry]) -> str:
+def media_manifest_digest(
+    entries: tuple[MediaManifestEntry, ...] | list[MediaManifestEntry],
+) -> str:
     """Use the Task 2 canonical media digest for manifest entries."""
-    return canonical_media_manifest_digest(tuple((entry.relative_path, entry.sha256, entry.size) for entry in entries))
+    return canonical_media_manifest_digest(
+        tuple((entry.relative_path, entry.sha256, entry.size) for entry in entries)
+    )
 
 
-def media_manifest(root: Path, *, config: SourceConfig | None = None, max_files: int | None = None) -> tuple[MediaManifestEntry, ...]:
+def media_manifest(
+    root: Path, *, config: SourceConfig | None = None, max_files: int | None = None
+) -> tuple[MediaManifestEntry, ...]:
     """Build a media manifest using source hashing limits."""
     config = config or SourceConfig()
     return build_media_manifest(root, chunk_size=config.hash_chunk_size, max_files=max_files)
 
 
-__all__ = ["MediaManifestEntry", "hash_media_file", "build_media_manifest", "media_manifest_digest", "media_manifest"]
+__all__ = [
+    "MediaManifestEntry",
+    "hash_media_file",
+    "build_media_manifest",
+    "media_manifest_digest",
+    "media_manifest",
+]

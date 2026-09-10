@@ -1,4 +1,5 @@
 """Migrate legacy evidence metadata and media references."""
+
 from __future__ import annotations
 
 import mimetypes
@@ -21,9 +22,16 @@ from app.legacy_migration.media import (
     validate_media_content,
 )
 from app.legacy_migration.source import SourceError
-from app.legacy_migration.types import Disposition, MigrationIssue, RunStatus, SourceRef, StageResult, issue_id_for
-from app.models.file import File
+from app.legacy_migration.types import (
+    Disposition,
+    MigrationIssue,
+    RunStatus,
+    SourceRef,
+    StageResult,
+    issue_id_for,
+)
 from app.models.family import Family
+from app.models.file import File
 from app.models.sangat import Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType
@@ -52,11 +60,33 @@ def _source_date(value: Any) -> date | None:
         return date.fromisoformat(raw)
 
 
-def _record(context: MigrationContext, ref: SourceRef, disposition: Disposition, *, target: str | None = None, reason: str = "") -> None:
+def _record(
+    context: MigrationContext,
+    ref: SourceRef,
+    disposition: Disposition,
+    *,
+    target: str | None = None,
+    reason: str = "",
+) -> None:
     if context.ledger is None:
         return
-    archive = f"archive:{ref.source_table}:{ref.source_primary_key}" if disposition in {Disposition.REVIEW, Disposition.RETAIN, Disposition.SKIP, Disposition.TRANSFORMED, Disposition.ARCHIVED_EXCEPTION, Disposition.SECURITY_RETIRED} else None
-    context.ledger.add_entry(LedgerEntry(ref, disposition, target_ref=target, archive_ref=archive, reason=reason))
+    archive = (
+        f"archive:{ref.source_table}:{ref.source_primary_key}"
+        if disposition
+        in {
+            Disposition.REVIEW,
+            Disposition.RETAIN,
+            Disposition.SKIP,
+            Disposition.TRANSFORMED,
+            Disposition.ARCHIVED_EXCEPTION,
+            Disposition.SECURITY_RETIRED,
+        }
+        else None
+    )
+    context.ledger.add_entry(
+        LedgerEntry(ref, disposition, target_ref=target, archive_ref=archive, reason=reason)
+    )
+
 
 def _existing_disposition(context: MigrationContext, ref: SourceRef) -> Disposition | None:
     if context.ledger is None:
@@ -73,11 +103,7 @@ def _existing_disposition(context: MigrationContext, ref: SourceRef) -> Disposit
             return None
         return Disposition(record["disposition"])
     return next(
-        (
-            entry.disposition
-            for entry in context.ledger.entries
-            if entry.source == ref
-        ),
+        (entry.disposition for entry in context.ledger.entries if entry.source == ref),
         None,
     )
 
@@ -90,8 +116,12 @@ def _centre_id(session: Session, sevadar_id: str) -> str:
     if sangat is None:
         raise ValueError("target sangat was not imported")
     return sangat.centre_id
+
+
 def _decision(decisions: tuple[Mapping[str, Any], ...], ref: SourceRef) -> Mapping[str, Any] | None:
-    issue_id = issue_id_for("EVIDENCE_MEDIA_MISSING", ref.source_table, ref.source_primary_key, ref.source_row_hash)
+    issue_id = issue_id_for(
+        "EVIDENCE_MEDIA_MISSING", ref.source_table, ref.source_primary_key, ref.source_row_hash
+    )
     return next((item for item in decisions if item.get("issue_id") == issue_id), None)
 
 
@@ -116,19 +146,62 @@ def _copy_media(
         validate_media_content(context.source_media_root, path)
     except MediaCopyError:
         if context.media_ledger is not None and ledger_path is not None:
-            context.media_ledger.add_entry(MediaLedgerEntry("database", source_reference, ledger_path, media.sha256, media.size, "REVIEW"))
+            context.media_ledger.add_entry(
+                MediaLedgerEntry(
+                    "database", source_reference, ledger_path, media.sha256, media.size, "REVIEW"
+                )
+            )
         raise
-    result = copy_media_file(context.source_media_root, path, destination, destination_relative_path=f"{media.sha256[:2]}/{media.sha256}", expected_sha256=media.sha256, expected_size=media.size)
+    result = copy_media_file(
+        context.source_media_root,
+        path,
+        destination,
+        destination_relative_path=f"{media.sha256[:2]}/{media.sha256}",
+        expected_sha256=media.sha256,
+        expected_size=media.size,
+    )
     if context.media_ledger is not None and ledger_path is not None:
-        context.media_ledger.add_entry(MediaLedgerEntry("database", source_reference, ledger_path, media.sha256, media.size, disposition))
-    return result.destination.relative_to(context.media_staging_root).as_posix(), media.sha256, media.size
+        context.media_ledger.add_entry(
+            MediaLedgerEntry(
+                "database", source_reference, ledger_path, media.sha256, media.size, disposition
+            )
+        )
+    return (
+        result.destination.relative_to(context.media_staging_root).as_posix(),
+        media.sha256,
+        media.size,
+    )
 
 
-def _file(context: MigrationContext, ref: SourceRef, row: Mapping[str, Any], sevadar_id: str, kind: str, value: Any) -> File:
-    key = f"{ref.source_table}:{ref.source_primary_key}:{'document' if kind == 'certificate' else 'document_path'}"
+def _file(
+    context: MigrationContext,
+    ref: SourceRef,
+    row: Mapping[str, Any],
+    sevadar_id: str,
+    kind: str,
+    value: Any,
+) -> File:
+    key = (
+        f"{ref.source_table}:{ref.source_primary_key}:"
+        f"{'document' if kind == 'certificate' else 'document_path'}"
+    )
     storage_key, checksum, size = _copy_media(context, ref, value, key)
     filename = Path(str(value)).name
-    return File(id=str(context.target_id("file", f"{ref.source_table}:{ref.source_primary_key}")), entity_type="sevadar", entity_id=sevadar_id, document_type=kind, storage_key=storage_key, original_filename=filename[:255], content_type=mimetypes.guess_type(filename)[0] or "application/octet-stream", size_bytes=size, checksum=checksum, created_by=row.get("created_by"), updated_by=row.get("updated_by"))
+    return File(
+        id=str(context.target_id("file", f"{ref.source_table}:{ref.source_primary_key}")),
+        entity_type="sevadar",
+        entity_id=sevadar_id,
+        document_type=kind,
+        storage_key=storage_key,
+        original_filename=filename[:255],
+        content_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        size_bytes=size,
+        checksum=checksum,
+        created_by=row.get("created_by"),
+        updated_by=row.get("updated_by"),
+    )
+
+
 def _record_metadata_media(
     context: MigrationContext,
     ref: SourceRef,
@@ -171,8 +244,15 @@ def _record_metadata_media(
             disposition,
         )
     )
-def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issues: list[str], session: Session) -> None:
-    for table, column, label, primary_key in (("sangat_person", "phonetree_form", "person_phonetree", "id"), ("sangat_family", "family_phonetree_form", "family_id", "family_id")):
+
+
+def _auxiliary_media(
+    context: MigrationContext, source: sqlite3.Connection, issues: list[str], session: Session
+) -> None:
+    for table, column, label, primary_key in (
+        ("sangat_person", "phonetree_form", "person_phonetree", "id"),
+        ("sangat_family", "family_phonetree_form", "family_id", "family_id"),
+    ):
         for row in _rows(source, table, f'"{primary_key}"'):
             values = dict(row)
             value = row[column]
@@ -192,7 +272,14 @@ def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issu
                         disposition="ARCHIVED_RETIRED",
                     )
                     context.media_references.setdefault(label, []).append(
-                        {"source_table": table, "source_primary_key": source_id, "relative_path": str(value).replace("\\", "/"), "sha256": checksum, "size": size, "destination": destination}
+                        {
+                            "source_table": table,
+                            "source_primary_key": source_id,
+                            "relative_path": str(value).replace("\\", "/"),
+                            "sha256": checksum,
+                            "size": size,
+                            "destination": destination,
+                        }
                     )
                     continue
                 family_id = str(context.target_id(table, source_id))
@@ -207,7 +294,14 @@ def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issu
                         disposition="ARCHIVED_RETIRED",
                     )
                     context.media_references.setdefault(label, []).append(
-                        {"source_table": table, "source_primary_key": source_id, "relative_path": str(value).replace("\\", "/"), "sha256": checksum, "size": size, "destination": destination}
+                        {
+                            "source_table": table,
+                            "source_primary_key": source_id,
+                            "relative_path": str(value).replace("\\", "/"),
+                            "sha256": checksum,
+                            "size": size,
+                            "destination": destination,
+                        }
                     )
                     if _existing_disposition(context, ref) is None:
                         _record(
@@ -219,7 +313,14 @@ def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issu
                     continue
                 destination, checksum, size = _copy_media(context, ref, value, source_reference)
                 context.media_references.setdefault(label, []).append(
-                    {"source_table": table, "source_primary_key": source_id, "relative_path": str(value).replace("\\", "/"), "sha256": checksum, "size": size, "destination": destination}
+                    {
+                        "source_table": table,
+                        "source_primary_key": source_id,
+                        "relative_path": str(value).replace("\\", "/"),
+                        "sha256": checksum,
+                        "size": size,
+                        "destination": destination,
+                    }
                 )
                 file = File(
                     id=str(context.target_id("file", source_reference)),
@@ -253,7 +354,11 @@ def _auxiliary_media(context: MigrationContext, source: sqlite3.Connection, issu
                 issue = MigrationIssue("AUXILIARY_MEDIA_MISSING", ref, str(error))
                 context.add_issue(issue)
                 issues.append(issue.issue_id)
-def evidence_decision_issues(source: sqlite3.Connection, media_root: Path) -> tuple[MigrationIssue, ...]:
+
+
+def evidence_decision_issues(
+    source: sqlite3.Connection, media_root: Path
+) -> tuple[MigrationIssue, ...]:
     issues: list[MigrationIssue] = []
     for table, column, primary_key in (
         (_CERT_TABLE, "document", "id"),
@@ -271,9 +376,21 @@ def evidence_decision_issues(source: sqlite3.Connection, media_root: Path) -> tu
                     raise MediaCopyError("evidence media path must be text")
                 hash_media_file(media_root, safe_media_path(value.strip()))
             except Exception:
-                issues.append(MigrationIssue("EVIDENCE_MEDIA_MISSING", ref, "evidence media requires an exact reviewed archive decision"))
+                issues.append(
+                    MigrationIssue(
+                        "EVIDENCE_MEDIA_MISSING",
+                        ref,
+                        "evidence media requires an exact reviewed archive decision",
+                    )
+                )
     return tuple(issues)
-def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, decisions: tuple[Mapping[str, Any], ...] = ()) -> StageResult:
+
+
+def migrate_evidence(
+    context: MigrationContext,
+    source: sqlite3.Connection,
+    decisions: tuple[Mapping[str, Any], ...] = (),
+) -> StageResult:
     """Import certificate and document rows after people and sevadars."""
     if decisions:
         context.decisions = tuple(decisions)
@@ -286,9 +403,19 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
     latest_documents: dict[tuple[str, str], SevadarDocument] = {}
     doc_targets: dict[tuple[Any, str], SevadarDocumentType] = {}
     for values in cert_types.values():
-        _record(context, SourceRef.from_row(_CERT_TYPE_TABLE, values["id"], values), Disposition.RETAIN, reason="catalogue metadata retained with evidence")
+        _record(
+            context,
+            SourceRef.from_row(_CERT_TYPE_TABLE, values["id"], values),
+            Disposition.RETAIN,
+            reason="catalogue metadata retained with evidence",
+        )
     for values in doc_types.values():
-        _record(context, SourceRef.from_row(_DOC_TYPE_TABLE, values["id"], values), Disposition.RETAIN, reason="catalogue metadata retained with evidence")
+        _record(
+            context,
+            SourceRef.from_row(_DOC_TYPE_TABLE, values["id"], values),
+            Disposition.RETAIN,
+            reason="catalogue metadata retained with evidence",
+        )
     try:
         with session.begin():
             _auxiliary_media(context, source, issue_ids, session)
@@ -296,34 +423,81 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
                 for row in _rows(source, table, '"id"'):
                     values = dict(row)
                     ref = SourceRef.from_row(table, values["id"], values)
-                    relative = values.get("document") if kind == "certificate" else values.get("document_path")
+                    relative = (
+                        values.get("document")
+                        if kind == "certificate"
+                        else values.get("document_path")
+                    )
                     target: SevadarCertificate | SevadarDocument | None = None
                     target_id: str | None = None
                     try:
-                        sevadar_id = str(context.target_id("sevamgmt_sevadar", values["sevadar_id"]))
+                        sevadar_id = str(
+                            context.target_id("sevamgmt_sevadar", values["sevadar_id"])
+                        )
                         centre_id = _centre_id(session, sevadar_id)
                         if kind == "certificate":
                             source_type = cert_types[values["cert_name_id"]]
                             key = (values["cert_name_id"], centre_id)
                             target_type = cert_targets.get(key)
                             if target_type is None:
-                                target_type = CertificateType(id=str(context.target_id("certificate_type", f"{key[0]}:{key[1]}")), centre_id=centre_id, name=str(source_type.get("name") or "Legacy certificate")[:100], created_by=source_type.get("created_by"), updated_by=source_type.get("updated_by"))
+                                target_type = CertificateType(
+                                    id=str(
+                                        context.target_id("certificate_type", f"{key[0]}:{key[1]}")
+                                    ),
+                                    centre_id=centre_id,
+                                    name=str(source_type.get("name") or "Legacy certificate")[:100],
+                                    created_by=source_type.get("created_by"),
+                                    updated_by=source_type.get("updated_by"),
+                                )
                                 session.add(target_type)
                                 cert_targets[key] = target_type
                             target_id = str(context.target_id(table, values["id"]))
-                            target = SevadarCertificate(id=target_id, sevadar_id=sevadar_id, certificate_type_id=target_type.id, expiry_date=_source_date(values.get("expiry_date")), review_status="NOT_SIGHTED", created_by=values.get("created_by"), updated_by=values.get("updated_by"))
+                            target = SevadarCertificate(
+                                id=target_id,
+                                sevadar_id=sevadar_id,
+                                certificate_type_id=target_type.id,
+                                expiry_date=_source_date(values.get("expiry_date")),
+                                review_status="NOT_SIGHTED",
+                                created_by=values.get("created_by"),
+                                updated_by=values.get("updated_by"),
+                            )
                         else:
                             source_type = doc_types[values["sevadardoc_name_id"]]
                             key = (values["sevadardoc_name_id"], centre_id)
                             target_type = doc_targets.get(key)
                             if target_type is None:
-                                target_type = SevadarDocumentType(id=str(context.target_id("sevadar_document_type", f"{key[0]}:{key[1]}")), centre_id=centre_id, name=str(source_type.get("doc_name") or source_type.get("name") or f"Legacy document {key[0]}")[:100], created_by=source_type.get("created_by"), updated_by=source_type.get("updated_by"))
+                                target_type = SevadarDocumentType(
+                                    id=str(
+                                        context.target_id(
+                                            "sevadar_document_type", f"{key[0]}:{key[1]}"
+                                        )
+                                    ),
+                                    centre_id=centre_id,
+                                    name=str(
+                                        source_type.get("doc_name")
+                                        or source_type.get("name")
+                                        or f"Legacy document {key[0]}"
+                                    )[:100],
+                                    created_by=source_type.get("created_by"),
+                                    updated_by=source_type.get("updated_by"),
+                                )
                                 session.add(target_type)
                                 doc_targets[key] = target_type
                             target_id = str(context.target_id(table, values["id"]))
-                            target = SevadarDocument(id=target_id, sevadar_id=sevadar_id, document_type_id=target_type.id, document_date=None, created_by=values.get("created_by"), updated_by=values.get("updated_by"))
+                            target = SevadarDocument(
+                                id=target_id,
+                                sevadar_id=sevadar_id,
+                                document_type_id=target_type.id,
+                                document_date=None,
+                                created_by=values.get("created_by"),
+                                updated_by=values.get("updated_by"),
+                            )
                         session.flush()
-                        file = _file(context, ref, values, sevadar_id, kind, relative) if relative is not None and str(relative).strip() else None
+                        file = (
+                            _file(context, ref, values, sevadar_id, kind, relative)
+                            if relative is not None and str(relative).strip()
+                            else None
+                        )
                         if file is not None:
                             session.add(file)
                             target.file_id = file.id
@@ -339,12 +513,15 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
                         processed += 1
                     except (MediaCopyError, SourceError) as error:
                         approved = _decision(decisions, ref)
-                        is_approved = approved is not None and approved.get("resolution") == "ARCHIVE"
+                        is_approved = (
+                            approved is not None and approved.get("resolution") == "ARCHIVE"
+                        )
                         _record_metadata_media(
                             context,
                             ref,
                             relative,
-                            f"{table}:{values['id']}:{'document' if kind == 'certificate' else 'document_path'}",
+                            f"{table}:{values['id']}:"
+                            f"{'document' if kind == 'certificate' else 'document_path'}",
                             disposition_override="MISSING_APPROVED" if is_approved else "REVIEW",
                         )
                         if is_approved:
@@ -357,7 +534,9 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
                                         previous.superseded_at = datetime.now(UTC)
                                         previous.superseded_by_id = target_id
                                     latest_documents[(sevadar_id, target_type.id)] = target
-                            _record(context, ref, Disposition.RETAIN, reason="missing evidence approved")
+                            _record(
+                                context, ref, Disposition.RETAIN, reason="missing evidence approved"
+                            )
                             continue
                         issue = MigrationIssue(f"{kind.upper()}_MIGRATION_INVALID", ref, str(error))
                         context.add_issue(issue)
@@ -368,13 +547,19 @@ def migrate_evidence(context: MigrationContext, source: sqlite3.Connection, deci
                             context,
                             ref,
                             relative,
-                            f"{table}:{values['id']}:{'document' if kind == 'certificate' else 'document_path'}",
+                            f"{table}:{values['id']}:"
+                            f"{'document' if kind == 'certificate' else 'document_path'}",
                         )
                         issue = MigrationIssue(f"{kind.upper()}_MIGRATION_INVALID", ref, str(error))
                         context.add_issue(issue)
                         issue_ids.append(issue.issue_id)
                         _record(context, ref, Disposition.QUARANTINED, reason=str(error))
-        return StageResult("evidence", RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED, processed, tuple(issue_ids))
+        return StageResult(
+            "evidence",
+            RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED,
+            processed,
+            tuple(issue_ids),
+        )
     except Exception as error:
         session.rollback()
         return StageResult("evidence", RunStatus.FAILED, processed, tuple(issue_ids), str(error))

@@ -1,4 +1,5 @@
 """Versioned legacy mappings, closed role policy and reviewed decisions."""
+
 from __future__ import annotations
 
 import json
@@ -10,11 +11,19 @@ from datetime import date
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
-from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
-from app.legacy_migration.types import Disposition, MigrationIssue, SourceRef, source_identity_digest
-from app.models.role_enum import PERMISSIONS, ROLE_PERMISSIONS, Role
-from app import models as _models  # noqa: F401
+
 from sqlmodel import SQLModel
+
+from app import models as _models  # noqa: F401
+from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
+from app.legacy_migration.types import (
+    Disposition,
+    MigrationIssue,
+    SourceRef,
+    source_identity_digest,
+)
+from app.models.role_enum import PERMISSIONS, ROLE_PERMISSIONS, Role
+
 
 class MappingError(ValueError):
     """Raised when a reviewed mapping or decision contract is unsafe."""
@@ -43,6 +52,8 @@ class TableMapping:
     @property
     def join_order(self) -> tuple[str, ...]:
         return self.stable_order
+
+
 @dataclass(frozen=True, slots=True)
 class FieldMapping:
     source_column: str
@@ -68,11 +79,17 @@ class RelationshipDisposition:
 
     @property
     def source_kind(self) -> str:
-        return "group" if self.source_ref.source_table == "configmgmt_sotsuser_groups" else "direct_permission"
+        return (
+            "group"
+            if self.source_ref.source_table == "configmgmt_sotsuser_groups"
+            else "direct_permission"
+        )
 
     @property
     def source_value(self) -> str:
         return str(self.source_ref.source_primary_key)
+
+
 @dataclass(frozen=True, slots=True)
 class RoleAssignment:
     role: str | None
@@ -88,16 +105,20 @@ class SourceIdentity:
     schema_signature: str
     media_manifest_digest: str
     ordered_row_digests: tuple[str, ...]
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "ordered_row_digests", tuple(self.ordered_row_digests))
 
     @property
     def digest(self) -> str:
-        return source_identity_digest(self.schema_signature, self.ordered_row_digests, self.media_manifest_digest)
+        return source_identity_digest(
+            self.schema_signature, self.ordered_row_digests, self.media_manifest_digest
+        )
 
     @property
     def source_identity_digest(self) -> str:
         return self.digest
+
 
 def _deep_freeze(value: Any) -> Any:
     if isinstance(value, dict):
@@ -146,8 +167,11 @@ class MappingBundle:
         object.__setattr__(self, "roles", MappingProxyType(dict(self.roles)))
         object.__setattr__(self, "decisions_schema", _deep_freeze(self.decisions_schema))
         object.__setattr__(self, "raw_files", MappingProxyType(dict(self.raw_files)))
+
     @classmethod
-    def load(cls, root: Path | None = None, *, source_connection: Any | None = None) -> MappingBundle:
+    def load(
+        cls, root: Path | None = None, *, source_connection: Any | None = None
+    ) -> MappingBundle:
         return load_mapping_bundle(root, source_connection=source_connection)
 
     @property
@@ -161,7 +185,13 @@ class MappingBundle:
     def copy_to(self, run_root: Path) -> Path:
         destination = Path(run_root) / "mapping-bundle"
         destination.mkdir(parents=True, exist_ok=False)
-        for name in ("tables.v1.json", "fields.v1.json", "codes.v1.json", "roles.v1.json", "decisions.schema.json"):
+        for name in (
+            "tables.v1.json",
+            "fields.v1.json",
+            "codes.v1.json",
+            "roles.v1.json",
+            "decisions.schema.json",
+        ):
             try:
                 payload = self.raw_files[name]
             except KeyError as error:
@@ -224,6 +254,7 @@ def _enum_values(table_name: str, column_name: str) -> frozenset[str]:
     column = SQLModel.metadata.tables[table_name].columns[column_name]
     return frozenset(getattr(column.type, "enums", ()))
 
+
 _CODE_TARGET_VALUES = {
     "Gender": _enum_values("sangat", "gender"),
     "Title": _enum_values("sangat", "title"),
@@ -249,17 +280,42 @@ _LIMITED_DATA_PERMISSIONS = (
 
 _APPROVED_CUSTOM_PERMISSIONS = {
     "Data Entry": ("DATA_ENTRY", _LIMITED_DATA_PERMISSIONS),
-    "Checkin": ("CHECKIN", ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read")),
+    "Checkin": (
+        "CHECKIN",
+        ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read"),
+    ),
     "Seva Desk": ("SEVA_DESK", _LIMITED_DATA_PERMISSIONS),
-    "ViewOnly": ("VIEW_ONLY", ("centre.read", "sangat.read", "sevadar.read", "attendance.read", "sangat_attendance.read", "waitlist.read", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read")),
+    "ViewOnly": (
+        "VIEW_ONLY",
+        (
+            "centre.read",
+            "sangat.read",
+            "sevadar.read",
+            "attendance.read",
+            "sangat_attendance.read",
+            "waitlist.read",
+            "event.read",
+            "reports.attendance.read",
+            "reports.seva.read",
+            "id_cards.read",
+        ),
+    ),
 }
 
 
 def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
     return {
-        "Admin": (Role.CENTRE_ADMIN.value, "centre", tuple(sorted(ROLE_PERMISSIONS[Role.CENTRE_ADMIN]))),
-        **{group: (role, "centre", permissions) for group, (role, permissions) in _APPROVED_CUSTOM_PERMISSIONS.items()},
+        "Admin": (
+            Role.CENTRE_ADMIN.value,
+            "centre",
+            tuple(sorted(ROLE_PERMISSIONS[Role.CENTRE_ADMIN])),
+        ),
+        **{
+            group: (role, "centre", permissions)
+            for group, (role, permissions) in _APPROVED_CUSTOM_PERMISSIONS.items()
+        },
     }
+
 
 _ALLOWED_TRANSFORMS = frozenset(
     {
@@ -294,63 +350,190 @@ _REVIEWED_HANDLERS = {
     ("configmgmt_address", "state_id"): ("legacy_address_state", "sangat_address", "state"),
     ("configmgmt_sotsuser", "last_login"): ("legacy_datetime", "user", "last_login_at"),
     ("configmgmt_sotsuser", "date_joined"): ("legacy_datetime", "user", "created_at"),
-    ("configmgmt_sotsuser", "password"): ("django_pbkdf2_to_local_credential", "local_credential", "password_hash"),
-    ("configmgmt_sotsuser", "must_change_password"): ("legacy_forced_change", "local_credential", "force_change"),
-    ("configmgmt_sotsuser", "centre_id"): ("reviewed_centre_role_assignment", "user_centre_role", "centre_id"),
-    ("configmgmt_sotsuser_groups", "sotsuser_id"): ("reviewed_user_centre_role_assignment", "user_centre_role", "user_id"),
-    ("configmgmt_sotsuser_groups", "group_id"): ("reviewed_role_assignment", "user_centre_role", "role_id"),
+    ("configmgmt_sotsuser", "password"): (
+        "django_pbkdf2_to_local_credential",
+        "local_credential",
+        "password_hash",
+    ),
+    ("configmgmt_sotsuser", "must_change_password"): (
+        "legacy_forced_change",
+        "local_credential",
+        "force_change",
+    ),
+    ("configmgmt_sotsuser", "centre_id"): (
+        "reviewed_centre_role_assignment",
+        "user_centre_role",
+        "centre_id",
+    ),
+    ("configmgmt_sotsuser_groups", "sotsuser_id"): (
+        "reviewed_user_centre_role_assignment",
+        "user_centre_role",
+        "user_id",
+    ),
+    ("configmgmt_sotsuser_groups", "group_id"): (
+        "reviewed_role_assignment",
+        "user_centre_role",
+        "role_id",
+    ),
     ("sangat_person", "gender_id"): ("code_lookup:Gender", "sangat", "gender"),
     ("sangat_person", "title_id"): ("code_lookup:Title", "sangat", "title"),
-    ("sangat_person", "contact_preference"): ("legacy_contact_preference", "sangat", "contact_preference"),
+    ("sangat_person", "contact_preference"): (
+        "legacy_contact_preference",
+        "sangat",
+        "contact_preference",
+    ),
     ("sangat_person", "status_id"): ("code_lookup:Status", "sangat", "status"),
     ("sevamgmt_sevadar", "created_dttm"): ("legacy_datetime", "sevadar", "created_at"),
     ("sevamgmt_sevadar", "updated_dttm"): ("legacy_datetime", "sevadar", "updated_at"),
-    ("sevamgmt_sevadar", "emergency_contact_name"): ("legacy_emergency_contact", "emergency_contact", "name"),
-    ("sevamgmt_sevadar", "emergency_contact_phone"): ("legacy_emergency_contact", "emergency_contact", "phone"),
-    ("sevamgmt_sevadar", "contact_relationship_id"): ("legacy_emergency_contact", "emergency_contact", "relationship"),
-    ("sevamgmt_sevadar", "parent_1_name"): ("legacy_emergency_contact", "emergency_contact", "name"),
+    ("sevamgmt_sevadar", "emergency_contact_name"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "name",
+    ),
+    ("sevamgmt_sevadar", "emergency_contact_phone"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "phone",
+    ),
+    ("sevamgmt_sevadar", "contact_relationship_id"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "relationship",
+    ),
+    ("sevamgmt_sevadar", "parent_1_name"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "name",
+    ),
     ("sevamgmt_sevadar", "person_id"): ("legacy_sevadar_person", "sevadar", "sangat_id"),
-    ("sevamgmt_sevadar", "other_languages"): ("legacy_language_links", "sevadar_language", "language_id"),
-    ("sevamgmt_sevadar", "parent_1_number"): ("legacy_emergency_contact", "emergency_contact", "phone"),
-    ("sevamgmt_sevadar", "parent_2_name"): ("legacy_emergency_contact", "emergency_contact", "name"),
-    ("sevamgmt_sevadar", "parent_2_number"): ("legacy_emergency_contact", "emergency_contact", "phone"),
+    ("sevamgmt_sevadar", "other_languages"): (
+        "legacy_language_links",
+        "sevadar_language",
+        "language_id",
+    ),
+    ("sevamgmt_sevadar", "parent_1_number"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "phone",
+    ),
+    ("sevamgmt_sevadar", "parent_2_name"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "name",
+    ),
+    ("sevamgmt_sevadar", "parent_2_number"): (
+        "legacy_emergency_contact",
+        "emergency_contact",
+        "phone",
+    ),
     ("sevamgmt_sevadar", "status_id"): ("code_lookup:Status", "sevadar", "status"),
     ("sevamgmt_sevadar", "qr_code"): ("qr_digest", "qr_credential", "token_digest"),
-    ("sevamgmt_sevadar_languages", "codes_id"): ("language_lookup", "sevadar_language", "language_id"),
+    ("sevamgmt_sevadar_languages", "codes_id"): (
+        "language_lookup",
+        "sevadar_language",
+        "language_id",
+    ),
     ("sevamgmt_seva", "role_id"): ("code_lookup:Role", "seva", "role"),
     ("sevamgmt_seva", "status_id"): ("code_lookup:Status", "seva", "status"),
     ("sevamgmt_waitlist", "status_id"): ("code_lookup:Waitlist", "waitlist_entry", "status"),
-    ("sevamgmt_waitlist", "transport_id"): ("code_lookup:Transport", "waitlist_entry", "transport_mode"),
-    ("attandancemgmt_attendance", "created_dttm"): ("legacy_datetime", "sevadar_attendance", "created_at"),
-    ("attandancemgmt_attendance", "updated_dttm"): ("legacy_datetime", "sevadar_attendance", "updated_at"),
-    ("attandancemgmt_attendance", "seva_id"): ("legacy_attendance_seva_reference", "sevadar_attendance", "logical_event_key"),
-    ("attandancemgmt_sangat_attendance", "created_dttm"): ("legacy_datetime", "sangat_attendance", "created_at"),
-    ("attandancemgmt_sangat_attendance", "updated_dttm"): ("legacy_datetime", "sangat_attendance", "updated_at"),
-    ("attandancemgmt_sangat_attendance", "event_id"): ("legacy_sangat_event_centre_reference", "sangat_attendance", "centre_id"),
+    ("sevamgmt_waitlist", "transport_id"): (
+        "code_lookup:Transport",
+        "waitlist_entry",
+        "transport_mode",
+    ),
+    ("attandancemgmt_attendance", "created_dttm"): (
+        "legacy_datetime",
+        "sevadar_attendance",
+        "created_at",
+    ),
+    ("attandancemgmt_attendance", "updated_dttm"): (
+        "legacy_datetime",
+        "sevadar_attendance",
+        "updated_at",
+    ),
+    ("attandancemgmt_attendance", "seva_id"): (
+        "legacy_attendance_seva_reference",
+        "sevadar_attendance",
+        "logical_event_key",
+    ),
+    ("attandancemgmt_sangat_attendance", "created_dttm"): (
+        "legacy_datetime",
+        "sangat_attendance",
+        "created_at",
+    ),
+    ("attandancemgmt_sangat_attendance", "updated_dttm"): (
+        "legacy_datetime",
+        "sangat_attendance",
+        "updated_at",
+    ),
+    ("attandancemgmt_sangat_attendance", "event_id"): (
+        "legacy_sangat_event_centre_reference",
+        "sangat_attendance",
+        "centre_id",
+    ),
 }
 _REVIEWED_CODE_KEYS = frozenset(
     {
-        ("Gender", "F"), ("Gender", "MALE"), ("Gender", "FEMALE"),
-        ("Title", "MR"), ("Title", "MRS"), ("Title", "MS"), ("Title", "OTHER"),
-        ("Language", "ENG"), ("Language", "HIN"), ("Language", "PUN"),
-        ("Language", "SINDHI"), ("Language", "GUJARATI"), ("Language", "GUJRATI"),
-        ("Language", "MARATHI"), ("Language", "TAGALOG"), ("Language", "URDU"),
-        ("Language", "GERMAN"), ("Language", "TAMIL"), ("Language", "HARYANVI"),
-        ("Language", "MALAY"), ("Language", "MALAYSIAN"), ("Language", "INDONESIAN"),
-        ("Language", "JAPANESE"), ("Language", "TELUGU"), ("Language", "TELEGU"),
-        ("Language", "TELAGU"), ("Language", "NEPALI"), ("Language", "NEPALESE"),
-        ("Language", "BENGALI"), ("Language", "DOGRI"), ("Language", "ARABIC"),
-        ("Language", "SANSKRIT"), ("Language", "ODIYA"), ("Language", "MACEDONIAN"),
-        ("Language", "CEBUANO"), ("Language", "SWAHILI"), ("Language", "SWAHERI"),
-        ("Language", "BHOJPURI"), ("Language", "GREEK"), ("Language", "SPANISH"),
-        ("Language", "LEARNING SPANISH"), ("Language", "FRENCH (BASIC)"),
-        ("Language", "CONVERSATIONAL FRENCH"), ("Language", "A BIT OF SPANISH"),
-        ("Language", "CAN UNDERSTAND ENGLISH"), ("Language", "KOREAN"),
-        ("Language", "MARWADI"), ("Language", "FILIPINO"), ("Language", "ITALIAN"),
-        ("Language", "ZULU"), ("Language", "BANGLA"), ("Language", "HIMACHALI"),
-        ("Language", "HIMACHALI (MANDYALI)"), ("Language", "PAHARI (HIMACHAL)"),
-        ("Language", "AFRICAN"), ("Language", "PHILLIPINES"), ("Language", "POLISH"),
-        ("Language", "CHINESE"), ("Language", "BAHASA INDONESIA"), ("Language", "BHASA MALAY"),
+        ("Gender", "F"),
+        ("Gender", "MALE"),
+        ("Gender", "FEMALE"),
+        ("Title", "MR"),
+        ("Title", "MRS"),
+        ("Title", "MS"),
+        ("Title", "OTHER"),
+        ("Language", "ENG"),
+        ("Language", "HIN"),
+        ("Language", "PUN"),
+        ("Language", "SINDHI"),
+        ("Language", "GUJARATI"),
+        ("Language", "GUJRATI"),
+        ("Language", "MARATHI"),
+        ("Language", "TAGALOG"),
+        ("Language", "URDU"),
+        ("Language", "GERMAN"),
+        ("Language", "TAMIL"),
+        ("Language", "HARYANVI"),
+        ("Language", "MALAY"),
+        ("Language", "MALAYSIAN"),
+        ("Language", "INDONESIAN"),
+        ("Language", "JAPANESE"),
+        ("Language", "TELUGU"),
+        ("Language", "TELEGU"),
+        ("Language", "TELAGU"),
+        ("Language", "NEPALI"),
+        ("Language", "NEPALESE"),
+        ("Language", "BENGALI"),
+        ("Language", "DOGRI"),
+        ("Language", "ARABIC"),
+        ("Language", "SANSKRIT"),
+        ("Language", "ODIYA"),
+        ("Language", "MACEDONIAN"),
+        ("Language", "CEBUANO"),
+        ("Language", "SWAHILI"),
+        ("Language", "SWAHERI"),
+        ("Language", "BHOJPURI"),
+        ("Language", "GREEK"),
+        ("Language", "SPANISH"),
+        ("Language", "LEARNING SPANISH"),
+        ("Language", "FRENCH (BASIC)"),
+        ("Language", "CONVERSATIONAL FRENCH"),
+        ("Language", "A BIT OF SPANISH"),
+        ("Language", "CAN UNDERSTAND ENGLISH"),
+        ("Language", "KOREAN"),
+        ("Language", "MARWADI"),
+        ("Language", "FILIPINO"),
+        ("Language", "ITALIAN"),
+        ("Language", "ZULU"),
+        ("Language", "BANGLA"),
+        ("Language", "HIMACHALI"),
+        ("Language", "HIMACHALI (MANDYALI)"),
+        ("Language", "PAHARI (HIMACHAL)"),
+        ("Language", "AFRICAN"),
+        ("Language", "PHILLIPINES"),
+        ("Language", "POLISH"),
+        ("Language", "CHINESE"),
+        ("Language", "BAHASA INDONESIA"),
+        ("Language", "BHASA MALAY"),
         ("ContactRelationship", "PARENT"),
         ("ContactRelationship", "GUARDIAN"),
         ("ContactRelationship", "SPOUSE"),
@@ -359,18 +542,41 @@ _REVIEWED_CODE_KEYS = frozenset(
         ("ContactRelationship", "FAMILY"),
         ("ContactRelationship", "FRIEND"),
         ("ContactRelationship", "OTHER"),
-        ("Status", "ACTIVE"), ("Status", "CLOSED"), ("Status", "INACTIV"),
-        ("Status", "ONBREAK"), ("Status", "DRAFT"), ("Status", "BLOCK"),
-        ("Status", "SACTIVE"), ("Status", "SINACTI"), ("Status", "ACTV"),
-        ("Status", "NOTREAC"), ("Status", "MOVEINT"), ("Status", "OPTOUT"), ("Status", "LEFTCO"),
-        ("Status", "INACTV"), ("Status", "CLOSD"), ("Status", "P2014"),
-        ("Role", "SEVADAR"), ("Role", "HSEVADR"), ("Role", "2ND_INC"),
-        ("Role", "RELISVDR"), ("Role", "ASSI"), ("Role", "TREA"), ("Role", "CONV"),
-        ("Role", "SECR"), ("Role", "NATITRS"), ("Role", "CHAIR"), ("Role", "REPR"),
-        ("Transport", "CAR"), ("Transport", "TRAIN"),
-        ("Waitlist Status", "INTRSTD"), ("Waitlist Status", "COMMINT"),
-        ("Waitlist Status", "REDYALC"), ("Waitlist Status", "ALLOCTD"),
-        ("Waitlist Status", "RELISTD"), ("Waitlist Status", "CANCLD"),
+        ("Status", "ACTIVE"),
+        ("Status", "CLOSED"),
+        ("Status", "INACTIV"),
+        ("Status", "ONBREAK"),
+        ("Status", "DRAFT"),
+        ("Status", "BLOCK"),
+        ("Status", "SACTIVE"),
+        ("Status", "SINACTI"),
+        ("Status", "ACTV"),
+        ("Status", "NOTREAC"),
+        ("Status", "MOVEINT"),
+        ("Status", "OPTOUT"),
+        ("Status", "LEFTCO"),
+        ("Status", "INACTV"),
+        ("Status", "CLOSD"),
+        ("Status", "P2014"),
+        ("Role", "SEVADAR"),
+        ("Role", "HSEVADR"),
+        ("Role", "2ND_INC"),
+        ("Role", "RELISVDR"),
+        ("Role", "ASSI"),
+        ("Role", "TREA"),
+        ("Role", "CONV"),
+        ("Role", "SECR"),
+        ("Role", "NATITRS"),
+        ("Role", "CHAIR"),
+        ("Role", "REPR"),
+        ("Transport", "CAR"),
+        ("Transport", "TRAIN"),
+        ("Waitlist Status", "INTRSTD"),
+        ("Waitlist Status", "COMMINT"),
+        ("Waitlist Status", "REDYALC"),
+        ("Waitlist Status", "ALLOCTD"),
+        ("Waitlist Status", "RELISTD"),
+        ("Waitlist Status", "CANCLD"),
     }
 )
 _REVIEWED_CODE_DOMAINS = {
@@ -479,6 +685,7 @@ _REVIEWED_CODE_DOMAINS = {
     ("Waitlist Status", "CANCLD"): ("waitlist_entry.status",),
 }
 
+
 def _load_json(path: Path, payload: bytes | None = None) -> Any:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -511,7 +718,9 @@ def _array(value: Any, label: str) -> list[Any]:
 
 
 def _load_tables(root: Path, payload: bytes | None = None) -> dict[str, TableMapping]:
-    document = _object(_load_json(root / "tables.v1.json", payload), {"version", "tables"}, "tables document")
+    document = _object(
+        _load_json(root / "tables.v1.json", payload), {"version", "tables"}, "tables document"
+    )
     if document.get("version") != "v1":
         raise MappingError("unsupported tables mapping version")
     tables: dict[str, TableMapping] = {}
@@ -538,13 +747,23 @@ def _load_tables(root: Path, payload: bytes | None = None) -> dict[str, TableMap
         primary_key = item.get("primary_key")
         if not isinstance(primary_key, str) or primary_key not in REQUIRED_SOURCE_COLUMNS[source]:
             raise MappingError(f"invalid primary key for {source}")
-        if not isinstance(order, list) or not order or any(not isinstance(column, str) or column not in REQUIRED_SOURCE_COLUMNS[source] for column in order) or len(set(order)) != len(order):
+        if (
+            not isinstance(order, list)
+            or not order
+            or any(
+                not isinstance(column, str) or column not in REQUIRED_SOURCE_COLUMNS[source]
+                for column in order
+            )
+            or len(set(order)) != len(order)
+        ):
             raise MappingError(f"invalid stable ordering for {source}")
         tables[source] = TableMapping(source, target, action, item.get("primary_key"), tuple(order))
     if tuple(tables) != SOURCE_TABLES:
         missing = sorted(set(SOURCE_TABLES) - set(tables))
         extra = sorted(set(tables) - set(SOURCE_TABLES))
-        raise MappingError(f"table registry must cover exact source tables; missing={missing}, extra={extra}")
+        raise MappingError(
+            f"table registry must cover exact source tables; missing={missing}, extra={extra}"
+        )
     return tables
 
 
@@ -553,7 +772,9 @@ def _load_fields(
     tables: Mapping[str, TableMapping],
     payload: bytes | None = None,
 ) -> dict[str, dict[str, FieldMapping]]:
-    document = _object(_load_json(root / "fields.v1.json", payload), {"version", "fields"}, "fields document")
+    document = _object(
+        _load_json(root / "fields.v1.json", payload), {"version", "fields"}, "fields document"
+    )
     if document.get("version") != "v1":
         raise MappingError("unsupported fields mapping version")
     result: dict[str, dict[str, FieldMapping]] = {}
@@ -565,7 +786,9 @@ def _load_fields(
         if source in result:
             raise MappingError(f"duplicate field table: {source}")
         columns: dict[str, FieldMapping] = {}
-        for column_index, raw_column in enumerate(_array(item.get("columns"), f"columns for {source}")):
+        for column_index, raw_column in enumerate(
+            _array(item.get("columns"), f"columns for {source}")
+        ):
             column = _object(
                 raw_column,
                 {"source_column", "action", "target_column", "target_table", "transform"},
@@ -587,7 +810,9 @@ def _load_fields(
                 if not isinstance(target, str) or target_table is None:
                     raise MappingError(f"missing target column handler for {source}.{name}")
                 if target not in _TARGET_COLUMNS.get(target_table, ()):
-                    raise MappingError(f"unknown target column {target_table}.{target} for {source}.{name}")
+                    raise MappingError(
+                        f"unknown target column {target_table}.{target} for {source}.{name}"
+                    )
             if action in {"archive", "security_retire"} and target is not None:
                 raise MappingError(f"retired field cannot have target handler: {source}.{name}")
             if tables[source].action == "security_retire" and action != "security_retire":
@@ -595,16 +820,23 @@ def _load_fields(
             transform = column.get("transform")
             if action == "transform":
                 expected_handler = _REVIEWED_HANDLERS.get((source, name))
-                if expected_handler is None or (transform, target_table, target) != expected_handler:
+                if (
+                    expected_handler is None
+                    or (transform, target_table, target) != expected_handler
+                ):
                     raise MappingError(f"transform handler is not reviewed for {source}.{name}")
             elif transform is not None:
-                raise MappingError(f"non-transform field cannot declare a transform: {source}.{name}")
+                raise MappingError(
+                    f"non-transform field cannot declare a transform: {source}.{name}"
+                )
             if transform is not None and transform not in _ALLOWED_TRANSFORMS:
                 raise MappingError(f"unknown field transform for {source}.{name}: {transform!r}")
             columns[name] = FieldMapping(name, action, target, transform, target_table)
         expected = set(REQUIRED_SOURCE_COLUMNS[source])
         if set(columns) != expected:
-            raise MappingError(f"field contract incomplete for {source}; missing={sorted(expected - set(columns))}")
+            raise MappingError(
+                f"field contract incomplete for {source}; missing={sorted(expected - set(columns))}"
+            )
         result[source] = columns
     if set(result) != set(tables):
         raise MappingError("field contract missing table handlers")
@@ -612,7 +844,9 @@ def _load_fields(
 
 
 def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str], CodeMapping]:
-    document = _object(_load_json(root / "codes.v1.json", payload), {"version", "codes"}, "codes document")
+    document = _object(
+        _load_json(root / "codes.v1.json", payload), {"version", "codes"}, "codes document"
+    )
     if document.get("version") != "v1":
         raise MappingError("unsupported codes mapping version")
     result: dict[tuple[str, str], CodeMapping] = {}
@@ -624,7 +858,14 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
         if key not in _REVIEWED_CODE_KEYS:
             raise MappingError(f"unknown reviewed source code: {key!r}")
         target_values = item.get("target_values")
-        if not isinstance(target_values, dict) or not target_values or any(not isinstance(domain, str) or not isinstance(target, str) for domain, target in target_values.items()):
+        if (
+            not isinstance(target_values, dict)
+            or not target_values
+            or any(
+                not isinstance(domain, str) or not isinstance(target, str)
+                for domain, target in target_values.items()
+            )
+        ):
             raise MappingError(f"invalid target code values for {key!r}")
         expected_domains = _REVIEWED_CODE_DOMAINS[key]
         if set(target_values) != set(expected_domains):
@@ -642,14 +883,25 @@ def _load_codes(root: Path, payload: bytes | None = None) -> dict[tuple[str, str
             if not valid:
                 raise MappingError(f"target code {target!r} is not valid for domain {domain}")
         domains = tuple(target_values)
-        result[key] = CodeMapping(key[0], key[1], next(iter(target_values.values())), domains, target_values)
+        result[key] = CodeMapping(
+            key[0], key[1], next(iter(target_values.values())), domains, target_values
+        )
     if set(result) != _REVIEWED_CODE_KEYS:
-        raise MappingError(f"code mapping must cover exact reviewed source values; missing={sorted(_REVIEWED_CODE_KEYS - set(result))}, extra={sorted(set(result) - _REVIEWED_CODE_KEYS)}")
-
+        raise MappingError(
+            "code mapping must cover exact reviewed source values; "
+            f"missing={sorted(_REVIEWED_CODE_KEYS - set(result))}, "
+            f"extra={sorted(set(result) - _REVIEWED_CODE_KEYS)}"
+        )
 
     return result
+
+
 def _load_roles(root: Path, payload: bytes | None = None) -> dict[str, RoleMapping]:
-    document = _object(_load_json(root / "roles.v1.json", payload), {"version", "roles", "superuser"}, "roles document")
+    document = _object(
+        _load_json(root / "roles.v1.json", payload),
+        {"version", "roles", "superuser"},
+        "roles document",
+    )
     if document.get("version") != "v1":
         raise MappingError("unsupported roles mapping version")
     result: dict[str, RoleMapping] = {}
@@ -660,11 +912,17 @@ def _load_roles(root: Path, payload: bytes | None = None) -> dict[str, RoleMappi
         permissions = item.get("permissions")
         if not isinstance(group, str) or group in result:
             raise MappingError(f"duplicate source group: {group!r}")
-        if role not in {member.value for member in Role} | {value[0] for value in _APPROVED_CUSTOM_PERMISSIONS.values()}:
+        if role not in {member.value for member in Role} | {
+            value[0] for value in _APPROVED_CUSTOM_PERMISSIONS.values()
+        }:
             raise MappingError(f"unknown target role enum: {role!r}")
         if item.get("scope") not in {"centre", "national"}:
             raise MappingError(f"unknown role scope: {item.get('scope')!r}")
-        if not isinstance(permissions, list) or any(not isinstance(permission, str) for permission in permissions) or len(set(permissions)) != len(permissions):
+        if (
+            not isinstance(permissions, list)
+            or any(not isinstance(permission, str) for permission in permissions)
+            or len(set(permissions)) != len(permissions)
+        ):
             raise MappingError(f"invalid permissions for source group: {group}")
         unknown = set(permissions) - set(PERMISSIONS)
         if unknown:
@@ -674,20 +932,40 @@ def _load_roles(root: Path, payload: bytes | None = None) -> dict[str, RoleMappi
         result[group] = RoleMapping(group, role, item["scope"], tuple(permissions))
     expected = _approved_role_rows()
     if set(result) != set(expected):
-        raise MappingError(f"role mapping must cover exact approved groups; missing={sorted(set(expected) - set(result))}, extra={sorted(set(result) - set(expected))}")
+        raise MappingError(
+            "role mapping must cover exact approved groups; "
+            f"missing={sorted(set(expected) - set(result))}, "
+            f"extra={sorted(set(result) - set(expected))}"
+        )
     for group, (expected_role, expected_scope, expected_permissions) in expected.items():
         actual = result[group]
-        if (actual.role, actual.scope, actual.permissions) != (expected_role, expected_scope, expected_permissions):
+        if (actual.role, actual.scope, actual.permissions) != (
+            expected_role,
+            expected_scope,
+            expected_permissions,
+        ):
             raise MappingError(f"role mapping for {group} differs from approved closed policy")
     superuser = _object(document["superuser"], {"role", "scope", "permissions"}, "superuser role")
-    if superuser.get("role") != Role.NATIONAL_ADMIN.value or superuser.get("scope") != "national" or superuser.get("permissions") != "ALL":
+    if (
+        superuser.get("role") != Role.NATIONAL_ADMIN.value
+        or superuser.get("scope") != "national"
+        or superuser.get("permissions") != "ALL"
+    ):
         raise MappingError("invalid superuser precedence mapping")
     return result
 
 
-def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | None = None) -> MappingBundle:
+def load_mapping_bundle(
+    root: Path | None = None, *, source_connection: Any | None = None
+) -> MappingBundle:
     root = Path(root) if root is not None else Path(__file__).with_name("mappings")
-    names = ("tables.v1.json", "fields.v1.json", "codes.v1.json", "roles.v1.json", "decisions.schema.json")
+    names = (
+        "tables.v1.json",
+        "fields.v1.json",
+        "codes.v1.json",
+        "roles.v1.json",
+        "decisions.schema.json",
+    )
     try:
         raw_files = {name: (root / name).read_bytes() for name in names}
     except OSError as error:
@@ -698,23 +976,58 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     roles = _load_roles(root, raw_files["roles.v1.json"])
     schema = _load_json(root / "decisions.schema.json", raw_files["decisions.schema.json"])
     _object(schema, {"$schema", "title", "type", "items"}, "decisions schema")
-    if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema" or schema.get("title") != "Legacy migration reviewed decisions":
+    if (
+        schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema"
+        or schema.get("title") != "Legacy migration reviewed decisions"
+    ):
         raise MappingError("decisions schema metadata differs from the reviewed contract")
     if schema.get("type") != "array":
         raise MappingError("decisions schema must describe an array")
-    items = _object(schema.get("items"), {"type", "additionalProperties", "required", "properties", "allOf"}, "decision item schema")
+    items = _object(
+        schema.get("items"),
+        {"type", "additionalProperties", "required", "properties", "allOf"},
+        "decision item schema",
+    )
     if items.get("type") != "object" or items.get("additionalProperties") is not False:
         raise MappingError("decisions schema must reject unknown fields")
     properties = items.get("properties")
     required = items.get("required")
     if not isinstance(properties, dict) or not isinstance(required, list):
         raise MappingError("decisions schema must declare properties and required fields")
-    expected_properties = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "corrected_end_date", "expires_at", "fold", "timestamp_field"}
-    if set(properties) != expected_properties or set(required) != {"issue_id", "resolution", "source_identity_digest"}:
+    expected_properties = {
+        "issue_id",
+        "resolution",
+        "source_identity_digest",
+        "source_table",
+        "source_primary_key",
+        "source_row_hash",
+        "selected_centre_id",
+        "selected_area_id",
+        "approved_role",
+        "dependent_row_ids",
+        "dependent_row_hashes",
+        "rationale",
+        "corrected_end_date",
+        "expires_at",
+        "fold",
+        "timestamp_field",
+    }
+    if set(properties) != expected_properties or set(required) != {
+        "issue_id",
+        "resolution",
+        "source_identity_digest",
+    }:
         raise MappingError("decisions schema has incomplete field handlers")
     if set(properties["resolution"].get("enum", ())) != set(_ALLOWED_RESOLUTIONS):
         raise MappingError("decisions schema resolution enum is not the reviewed contract")
-    if set(properties["approved_role"].get("enum", ())) != {"CENTRE_ADMIN", "COORDINATOR", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
+    if set(properties["approved_role"].get("enum", ())) != {
+        "CENTRE_ADMIN",
+        "COORDINATOR",
+        "DATA_ENTRY",
+        "CHECKIN",
+        "SEVA_DESK",
+        "VIEW_ONLY",
+    }:
         raise MappingError("decisions schema role enum is not the reviewed contract")
     expected_rules = {
         "issue_id": {"type": "string", "pattern": "^issue_[0-9a-f]{64}$"},
@@ -725,9 +1038,26 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
         "source_row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "selected_centre_id": {"type": "string", "minLength": 1},
         "selected_area_id": {"type": "string", "minLength": 1},
-        "approved_role": {"enum": ["CENTRE_ADMIN", "COORDINATOR", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"]},
-        "dependent_row_ids": {"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True},
-        "dependent_row_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "uniqueItems": True},
+        "approved_role": {
+            "enum": [
+                "CENTRE_ADMIN",
+                "COORDINATOR",
+                "DATA_ENTRY",
+                "CHECKIN",
+                "SEVA_DESK",
+                "VIEW_ONLY",
+            ]
+        },
+        "dependent_row_ids": {
+            "type": "array",
+            "items": {"type": ["string", "integer"]},
+            "uniqueItems": True,
+        },
+        "dependent_row_hashes": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "uniqueItems": True,
+        },
         "rationale": {"type": "string"},
         "corrected_end_date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
         "expires_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
@@ -741,31 +1071,56 @@ def load_mapping_bundle(root: Path | None = None, *, source_connection: Any | No
     return MappingBundle(root, tables, fields, codes, roles, schema, raw_files)
 
 
-def inspect_source_columns(connection: Any, field_contract: Mapping[str, Mapping[str, FieldMapping]] | None = None) -> None:
+def inspect_source_columns(
+    connection: Any, field_contract: Mapping[str, Mapping[str, FieldMapping]] | None = None
+) -> None:
     contract = field_contract or load_mapping_bundle().fields
-    rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
+    rows = connection.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
     actual_tables = {row[0] for row in rows}
     expected_tables = set(REQUIRED_SOURCE_COLUMNS)
     if actual_tables != expected_tables:
-        raise MappingError(f"source table contract mismatch; missing={sorted(expected_tables - actual_tables)}, extra={sorted(actual_tables - expected_tables)}")
+        raise MappingError(
+            "source table contract mismatch; "
+            f"missing={sorted(expected_tables - actual_tables)}, "
+            f"extra={sorted(actual_tables - expected_tables)}"
+        )
     for table, expected in REQUIRED_SOURCE_COLUMNS.items():
         columns = {row[1] for row in connection.execute(f'PRAGMA table_info("{table}")').fetchall()}
         if columns != set(expected) or set(contract[table]) != set(expected):
-            raise MappingError(f"field contract mismatch for {table}; missing={sorted(set(expected) - columns)}, extra={sorted(columns - set(expected))}")
+            raise MappingError(
+                f"field contract mismatch for {table}; "
+                f"missing={sorted(set(expected) - columns)}, "
+                f"extra={sorted(columns - set(expected))}"
+            )
 
 
-def source_identity_for(schema_signature: str, ordered_row_digests: Iterable[str], media_manifest_digest: str) -> SourceIdentity:
+def source_identity_for(
+    schema_signature: str, ordered_row_digests: Iterable[str], media_manifest_digest: str
+) -> SourceIdentity:
     return SourceIdentity(schema_signature, media_manifest_digest, tuple(ordered_row_digests))
 
+
 def _known_issue_map(known_issues: Iterable[Any] | Mapping[str, Any]) -> dict[str, Any]:
-    entries = known_issues.items() if isinstance(known_issues, Mapping) else ((None, issue) for issue in known_issues)
+    entries = (
+        known_issues.items()
+        if isinstance(known_issues, Mapping)
+        else ((None, issue) for issue in known_issues)
+    )
     result: dict[str, Any] = {}
     for supplied_id, issue in entries:
         issue_id = getattr(issue, "issue_id", None)
         kind = getattr(issue, "kind", None)
         source = getattr(issue, "source", None)
         evidence = getattr(issue, "dependent_evidence", None)
-        if not isinstance(issue_id, str) or re.fullmatch(r"issue_[0-9a-f]{64}", issue_id) is None or not isinstance(kind, str) or not kind or not isinstance(source, SourceRef):
+        if (
+            not isinstance(issue_id, str)
+            or re.fullmatch(r"issue_[0-9a-f]{64}", issue_id) is None
+            or not isinstance(kind, str)
+            or not kind
+            or not isinstance(source, SourceRef)
+        ):
             raise MappingError("known issue entries require complete issue records")
         if supplied_id is not None and supplied_id != issue_id:
             raise MappingError("known issue mapping key does not match its issue record")
@@ -773,50 +1128,103 @@ def _known_issue_map(known_issues: Iterable[Any] | Mapping[str, Any]) -> dict[st
             raise MappingError("known issue entries require dependent evidence")
         ids = evidence["ids"]
         hashes = evidence["hashes"]
-        if not isinstance(ids, (tuple, list)) or not isinstance(hashes, (tuple, list)) or len(ids) != len(hashes) or len(set(ids)) != len(ids) or len(set(hashes)) != len(hashes):
+        if (
+            not isinstance(ids, (tuple, list))
+            or not isinstance(hashes, (tuple, list))
+            or len(ids) != len(hashes)
+            or len(set(ids)) != len(ids)
+            or len(set(hashes)) != len(hashes)
+        ):
             raise MappingError("known issue entries require complete dependent evidence")
-        if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in ids) or any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None for value in hashes):
+        if any(
+            not isinstance(value, (str, int)) or isinstance(value, bool) for value in ids
+        ) or any(
+            not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
+            for value in hashes
+        ):
             raise MappingError("known issue entries require typed dependent evidence")
         if issue_id in result:
             raise MappingError(f"duplicate known issue ID: {issue_id}")
         result[issue_id] = issue
     return result
 
+
 def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
-    allowed = {"issue_id", "resolution", "source_identity_digest", "source_table", "source_primary_key", "source_row_hash", "selected_centre_id", "selected_area_id", "approved_role", "dependent_row_ids", "dependent_row_hashes", "rationale", "corrected_end_date", "expires_at", "fold", "timestamp_field"}
+    allowed = {
+        "issue_id",
+        "resolution",
+        "source_identity_digest",
+        "source_table",
+        "source_primary_key",
+        "source_row_hash",
+        "selected_centre_id",
+        "selected_area_id",
+        "approved_role",
+        "dependent_row_ids",
+        "dependent_row_hashes",
+        "rationale",
+        "corrected_end_date",
+        "expires_at",
+        "fold",
+        "timestamp_field",
+    }
     unknown = set(item) - allowed
     if unknown:
         raise MappingError(f"unknown decision fields at {index}: {sorted(unknown)}")
     for key in ("issue_id", "resolution", "source_identity_digest"):
         if key not in item:
             raise MappingError(f"decision {index} missing required field: {key}")
-    if not isinstance(item["issue_id"], str) or re.fullmatch(r"issue_[0-9a-f]{64}", item["issue_id"]) is None:
+    if (
+        not isinstance(item["issue_id"], str)
+        or re.fullmatch(r"issue_[0-9a-f]{64}", item["issue_id"]) is None
+    ):
         raise MappingError(f"invalid issue_id at {index}")
     if not isinstance(item["resolution"], str) or item["resolution"] not in _ALLOWED_RESOLUTIONS:
         raise MappingError(f"invalid resolution at {index}")
-    if not isinstance(item["source_identity_digest"], str) or re.fullmatch(r"[0-9a-f]{64}", item["source_identity_digest"]) is None:
+    if (
+        not isinstance(item["source_identity_digest"], str)
+        or re.fullmatch(r"[0-9a-f]{64}", item["source_identity_digest"]) is None
+    ):
         raise MappingError(f"invalid source identity digest at {index}")
     if "source_table" in item and not isinstance(item["source_table"], str):
         raise MappingError(f"invalid source table at {index}")
-    if "source_primary_key" in item and (not isinstance(item["source_primary_key"], (str, int)) or isinstance(item["source_primary_key"], bool)):
+    if "source_primary_key" in item and (
+        not isinstance(item["source_primary_key"], (str, int))
+        or isinstance(item["source_primary_key"], bool)
+    ):
         raise MappingError(f"invalid source primary key at {index}")
-    if "source_row_hash" in item and (not isinstance(item["source_row_hash"], str) or re.fullmatch(r"[0-9a-f]{64}", item["source_row_hash"]) is None):
+    if "source_row_hash" in item and (
+        not isinstance(item["source_row_hash"], str)
+        or re.fullmatch(r"[0-9a-f]{64}", item["source_row_hash"]) is None
+    ):
         raise MappingError(f"invalid source_row_hash at {index}")
     for key in ("selected_centre_id", "selected_area_id"):
         if key in item and (not isinstance(item[key], str) or not item[key]):
             raise MappingError(f"invalid {key} at {index}")
-    if "approved_role" in item and item["approved_role"] not in {"CENTRE_ADMIN", "COORDINATOR", "DATA_ENTRY", "CHECKIN", "SEVA_DESK", "VIEW_ONLY"}:
+    if "approved_role" in item and item["approved_role"] not in {
+        "CENTRE_ADMIN",
+        "COORDINATOR",
+        "DATA_ENTRY",
+        "CHECKIN",
+        "SEVA_DESK",
+        "VIEW_ONLY",
+    }:
         raise MappingError(f"invalid approved role at {index}")
     for key in ("dependent_row_ids", "dependent_row_hashes"):
         if key in item and not isinstance(item[key], list):
             raise MappingError(f"invalid {key} at {index}")
     if "dependent_row_ids" in item:
         values = item["dependent_row_ids"]
-        if any(not isinstance(value, (str, int)) or isinstance(value, bool) for value in values) or len(set(values)) != len(values):
+        if any(
+            not isinstance(value, (str, int)) or isinstance(value, bool) for value in values
+        ) or len(set(values)) != len(values):
             raise MappingError(f"invalid dependent row IDs at {index}")
     if "dependent_row_hashes" in item:
         values = item["dependent_row_hashes"]
-        if any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None for value in values) or len(set(values)) != len(values):
+        if any(
+            not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
+            for value in values
+        ) or len(set(values)) != len(values):
             raise MappingError(f"invalid dependent row hashes at {index}")
     if "rationale" in item and not isinstance(item["rationale"], str):
         raise MappingError(f"invalid rationale at {index}")
@@ -835,15 +1243,21 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
         or item["fold"] not in (0, 1)
     ):
         raise MappingError(f"invalid attendance fold at {index}")
-    if "timestamp_field" in item and item["timestamp_field"] not in {"scheduled_time", "start_time", "end_time"}:
+    if "timestamp_field" in item and item["timestamp_field"] not in {
+        "scheduled_time",
+        "start_time",
+        "end_time",
+    }:
         raise MappingError(f"invalid attendance timestamp field at {index}")
+
+
 def validate_decisions(
     decisions: Iterable[Mapping[str, Any]],
     identity: SourceIdentity,
     known_issues: Iterable[Any] | Mapping[str, Any],
     *,
     known_centre_ids: Iterable[str] | None = None,
-)-> tuple[Mapping[str, Any], ...]:
+) -> tuple[Mapping[str, Any], ...]:
     issues = _known_issue_map(known_issues)
     centres = None if known_centre_ids is None else set(known_centre_ids)
     validated: list[Mapping[str, Any]] = []
@@ -868,14 +1282,27 @@ def validate_decisions(
         if issue_kind.startswith("ATTENDANCE_AMBIGUOUS_"):
             expected_field = issue_kind.removeprefix("ATTENDANCE_AMBIGUOUS_").lower()
             if item.get("timestamp_field") != expected_field or "fold" not in item:
-                raise MappingError("attendance ambiguity decisions require matching timestamp field and fold")
+                raise MappingError(
+                    "attendance ambiguity decisions require matching timestamp field and fold"
+                )
             if item["resolution"] != "MIGRATE":
                 raise MappingError("attendance ambiguity decisions require MIGRATE resolution")
-        if issue_kind in {"identity_invalid", "identity_collision"} and item["resolution"] != "ARCHIVE":
-            raise MappingError("identity collision or invalid exceptions only accept archive resolution")
+        if (
+            issue_kind in {"identity_invalid", "identity_collision"}
+            and item["resolution"] != "ARCHIVE"
+        ):
+            raise MappingError(
+                "identity collision or invalid exceptions only accept archive resolution"
+            )
         if issue_kind == "FAMILY_MEMBER_LIMIT":
             raise MappingError("family membership limit issues do not accept decisions")
-        needs_access = issue_kind in {"missing_centre", "unknown_group", "direct_permission", "multi_group", "role_conflict"}
+        needs_access = issue_kind in {
+            "missing_centre",
+            "unknown_group",
+            "direct_permission",
+            "multi_group",
+            "role_conflict",
+        }
         is_scope_conflict = issue_kind == "SEVA_SCOPE_CONFLICT"
         is_area_reuse = issue_kind == "SEVA_AREA_CENTRE_REUSE"
         is_area_unresolved = issue_kind == "SEVA_AREA_CENTRE_UNRESOLVED"
@@ -894,23 +1321,46 @@ def validate_decisions(
                 raise MappingError("profile photo exceptions only accept archive resolution")
             if not str(item.get("rationale", "")).strip():
                 raise MappingError("profile photo archive decisions require an explicit reason")
-        if "corrected_end_date" in item and (not is_event_mapping or item["resolution"] != "MIGRATE"):
+        if "corrected_end_date" in item and (
+            not is_event_mapping or item["resolution"] != "MIGRATE"
+        ):
             raise MappingError("corrected end dates are valid only for event MIGRATE decisions")
         if "expires_at" in item and (not needs_access or item["resolution"] != "MIGRATE"):
             raise MappingError("role expiry dates are valid only for access MIGRATE decisions")
         if selected_centre is not None and centres is not None and selected_centre not in centres:
-            raise MappingError(f"selected centre is not in the reviewed centre inventory: {selected_centre}")
+            raise MappingError(
+                f"selected centre is not in the reviewed centre inventory: {selected_centre}"
+            )
         if selected_centre is not None and centres is None:
-            raise MappingError("reviewed centre inventory is required for selected centre decisions")
-        if not needs_access and not is_family_centre and not is_scope_conflict and not is_area_reuse and not is_area_unresolved and (selected_centre is not None or approved_role is not None):
-            raise MappingError("centre and role selections require an access or family-centre exception")
+            raise MappingError(
+                "reviewed centre inventory is required for selected centre decisions"
+            )
+        if (
+            not needs_access
+            and not is_family_centre
+            and not is_scope_conflict
+            and not is_area_reuse
+            and not is_area_unresolved
+            and (selected_centre is not None or approved_role is not None)
+        ):
+            raise MappingError(
+                "centre and role selections require an access or family-centre exception"
+            )
         if is_scope_conflict or is_area_reuse or is_area_unresolved:
             allowed_scope_resolutions = (
-                {"MIGRATE", "ARCHIVE"} if is_area_reuse or is_area_unresolved else {"MIGRATE", "DEACTIVATE", "ARCHIVE"}
+                {"MIGRATE", "ARCHIVE"}
+                if is_area_reuse or is_area_unresolved
+                else {"MIGRATE", "DEACTIVATE", "ARCHIVE"}
             )
             if item["resolution"] not in allowed_scope_resolutions:
-                raise MappingError("scope conflicts require migrate, deactivate or archive resolution")
-            if item["resolution"] == "DEACTIVATE" and is_scope_conflict and item.get("selected_area_id") is None:
+                raise MappingError(
+                    "scope conflicts require migrate, deactivate or archive resolution"
+                )
+            if (
+                item["resolution"] == "DEACTIVATE"
+                and is_scope_conflict
+                and item.get("selected_area_id") is None
+            ):
                 raise MappingError("scope DEACTIVATE decisions require a reviewed target area")
             if item["resolution"] == "MIGRATE":
                 if is_scope_conflict and item.get("selected_area_id") is None:
@@ -937,13 +1387,32 @@ def validate_decisions(
                 or bool(evidence.get("ids")) != bool(evidence.get("hashes"))
             ):
                 raise MappingError("access decisions require complete dependent row evidence")
-        if item["resolution"] != "MIGRATE" and (selected_centre is not None or approved_role is not None or (item.get("selected_area_id") is not None and not (is_scope_conflict and item["resolution"] == "DEACTIVATE"))):
-            raise MappingError("centre, role and area selections are valid only for MIGRATE decisions")
-        if needs_access and item["resolution"] == "MIGRATE" and (selected_centre is None or approved_role is None):
+        if item["resolution"] != "MIGRATE" and (
+            selected_centre is not None
+            or approved_role is not None
+            or (
+                item.get("selected_area_id") is not None
+                and not (is_scope_conflict and item["resolution"] == "DEACTIVATE")
+            )
+        ):
+            raise MappingError(
+                "centre, role and area selections are valid only for MIGRATE decisions"
+            )
+        if (
+            needs_access
+            and item["resolution"] == "MIGRATE"
+            and (selected_centre is None or approved_role is None)
+        ):
             raise MappingError("exact reviewed centre and approved role are required")
-        source = issue.source if isinstance(issue, MigrationIssue) else getattr(issue, "source", None)
+        source = (
+            issue.source if isinstance(issue, MigrationIssue) else getattr(issue, "source", None)
+        )
         if isinstance(source, SourceRef):
-            for field, expected in (("source_table", source.source_table), ("source_primary_key", source.source_primary_key), ("source_row_hash", source.source_row_hash)):
+            for field, expected in (
+                ("source_table", source.source_table),
+                ("source_primary_key", source.source_primary_key),
+                ("source_row_hash", source.source_row_hash),
+            ):
                 if field in item and item[field] != expected:
                     raise MappingError(f"decision source identity mismatch for {issue_id}: {field}")
         dependent_ids = item.get("dependent_row_ids")
@@ -954,10 +1423,15 @@ def validate_decisions(
         if evidence is not None:
             expected_ids = tuple(evidence.get("ids", ()))
             expected_hashes = tuple(evidence.get("hashes", ()))
-            if tuple(dependent_ids or ()) != expected_ids or tuple(dependent_hashes or ()) != expected_hashes:
+            if (
+                tuple(dependent_ids or ()) != expected_ids
+                or tuple(dependent_hashes or ()) != expected_hashes
+            ):
                 raise MappingError("dependent exceptions do not match affected row evidence")
         validated.append(_deep_freeze(item))
     return tuple(validated)
+
+
 def _relationship_ref(kind: str, value: str) -> SourceRef:
     table = "auth_group" if kind == "group" else "auth_permission"
     digest = source_identity_digest("relationship", (f"{kind}:{value}",), "")
@@ -978,19 +1452,32 @@ def resolve_role(
     if (groups or direct_permissions) and relationship_refs is None:
         raise MappingError("canonical relationship refs are required for attached relationships")
     refs = relationship_refs or {}
-    if any(("group", group) not in refs for group in groups) or any(("direct_permission", permission) not in refs for permission in direct_permissions):
+    if any(("group", group) not in refs for group in groups) or any(
+        ("direct_permission", permission) not in refs for permission in direct_permissions
+    ):
         raise MappingError("canonical relationship refs are incomplete")
     if any(refs[("group", group)].source_table != "configmgmt_sotsuser_groups" for group in groups):
         raise MappingError("group relationship refs must identify source join rows")
-    if any(refs[("direct_permission", permission)].source_table != "configmgmt_sotsuser_user_permissions" for permission in direct_permissions):
+    if any(
+        refs[("direct_permission", permission)].source_table
+        != "configmgmt_sotsuser_user_permissions"
+        for permission in direct_permissions
+    ):
         raise MappingError("direct permission refs must identify source join rows")
     if is_superuser:
         transformed = tuple(
             RelationshipDisposition(refs[("group", group)]) for group in groups
         ) + tuple(
-            RelationshipDisposition(refs[("direct_permission", permission)]) for permission in direct_permissions
+            RelationshipDisposition(refs[("direct_permission", permission)])
+            for permission in direct_permissions
         )
-        return RoleAssignment(Role.NATIONAL_ADMIN.value, "national", tuple(PERMISSIONS), is_active, transformed_relationships=transformed)
+        return RoleAssignment(
+            Role.NATIONAL_ADMIN.value,
+            "national",
+            tuple(PERMISSIONS),
+            is_active,
+            transformed_relationships=transformed,
+        )
     if not is_active:
         return RoleAssignment(None, None, (), False, "inactive user")
     if direct_permissions:
@@ -1013,13 +1500,30 @@ validate_mapping_bundle = load_mapping_bundle
 
 def copy_mapping_bundle(bundle: MappingBundle, run_root: Path) -> Path:
     return bundle.copy_to(run_root)
+
+
 role_decision = resolve_role
 canonical_source_identity = source_identity_for
 
 
 __all__ = [
-    "CLOSED_ROLE_POLICY", "CodeMapping", "FieldMapping", "MappingBundle", "MappingError", "RelationshipDisposition",
-    "RoleAssignment", "RoleMapping", "SourceIdentity", "TableMapping", "canonical_source_identity", "copy_mapping_bundle",
-    "inspect_source_columns", "load_mapping_bundle", "role_decision", "resolve_role", "source_identity_for",
-    "validate_decisions", "validate_mapping_bundle",
+    "CLOSED_ROLE_POLICY",
+    "CodeMapping",
+    "FieldMapping",
+    "MappingBundle",
+    "MappingError",
+    "RelationshipDisposition",
+    "RoleAssignment",
+    "RoleMapping",
+    "SourceIdentity",
+    "TableMapping",
+    "canonical_source_identity",
+    "copy_mapping_bundle",
+    "inspect_source_columns",
+    "load_mapping_bundle",
+    "role_decision",
+    "resolve_role",
+    "source_identity_for",
+    "validate_decisions",
+    "validate_mapping_bundle",
 ]
