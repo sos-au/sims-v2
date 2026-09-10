@@ -14,6 +14,7 @@ import tempfile
 import uuid
 from collections import Counter
 from collections.abc import Iterator, Mapping
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -1646,7 +1647,11 @@ def run_migration(
     def refresh_report_counts() -> None:
         nonlocal report_counts
         try:
-            with sqlite3.connect(source_db) as failure_source, Session(engine) as failure_session:
+            with (
+                closing(sqlite3.connect(source_db)) as failure_source,
+                failure_source,
+                Session(engine) as failure_session,
+            ):
                 report_counts = _report_counts(
                     failure_source,
                     failure_session,

@@ -330,7 +330,7 @@ def _reject_sqlite_sidecars(path: Path) -> None:
 
 
 def _count_rows(path: Path) -> dict[str, int]:
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         tables = {
             row[0]
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
