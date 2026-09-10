@@ -1,6 +1,7 @@
 """Scoped QR credential resolution and revocation endpoints."""
 
 from datetime import datetime
+from typing import NoReturn
 
 from app.core.time import centre_timezone, centre_today
 
@@ -184,6 +185,34 @@ def _record_resolution(
         record_registered(db, action="qr_credential.resolve", **audit_kwargs)
     else:
         record_registered(db, action="qr_credential.resolve_rejected", **audit_kwargs)
+
+
+def _reject_qr_checkout(
+    db: Session,
+    *,
+    credential_id: str | None,
+    centre_id: str,
+    actor_id: str,
+    token: str,
+    reason: str,
+    detail: str,
+) -> NoReturn:
+    db.rollback()
+    _record_resolution(
+        db,
+        credential_id=credential_id,
+        centre_id=centre_id,
+        actor_id=actor_id,
+        token=token,
+        accepted=False,
+        reason=reason,
+    )
+    db.commit()
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=detail,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post(
@@ -632,6 +661,7 @@ def check_out_qr(
             detail="Requires permission: sevadar.read",
             headers={"Cache-Control": "no-store"},
         )
+    credential: QrCredential | None = None
     try:
         check_resolution_rate_limit(
             db,
@@ -659,6 +689,16 @@ def check_out_qr(
             detail=str(exc),
             headers={"Cache-Control": "no-store"},
         ) from exc
+    except OperationalError as exc:
+        _reject_qr_checkout(
+            db,
+            credential_id=credential.id if credential else None,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            reason="check_out_failed",
+            detail="Check-out is busy; retry",
+        )
     if credential is None:
         _record_resolution(
             db,
@@ -675,37 +715,41 @@ def check_out_qr(
             headers={"Cache-Control": "no-store"},
         )
 
-    centre_tz = centre_timezone(db, body.centre_id)
-    now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)
-    row = db.execute(
-        text(
-            "SELECT id FROM sevadar_attendance "
-            "WHERE sevadar_id = :sid AND centre_id = :centre_id "
-            "AND deleted_at IS NULL AND business_day = :business_day "
-            "AND end_time IS NULL ORDER BY event_time DESC LIMIT 1"
-        ),
-        {
-            "sid": credential.sevadar_id,
-            "centre_id": body.centre_id,
-            "business_day": today,
-        },
-    ).first()
-    if row is None:
-        db.rollback()
-        _record_resolution(
+    try:
+        centre_tz = centre_timezone(db, body.centre_id)
+        now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)
+        row = db.execute(
+            text(
+                "SELECT id FROM sevadar_attendance "
+                "WHERE sevadar_id = :sid AND centre_id = :centre_id "
+                "AND deleted_at IS NULL AND business_day = :business_day "
+                "AND end_time IS NULL ORDER BY event_time DESC LIMIT 1"
+            ),
+            {
+                "sid": credential.sevadar_id,
+                "centre_id": body.centre_id,
+                "business_day": today,
+            },
+        ).first()
+    except OperationalError as exc:
+        _reject_qr_checkout(
             db,
             credential_id=credential.id,
             centre_id=body.centre_id,
             actor_id=current_user.id,
             token=body.token,
-            accepted=False,
-            reason="check_out_rejected",
+            reason="check_out_failed",
+            detail="Check-out is busy; retry",
         )
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
+    if row is None:
+        _reject_qr_checkout(
+            db,
+            credential_id=credential.id,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            reason="check_out_rejected",
             detail="No open check-in for today",
-            headers={"Cache-Control": "no-store"},
         )
 
     try:
@@ -722,39 +766,25 @@ def check_out_qr(
                 "id": row.id,
             },
         )
-    except OperationalError as exc:
-        db.rollback()
-        _record_resolution(
+    except OperationalError:
+        _reject_qr_checkout(
             db,
             credential_id=credential.id,
             centre_id=body.centre_id,
             actor_id=current_user.id,
             token=body.token,
-            accepted=False,
             reason="check_out_failed",
-        )
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
             detail="Check-out is busy; retry",
-            headers={"Cache-Control": "no-store"},
-        ) from exc
+        )
     if update_result.rowcount != 1:
-        db.rollback()
-        _record_resolution(
+        _reject_qr_checkout(
             db,
             credential_id=credential.id,
             centre_id=body.centre_id,
             actor_id=current_user.id,
             token=body.token,
-            accepted=False,
             reason="check_out_rejected",
-        )
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
             detail="No open check-in for today",
-            headers={"Cache-Control": "no-store"},
         )
     record_registered(
         db,

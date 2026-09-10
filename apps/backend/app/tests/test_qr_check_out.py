@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
+
+import app.api.routes.qr_credentials as qr_routes
 
 from app.models.attendance import SevadarAttendance
 from app.models.audit_log import AuditLog
@@ -98,6 +101,31 @@ def test_qr_check_out_closes_open_session_and_returns_record(authz_client, sessi
     assert session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.check_out")
     ).first()
+
+
+def test_qr_check_out_lock_contention_is_retryable_and_audited(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-BUSY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-busy", centre.id)
+    authz_client.set_user(user)
+
+    def raise_busy(_db, _sevadar_id):
+        raise OperationalError("UPDATE sevadar", {}, RuntimeError("database is locked"))
+
+    monkeypatch.setattr(qr_routes, "lock_active_sevadar", raise_busy)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+
 
 
 def test_qr_check_out_without_open_session_returns_exact_conflict(authz_client, session: Session):
