@@ -29,6 +29,14 @@ function safeRedirectTarget(value: string | null): string {
 }
 
 export default function ChangePasswordPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <ChangePasswordForm />
+    </React.Suspense>
+  );
+}
+
+function ChangePasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [currentPassword, setCurrentPassword] = React.useState("");
