@@ -110,18 +110,17 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [resolvedToken, setResolvedToken] = React.useState("");
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const tokenInputRef = React.useRef<HTMLInputElement>(null);
-  const preview = usePreviewQrCredential();
+  const {
+    mutate: previewMutate,
+    isPending: previewPending,
+  } = usePreviewQrCredential();
   const checkIn = useQrCheckIn();
   const checkOut = useQrCheckOut();
   const previewGenerationRef = React.useRef(0);
   const initialTokenHandled = React.useRef<string | null>(null);
-  const tokenRef = React.useRef(token);
-  const previewMutateRef = React.useRef(preview.mutate);
-  tokenRef.current = token;
-  previewMutateRef.current = preview.mutate;
 
   const resolveToken = React.useCallback((rawValue?: string) => {
-    const nextToken = extractQrToken(rawValue ?? tokenRef.current);
+    const nextToken = extractQrToken(rawValue ?? token);
     if (!nextToken) {
       setOutcome({
         kind: "error",
@@ -130,13 +129,12 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
       });
       return;
     }
-    tokenRef.current = nextToken;
     setToken(nextToken);
     setResolved(null);
     setResolvedToken("");
     setOutcome(null);
     const requestGeneration = ++previewGenerationRef.current;
-    previewMutateRef.current(
+    previewMutate(
       { token: nextToken },
       {
         onSuccess: (result) => {
@@ -152,7 +150,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         },
       },
     );
-  }, []);
+  }, [previewMutate, token]);
 
   const initialTokenValue = React.useMemo(
     () => extractQrToken(initialToken ?? ""),
@@ -175,7 +173,6 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     setResolved(null);
     setResolvedToken("");
     setOutcome(null);
-    tokenRef.current = "";
     setToken("");
     tokenInputRef.current?.focus();
   }
@@ -235,7 +232,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         </div>
       </div>
 
-      {preview.isPending && (
+      {previewPending && (
         <div role="status" className="empty" style={{ marginBottom: 14 }}>
           Loading preview…
         </div>
@@ -278,7 +275,6 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           value={token}
           onChange={(event) => {
             ++previewGenerationRef.current;
-            tokenRef.current = event.target.value;
             setToken(event.target.value);
             setResolved(null);
             setResolvedToken("");
@@ -297,9 +293,9 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           type="button"
           style={{ marginTop: 10, minHeight: 44, width: "100%" }}
           onClick={() => resolveToken()}
-          disabled={!token.trim() || preview.isPending}
+          disabled={!token.trim() || previewPending}
         >
-          {preview.isPending ? "Loading preview…" : "Review check-in"}
+          {previewPending ? "Loading preview…" : "Review check-in"}
         </button>
       </div>
     </section>
