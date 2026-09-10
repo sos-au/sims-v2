@@ -38,3 +38,28 @@
 - Vitest prints the existing Vite CommonJS/ESM configuration warning during the
   focused component run. The tests still pass.
 - Full suites, formatters and linters were not run, as required by the brief.
+
+## Review fixes
+
+- Added shared 404 mapping for check-in and check-out mutations:
+  `Attendance not recorded`, `Sevadar not found`, `Please check with office`,
+  and `Scan next`.
+- Kept `Checkout` and `Cancel` available for an active checked-in sevadar when
+  a gate only blocks a new check-in; the gate label and detail remain visible.
+- Disabled and guarded `Cancel` while an attendance mutation is pending.
+- Added focused regression coverage for the three fixes and extended the
+  component test count from 3 to 7.
+- `23a68631` — `fix(qr): close frontend parity review findings`
+
+### Review verification
+
+- Initial review-fix run:
+  - `npm run test:component -- --run src/components/attendance/qr-check-in.test.tsx`
+  - `4 failed`: expected failures for the two 404 mappings, checked-in gate
+    checkout, and pending cancel guard.
+- Final review-fix run:
+  - `npm run test:component -- --run src/components/attendance/qr-check-in.test.tsx`
+  - `1 passed`, `7 tests passed`.
+- Final relevant type check:
+  - `npm run typecheck`
+  - Passed with no TypeScript errors.
