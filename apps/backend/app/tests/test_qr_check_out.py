@@ -8,7 +8,6 @@ from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 import app.api.routes.qr_credentials as qr_routes
-
 from app.models.attendance import SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
@@ -23,6 +22,7 @@ from app.services.qr_credentials import issue_qr_credential
 
 pytestmark = [pytest.mark.unit, pytest.mark.security]
 API = "/api/v1"
+
 
 def _make_centre(session: Session, code: str) -> Centre:
     centre = Centre(name=f"Centre {code}", code=code)
@@ -158,7 +158,6 @@ def test_qr_check_out_status_rejection_is_audited_and_preserved(
     ).first()
 
 
-
 def test_qr_check_out_without_open_session_returns_exact_conflict(authz_client, session: Session):
     centre = _make_centre(session, "QR-NONE")
     _sevadar, token = _issue(session, centre.id)
@@ -236,10 +235,7 @@ def test_qr_check_out_respects_centre_scope(authz_client, session: Session):
     assert response.status_code == 403
 
 
-
-def test_qr_preview_uses_accessible_operational_centre(
-    authz_client, session: Session
-):
+def test_qr_preview_uses_accessible_operational_centre(authz_client, session: Session):
     home = _make_centre(session, "QR-PREVIEW-HOME")
     operational = _make_centre(session, "QR-PREVIEW-OPS")
     sevadar, token = _issue(session, home.id)
@@ -257,7 +253,6 @@ def test_qr_preview_uses_accessible_operational_centre(
 
     assert preview.status_code == 200, preview.text
     assert preview.json()["centre_id"] == operational.id
-
 
 
 def test_qr_preview_attendance_timestamp_only_for_open_session(authz_client, session: Session):

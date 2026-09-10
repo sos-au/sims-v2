@@ -3,8 +3,6 @@
 from datetime import datetime
 from typing import NoReturn
 
-from app.core.time import centre_timezone, centre_today
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -26,6 +24,7 @@ from app.api.routes.attendance import (
     lock_active_sevadar,
     record_qr_attendance,
 )
+from app.core.time import centre_timezone, centre_today
 from app.models.attendance import AttendanceCreate, AttendanceRecord
 from app.models.check_in import (
     CheckInPersonRead,
@@ -430,8 +429,7 @@ def preview_qr(
         person_status=person_status,
         blocked_reason=blocked_reason,
         gates=gates,
-        can_check_in=person_status == "Active"
-        and not any(gate.blocks_check_in for gate in gates),
+        can_check_in=person_status == "Active" and not any(gate.blocks_check_in for gate in gates),
         pool_seva=pool_seva,
         centre_timezone=centre_timezone(db, operational_centre_id).key,
     )
@@ -691,7 +689,7 @@ def check_out_qr(
             detail=str(exc),
             headers={"Cache-Control": "no-store"},
         ) from exc
-    except OperationalError as exc:
+    except OperationalError:
         _reject_qr_checkout(
             db,
             credential_id=credential.id if credential else None,
@@ -745,7 +743,7 @@ def check_out_qr(
                 "business_day": today,
             },
         ).first()
-    except OperationalError as exc:
+    except OperationalError:
         _reject_qr_checkout(
             db,
             credential_id=credential.id,
