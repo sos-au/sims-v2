@@ -118,6 +118,29 @@ def test_centre_admin_can_void_any_source(authz_client, session: Session) -> Non
     assert listed.json()["total"] == 0
 
 
+def test_centre_admin_can_void_cancelled_sevadar(authz_client, session: Session) -> None:
+    centre, sevadar = _centre_sevadar(session)
+    row = _attendance(session, sevadar_id=sevadar.id, centre_id=centre.id)
+    sevadar.status = SevadarStatus.CANCELLED
+    session.add(sevadar)
+    session.commit()
+    user = User(username="att-cancelled-admin", email="att-cancelled-admin@example.invalid")
+    session.add(user)
+    session.commit()
+    _assign_role(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/attendance/{row.id}/void",
+        json={"reason": "cancelled sevadar history correction"},
+    )
+    assert response.status_code == 200, response.text
+
+    session.expire_all()
+    voided = session.get(SevadarAttendance, row.id)
+    assert voided is not None
+    assert voided.deleted_at is not None
+
 
 def test_void_rejects_empty_reason(authz_client, session: Session) -> None:
     centre, sevadar = _centre_sevadar(session)

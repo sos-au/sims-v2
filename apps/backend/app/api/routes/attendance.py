@@ -604,7 +604,7 @@ def void_attendance(
     assert_centre_access(access, row.centre_id)
     if "attendance.delete" not in access.permissions_for(row.centre_id):
         raise HTTPException(status_code=403, detail="Requires permission: attendance.delete")
-    lock_active_sevadar(db, sevadar_id)
+    get_sevadar_status(db, sevadar_id, lock=True)
     now = utc_now()
     row.deleted_at = now
     row.void_reason = reason
@@ -644,7 +644,7 @@ def correct_attendance(
     assert_centre_access(access, row.centre_id)
     if "attendance.write" not in access.permissions_for(row.centre_id):
         raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
-    lock_active_sevadar(db, sevadar_id)
+    get_sevadar_status(db, sevadar_id, lock=True)
 
     centre_tz = centre_timezone(db, row.centre_id)
     start_source = (
