@@ -37,7 +37,22 @@
 
 - Vitest prints the existing Vite CommonJS/ESM configuration warning during the
   focused component run. The tests still pass.
-- Full suites, formatters and linters were not run, as required by the brief.
+- Full suites and formatter were not run, as required by the brief.
+
+## Round 2 review fix
+
+- Replaced render-time ref synchronisation with a dependency-based stable
+  resolver. The initial-token guard still prevents duplicate deep-link requests,
+  while manual entry uses the current token state.
+- `d6c52c8f` — `fix(qr): remove render-time resolver refs`
+
+### Round 2 verification
+
+- `npm run test:component -- --run src/components/attendance/qr-check-in.test.tsx`
+  — `1 passed`, `7 tests passed`.
+- `npm run typecheck` — passed with no TypeScript errors.
+- `npm run lint` — passed with no ESLint errors or warnings.
+- Vitest still prints the existing Vite CommonJS/ESM configuration warning.
 
 ## Review fixes
 
