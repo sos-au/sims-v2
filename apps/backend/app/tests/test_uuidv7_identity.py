@@ -51,8 +51,12 @@ def test_backend_sources_do_not_mint_uuid4_ids() -> None:
     offenders: list[str] = []
     for root in (BACKEND_ROOT / "app", BACKEND_ROOT / "scripts"):
         for path in root.rglob("*.py"):
+            relative = path.relative_to(BACKEND_ROOT).as_posix()
+            if relative == "app/server_backup.py" or relative.startswith("app/legacy_migration/"):
+                # Backup and migration staging IDs are not operational model IDs.
+                continue
             text = path.read_text(encoding="utf-8")
             if any(pattern in text for pattern in UUID4_PATTERNS):
-                offenders.append(str(path.relative_to(BACKEND_ROOT)))
+                offenders.append(relative)
 
     assert offenders == []

@@ -213,7 +213,10 @@ def test_app_tree_has_no_operational_sevadar_availability_imports():
     offenders: list[str] = []
     for path in BACKEND_APP.rglob("*.py"):
         relative = path.relative_to(BACKEND_APP).as_posix()
-        if relative in _ALLOWED_SEVADAR_AVAILABILITY_PATHS:
+        if relative in _ALLOWED_SEVADAR_AVAILABILITY_PATHS or relative.startswith(
+            "legacy_migration/"
+        ):
+            # Migration readers intentionally name retired source tables.
             continue
         source = path.read_text(encoding="utf-8")
         if "SevadarAvailability" not in source and "sevadar_availability" not in source:
