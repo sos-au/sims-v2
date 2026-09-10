@@ -1,7 +1,9 @@
 """Scoped QR credential resolution and revocation endpoints."""
 
+from contextlib import contextmanager
 from datetime import datetime
 from typing import NoReturn
+from collections.abc import Callable, Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import text
@@ -216,6 +218,41 @@ def _reject_qr_checkout(
         detail=detail,
         headers={**(response_headers or {}), "Cache-Control": "no-store"},
     )
+
+
+@contextmanager
+def _qr_checkout_rejection_handler(
+    db: Session,
+    *,
+    credential_id: Callable[[], str | None],
+    centre_id: str,
+    actor_id: str,
+    token: str,
+) -> Iterator[None]:
+    try:
+        yield
+    except OperationalError:
+        _reject_qr_checkout(
+            db,
+            credential_id=credential_id(),
+            centre_id=centre_id,
+            actor_id=actor_id,
+            token=token,
+            reason="check_out_failed",
+            detail="Check-out is busy; retry",
+        )
+    except HTTPException as exc:
+        _reject_qr_checkout(
+            db,
+            credential_id=credential_id(),
+            centre_id=centre_id,
+            actor_id=actor_id,
+            token=token,
+            reason="check_out_rejected",
+            detail=exc.detail,
+            response_status=exc.status_code,
+            response_headers=exc.headers,
+        )
 
 
 @router.post(
@@ -665,54 +702,39 @@ def check_out_qr(
         )
     credential: QrCredential | None = None
     try:
-        check_resolution_rate_limit(
+        with _qr_checkout_rejection_handler(
             db,
-            actor_id=current_user.id,
+            credential_id=lambda: credential.id if credential else None,
             centre_id=body.centre_id,
-        )
-        credential = resolve_qr_credential(
-            db,
+            actor_id=current_user.id,
             token=body.token,
-            centre_id=body.centre_id,
-            actor_id=current_user.id,
-        )
-        if credential is not None:
-            lock_active_sevadar(db, credential.sevadar_id)
+        ):
+            check_resolution_rate_limit(
+                db,
+                actor_id=current_user.id,
+                centre_id=body.centre_id,
+            )
             credential = resolve_qr_credential(
                 db,
                 token=body.token,
                 centre_id=body.centre_id,
                 actor_id=current_user.id,
-                lock=True,
             )
+            if credential is not None:
+                lock_active_sevadar(db, credential.sevadar_id)
+                credential = resolve_qr_credential(
+                    db,
+                    token=body.token,
+                    centre_id=body.centre_id,
+                    actor_id=current_user.id,
+                    lock=True,
+                )
     except QrCredentialError as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=str(exc),
             headers={"Cache-Control": "no-store"},
         ) from exc
-    except OperationalError:
-        _reject_qr_checkout(
-            db,
-            credential_id=credential.id if credential else None,
-            centre_id=body.centre_id,
-            actor_id=current_user.id,
-            token=body.token,
-            reason="check_out_failed",
-            detail="Check-out is busy; retry",
-        )
-    except HTTPException as exc:
-        _reject_qr_checkout(
-            db,
-            credential_id=credential.id if credential else None,
-            centre_id=body.centre_id,
-            actor_id=current_user.id,
-            token=body.token,
-            reason="check_out_rejected",
-            detail=exc.detail,
-            response_status=exc.status_code,
-            response_headers=exc.headers,
-        )
     if credential is None:
         _record_resolution(
             db,
@@ -729,7 +751,13 @@ def check_out_qr(
             headers={"Cache-Control": "no-store"},
         )
 
-    try:
+    with _qr_checkout_rejection_handler(
+        db,
+        credential_id=lambda: credential.id,
+        centre_id=body.centre_id,
+        actor_id=current_user.id,
+        token=body.token,
+    ):
         # The explicitly authorised centre anchors today's business day until
         # the open row resolves; the row's centre owns the session thereafter.
         business_day = centre_today(db, body.centre_id)
@@ -742,28 +770,6 @@ def check_out_qr(
             assert_centre_access(access, row.centre_id)
             centre_tz = centre_timezone(db, row.centre_id)
             now_local, now_utc, _ = _event_values(datetime.now(centre_tz), centre_tz)
-    except OperationalError:
-        _reject_qr_checkout(
-            db,
-            credential_id=credential.id,
-            centre_id=body.centre_id,
-            actor_id=current_user.id,
-            token=body.token,
-            reason="check_out_failed",
-            detail="Check-out is busy; retry",
-        )
-    except HTTPException as exc:
-        _reject_qr_checkout(
-            db,
-            credential_id=credential.id,
-            centre_id=body.centre_id,
-            actor_id=current_user.id,
-            token=body.token,
-            reason="check_out_rejected",
-            detail=exc.detail,
-            response_status=exc.status_code,
-            response_headers=exc.headers,
-        )
     if row is None:
         _reject_qr_checkout(
             db,
@@ -775,7 +781,13 @@ def check_out_qr(
             detail="No open check-in for today",
         )
 
-    try:
+    with _qr_checkout_rejection_handler(
+        db,
+        credential_id=lambda: credential.id,
+        centre_id=body.centre_id,
+        actor_id=current_user.id,
+        token=body.token,
+    ):
         update_result = db.execute(
             text(
                 "UPDATE sevadar_attendance SET end_time = :now, event_end_time = :event_end_time, "
@@ -788,16 +800,6 @@ def check_out_qr(
                 "uid": current_user.id,
                 "id": row.id,
             },
-        )
-    except OperationalError:
-        _reject_qr_checkout(
-            db,
-            credential_id=credential.id,
-            centre_id=body.centre_id,
-            actor_id=current_user.id,
-            token=body.token,
-            reason="check_out_failed",
-            detail="Check-out is busy; retry",
         )
     if update_result.rowcount != 1:
         _reject_qr_checkout(

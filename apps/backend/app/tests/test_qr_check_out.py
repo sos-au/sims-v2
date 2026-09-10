@@ -207,6 +207,66 @@ def test_qr_check_out_lock_contention_is_retryable_and_audited(
     ).first()
 
 
+def test_qr_check_out_open_row_select_contention_is_retryable_and_audited(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-SELECT-BUSY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-select-busy", centre.id)
+    authz_client.set_user(user)
+
+    def raise_busy(_db, **_kwargs):
+        raise OperationalError("SELECT attendance", {}, RuntimeError("database is locked"))
+
+    monkeypatch.setattr(qr_routes, "_open_attendance_row", raise_busy)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+
+
+def test_qr_check_out_update_contention_is_retryable_and_audited(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-UPDATE-BUSY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-update-busy", centre.id)
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+    original_execute = session.execute
+
+    def raise_update_busy(statement, *args, **kwargs):
+        if "UPDATE sevadar_attendance SET end_time" in str(statement):
+            raise OperationalError("UPDATE attendance", {}, RuntimeError("database is locked"))
+        return original_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "execute", raise_update_busy)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+    row = session.get(SevadarAttendance, checked_in.json()["id"])
+    assert row is not None
+    assert row.end_time is None
+
+
 def test_qr_check_out_status_rejection_is_audited_and_preserved(
     authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
 ):
