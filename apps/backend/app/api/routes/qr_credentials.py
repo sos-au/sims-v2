@@ -20,6 +20,7 @@ from app.api.routes.attendance import (
     _api_utc,
     _attendance_record,
     _event_values,
+    _open_attendance_row,
     get_sevadar_status,
     lock_active_sevadar,
     record_qr_attendance,
@@ -129,15 +130,16 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
 def _attendance_status(
     db: Session, *, sevadar_id: str, centre_id: str
 ) -> tuple[str, datetime | None]:
+    # Use the authorised ops centre only for the local business day. A session
+    # may belong to a placement centre, so do not filter rows by that centre.
     today = centre_today(db, centre_id)
     row = db.execute(
         text(
             "SELECT event_time, end_time FROM sevadar_attendance "
-            "WHERE sevadar_id = :sid AND centre_id = :centre_id "
-            "AND business_day = :today AND deleted_at IS NULL "
+            "WHERE sevadar_id = :sid AND business_day = :today AND deleted_at IS NULL "
             "ORDER BY event_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "centre_id": centre_id, "today": today},
+        {"sid": sevadar_id, "today": today},
     ).first()
     if row is None:
         return "NONE", None
@@ -728,21 +730,18 @@ def check_out_qr(
         )
 
     try:
-        centre_tz = centre_timezone(db, body.centre_id)
-        now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)
-        row = db.execute(
-            text(
-                "SELECT id FROM sevadar_attendance "
-                "WHERE sevadar_id = :sid AND centre_id = :centre_id "
-                "AND deleted_at IS NULL AND business_day = :business_day "
-                "AND end_time IS NULL ORDER BY event_time DESC LIMIT 1"
-            ),
-            {
-                "sid": credential.sevadar_id,
-                "centre_id": body.centre_id,
-                "business_day": today,
-            },
-        ).first()
+        # The explicitly authorised centre anchors today's business day until
+        # the open row resolves; the row's centre owns the session thereafter.
+        business_day = centre_today(db, body.centre_id)
+        row = _open_attendance_row(
+            db,
+            sevadar_id=credential.sevadar_id,
+            business_day=business_day,
+        )
+        if row is not None:
+            assert_centre_access(access, row.centre_id)
+            centre_tz = centre_timezone(db, row.centre_id)
+            now_local, now_utc, _ = _event_values(datetime.now(centre_tz), centre_tz)
     except OperationalError:
         _reject_qr_checkout(
             db,
@@ -752,6 +751,18 @@ def check_out_qr(
             token=body.token,
             reason="check_out_failed",
             detail="Check-out is busy; retry",
+        )
+    except HTTPException as exc:
+        _reject_qr_checkout(
+            db,
+            credential_id=credential.id,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            reason="check_out_rejected",
+            detail=exc.detail,
+            response_status=exc.status_code,
+            response_headers=exc.headers,
         )
     if row is None:
         _reject_qr_checkout(
@@ -804,7 +815,7 @@ def check_out_qr(
         entity_type="sevadar_attendance",
         entity_id=row.id,
         actor_id=current_user.id,
-        centre_id=body.centre_id,
+        centre_id=row.centre_id,
         field="end_time",
         old_value=None,
         new_value=now_local,

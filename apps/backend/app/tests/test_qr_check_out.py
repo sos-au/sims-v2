@@ -104,6 +104,85 @@ def test_qr_check_out_closes_open_session_and_returns_record(authz_client, sessi
     ).first()
 
 
+def test_qr_check_out_uses_open_placement_centre_for_lookup_and_audit(
+    authz_client, session: Session
+):
+    home = _make_centre(session, "QR-PLACEMENT-HOME")
+    operational = _make_centre(session, "QR-PLACEMENT-OPS")
+    sevadar, token = _issue(session, home.id)
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=operational.id, reason="QR checkout"),
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-check-out-placement", home.id)
+    centre_admin = session.exec(
+        select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)
+    ).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=centre_admin.id, centre_id=operational.id))
+    session.commit()
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": operational.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+
+    checked_out = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": home.id},
+    )
+
+    assert checked_out.status_code == 200, checked_out.text
+    audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "attendance.checkout",
+            AuditLog.entity_id == checked_in.json()["id"],
+        )
+    ).one()
+    assert audit.centre_id == operational.id
+
+
+def test_profile_checkout_and_today_use_open_placement_centre_without_query_centre(
+    authz_client, session: Session
+):
+    home = _make_centre(session, "PROFILE-PLACEMENT-HOME")
+    operational = _make_centre(session, "PROFILE-PLACEMENT-OPS")
+    sevadar, token = _issue(session, home.id)
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=operational.id, reason="Profile checkout"),
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "profile-check-out-placement", operational.id)
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": operational.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+
+    today = authz_client.get(f"{API}/sevadars/{sevadar.id}/attendance/today")
+    assert today.status_code == 200, today.text
+    assert today.json()["status"] == "CHECKED_IN"
+    checked_out = authz_client.post(f"{API}/sevadars/{sevadar.id}/attendance/checkout")
+
+    assert checked_out.status_code == 200, checked_out.text
+    audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "attendance.checkout",
+            AuditLog.entity_id == checked_in.json()["id"],
+        )
+    ).one()
+    assert audit.centre_id == operational.id
+
+
 def test_qr_check_out_lock_contention_is_retryable_and_audited(
     authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
 ):

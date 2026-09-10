@@ -84,6 +84,31 @@ def _resolve_ops_centre_id(db, sevadar_id: str, requested: str | None) -> str:
     return ops
 
 
+def _open_attendance_row(db: SessionDep, *, sevadar_id: str, business_day: date):
+    return db.execute(
+        text(
+            "SELECT id, centre_id, event_time, end_time, business_day FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL "
+            "AND business_day = :business_day AND end_time IS NULL "
+            "ORDER BY event_time DESC LIMIT 1"
+        ),
+        {"sid": sevadar_id, "business_day": business_day},
+    ).first()
+
+
+def _resolve_open_attendance(db: SessionDep, *, sevadar_id: str, requested_centre: str | None):
+    ops_centre = _resolve_ops_centre_id(db, sevadar_id, requested_centre)
+    # The ops centre is only a timezone anchor until the open row is found.
+    # The row's centre is authoritative for access and attendance mutations.
+    business_day = datetime.now(centre_timezone(db, ops_centre)).date()
+    row = _open_attendance_row(
+        db,
+        sevadar_id=sevadar_id,
+        business_day=business_day,
+    )
+    return row, ops_centre
+
+
 def get_sevadar_status(db: SessionDep, sevadar_id: str, *, lock: bool = False) -> str | None:
     """Return the current sevadar status, taking the SQLite write lock when requested."""
     dialect = db.get_bind().dialect.name
@@ -462,18 +487,13 @@ def attendance_today(
     Closed sessions don't block a new check-in, so after checking out the button
     returns to "Check in now" — multiple check-in/out cycles a day are allowed.
     """
-    centre = _resolve_ops_centre_id(db, sevadar_id, centre_id)
+    row, ops_centre = _resolve_open_attendance(
+        db,
+        sevadar_id=sevadar_id,
+        requested_centre=centre_id,
+    )
+    centre = row.centre_id if row is not None else ops_centre
     assert_centre_access(access, centre)
-    today = datetime.now(centre_timezone(db, centre)).date()
-    row = db.execute(
-        text(
-            "SELECT id, event_time FROM sevadar_attendance "
-            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND end_time IS NULL "
-            "AND business_day = :business_day "
-            "ORDER BY event_time DESC LIMIT 1"
-        ),
-        {"sid": sevadar_id, "business_day": today},
-    ).first()
     if row is None:
         return AttendanceTodayStatus(status="NONE")
     return AttendanceTodayStatus(
@@ -496,20 +516,17 @@ def checkout_attendance(
     centre_id: str | None = Query(default=None),
 ) -> AttendanceRecord:
     """Close today's open check-in by stamping its end_time (centre-local now)."""
-    centre = _resolve_ops_centre_id(db, sevadar_id, centre_id)
+    row, ops_centre = _resolve_open_attendance(
+        db,
+        sevadar_id=sevadar_id,
+        requested_centre=centre_id,
+    )
+    centre = row.centre_id if row is not None else ops_centre
     assert_centre_access(access, centre)
-    centre_tz = centre_timezone(db, centre)
-    now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)
-    row = db.execute(
-        text(
-            "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid AND deleted_at IS NULL "
-            "AND business_day = :business_day "
-            "AND end_time IS NULL ORDER BY event_time DESC LIMIT 1"
-        ),
-        {"sid": sevadar_id, "business_day": today},
-    ).first()
     if row is None:
         raise HTTPException(status_code=409, detail="No open check-in for today")
+    centre_tz = centre_timezone(db, centre)
+    now_local, now_utc, _ = _event_values(datetime.now(centre_tz), centre_tz)
     db.execute(
         text(
             "UPDATE sevadar_attendance SET end_time = :now, event_end_time = :event_end_time, "

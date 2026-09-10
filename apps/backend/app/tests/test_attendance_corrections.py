@@ -118,6 +118,7 @@ def test_centre_admin_can_void_any_source(authz_client, session: Session) -> Non
     assert listed.json()["total"] == 0
 
 
+
 def test_void_rejects_empty_reason(authz_client, session: Session) -> None:
     centre, sevadar = _centre_sevadar(session)
     row = _attendance(session, sevadar_id=sevadar.id, centre_id=centre.id)
