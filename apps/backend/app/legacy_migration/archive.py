@@ -208,7 +208,10 @@ def _row_manifest(
         source.row_factory = sqlite3.Row
     try:
         for item in iter_row_manifests(source, table, batch_size=batch_size):
-            yield item.primary_key, dict(item.values), item.digest
+            primary_key = item.primary_key
+            if not isinstance(primary_key, (str, int)) or isinstance(primary_key, bool):
+                raise ArchiveError(f"source primary key has unsupported type: {primary_key!r}")
+            yield primary_key, dict(item.values), item.digest
     finally:
         source.row_factory = original_factory
 
@@ -1222,7 +1225,7 @@ def verify_archive(
             raise ArchiveVerificationError("archive manifest member is invalid")
         name, digest, size = item.get("name"), item.get("sha256"), item.get("size")
         try:
-            _safe_internal_name(name)
+            name = _safe_internal_name(name)
         except (ArchiveError, TypeError) as error:
             payload_file.close()
             raise ArchiveVerificationError("archive manifest has unsafe member path") from error
@@ -1356,7 +1359,7 @@ def verify_archive(
                 valid = False
         else:
             allowed_tables = FIELD_ARCHIVE_TABLES if name == "retired_fields.jsonl" else set(tables)
-            observed = Counter()
+            observed: Counter[str] = Counter()
             valid = True
             try:
                 for line in lines:

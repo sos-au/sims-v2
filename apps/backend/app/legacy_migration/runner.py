@@ -443,9 +443,9 @@ def _publish_media_tree(source: Path, destination: Path) -> None:
     installed = False
     try:
         temporary.mkdir(parents=True, exist_ok=False)
-        for directory, directories, files in os.walk(source, followlinks=False):
+        for directory, _directory_names, files in os.walk(source, followlinks=False):
             directory_path = Path(directory)
-            for name in [*directories, *files]:
+            for name in [*_directory_names, *files]:
                 candidate = directory_path / name
                 if candidate.is_symlink():
                     raise TargetError(f"candidate media tree contains a symlink: {candidate}")
@@ -463,15 +463,15 @@ def _publish_media_tree(source: Path, destination: Path) -> None:
                 os.chmod(path, 0o400)
                 with path.open("rb") as media_file:
                     os.fsync(media_file.fileno())
-        directories = sorted(
+        directory_paths = sorted(
             (item for item in temporary.rglob("*") if item.is_dir()),
             key=lambda item: len(item.parts),
             reverse=True,
         )
-        for path in directories:
+        for path in directory_paths:
             os.chmod(path, 0o500)
         os.chmod(temporary, 0o500)
-        for path in [*directories, temporary]:
+        for path in [*directory_paths, temporary]:
             _fsync_directory(path)
         os.replace(temporary, destination)
         installed = True
@@ -800,16 +800,17 @@ def _assignment_projection_digest(
                 )
             )
             if selected_area is not None:
+                selected_area_text = str(selected_area)
                 expected_area_id = (
                     str(
                         source_to_target_id(
                             source_system,
                             "sevamgmt_seva_area_detail",
-                            int(selected_area),
+                            int(selected_area_text),
                         )
                     )
-                    if str(selected_area).isdigit()
-                    else str(selected_area)
+                    if selected_area_text.isdigit()
+                    else selected_area_text
                 )
                 selected_area_event_type = connection.execute(
                     sa.text('SELECT "event_type_id" FROM "seva_area" WHERE "id" = :area_id'),
@@ -960,7 +961,7 @@ def _verify_operations_reconciliation(
         table: int(source.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
         for table in tables
     }
-    record_counts = Counter()
+    record_counts: Counter[str] = Counter()
     dispositions: dict[str, Counter[str]] = {table: Counter() for table in tables}
     for record in ledger.iter_records():
         table = record["source_table"]

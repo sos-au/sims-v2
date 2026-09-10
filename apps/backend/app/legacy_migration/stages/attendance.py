@@ -940,7 +940,7 @@ def reconcile_attendance(
     seen_recon_sangat_keys: set[tuple[str, date]] = set()
     timezone_cache: dict[str, ZoneInfo] = {}
 
-    def attendance_source_rows() -> Iterator[Mapping[str, Any]]:
+    def attendance_source_rows() -> Iterator[tuple[Any, Mapping[str, Any]]]:
         for row in _rows(source, _ATTENDANCE_TABLE, batch_size=batch_size):
             values = dict(row)
             seva = sevas.get(values.get("seva_id"))

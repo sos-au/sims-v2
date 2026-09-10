@@ -393,23 +393,23 @@ def main(argv: list[str] | None = None) -> int:
             target_projection = (
                 _read_projection(args.target_projection) if args.target_projection else None
             )
-            result = compare_source_target(
+            comparison = compare_source_target(
                 args.source_db,
                 args.destination_db,
                 source_projection=source_projection,
                 target_projection=target_projection,
             )
-            status = "SUCCESS" if result["ok"] else "BLOCKED"
+            status = "SUCCESS" if comparison["ok"] else "BLOCKED"
             comparison_payload = {
                 "source": {
-                    "counts": result["source_counts"],
-                    "canonical_sha256": result["source_canonical_sha256"],
-                    "database_sha256": result["source_db_sha256"],
+                    "counts": comparison["source_counts"],
+                    "canonical_sha256": comparison["source_canonical_sha256"],
+                    "database_sha256": comparison["source_db_sha256"],
                 },
                 "target": {
-                    "counts": result["target_counts"],
-                    "canonical_sha256": result["target_canonical_sha256"],
-                    "database_sha256": result["target_db_sha256"],
+                    "counts": comparison["target_counts"],
+                    "canonical_sha256": comparison["target_canonical_sha256"],
+                    "database_sha256": comparison["target_db_sha256"],
                 },
             }
             summary_digest = reconciliation_payload_digest(comparison_payload)
@@ -417,17 +417,17 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "status": status,
                     "counts": {
-                        "source": sum(result["source_counts"].values()),
-                        "target": sum(result["target_counts"].values()),
+                        "source": sum(comparison["source_counts"].values()),
+                        "target": sum(comparison["target_counts"].values()),
                     },
-                    "source_db_sha256": result["source_db_sha256"],
-                    "target_db_sha256": result["target_db_sha256"],
-                    "source_canonical_sha256": result["source_canonical_sha256"],
-                    "target_canonical_sha256": result["target_canonical_sha256"],
+                    "source_db_sha256": comparison["source_db_sha256"],
+                    "target_db_sha256": comparison["target_db_sha256"],
+                    "source_canonical_sha256": comparison["source_canonical_sha256"],
+                    "target_canonical_sha256": comparison["target_canonical_sha256"],
                     "reconciliation_digest": summary_digest,
                 }
             )
-            return 0 if result["ok"] else 2
+            return 0 if comparison["ok"] else 2
         if args.command == "report":
             report = read_final_report(args.run_path)
             _summary(
@@ -439,23 +439,23 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0 if report["status"] == "SUCCESS" else 2 if report["status"] == "BLOCKED" else 1
         if args.command == "publish-check":
-            result = publish_check(
+            publish_result = publish_check(
                 args.run,
                 approve=args.approve,
                 destination=args.destination_db,
                 receipt=args.receipt,
-                destination_qr_digest_key_fingerprint=args.qr_key_fingerprint,
+                destination_qr_digest_key_fingerprint=args.qr_fingerprint,
                 passphrase_file=args.passphrase_file,
             )
             _summary(
                 {
-                    "status": result["status"],
-                    "accepted": result["status"] == "SUCCESS",
-                    "candidate_digest": result["candidate_digest"],
-                    "receipt": result["receipt"],
+                    "status": publish_result["status"],
+                    "accepted": publish_result["status"] == "SUCCESS",
+                    "candidate_digest": publish_result["candidate_digest"],
+                    "receipt": publish_result["receipt"],
                 }
             )
-            return 0 if result["status"] == "SUCCESS" else 2
+            return 0 if publish_result["status"] == "SUCCESS" else 2
     except Exception as error:
         print(
             json.dumps(

@@ -194,24 +194,31 @@ def _address_fields(
     result: dict[str, Any] = {}
     for column, mapping in bundle.fields["configmgmt_address"].items():
         value = address.get(column)
+        target_column = mapping.target_column
         if value is None:
             continue
-        if mapping.action == "migrate" and (
-            mapping.target_column in {"street_address", "suburb"}
-            or include_audit
-            and mapping.target_column in {"created_by", "updated_by"}
+        if (
+            mapping.action == "migrate"
+            and target_column is not None
+            and (
+                target_column in {"street_address", "suburb"}
+                or include_audit
+                and target_column in {"created_by", "updated_by"}
+            )
         ):
-            result[mapping.target_column] = value
+            result[target_column] = value
         elif mapping.action != "transform":
             continue
+        elif target_column is None:
+            raise MappingError(f"missing target column for transform: {column}")
         elif mapping.transform == "legacy_address_country":
             if value != "AUS":
                 raise MappingError(f"unknown legacy country code: {value}")
-            result[mapping.target_column] = "Australia"
+            result[target_column] = "Australia"
         elif mapping.transform == "legacy_address_state":
-            result[mapping.target_column] = AustralianState(str(value))
+            result[target_column] = AustralianState(str(value))
         elif mapping.transform == "legacy_address_postcode":
-            result[mapping.target_column] = str(value)
+            result[target_column] = str(value)
         else:
             raise MappingError(f"unsupported address transform: {mapping.transform}")
     return result
