@@ -2017,8 +2017,10 @@ def run_migration(
         if archive_published and (stopped is not None or blocked):
             _remove_published_archive(Path(archive_destination))
         if stopped is not None:
+            engine.dispose()
             return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
         if blocked:
+            engine.dispose()
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         assert digest is not None
         target_checks = run_target_checks(
@@ -2041,6 +2043,7 @@ def run_migration(
                 reconciliation={"source_comparison": {"ok": False, "checks": target_checks}},
                 counts=report_counts,
             )
+            engine.dispose()
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         ledger_records = ledger.records()
         ledger_requires_archive = archive_destination is not None and any(
@@ -2074,6 +2077,7 @@ def run_migration(
                 },
                 counts=report_counts,
             )
+            engine.dispose()
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         final_reconciliation = {
             "assignment_projection_digest": assignment_projection_digest,
@@ -2196,7 +2200,9 @@ def run_migration(
                 _write_failed_final_report(run_root, stage_results, issue_ids, counts=report_counts)
             except Exception:
                 pass
+            engine.dispose()
             return MigrationResult(run_id, RunStatus.FAILED, target, tuple(stage_results))
+        engine.dispose()
         return MigrationResult(
             run_id, RunStatus.SEALED, destination_db, tuple(stage_results), digest, candidate
         )
