@@ -35,6 +35,16 @@
 
 The new QR tests were run before the production edits and failed with missing route `404`, missing preview field `KeyError`, and inactive preview `404`.
 
+## Review fixes
+
+- `02a0cf9d` — `fix(qr): harden checkout resolution`
+- Counted `qr_credential.check_out` in the centre resolution rate limit.
+- Re-resolved the credential under the sevadar write lock before checkout.
+- Made attendance closure conditional on an open row and mapped races to the exact 409 response; busy writes return a retryable 409 with rejected audit.
+- Added query-token rejection coverage and operational-placement preview coverage.
+- `uv run pytest app/tests/test_qr_check_out.py app/tests/test_qr_credentials.py app/tests/test_audit_registry.py app/tests/test_attendance_provenance.py -q`
+  - `26 passed`
+
 ## Concerns
 
 Full backend/frontend suites, formatters, linters, and unrelated validation were not run, as required by the brief. The root-level contract verification command requires the backend uv environment; the equivalent command was run from `apps/backend` and passed.
