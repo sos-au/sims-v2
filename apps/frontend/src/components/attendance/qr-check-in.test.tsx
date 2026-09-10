@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -69,6 +69,7 @@ function resolveWith(preview: QrCheckInPreviewResponse) {
     options.onSuccess(preview);
   });
 }
+
 async function waitForPreviewResolution() {
   await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
 }
@@ -84,7 +85,26 @@ afterEach(() => {
 });
 
 describe("QrCheckIn", () => {
-  it("resolves a deep-link token once without rewriting the address bar", async () => {
+  it("shows the scan empty state without manual controls", () => {
+    render(<QrCheckIn />);
+
+    expect(
+      screen.getByRole("heading", { name: "Ready to scan" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Scan a sevadar card with your phone camera."),
+    ).toBeVisible();
+    expect(screen.queryByLabelText(/Manual fallback/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Review check-in" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+
+  it("scrubs a deep-link token from the address bar after bootstrap", async () => {
     const replaceState = vi.spyOn(window.history, "replaceState");
     resolveWith(previewFor());
 
@@ -95,10 +115,59 @@ describe("QrCheckIn", () => {
       { token: "opaque-token" },
       expect.anything(),
     );
-    expect(replaceState).not.toHaveBeenCalled();
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/check-in");
     expect(
       screen.getByRole("heading", { name: "Attendance check in" }),
     ).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Attendance check in");
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(
+      screen.queryByRole("link", { name: "Back to SIMS" }),
+    ).not.toBeInTheDocument();
+  });
+  it("scrubs unsupported query values before showing the empty state", () => {
+    window.history.pushState({}, "", "/check-in?token=%3Cunsupported%3E");
+
+    render(<QrCheckIn />);
+
+    expect(window.location.pathname).toBe("/check-in");
+    expect(window.location.search).toBe("");
+    expect(
+      screen.getByRole("heading", { name: "Ready to scan" }),
+    ).toBeVisible();
+    expect(previewMutate).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, "", "/");
+  });
+  it("keeps long preview values wrapped inside the mobile route", async () => {
+    const poolSeva = "Pool seva ".repeat(30);
+    resolveWith(
+      previewFor({
+        person: {
+          ...previewFor().person,
+          display_name: "A".repeat(180),
+        },
+        pool_seva: poolSeva,
+        gates: [
+          {
+            code: "CERTIFICATE",
+            label: "Gate ".repeat(30),
+            status: "BLOCKED",
+            detail: "Detail ".repeat(30),
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    expect(screen.getByRole("region", { name: "QR check-in" })).toHaveStyle(
+      "overflow-wrap: anywhere",
+    );
+    expect(screen.getByText("A".repeat(180))).toBeVisible();
+    expect(screen.getByText(/Pool seva:/)).toHaveTextContent(poolSeva.trim());
   });
 
   it("posts checkout for an open attendance session and shows the result", async () => {
@@ -107,6 +176,7 @@ describe("QrCheckIn", () => {
       previewFor({
         attendance_status: "CHECKED_IN",
         attendance_started_at: "2026-09-10T03:00:00Z",
+        pool_seva: "Kitchen",
       }),
     );
     checkOutMutate.mockImplementationOnce((_body, options) => {
@@ -120,6 +190,9 @@ describe("QrCheckIn", () => {
       screen.getByRole("heading", { name: "Attendance check out" }),
     ).toBeVisible();
     expect(screen.getByText(/Checked in at/)).toBeVisible();
+    expect(screen.queryByText(/Australia\/Melbourne/)).not.toBeInTheDocument();
+    expect(screen.getByText("Pool seva:")).toBeVisible();
+    expect(screen.getByText("Kitchen")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Checkout" }));
 
     expect(checkOutMutate).toHaveBeenCalledWith(
@@ -128,10 +201,12 @@ describe("QrCheckIn", () => {
     );
     expect(screen.getByText("Attendance recorded")).toBeVisible();
     expect(screen.getByText(/checked out/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
-  it("shows the matching cancelled screen without sending a request", async () => {
+  it("reprocesses the same deep-link token after Scan next", async () => {
     const user = userEvent.setup();
+    resolveWith(previewFor());
     resolveWith(previewFor());
 
     render(<QrCheckIn initialToken="opaque-token" />);
@@ -145,7 +220,17 @@ describe("QrCheckIn", () => {
     expect(checkInMutate).not.toHaveBeenCalled();
     expect(checkOutMutate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Scan next" }));
+    await waitFor(() => expect(previewMutate).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Attendance check in" }),
+      ).toBeVisible(),
+    );
   });
+
   it("maps a check-in 404 to the not-found terminal state", async () => {
     const user = userEvent.setup();
     resolveWith(previewFor());
@@ -166,6 +251,7 @@ describe("QrCheckIn", () => {
     expect(screen.getByText(/Sevadar not found/)).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
   it("maps a checkout 404 to the not-found terminal state", async () => {
@@ -187,6 +273,7 @@ describe("QrCheckIn", () => {
     ).toBeVisible();
     expect(screen.getByText(/Sevadar not found/)).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
   it("keeps checkout available when a gate blocks new check-in", async () => {
@@ -213,6 +300,24 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(screen.getAllByText("White Card")).not.toHaveLength(0);
     expect(screen.getByText("White Card not found!")).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Back to SIMS" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a quiet SIMS link on a refusal without confirmation actions", async () => {
+    resolveWith(previewFor({ person_status: "Blocked" }));
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(
+      screen.getByRole("heading", { name: "ENTRY NOT ALLOWED" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Checkin" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
   it("disables cancel while checkout is pending", async () => {
@@ -226,65 +331,5 @@ describe("QrCheckIn", () => {
       screen.getByRole("button", { name: "Checking out…" }),
     ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
-  });
-
-  it("ignores a stale check-in success after the QR token changes", async () => {
-    const user = userEvent.setup();
-    let settleCheckIn!: {
-      onSuccess: (record: AttendanceRecord) => void;
-      onError: (error: unknown) => void;
-    };
-    resolveWith(previewFor());
-    checkInMutate.mockImplementationOnce((_body, options) => {
-      settleCheckIn = options;
-    });
-
-    render(<QrCheckIn initialToken="opaque-token" />);
-    await waitForPreviewResolution();
-    await user.click(screen.getByRole("button", { name: "Checkin" }));
-    const tokenInput = screen.getByLabelText(
-      "Manual fallback: QR token or card URL",
-    );
-    await user.clear(tokenInput);
-    await user.type(tokenInput, "new-token");
-
-    await act(async () => {
-      settleCheckIn.onSuccess(attendanceRecord);
-    });
-
-    expect(screen.queryByText("Attendance recorded")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Attendance Error" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("ignores a stale check-in error after the QR token changes", async () => {
-    const user = userEvent.setup();
-    let settleCheckIn!: {
-      onSuccess: (record: AttendanceRecord) => void;
-      onError: (error: unknown) => void;
-    };
-    resolveWith(previewFor());
-    checkInMutate.mockImplementationOnce((_body, options) => {
-      settleCheckIn = options;
-    });
-
-    render(<QrCheckIn initialToken="opaque-token" />);
-    await waitForPreviewResolution();
-    await user.click(screen.getByRole("button", { name: "Checkin" }));
-    const tokenInput = screen.getByLabelText(
-      "Manual fallback: QR token or card URL",
-    );
-    await user.clear(tokenInput);
-    await user.type(tokenInput, "new-token");
-
-    await act(async () => {
-      settleCheckIn.onError(new Error("write failed"));
-    });
-
-    expect(screen.queryByText("Attendance recorded")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Attendance Error" }),
-    ).not.toBeInTheDocument();
   });
 });

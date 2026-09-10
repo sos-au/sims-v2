@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import axios from "axios";
-import { Icon } from "@/components/icon";
 import {
   usePreviewQrCredential,
   useQrCheckIn,
@@ -14,7 +14,6 @@ import type {
   CheckInGateRead,
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
-import { displayReference } from "@/lib/id-display";
 import { extractQrToken } from "@/lib/qr-checkin";
 import { formatDisplayTime } from "@/lib/utils";
 
@@ -95,6 +94,7 @@ type Outcome =
     }
   | { kind: "cancelled"; action: "checkin" | "checkout" }
   | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
+
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
   const notFound = apiStatus(error) === 404;
   return {
@@ -105,42 +105,79 @@ function requestErrorOutcome(error: unknown, fallback: string): Outcome {
   };
 }
 
-export function QrCheckIn({ initialToken }: { initialToken?: string }) {
-  const [token, setToken] = React.useState(() =>
-    extractQrToken(initialToken ?? ""),
+const backLinkStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minHeight: 44,
+  color: "var(--ink-soft)",
+  fontSize: 13,
+  textDecoration: "underline",
+  textUnderlineOffset: 3,
+};
+
+function BackToSims() {
+  return (
+    <Link href="/" style={backLinkStyle}>
+      Back to SIMS
+    </Link>
   );
+}
+
+function EmptyState() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flex: 1,
+        minHeight: 0,
+        flexDirection: "column",
+      }}
+    >
+      <div style={{ flex: 1, paddingTop: 10 }}>
+        <h1 style={{ margin: 0, fontSize: 24, lineHeight: 1.15 }}>
+          Ready to scan
+        </h1>
+        <p style={{ margin: "8px 0 0", fontSize: 16 }}>
+          Scan a sevadar card with your phone camera.
+        </p>
+      </div>
+      <BackToSims />
+    </div>
+  );
+}
+
+export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [resolved, setResolved] =
     React.useState<QrCheckInPreviewResponse | null>(null);
   const [resolvedToken, setResolvedToken] = React.useState("");
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const [previewRequestToken, setPreviewRequestToken] = React.useState("");
-  const tokenInputRef = React.useRef<HTMLInputElement>(null);
-  const preview = usePreviewQrCredential();
+  const [resetGeneration, setResetGeneration] = React.useState(0);
+  const {
+    mutate: previewMutate,
+    isPending: previewPending,
+    isSuccess: previewSucceeded,
+    data: previewData,
+    isError: previewFailed,
+    error: previewError,
+  } = usePreviewQrCredential();
   const checkIn = useQrCheckIn();
   const checkOut = useQrCheckOut();
   const previewGenerationRef = React.useRef(0);
   const initialTokenHandled = React.useRef<string | null>(null);
-  const tokenRef = React.useRef(token);
-
+  const tokenRef = React.useRef("");
   const resolveToken = React.useCallback(
     (rawValue?: string) => {
-      const nextToken = extractQrToken(rawValue ?? token);
-      if (!nextToken) {
-        setOutcome({
-          kind: "error",
-          message: "Enter or scan a QR token first.",
-          retryable: false,
-        });
-        return;
-      }
+      const nextToken = extractQrToken(rawValue ?? tokenRef.current);
+      if (!nextToken) return;
       tokenRef.current = nextToken;
-      setToken(nextToken);
       setResolved(null);
       setResolvedToken("");
       setOutcome(null);
       setPreviewRequestToken(nextToken);
       const requestGeneration = ++previewGenerationRef.current;
-      preview.mutate(
+      previewMutate(
         { token: nextToken },
         {
           onSuccess: (result) => {
@@ -157,7 +194,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         },
       );
     },
-    [preview, token],
+    [previewMutate],
   );
 
   const initialTokenValue = React.useMemo(
@@ -166,44 +203,43 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   );
 
   React.useEffect(() => {
+    if (window.location.search || initialTokenValue) {
+      window.history.replaceState(null, "", "/check-in");
+    }
     if (
       !initialTokenValue ||
       initialTokenHandled.current === initialTokenValue
     ) {
       return;
     }
-    const timer = window.setTimeout(() => {
-      initialTokenHandled.current = initialTokenValue;
-      resolveToken(initialTokenValue);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [initialTokenValue, resolveToken]);
+    initialTokenHandled.current = initialTokenValue;
+    resolveToken(initialTokenValue);
+  }, [initialTokenValue, resetGeneration, resolveToken]);
   const previewResponse =
-    previewRequestToken && preview.isSuccess ? (preview.data ?? null) : null;
+    previewRequestToken && previewSucceeded ? (previewData ?? null) : null;
   const previewErrorOutcome =
-    previewRequestToken && preview.isError
-      ? requestErrorOutcome(preview.error, "Could not load preview.")
+    previewRequestToken && previewFailed
+      ? requestErrorOutcome(previewError, "Could not load preview.")
       : null;
   const displayedResolved = resolved ?? previewResponse;
   const displayedOutcome = outcome ?? previewErrorOutcome;
   const displayedResolvedToken =
     resolvedToken || (previewResponse ? previewRequestToken : "");
-
   function resetForNext() {
+    initialTokenHandled.current = null;
+    setResetGeneration((generation) => generation + 1);
     setPreviewRequestToken("");
     ++previewGenerationRef.current;
     setResolved(null);
     setResolvedToken("");
     setOutcome(null);
     tokenRef.current = "";
-    setToken("");
-    tokenInputRef.current?.focus();
   }
 
   function confirmCheckIn() {
     if (
       !displayedResolved ||
-      token !== displayedResolvedToken ||
+      tokenRef.current !== displayedResolvedToken ||
       !displayedResolved.can_check_in
     ) {
       return;
@@ -236,8 +272,11 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
       },
     );
   }
+
   function confirmCheckOut() {
-    if (!displayedResolved || token !== displayedResolvedToken) return;
+    if (!displayedResolved || tokenRef.current !== displayedResolvedToken) {
+      return;
+    }
     const requestGeneration = previewGenerationRef.current;
     const submittedToken = displayedResolvedToken;
     checkOut.mutate(
@@ -266,6 +305,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
       },
     );
   }
+
   function cancel() {
     if (!displayedResolved || checkIn.isPending || checkOut.isPending) return;
     setOutcome({
@@ -279,27 +319,18 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
 
   return (
     <section
-      className="card card-pad"
-      style={{ width: "100%", maxWidth: 480, margin: "0 auto 18px" }}
+      aria-label="QR check-in"
+      style={{
+        width: "100%",
+        maxWidth: 480,
+        height: "100%",
+        minHeight: 0,
+        margin: "0 auto",
+        display: "flex",
+        flexDirection: "column",
+        overflowWrap: "anywhere",
+      }}
     >
-      <div className="row" style={{ gap: 10, marginBottom: 14 }}>
-        <Icon name="qr" style={{ color: "var(--indigo)" }} />
-        <div>
-          <h2 className="sec" style={{ margin: 0 }}>
-            QR check-in
-          </h2>
-          <p className="faint" style={{ margin: "4px 0 0", fontSize: 12.5 }}>
-            Scan a sevadar card or review a card link.
-          </p>
-        </div>
-      </div>
-
-      {preview.isPending && (
-        <div role="status" className="empty" style={{ marginBottom: 14 }}>
-          Loading preview…
-        </div>
-      )}
-
       {displayedOutcome ? (
         <OutcomeCard
           outcome={displayedOutcome}
@@ -319,53 +350,13 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           onCancel={cancel}
           pending={checkIn.isPending || checkOut.isPending}
         />
-      ) : null}
-
-      <div
-        style={{
-          marginTop: 18,
-          paddingTop: 14,
-          borderTop: "1px solid var(--line)",
-        }}
-      >
-        <label
-          htmlFor="qr-token"
-          className="faint"
-          style={{ display: "block", fontSize: 12 }}
-        >
-          Manual fallback: QR token or card URL
-        </label>
-        <input
-          id="qr-token"
-          ref={tokenInputRef}
-          value={token}
-          onChange={(event) => {
-            tokenRef.current = event.target.value;
-            setPreviewRequestToken("");
-            ++previewGenerationRef.current;
-            setToken(event.target.value);
-            setResolved(null);
-            setResolvedToken("");
-            setOutcome(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") resolveToken();
-          }}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Paste token or card URL"
-          style={{ width: "100%", marginTop: 6, minHeight: 44 }}
-        />
-        <button
-          className="btn btn-soft"
-          type="button"
-          style={{ marginTop: 10, minHeight: 44, width: "100%" }}
-          onClick={() => resolveToken()}
-          disabled={!token.trim() || preview.isPending}
-        >
-          {preview.isPending ? "Loading preview…" : "Review check-in"}
-        </button>
-      </div>
+      ) : previewPending ? (
+        <div role="status" style={{ paddingTop: 10 }}>
+          Loading preview…
+        </div>
+      ) : (
+        <EmptyState />
+      )}
     </section>
   );
 }
@@ -383,10 +374,6 @@ function PreviewCard({
   onCancel: () => void;
   pending: boolean;
 }) {
-  const reference = displayReference(
-    preview.person.human_ref,
-    preview.person.simsv1_sevadar_id,
-  );
   const blockedGate = preview.gates.find(
     (gate) => gate.status === "BLOCKED" || gate.blocks_check_in,
   );
@@ -404,17 +391,15 @@ function PreviewCard({
         : "Attendance check in";
 
   return (
-    <div>
-      <div
-        role="status"
-        style={{
-          marginBottom: 14,
-          padding: 14,
-          borderRadius: 12,
-          border: "1px solid var(--line)",
-          background: hardBlocked ? "var(--danger-tint)" : "var(--surface-2)",
-        }}
-      >
+    <div
+      style={{
+        display: "flex",
+        flex: 1,
+        minHeight: 0,
+        flexDirection: "column",
+      }}
+    >
+      <div role="status" style={{ flexShrink: 0 }}>
         <h1
           style={{
             margin: 0,
@@ -458,30 +443,42 @@ function PreviewCard({
             {formatRecordedAt(
               preview.attendance_started_at,
               preview.centre_timezone,
-            )}{" "}
-            ({preview.centre_timezone})
+            )}
           </p>
         )}
       </div>
 
-      <PersonDetails preview={preview} reference={reference} />
+      <div
+        style={{
+          display: "flex",
+          flex: 1,
+          minHeight: 0,
+          flexDirection: "column",
+          overflowY: "auto",
+          paddingTop: 12,
+        }}
+      >
+        <PersonDetails preview={preview} fillPhoto={!refused} />
 
-      {preview.gates.some((gate) => gate.status !== "INFO") && (
-        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
-          {preview.gates
-            .filter((gate) => gate.status !== "INFO")
-            .map((gate) => (
-              <GateRow key={gate.code} gate={gate} />
-            ))}
-        </ul>
-      )}
+        {preview.gates.some((gate) => gate.status !== "INFO") && (
+          <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+            {preview.gates
+              .filter((gate) => gate.status !== "INFO")
+              .map((gate) => (
+                <GateRow key={gate.code} gate={gate} />
+              ))}
+          </ul>
+        )}
 
-      <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>
-        Pool seva: <strong>{preview.pool_seva ?? "None"}</strong>
-      </p>
+        {preview.pool_seva != null && (
+          <p style={{ fontSize: 16, margin: "12px 0 0" }}>
+            Pool seva: <strong>{preview.pool_seva}</strong>
+          </p>
+        )}
+      </div>
 
-      {!refused && (
-        <div className="row" style={{ gap: 8, marginTop: 14 }}>
+      {!refused ? (
+        <div className="row" style={{ gap: 8, marginTop: 14, flexShrink: 0 }}>
           <button
             className="btn btn-primary"
             type="button"
@@ -507,6 +504,10 @@ function PreviewCard({
             Cancel
           </button>
         </div>
+      ) : (
+        <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
+          <BackToSims />
+        </div>
       )}
     </div>
   );
@@ -514,20 +515,33 @@ function PreviewCard({
 
 function PersonDetails({
   preview,
-  reference,
+  fillPhoto = false,
 }: {
   preview: QrCheckInPreviewResponse;
-  reference: string;
+  fillPhoto?: boolean;
 }) {
   return (
-    <div>
+    <div
+      style={
+        fillPhoto
+          ? {
+              display: "flex",
+              flex: "1 1 auto",
+              minHeight: 120,
+              flexDirection: "column",
+            }
+          : undefined
+      }
+    >
       {preview.person.photo_url ? (
         <div
           role="img"
           aria-label="Sevadar photo"
           style={{
             width: "100%",
-            aspectRatio: "4 / 3",
+            minHeight: fillPhoto ? 120 : undefined,
+            flex: fillPhoto ? "1 1 auto" : undefined,
+            aspectRatio: fillPhoto ? undefined : "4 / 3",
             borderRadius: 12,
             backgroundImage: `url(${fileUrl(preview.person.photo_url)})`,
             backgroundPosition: "center",
@@ -540,7 +554,9 @@ function PersonDetails({
           aria-label="Sevadar photo"
           style={{
             width: "100%",
-            aspectRatio: "4 / 3",
+            minHeight: fillPhoto ? 120 : undefined,
+            flex: fillPhoto ? "1 1 auto" : undefined,
+            aspectRatio: fillPhoto ? undefined : "4 / 3",
             borderRadius: 12,
             display: "grid",
             placeItems: "center",
@@ -553,19 +569,9 @@ function PersonDetails({
           {preview.person.display_name.slice(0, 1).toUpperCase()}
         </div>
       )}
-      <div style={{ marginTop: 12 }}>
-        <strong style={{ display: "block", fontSize: 18 }}>
-          {preview.person.display_name}
-        </strong>
-        <span className="faint" style={{ fontSize: 12 }}>
-          {reference} · {preview.credential_kind} card
-        </span>
-        {preview.person.simsv1_card_id && (
-          <span className="faint" style={{ display: "block", fontSize: 12 }}>
-            SIMS v1 card ID: {preview.person.simsv1_card_id}
-          </span>
-        )}
-      </div>
+      <strong style={{ display: "block", marginTop: 12, fontSize: 24 }}>
+        {preview.person.display_name}
+      </strong>
     </div>
   );
 }
@@ -597,19 +603,19 @@ function OutcomeCard({
         : `⚠ ${outcome.message}`;
 
   return (
-    <div>
+    <div
+      style={{
+        display: "flex",
+        flex: 1,
+        minHeight: 0,
+        flexDirection: "column",
+      }}
+    >
       <div
         role="alert"
         style={{
-          marginTop: preview ? 14 : 0,
-          padding: 14,
-          borderRadius: 12,
-          background:
-            outcome.kind === "success"
-              ? "var(--ok-tint)"
-              : outcome.kind === "error"
-                ? "var(--danger-tint)"
-                : "var(--warn-tint)",
+          flexShrink: 0,
+          padding: "10px 0 0",
           color:
             outcome.kind === "success"
               ? "var(--ok)"
@@ -620,43 +626,41 @@ function OutcomeCard({
       >
         <h1 style={{ margin: 0, fontSize: 21 }}>{title}</h1>
         <p style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}>{message}</p>
-        {outcome.kind === "error" &&
-          outcome.message === "Sevadar not found" && (
-            <p style={{ margin: "6px 0 0" }}>Please check with office</p>
-          )}
-        {outcome.kind === "error" &&
-          outcome.message !== "Sevadar not found" && (
-            <p style={{ margin: "6px 0 0" }}>Please check with office</p>
-          )}
+        {outcome.kind === "error" && (
+          <p style={{ margin: "6px 0 0" }}>Please check with office</p>
+        )}
       </div>
       {preview && (
-        <PersonDetails
-          preview={preview}
-          reference={displayReference(
-            preview.person.human_ref,
-            preview.person.simsv1_sevadar_id,
-          )}
-        />
+        <div
+          style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingTop: 12 }}
+        >
+          <PersonDetails preview={preview} />
+        </div>
       )}
-      <div className="row" style={{ gap: 8, marginTop: 14 }}>
-        {onRetry && (
+      <div style={{ flexShrink: 0 }}>
+        <div className="row" style={{ gap: 8, marginTop: 14 }}>
+          {onRetry && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              style={{ minHeight: 44, flex: 1 }}
+              onClick={onRetry}
+            >
+              Retry
+            </button>
+          )}
           <button
-            className="btn btn-primary"
+            className="btn btn-ghost"
             type="button"
             style={{ minHeight: 44, flex: 1 }}
-            onClick={onRetry}
+            onClick={onNext}
           >
-            Retry
+            Scan next
           </button>
-        )}
-        <button
-          className="btn btn-ghost"
-          type="button"
-          style={{ minHeight: 44, flex: 1 }}
-          onClick={onNext}
-        >
-          Scan next
-        </button>
+        </div>
+        <div style={{ textAlign: "center" }}>
+          <BackToSims />
+        </div>
       </div>
     </div>
   );
