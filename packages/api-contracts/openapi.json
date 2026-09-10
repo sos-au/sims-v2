@@ -383,6 +383,45 @@
         "title": "AttendanceCorrectRequest",
         "type": "object"
       },
+      "AttendanceCorrectRequest": {
+        "description": "Supersede an attendance row with corrected times.",
+        "properties": {
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AttendanceCorrectRequest",
+        "type": "object"
+      },
       "AttendanceCreate": {
         "description": "Record manual attendance input for a sevadar.",
         "properties": {
@@ -1303,6 +1342,21 @@
           "status"
         ],
         "title": "AttendanceTodayStatus",
+        "type": "object"
+      },
+      "AttendanceVoidRequest": {
+        "description": "Void an attendance row \u2014 mandatory reason, append-only audit.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AttendanceVoidRequest",
         "type": "object"
       },
       "AttendanceVoidRequest": {
@@ -19080,6 +19134,7 @@
           },
           {
             "description": "Search by suburb, family member name or phone (digits)",
+            "description": "Search by suburb, family member name or phone (digits)",
             "in": "query",
             "name": "search",
             "required": false,
@@ -19093,6 +19148,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Search by suburb, family member name or phone (digits)",
               "description": "Search by suburb, family member name or phone (digits)",
               "title": "Search"
             }
@@ -19171,6 +19227,7 @@
           },
           {
             "description": "Search by suburb, family member name or phone (digits)",
+            "description": "Search by suburb, family member name or phone (digits)",
             "in": "query",
             "name": "search",
             "required": false,
@@ -19184,6 +19241,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Search by suburb, family member name or phone (digits)",
               "description": "Search by suburb, family member name or phone (digits)",
               "title": "Search"
             }
@@ -25094,6 +25152,7 @@
       },
       "patch": {
         "description": "Update an existing sangat person's contact / status fields.\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nupdates the linked family (Decision 031).",
+        "description": "Update an existing sangat person's contact / status fields.\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nupdates the linked family (Decision 031).",
         "operationId": "update_sangat_api_v1_sangat__sangat_id__patch",
         "parameters": [
           {
@@ -27111,6 +27170,130 @@
           }
         },
         "summary": "Attendance Today",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/correct": {
+      "post": {
+        "description": "Supersede one attendance row with corrected times linked to the original.",
+        "operationId": "correct_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__correct_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attendance_id",
+            "required": true,
+            "schema": {
+              "title": "Attendance Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceCorrectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Attendance",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/attendance/{attendance_id}/void": {
+      "post": {
+        "description": "Void one attendance row. Original provenance is preserved; row is excluded from counts.",
+        "operationId": "void_attendance_api_v1_sevadars__sevadar_id__attendance__attendance_id__void_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attendance_id",
+            "required": true,
+            "schema": {
+              "title": "Attendance Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceVoidRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Void Attendance",
         "tags": [
           "attendance"
         ]

@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EditSangatPage from "./page";
 
-const { updateMutate, useSangat } = vi.hoisted(() => ({
+const { updateMutate, assignMutate, useSangat } = vi.hoisted(() => ({
   updateMutate: vi.fn(),
+  assignMutate: vi.fn(),
   useSangat: vi.fn(),
 }));
+
 const baseSangat = {
   id: "sangat-1",
   first_name: "Aditi",
@@ -37,6 +40,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    message: vi.fn(),
+  },
+}));
+
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
     centre: { id: "centre-1", state: "VIC" },
@@ -46,9 +57,39 @@ vi.mock("@/components/centre-context", () => ({
 
 vi.mock("@/lib/sangat-api", () => ({
   useSangat,
-  useUpdateSangat: () => ({ mutate: updateMutate }),
-  useFamilies: () => ({ data: [] }),
-  useAssignFamily: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateSangat: () => ({
+    mutate: updateMutate,
+    mutateAsync: updateMutate,
+    isPending: false,
+  }),
+  useFamilies: () => ({
+    data: [
+      {
+        id: "family-2",
+        centre_id: "centre-1",
+        suburb: "Craigieburn",
+        sangat_count: 2,
+        sevadar_count: 0,
+        human_ref: "FAM-HBA-000002",
+        sangats: [
+          {
+            id: "s-2",
+            first_name: "Ravi",
+            last_name: "Patel",
+            is_sevadar: false,
+          },
+        ],
+      },
+    ],
+    isFetching: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useAssignFamily: () => ({
+    mutate: assignMutate,
+    mutateAsync: assignMutate,
+    isPending: false,
+  }),
   useUploadFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
   SANGAT_STATUS_OPTIONS: [
@@ -62,8 +103,16 @@ vi.mock("@/lib/sangat-api", () => ({
 }));
 
 vi.mock("@/components/suburb-input", () => ({
-  SuburbInput: (props: { placeholder?: string }) => (
-    <input placeholder={props.placeholder} />
+  SuburbInput: (props: {
+    placeholder?: string;
+    value?: string;
+    onChange?: (value: string) => void;
+  }) => (
+    <input
+      placeholder={props.placeholder}
+      value={props.value ?? ""}
+      onChange={(e) => props.onChange?.(e.target.value)}
+    />
   ),
 }));
 
@@ -77,15 +126,12 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.resetAllMocks();
+  vi.clearAllMocks();
 });
 
 describe("Sangat edit form", () => {
-  it("submits current member details from the edit form", () => {
-    updateMutate.mockImplementation(
-      (_form: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
-    );
+  it("submits current member details from the edit form", async () => {
+    updateMutate.mockResolvedValue({});
     render(<EditSangatPage />);
 
     expect(screen.queryByText("Profile photo")).not.toBeInTheDocument();
@@ -97,14 +143,86 @@ describe("Sangat edit form", () => {
     expect(screen.queryByText("Current occupation")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
-    expect(updateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ first_name: "Aditi", last_name: "Shah" }),
-      expect.objectContaining({
-        onSuccess: expect.any(Function),
-        onError: expect.any(Function),
-      }),
-    );
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ first_name: "Aditi", last_name: "Shah" }),
+      );
+    });
+    expect(assignMutate).not.toHaveBeenCalled();
   });
+
+  it("does not assign family until save changes", async () => {
+    const user = userEvent.setup();
+    updateMutate.mockResolvedValue({});
+    assignMutate.mockResolvedValue({});
+    render(<EditSangatPage />);
+
+    await user.click(
+      screen.getByRole("combobox", { name: "Find existing family" }),
+    );
+    fireEvent.mouseDown(
+      screen.getByText(
+        /Ravi Patel · Craigieburn · 2 member\(s\) · FAM-HBA-000002/,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Assign$/ }));
+
+    expect(assignMutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/Pending family:/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenCalled();
+      expect(assignMutate).toHaveBeenCalledWith({
+        family_id: "family-2",
+      });
+    });
+  });
+
+  it("submits household suburb updates with the edit form", async () => {
+    updateMutate.mockResolvedValue({});
+    render(<EditSangatPage />);
+
+    fireEvent.change(screen.getByPlaceholderText("Household suburb"), {
+      target: { value: "Reservoir" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ suburb: "Reservoir" }),
+      );
+    });
+    expect(assignMutate).not.toHaveBeenCalled();
+  });
+
+  it("stages new family until save changes", async () => {
+    updateMutate.mockResolvedValue({});
+    assignMutate.mockResolvedValue({});
+    render(<EditSangatPage />);
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Suburb for new one-person household"),
+      {
+        target: { value: "Broadmeadows" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /New family/ }));
+
+    expect(assignMutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/New family · Broadmeadows/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    await vi.waitFor(() => {
+      expect(assignMutate).toHaveBeenCalledWith({
+        suburb: "Broadmeadows",
+        state: "VIC",
+      });
+    });
+  });
+
   it.each([
     ["ACTIVE", "Active"],
     ["INACTIVE", "Inactive"],
@@ -112,11 +230,8 @@ describe("Sangat edit form", () => {
     ["OPTOUT", "Opted out"],
     ["MOVED_INTERSTATE", "Moved interstate"],
     ["UNREACHABLE_BY_PHONE", "Unreachable by phone"],
-  ])("submits the approved %s Sangat status", (value, label) => {
-    updateMutate.mockImplementation(
-      (_form: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
-    );
+  ])("submits the approved %s Sangat status", async (value, label) => {
+    updateMutate.mockResolvedValue({});
     render(<EditSangatPage />);
 
     const status = screen.getByLabelText("Status");
@@ -129,18 +244,16 @@ describe("Sangat edit form", () => {
     fireEvent.change(status, { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
-    expect(updateMutate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ status: value }),
-      expect.any(Object),
-    );
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: value }),
+      );
+    });
     cleanup();
   });
 
-  it("requires Pipeline fields when waitlist is selected", () => {
-    updateMutate.mockImplementation(
-      (_form: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
-    );
+  it("requires Pipeline fields when waitlist is selected", async () => {
+    updateMutate.mockResolvedValue({});
     render(<EditSangatPage />);
 
     fireEvent.click(
@@ -164,33 +277,33 @@ describe("Sangat edit form", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
-    expect(updateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        waitlist: {
-          on_waitlist: true,
-          email: "aditi@example.com",
-          birth_year: 1990,
-          current_occupation: "Engineer",
-        },
-      }),
-      expect.any(Object),
-    );
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          waitlist: {
+            on_waitlist: true,
+            email: "aditi@example.com",
+            birth_year: 1990,
+            current_occupation: "Engineer",
+          },
+        }),
+      );
+    });
   });
 
-  it("allows Active-Seva people to activate the waitlist without Pipeline fields", () => {
-    updateMutate.mockImplementation(
-      (_form: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
-    );
+  it("allows Active-Seva people to activate the waitlist without Pipeline fields", async () => {
+    updateMutate.mockResolvedValue({});
     render(<EditSangatPage />);
     fireEvent.click(
       screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
     );
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
-    expect(updateMutate).toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenCalled();
+    });
   });
 
-  it("does not overwrite existing Pipeline fields for unrelated Sangat edits", () => {
+  it("does not overwrite existing Pipeline fields for unrelated Sangat edits", async () => {
     useSangat.mockReturnValue({
       isLoading: false,
       data: {
@@ -206,10 +319,7 @@ describe("Sangat edit form", () => {
         },
       },
     });
-    updateMutate.mockImplementation(
-      (_form: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
-    );
+    updateMutate.mockResolvedValue({});
     render(<EditSangatPage />);
 
     fireEvent.change(screen.getByDisplayValue("Aditi"), {
@@ -217,12 +327,13 @@ describe("Sangat edit form", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
-    expect(updateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        first_name: "Aditi updated",
-        waitlist: { on_waitlist: true },
-      }),
-      expect.any(Object),
-    );
+    await vi.waitFor(() => {
+      expect(updateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          first_name: "Aditi updated",
+          waitlist: { on_waitlist: true },
+        }),
+      );
+    });
   });
 });

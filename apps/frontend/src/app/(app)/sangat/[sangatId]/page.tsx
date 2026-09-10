@@ -15,15 +15,16 @@ import { fileUrl } from "@/lib/api";
 import { auditLogHref } from "@/lib/audit-display";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { displayReference } from "@/lib/id-display";
-import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
+import { useSangat, useAssignFamily } from "@/lib/sangat-api";
 import { SANGAT_STATUS_LABELS } from "@/lib/sangat-api";
 import {
-  familyOptionLabel,
+  familyItemFromSangat,
   householdDisplayLabel,
   surnameFromMembers,
 } from "@/lib/family-utils";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import PersonDeleteDialog from "@/components/person-delete-dialog";
+import { FamilySearchCombobox } from "@/components/families/family-search-combobox";
 
 function fmtPhone(p?: string | null) {
   if (!p) return "—";
@@ -71,13 +72,16 @@ export default function SangatProfilePage() {
   const { data: m, isLoading, isError } = useSangat(params.sangatId);
   const { centreId } = useCentre();
   const { canInCentre } = useCurrentUser();
-  const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
   const [showDelete, setShowDelete] = React.useState(false);
   const canDelete = canInCentre("person.delete", m?.centre_id);
   const [newSuburb, setNewSuburb] = React.useState("");
+  const pinnedFamilies = React.useMemo(() => {
+    const current = familyItemFromSangat(m ?? { id: "", household: [] });
+    return current ? [current] : [];
+  }, [m]);
   if (!m) {
     return (
       <div className="page page-wide fade-in field-sheet field-sheet-profile">
@@ -296,27 +300,13 @@ export default function SangatProfilePage() {
                   className="row"
                   style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
                 >
-                  <select
-                    style={{
-                      border: "1px solid var(--line-strong)",
-                      borderRadius: 8,
-                      padding: "7px 10px",
-                      fontSize: 13,
-                      background: "var(--surface)",
-                      color: "var(--ink)",
-                      flex: 1,
-                      minWidth: 200,
-                    }}
+                  <FamilySearchCombobox
+                    centreId={centreId}
                     value={famChoice}
-                    onChange={(e) => setFamChoice(e.target.value)}
-                  >
-                    <option value="">Select a family…</option>
-                    {families?.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {familyOptionLabel(f)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(familyId) => setFamChoice(familyId)}
+                    pinnedFamilies={pinnedFamilies}
+                    style={{ flex: 1, minWidth: 200 }}
+                  />
                   <button
                     className="btn btn-sm"
                     disabled={!famChoice || assignFamily.isPending}

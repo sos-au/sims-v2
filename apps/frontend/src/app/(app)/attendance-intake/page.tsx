@@ -28,6 +28,7 @@ import {
   useIssueTemporaryCard,
   useTemporarySubjects,
 } from "@/lib/temporary-subjects-api";
+import { formatDisplayDateTime } from "@/lib/utils";
 
 const STATES: Array<IntakeState | "ALL"> = [
   "ALL",
@@ -98,6 +99,13 @@ export default function AttendanceIntakePage() {
   const createImport = useCreateAttendanceImport();
   const decide = useDecideAttendanceRecord();
   const publish = usePublishAttendanceRecord();
+
+  function clearAllFilters() {
+    setSearch("");
+    setState("SUGGESTIONS_READY");
+    setSelectedId(null);
+  }
+
   const effectiveSelectedId = records.some((record) => record.id === selectedId)
     ? selectedId
     : null;
@@ -337,6 +345,13 @@ export default function AttendanceIntakePage() {
               ))}
             </SelectContent>
           </Select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clearAllFilters}
+          >
+            Clear All
+          </button>
         </div>
         <div className="intake-layout">
           <div className="intake-list">
@@ -482,14 +497,14 @@ function ReviewPanel({
           <strong>Check-in</strong>
           <br />
           {record.event_time
-            ? new Date(record.event_time).toLocaleString()
+            ? (formatDisplayDateTime(record.event_time) ?? "Not supplied")
             : "Not supplied"}
         </span>
         <span>
           <strong>Check-out</strong>
           <br />
           {record.event_end_time
-            ? new Date(record.event_end_time).toLocaleString()
+            ? (formatDisplayDateTime(record.event_end_time) ?? "Not supplied")
             : "Not supplied"}
         </span>
       </div>

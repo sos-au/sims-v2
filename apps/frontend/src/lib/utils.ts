@@ -136,26 +136,24 @@ function formatDateValue(
   }
 }
 
+/** Fixed UI date display: DD/MM/YYYY. API/storage values remain ISO. */
 export function formatDisplayDate(
   value: DateValue,
   timeZone?: string,
 ): string | null {
   return formatDateValue(
     value,
-    { day: "2-digit", month: "short", year: "numeric" },
+    { day: "2-digit", month: "2-digit", year: "numeric" },
     timeZone,
   );
 }
 
+/** Same DD/MM/YYYY contract as {@link formatDisplayDate}. */
 export function formatDisplayDateLong(
   value: DateValue,
   timeZone?: string,
 ): string | null {
-  return formatDateValue(
-    value,
-    { day: "numeric", month: "long", year: "numeric" },
-    timeZone,
-  );
+  return formatDisplayDate(value, timeZone);
 }
 
 export function formatDisplayDateTime(
@@ -166,7 +164,7 @@ export function formatDisplayDateTime(
     value,
     {
       day: "2-digit",
-      month: "short",
+      month: "2-digit",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",

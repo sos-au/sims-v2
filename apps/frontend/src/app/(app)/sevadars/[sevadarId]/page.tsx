@@ -51,8 +51,14 @@ import {
   useAttendance,
   useAttendanceToday,
   useCheckoutAttendance,
+  useCorrectAttendance,
   useRecordAttendance,
+  useVoidAttendance,
 } from "@/lib/attendance-api";
+import {
+  ATTENDANCE_CORRECT_ACTION_LABEL,
+  ATTENDANCE_VOID_ACTION_LABEL,
+} from "@/lib/attendance-labels";
 import {
   formatDisplayDate,
   formatDisplayTime,
@@ -491,8 +497,12 @@ export default function SevadarProfilePage() {
             homeCentreName={centreName}
           />
         )}
-        {tab === "Attendance" && (
-          <Attendance sevadarId={s.id} timeZone={displayTimeZone} />
+        {tab === "Attendance" && s.centre_id && (
+          <Attendance
+            sevadarId={s.id}
+            centreId={s.centre_id}
+            timeZone={displayTimeZone}
+          />
         )}
         {tab === "Documents" && (
           <Documents
@@ -1549,7 +1559,7 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** Record attendance for a chosen past date (date picker + Add). */
+/** Record attendance for a chosen past date and time. */
 function AddByDate({
   sevadarId,
   timeZone,
@@ -1559,19 +1569,34 @@ function AddByDate({
 }) {
   const record = useRecordAttendance(sevadarId);
   const [d, setD] = React.useState("");
+  const [t, setT] = React.useState("12:00");
   const today = getTodayIsoDate(timeZone);
+  const fieldStyle: React.CSSProperties = {
+    height: 30,
+    padding: "0 8px",
+    borderRadius: 8,
+    border: "1px solid var(--line)",
+    background: "var(--surface)",
+    fontSize: 12.5,
+    color: "var(--ink)",
+  };
   const add = () => {
     if (!d) return;
+    if (!t) {
+      toast.error("Time is required");
+      return;
+    }
     if (d > today) {
       toast.error("Attendance date cannot be in the future");
       return;
     }
     record.mutate(
-      { start_time: `${d}T12:00:00` },
+      { start_time: `${d}T${t}:00` },
       {
         onSuccess: () => {
           toast.success("Attendance added");
           setD("");
+          setT("12:00");
         },
         onError: (e: unknown) =>
           toast.error(
@@ -1583,29 +1608,308 @@ function AddByDate({
     );
   };
   return (
-    <div className="row" style={{ gap: 6 }}>
+    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
       <input
         type="date"
+        aria-label="Attendance date"
         value={d}
         max={today}
         onChange={(e) => setD(e.target.value)}
-        style={{
-          height: 30,
-          padding: "0 8px",
-          borderRadius: 8,
-          border: "1px solid var(--line)",
-          background: "var(--surface)",
-          fontSize: 12.5,
-          color: "var(--ink)",
-        }}
+        style={fieldStyle}
+      />
+      <input
+        type="time"
+        aria-label="Attendance time"
+        value={t}
+        onChange={(e) => setT(e.target.value)}
+        style={fieldStyle}
       />
       <button
         className="btn btn-ghost btn-sm"
         onClick={add}
-        disabled={!d || record.isPending}
+        disabled={!d || !t || record.isPending}
       >
-        <Icon name="plus" style={{ width: 14, height: 14 }} /> Add date
+        <Icon name="plus" style={{ width: 14, height: 14 }} /> Add
       </button>
+    </div>
+  );
+}
+
+function toAttendanceInputParts(
+  value: string | null | undefined,
+  timeZone?: string,
+): { date: string; time: string } {
+  if (!value) return { date: "", time: "12:00" };
+  const normalised = value.includes("T") ? value : `${value}T00:00:00`;
+  const parsed = /[zZ]|[+-]\d{2}:?\d{2}$/.test(normalised)
+    ? new Date(normalised)
+    : new Date(`${normalised.replace(" ", "T")}Z`);
+  if (Number.isNaN(parsed.getTime())) return { date: "", time: "12:00" };
+  const parts = new Intl.DateTimeFormat("en-AU", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(parsed);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return {
+    date: `${read("year")}-${read("month")}-${read("day")}`,
+    time: `${read("hour").padStart(2, "0")}:${read("minute").padStart(2, "0")}`,
+  };
+}
+
+function AttendanceRow({
+  record,
+  sevadarId,
+  timeZone,
+  canVoid,
+  canCorrect,
+}: {
+  record: AttendanceRecord;
+  sevadarId: string;
+  timeZone?: string;
+  canVoid: boolean;
+  canCorrect: boolean;
+}) {
+  const voidMutation = useVoidAttendance(sevadarId);
+  const correctMutation = useCorrectAttendance(sevadarId);
+  const [mode, setMode] = React.useState<"none" | "void" | "correct">("none");
+  const [reason, setReason] = React.useState("");
+  const startParts = React.useMemo(
+    () => toAttendanceInputParts(record.start_time, timeZone),
+    [record.start_time, timeZone],
+  );
+  const endParts = React.useMemo(
+    () => toAttendanceInputParts(record.end_time, timeZone),
+    [record.end_time, timeZone],
+  );
+  const [startDate, setStartDate] = React.useState(startParts.date);
+  const [startTime, setStartTime] = React.useState(startParts.time);
+  const [endDate, setEndDate] = React.useState(endParts.date);
+  const [endTime, setEndTime] = React.useState(endParts.time);
+  const badge = ATT_BADGE[record.source];
+  const dur = fmtDuration(record.duration_minutes);
+  const busy = voidMutation.isPending || correctMutation.isPending;
+  const fieldStyle: React.CSSProperties = {
+    width: "100%",
+    height: 30,
+    padding: "0 8px",
+    borderRadius: 8,
+    border: "1px solid var(--line)",
+    background: "var(--surface)",
+    fontSize: 12.5,
+    color: "var(--ink)",
+  };
+
+  const resetPanel = () => {
+    setMode("none");
+    setReason("");
+    setStartDate(startParts.date);
+    setStartTime(startParts.time);
+    setEndDate(endParts.date);
+    setEndTime(endParts.time);
+  };
+
+  const submitVoid = () => {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      toast.error("Enter a reason before voiding");
+      return;
+    }
+    voidMutation.mutate(
+      { attendanceId: record.id, body: { reason: trimmed } },
+      {
+        onSuccess: () => {
+          toast.success("Attendance voided");
+          resetPanel();
+        },
+        onError: () => toast.error("Could not void attendance"),
+      },
+    );
+  };
+
+  const submitCorrect = () => {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      toast.error("Enter a reason before correcting");
+      return;
+    }
+    if (!startDate || !startTime) {
+      toast.error("Start date and time are required");
+      return;
+    }
+    const body: {
+      reason: string;
+      start_time: string;
+      end_time?: string;
+    } = {
+      reason: trimmed,
+      start_time: `${startDate}T${startTime}:00`,
+    };
+    if (endDate && endTime) body.end_time = `${endDate}T${endTime}:00`;
+    correctMutation.mutate(
+      { attendanceId: record.id, body },
+      {
+        onSuccess: () => {
+          toast.success("Attendance corrected");
+          resetPanel();
+        },
+        onError: () => toast.error("Could not correct attendance"),
+      },
+    );
+  };
+
+  return (
+    <div className="card card-pad" style={{ padding: "10px 14px" }}>
+      <div
+        className="row"
+        style={{ justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
+            {formatDisplayDate(record.start_time, timeZone) ?? "—"}
+          </div>
+          <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
+            {formatDisplayTime(record.start_time, timeZone) ?? ""}
+            {record.end_time
+              ? ` – ${formatDisplayTime(record.end_time, timeZone) ?? ""}`
+              : ""}
+            {dur ? ` · ${dur}` : ""}
+            {record.seva_area ? ` · ${record.seva_area}` : ""}
+          </div>
+        </div>
+        <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+          {canCorrect && mode === "none" && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setMode("correct")}
+              disabled={busy}
+            >
+              {ATTENDANCE_CORRECT_ACTION_LABEL}
+            </button>
+          )}
+          {canVoid && mode === "none" && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setMode("void")}
+              disabled={busy}
+            >
+              {ATTENDANCE_VOID_ACTION_LABEL}
+            </button>
+          )}
+          <Badge kind={badge.kind}>{badge.label}</Badge>
+        </div>
+      </div>
+
+      {mode !== "none" && (
+        <div
+          className="col"
+          style={{
+            gap: 8,
+            marginTop: 12,
+            paddingTop: 12,
+            borderTop: "1px solid var(--line)",
+          }}
+        >
+          <label className="col" style={{ gap: 4 }}>
+            <span className="faint" style={{ fontSize: 12 }}>
+              Reason (required)
+            </span>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              style={{
+                ...fieldStyle,
+                height: "auto",
+                padding: "8px",
+                resize: "vertical",
+              }}
+              placeholder={
+                mode === "void"
+                  ? "Why should this record be voided?"
+                  : "Why are these times being corrected?"
+              }
+            />
+          </label>
+
+          {mode === "correct" && (
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <label className="col" style={{ gap: 4, minWidth: 140 }}>
+                <span className="faint" style={{ fontSize: 12 }}>
+                  Start
+                </span>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    type="date"
+                    aria-label="Corrected start date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    style={fieldStyle}
+                  />
+                  <input
+                    type="time"
+                    aria-label="Corrected start time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    style={fieldStyle}
+                  />
+                </div>
+              </label>
+              <label className="col" style={{ gap: 4, minWidth: 140 }}>
+                <span className="faint" style={{ fontSize: 12 }}>
+                  End (optional)
+                </span>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    type="date"
+                    aria-label="Corrected end date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    style={fieldStyle}
+                  />
+                  <input
+                    type="time"
+                    aria-label="Corrected end time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    style={fieldStyle}
+                  />
+                </div>
+              </label>
+            </div>
+          )}
+
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={mode === "void" ? submitVoid : submitCorrect}
+              disabled={busy}
+            >
+              {busy
+                ? "Saving…"
+                : mode === "void"
+                  ? `Confirm ${ATTENDANCE_VOID_ACTION_LABEL.toLowerCase()}`
+                  : "Save correction"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={resetPanel}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1617,14 +1921,19 @@ function AddByDate({
  */
 function Attendance({
   sevadarId,
+  centreId,
   timeZone,
 }: {
   sevadarId: string;
+  centreId: string;
   timeZone?: string;
 }) {
+  const { canInCentre } = useCurrentUser();
   const { data, isLoading } = useAttendance(sevadarId, { limit: 100 });
   const summary = data?.summary;
   const items = data?.items ?? [];
+  const canVoid = canInCentre("attendance.delete", centreId);
+  const canCorrect = canInCentre("attendance.write", centreId);
 
   return (
     <Section
@@ -1670,46 +1979,16 @@ function Attendance({
         </div>
       ) : (
         <div className="col" style={{ gap: 8 }}>
-          {items.map((a) => {
-            const badge = ATT_BADGE[a.source];
-            const dur = fmtDuration(a.duration_minutes);
-            return (
-              <div
-                key={a.id}
-                className="card card-pad"
-                style={{ padding: "10px 14px" }}
-              >
-                <div
-                  className="row"
-                  style={{ justifyContent: "space-between", gap: 10 }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        fontSize: 13.5,
-                        color: "var(--ink)",
-                      }}
-                    >
-                      {formatDisplayDate(a.start_time, timeZone) ?? "—"}
-                    </div>
-                    <div
-                      className="faint"
-                      style={{ fontSize: 12, marginTop: 2 }}
-                    >
-                      {formatDisplayTime(a.start_time, timeZone) ?? ""}
-                      {a.end_time
-                        ? ` – ${formatDisplayTime(a.end_time, timeZone) ?? ""}`
-                        : ""}
-                      {dur ? ` · ${dur}` : ""}
-                      {a.seva_area ? ` · ${a.seva_area}` : ""}
-                    </div>
-                  </div>
-                  <Badge kind={badge.kind}>{badge.label}</Badge>
-                </div>
-              </div>
-            );
-          })}
+          {items.map((a) => (
+            <AttendanceRow
+              key={a.id}
+              record={a}
+              sevadarId={sevadarId}
+              timeZone={timeZone}
+              canVoid={canVoid}
+              canCorrect={canCorrect}
+            />
+          ))}
           {data && data.total > items.length && (
             <p className="faint" style={{ fontSize: 12, marginTop: 4 }}>
               Showing the {items.length} most recent of{" "}
@@ -1740,17 +2019,7 @@ function Documents({
   const [documentDate, setDocumentDate] = React.useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
 
-  function handleUpload(e: React.FormEvent) {
-    e.preventDefault();
-    const file = fileRef.current?.files?.[0];
-    if (!file) {
-      toast.error("Choose a file first");
-      return;
-    }
-    if (!documentTypeId) {
-      toast.error("Choose a document type");
-      return;
-    }
+  function performUpload(file: File) {
     upload.mutate(
       { file, documentTypeId, documentDate: documentDate || null },
       {
@@ -1767,6 +2036,32 @@ function Documents({
         },
       },
     );
+  }
+
+  function handleUpload(e: React.FormEvent) {
+    e.preventDefault();
+    const file = fileRef.current?.files?.[0];
+    if (!file) {
+      toast.error("Choose a file first");
+      return;
+    }
+    if (!documentTypeId) {
+      toast.error("Choose a document type");
+      return;
+    }
+
+    const docType = types.find((t) => t.id === documentTypeId);
+    const existing = docs.find((d) => d.document_type_id === documentTypeId);
+    if (existing && docType && !docType.allows_multiple) {
+      const filename = existing.original_filename ?? "current file";
+      const ok = window.confirm(
+        `A ${docType.name} document is already on file (${filename}). ` +
+          "Uploading will replace it. The previous file is archived, not deleted. Continue?",
+      );
+      if (!ok) return;
+    }
+
+    performUpload(file);
   }
 
   function handleDelete(id: string) {

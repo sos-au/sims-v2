@@ -11,6 +11,7 @@ import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
+import { FamilySearchCombobox } from "@/components/families/family-search-combobox";
 import { useCentre } from "@/components/centre-context";
 import { fullName } from "@/components/primitives";
 import { SuburbInput } from "@/components/suburb-input";
@@ -19,19 +20,20 @@ import { formatApiError } from "@/lib/api-error";
 import {
   useSangat,
   useUpdateSangat,
-  useFamilies,
   useAssignFamily,
   SANGAT_STATUS_OPTIONS,
   type SangatUpdate,
 } from "@/lib/sangat-api";
 import type {
   ContactPreference,
+  FamilyItem,
   Gender,
   SangatDetail,
   SangatStatus,
   Title,
 } from "@/lib/api-types";
 import {
+  familyItemFromSangat,
   familyOptionLabel,
   householdDisplayLabel,
   surnameFromMembers,
@@ -99,6 +101,10 @@ export default function EditSangatPage() {
   );
 }
 
+type PendingFamilyChange =
+  | { kind: "existing"; family_id: string; label: string }
+  | { kind: "new"; suburb: string };
+
 function sangatToForm(sangat: SangatDetail): SangatUpdate {
   return {
     first_name: sangat.first_name ?? "",
@@ -108,6 +114,7 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     gender: (sangat.gender as Gender) ?? null,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
+    suburb: sangat.suburb ?? "",
     status: sangat.status,
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
@@ -132,10 +139,14 @@ function EditSangatForm({
   const update = useUpdateSangat(sangatId);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const { centre, centreId } = useCentre();
-  const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(sangatId);
   const [famChoice, setFamChoice] = React.useState("");
+  const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
+    null,
+  );
   const [newSuburb, setNewSuburb] = React.useState("");
+  const [pendingFamily, setPendingFamily] =
+    React.useState<PendingFamilyChange | null>(null);
   const [form, setForm] = React.useState<SangatUpdate>(() =>
     sangatToForm(sangat),
   );
@@ -160,7 +171,31 @@ function EditSangatForm({
   const displayName = [firstName, middleName, lastName].some(Boolean)
     ? fullName(firstName, lastName, middleName)
     : "Sangat";
-  const onSave = () => {
+
+  const pendingFamilyLabel = React.useMemo(() => {
+    if (!pendingFamily) return null;
+    if (pendingFamily.kind === "new") {
+      return `New family · ${pendingFamily.suburb}`;
+    }
+    return pendingFamily.label;
+  }, [pendingFamily]);
+
+  const pinnedFamilies = React.useMemo(() => {
+    const current = familyItemFromSangat(sangat);
+    return current ? [current] : [];
+  }, [sangat]);
+
+  const householdMembers = React.useMemo(() => {
+    const family = familyItemFromSangat(sangat);
+    return family?.sangats ?? [];
+  }, [sangat]);
+
+  const familyChangeNeeded =
+    pendingFamily !== null &&
+    (pendingFamily.kind === "new" ||
+      pendingFamily.family_id !== (sangat.family_id ?? null));
+
+  const onSave = async () => {
     setSubmitError(null);
     const waitlist = form.waitlist;
     const requiresPipelineFields =
@@ -175,34 +210,43 @@ function EditSangatForm({
       return toast.error(
         "Current occupation is required for the seva waitlist",
       );
-    // Only report a waitlist move when the flag actually changed; an ordinary
-    // edit must not claim the person was removed from a list they were not on.
+
     const wasOnWaitlist = sangat.on_waitlist;
     const nowOnWaitlist = !!waitlist?.on_waitlist;
-    update.mutate(form, {
-      onSuccess: (data) => {
-        if (wasOnWaitlist && !nowOnWaitlist) {
-          toast.success("Removed from seva waitlist");
-        } else if (!wasOnWaitlist && nowOnWaitlist) {
-          toast.success(
-            data?.sevadar?.status === "Pipeline"
-              ? "Added to seva waitlist as Pipeline"
-              : "Added to seva waitlist",
-          );
+    try {
+      const data = await update.mutateAsync(form);
+      if (familyChangeNeeded && pendingFamily) {
+        if (pendingFamily.kind === "existing") {
+          await assignFamily.mutateAsync({
+            family_id: pendingFamily.family_id,
+          });
         } else {
-          toast.success("Sangat person updated");
+          await assignFamily.mutateAsync({
+            suburb: pendingFamily.suburb,
+            ...(centre?.state ? { state: centre.state } : {}),
+          });
         }
-        router.push(`/sangat/${sangatId}`);
-      },
-      onError: (error) => {
-        const message = formatApiError(
-          error,
-          "Could not save changes. Check the fields and try again.",
+      }
+      if (wasOnWaitlist && !nowOnWaitlist) {
+        toast.success("Removed from seva waitlist");
+      } else if (!wasOnWaitlist && nowOnWaitlist) {
+        toast.success(
+          data?.sevadar?.status === "Pipeline"
+            ? "Added to seva waitlist as Pipeline"
+            : "Added to seva waitlist",
         );
-        setSubmitError(message);
-        toast.error(message);
-      },
-    });
+      } else {
+        toast.success("Sangat person updated");
+      }
+      router.push(`/sangat/${sangatId}`);
+    } catch (error) {
+      const message = formatApiError(
+        error,
+        "Could not save changes. Check the fields and try again.",
+      );
+      setSubmitError(message);
+      toast.error(message);
+    }
   };
 
   return (
@@ -295,11 +339,12 @@ function EditSangatForm({
             </select>
           </Field>
           <Field label="Household suburb">
-            <input
-              style={{ ...inputStyle, opacity: 0.85 }}
-              value={sangat.suburb ?? ""}
-              readOnly
-              placeholder="Set via family assign"
+            <SuburbInput
+              value={form.suburb ?? ""}
+              onChange={(value) => set("suburb", value)}
+              state={centre?.state}
+              style={inputStyle}
+              placeholder="Household suburb"
             />
           </Field>
           <Field label="Mobile">
@@ -422,53 +467,87 @@ function EditSangatForm({
           Family
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Every sangat person belongs to a household. Join an existing family or
-          create a new one with a suburb.
+          Every sangat person belongs to a household. Update the household
+          suburb above for everyone in this family, join another family, or
+          create a new one-person household below. Family membership changes
+          apply when you save.
         </p>
-        <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
-          Current family:{" "}
-          {sangat.family_id ? (
-            <span
-              style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}
-            >
-              {householdLabel ?? "—"}
-              {sangat.suburb ? ` · ${sangat.suburb}` : ""}
+        {householdMembers.length > 0 ? (
+          <p className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
+            Household members:{" "}
+            <span style={{ color: "var(--ink)", fontWeight: 600 }}>
+              {householdMembers
+                .map((member) =>
+                  [member.first_name, member.last_name].filter(Boolean).join(" "),
+                )
+                .filter(Boolean)
+                .join(", ")}
             </span>
+          </p>
+        ) : null}
+        <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
+          {pendingFamily ? (
+            <>
+              Pending family:{" "}
+              <span
+                style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}
+              >
+                {pendingFamilyLabel}
+              </span>
+              <span style={{ marginLeft: 8 }}>
+                (current:{" "}
+                {sangat.family_id
+                  ? `${householdLabel ?? "—"}${sangat.suburb ? ` · ${sangat.suburb}` : ""}`
+                  : "none"}
+                )
+              </span>
+            </>
           ) : (
-            <span>None (assign required)</span>
+            <>
+              Current family:{" "}
+              {sangat.family_id ? (
+                <span
+                  style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}
+                >
+                  {householdLabel ?? "—"}
+                  {sangat.suburb ? ` · ${sangat.suburb}` : ""}
+                </span>
+              ) : (
+                <span>None (assign required)</span>
+              )}
+            </>
           )}
         </div>
         <div
           className="row"
           style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}
         >
-          <select
-            style={{ ...inputStyle, width: "auto", minWidth: 280, flex: 1 }}
+          <FamilySearchCombobox
+            centreId={centreId}
             value={famChoice}
-            onChange={(e) => setFamChoice(e.target.value)}
-          >
-            <option value="">Select an existing family…</option>
-            {families?.map((f) => (
-              <option key={f.id} value={f.id}>
-                {familyOptionLabel(f)}
-              </option>
-            ))}
-          </select>
+            onChange={(familyId, family) => {
+              setFamChoice(familyId);
+              setSelectedFamily(family);
+            }}
+            pinnedFamilies={pinnedFamilies}
+            style={{ flex: 1, minWidth: 280 }}
+          />
           <button
             className="btn"
-            disabled={!famChoice || assignFamily.isPending}
-            onClick={() =>
-              assignFamily.mutate(
-                { family_id: famChoice },
-                {
-                  onSuccess: () => {
-                    toast.success("Family assigned");
-                    setFamChoice("");
-                  },
-                  onError: () => toast.error("Could not assign family"),
-                },
-              )
-            }
+            disabled={!famChoice}
+            onClick={() => {
+              setPendingFamily({
+                kind: "existing",
+                family_id: famChoice,
+                label: selectedFamily
+                  ? familyOptionLabel(selectedFamily)
+                  : "Selected family",
+              });
+              setNewSuburb("");
+              setFamChoice("");
+              setSelectedFamily(null);
+              toast.message("Family change staged — save to apply");
+            }}
           >
             Assign
           </button>
@@ -488,24 +567,18 @@ function EditSangatForm({
               onChange={setNewSuburb}
               state={centre?.state}
               style={inputStyle}
-              placeholder="Suburb for new family"
+              placeholder="Suburb for new one-person household"
             />
           </div>
           <button
             className="btn btn-ghost"
-            disabled={assignFamily.isPending || !newSuburb.trim()}
-            onClick={() =>
-              assignFamily.mutate(
-                { suburb: newSuburb.trim() },
-                {
-                  onSuccess: () => {
-                    toast.success("New family created");
-                    setNewSuburb("");
-                  },
-                  onError: () => toast.error("Could not create family"),
-                },
-              )
-            }
+            disabled={!newSuburb.trim()}
+            onClick={() => {
+              const suburb = newSuburb.trim();
+              setPendingFamily({ kind: "new", suburb });
+              setFamChoice("");
+              toast.message("New family staged — save to apply");
+            }}
           >
             <Icon name="plus" /> New family
           </button>
@@ -545,10 +618,13 @@ function EditSangatForm({
         </Link>
         <button
           className="btn btn-primary"
-          disabled={update.isPending}
-          onClick={onSave}
+          disabled={update.isPending || assignFamily.isPending}
+          onClick={() => void onSave()}
         >
-          <Icon name="check" /> {update.isPending ? "Saving…" : "Save changes"}
+          <Icon name="check" />{" "}
+          {update.isPending || assignFamily.isPending
+            ? "Saving…"
+            : "Save changes"}
         </button>
       </div>
     </div>

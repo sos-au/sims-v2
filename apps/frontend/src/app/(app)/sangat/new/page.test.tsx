@@ -60,7 +60,7 @@ describe("Sangat creation form", () => {
 
     expect(screen.getByText("Phone-tree form")).toBeInTheDocument();
     expect(
-      screen.getByText("Optional. Upload after creating this person."),
+      screen.getByText("Optional. Uploaded when you save this person."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/profile photo/i)).not.toBeInTheDocument();
     expect(
@@ -162,5 +162,31 @@ describe("Sangat creation form", () => {
       }),
       expect.any(Object),
     );
+  });
+
+  it("lets the operator remove a staged phone-tree form before save", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    const file = new File(["phone tree"], "phone-tree.pdf", {
+      type: "application/pdf",
+    });
+    const input = screen.getByLabelText("Upload household phone-tree form");
+    await user.upload(input, file);
+
+    expect(screen.getByText(/phone-tree\.pdf/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(screen.queryByText(/phone-tree\.pdf/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Optional. Uploaded when you save this person."),
+    ).toBeInTheDocument();
   });
 });
