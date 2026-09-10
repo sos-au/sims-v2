@@ -93,7 +93,9 @@ describe("QrCheckIn", () => {
       expect.anything(),
     );
     expect(replaceState).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: "Attendance check in" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Attendance check in" }),
+    ).toBeVisible();
   });
 
   it("posts checkout for an open attendance session and shows the result", async () => {
@@ -131,7 +133,9 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(screen.getByRole("heading", { name: "Attendance not recorded" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
     expect(screen.getByText(/checkin cancelled/)).toBeVisible();
     expect(checkInMutate).not.toHaveBeenCalled();
     expect(checkOutMutate).not.toHaveBeenCalled();
@@ -150,7 +154,9 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
     await user.click(screen.getByRole("button", { name: "Checkin" }));
 
-    expect(screen.getByRole("heading", { name: "Attendance not recorded" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
     expect(screen.getByText(/Sevadar not found/)).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
@@ -169,7 +175,9 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
     await user.click(screen.getByRole("button", { name: "Checkout" }));
 
-    expect(screen.getByRole("heading", { name: "Attendance not recorded" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
     expect(screen.getByText(/Sevadar not found/)).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
   });
@@ -205,7 +213,9 @@ describe("QrCheckIn", () => {
 
     render(<QrCheckIn initialToken="opaque-token" />);
 
-    expect(screen.getByRole("button", { name: "Checking out…" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Checking out…" }),
+    ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
   });
 });

@@ -88,7 +88,11 @@ function GateRow({ gate }: { gate: CheckInGateRead }) {
 }
 
 type Outcome =
-  | { kind: "success"; action: "checkin" | "checkout"; record: AttendanceRecord }
+  | {
+      kind: "success";
+      action: "checkin" | "checkout";
+      record: AttendanceRecord;
+    }
   | { kind: "cancelled"; action: "checkin" | "checkout" }
   | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
@@ -110,47 +114,48 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [resolvedToken, setResolvedToken] = React.useState("");
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const tokenInputRef = React.useRef<HTMLInputElement>(null);
-  const {
-    mutate: previewMutate,
-    isPending: previewPending,
-  } = usePreviewQrCredential();
+  const { mutate: previewMutate, isPending: previewPending } =
+    usePreviewQrCredential();
   const checkIn = useQrCheckIn();
   const checkOut = useQrCheckOut();
   const previewGenerationRef = React.useRef(0);
   const initialTokenHandled = React.useRef<string | null>(null);
 
-  const resolveToken = React.useCallback((rawValue?: string) => {
-    const nextToken = extractQrToken(rawValue ?? token);
-    if (!nextToken) {
-      setOutcome({
-        kind: "error",
-        message: "Enter or scan a QR token first.",
-        retryable: false,
-      });
-      return;
-    }
-    setToken(nextToken);
-    setResolved(null);
-    setResolvedToken("");
-    setOutcome(null);
-    const requestGeneration = ++previewGenerationRef.current;
-    previewMutate(
-      { token: nextToken },
-      {
-        onSuccess: (result) => {
-          if (previewGenerationRef.current !== requestGeneration) return;
-          setResolved(result);
-          setResolvedToken(nextToken);
+  const resolveToken = React.useCallback(
+    (rawValue?: string) => {
+      const nextToken = extractQrToken(rawValue ?? token);
+      if (!nextToken) {
+        setOutcome({
+          kind: "error",
+          message: "Enter or scan a QR token first.",
+          retryable: false,
+        });
+        return;
+      }
+      setToken(nextToken);
+      setResolved(null);
+      setResolvedToken("");
+      setOutcome(null);
+      const requestGeneration = ++previewGenerationRef.current;
+      previewMutate(
+        { token: nextToken },
+        {
+          onSuccess: (result) => {
+            if (previewGenerationRef.current !== requestGeneration) return;
+            setResolved(result);
+            setResolvedToken(nextToken);
+          },
+          onError: (requestError) => {
+            if (previewGenerationRef.current !== requestGeneration) return;
+            setOutcome(
+              requestErrorOutcome(requestError, "Could not load preview."),
+            );
+          },
         },
-        onError: (requestError) => {
-          if (previewGenerationRef.current !== requestGeneration) return;
-          setOutcome(
-            requestErrorOutcome(requestError, "Could not load preview."),
-          );
-        },
-      },
-    );
-  }, [previewMutate, token]);
+      );
+    },
+    [previewMutate, token],
+  );
 
   const initialTokenValue = React.useMemo(
     () => extractQrToken(initialToken ?? ""),
@@ -211,7 +216,8 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     if (!resolved || checkIn.isPending || checkOut.isPending) return;
     setOutcome({
       kind: "cancelled",
-      action: resolved.attendance_status === "CHECKED_IN" ? "checkout" : "checkin",
+      action:
+        resolved.attendance_status === "CHECKED_IN" ? "checkout" : "checkin",
     });
   }
 
@@ -242,7 +248,11 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         <OutcomeCard
           outcome={outcome}
           preview={resolved}
-          onRetry={outcome.kind === "error" && outcome.retryable ? () => resolveToken() : undefined}
+          onRetry={
+            outcome.kind === "error" && outcome.retryable
+              ? () => resolveToken()
+              : undefined
+          }
           onNext={resetForNext}
         />
       ) : resolved ? (
@@ -358,7 +368,13 @@ function PreviewCard({
           {heading}
         </h1>
         {hardBlocked ? (
-          <p style={{ margin: "10px 0 0", fontWeight: 800, color: "var(--danger)" }}>
+          <p
+            style={{
+              margin: "10px 0 0",
+              fontWeight: 800,
+              color: "var(--danger)",
+            }}
+          >
             DO NOT ENTER
             <br />
             <span style={{ fontWeight: 600 }}>Please Turn Back</span>
@@ -380,7 +396,12 @@ function PreviewCard({
         ) : null}
         {!refused && checkedIn && (
           <p className="faint" style={{ margin: "10px 0 0" }}>
-            Checked in at {formatRecordedAt(preview.attendance_started_at, preview.centre_timezone)} ({preview.centre_timezone})
+            Checked in at{" "}
+            {formatRecordedAt(
+              preview.attendance_started_at,
+              preview.centre_timezone,
+            )}{" "}
+            ({preview.centre_timezone})
           </p>
         )}
       </div>
@@ -407,11 +428,7 @@ function PreviewCard({
             className="btn btn-primary"
             type="button"
             style={{ minHeight: 44, flex: 1 }}
-            onClick={
-              checkedIn
-                ? onCheckOut
-                : onCheckIn
-            }
+            onClick={checkedIn ? onCheckOut : onCheckIn}
             disabled={pending}
           >
             {pending
@@ -545,12 +562,14 @@ function OutcomeCard({
       >
         <h1 style={{ margin: 0, fontSize: 21 }}>{title}</h1>
         <p style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}>{message}</p>
-        {outcome.kind === "error" && outcome.message === "Sevadar not found" && (
-          <p style={{ margin: "6px 0 0" }}>Please check with office</p>
-        )}
-        {outcome.kind === "error" && outcome.message !== "Sevadar not found" && (
-          <p style={{ margin: "6px 0 0" }}>Please check with office</p>
-        )}
+        {outcome.kind === "error" &&
+          outcome.message === "Sevadar not found" && (
+            <p style={{ margin: "6px 0 0" }}>Please check with office</p>
+          )}
+        {outcome.kind === "error" &&
+          outcome.message !== "Sevadar not found" && (
+            <p style={{ margin: "6px 0 0" }}>Please check with office</p>
+          )}
       </div>
       {preview && (
         <PersonDetails
@@ -563,11 +582,21 @@ function OutcomeCard({
       )}
       <div className="row" style={{ gap: 8, marginTop: 14 }}>
         {onRetry && (
-          <button className="btn btn-primary" type="button" style={{ minHeight: 44, flex: 1 }} onClick={onRetry}>
+          <button
+            className="btn btn-primary"
+            type="button"
+            style={{ minHeight: 44, flex: 1 }}
+            onClick={onRetry}
+          >
             Retry
           </button>
         )}
-        <button className="btn btn-ghost" type="button" style={{ minHeight: 44, flex: 1 }} onClick={onNext}>
+        <button
+          className="btn btn-ghost"
+          type="button"
+          style={{ minHeight: 44, flex: 1 }}
+          onClick={onNext}
+        >
           Scan next
         </button>
       </div>
