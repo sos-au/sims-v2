@@ -46,8 +46,12 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     )
 
     assert next(stage for stage in result.stages if stage.stage == "cards").processed == 2
-    with Session(create_engine(f"sqlite:///{result.target_db}")) as session:
-        assert len(reconciliation_digest(session)) == 64
+    engine = create_engine(f"sqlite:///{result.target_db}")
+    try:
+        with Session(engine) as session:
+            assert len(reconciliation_digest(session)) == 64
+    finally:
+        engine.dispose()
     assert _rows(
         result.target_db,
         "SELECT card_code, status, qr_credential_id FROM id_card",
@@ -179,11 +183,14 @@ def test_card_detail_orders_equal_issue_dates_by_stable_event_id(tmp_path: Path)
 
     result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
     engine = create_engine(f"sqlite:///{result.target_db}")
-    with Session(engine) as session:
-        detail = get_id_card_detail(
-            session,
-            str(source_to_target_id("legacy-django", "id_card", 600)),
-        )
+    try:
+        with Session(engine) as session:
+            detail = get_id_card_detail(
+                session,
+                str(source_to_target_id("legacy-django", "id_card", 600)),
+            )
+    finally:
+        engine.dispose()
     ids = [
         row[0]
         for row in _rows(
