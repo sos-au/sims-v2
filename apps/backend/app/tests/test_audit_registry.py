@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from app.services.audit_contract import AuditEventClass
 from app.services.audit_registry import (
     ACTION_CATALOG,
     AUDIT_ACTION_MAX_LEN,
     COVERAGE_REGISTRY,
+    AuditRetentionClass,
     CoverageStatus,
     covered_action_codes,
 )
@@ -119,3 +121,24 @@ def test_core_domain_actions_are_covered() -> None:
         "seva_demand.create",
     ):
         assert code in covered
+
+
+@pytest.mark.parametrize(
+    "code",
+    (
+        "qr_credential.resolve",
+        "qr_credential.preview",
+        "qr_credential.check_out",
+    ),
+)
+def test_qr_credential_access_actions_use_security_classification(code: str) -> None:
+    spec = ACTION_CATALOG[code]
+
+    assert spec.event_class is AuditEventClass.ACCESS_ACTIVITY
+    assert spec.retention_class is AuditRetentionClass.SECURITY_V1
+
+
+def test_attendance_checkout_remains_domain_change() -> None:
+    spec = ACTION_CATALOG["attendance.checkout"]
+
+    assert spec.event_class is AuditEventClass.DOMAIN_CHANGE

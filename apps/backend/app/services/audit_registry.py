@@ -372,9 +372,9 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
         ),
         _action(
             "qr_credential.check_out",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
             redaction_policy="security-v2",
-            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            retention_class=AuditRetentionClass.SECURITY_V1,
             description="Accepted QR credential check-out",
         ),
         _action(
