@@ -123,6 +123,7 @@ def run_migrations_online() -> None:
             # temporary parent-table reconstruction.
             if is_sqlite_url(url):
                 connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+    connectable.dispose()
 
 
 if context.is_offline_mode():

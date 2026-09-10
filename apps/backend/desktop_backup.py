@@ -354,25 +354,3 @@ def restore_verified_backup(
                 staged_secret.unlink(missing_ok=True)
             if staging_root:
                 shutil.rmtree(staging_root, ignore_errors=True)
-
-
-def migrate_legacy_data(
-    legacy_root: Path,
-    data_dir: Path,
-    media_dir: Path,
-    database: Path | None = None,
-) -> Path | None:
-    target_database = database or data_dir / "sims.db"
-    if target_database.exists():
-        return None
-    candidates = (legacy_root / ".local/sims-dev.db", legacy_root / ".local/sims.db")
-    legacy_database = next((candidate for candidate in candidates if candidate.exists()), None)
-    if legacy_database is None:
-        return None
-    legacy_media = legacy_root / "uploads"
-    backup = create_verified_backup(legacy_database, legacy_media, data_dir / "backups")
-    if backup is None:
-        raise RuntimeError("legacy data was found but could not be backed up")
-    data_dir.mkdir(parents=True, exist_ok=True)
-    restore_verified_backup(backup, target_database, media_dir)
-    return backup

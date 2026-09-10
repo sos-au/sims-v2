@@ -21,15 +21,24 @@ exists.
 
 ## Implementation Status
 
-- Implemented today: partial SQLite configuration and local-auth development
-  slice.
-- Specified but not implemented: complete Compose parity, packaged non-Docker
-  operator bundle, local recovery, encrypted laptop-to-national backup transfer,
-  server backup verification, offline read-only mode and any offline writes.
-- Initial release does not require hosted SSO. Approved local login is the release
-  path for single-laptop centres and larger LAN/server centres.
-- Known gap: in-memory test databases do not prove local migration/runtime
-  behaviour.
+- Implemented today: Debian Docker/Compose deployment artefacts for Caddy,
+  frontend, backend and Avahi mDNS; the guarded `deploy/simsctl` operator
+  boundary; IPv4 LAN checks and firewall installation; split staging/production
+  ACME storage selection; legacy HTTP redirect handling; and encrypted
+  current-schema backup, verification, restore and operation journalling.
+- Implemented today: deployment accepts only an existing database at
+  `0127_restricted_auth_sessions`; migration is a separate manual per-centre
+  workflow and is not coupled to Compose startup or deployment.
+- Specified but not implemented: packaged non-Docker operator bundle, offline
+  read-only mode, offline writes, cloud transfer, and a repository-provided
+  image export/import workflow.
+- Runtime validation unavailable: no Debian/Proxmox deployment, independent LAN
+  client matrix, PfSense test, certificate renewal rehearsal, off-VM transfer or
+  restore rehearsal is recorded by this documentation change. macOS host-only
+  checks must not be used as acceptance evidence.
+- Known gap: the initial image build uses connected Dockerfile pulls and package
+  installs; fully disconnected image distribution is outside the implemented
+  command set.
 
 ## Scope
 

@@ -1,0 +1,67 @@
+{
+	email {$SIMS_ACME_EMAIL}
+	acme_ca {$SIMS_ACME_CA}
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	auto_https disable_redirects
+}
+
+# The old HTTP hostname is a redirect-only bridge. It never reaches the app.
+http://{$SIMS_LEGACY_HOST} {
+	log {
+		output discard
+	}
+
+	@encodedLegacyQr expression `{http.request.orig_uri}.matches("^/qr_code/[^?]*%[0-9A-Fa-f]{2}[^?]*")`
+	@legacyQr {
+		method GET HEAD
+		path_regexp legacyQr ^/qr_code/([A-Za-z0-9=]{28})/?$
+	}
+	route {
+		handle @encodedLegacyQr {
+			respond 404
+		}
+		handle @legacyQr {
+			header Cache-Control "no-store"
+			redir https://{$SIMS_CANONICAL_HOST}/check-in?token={re.legacyQr.1} 308
+		}
+		respond 404
+	}
+}
+
+# Canonical HTTP requests retain their path and query while upgrading transport.
+http://{$SIMS_CANONICAL_HOST} {
+	log {
+		output discard
+	}
+	header Cache-Control "no-store"
+	redir https://{$SIMS_CANONICAL_HOST}{uri} 308
+}
+
+# Do not route arbitrary HTTP Host headers to the application.
+:80 {
+	log {
+		output discard
+	}
+	respond 404
+}
+
+https://{$SIMS_CANONICAL_HOST} {
+	log {
+		output discard
+	}
+
+	header {
+		Referrer-Policy "no-referrer"
+	}
+	@api path /api/*
+	@checkIn path /check-in*
+	header @checkIn Cache-Control "no-store"
+	route {
+		handle @api {
+			reverse_proxy backend:8000
+		}
+		handle {
+			reverse_proxy frontend:3000
+		}
+	}
+}

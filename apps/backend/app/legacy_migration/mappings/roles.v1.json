@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "roles": [
+    {"source_group": "Admin", "role": "CENTRE_ADMIN", "scope": "centre", "permissions": []},
+    {"source_group": "Data Entry", "role": "DATA_ENTRY", "scope": "centre", "permissions": ["centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write", "attendance.read", "attendance.write", "sangat_attendance.read", "sangat_attendance.write", "event.read"]},
+    {"source_group": "Checkin", "role": "CHECKIN", "scope": "centre", "permissions": ["centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read"]},
+    {"source_group": "Seva Desk", "role": "SEVA_DESK", "scope": "centre", "permissions": ["centre.read", "sangat.read", "sangat.write", "sevadar.read", "sevadar.write", "attendance.read", "attendance.write", "sangat_attendance.read", "sangat_attendance.write", "event.read"]},
+    {"source_group": "ViewOnly", "role": "VIEW_ONLY", "scope": "centre", "permissions": ["centre.read", "sangat.read", "sevadar.read", "attendance.read", "sangat_attendance.read", "waitlist.read", "event.read", "reports.attendance.read", "reports.seva.read", "id_cards.read"]}
+  ],
+  "superuser": {"role": "NATIONAL_ADMIN", "scope": "national", "permissions": "ALL"}
+}

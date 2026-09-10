@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import secrets
@@ -27,6 +28,7 @@ PASSWORD_MIN_LENGTH = 15
 PASSWORD_MAX_LENGTH = 128
 PASSWORD_VERIFY_MAX_LENGTH = 1024
 PASSWORD_ITERATIONS = 600_000
+PASSWORD_MAX_ITERATIONS = 1_000_000
 LOCAL_ISSUER = "sims-local"
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 15 * 60
@@ -71,6 +73,19 @@ class LoginResult:
     user: User
     session: AuthSession
     session_token: str
+    password_change_required: bool = False
+
+
+def _strict_b64(value: str) -> bytes:
+    try:
+        if not value or len(value) % 4:
+            raise ValueError
+        decoded = base64.b64decode(value.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError, binascii.Error) as error:
+        raise ValueError("invalid credential encoding") from error
+    if base64.b64encode(decoded).decode("ascii") != value:
+        raise ValueError("noncanonical credential encoding")
+    return decoded
 
 
 def canonical_username(value: str) -> str:
@@ -119,18 +134,18 @@ def validate_password_policy(password: str, *, username: str = "") -> None:
         raise ValueError("password must not contain the username")
 
 
-def _derive(password: str, salt: bytes, iterations: int) -> bytes:
-    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
-
-
 def hash_password(password: str) -> tuple[str, str, int]:
-    salt = secrets.token_bytes(16)
+    salt = secrets.token_bytes(32)
     digest = _derive(password, salt, PASSWORD_ITERATIONS)
     return (
-        base64.b64encode(digest).decode(),
-        base64.b64encode(salt).decode(),
+        base64.b64encode(digest).decode("ascii"),
+        base64.b64encode(salt).decode("ascii"),
         PASSWORD_ITERATIONS,
     )
+
+
+def _derive(password: str, salt: bytes, iterations: int) -> bytes:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
 
 
 def verify_password(password: str, credential: LocalCredential | None) -> bool:
@@ -140,12 +155,22 @@ def verify_password(password: str, credential: LocalCredential | None) -> bool:
     if credential is None:
         hmac.compare_digest(_derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
         return False
-    salt = base64.b64decode(credential.password_salt.encode())
-    expected = base64.b64decode(credential.password_hash.encode())
-    actual = _derive(password, salt, credential.iterations)
-    if credential.iterations < PASSWORD_ITERATIONS:
-        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS - credential.iterations)
-    return hmac.compare_digest(actual, expected)
+    try:
+        salt = _strict_b64(credential.password_salt)
+        expected = _strict_b64(credential.password_hash)
+        if not salt or len(salt) > 48 or len(expected) != hashlib.sha256().digest_size:
+            raise ValueError("invalid credential encoding")
+        iterations = int(credential.iterations)
+        if iterations < 1 or iterations > PASSWORD_MAX_ITERATIONS:
+            raise ValueError("invalid credential iterations")
+        actual = _derive(password, salt, iterations)
+    except TypeError, ValueError:
+        hmac.compare_digest(_derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
+        return False
+    matched = hmac.compare_digest(actual, expected)
+    if not matched and iterations < PASSWORD_ITERATIONS:
+        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS)
+    return matched
 
 
 def token_digest(token: str) -> str:
@@ -395,13 +420,15 @@ def ensure_local_credential(db: Session, user: User, password: str) -> None:
         )
 
 
-def create_session(db: Session, user: User) -> LoginResult:
+def create_session(db: Session, user: User, *, restricted: bool = False) -> LoginResult:
     token = secrets.token_urlsafe(32)
     now = _now()
     session = AuthSession(
+        assurance_level="password",
         user_id=user.id,
         token_digest=token_digest(token),
         csrf_token=secrets.token_urlsafe(32),
+        restricted=restricted,
         user_security_version=user.security_version,
         last_seen_at=now,
         idle_expires_at=now + timedelta(seconds=SESSION_IDLE_SECONDS),
@@ -422,7 +449,37 @@ def create_session(db: Session, user: User) -> LoginResult:
     )
     db.commit()
     db.refresh(session)
-    return LoginResult(user=user, session=session, session_token=token)
+    return LoginResult(
+        user=user,
+        session=session,
+        session_token=token,
+        password_change_required=restricted,
+    )
+
+
+def rehash_verified_password(
+    db: Session,
+    user: User,
+    credential: LocalCredential,
+    password: str,
+) -> None:
+    salt = secrets.token_bytes(32)
+    digest = _derive(password, salt, PASSWORD_ITERATIONS)
+    credential.password_salt = base64.b64encode(salt).decode("ascii")
+    credential.password_hash = base64.b64encode(digest).decode("ascii")
+    credential.iterations = PASSWORD_ITERATIONS
+    credential.password_changed_at = _now()
+    db.add(credential)
+    audit_service.record_registered(
+        db,
+        action="auth.password.rehash",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=user.id,
+        field="password_hash",
+        old_value="legacy",
+        new_value="current",
+    )
 
 
 def login(
@@ -442,10 +499,20 @@ def login(
             select(LocalCredential).where(LocalCredential.user_id == user.id)
         ).first()
     password_ok = verify_password(password, credential)
+    if (
+        user is not None
+        and credential is not None
+        and password_ok
+        and not user.is_active
+        and credential.iterations != PASSWORD_ITERATIONS
+    ):
+        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS)
     if user is None or not user.is_active or not password_ok:
         raise AuthError("invalid credentials")
     _clear_login_attempts(db, username, source_fingerprint=source_fingerprint)
-    return create_session(db, user)
+    if credential is not None and credential.iterations != PASSWORD_ITERATIONS:
+        rehash_verified_password(db, user, credential, password)
+    return create_session(db, user, restricted=bool(credential and credential.force_change))
 
 
 def authenticate_session(db: Session, token: str | None) -> tuple[User, AuthSession]:

@@ -44,6 +44,7 @@ from app.models.identifier_alias import (  # noqa: F401
 from app.models.legacy_configuration import LegacyConfigurationCode  # noqa: F401
 from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
+from app.models.migration_provenance import MigrationProvenance  # noqa: F401
 from app.models.operational_placement import SevadarOperationalPlacement  # noqa: F401
 from app.models.person_deletion import (  # noqa: F401
     DeletionBlocker,

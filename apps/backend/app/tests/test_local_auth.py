@@ -250,11 +250,142 @@ def test_legacy_hash_verification_is_padded(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(local_auth, "_derive", wrapped_derive)
 
     assert local_auth.verify_password("wrong passphrase 123", credential) is False
-    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS - legacy_iterations]
+    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS]
 
     calls.clear()
     assert local_auth.verify_password(PASSWORD, credential) is True
-    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS - legacy_iterations]
+    assert calls == [legacy_iterations]
+
+
+def _set_legacy_credential(session: Session, user: User, password: str) -> LocalCredential:
+    salt = b"legacy-auth-salt"
+    iterations = 210_000
+    credential = session.exec(
+        select(LocalCredential).where(LocalCredential.user_id == user.id)
+    ).one()
+    credential.password_hash = base64.b64encode(
+        local_auth._derive(password, salt, iterations)
+    ).decode()
+    credential.password_salt = base64.b64encode(salt).decode()
+    credential.iterations = iterations
+    session.add(credential)
+    session.commit()
+    session.refresh(credential)
+    return credential
+
+
+def test_legacy_login_rehashes_success_and_preserves_failed_credentials(session):
+    user = _make_user(session, "legacy-rehash")
+    credential = _set_legacy_credential(session, user, PASSWORD)
+
+    local_auth.login(session, username=user.username, password=PASSWORD)
+    session.refresh(credential)
+    assert credential.iterations == local_auth.PASSWORD_ITERATIONS
+    assert session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "auth.password.rehash", AuditLog.entity_id == user.id
+        )
+    ).one()
+
+    failed = _make_user(session, "legacy-rehash-failed")
+    failed_credential = _set_legacy_credential(session, failed, PASSWORD)
+    before = (
+        failed_credential.password_hash,
+        failed_credential.password_salt,
+        failed_credential.iterations,
+    )
+    with pytest.raises(local_auth.AuthError):
+        local_auth.login(session, username=failed.username, password="wrong passphrase 123")
+    session.refresh(failed_credential)
+    assert (
+        failed_credential.password_hash,
+        failed_credential.password_salt,
+        failed_credential.iterations,
+    ) == before
+    assert (
+        session.exec(
+            select(AuditLog).where(
+                AuditLog.action == "auth.password.rehash", AuditLog.entity_id == failed.id
+            )
+        ).first()
+        is None
+    )
+
+
+def test_inactive_legacy_login_runs_current_dummy_work(session, monkeypatch: pytest.MonkeyPatch):
+    user = _make_user(session, "legacy-inactive")
+    credential = _set_legacy_credential(session, user, PASSWORD)
+    user.is_active = False
+    session.add(user)
+    session.commit()
+    calls: list[int] = []
+    original_derive = local_auth._derive
+
+    def wrapped_derive(password: str, salt: bytes, iterations: int) -> bytes:
+        calls.append(iterations)
+        return original_derive(password, salt, iterations)
+
+    monkeypatch.setattr(local_auth, "_derive", wrapped_derive)
+    with pytest.raises(local_auth.AuthError):
+        local_auth.login(session, username=user.username, password=PASSWORD)
+    assert calls == [credential.iterations, local_auth.PASSWORD_ITERATIONS]
+
+
+def test_rehash_rolls_back_when_session_creation_fails(session, monkeypatch: pytest.MonkeyPatch):
+    user = _make_user(session, "legacy-rehash-rollback")
+    credential = _set_legacy_credential(session, user, PASSWORD)
+    before = (credential.password_hash, credential.password_salt, credential.iterations)
+
+    def fail_session(*args, **kwargs):
+        raise RuntimeError("session creation failed")
+
+    monkeypatch.setattr(local_auth, "create_session", fail_session)
+    with pytest.raises(RuntimeError, match="session creation failed"):
+        local_auth.login(session, username=user.username, password=PASSWORD)
+    session.rollback()
+    session.expire_all()
+    refreshed = session.exec(
+        select(LocalCredential).where(LocalCredential.user_id == user.id)
+    ).one()
+    assert (refreshed.password_hash, refreshed.password_salt, refreshed.iterations) == before
+    assert (
+        session.exec(
+            select(AuditLog).where(
+                AuditLog.action == "auth.password.rehash", AuditLog.entity_id == user.id
+            )
+        ).first()
+        is None
+    )
+    assert session.exec(select(AuthSession).where(AuthSession.user_id == user.id)).all() == []
+
+
+def test_forced_change_session_restricts_routes_until_password_change(client, session):
+    user = _make_user(session, "forced-change")
+    _assign(session, user, Role.NATIONAL_VIEWER)
+    credential = session.exec(
+        select(LocalCredential).where(LocalCredential.user_id == user.id)
+    ).one()
+    credential.force_change = True
+    session.add(credential)
+    session.commit()
+
+    login = client.post(f"{API}/auth/login", json={"username": user.username, "password": PASSWORD})
+    assert login.status_code == 200
+    assert login.json()["password_change_required"] is True
+    assert client.get(f"{API}/users/me").status_code == 403
+
+    changed = client.post(
+        f"{API}/auth/password/change",
+        json={"current_password": PASSWORD, "new_password": "a completely new passphrase 456"},
+        headers={"x-csrf-token": login.json()["csrf_token"]},
+    )
+    assert changed.status_code == 200, changed.text
+    session.refresh(credential)
+    assert credential.force_change is False
+    assert all(
+        row.revoked_at is not None
+        for row in session.exec(select(AuthSession).where(AuthSession.user_id == user.id)).all()
+    )
 
 
 def test_legacy_password_above_new_max_still_verifies() -> None:
@@ -378,3 +509,13 @@ def test_self_password_change_records_audit_evidence(client, session):
         )
     ).all()
     assert len(rows) == 1
+
+
+def test_password_verification_rejects_iterations_above_parser_bound() -> None:
+    credential = LocalCredential(
+        user_id="too-many-iterations",
+        password_hash=base64.b64encode(b"x" * 32).decode(),
+        password_salt=base64.b64encode(b"salt").decode(),
+        iterations=local_auth.PASSWORD_MAX_ITERATIONS + 1,
+    )
+    assert local_auth.verify_password(PASSWORD, credential) is False

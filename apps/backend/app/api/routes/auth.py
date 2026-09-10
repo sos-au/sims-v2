@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlmodel import Field, SQLModel, select
 
-from app.api.deps import CurrentAuthSession, CurrentUser, SessionDep
+from app.api.deps import CurrentAuthSession, CurrentUser, CurrentUserAllowRestricted, SessionDep
 from app.core.config import settings
 from app.models.mfa import (
     MfaChallengeRequest,
@@ -34,6 +34,7 @@ class LoginResponse(SQLModel):
     first_name: str | None = None
     last_name: str | None = None
     csrf_token: str
+    password_change_required: bool = False
 
 
 class CsrfResponse(SQLModel):
@@ -67,7 +68,7 @@ def _clear_session_cookie(response: Response) -> None:
     )
 
 
-def _login_response(user: User, csrf_token: str) -> LoginResponse:
+def _login_response(user: User, csrf_token: str, password_change_required: bool) -> LoginResponse:
     return LoginResponse(
         id=user.id,
         username=user.username,
@@ -75,6 +76,7 @@ def _login_response(user: User, csrf_token: str) -> LoginResponse:
         first_name=user.first_name,
         last_name=user.last_name,
         csrf_token=csrf_token,
+        password_change_required=password_change_required,
     )
 
 
@@ -102,7 +104,7 @@ def login(
             detail="Invalid username or password.",
         ) from exc
     _set_session_cookie(response, result.session_token)
-    return _login_response(result.user, result.session.csrf_token)
+    return _login_response(result.user, result.session.csrf_token, result.password_change_required)
 
 
 @router.get("/csrf", response_model=CsrfResponse)
@@ -119,7 +121,12 @@ def csrf(request: Request, db: SessionDep) -> CsrfResponse:
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, db: SessionDep, current_user: CurrentUser) -> dict:
+def logout(
+    request: Request,
+    response: Response,
+    db: SessionDep,
+    current_user: CurrentUserAllowRestricted,
+) -> dict:
     # Recorded before revoke_session's own commit so the audit row lands in
     # the same transaction as the session revocation.
     audit_service.record_registered(
@@ -139,7 +146,9 @@ def logout(request: Request, response: Response, db: SessionDep, current_user: C
 
 
 @router.post("/logout-all")
-def logout_all(response: Response, db: SessionDep, current_user: CurrentUser) -> dict:
+def logout_all(
+    response: Response, db: SessionDep, current_user: CurrentUserAllowRestricted
+) -> dict:
     audit_service.record_registered(
         db,
         action="auth.logout",
@@ -161,7 +170,7 @@ def change_password(
     body: PasswordChangeRequest,
     response: Response,
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: CurrentUserAllowRestricted,
 ) -> dict:
     credential = db.exec(
         select(LocalCredential).where(LocalCredential.user_id == current_user.id)
@@ -170,6 +179,11 @@ def change_password(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid password.")
     try:
         local_auth.ensure_local_credential(db, current_user, body.new_password)
+        credential = db.exec(
+            select(LocalCredential).where(LocalCredential.user_id == current_user.id)
+        ).one()
+        credential.force_change = False
+        db.add(credential)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     audit_service.record_registered(

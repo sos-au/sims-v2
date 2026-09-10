@@ -613,7 +613,10 @@ def get_id_card_detail(db: Session, card_id: str) -> IdCardDetail:
     events = db.exec(
         select(IdCardEvent)
         .where(IdCardEvent.id_card_id == card_id)
-        .order_by(col(IdCardEvent.occurred_at).desc())
+        .order_by(
+            col(IdCardEvent.occurred_at).desc(),
+            col(IdCardEvent.id).desc(),
+        )
         .limit(100)
     ).all()
     return IdCardDetail(**base.model_dump(), events=[_event_read(e) for e in events])

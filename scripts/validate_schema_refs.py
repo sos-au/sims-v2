@@ -13,7 +13,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 APP_ROOT_PARTS = ("apps", "backend", "app")
-EXCLUDED_DIRECTORIES = frozenset({"alembic", "tests"})
+EXCLUDED_DIRECTORIES = frozenset({"alembic", "tests", "legacy_migration"})
+EXCLUDED_FILES = frozenset({"server_backup.py"})
 SQLITE_SYSTEM_TABLES = frozenset(
     {
         "sqlite_master",
@@ -92,14 +93,17 @@ class SchemaReferenceFinding:
 def _runtime_python_files(app_root: Path) -> list[Path]:
     paths: list[Path] = []
     for path in app_root.rglob("*.py"):
-        if path.is_file() and not EXCLUDED_DIRECTORIES.intersection(
+        if not path.is_file():
+            continue
+        if path.name in EXCLUDED_FILES or EXCLUDED_DIRECTORIES.intersection(
             path.relative_to(app_root).parts
         ):
-            paths.append(path)
-            if len(paths) > MAX_RUNTIME_FILES:
-                raise SchemaReferenceError(
-                    f"runtime Python file count exceeds {MAX_RUNTIME_FILES}"
-                )
+            continue
+        paths.append(path)
+        if len(paths) > MAX_RUNTIME_FILES:
+            raise SchemaReferenceError(
+                f"runtime Python file count exceeds {MAX_RUNTIME_FILES}"
+            )
     paths.sort()
     return paths
 

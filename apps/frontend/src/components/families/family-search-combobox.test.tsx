@@ -13,7 +13,9 @@ const family = {
   sangat_count: 1,
   sevadar_count: 0,
   human_ref: "FAM-HBA-000001",
-  sangats: [{ id: "s-1", first_name: "Ravi", last_name: "Patel", is_sevadar: false }],
+  sangats: [
+    { id: "s-1", first_name: "Ravi", last_name: "Patel", is_sevadar: false },
+  ],
 };
 
 vi.mock("@/lib/sangat-api", () => ({
@@ -25,7 +27,9 @@ vi.mock("@/lib/sangat-api", () => ({
   }),
 }));
 
-function renderCombobox(props?: Partial<ComponentProps<typeof FamilySearchCombobox>>) {
+function renderCombobox(
+  props?: Partial<ComponentProps<typeof FamilySearchCombobox>>,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });

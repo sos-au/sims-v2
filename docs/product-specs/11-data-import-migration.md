@@ -17,13 +17,20 @@ cut-over has a measured rollback path.
 
 ## Implementation Status
 
-- Implemented today: partial migration scripts, import staging patterns and
-  attendance/source reconciliation foundations.
-- Specified but not implemented: in-SIMS EOI staging, complete bulk reconciliation,
-  snapshot freeze, cross-source identity review and full rollback evidence.
-- Required before release: controlled v1-to-v2 migration runner that can reuse
-  reviewed existing scripts only after inventory, idempotency, reconciliation and
+- Implemented today: a controlled, per-centre migration CLI with explicit source
+  database, source media and run paths; immutable source snapshots; disposable
+  rehearsals; comparison and sealed evidence reports; and an explicit
+  `publish-check` that writes an approval receipt without promoting the target.
+  The commands are exposed as `python -m app.legacy_migration`.
+- Implemented today: migration validation keeps source and destination paths
+  explicit and separate, and the migration runner is not invoked by application
+  startup or deployment.
+- Specified but not implemented: in-SIMS EOI staging, complete bulk
+  reconciliation, snapshot freeze, cross-source identity review and full
   rollback evidence.
+- Required before release: runtime evidence for each centre, including inventory,
+  rehearsal, reconciliation, owner approval, publication and rollback/recovery.
+  Unchecked acceptance items below remain claims until that evidence exists.
 - Known gap: current imports can still depend on external correction/error-file
   workflows and are not yet a single authoritative reconciliation queue.
 

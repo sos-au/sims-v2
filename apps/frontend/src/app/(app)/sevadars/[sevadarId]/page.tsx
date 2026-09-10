@@ -1767,7 +1767,11 @@ function AttendanceRow({
     <div className="card card-pad" style={{ padding: "10px 14px" }}>
       <div
         className="row"
-        style={{ justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}
+        style={{
+          justifyContent: "space-between",
+          gap: 10,
+          alignItems: "flex-start",
+        }}
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>

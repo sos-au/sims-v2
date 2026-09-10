@@ -79,6 +79,7 @@ class AuthSession(AuditBase, table=True):
     token_digest: str = Field(max_length=64, nullable=False, unique=True, index=True)
     csrf_token: str = Field(max_length=64, nullable=False)
     assurance_level: str = Field(default="password", max_length=32, nullable=False)
+    restricted: bool = Field(default=False, nullable=False)
     assurance_expires_at: Optional[datetime] = Field(
         default=None, sa_type=UTCDateTime, nullable=True, index=True
     )

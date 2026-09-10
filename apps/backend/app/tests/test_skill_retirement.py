@@ -296,7 +296,12 @@ def test_skill_retirement_source_tree_has_no_operational_references():
                 continue
             relative = path.relative_to(REPO_ROOT).as_posix()
             source = path.read_text(encoding="utf-8").casefold()
-            if relative in historical_files or relative in test_files:
+            if (
+                relative in historical_files
+                or relative in test_files
+                or relative.startswith("apps/backend/app/legacy_migration/")
+            ):
+                # Migration mappings preserve retired source taxonomy by design.
                 continue
             for fragment in allowed_fragments.get(relative, ()):
                 source = source.replace(fragment.casefold(), "")

@@ -1,0 +1,1750 @@
+{
+  "version": "v1",
+  "fields": [
+    {
+      "source_table": "configmgmt_sotsuser",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "password",
+          "action": "transform",
+          "target_column": "password_hash",
+          "target_table": "local_credential",
+          "transform": "django_pbkdf2_to_local_credential"
+        },
+        {
+          "source_column": "last_login",
+          "action": "transform",
+          "target_column": "last_login_at",
+          "target_table": "user",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "is_superuser",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "username",
+          "action": "migrate",
+          "target_column": "username"
+        },
+        {
+          "source_column": "first_name",
+          "action": "migrate",
+          "target_column": "first_name"
+        },
+        {
+          "source_column": "last_name",
+          "action": "migrate",
+          "target_column": "last_name"
+        },
+        {
+          "source_column": "email",
+          "action": "migrate",
+          "target_column": "email"
+        },
+        {
+          "source_column": "is_staff",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "is_active",
+          "action": "migrate",
+          "target_column": "is_active"
+        },
+        {
+          "source_column": "date_joined",
+          "action": "transform",
+          "target_column": "created_at",
+          "target_table": "user",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "designation",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "centre_id",
+          "action": "transform",
+          "target_column": "centre_id",
+          "target_table": "user_centre_role",
+          "transform": "reviewed_centre_role_assignment"
+        },
+        {
+          "source_column": "must_change_password",
+          "action": "transform",
+          "target_column": "force_change",
+          "target_table": "local_credential",
+          "transform": "legacy_forced_change"
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_sotsgroup",
+      "columns": [
+        {
+          "source_column": "group_ptr_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_sotsuser_groups",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "sotsuser_id",
+          "action": "transform",
+          "target_column": "user_id",
+          "target_table": "user_centre_role",
+          "transform": "reviewed_user_centre_role_assignment"
+        },
+        {
+          "source_column": "group_id",
+          "action": "transform",
+          "target_column": "role_id",
+          "target_table": "user_centre_role",
+          "transform": "reviewed_role_assignment"
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_sotsuser_user_permissions",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sotsuser_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "permission_id",
+          "action": "migrate",
+          "target_column": "permission_id"
+        }
+      ]
+    },
+    {
+      "source_table": "auth_group",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "name",
+          "action": "migrate",
+          "target_column": "name"
+        }
+      ]
+    },
+    {
+      "source_table": "auth_group_permissions",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "group_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "permission_id",
+          "action": "migrate",
+          "target_column": "permission_id"
+        }
+      ]
+    },
+    {
+      "source_table": "auth_permission",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "content_type_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "codename",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "name",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "django_content_type",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "app_label",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "model",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_centre",
+      "columns": [
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "centre_id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "centre_name",
+          "action": "migrate",
+          "target_column": "name"
+        },
+        {
+          "source_column": "notes",
+          "action": "migrate",
+          "target_column": "notes"
+        },
+        {
+          "source_column": "centre_address_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "type_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_address",
+      "columns": [
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "address_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "street_address",
+          "action": "migrate",
+          "target_column": "street_address"
+        },
+        {
+          "source_column": "suburb",
+          "action": "migrate",
+          "target_column": "suburb"
+        },
+        {
+          "source_column": "pin",
+          "action": "transform",
+          "target_column": "postcode",
+          "target_table": "sangat_address",
+          "transform": "legacy_address_postcode"
+        },
+        {
+          "source_column": "country_id",
+          "action": "transform",
+          "target_column": "country",
+          "target_table": "sangat_address",
+          "transform": "legacy_address_country"
+        },
+        {
+          "source_column": "state_id",
+          "action": "transform",
+          "target_column": "state",
+          "target_table": "sangat_address",
+          "transform": "legacy_address_state"
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_codes",
+      "columns": [
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "field_name",
+          "action": "migrate",
+          "target_column": "field_name"
+        },
+        {
+          "source_column": "field_value",
+          "action": "migrate",
+          "target_column": "field_value"
+        },
+        {
+          "source_column": "sequence",
+          "action": "migrate",
+          "target_column": "sequence"
+        },
+        {
+          "source_column": "effective_date",
+          "action": "migrate",
+          "target_column": "effective_date"
+        },
+        {
+          "source_column": "effective_status",
+          "action": "migrate",
+          "target_column": "effective_status"
+        },
+        {
+          "source_column": "long_description",
+          "action": "migrate",
+          "target_column": "long_description"
+        },
+        {
+          "source_column": "short_description",
+          "action": "migrate",
+          "target_column": "short_description"
+        }
+      ]
+    },
+    {
+      "source_table": "sangat_person",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "first_name",
+          "action": "migrate",
+          "target_column": "first_name"
+        },
+        {
+          "source_column": "middle_name",
+          "action": "migrate",
+          "target_column": "middle_name"
+        },
+        {
+          "source_column": "last_name",
+          "action": "migrate",
+          "target_column": "last_name"
+        },
+        {
+          "source_column": "nick_name",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "mobile",
+          "action": "migrate",
+          "target_column": "mobile"
+        },
+        {
+          "source_column": "home_phone",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "address_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "centre_id",
+          "action": "migrate",
+          "target_column": "centre_id"
+        },
+        {
+          "source_column": "gender_id",
+          "action": "transform",
+          "target_column": "gender",
+          "target_table": "sangat",
+          "transform": "code_lookup:Gender"
+        },
+        {
+          "source_column": "title_id",
+          "action": "transform",
+          "target_column": "title",
+          "target_table": "sangat",
+          "transform": "code_lookup:Title"
+        },
+        {
+          "source_column": "comments",
+          "action": "migrate",
+          "target_column": "comments"
+        },
+        {
+          "source_column": "status_id",
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "sangat",
+          "transform": "code_lookup:Status"
+        },
+        {
+          "source_column": "phonetree_form",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "contact_preference",
+          "action": "transform",
+          "target_column": "contact_preference",
+          "target_table": "sangat",
+          "transform": "legacy_contact_preference"
+        }
+      ]
+    },
+    {
+      "source_table": "sangat_family",
+      "columns": [
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "family_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "family_phonetree_form",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "comments",
+          "action": "migrate",
+          "target_column": "comments"
+        },
+        {
+          "source_column": "address_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sangat_family_member",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "family_id",
+          "action": "migrate",
+          "target_column": "family_id"
+        },
+        {
+          "source_column": "sangat_member_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "transform",
+          "target_column": "created_at",
+          "target_table": "sevadar",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "transform",
+          "target_column": "updated_at",
+          "target_table": "sevadar",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "image",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "birth_year",
+          "action": "migrate",
+          "target_column": "birth_year"
+        },
+        {
+          "source_column": "email",
+          "action": "migrate",
+          "target_column": "email"
+        },
+        {
+          "source_column": "emergency_contact_name",
+          "action": "transform",
+          "target_column": "name",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "emergency_contact_phone",
+          "action": "transform",
+          "target_column": "phone",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "initiated",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "year_initiated",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "current_occupation",
+          "action": "migrate",
+          "target_column": "current_occupation"
+        },
+        {
+          "source_column": "previous_occupation",
+          "action": "migrate",
+          "target_column": "previous_occupation"
+        },
+        {
+          "source_column": "other_languages",
+          "action": "transform",
+          "target_column": "language_id",
+          "target_table": "sevadar_language",
+          "transform": "legacy_language_links"
+        },
+        {
+          "source_column": "other_skill",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "general_comments",
+          "action": "migrate",
+          "target_column": "general_comments"
+        },
+        {
+          "source_column": "verified",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "last_verify_date",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "contact_relationship_id",
+          "action": "transform",
+          "target_column": "relationship",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "person_id",
+          "action": "transform",
+          "target_column": "sangat_id",
+          "target_table": "sevadar",
+          "transform": "legacy_sevadar_person"
+        },
+        {
+          "source_column": "status_id",
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "sevadar",
+          "transform": "code_lookup:Status"
+        },
+        {
+          "source_column": "induction_completed",
+          "action": "migrate",
+          "target_column": "induction_completed"
+        },
+        {
+          "source_column": "waitlisted_for_satsang_seva",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "qr_code",
+          "action": "transform",
+          "target_column": "token_digest",
+          "transform": "qr_digest",
+          "target_table": "qr_credential"
+        },
+        {
+          "source_column": "parent_1_name",
+          "action": "transform",
+          "target_column": "name",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "parent_1_number",
+          "action": "transform",
+          "target_column": "phone",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "parent_2_name",
+          "action": "transform",
+          "target_column": "name",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "parent_2_number",
+          "action": "transform",
+          "target_column": "phone",
+          "target_table": "emergency_contact",
+          "transform": "legacy_emergency_contact"
+        },
+        {
+          "source_column": "relevant_experience",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar_languages",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "migrate",
+          "target_column": "sevadar_id"
+        },
+        {
+          "source_column": "codes_id",
+          "action": "transform",
+          "target_column": "language_id",
+          "target_table": "sevadar_language",
+          "transform": "language_lookup"
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_certificate",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "name",
+          "action": "migrate",
+          "target_column": "name"
+        },
+        {
+          "source_column": "requires_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "requires_exp_dt",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "add_to_seva_report",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar_certificate",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "cert_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "expiry_date",
+          "action": "migrate",
+          "target_column": "expiry_date"
+        },
+        {
+          "source_column": "cert_name_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "migrate",
+          "target_column": "sevadar_id"
+        },
+        {
+          "source_column": "document",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadardoc",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "doc_name",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar_document",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "doc_date",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "migrate",
+          "target_column": "sevadar_id"
+        },
+        {
+          "source_column": "sevadardoc_name_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "document_path",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_event",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "name",
+          "action": "migrate",
+          "target_column": "name"
+        },
+        {
+          "source_column": "start_date",
+          "action": "migrate",
+          "target_column": "start_date"
+        },
+        {
+          "source_column": "end_date",
+          "action": "migrate",
+          "target_column": "end_date"
+        },
+        {
+          "source_column": "centre_id",
+          "action": "migrate",
+          "target_column": "centre_id"
+        },
+        {
+          "source_column": "type_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_seva_area_detail",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "seva_sub_area",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "category_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "event_type_id",
+          "action": "migrate",
+          "target_column": "event_type_id"
+        },
+        {
+          "source_column": "seva_area_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "status_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_seva",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "start_date",
+          "action": "migrate",
+          "target_column": "start_date"
+        },
+        {
+          "source_column": "end_date",
+          "action": "migrate",
+          "target_column": "end_date"
+        },
+        {
+          "source_column": "assigned_team_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "centre_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "event_id",
+          "action": "migrate",
+          "target_column": "event_id"
+        },
+        {
+          "source_column": "role_id",
+          "action": "transform",
+          "target_column": "role",
+          "target_table": "seva",
+          "transform": "code_lookup:Role"
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "migrate",
+          "target_column": "sevadar_id"
+        },
+        {
+          "source_column": "status_id",
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "seva",
+          "transform": "code_lookup:Status"
+        },
+        {
+          "source_column": "comments",
+          "action": "migrate",
+          "target_column": "comments"
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_waitlist",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "can_reach_on_time",
+          "action": "migrate",
+          "target_column": "can_reach_on_time"
+        },
+        {
+          "source_column": "family_dependent",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "family_arrangement",
+          "action": "migrate",
+          "target_column": "family_arrangement"
+        },
+        {
+          "source_column": "caller_comments",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "caller_attempts",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "original_waitlist_on",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "revised_waitlist_on",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "available",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "revised_waitlist_by_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "status_id",
+          "action": "transform",
+          "target_column": "status",
+          "target_table": "waitlist_entry",
+          "transform": "code_lookup:Waitlist"
+        },
+        {
+          "source_column": "transport_id",
+          "action": "transform",
+          "target_column": "transport_mode",
+          "target_table": "waitlist_entry",
+          "transform": "code_lookup:Transport"
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar_idcard",
+      "columns": [
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "distribution_status",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "card_number",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "issue_date",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "expiry_date",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "handed_to",
+          "action": "migrate",
+          "target_column": "handed_to"
+        },
+        {
+          "source_column": "handover_details",
+          "action": "migrate",
+          "target_column": "handover_details"
+        },
+        {
+          "source_column": "comments",
+          "action": "migrate",
+          "target_column": "comments"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "migrate",
+          "target_column": "sevadar_id"
+        }
+      ]
+    },
+    {
+      "source_table": "attandancemgmt_attendance",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "scheduled_time",
+          "action": "migrate",
+          "target_column": "scheduled_time"
+        },
+        {
+          "source_column": "start_time",
+          "action": "migrate",
+          "target_column": "start_time"
+        },
+        {
+          "source_column": "end_time",
+          "action": "migrate",
+          "target_column": "end_time"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "transform",
+          "target_column": "created_at",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "transform",
+          "target_column": "updated_at",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "seva_id",
+          "action": "transform",
+          "target_column": "logical_event_key",
+          "transform": "legacy_attendance_seva_reference"
+        }
+      ]
+    },
+    {
+      "source_table": "attandancemgmt_sangat_attendance",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "transform",
+          "target_column": "created_at",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "transform",
+          "target_column": "updated_at",
+          "transform": "legacy_datetime"
+        },
+        {
+          "source_column": "event_date",
+          "action": "migrate",
+          "target_column": "attendance_date"
+        },
+        {
+          "source_column": "cars",
+          "action": "migrate",
+          "target_column": "cars"
+        },
+        {
+          "source_column": "adults_main_hall",
+          "action": "migrate",
+          "target_column": "adults_main_hall"
+        },
+        {
+          "source_column": "adults_family_area",
+          "action": "migrate",
+          "target_column": "adults_family_area"
+        },
+        {
+          "source_column": "children_family_area",
+          "action": "migrate",
+          "target_column": "children_family_area"
+        },
+        {
+          "source_column": "children_lwr_story_time",
+          "action": "migrate",
+          "target_column": "children_story_time"
+        },
+        {
+          "source_column": "children_life_talk",
+          "action": "migrate",
+          "target_column": "children_life_talk"
+        },
+        {
+          "source_column": "event_id",
+          "action": "transform",
+          "target_column": "centre_id",
+          "transform": "legacy_sangat_event_centre_reference"
+        },
+        {
+          "source_column": "sangat_in_buses",
+          "action": "migrate",
+          "target_column": "sangat_in_buses"
+        },
+        {
+          "source_column": "comments",
+          "action": "migrate",
+          "target_column": "comments"
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar_availability",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "centre_id",
+          "action": "migrate",
+          "target_column": "centre_id"
+        },
+        {
+          "source_column": "seva_type_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "migrate",
+          "target_column": "sevadar_id"
+        },
+        {
+          "source_column": "weekday_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_skill",
+      "columns": [
+        {
+          "source_column": "created_by",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "name",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "demand",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "status",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "type_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "sevamgmt_sevadar_skills",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "sevadar_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "skill_id",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "configmgmt_dataimport",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "created_by",
+          "action": "migrate",
+          "target_column": "created_by"
+        },
+        {
+          "source_column": "created_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "updated_by",
+          "action": "migrate",
+          "target_column": "updated_by"
+        },
+        {
+          "source_column": "updated_dttm",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "input_file",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "import_date",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "total_rows",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "row_created",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "row_errors",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "import_type_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "error_log",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "info_log",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "django_admin_log",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "migrate",
+          "target_column": "id"
+        },
+        {
+          "source_column": "action_time",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "object_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "object_repr",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "change_message",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "content_type_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "user_id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "action_flag",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "django_migrations",
+      "columns": [
+        {
+          "source_column": "id",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "app",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "name",
+          "action": "archive",
+          "target_column": null
+        },
+        {
+          "source_column": "applied",
+          "action": "archive",
+          "target_column": null
+        }
+      ]
+    },
+    {
+      "source_table": "django_session",
+      "columns": [
+        {
+          "source_column": "session_key",
+          "action": "security_retire",
+          "target_column": null
+        },
+        {
+          "source_column": "session_data",
+          "action": "security_retire",
+          "target_column": null
+        },
+        {
+          "source_column": "expire_date",
+          "action": "security_retire",
+          "target_column": null
+        }
+      ]
+    }
+  ]
+}

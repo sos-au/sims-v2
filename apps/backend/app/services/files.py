@@ -155,6 +155,7 @@ def ingest_image(
     y: float = 0,
     width: float = 1,
     height: float = 1,
+    commit: bool = True,
 ) -> File:
     """Validate + normalize an image, store it, and create the authoritative row."""
     data, content_type, ext = _validate_and_normalize_image(
@@ -184,8 +185,12 @@ def ingest_image(
             image_height=_HEADSHOT_SIZE[1],
         )
         db.add(f)
-        db.commit()
-        db.refresh(f)
+        if commit:
+            db.commit()
+            db.refresh(f)
+        else:
+            db.flush()
+            db.refresh(f)
         return f
     except Exception:
         # Compensate: never leave an orphan blob if the row write fails. Guard the
@@ -582,7 +587,11 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
     )
     for f in stale:
         if not dry_run:
-            storage.delete(f.storage_key)
+            shared = db.exec(
+                select(File.id).where(File.storage_key == f.storage_key, File.id != f.id)
+            ).first()
+            if shared is None:
+                storage.delete(f.storage_key)
             db.delete(f)
             db.commit()
         purged += 1
