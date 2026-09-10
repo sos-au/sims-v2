@@ -173,6 +173,7 @@ def test_identity_stage_imports_credential_without_django_sessions(tmp_path: Pat
         assert report["counts"]["role_assignments"] == 4
         assert report["counts"]["role_assignments_blocked"] == 3
         assert report["counts"]["identity_accounts"] == 7
+    engine.dispose()
 
 
 def test_identity_stage_applies_custom_role_and_deactivate_decisions(tmp_path: Path) -> None:
