@@ -45,6 +45,14 @@ The new QR tests were run before the production edits and failed with missing ro
 - `uv run pytest app/tests/test_qr_check_out.py app/tests/test_qr_credentials.py app/tests/test_audit_registry.py app/tests/test_attendance_provenance.py -q`
   - `26 passed`
 
+## Contention follow-up
+
+- `8005644d` — `fix(qr): handle checkout contention`
+- Wrapped sevadar lock, credential re-resolution, centre lookup, open-row query, and conditional update busy paths with rollback, rejected-resolution audit, and retryable 409 handling.
+- Added a focused lock-contention regression test.
+- `uv run pytest app/tests/test_qr_check_out.py app/tests/test_qr_credentials.py app/tests/test_audit_registry.py app/tests/test_attendance_provenance.py -q`
+  - `27 passed`
+
 ## Concerns
 
 Full backend/frontend suites, formatters, linters, and unrelated validation were not run, as required by the brief. The root-level contract verification command requires the backend uv environment; the equivalent command was run from `apps/backend` and passed.
