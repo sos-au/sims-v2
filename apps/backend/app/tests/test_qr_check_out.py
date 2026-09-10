@@ -8,17 +8,17 @@ from sqlmodel import Session, select
 from app.models.attendance import SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.qr_credential import QrCredential
+from app.models.operational_placement import PlacementCreate
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services import operational_placement as placement_service
 from app.services.qr_credentials import issue_qr_credential
 
 pytestmark = [pytest.mark.unit, pytest.mark.security]
 API = "/api/v1"
-
 
 def _make_centre(session: Session, code: str) -> Centre:
     centre = Centre(name=f"Centre {code}", code=code)
@@ -130,6 +130,21 @@ def test_qr_check_out_requires_attendance_write(authz_client, session: Session):
     assert response.status_code == 403
 
 
+def test_qr_check_out_rejects_query_token(authz_client, session: Session):
+    centre = _make_centre(session, "QR-QUERY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-query", centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out?token={token}",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 400
+    assert response.headers["cache-control"] == "no-store"
+
+
 def test_qr_check_out_unknown_token_records_rejected_resolution(authz_client, session: Session):
     centre = _make_centre(session, "QR-UNKNOWN")
     user = _make_user(session, "qr-check-out-unknown", centre.id)
@@ -159,8 +174,31 @@ def test_qr_check_out_respects_centre_scope(authz_client, session: Session):
         f"{API}/qr-credentials/check-out",
         json={"token": token, "centre_id": centre.id},
     )
-
     assert response.status_code == 403
+
+
+
+def test_qr_preview_uses_accessible_operational_centre(
+    authz_client, session: Session
+):
+    home = _make_centre(session, "QR-PREVIEW-HOME")
+    operational = _make_centre(session, "QR-PREVIEW-OPS")
+    sevadar, token = _issue(session, home.id)
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=operational.id, reason="QR preview"),
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-preview-ops", operational.id)
+    authz_client.set_user(user)
+
+    preview = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["centre_id"] == operational.id
+
 
 
 def test_qr_preview_attendance_timestamp_only_for_open_session(authz_client, session: Session):

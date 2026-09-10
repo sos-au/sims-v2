@@ -97,7 +97,7 @@ def check_resolution_rate_limit(
             "SELECT COUNT(*) FROM audit_log "
             "WHERE entity_type = 'qr_credential' "
             "AND action IN ('qr_credential.preview', 'qr_credential.resolve', "
-            "'qr_credential.resolve_rejected') "
+            "'qr_credential.resolve_rejected', 'qr_credential.check_out') "
             "AND created_by = :actor_id AND centre_id = :centre_id "
             "AND created_at > :window_start"
         ),

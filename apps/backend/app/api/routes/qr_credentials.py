@@ -59,7 +59,7 @@ router = APIRouter(prefix="/qr-credentials", tags=["qr-credentials"])
 
 def _preview_credential(
     db: Session, *, token: str, access: CurrentAccess, actor_id: str
-) -> QrCredential | None:
+) -> tuple[QrCredential, str] | None:
     """Resolve a token for preview at home or an accessible placement centre."""
     from app.services.sevadar_centre import has_active_placement, sevadar_home_centre_id
 
@@ -95,7 +95,7 @@ def _preview_credential(
                 allow_inactive_sevadar=True,
             )
             if credential is not None:
-                return credential
+                return credential, centre_id
     return None
 
 
@@ -311,13 +311,13 @@ def preview_qr(
             detail=str(exc),
             headers={"Cache-Control": "no-store"},
         ) from exc
-    credential = _preview_credential(
+    resolved = _preview_credential(
         db,
         token=body.token,
         access=access,
         actor_id=current_user.id,
     )
-    if credential is None:
+    if resolved is None:
         _record_resolution(
             db,
             credential_id=None,
@@ -332,11 +332,12 @@ def preview_qr(
             detail="QR credential not found",
             headers={"Cache-Control": "no-store"},
         )
+    credential, operational_centre_id = resolved
     try:
         check_resolution_rate_limit(
             db,
             actor_id=current_user.id,
-            centre_id=credential.centre_id,
+            centre_id=operational_centre_id,
         )
     except QrCredentialError as exc:
         raise HTTPException(
@@ -346,7 +347,7 @@ def preview_qr(
         ) from exc
     gates, pool_seva = evaluate_check_in_gates(
         db,
-        centre_id=credential.centre_id,
+        centre_id=operational_centre_id,
         sevadar_id=credential.sevadar_id,
     )
     person_status = get_sevadar_status(db, credential.sevadar_id)
@@ -354,7 +355,7 @@ def preview_qr(
         _record_resolution(
             db,
             credential_id=credential.id,
-            centre_id=credential.centre_id,
+            centre_id=operational_centre_id,
             actor_id=current_user.id,
             token=body.token,
             accepted=False,
@@ -369,7 +370,7 @@ def preview_qr(
     attendance_status, attendance_started_at = _attendance_status(
         db,
         sevadar_id=credential.sevadar_id,
-        centre_id=credential.centre_id,
+        centre_id=operational_centre_id,
     )
     blocked_reason = (
         "Sevadar is blocked"
@@ -381,7 +382,7 @@ def preview_qr(
     _record_resolution(
         db,
         credential_id=credential.id,
-        centre_id=credential.centre_id,
+        centre_id=operational_centre_id,
         actor_id=current_user.id,
         token=body.token,
         accepted=True,
@@ -390,7 +391,7 @@ def preview_qr(
     db.commit()
     return QrCheckInPreviewResponse(
         person=_preview_person(db, credential.sevadar_id),
-        centre_id=credential.centre_id,
+        centre_id=operational_centre_id,
         credential_kind=credential.kind,
         credential_expires_at=credential.expires_at,
         attendance_status=attendance_status,
@@ -401,7 +402,7 @@ def preview_qr(
         can_check_in=person_status == "Active"
         and not any(gate.blocks_check_in for gate in gates),
         pool_seva=pool_seva,
-        centre_timezone=centre_timezone(db, credential.centre_id).key,
+        centre_timezone=centre_timezone(db, operational_centre_id).key,
     )
 
 
@@ -643,6 +644,15 @@ def check_out_qr(
             centre_id=body.centre_id,
             actor_id=current_user.id,
         )
+        if credential is not None:
+            lock_active_sevadar(db, credential.sevadar_id)
+            credential = resolve_qr_credential(
+                db,
+                token=body.token,
+                centre_id=body.centre_id,
+                actor_id=current_user.id,
+                lock=True,
+            )
     except QrCredentialError as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -698,18 +708,54 @@ def check_out_qr(
             headers={"Cache-Control": "no-store"},
         )
 
-    db.execute(
-        text(
-            "UPDATE sevadar_attendance SET end_time = :now, event_end_time = :event_end_time, "
-            "updated_at = CURRENT_TIMESTAMP, updated_by = :uid WHERE id = :id"
-        ),
-        {
-            "now": now_local,
-            "event_end_time": now_utc,
-            "uid": current_user.id,
-            "id": row.id,
-        },
-    )
+    try:
+        update_result = db.execute(
+            text(
+                "UPDATE sevadar_attendance SET end_time = :now, event_end_time = :event_end_time, "
+                "updated_at = CURRENT_TIMESTAMP, updated_by = :uid "
+                "WHERE id = :id AND end_time IS NULL"
+            ),
+            {
+                "now": now_local,
+                "event_end_time": now_utc,
+                "uid": current_user.id,
+                "id": row.id,
+            },
+        )
+    except OperationalError as exc:
+        db.rollback()
+        _record_resolution(
+            db,
+            credential_id=credential.id,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            accepted=False,
+            reason="check_out_failed",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Check-out is busy; retry",
+            headers={"Cache-Control": "no-store"},
+        ) from exc
+    if update_result.rowcount != 1:
+        db.rollback()
+        _record_resolution(
+            db,
+            credential_id=credential.id,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            accepted=False,
+            reason="check_out_rejected",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No open check-in for today",
+            headers={"Cache-Control": "no-store"},
+        )
     record_registered(
         db,
         action="attendance.checkout",
