@@ -15,12 +15,19 @@ interface LoginResponse {
 function redirectTarget(): string {
   const params = new URLSearchParams(window.location.search);
   const target = params.get("redirect_url");
-  if (!target || /[\u0000-\u001f\\]/.test(target) || !target.startsWith("/") || target.startsWith("//")) {
+  if (
+    !target ||
+    /[\u0000-\u001f\\]/.test(target) ||
+    !target.startsWith("/") ||
+    target.startsWith("//")
+  ) {
     return "/sangat";
   }
   try {
     const parsed = new URL(target, window.location.origin);
-    return parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/sangat";
+    return parsed.origin === window.location.origin
+      ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+      : "/sangat";
   } catch {
     return "/sangat";
   }

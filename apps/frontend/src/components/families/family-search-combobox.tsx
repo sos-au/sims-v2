@@ -204,7 +204,10 @@ export function FamilySearchCombobox({
         >
           {isError ? (
             <div style={{ padding: "8px 9px" }}>
-              <p className="faint" style={{ fontSize: 12.5, margin: "0 0 8px" }}>
+              <p
+                className="faint"
+                style={{ fontSize: 12.5, margin: "0 0 8px" }}
+              >
                 Could not load families.
               </p>
               <button

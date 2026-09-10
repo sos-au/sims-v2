@@ -62,7 +62,8 @@ export function extractQrToken(rawValue: string): string {
   }
 
   const appOrigin = configuredAppOrigin();
-  const isCanonicalHost = url.host.toLowerCase() === appOrigin.host.toLowerCase();
+  const isCanonicalHost =
+    url.host.toLowerCase() === appOrigin.host.toLowerCase();
   const isLegacyHost =
     url.hostname.toLowerCase() === configuredLegacyQrHost() && !url.port;
 

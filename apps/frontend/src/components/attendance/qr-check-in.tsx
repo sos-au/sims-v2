@@ -293,7 +293,6 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     );
   }, [initialToken, preview]);
 
-
   function confirmCheckIn() {
     if (!resolved || token !== resolvedToken || !resolved.can_check_in) return;
     checkIn.mutate(

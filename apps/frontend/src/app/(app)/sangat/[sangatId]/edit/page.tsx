@@ -478,7 +478,9 @@ function EditSangatForm({
             <span style={{ color: "var(--ink)", fontWeight: 600 }}>
               {householdMembers
                 .map((member) =>
-                  [member.first_name, member.last_name].filter(Boolean).join(" "),
+                  [member.first_name, member.last_name]
+                    .filter(Boolean)
+                    .join(" "),
                 )
                 .filter(Boolean)
                 .join(", ")}
@@ -507,7 +509,11 @@ function EditSangatForm({
               Current family:{" "}
               {sangat.family_id ? (
                 <span
-                  style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}
+                  style={{
+                    fontSize: 12.5,
+                    color: "var(--ink)",
+                    fontWeight: 600,
+                  }}
                 >
                   {householdLabel ?? "—"}
                   {sangat.suburb ? ` · ${sangat.suburb}` : ""}

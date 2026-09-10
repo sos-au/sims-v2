@@ -50,14 +50,10 @@ describe("extractQrToken", () => {
 
   it("decodes a query value once and rejects a double-encoded value", () => {
     expect(
-      extractQrToken(
-        "https://localhost:3000/check-in?token=Abc%5F123-def",
-      ),
+      extractQrToken("https://localhost:3000/check-in?token=Abc%5F123-def"),
     ).toBe(canonicalToken);
     expect(
-      extractQrToken(
-        "https://localhost:3000/check-in?token=Abc%255F123-def",
-      ),
+      extractQrToken("https://localhost:3000/check-in?token=Abc%255F123-def"),
     ).toBe("");
   });
 
