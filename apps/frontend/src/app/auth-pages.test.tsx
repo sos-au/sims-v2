@@ -1,7 +1,7 @@
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axios from "axios";
+import axios, { AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SignInPage from "@/app/sign-in/[[...sign-in]]/page";
 import ChangePasswordPage from "@/app/change-password/page";
@@ -41,8 +41,14 @@ beforeEach(() => {
 
 describe("authentication pages", () => {
   it("redirects forced-change login to the password page and preserves a safe target", async () => {
-    window.history.replaceState({}, "", "/sign-in?redirect_url=%2Fsettings%3Ftab%3Dusers%23security");
-    post.mockResolvedValue({ data: { csrf_token: "csrf", password_change_required: true } } as never);
+    window.history.replaceState(
+      {},
+      "",
+      "/sign-in?redirect_url=%2Fsettings%3Ftab%3Dusers%23security",
+    );
+    post.mockResolvedValue({
+      data: { csrf_token: "csrf", password_change_required: true },
+    } as never);
     const user = userEvent.setup();
     render(<SignInPage />);
 
@@ -67,7 +73,9 @@ describe("authentication pages", () => {
     await user.type(screen.getByLabelText("Password"), "password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByText("Invalid username or password.")).toBeVisible();
+    expect(
+      await screen.findByText("Invalid username or password."),
+    ).toBeVisible();
     expect(screen.queryByText("backend secret")).toBeNull();
   });
 
@@ -77,9 +85,18 @@ describe("authentication pages", () => {
     const user = userEvent.setup();
     render(<ChangePasswordPage />);
 
-    await user.type(screen.getByLabelText("Current password"), "legacy password");
-    await user.type(screen.getByLabelText("New password"), "a sufficiently long password");
-    await user.type(screen.getByLabelText("Confirm new password"), "a sufficiently long password");
+    await user.type(
+      screen.getByLabelText("Current password"),
+      "legacy password",
+    );
+    await user.type(
+      screen.getByLabelText("New password"),
+      "a sufficiently long password",
+    );
+    await user.type(
+      screen.getByLabelText("Confirm new password"),
+      "a sufficiently long password",
+    );
     await user.click(screen.getByRole("button", { name: "Change password" }));
 
     await waitFor(() => expect(setCsrfToken).toHaveBeenCalledWith(null));
@@ -88,23 +105,40 @@ describe("authentication pages", () => {
 
   it("uses the safe fallback for an external return target and shows API errors", async () => {
     searchParams.set("redirect_url", "https://attacker.invalid/steal");
-    const error = new axios.AxiosError("bad request", "ERR_BAD_REQUEST", undefined, undefined, {
-      status: 400,
-      data: { detail: "Password does not meet policy." },
-      headers: {},
-      config: {},
-      statusText: "Bad Request",
-    });
+    const error = new axios.AxiosError(
+      "bad request",
+      "ERR_BAD_REQUEST",
+      undefined,
+      undefined,
+      {
+        status: 400,
+        data: { detail: "Password does not meet policy." },
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        statusText: "Bad Request",
+      },
+    );
     post.mockRejectedValue(error);
     const user = userEvent.setup();
     render(<ChangePasswordPage />);
 
-    await user.type(screen.getByLabelText("Current password"), "legacy password");
-    await user.type(screen.getByLabelText("New password"), "a sufficiently long password");
-    await user.type(screen.getByLabelText("Confirm new password"), "a sufficiently long password");
+    await user.type(
+      screen.getByLabelText("Current password"),
+      "legacy password",
+    );
+    await user.type(
+      screen.getByLabelText("New password"),
+      "a sufficiently long password",
+    );
+    await user.type(
+      screen.getByLabelText("Confirm new password"),
+      "a sufficiently long password",
+    );
     await user.click(screen.getByRole("button", { name: "Change password" }));
 
-    expect(await screen.findByText("Password does not meet policy.")).toBeVisible();
+    expect(
+      await screen.findByText("Password does not meet policy."),
+    ).toBeVisible();
     expect(replace).not.toHaveBeenCalled();
   });
 });
