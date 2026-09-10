@@ -113,13 +113,14 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     React.useState<QrCheckInPreviewResponse | null>(null);
   const [resolvedToken, setResolvedToken] = React.useState("");
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
+  const [previewRequestToken, setPreviewRequestToken] = React.useState("");
   const tokenInputRef = React.useRef<HTMLInputElement>(null);
-  const { mutate: previewMutate, isPending: previewPending } =
-    usePreviewQrCredential();
+  const preview = usePreviewQrCredential();
   const checkIn = useQrCheckIn();
   const checkOut = useQrCheckOut();
   const previewGenerationRef = React.useRef(0);
   const initialTokenHandled = React.useRef<string | null>(null);
+  const tokenRef = React.useRef(token);
 
   const resolveToken = React.useCallback(
     (rawValue?: string) => {
@@ -132,12 +133,14 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         });
         return;
       }
+      tokenRef.current = nextToken;
       setToken(nextToken);
       setResolved(null);
       setResolvedToken("");
       setOutcome(null);
+      setPreviewRequestToken(nextToken);
       const requestGeneration = ++previewGenerationRef.current;
-      previewMutate(
+      preview.mutate(
         { token: nextToken },
         {
           onSuccess: (result) => {
@@ -154,7 +157,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         },
       );
     },
-    [previewMutate, token],
+    [preview, token],
   );
 
   const initialTokenValue = React.useMemo(
@@ -169,55 +172,108 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     ) {
       return;
     }
-    initialTokenHandled.current = initialTokenValue;
-    resolveToken(initialTokenValue);
+    const timer = window.setTimeout(() => {
+      initialTokenHandled.current = initialTokenValue;
+      resolveToken(initialTokenValue);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [initialTokenValue, resolveToken]);
+  const previewResponse =
+    previewRequestToken && preview.isSuccess ? (preview.data ?? null) : null;
+  const previewErrorOutcome =
+    previewRequestToken && preview.isError
+      ? requestErrorOutcome(preview.error, "Could not load preview.")
+      : null;
+  const displayedResolved = resolved ?? previewResponse;
+  const displayedOutcome = outcome ?? previewErrorOutcome;
+  const displayedResolvedToken =
+    resolvedToken || (previewResponse ? previewRequestToken : "");
 
   function resetForNext() {
+    setPreviewRequestToken("");
     ++previewGenerationRef.current;
     setResolved(null);
     setResolvedToken("");
     setOutcome(null);
+    tokenRef.current = "";
     setToken("");
     tokenInputRef.current?.focus();
   }
 
   function confirmCheckIn() {
-    if (!resolved || token !== resolvedToken || !resolved.can_check_in) return;
+    if (
+      !displayedResolved ||
+      token !== displayedResolvedToken ||
+      !displayedResolved.can_check_in
+    ) {
+      return;
+    }
+    const requestGeneration = previewGenerationRef.current;
+    const submittedToken = displayedResolvedToken;
     checkIn.mutate(
-      { token: resolvedToken, centre_id: resolved.centre_id },
+      { token: submittedToken, centre_id: displayedResolved.centre_id },
       {
-        onSuccess: (record) =>
-          setOutcome({ kind: "success", action: "checkin", record }),
-        onError: (requestError) =>
+        onSuccess: (record) => {
+          if (
+            previewGenerationRef.current !== requestGeneration ||
+            tokenRef.current !== submittedToken
+          ) {
+            return;
+          }
+          setOutcome({ kind: "success", action: "checkin", record });
+        },
+        onError: (requestError) => {
+          if (
+            previewGenerationRef.current !== requestGeneration ||
+            tokenRef.current !== submittedToken
+          ) {
+            return;
+          }
           setOutcome(
             requestErrorOutcome(requestError, "Could not record check-in."),
-          ),
+          );
+        },
       },
     );
   }
-
   function confirmCheckOut() {
-    if (!resolved || token !== resolvedToken) return;
+    if (!displayedResolved || token !== displayedResolvedToken) return;
+    const requestGeneration = previewGenerationRef.current;
+    const submittedToken = displayedResolvedToken;
     checkOut.mutate(
-      { token: resolvedToken, centre_id: resolved.centre_id },
+      { token: submittedToken, centre_id: displayedResolved.centre_id },
       {
-        onSuccess: (record) =>
-          setOutcome({ kind: "success", action: "checkout", record }),
-        onError: (requestError) =>
+        onSuccess: (record) => {
+          if (
+            previewGenerationRef.current !== requestGeneration ||
+            tokenRef.current !== submittedToken
+          ) {
+            return;
+          }
+          setOutcome({ kind: "success", action: "checkout", record });
+        },
+        onError: (requestError) => {
+          if (
+            previewGenerationRef.current !== requestGeneration ||
+            tokenRef.current !== submittedToken
+          ) {
+            return;
+          }
           setOutcome(
             requestErrorOutcome(requestError, "Could not record check-out."),
-          ),
+          );
+        },
       },
     );
   }
-
   function cancel() {
-    if (!resolved || checkIn.isPending || checkOut.isPending) return;
+    if (!displayedResolved || checkIn.isPending || checkOut.isPending) return;
     setOutcome({
       kind: "cancelled",
       action:
-        resolved.attendance_status === "CHECKED_IN" ? "checkout" : "checkin",
+        displayedResolved.attendance_status === "CHECKED_IN"
+          ? "checkout"
+          : "checkin",
     });
   }
 
@@ -238,26 +294,26 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         </div>
       </div>
 
-      {previewPending && (
+      {preview.isPending && (
         <div role="status" className="empty" style={{ marginBottom: 14 }}>
           Loading preview…
         </div>
       )}
 
-      {outcome ? (
+      {displayedOutcome ? (
         <OutcomeCard
-          outcome={outcome}
-          preview={resolved}
+          outcome={displayedOutcome}
+          preview={displayedResolved}
           onRetry={
-            outcome.kind === "error" && outcome.retryable
+            displayedOutcome.kind === "error" && displayedOutcome.retryable
               ? () => resolveToken()
               : undefined
           }
           onNext={resetForNext}
         />
-      ) : resolved ? (
+      ) : displayedResolved ? (
         <PreviewCard
-          preview={resolved}
+          preview={displayedResolved}
           onCheckIn={confirmCheckIn}
           onCheckOut={confirmCheckOut}
           onCancel={cancel}
@@ -284,6 +340,8 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           ref={tokenInputRef}
           value={token}
           onChange={(event) => {
+            tokenRef.current = event.target.value;
+            setPreviewRequestToken("");
             ++previewGenerationRef.current;
             setToken(event.target.value);
             setResolved(null);
@@ -303,9 +361,9 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
           type="button"
           style={{ marginTop: 10, minHeight: 44, width: "100%" }}
           onClick={() => resolveToken()}
-          disabled={!token.trim() || previewPending}
+          disabled={!token.trim() || preview.isPending}
         >
-          {previewPending ? "Loading preview…" : "Review check-in"}
+          {preview.isPending ? "Loading preview…" : "Review check-in"}
         </button>
       </div>
     </section>

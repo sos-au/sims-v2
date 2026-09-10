@@ -162,6 +162,7 @@ export function usePreviewQrCredential() {
       );
       return data;
     },
+    retry: false,
   });
 }
 
