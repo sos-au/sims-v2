@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
@@ -122,6 +123,36 @@ def test_qr_check_out_lock_contention_is_retryable_and_audited(
 
     assert response.status_code == 409
     assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+
+
+def test_qr_check_out_status_rejection_is_audited_and_preserved(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-INACTIVE")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-inactive", centre.id)
+    authz_client.set_user(user)
+
+    def reject_inactive(_db, _sevadar_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Sevadar is not active",
+            headers={"X-Rejection-Reason": "inactive"},
+        )
+
+    monkeypatch.setattr(qr_routes, "lock_active_sevadar", reject_inactive)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Sevadar is not active"}
+    assert response.headers["x-rejection-reason"] == "inactive"
+    assert response.headers["cache-control"] == "no-store"
     assert session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
     ).first()

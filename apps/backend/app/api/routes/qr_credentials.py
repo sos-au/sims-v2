@@ -195,7 +195,9 @@ def _reject_qr_checkout(
     actor_id: str,
     token: str,
     reason: str,
-    detail: str,
+    detail: object,
+    response_status: int = status.HTTP_409_CONFLICT,
+    response_headers: dict[str, str] | None = None,
 ) -> NoReturn:
     db.rollback()
     _record_resolution(
@@ -209,9 +211,9 @@ def _reject_qr_checkout(
     )
     db.commit()
     raise HTTPException(
-        status_code=status.HTTP_409_CONFLICT,
+        status_code=response_status,
         detail=detail,
-        headers={"Cache-Control": "no-store"},
+        headers={**(response_headers or {}), "Cache-Control": "no-store"},
     )
 
 
@@ -698,6 +700,18 @@ def check_out_qr(
             token=body.token,
             reason="check_out_failed",
             detail="Check-out is busy; retry",
+        )
+    except HTTPException as exc:
+        _reject_qr_checkout(
+            db,
+            credential_id=credential.id if credential else None,
+            centre_id=body.centre_id,
+            actor_id=current_user.id,
+            token=body.token,
+            reason="check_out_rejected",
+            detail=exc.detail,
+            response_status=exc.status_code,
+            response_headers=exc.headers,
         )
     if credential is None:
         _record_resolution(
