@@ -24,8 +24,10 @@ from datetime import date
 from typing import Optional
 
 from fastapi import HTTPException, status
+from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
+from app.models.attendance import SevadarAttendance
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -73,6 +75,42 @@ def assert_no_active_seva_before_status_change(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A Sevadar with active Seva cannot be changed to a non-Active status.",
+        )
+
+
+def assert_no_open_attendance_before_status_change(
+    db, sevadar_id: str, target_status: SevadarStatus | str
+) -> None:
+    """Reject a non-Active Sevadar status while attendance is open."""
+    target_value = (
+        target_status.value if isinstance(target_status, SevadarStatus) else target_status
+    )
+    if target_value == SevadarStatus.ACTIVE.value:
+        return
+    dialect = db.get_bind().dialect.name
+    if dialect == "sqlite":
+        db.execute(
+            text("UPDATE sevadar SET updated_at = updated_at WHERE id = :sid"),
+            {"sid": sevadar_id},
+        )
+    else:
+        db.execute(
+            text("SELECT id FROM sevadar WHERE id = :sid FOR UPDATE"),
+            {"sid": sevadar_id},
+        )
+    open_attendance = db.exec(
+        select(SevadarAttendance).where(
+            SevadarAttendance.sevadar_id == sevadar_id,
+            SevadarAttendance.end_time.is_(None),
+            SevadarAttendance.deleted_at.is_(None),
+        )
+    ).first()
+    if open_attendance is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                "This sevadar is checked in. Check the sevadar out before you change the status."
+            ),
         )
 
 

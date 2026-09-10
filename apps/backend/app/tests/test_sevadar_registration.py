@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -10,10 +10,12 @@ from sqlmodel import Session, select
 
 from app.api.routes.sevadars import SevadarRegister
 from app.main import MAX_SEVADAR_JSON_BYTES
+from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -144,6 +146,38 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     )
     assert active_response.status_code == 422, active_response.text
     assert "full registration route" in active_response.json()["detail"]
+
+
+def test_status_change_rejects_open_attendance_without_checkout(authz_client, session: Session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sangat = Sangat(centre_id=centre.id, first_name="Checked", last_name="In")
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    session.add(sevadar)
+    session.flush()
+    attendance = SevadarAttendance(
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        start_time=datetime(2026, 8, 1, 9),
+    )
+    session.add(attendance)
+    session.commit()
+
+    response = authz_client.patch(f"{API}/sevadars/{sevadar.id}", json={"status": "Closed"})
+
+    assert response.status_code == 422, response.text
+    assert (
+        response.json()["detail"]
+        == "This sevadar is checked in. Check the sevadar out before you change the status."
+    )
+    session.refresh(sevadar)
+    session.refresh(attendance)
+    assert sevadar.status is SevadarStatus.ACTIVE
+    assert attendance.end_time is None
 
 
 def test_duplicate_use_existing_honours_leave_unchanged_suburb(

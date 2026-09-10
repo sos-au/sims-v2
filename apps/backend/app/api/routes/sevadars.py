@@ -1883,6 +1883,9 @@ def update_sevadar(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Invalid status: {requested_status}",
             )
+        # Keep this guard at the route-level operator boundary: bulk imports
+        # and fixture loads must write historical status and attendance rows.
+        seva_service.assert_no_open_attendance_before_status_change(db, sevadar_id, target_status)
         seva_service.assert_no_active_seva_before_status_change(db, sevadar_id, target_status)
     _validate_resource_references(db, centre_id=centre_id, data=data)
 

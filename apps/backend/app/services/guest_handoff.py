@@ -662,6 +662,11 @@ def end_hosted_guest(
 
     sevadar = db.get(Sevadar, row.local_sevadar_id)
     if sevadar is not None:
+        # Keep this guard at the route-level operator handoff boundary: bulk
+        # imports and fixture loads must write historical status and attendance rows.
+        seva_service.assert_no_open_attendance_before_status_change(
+            db, sevadar.id, SevadarStatus.CLOSED
+        )
         seva_service.assert_no_active_seva_before_status_change(
             db, sevadar.id, SevadarStatus.CLOSED
         )

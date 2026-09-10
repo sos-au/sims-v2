@@ -294,6 +294,7 @@ function EditSevadarForm({
     () => sevadarContactRows(s).otherContacts,
   );
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [statusError, setStatusError] = React.useState<string | null>(null);
   const languageUnavailable = languageError || languageCatalog.length === 0;
 
   const displayTimeZone =
@@ -334,9 +335,9 @@ function EditSevadarForm({
 
   const removeOtherContact = (key: string) =>
     setOtherContacts((cur) => cur.filter((row) => row.key !== key));
-
   const onSave = async () => {
     setSubmitError(null);
+    setStatusError(null);
     if (languageUnavailable) {
       return toast.error(
         "Languages could not be loaded. Refresh and try again.",
@@ -377,6 +378,7 @@ function EditSevadarForm({
         "Could not save changes. Check the required fields and try again.",
       );
       setSubmitError(message);
+      if (payload.status !== s.status) setStatusError(message);
       toast.error(message);
       return;
     }
@@ -617,6 +619,10 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.status ?? "Pipeline"}
               onChange={(e) => set("status", e.target.value)}
+              aria-invalid={statusError ? true : undefined}
+              aria-describedby={
+                statusError ? "sevadar-status-error" : undefined
+              }
             >
               <option value="Active">Active</option>
               <option value="Cancelled">Cancelled</option>
@@ -625,6 +631,20 @@ function EditSevadarForm({
               <option value="Closed">Closed</option>
               <option value="Blocked">Blocked</option>
             </select>
+            {statusError && (
+              <p
+                id="sevadar-status-error"
+                role="alert"
+                style={{
+                  margin: 0,
+                  color: "var(--danger)",
+                  fontSize: 12,
+                  lineHeight: 1.4,
+                }}
+              >
+                {statusError}
+              </p>
+            )}
           </Field>
           <Field label="Current occupation">
             <input
