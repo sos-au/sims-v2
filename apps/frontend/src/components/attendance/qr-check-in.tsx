@@ -91,6 +91,15 @@ type Outcome =
   | { kind: "success"; action: "checkin" | "checkout"; record: AttendanceRecord }
   | { kind: "cancelled"; action: "checkin" | "checkout" }
   | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
+function requestErrorOutcome(error: unknown, fallback: string): Outcome {
+  const notFound = apiStatus(error) === 404;
+  return {
+    kind: "error",
+    message: notFound ? "Sevadar not found" : apiDetail(error, fallback),
+    retryable: true,
+    notFound,
+  };
+}
 
 export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [token, setToken] = React.useState(() =>
@@ -137,15 +146,9 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         },
         onError: (requestError) => {
           if (previewGenerationRef.current !== requestGeneration) return;
-          const notFound = apiStatus(requestError) === 404;
-          setOutcome({
-            kind: "error",
-            message: notFound
-              ? "Sevadar not found"
-              : apiDetail(requestError, "Could not load preview."),
-            retryable: true,
-            notFound,
-          });
+          setOutcome(
+            requestErrorOutcome(requestError, "Could not load preview."),
+          );
         },
       },
     );
@@ -185,11 +188,9 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         onSuccess: (record) =>
           setOutcome({ kind: "success", action: "checkin", record }),
         onError: (requestError) =>
-          setOutcome({
-            kind: "error",
-            message: apiDetail(requestError, "Could not record check-in."),
-            retryable: true,
-          }),
+          setOutcome(
+            requestErrorOutcome(requestError, "Could not record check-in."),
+          ),
       },
     );
   }
@@ -202,17 +203,15 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         onSuccess: (record) =>
           setOutcome({ kind: "success", action: "checkout", record }),
         onError: (requestError) =>
-          setOutcome({
-            kind: "error",
-            message: apiDetail(requestError, "Could not record check-out."),
-            retryable: true,
-          }),
+          setOutcome(
+            requestErrorOutcome(requestError, "Could not record check-out."),
+          ),
       },
     );
   }
 
   function cancel() {
-    if (!resolved) return;
+    if (!resolved || checkIn.isPending || checkOut.isPending) return;
     setOutcome({
       kind: "cancelled",
       action: resolved.attendance_status === "CHECKED_IN" ? "checkout" : "checkin",
@@ -329,12 +328,14 @@ function PreviewCard({
   );
   const hardBlocked = preview.person_status === "Blocked";
   const inactive = preview.person_status !== "Active";
-  const refused = hardBlocked || inactive || Boolean(blockedGate);
+  const checkedIn = preview.attendance_status === "CHECKED_IN";
+  const gateRefusesCheckIn = Boolean(blockedGate) && !checkedIn;
+  const refused = hardBlocked || inactive || gateRefusesCheckIn;
   const heading = hardBlocked
     ? "ENTRY NOT ALLOWED"
     : refused
       ? "Attendance not recorded"
-      : preview.attendance_status === "CHECKED_IN"
+      : checkedIn
         ? "Attendance check out"
         : "Attendance check in";
 
@@ -381,7 +382,7 @@ function PreviewCard({
             Please check with office
           </p>
         ) : null}
-        {!refused && preview.attendance_status === "CHECKED_IN" && (
+        {!refused && checkedIn && (
           <p className="faint" style={{ margin: "10px 0 0" }}>
             Checked in at {formatRecordedAt(preview.attendance_started_at, preview.centre_timezone)} ({preview.centre_timezone})
           </p>
@@ -411,17 +412,17 @@ function PreviewCard({
             type="button"
             style={{ minHeight: 44, flex: 1 }}
             onClick={
-              preview.attendance_status === "CHECKED_IN"
+              checkedIn
                 ? onCheckOut
                 : onCheckIn
             }
             disabled={pending}
           >
             {pending
-              ? preview.attendance_status === "CHECKED_IN"
+              ? checkedIn
                 ? "Checking out…"
                 : "Checking in…"
-              : preview.attendance_status === "CHECKED_IN"
+              : checkedIn
                 ? "Checkout"
                 : "Checkin"}
           </button>
@@ -430,6 +431,7 @@ function PreviewCard({
             type="button"
             style={{ minHeight: 44, flex: 1 }}
             onClick={onCancel}
+            disabled={pending}
           >
             Cancel
           </button>

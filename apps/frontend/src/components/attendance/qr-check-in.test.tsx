@@ -137,4 +137,75 @@ describe("QrCheckIn", () => {
     expect(checkOutMutate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
   });
+  it("maps a check-in 404 to the not-found terminal state", async () => {
+    const user = userEvent.setup();
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: { status: 404, data: { detail: "QR credential not found" } },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await user.click(screen.getByRole("button", { name: "Checkin" }));
+
+    expect(screen.getByRole("heading", { name: "Attendance not recorded" })).toBeVisible();
+    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
+    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
+  });
+
+  it("maps a checkout 404 to the not-found terminal state", async () => {
+    const user = userEvent.setup();
+    resolveWith(previewFor({ attendance_status: "CHECKED_IN" }));
+    checkOutMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: { status: 404, data: { detail: "QR credential not found" } },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await user.click(screen.getByRole("button", { name: "Checkout" }));
+
+    expect(screen.getByRole("heading", { name: "Attendance not recorded" })).toBeVisible();
+    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
+    expect(screen.getByText("Please check with office")).toBeVisible();
+  });
+
+  it("keeps checkout available when a gate blocks new check-in", () => {
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        can_check_in: false,
+        gates: [
+          {
+            code: "CERTIFICATE",
+            label: "White Card",
+            status: "BLOCKED",
+            detail: "White Card not found!",
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    expect(screen.getByRole("button", { name: "Checkout" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(screen.getAllByText("White Card")).not.toHaveLength(0);
+    expect(screen.getByText("White Card not found!")).toBeVisible();
+  });
+
+  it("disables cancel while checkout is pending", () => {
+    resolveWith(previewFor({ attendance_status: "CHECKED_IN" }));
+    checkOutHook = { mutate: checkOutMutate, isPending: true };
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    expect(screen.getByRole("button", { name: "Checking out…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
 });
