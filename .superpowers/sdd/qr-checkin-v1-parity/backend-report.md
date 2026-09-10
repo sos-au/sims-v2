@@ -53,6 +53,14 @@ The new QR tests were run before the production edits and failed with missing ro
 - `uv run pytest app/tests/test_qr_check_out.py app/tests/test_qr_credentials.py app/tests/test_audit_registry.py app/tests/test_attendance_provenance.py -q`
   - `27 passed`
 
+## Status rejection follow-up
+
+- `43aac4cb` — `fix(qr): audit checkout status rejection`
+- Checkout now rolls back and records `qr_credential.resolve_rejected` when sevadar lock/revalidation raises `HTTPException`, then preserves the original status, detail, and headers while enforcing `Cache-Control: no-store`.
+- Added a focused status-rejection regression test.
+- `uv run pytest app/tests/test_qr_check_out.py app/tests/test_qr_credentials.py app/tests/test_audit_registry.py app/tests/test_attendance_provenance.py -q`
+  - `28 passed`
+
 ## Concerns
 
 Full backend/frontend suites, formatters, linters, and unrelated validation were not run, as required by the brief. The root-level contract verification command requires the backend uv environment; the equivalent command was run from `apps/backend` and passed.
