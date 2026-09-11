@@ -155,7 +155,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [previewRequestToken, setPreviewRequestToken] = React.useState("");
   const [resetGeneration, setResetGeneration] = React.useState(0);
   const {
-    mutate: previewMutate,
+    mutateAsync: previewMutateAsync,
     isPending: previewPending,
     isSuccess: previewSucceeded,
     data: previewData,
@@ -177,24 +177,20 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
       setOutcome(null);
       setPreviewRequestToken(nextToken);
       const requestGeneration = ++previewGenerationRef.current;
-      previewMutate(
-        { token: nextToken },
-        {
-          onSuccess: (result) => {
-            if (previewGenerationRef.current !== requestGeneration) return;
-            setResolved(result);
-            setResolvedToken(nextToken);
-          },
-          onError: (requestError) => {
-            if (previewGenerationRef.current !== requestGeneration) return;
-            setOutcome(
-              requestErrorOutcome(requestError, "Could not load preview."),
-            );
-          },
-        },
-      );
+      void previewMutateAsync({ token: nextToken })
+        .then((result) => {
+          if (previewGenerationRef.current !== requestGeneration) return;
+          setResolved(result);
+          setResolvedToken(nextToken);
+        })
+        .catch((requestError) => {
+          if (previewGenerationRef.current !== requestGeneration) return;
+          setOutcome(
+            requestErrorOutcome(requestError, "Could not load preview."),
+          );
+        });
     },
-    [previewMutate],
+    [previewMutateAsync],
   );
 
   const initialTokenValue = React.useMemo(

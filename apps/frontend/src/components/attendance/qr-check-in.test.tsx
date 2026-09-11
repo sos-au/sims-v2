@@ -11,7 +11,11 @@ const previewMutate = vi.fn();
 const checkInMutate = vi.fn();
 const checkOutMutate = vi.fn();
 
-let previewHook = { mutate: previewMutate, isPending: false };
+let previewHook = {
+  mutate: previewMutate,
+  mutateAsync: previewMutate,
+  isPending: false,
+};
 let checkInHook = { mutate: checkInMutate, isPending: false };
 let checkOutHook = { mutate: checkOutMutate, isPending: false };
 
@@ -66,7 +70,8 @@ const attendanceRecord: AttendanceRecord = {
 
 function resolveWith(preview: QrCheckInPreviewResponse) {
   previewMutate.mockImplementationOnce((_body, options) => {
-    options.onSuccess(preview);
+    options?.onSuccess(preview);
+    return Promise.resolve(preview);
   });
 }
 
@@ -79,7 +84,11 @@ afterEach(() => {
   previewMutate.mockReset();
   checkInMutate.mockReset();
   checkOutMutate.mockReset();
-  previewHook = { mutate: previewMutate, isPending: false };
+  previewHook = {
+    mutate: previewMutate,
+    mutateAsync: previewMutate,
+    isPending: false,
+  };
   checkInHook = { mutate: checkInMutate, isPending: false };
   checkOutHook = { mutate: checkOutMutate, isPending: false };
 });
@@ -111,10 +120,7 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
 
     await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
-    expect(previewMutate).toHaveBeenCalledWith(
-      { token: "opaque-token" },
-      expect.anything(),
-    );
+    expect(previewMutate).toHaveBeenCalledWith({ token: "opaque-token" });
     expect(replaceState).toHaveBeenCalledWith(null, "", "/check-in");
     expect(
       screen.getByRole("heading", { name: "Attendance check in" }),

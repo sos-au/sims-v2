@@ -39,4 +39,35 @@ describe("QrCheckIn deep links", () => {
     expect(alert).toHaveTextContent("Sevadar not found");
     expect(post).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a successful preview", async () => {
+    post.mockResolvedValueOnce({
+      data: {
+        person: {
+          display_name: "Aditi",
+          human_ref: "SVD-MEL-000002",
+          simsv1_sevadar_id: 9105,
+          simsv1_card_id: "39105",
+          photo_url: null,
+        },
+        centre_id: "centre-id",
+        credential_kind: "OPAQUE",
+        credential_expires_at: null,
+        attendance_status: "NONE",
+        attendance_started_at: null,
+        person_status: "Active",
+        blocked_reason: null,
+        gates: [],
+        can_check_in: true,
+        pool_seva: null,
+        centre_timezone: "Australia/Melbourne",
+      },
+    });
+
+    renderWithClient("opaque-token");
+
+    expect(
+      await screen.findByRole("heading", { name: "Attendance check in" }),
+    ).toBeVisible();
+  });
 });
