@@ -179,9 +179,9 @@ def _decrypt_qr_token(ciphertext: str) -> str:
         ) from exc
 
 
-
 def qr_payload_from_snapshot(ciphertext: str) -> str:
     return check_in_url(_decrypt_qr_token(ciphertext))
+
 
 def create_default_template(
     db: Session,
@@ -962,8 +962,7 @@ def prepare_print_batch(
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
-                        "Active QR credential is bound to a card that has no printable "
-                        "QR snapshot."
+                        "Active QR credential is bound to a card that has no printable QR snapshot."
                     ),
                 )
         issued_qr = issue_qr_credential(

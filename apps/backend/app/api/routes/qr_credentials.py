@@ -1,9 +1,9 @@
 """Scoped QR credential resolution and revocation endpoints."""
 
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import NoReturn
-from collections.abc import Callable, Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import text

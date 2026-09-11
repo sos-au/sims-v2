@@ -30,7 +30,6 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import id_card_badgy
-from app.services.qr_credentials import issue_qr_credential
 from app.services.id_card_paper_pdf import (
     CARD_H,
     CARD_W,
@@ -53,6 +52,7 @@ from app.services.id_card_paper_pdf import (
 from app.services.id_card_paper_print import _decrypt_qr_token
 from app.services.id_card_placeholders import PLACEHOLDER_FEMALE
 from app.services.pdf_fonts import bundled_pdf_font_paths
+from app.services.qr_credentials import issue_qr_credential
 from app.services.qr_payload import check_in_url
 from app.storage import get_storage
 from app.tests.export_assertions import assert_no_uuid_in_download
@@ -265,7 +265,6 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     with_photo = _make_sevadar_with_photo(session, centre.id, "Ready")
     no_photo = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
 
-
     candidates = authz_client.get(
         f"{API}/print-candidates",
         params={"centre_id": centre.id},
@@ -393,7 +392,6 @@ def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> N
     authz_client.set_user(user)
     sevadar = _make_sevadar_with_photo(session, centre.id, chr(0x0905))
 
-
     rendered = authz_client.post(
         f"{API}/paper-print",
         json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
@@ -437,9 +435,7 @@ def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Se
         json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
     )
     assert issued.status_code == 201, issued.text
-    before = session.exec(
-        select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)
-    ).all()
+    before = session.exec(select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)).all()
 
     existing_card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
     assert existing_card.qr_credential_id == before[0].id
@@ -452,12 +448,8 @@ def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Se
     assert rendered.json()["detail"] == (
         "Active QR credential is bound to a card that has no printable QR snapshot."
     )
-    after = session.exec(
-        select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)
-    ).all()
-    assert [(item.id, item.status) for item in after] == [
-        (item.id, item.status) for item in before
-    ]
+    after = session.exec(select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)).all()
+    assert [(item.id, item.status) for item in after] == [(item.id, item.status) for item in before]
 
 
 def test_print_replaces_unbound_active_qr_credential(authz_client, session: Session) -> None:
@@ -823,9 +815,7 @@ def test_id_card_qr_image_uses_batch_snapshot_and_audits(
         )
     ).one()
     card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
-    item = session.exec(
-        select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)
-    ).one()
+    item = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)).one()
     expected_payload = check_in_url(_decrypt_qr_token(item.qr_token_ciphertext or ""))
     expected_path = tmp_path / "expected-qr.png"
     _generate_qr_image(expected_payload, expected_path)
@@ -876,6 +866,5 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
     legacy = authz_client.get(f"{API}/{card_id}/qr-image")
     assert legacy.status_code == 404
     assert legacy.json()["detail"] == (
-        "This is a SIMS v1 card. Its code cannot be displayed. "
-        "Print a new card to replace it."
+        "This is a SIMS v1 card. Its code cannot be displayed. Print a new card to replace it."
     )
