@@ -82,6 +82,13 @@ jobs:
           NEXT_PUBLIC_APP_ORIGIN: ${{ inputs.app_origin }}
         run: npm run build
 
+      - name: Verify build output
+        working-directory: ${{ github.workspace }}
+        run: |
+          test -f apps/frontend/.next/BUILD_ID
+          echo "BUILD_ID=$(cat apps/frontend/.next/BUILD_ID)"
+          du -sh apps/frontend/.next
+
       - name: Write artifact provenance
         working-directory: ${{ github.workspace }}
         run: |
@@ -105,3 +112,5 @@ jobs:
           name: frontend-next-${{ steps.meta.outputs.short }}
           retention-days: 14
           path: apps/frontend/.next
+          # .next is a dot-directory; upload-artifact excludes hidden paths by default
+          include-hidden-files: true
