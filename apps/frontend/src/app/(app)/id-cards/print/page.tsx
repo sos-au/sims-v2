@@ -120,7 +120,8 @@ export default function IdCardPaperPrintPage() {
   const activeSevadarIds = React.useMemo(() => {
     const s = new Set<string>();
     for (const sv of sevadarDirectory ?? []) {
-      if (sv.status === "ACTIVE") s.add(sv.id);
+      // SevadarStatus.ACTIVE serialises as "Active" (title case), not "ACTIVE".
+      if (sv.status === "Active") s.add(sv.id);
     }
     return s;
   }, [sevadarDirectory]);
