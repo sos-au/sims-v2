@@ -1,0 +1,446 @@
+"""QR check-out and preview parity route coverage."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import OperationalError
+from sqlmodel import Session, select
+
+import app.api.routes.qr_credentials as qr_routes
+from app.models.attendance import SevadarAttendance
+from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.operational_placement import PlacementCreate
+from app.models.role_enum import Role
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+from app.services import operational_placement as placement_service
+from app.services.qr_credentials import issue_qr_credential
+
+pytestmark = [pytest.mark.unit, pytest.mark.security]
+API = "/api/v1"
+
+
+def _make_centre(session: Session, code: str) -> Centre:
+    centre = Centre(name=f"Centre {code}", code=code)
+    session.add(centre)
+    session.commit()
+    session.refresh(centre)
+    return centre
+
+
+def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
+    if session.get(User, "test-actor") is None:
+        session.add(User(id="test-actor", username="test-actor"))
+        role = session.exec(
+            select(RoleModel).where(RoleModel.name == Role.NATIONAL_ADMIN.value)
+        ).one()
+        session.add(UserCentreRole(user_id="test-actor", role_id=role.id, centre_id=None))
+        session.commit()
+    sangat = Sangat(centre_id=centre_id, first_name="QR")
+    session.add(sangat)
+    session.commit()
+    session.refresh(sangat)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    session.add(sevadar)
+    session.commit()
+    session.refresh(sevadar)
+    return sevadar
+
+
+def _make_user(
+    session: Session, username: str, centre_id: str, role_name: Role = Role.CENTRE_ADMIN
+) -> User:
+    user = User(username=username, email=f"{username}@sims.org.au")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    role = session.exec(select(RoleModel).where(RoleModel.name == role_name.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre_id))
+    session.commit()
+    return user
+
+
+def _issue(session: Session, centre_id: str) -> tuple[Sevadar, str]:
+    sevadar = _make_sevadar(session, centre_id)
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre_id,
+        actor_id="test-actor",
+    )
+    session.commit()
+    return sevadar, issued.token
+
+
+def test_qr_check_out_closes_open_session_and_returns_record(authz_client, session: Session):
+    centre = _make_centre(session, "QR-OUT")
+    sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out", centre.id)
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+
+    checked_out = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert checked_out.status_code == 200, checked_out.text
+    assert checked_out.headers["cache-control"] == "no-store"
+    assert checked_out.json()["id"] == checked_in.json()["id"]
+    assert checked_out.json()["sevadar_id"] == sevadar.id
+    assert checked_out.json()["end_time"] is not None
+    assert checked_out.json()["event_end_time"] is not None
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.check_out")
+    ).first()
+
+
+def test_qr_check_out_uses_open_placement_centre_for_lookup_and_audit(
+    authz_client, session: Session
+):
+    home = _make_centre(session, "QR-PLACEMENT-HOME")
+    operational = _make_centre(session, "QR-PLACEMENT-OPS")
+    sevadar, token = _issue(session, home.id)
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=operational.id, reason="QR checkout"),
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-check-out-placement", home.id)
+    centre_admin = session.exec(
+        select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)
+    ).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=centre_admin.id, centre_id=operational.id))
+    session.commit()
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": operational.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+
+    checked_out = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": home.id},
+    )
+
+    assert checked_out.status_code == 200, checked_out.text
+    audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "attendance.checkout",
+            AuditLog.entity_id == checked_in.json()["id"],
+        )
+    ).one()
+    assert audit.centre_id == operational.id
+
+
+def test_profile_checkout_and_today_use_open_placement_centre_without_query_centre(
+    authz_client, session: Session
+):
+    home = _make_centre(session, "PROFILE-PLACEMENT-HOME")
+    operational = _make_centre(session, "PROFILE-PLACEMENT-OPS")
+    sevadar, token = _issue(session, home.id)
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=operational.id, reason="Profile checkout"),
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "profile-check-out-placement", operational.id)
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": operational.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+
+    today = authz_client.get(f"{API}/sevadars/{sevadar.id}/attendance/today")
+    assert today.status_code == 200, today.text
+    assert today.json()["status"] == "CHECKED_IN"
+    checked_out = authz_client.post(f"{API}/sevadars/{sevadar.id}/attendance/checkout")
+
+    assert checked_out.status_code == 200, checked_out.text
+    audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "attendance.checkout",
+            AuditLog.entity_id == checked_in.json()["id"],
+        )
+    ).one()
+    assert audit.centre_id == operational.id
+
+
+def test_qr_check_out_lock_contention_is_retryable_and_audited(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-BUSY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-busy", centre.id)
+    authz_client.set_user(user)
+
+    def raise_busy(_db, _sevadar_id):
+        raise OperationalError("UPDATE sevadar", {}, RuntimeError("database is locked"))
+
+    monkeypatch.setattr(qr_routes, "lock_active_sevadar", raise_busy)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+
+
+def test_qr_check_out_open_row_select_contention_is_retryable_and_audited(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-SELECT-BUSY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-select-busy", centre.id)
+    authz_client.set_user(user)
+
+    def raise_busy(_db, **_kwargs):
+        raise OperationalError("SELECT attendance", {}, RuntimeError("database is locked"))
+
+    monkeypatch.setattr(qr_routes, "_open_attendance_row", raise_busy)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+
+
+def test_qr_check_out_update_contention_is_retryable_and_audited(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-UPDATE-BUSY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-update-busy", centre.id)
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+    original_execute = session.execute
+
+    def raise_update_busy(statement, *args, **kwargs):
+        if "UPDATE sevadar_attendance SET end_time" in str(statement):
+            raise OperationalError("UPDATE attendance", {}, RuntimeError("database is locked"))
+        return original_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "execute", raise_update_busy)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+    row = session.get(SevadarAttendance, checked_in.json()["id"])
+    assert row is not None
+    assert row.end_time is None
+
+
+def test_qr_check_out_status_rejection_is_audited_and_preserved(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _make_centre(session, "QR-INACTIVE")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-inactive", centre.id)
+    authz_client.set_user(user)
+
+    def reject_inactive(_db, _sevadar_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Sevadar is not active",
+            headers={"X-Rejection-Reason": "inactive"},
+        )
+
+    monkeypatch.setattr(qr_routes, "lock_active_sevadar", reject_inactive)
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Sevadar is not active"}
+    assert response.headers["x-rejection-reason"] == "inactive"
+    assert response.headers["cache-control"] == "no-store"
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).first()
+
+
+def test_qr_check_out_without_open_session_returns_exact_conflict(authz_client, session: Session):
+    centre = _make_centre(session, "QR-NONE")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-none", centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "No open check-in for today"}
+    assert session.exec(select(SevadarAttendance)).all() == []
+
+
+def test_qr_check_out_requires_attendance_write(authz_client, session: Session):
+    centre = _make_centre(session, "QR-READ")
+    _sevadar, token = _issue(session, centre.id)
+    viewer = _make_user(session, "qr-check-out-viewer", centre.id, Role.VIEWER)
+    authz_client.set_user(viewer)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 403
+
+
+def test_qr_check_out_rejects_query_token(authz_client, session: Session):
+    centre = _make_centre(session, "QR-QUERY")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-query", centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out?token={token}",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 400
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_qr_check_out_unknown_token_records_rejected_resolution(authz_client, session: Session):
+    centre = _make_centre(session, "QR-UNKNOWN")
+    user = _make_user(session, "qr-check-out-unknown", centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": "not-a-real-credential", "centre_id": centre.id},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "QR credential not found"}
+    rejected = session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).all()
+    assert rejected
+
+
+def test_qr_check_out_respects_centre_scope(authz_client, session: Session):
+    centre = _make_centre(session, "QR-SCOPE-A")
+    foreign = _make_centre(session, "QR-SCOPE-B")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-check-out-scope", foreign.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert response.status_code == 403
+
+
+def test_qr_preview_uses_accessible_operational_centre(authz_client, session: Session):
+    home = _make_centre(session, "QR-PREVIEW-HOME")
+    operational = _make_centre(session, "QR-PREVIEW-OPS")
+    sevadar, token = _issue(session, home.id)
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=operational.id, reason="QR preview"),
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-preview-ops", operational.id)
+    authz_client.set_user(user)
+
+    preview = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["centre_id"] == operational.id
+
+
+def test_qr_preview_attendance_timestamp_only_for_open_session(authz_client, session: Session):
+    centre = _make_centre(session, "QR-PREVIEW-TIME")
+    _sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-preview-time", centre.id)
+    authz_client.set_user(user)
+
+    before = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+    assert before.status_code == 200, before.text
+    assert before.json()["attendance_status"] == "NONE"
+    assert before.json()["attendance_started_at"] is None
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+
+    open_preview = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+    assert open_preview.status_code == 200, open_preview.text
+    assert open_preview.json()["attendance_status"] == "CHECKED_IN"
+    assert open_preview.json()["attendance_started_at"] is not None
+
+    closed = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert closed.status_code == 200, closed.text
+    after = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+    assert after.status_code == 200, after.text
+    assert after.json()["attendance_status"] == "CHECKED_OUT"
+    assert after.json()["attendance_started_at"] is None
+
+
+def test_qr_preview_non_active_status_is_not_allowed(authz_client, session: Session):
+    centre = _make_centre(session, "QR-PREVIEW-BLOCKED")
+    sevadar, token = _issue(session, centre.id)
+    sevadar.status = SevadarStatus.BLOCKED
+    session.add(sevadar)
+    session.commit()
+    user = _make_user(session, "qr-preview-blocked", centre.id)
+    authz_client.set_user(user)
+
+    preview = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert body["person_status"] == "Blocked"
+    assert body["blocked_reason"]
+    assert body["can_check_in"] is False
+    assert body["blocked_reason"] != "Sevadar is not active"

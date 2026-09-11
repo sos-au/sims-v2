@@ -8336,9 +8336,32 @@
       },
       "QrCheckInPreviewResponse": {
         "properties": {
+          "attendance_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Started At"
+          },
           "attendance_status": {
             "title": "Attendance Status",
             "type": "string"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
           },
           "can_check_in": {
             "title": "Can Check In",
@@ -8378,6 +8401,10 @@
           "person": {
             "$ref": "#/components/schemas/CheckInPersonRead"
           },
+          "person_status": {
+            "title": "Person Status",
+            "type": "string"
+          },
           "pool_seva": {
             "anyOf": [
               {
@@ -8395,6 +8422,7 @@
           "centre_id",
           "credential_kind",
           "attendance_status",
+          "person_status",
           "gates",
           "can_check_in",
           "centre_timezone"
@@ -20305,6 +20333,52 @@
         ]
       }
     },
+    "/api/v1/id-cards/{card_id}/qr-image": {
+      "get": {
+        "operationId": "get_card_qr_image_api_v1_id_cards__card_id__qr_image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Printed QR snapshot image"
+          },
+          "404": {
+            "description": "Card or printed QR snapshot not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Card Qr Image",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
     "/api/v1/id-cards/{card_id}/replace": {
       "post": {
         "operationId": "replace_card_api_v1_id_cards__card_id__replace_post",
@@ -20914,6 +20988,98 @@
           }
         },
         "summary": "Check In Qr",
+        "tags": [
+          "qr-credentials"
+        ]
+      }
+    },
+    "/api/v1/qr-credentials/check-out": {
+      "post": {
+        "description": "Resolve a QR credential and close its latest open attendance session.",
+        "operationId": "check_out_qr_api_v1_qr_credentials_check_out_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrCredentialCheckInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Check Out Qr",
         "tags": [
           "qr-credentials"
         ]

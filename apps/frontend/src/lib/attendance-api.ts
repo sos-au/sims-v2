@@ -162,6 +162,7 @@ export function usePreviewQrCredential() {
       );
       return data;
     },
+    retry: false,
   });
 }
 
@@ -171,6 +172,23 @@ export function useQrCheckIn() {
     mutationFn: async (body: QrCredentialCheckInRequest) => {
       const { data } = await api.post<AttendanceRecord>(
         "/api/v1/qr-credentials/check-in",
+        body,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
+    },
+  });
+}
+export function useQrCheckOut() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: QrCredentialCheckInRequest) => {
+      const { data } = await api.post<AttendanceRecord>(
+        "/api/v1/qr-credentials/check-out",
         body,
       );
       return data;

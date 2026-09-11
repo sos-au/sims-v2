@@ -88,6 +88,9 @@ class QrCheckInPreviewResponse(SQLModel):
     credential_kind: str
     credential_expires_at: Optional[datetime] = None
     attendance_status: str
+    attendance_started_at: Optional[datetime] = None
+    person_status: str
+    blocked_reason: Optional[str] = None
     gates: list[CheckInGateRead]
     can_check_in: bool
     pool_seva: Optional[str] = None

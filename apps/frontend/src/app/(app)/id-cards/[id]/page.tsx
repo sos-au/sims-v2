@@ -5,6 +5,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
@@ -12,6 +13,7 @@ import { Icon } from "@/components/icon";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
 import {
   useIdCard,
+  useIdCardQrImage,
   useReplaceIdCard,
   useTransitionIdCard,
 } from "@/lib/id-cards-api";
@@ -66,6 +68,21 @@ export default function IdCardDetailPage() {
   const [handedTo, setHandedTo] = React.useState<"SELF" | "OTHER">("SELF");
   const [handoverDetails, setHandoverDetails] = React.useState("");
   const statusKey = card?.status ?? "";
+  const qrImage = useIdCardQrImage(cardId, canRead && !!card);
+  const qrImageUrl = React.useMemo(
+    () => (qrImage.data ? URL.createObjectURL(qrImage.data) : null),
+    [qrImage.data],
+  );
+  React.useEffect(() => {
+    return () => {
+      if (qrImageUrl) URL.revokeObjectURL(qrImageUrl);
+    };
+  }, [qrImageUrl]);
+
+  const qrImageMessage =
+    qrImage.error instanceof Error
+      ? qrImage.error.message
+      : "Printed QR snapshot is unavailable.";
   const [prevStatus, setPrevStatus] = React.useState(statusKey);
   if (statusKey !== prevStatus) {
     setPrevStatus(statusKey);
@@ -220,6 +237,61 @@ export default function IdCardDetailPage() {
           <div>{card.comments || "—"}</div>
         </div>
       </div>
+
+      <section
+        className="card card-pad"
+        aria-labelledby="printed-qr-heading"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gap: 18,
+          alignItems: "center",
+          marginBottom: 20,
+        }}
+      >
+        <div
+          style={{
+            display: "grid",
+            placeItems: "center",
+            minHeight: 180,
+            background: "var(--paper-2)",
+            border: "1px solid var(--line-soft)",
+          }}
+        >
+          {qrImageUrl ? (
+            <Image
+              src={qrImageUrl}
+              alt={`Check-in QR for ${name}`}
+              width={180}
+              height={180}
+              unoptimized
+              style={{ display: "block", maxWidth: "100%", height: "auto" }}
+            />
+          ) : (
+            <p
+              className="faint"
+              role={qrImage.isError ? "alert" : undefined}
+              style={{ margin: 16, textAlign: "center", fontSize: 13 }}
+            >
+              {qrImage.isLoading ? "Loading…" : qrImageMessage}
+            </p>
+          )}
+        </div>
+        <div>
+          <h2
+            id="printed-qr-heading"
+            style={{ margin: "0 0 8px", fontSize: 16 }}
+          >
+            Printed card QR
+          </h2>
+          <p
+            className="faint"
+            style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}
+          >
+            This image is reproduced from the card’s print batch snapshot.
+          </p>
+        </div>
+      </section>
 
       <Can permission="id_cards.write">
         {canWrite && nextStatuses.length > 0 && (

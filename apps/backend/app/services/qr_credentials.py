@@ -97,7 +97,7 @@ def check_resolution_rate_limit(
             "SELECT COUNT(*) FROM audit_log "
             "WHERE entity_type = 'qr_credential' "
             "AND action IN ('qr_credential.preview', 'qr_credential.resolve', "
-            "'qr_credential.resolve_rejected') "
+            "'qr_credential.resolve_rejected', 'qr_credential.check_out') "
             "AND created_by = :actor_id AND centre_id = :centre_id "
             "AND created_at > :window_start"
         ),
@@ -371,15 +371,17 @@ def _credential_entity_is_resolvable(
     *,
     credential: QrCredential,
     request_centre_id: str,
+    allow_inactive_sevadar: bool = False,
 ) -> bool:
-    """Active sevadar may resolve at home or an active placement centre."""
+    """Active sangats may resolve; previews may show an inactive sevadar."""
     from app.services.sevadar_centre import sevadar_may_operate_at
 
+    status_clause = "" if allow_inactive_sevadar else "AND s.status = 'Active' "
     entity = db.execute(
         text(
             "SELECT 1 FROM sevadar AS s JOIN sangat AS m ON m.id = s.sangat_id "
             "WHERE s.id = :sevadar_id "
-            "AND s.status = 'Active' "
+            f"{status_clause}"
             "AND m.status = 'ACTIVE'"
         ),
         {"sevadar_id": credential.sevadar_id},
@@ -397,6 +399,7 @@ def resolve_qr_credential(
     actor_id: str | None = None,
     now: datetime | None = None,
     lock: bool = False,
+    allow_inactive_sevadar: bool = False,
 ) -> QrCredential | None:
     """Resolve one active credential for check-in at ``centre_id``.
 
@@ -418,6 +421,7 @@ def resolve_qr_credential(
         db,
         credential=credential,
         request_centre_id=centre_id,
+        allow_inactive_sevadar=allow_inactive_sevadar,
     ):
         return None
     if credential.expires_at is not None and _aware(credential.expires_at) <= current:

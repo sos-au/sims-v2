@@ -121,6 +121,7 @@ export const queryKeys = {
       offset: number,
     ) => ["id-cards", centreId, sevadarId, status, q, limit, offset] as const,
     detail: (cardId: string | null) => ["id-card", cardId] as const,
+    qrImage: (cardId: string | null) => ["id-card-qr-image", cardId] as const,
     detailAll: ["id-card"] as const,
     templates: (centreId: string) => ["id-card-templates", centreId] as const,
     batches: (centreId: string) => ["id-card-batches", centreId] as const,

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.time import utc_now
+from app.models.attendance import SevadarAttendance
 from app.models.attendance_intake import (
     TemporaryAttendanceSubject,
     TemporaryCardAssignment,
@@ -254,6 +255,49 @@ def test_end_hosted_guest_rejects_active_seva(migrated_session: Session) -> None
     local = migrated_session.get(Sevadar, imported.local_sevadar_id)
     assert local is not None
     assert local.status is SevadarStatus.ACTIVE
+
+
+def test_end_hosted_guest_rejects_open_attendance_without_checkout(
+    migrated_session: Session,
+) -> None:
+    world = _world(migrated_session)
+    actor = _actor(migrated_session, world.centre_a.id, world.centre_b.id)
+    placement = placement_service.create_placement(
+        migrated_session,
+        sevadar_id=world.sevadar_a.id,
+        body=PlacementCreate(centre_id=world.centre_b.id, reason="open attendance"),
+        actor_id=actor,
+    )
+    export = guest_service.export_placement_handoff(
+        migrated_session, sevadar_id=world.sevadar_a.id, placement_id=placement.id
+    )
+    imported = guest_service.import_hosted_guest(
+        migrated_session,
+        body=HostedGuestImportRequest(packet=export.packet, ops_centre_id=world.centre_b.id),
+        actor_id=actor,
+    )
+    attendance = SevadarAttendance(
+        sevadar_id=imported.local_sevadar_id,
+        centre_id=world.centre_b.id,
+        start_time=datetime(2026, 8, 1, 9),
+    )
+    migrated_session.add(attendance)
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as blocked:
+        guest_service.end_hosted_guest(migrated_session, profile_id=imported.id, actor_id=actor)
+
+    assert blocked.value.status_code == 422
+    assert (
+        blocked.value.detail
+        == "This sevadar is checked in. Check the sevadar out before you change the status."
+    )
+    migrated_session.rollback()
+    migrated_session.refresh(attendance)
+    local = migrated_session.get(Sevadar, imported.local_sevadar_id)
+    assert local is not None
+    assert local.status is SevadarStatus.ACTIVE
+    assert attendance.end_time is None
 
 
 def test_end_hosted_guest_allows_reimport(migrated_session: Session) -> None:

@@ -36,10 +36,6 @@ function validToken(value: string): string {
   return TOKEN_PATTERN.test(value) ? value : "";
 }
 
-export function buildCheckInUrl(token: string, origin: string): string {
-  return `${origin.replace(/\/+$/, "")}/check-in?token=${encodeURIComponent(token)}`;
-}
-
 export function extractQrToken(rawValue: string): string {
   const value = rawValue.trim();
   if (!value || value.includes("#")) return "";

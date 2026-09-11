@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SevadarDetail } from "@/lib/api-types";
 import EditSevadarPage from "./page";
@@ -122,5 +128,44 @@ describe("Sevadar edit language catalogue failure", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("Sevadar edit status errors", () => {
+  it("shows the status API error beside the status field", async () => {
+    mocks.useLanguageCatalog.mockReturnValue({
+      data: [{ id: "lang-1", name: "Gujarati" }],
+      isLoading: false,
+      isError: false,
+    });
+    mocks.updateMutate.mockRejectedValue({
+      response: {
+        data: {
+          detail:
+            "This sevadar is checked in. Check the sevadar out before you change the status.",
+        },
+      },
+    });
+    render(<EditSevadarPage />);
+
+    fireEvent.change(screen.getByDisplayValue("Active"), {
+      target: { value: "Closed" },
+    });
+    const save = screen.getByRole("button", { name: "Save changes" });
+    expect(save).not.toBeDisabled();
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "This sevadar is checked in. Check the sevadar out before you change the status.",
+          { selector: "#sevadar-status-error" },
+        ),
+      ).toBeInTheDocument(),
+    );
+    const status = screen.getByDisplayValue("Closed");
+    expect(status.closest("label")).toHaveTextContent(
+      "This sevadar is checked in. Check the sevadar out before you change the status.",
+    );
+    expect(mocks.updateMutate).toHaveBeenCalled();
   });
 });

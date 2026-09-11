@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -24,6 +26,8 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.id_card import (
     IdCard,
+    IdCardBatch,
+    IdCardBatchItem,
     IdCardBatchRead,
     IdCardBulkTransition,
     IdCardBulkTransitionResponse,
@@ -39,6 +43,7 @@ from app.models.id_card import (
     PaperPrintCandidateList,
     PaperPrintRequest,
 )
+from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sevadar import Sevadar
 from app.services import audit_service, id_card_badgy, id_card_paper_print
 from app.services import id_cards as id_card_service
@@ -48,6 +53,7 @@ from app.services.id_card_list_export import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.id_card_paper_pdf import _generate_qr_image
 
 router = APIRouter(prefix="/id-cards", tags=["id-cards"])
 
@@ -669,6 +675,82 @@ def get_card(
     detail = id_card_service.get_id_card_detail(db, card_id)
     allowed_centre_ids_for_permission(access, "id_cards.read", detail.centre_id)
     return detail
+
+
+@router.get(
+    "/{card_id}/qr-image",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "Printed QR snapshot image",
+        },
+        404: {"description": "Card or printed QR snapshot not found"},
+    },
+    dependencies=[Depends(require_permission("id_cards.read"))],
+)
+def get_card_qr_image(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    card_id: str,
+) -> Response:
+    detail = id_card_service.get_id_card_detail(db, card_id)
+    allowed_centre_ids_for_permission(access, "id_cards.read", detail.centre_id)
+    credential = db.get(QrCredential, detail.qr_credential_id) if detail.qr_credential_id else None
+    if (
+        credential is not None
+        and credential.kind == QrCredentialKind.LEGACY
+        and credential.status == QrCredentialStatus.ACTIVE
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                "This is a SIMS v1 card. Its code cannot be displayed. "
+                "Print a new card to replace it."
+            ),
+        )
+    item = db.exec(
+        select(IdCardBatchItem)
+        .join(IdCardBatch, IdCardBatch.id == IdCardBatchItem.batch_id)
+        .where(
+            IdCardBatchItem.card_id == detail.id,
+            IdCardBatch.centre_id == detail.centre_id,
+        )
+        .order_by(
+            IdCardBatch.created_at.desc(),
+            IdCardBatchItem.created_at.desc(),
+            IdCardBatchItem.print_order.desc(),
+        )
+    ).first()
+    if item is None or not item.qr_token_ciphertext:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Printed QR snapshot is unavailable.",
+        )
+    payload = id_card_paper_print.qr_payload_from_snapshot(item.qr_token_ciphertext)
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "qr.png"
+        _generate_qr_image(payload, path)
+        content = path.read_bytes()
+    audit_service.record_registered(
+        db,
+        action="id_card.qr_image.read",
+        entity_type="id_card",
+        entity_id=detail.id,
+        actor_id=current_user.id,
+        centre_id=detail.centre_id,
+        field="qr_image",
+        old_value=None,
+        new_value="read",
+    )
+    db.commit()
+    return Response(
+        content=content,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post(

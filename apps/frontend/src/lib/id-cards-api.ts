@@ -131,6 +131,38 @@ export function useIdCard(cardId: string | null, enabled = true) {
   });
 }
 
+export function useIdCardQrImage(cardId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.idCards.qrImage(cardId),
+    enabled: enabled && !!cardId,
+    staleTime: CACHE_POLICY.operational,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const { data } = await api.get<Blob>(
+          `/api/v1/id-cards/${cardId}/qr-image`,
+          { responseType: "blob" },
+        );
+        return data;
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+          const body = await error.response.data.text();
+          let parsed: { detail?: unknown } | null = null;
+          try {
+            parsed = JSON.parse(body) as { detail?: unknown };
+          } catch {
+            parsed = null;
+          }
+          if (typeof parsed?.detail === "string") {
+            throw new Error(parsed.detail);
+          }
+        }
+        throw error;
+      }
+    },
+  });
+}
+
 export function useLiveIdCard(sevadarId: string | null, enabled = true) {
   const q = useIdCards({ sevadarId, limit: 20 }, enabled && !!sevadarId);
   const live = (q.data?.items ?? []).find((c) =>

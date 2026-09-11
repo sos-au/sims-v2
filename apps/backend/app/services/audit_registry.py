@@ -371,6 +371,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Accepted token-only QR check-in preview",
         ),
         _action(
+            "qr_credential.check_out",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Accepted QR credential check-out",
+        ),
+        _action(
             "qr_credential.resolve_rejected",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             redaction_policy="security-v2",
@@ -703,6 +710,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Badgy workstation package downloaded",
+        ),
+        _action(
+            "id_card.qr_image.read",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Printed ID-card QR image read from its batch snapshot",
         ),
         _action(
             "id_card.preflight",
@@ -1253,6 +1266,15 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         ),
     ),
     CoverageEntry(
+        site="app.api.routes.qr_credentials:check_out_qr",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "attendance.checkout",
+            "qr_credential.check_out",
+            "qr_credential.resolve_rejected",
+        ),
+    ),
+    CoverageEntry(
         site="app.api.routes.waitlist:update_waitlist_entry",
         status=CoverageStatus.COVERED,
         action_codes=("waitlist.status_update", "waitlist.update", "sangat.update"),
@@ -1498,6 +1520,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.id_cards:badgy_print",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.badgy_print.download",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.id_cards:get_card_qr_image",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_image.read",),
     ),
     CoverageEntry(
         site="app.api.routes.bulk_operations:preflight_selected_id_cards",

@@ -1,0 +1,345 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+  AttendanceRecord,
+  QrCheckInPreviewResponse,
+} from "@/lib/api-types";
+import { QrCheckIn } from "./qr-check-in";
+
+const previewMutate = vi.fn();
+const checkInMutate = vi.fn();
+const checkOutMutate = vi.fn();
+
+let previewHook = {
+  mutate: previewMutate,
+  mutateAsync: previewMutate,
+  isPending: false,
+};
+let checkInHook = { mutate: checkInMutate, isPending: false };
+let checkOutHook = { mutate: checkOutMutate, isPending: false };
+
+vi.mock("@/lib/attendance-api", () => ({
+  usePreviewQrCredential: () => previewHook,
+  useQrCheckIn: () => checkInHook,
+  useQrCheckOut: () => checkOutHook,
+}));
+
+function previewFor(
+  overrides: Partial<QrCheckInPreviewResponse> = {},
+): QrCheckInPreviewResponse {
+  return {
+    person: {
+      display_name: "Akashdeep Singh",
+      human_ref: "S-7103",
+      simsv1_card_id: "37103",
+      photo_url: null,
+    },
+    centre_id: "centre-1",
+    credential_kind: "OPAQUE",
+    credential_expires_at: null,
+    attendance_status: "NONE",
+    attendance_started_at: null,
+    person_status: "Active",
+    blocked_reason: null,
+    gates: [
+      {
+        code: "CENTRE_POLICY",
+        label: "Centre policy",
+        status: "INFO",
+        detail: "No additional check-in gates configured",
+        blocks_check_in: false,
+      },
+    ],
+    can_check_in: true,
+    pool_seva: null,
+    centre_timezone: "Australia/Melbourne",
+    ...overrides,
+  };
+}
+
+const attendanceRecord: AttendanceRecord = {
+  id: "attendance-1",
+  sevadar_id: "sevadar-1",
+  recorded_at: "2026-09-10T04:30:00Z",
+  source: "QR",
+  capture_method: "CARD_SCAN",
+  provenance_confidence: "CONFIRMED",
+  end_time: "2026-09-10T04:30:00Z",
+};
+
+function resolveWith(preview: QrCheckInPreviewResponse) {
+  previewMutate.mockImplementationOnce((_body, options) => {
+    options?.onSuccess(preview);
+    return Promise.resolve(preview);
+  });
+}
+
+async function waitForPreviewResolution() {
+  await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
+}
+
+afterEach(() => {
+  cleanup();
+  previewMutate.mockReset();
+  checkInMutate.mockReset();
+  checkOutMutate.mockReset();
+  previewHook = {
+    mutate: previewMutate,
+    mutateAsync: previewMutate,
+    isPending: false,
+  };
+  checkInHook = { mutate: checkInMutate, isPending: false };
+  checkOutHook = { mutate: checkOutMutate, isPending: false };
+});
+
+describe("QrCheckIn", () => {
+  it("shows the scan empty state without manual controls", () => {
+    render(<QrCheckIn />);
+
+    expect(
+      screen.getByRole("heading", { name: "Ready to scan" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Scan a sevadar card with your phone camera."),
+    ).toBeVisible();
+    expect(screen.queryByLabelText(/Manual fallback/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Review check-in" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+
+  it("scrubs a deep-link token from the address bar after bootstrap", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    resolveWith(previewFor());
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
+    expect(previewMutate).toHaveBeenCalledWith({ token: "opaque-token" });
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/check-in");
+    expect(
+      screen.getByRole("heading", { name: "Attendance check in" }),
+    ).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Attendance check in");
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(
+      screen.queryByRole("link", { name: "Back to SIMS" }),
+    ).not.toBeInTheDocument();
+  });
+  it("scrubs unsupported query values before showing the empty state", () => {
+    window.history.pushState({}, "", "/check-in?token=%3Cunsupported%3E");
+
+    render(<QrCheckIn />);
+
+    expect(window.location.pathname).toBe("/check-in");
+    expect(window.location.search).toBe("");
+    expect(
+      screen.getByRole("heading", { name: "Ready to scan" }),
+    ).toBeVisible();
+    expect(previewMutate).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, "", "/");
+  });
+  it("keeps long preview values wrapped inside the mobile route", async () => {
+    const poolSeva = "Pool seva ".repeat(30);
+    resolveWith(
+      previewFor({
+        person: {
+          ...previewFor().person,
+          display_name: "A".repeat(180),
+        },
+        pool_seva: poolSeva,
+        gates: [
+          {
+            code: "CERTIFICATE",
+            label: "Gate ".repeat(30),
+            status: "BLOCKED",
+            detail: "Detail ".repeat(30),
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    expect(screen.getByRole("region", { name: "QR check-in" })).toHaveStyle(
+      "overflow-wrap: anywhere",
+    );
+    expect(screen.getByText("A".repeat(180))).toBeVisible();
+    expect(screen.getByText(/Pool seva:/)).toHaveTextContent(poolSeva.trim());
+  });
+
+  it("posts checkout for an open attendance session and shows the result", async () => {
+    const user = userEvent.setup();
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        attendance_started_at: "2026-09-10T03:00:00Z",
+        pool_seva: "Kitchen",
+      }),
+    );
+    checkOutMutate.mockImplementationOnce((_body, options) => {
+      options.onSuccess(attendanceRecord);
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    expect(
+      screen.getByRole("heading", { name: "Attendance check out" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Checked in at/)).toBeVisible();
+    expect(screen.queryByText(/Australia\/Melbourne/)).not.toBeInTheDocument();
+    expect(screen.getByText("Pool seva:")).toBeVisible();
+    expect(screen.getByText("Kitchen")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Check out" }));
+
+    expect(checkOutMutate).toHaveBeenCalledWith(
+      { token: "opaque-token", centre_id: "centre-1" },
+      expect.anything(),
+    );
+    expect(screen.getByText("Attendance recorded")).toBeVisible();
+    expect(screen.getByText(/checked out/i)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Scan next" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps cancellation terminal without a scan-next action", async () => {
+    const user = userEvent.setup();
+    resolveWith(previewFor());
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
+    expect(screen.getByText("Check in cancelled")).toBeVisible();
+    expect(checkInMutate).not.toHaveBeenCalled();
+    expect(checkOutMutate).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Scan next" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+  });
+
+  it("maps a check-in 404 to the not-found terminal state", async () => {
+    const user = userEvent.setup();
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: { status: 404, data: { detail: "QR credential not found" } },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
+    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Scan next" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("maps a checkout 404 to the not-found terminal state", async () => {
+    const user = userEvent.setup();
+    resolveWith(previewFor({ attendance_status: "CHECKED_IN" }));
+    checkOutMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: { status: 404, data: { detail: "QR credential not found" } },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check out" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
+    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps checkout available when a gate blocks new check-in", async () => {
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        can_check_in: false,
+        gates: [
+          {
+            code: "CERTIFICATE",
+            label: "White Card",
+            status: "BLOCKED",
+            detail: "White Card not found!",
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(screen.getByRole("button", { name: "Check out" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(screen.getAllByText("White Card")).not.toHaveLength(0);
+    expect(screen.getByText("White Card not found!")).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Back to SIMS" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a quiet SIMS link on a refusal without confirmation actions", async () => {
+    resolveWith(previewFor({ person_status: "Blocked" }));
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(
+      screen.getByRole("heading", { name: "ENTRY NOT ALLOWED" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Check in" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+  });
+
+  it("disables cancel while checkout is pending", async () => {
+    resolveWith(previewFor({ attendance_status: "CHECKED_IN" }));
+    checkOutHook = { mutate: checkOutMutate, isPending: true };
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(
+      screen.getByRole("button", { name: "Checking out…" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+});

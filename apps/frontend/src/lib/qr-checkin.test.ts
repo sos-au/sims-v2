@@ -1,19 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildCheckInUrl, extractQrToken } from "@/lib/qr-checkin";
+import { extractQrToken } from "@/lib/qr-checkin";
 
 const legacyToken = "A".repeat(28);
 const canonicalToken = "Abc_123-def";
 
 afterEach(() => {
   vi.unstubAllEnvs();
-});
-
-describe("buildCheckInUrl", () => {
-  it("builds the same deep link used by card output", () => {
-    expect(
-      buildCheckInUrl("token:with spaces", "https://sims.example.test///"),
-    ).toBe("https://sims.example.test/check-in?token=token%3Awith%20spaces");
-  });
 });
 
 describe("extractQrToken", () => {

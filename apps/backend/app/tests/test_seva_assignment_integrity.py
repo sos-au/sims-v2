@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi import HTTPException
@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
+from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
@@ -20,6 +21,7 @@ from app.services.seva_service import (
     SevaCreateBody,
     SevaUpdateBody,
     assert_no_active_seva_before_status_change,
+    assert_no_open_attendance_before_status_change,
     assert_sevadar_active_for_seva,
     create_seva_for_sevadar,
     update_seva,
@@ -223,6 +225,33 @@ def test_sevadar_with_active_seva_cannot_be_demoted(migrated_session: Session) -
         )
     assert error.value.status_code == 422
     assert "active Seva" in error.value.detail
+
+
+def test_open_attendance_blocks_non_active_status(migrated_session: Session) -> None:
+    world = _world(migrated_session)
+    world.sevadar_a.status = SevadarStatus.ACTIVE
+    migrated_session.add(world.sevadar_a)
+    migrated_session.add(
+        SevadarAttendance(
+            sevadar_id=world.sevadar_a.id,
+            centre_id=world.centre_a.id,
+            start_time=datetime(2026, 8, 1, 9),
+        )
+    )
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        assert_no_open_attendance_before_status_change(
+            migrated_session,
+            world.sevadar_a.id,
+            SevadarStatus.CLOSED,
+        )
+
+    assert error.value.status_code == 422
+    assert (
+        error.value.detail
+        == "This sevadar is checked in. Check the sevadar out before you change the status."
+    )
 
 
 def test_seva_activation_requires_active_sevadar(migrated_session: Session) -> None:
