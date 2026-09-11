@@ -2,15 +2,13 @@
 
 /**
  * Sevadar profile — FULL PAGE (not a drawer), faithful port of the prototype's
- * Profile. Fetches the enriched sevadar detail by id — including emergency
- * contacts, certs and languages. The ID & QR tab renders the
- * sevadar's real check-in QR token (qrcode.react), with regenerate/revert
- * controls backed by app.api.routes.sevadars' qr-code endpoints.
+ * Profile. Fetches enriched sevadar detail by id, including emergency contacts,
+ * certificates and languages. The ID & QR tab renders ID-card status and QR
+ * credential controls. Printed card images are available from the register entry.
  */
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { QRCodeCanvas } from "qrcode.react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
@@ -38,7 +36,6 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
 import { useIssueIdCard, useLiveIdCard } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { buildCheckInUrl } from "@/lib/qr-checkin";
 import {
   useDeleteSevadarDocument,
   useDocumentTypes,
@@ -2219,7 +2216,6 @@ function IdQr({
   name: string;
   centreName: string;
 }) {
-  const qrRef = React.useRef<HTMLDivElement>(null);
   const regenerate = useRegenerateQrCode(s.id);
   const revert = useRevertQrCode(s.id);
   const { can } = useCurrentUser();
@@ -2227,31 +2223,6 @@ function IdQr({
   const canWriteCards = can("id_cards.write");
   const { live, isLoading: cardLoading } = useLiveIdCard(s.id, canReadCards);
   const issue = useIssueIdCard();
-  const [appOrigin, setAppOrigin] = React.useState("");
-
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setAppOrigin(
-        (process.env.NEXT_PUBLIC_APP_ORIGIN || "http://localhost:3000").replace(
-          /\/+$/,
-          "",
-        ),
-      );
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const qrValue =
-    s.qr_code && appOrigin ? buildCheckInUrl(s.qr_code, appOrigin) : "";
-
-  function downloadQr() {
-    const canvas = qrRef.current?.querySelector("canvas");
-    if (!canvas) return;
-    const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/png");
-    a.download = `sevadar-${displayReference(s.human_ref, s.simsv1_sevadar_id)}-qr.png`;
-    a.click();
-  }
 
   async function handleRegenerate() {
     if (
@@ -2386,100 +2357,27 @@ function IdQr({
             </Link>
           )}
         </div>
-      </Section>
-      <Section title="QR code">
-        <div className="card card-pad" style={{ textAlign: "center" }}>
-          {qrValue ? (
-            <div
-              ref={qrRef}
-              style={{ width: 150, height: 150, margin: "0 auto 12px" }}
-            >
-              <QRCodeCanvas
-                value={qrValue}
-                size={512}
-                level="M"
-                marginSize={2}
-                style={{
-                  width: 150,
-                  height: 150,
-                  borderRadius: 10,
-                  border: "1px solid var(--line)",
-                }}
-              />
-            </div>
-          ) : s.qr_credential_id ? (
-            <div
-              className="faint"
-              style={{
-                width: 150,
-                height: 150,
-                margin: "0 auto 12px",
-                borderRadius: 10,
-                border: "1px dashed var(--line)",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 12.5,
-              }}
-            >
-              QR code issued. Generate again to display
-            </div>
-          ) : (
-            <div
-              className="faint"
-              style={{
-                width: 150,
-                height: 150,
-                margin: "0 auto 12px",
-                borderRadius: 10,
-                border: "1px dashed var(--line)",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 12.5,
-              }}
-            >
-              No QR code yet
-            </div>
-          )}
-          <div className="faint" style={{ fontSize: 12.5 }}>
-            Scan to open secure check-in preview
-          </div>
-          <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>
-            Paper and Badgy cards use this physical-card QR credential.
-          </div>
-          <div
-            className="row"
-            style={{
-              gap: 8,
-              justifyContent: "center",
-              marginTop: 12,
-              flexWrap: "wrap",
-            }}
+        <div
+          className="row"
+          style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}
+        >
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={handleRegenerate}
+            disabled={regenerate.isPending}
           >
+            <Icon name="rotation" />{" "}
+            {regenerate.isPending ? "Generating…" : "Regenerate QR"}
+          </button>
+          {s.has_previous_qr_code && (
             <button
               className="btn btn-ghost btn-sm"
-              onClick={downloadQr}
-              disabled={!qrValue}
+              onClick={handleRevert}
+              disabled={revert.isPending}
             >
-              <Icon name="download" /> Download QR
+              {revert.isPending ? "Reverting…" : "Revert QR"}
             </button>
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={handleRegenerate}
-              disabled={regenerate.isPending}
-            >
-              <Icon name="rotation" />{" "}
-              {regenerate.isPending ? "Generating…" : "Regenerate"}
-            </button>
-            {s.has_previous_qr_code && (
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={handleRevert}
-                disabled={revert.isPending}
-              >
-                {revert.isPending ? "Reverting…" : "Revert"}
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </Section>
     </div>
