@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 from PIL import Image, ImageDraw
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.file import File
 from app.models.id_card import (
@@ -22,7 +23,7 @@ from app.models.id_card import (
     IdCardStatus,
     IdCardTemplate,
 )
-from app.models.qr_credential import QrCredential, QrCredentialStatus
+from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -800,3 +801,81 @@ def test_centre_scoped_write_permission_cannot_cross_centres(
         json={"centre_id": other.id, "sevadar_ids": ["not-in-scope"]},
     )
     assert response.status_code == 403, response.text
+
+
+def test_id_card_qr_image_uses_batch_snapshot_and_audits(
+    authz_client, session: Session, tmp_path
+) -> None:
+    centre = _make_centre(session, "QRIMG")
+    user = _make_user(session, "qr-image-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "QrImage")
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+    assert rendered.status_code == 200, rendered.text
+    batch = session.exec(
+        select(IdCardBatch).where(
+            IdCardBatch.batch_number == rendered.headers["x-id-card-batch-number"]
+        )
+    ).one()
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    item = session.exec(
+        select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)
+    ).one()
+    expected_payload = check_in_url(_decrypt_qr_token(item.qr_token_ciphertext or ""))
+    expected_path = tmp_path / "expected-qr.png"
+    _generate_qr_image(expected_payload, expected_path)
+
+    response = authz_client.get(f"{API}/{card.id}/qr-image")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("image/png")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content == expected_path.read_bytes()
+    with Image.open(BytesIO(response.content)) as image:
+        assert image.mode == "RGB"
+    audits = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "id_card.qr_image.read",
+            AuditLog.entity_id == card.id,
+        )
+    ).all()
+    assert len(audits) == 1
+    assert item.qr_token_ciphertext not in (audits[0].old_value, audits[0].new_value)
+
+
+def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "QRERR")
+    user = _make_user(session, "qr-image-errors")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "QrErrors")
+    issued = authz_client.post(
+        API,
+        json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
+    )
+    assert issued.status_code == 201, issued.text
+    card_id = issued.json()["id"]
+
+    missing = authz_client.get(f"{API}/{card_id}/qr-image")
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "Printed QR snapshot is unavailable."
+
+    credential = session.get(QrCredential, issued.json()["qr_credential_id"])
+    assert credential is not None
+    credential.kind = QrCredentialKind.LEGACY
+    session.add(credential)
+    session.commit()
+
+    legacy = authz_client.get(f"{API}/{card_id}/qr-image")
+    assert legacy.status_code == 404
+    assert legacy.json()["detail"] == (
+        "This is a SIMS v1 card. Its code cannot be displayed. "
+        "Print a new card to replace it."
+    )

@@ -712,6 +712,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Badgy workstation package downloaded",
         ),
         _action(
+            "id_card.qr_image.read",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Printed ID-card QR image read from its batch snapshot",
+        ),
+        _action(
             "id_card.preflight",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -1514,6 +1520,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.id_cards:badgy_print",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.badgy_print.download",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.id_cards:get_card_qr_image",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_image.read",),
     ),
     CoverageEntry(
         site="app.api.routes.bulk_operations:preflight_selected_id_cards",

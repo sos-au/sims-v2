@@ -179,6 +179,10 @@ def _decrypt_qr_token(ciphertext: str) -> str:
         ) from exc
 
 
+
+def qr_payload_from_snapshot(ciphertext: str) -> str:
+    return check_in_url(_decrypt_qr_token(ciphertext))
+
 def create_default_template(
     db: Session,
     *,
