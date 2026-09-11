@@ -23,7 +23,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
-from app.models.id_card import IdCardTemplate
+from app.models.id_card import IdCard, IdCardTemplate
 from app.models.rotation import (
     CycleStatus,
     ProposalAction,
@@ -390,6 +390,12 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
         json={"sevadar_id": sevadar.id, "initial_status": "READY"},
     )
     assert card_response.status_code == 201, card_response.text
+    card = session.get(IdCard, card_response.json()["id"])
+    assert card is not None
+    # Keep the active credential unbound so print tests cover first materialisation.
+    card.qr_credential_id = None
+    session.add(card)
+    session.commit()
     return MatrixFixture(
         centre=centre,
         user=user,
@@ -401,7 +407,7 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
         leaf=leaf,
         certificate_type=certificate_type,
         cycle=cycle,
-        id_card_id=card_response.json()["id"],
+        id_card_id=card.id,
         waitlist_type=waitlist_type,
     )
 
