@@ -3853,3 +3853,96 @@ h2.sec,
     margin-left: 0;
   }
 }
+.qr-check-in-surface .qr-check-in-status {
+  text-align: center;
+}
+.qr-check-in-surface .qr-check-in-heading {
+  font-size: 24px;
+  line-height: 1.15;
+}
+.qr-check-in-surface .qr-check-in-status-detail {
+  font-size: 16px;
+}
+.qr-check-in-surface .qr-check-in-person {
+  text-align: center;
+}
+.qr-check-in-surface .qr-check-in-person-name {
+  display: block;
+  margin-top: 12px;
+  font-size: 28px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.qr-check-in-surface .qr-check-in-pool-seva {
+  text-align: center;
+}
+.qr-check-in-actions,
+.qr-check-in-outcome-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 14px;
+  flex-shrink: 0;
+}
+.qr-check-in-actions .btn,
+.qr-check-in-outcome-actions .btn {
+  min-height: 54px;
+  padding: 12px 18px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+.qr-check-in-action {
+  flex: 1.2;
+  border-color: var(--field-teal);
+  background: var(--field-teal);
+  color: #ffffff;
+}
+.qr-check-in-action:hover {
+  border-color: var(--field-teal-dark);
+  background: var(--field-teal-dark);
+}
+.qr-check-in-surface .qr-check-in-cancel {
+  flex: 0.8;
+  border-width: 2px;
+  border-color: var(--field-teal);
+  color: var(--field-teal-dark);
+}
+.qr-check-in-surface .qr-check-in-cancel:hover {
+  border-color: var(--field-teal);
+  background: var(--field-teal-wash);
+  color: var(--field-teal-dark);
+}
+.qr-check-in-actions .btn:focus-visible,
+.qr-check-in-outcome-actions .btn:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 3px;
+}
+.qr-check-in-outcome-footer {
+  flex-shrink: 0;
+  margin-top: 14px;
+}
+.qr-check-in-outcome-footer .qr-check-in-outcome-actions {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+.qr-check-in-outcome-navigation {
+  text-align: center;
+}
+.qr-check-in-back-link {
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+@media (max-width: 420px) {
+  .qr-check-in-actions,
+  .qr-check-in-outcome-actions {
+    flex-direction: column;
+  }
+  .qr-check-in-actions .btn,
+  .qr-check-in-outcome-actions .btn {
+    width: 100%;
+  }
+}

@@ -199,20 +199,22 @@ describe("QrCheckIn", () => {
     expect(screen.queryByText(/Australia\/Melbourne/)).not.toBeInTheDocument();
     expect(screen.getByText("Pool seva:")).toBeVisible();
     expect(screen.getByText("Kitchen")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Checkout" }));
+    await user.click(screen.getByRole("button", { name: "Check out" }));
 
     expect(checkOutMutate).toHaveBeenCalledWith(
       { token: "opaque-token", centre_id: "centre-1" },
       expect.anything(),
     );
     expect(screen.getByText("Attendance recorded")).toBeVisible();
-    expect(screen.getByText(/checked out/)).toBeVisible();
+    expect(screen.getByText(/checked out/i)).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Scan next" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("reprocesses the same deep-link token after Scan next", async () => {
+  it("keeps cancellation terminal without a scan-next action", async () => {
     const user = userEvent.setup();
-    resolveWith(previewFor());
     resolveWith(previewFor());
 
     render(<QrCheckIn initialToken="opaque-token" />);
@@ -222,19 +224,13 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText(/checkin cancelled/)).toBeVisible();
+    expect(screen.getByText("Check in cancelled")).toBeVisible();
     expect(checkInMutate).not.toHaveBeenCalled();
     expect(checkOutMutate).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Scan next" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Scan next" }));
-    await waitFor(() => expect(previewMutate).toHaveBeenCalledTimes(2));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: "Attendance check in" }),
-      ).toBeVisible(),
-    );
   });
 
   it("maps a check-in 404 to the not-found terminal state", async () => {
@@ -249,15 +245,20 @@ describe("QrCheckIn", () => {
 
     render(<QrCheckIn initialToken="opaque-token" />);
     await waitForPreviewResolution();
-    await user.click(screen.getByRole("button", { name: "Checkin" }));
+    await user.click(screen.getByRole("button", { name: "Check in" }));
 
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
     expect(screen.getByText(/Sevadar not found/)).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Scan next" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Scan next" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 
   it("maps a checkout 404 to the not-found terminal state", async () => {
@@ -272,7 +273,7 @@ describe("QrCheckIn", () => {
 
     render(<QrCheckIn initialToken="opaque-token" />);
     await waitForPreviewResolution();
-    await user.click(screen.getByRole("button", { name: "Checkout" }));
+    await user.click(screen.getByRole("button", { name: "Check out" }));
 
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
@@ -280,6 +281,9 @@ describe("QrCheckIn", () => {
     expect(screen.getByText(/Sevadar not found/)).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps checkout available when a gate blocks new check-in", async () => {
@@ -302,7 +306,7 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
     await waitForPreviewResolution();
 
-    expect(screen.getByRole("button", { name: "Checkout" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Check out" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(screen.getAllByText("White Card")).not.toHaveLength(0);
     expect(screen.getByText("White Card not found!")).toBeVisible();
@@ -321,7 +325,7 @@ describe("QrCheckIn", () => {
       screen.getByRole("heading", { name: "ENTRY NOT ALLOWED" }),
     ).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: "Checkin" }),
+      screen.queryByRole("button", { name: "Check in" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });

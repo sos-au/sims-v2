@@ -100,7 +100,7 @@ function requestErrorOutcome(error: unknown, fallback: string): Outcome {
   return {
     kind: "error",
     message: notFound ? "Sevadar not found" : apiDetail(error, fallback),
-    retryable: true,
+    retryable: !notFound,
     notFound,
   };
 }
@@ -109,16 +109,16 @@ const backLinkStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  minHeight: 44,
+  minHeight: 48,
   color: "var(--ink-soft)",
-  fontSize: 13,
+  fontSize: 16,
   textDecoration: "underline",
   textUnderlineOffset: 3,
 };
 
-function BackToSims() {
+function BackToSims({ className }: { className?: string } = {}) {
   return (
-    <Link href="/" style={backLinkStyle}>
+    <Link className={className} href="/" style={backLinkStyle}>
       Back to SIMS
     </Link>
   );
@@ -146,6 +146,49 @@ function EmptyState() {
     </div>
   );
 }
+function QrDetailsRegion({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
+  const regionRef = React.useRef<HTMLDivElement>(null);
+  const [isOverflowing, setIsOverflowing] = React.useState(false);
+
+  React.useEffect(() => {
+    const region = regionRef.current;
+    if (!region) return;
+
+    const updateOverflow = () => {
+      setIsOverflowing(region.scrollHeight > region.clientHeight);
+    };
+    updateOverflow();
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(region);
+    const content = region.firstElementChild;
+    if (content) observer.observe(content);
+    return () => observer.disconnect();
+  }, [children]);
+
+  return (
+    <div
+      ref={regionRef}
+      className="qr-check-in-scroll"
+      role={isOverflowing ? "region" : undefined}
+      aria-label={isOverflowing ? "Sevadar details" : undefined}
+      tabIndex={isOverflowing ? 0 : undefined}
+      style={{
+        ...style,
+        overflowY: isOverflowing ? "auto" : "visible",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [resolved, setResolved] =
@@ -153,7 +196,6 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const [resolvedToken, setResolvedToken] = React.useState("");
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const [previewRequestToken, setPreviewRequestToken] = React.useState("");
-  const [resetGeneration, setResetGeneration] = React.useState(0);
   const {
     mutateAsync: previewMutateAsync,
     isPending: previewPending,
@@ -210,7 +252,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
     }
     initialTokenHandled.current = initialTokenValue;
     resolveToken(initialTokenValue);
-  }, [initialTokenValue, resetGeneration, resolveToken]);
+  }, [initialTokenValue, resolveToken]);
   const previewResponse =
     previewRequestToken && previewSucceeded ? (previewData ?? null) : null;
   const previewErrorOutcome =
@@ -221,16 +263,6 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   const displayedOutcome = outcome ?? previewErrorOutcome;
   const displayedResolvedToken =
     resolvedToken || (previewResponse ? previewRequestToken : "");
-  function resetForNext() {
-    initialTokenHandled.current = null;
-    setResetGeneration((generation) => generation + 1);
-    setPreviewRequestToken("");
-    ++previewGenerationRef.current;
-    setResolved(null);
-    setResolvedToken("");
-    setOutcome(null);
-    tokenRef.current = "";
-  }
 
   function confirmCheckIn() {
     if (
@@ -314,8 +346,8 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
   }
 
   return (
-    <section
-      aria-label="QR check-in"
+    <main
+      aria-label="QR check-in workflow"
       style={{
         width: "100%",
         maxWidth: 480,
@@ -327,33 +359,43 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
         overflowWrap: "anywhere",
       }}
     >
-      {displayedOutcome ? (
-        <OutcomeCard
-          outcome={displayedOutcome}
-          preview={displayedResolved}
-          onRetry={
-            displayedOutcome.kind === "error" && displayedOutcome.retryable
-              ? () => resolveToken()
-              : undefined
-          }
-          onNext={resetForNext}
-        />
-      ) : displayedResolved ? (
-        <PreviewCard
-          preview={displayedResolved}
-          onCheckIn={confirmCheckIn}
-          onCheckOut={confirmCheckOut}
-          onCancel={cancel}
-          pending={checkIn.isPending || checkOut.isPending}
-        />
-      ) : previewPending ? (
-        <div role="status" style={{ paddingTop: 10 }}>
-          Loading preview…
-        </div>
-      ) : (
-        <EmptyState />
-      )}
-    </section>
+      <section
+        aria-label="QR check-in"
+        style={{
+          display: "flex",
+          flex: 1,
+          minHeight: 0,
+          flexDirection: "column",
+          overflowWrap: "anywhere",
+        }}
+      >
+        {displayedOutcome ? (
+          <OutcomeCard
+            outcome={displayedOutcome}
+            preview={displayedResolved}
+            onRetry={
+              displayedOutcome.kind === "error" && displayedOutcome.retryable
+                ? () => resolveToken()
+                : undefined
+            }
+          />
+        ) : displayedResolved ? (
+          <PreviewCard
+            preview={displayedResolved}
+            onCheckIn={confirmCheckIn}
+            onCheckOut={confirmCheckOut}
+            onCancel={cancel}
+            pending={checkIn.isPending || checkOut.isPending}
+          />
+        ) : previewPending && previewRequestToken ? (
+          <div role="status" style={{ paddingTop: 10 }}>
+            Loading preview…
+          </div>
+        ) : (
+          <EmptyState />
+        )}
+      </section>
+    </main>
   );
 }
 
@@ -388,6 +430,7 @@ function PreviewCard({
 
   return (
     <div
+      className="qr-check-in-surface qr-check-in-preview"
       style={{
         display: "flex",
         flex: 1,
@@ -395,12 +438,17 @@ function PreviewCard({
         flexDirection: "column",
       }}
     >
-      <div role="status" style={{ flexShrink: 0 }}>
+      <div
+        className="qr-check-in-status"
+        role="status"
+        style={{ flexShrink: 0 }}
+      >
         <h1
+          className="qr-check-in-heading"
           style={{
             margin: 0,
             color: hardBlocked ? "var(--danger)" : undefined,
-            fontSize: hardBlocked ? 26 : 21,
+            fontSize: hardBlocked ? 26 : undefined,
             lineHeight: 1.1,
           }}
         >
@@ -434,7 +482,10 @@ function PreviewCard({
           </p>
         ) : null}
         {!refused && checkedIn && (
-          <p className="faint" style={{ margin: "10px 0 0" }}>
+          <p
+            className="qr-check-in-status-detail faint"
+            style={{ margin: "10px 0 0" }}
+          >
             Checked in at{" "}
             {formatRecordedAt(
               preview.attendance_started_at,
@@ -444,17 +495,16 @@ function PreviewCard({
         )}
       </div>
 
-      <div
+      <QrDetailsRegion
         style={{
           display: "flex",
           flex: 1,
           minHeight: 0,
           flexDirection: "column",
-          overflowY: "auto",
           paddingTop: 12,
         }}
       >
-        <PersonDetails preview={preview} fillPhoto={!refused} />
+        <PersonDetails preview={preview} />
 
         {preview.gates.some((gate) => gate.status !== "INFO") && (
           <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
@@ -467,18 +517,20 @@ function PreviewCard({
         )}
 
         {preview.pool_seva != null && (
-          <p style={{ fontSize: 16, margin: "12px 0 0" }}>
+          <p
+            className="qr-check-in-pool-seva"
+            style={{ fontSize: 16, margin: "12px 0 0" }}
+          >
             Pool seva: <strong>{preview.pool_seva}</strong>
           </p>
         )}
-      </div>
+      </QrDetailsRegion>
 
       {!refused ? (
-        <div className="row" style={{ gap: 8, marginTop: 14, flexShrink: 0 }}>
+        <div className="qr-check-in-actions">
           <button
-            className="btn btn-primary"
+            className="btn btn-primary qr-check-in-action"
             type="button"
-            style={{ minHeight: 44, flex: 1 }}
             onClick={checkedIn ? onCheckOut : onCheckIn}
             disabled={pending}
           >
@@ -487,13 +539,12 @@ function PreviewCard({
                 ? "Checking out…"
                 : "Checking in…"
               : checkedIn
-                ? "Checkout"
-                : "Checkin"}
+                ? "Check out"
+                : "Check in"}
           </button>
           <button
-            className="btn btn-ghost"
+            className="btn btn-ghost qr-check-in-cancel"
             type="button"
-            style={{ minHeight: 44, flex: 1 }}
             onClick={onCancel}
             disabled={pending}
           >
@@ -509,35 +560,16 @@ function PreviewCard({
   );
 }
 
-function PersonDetails({
-  preview,
-  fillPhoto = false,
-}: {
-  preview: QrCheckInPreviewResponse;
-  fillPhoto?: boolean;
-}) {
+function PersonDetails({ preview }: { preview: QrCheckInPreviewResponse }) {
   return (
-    <div
-      style={
-        fillPhoto
-          ? {
-              display: "flex",
-              flex: "1 1 auto",
-              minHeight: 120,
-              flexDirection: "column",
-            }
-          : undefined
-      }
-    >
+    <div className="qr-check-in-person">
       {preview.person.photo_url ? (
         <div
           role="img"
           aria-label="Sevadar photo"
           style={{
             width: "100%",
-            minHeight: fillPhoto ? 120 : undefined,
-            flex: fillPhoto ? "1 1 auto" : undefined,
-            aspectRatio: fillPhoto ? undefined : "4 / 3",
+            aspectRatio: "4 / 3",
             borderRadius: 12,
             backgroundImage: `url(${fileUrl(preview.person.photo_url)})`,
             backgroundPosition: "center",
@@ -550,9 +582,7 @@ function PersonDetails({
           aria-label="Sevadar photo"
           style={{
             width: "100%",
-            minHeight: fillPhoto ? 120 : undefined,
-            flex: fillPhoto ? "1 1 auto" : undefined,
-            aspectRatio: fillPhoto ? undefined : "4 / 3",
+            aspectRatio: "4 / 3",
             borderRadius: 12,
             display: "grid",
             placeItems: "center",
@@ -565,7 +595,7 @@ function PersonDetails({
           {preview.person.display_name.slice(0, 1).toUpperCase()}
         </div>
       )}
-      <strong style={{ display: "block", marginTop: 12, fontSize: 24 }}>
+      <strong className="qr-check-in-person-name">
         {preview.person.display_name}
       </strong>
     </div>
@@ -576,12 +606,10 @@ function OutcomeCard({
   outcome,
   preview,
   onRetry,
-  onNext,
 }: {
   outcome: Outcome;
   preview: QrCheckInPreviewResponse | null;
   onRetry?: () => void;
-  onNext: () => void;
 }) {
   const title =
     outcome.kind === "success"
@@ -593,13 +621,14 @@ function OutcomeCard({
           : "Attendance Error";
   const message =
     outcome.kind === "success"
-      ? `✓ checked ${outcome.action === "checkin" ? "in" : "out"}`
+      ? `Checked ${outcome.action === "checkin" ? "in" : "out"}`
       : outcome.kind === "cancelled"
-        ? `⚠ ${outcome.action === "checkin" ? "checkin" : "checkout"} cancelled`
-        : `⚠ ${outcome.message}`;
+        ? `Check ${outcome.action === "checkin" ? "in" : "out"} cancelled`
+        : outcome.message;
 
   return (
     <div
+      className="qr-check-in-surface qr-check-in-outcome"
       style={{
         display: "flex",
         flex: 1,
@@ -608,6 +637,7 @@ function OutcomeCard({
       }}
     >
       <div
+        className="qr-check-in-status"
         role="alert"
         style={{
           flexShrink: 0,
@@ -617,45 +647,46 @@ function OutcomeCard({
               ? "var(--ok)"
               : outcome.kind === "error"
                 ? "var(--danger)"
-                : "var(--warn)",
+                : "var(--gold-tint-ink)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 21 }}>{title}</h1>
-        <p style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}>{message}</p>
+        <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+          {title}
+        </h1>
+        <p
+          className="qr-check-in-status-detail"
+          style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
+        >
+          {message}
+        </p>
         {outcome.kind === "error" && (
-          <p style={{ margin: "6px 0 0" }}>Please check with office</p>
+          <p
+            className="qr-check-in-status-detail"
+            style={{ margin: "6px 0 0" }}
+          >
+            Please check with office
+          </p>
         )}
       </div>
       {preview && (
-        <div
-          style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingTop: 12 }}
-        >
+        <QrDetailsRegion style={{ flex: 1, minHeight: 0, paddingTop: 12 }}>
           <PersonDetails preview={preview} />
-        </div>
+        </QrDetailsRegion>
       )}
-      <div style={{ flexShrink: 0 }}>
-        <div className="row" style={{ gap: 8, marginTop: 14 }}>
-          {onRetry && (
+      <div className="qr-check-in-outcome-footer">
+        {onRetry && (
+          <div className="qr-check-in-outcome-actions">
             <button
-              className="btn btn-primary"
+              className="btn btn-primary qr-check-in-action"
               type="button"
-              style={{ minHeight: 44, flex: 1 }}
               onClick={onRetry}
             >
               Retry
             </button>
-          )}
-          <button
-            className="btn btn-ghost"
-            type="button"
-            style={{ minHeight: 44, flex: 1 }}
-            onClick={onNext}
-          >
-            Scan next
-          </button>
-        </div>
-        <div style={{ textAlign: "center" }}>
-          <BackToSims />
+          </div>
+        )}
+        <div className="qr-check-in-outcome-navigation">
+          <BackToSims className="qr-check-in-back-link" />
         </div>
       </div>
     </div>
