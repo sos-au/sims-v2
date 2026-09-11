@@ -22,12 +22,14 @@ from app.models.id_card import (
     IdCardStatus,
     IdCardTemplate,
 )
+from app.models.qr_credential import QrCredential, QrCredentialStatus
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import id_card_badgy
+from app.services.qr_credentials import issue_qr_credential
 from app.services.id_card_paper_pdf import (
     CARD_H,
     CARD_W,
@@ -262,12 +264,6 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     with_photo = _make_sevadar_with_photo(session, centre.id, "Ready")
     no_photo = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
 
-    issued = authz_client.post(
-        API,
-        json={"sevadar_id": with_photo.id, "initial_status": "DRAFT"},
-    )
-    assert issued.status_code == 201, issued.text
-    assert issued.json()["qr_credential_id"]
 
     candidates = authz_client.get(
         f"{API}/print-candidates",
@@ -396,11 +392,6 @@ def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> N
     authz_client.set_user(user)
     sevadar = _make_sevadar_with_photo(session, centre.id, chr(0x0905))
 
-    issued = authz_client.post(
-        API,
-        json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
-    )
-    assert issued.status_code == 201, issued.text
 
     rendered = authz_client.post(
         f"{API}/paper-print",
@@ -418,11 +409,6 @@ def test_ready_card_can_be_printed_once(authz_client, session: Session) -> None:
     authz_client.set_user(user)
     sevadar = _make_sevadar_with_photo(session, centre.id, "ReadyCard")
 
-    issued = authz_client.post(
-        API,
-        json={"sevadar_id": sevadar.id, "initial_status": "READY"},
-    )
-    assert issued.status_code == 201, issued.text
     candidates = authz_client.get(f"{API}/print-candidates", params={"centre_id": centre.id})
     assert sevadar.id in {item["sevadar_id"] for item in candidates.json()["items"]}
 
@@ -436,6 +422,67 @@ def test_ready_card_can_be_printed_once(authz_client, session: Session) -> None:
         json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
     )
     assert again.status_code == 409, again.text
+
+
+def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "BOUND")
+    user = _make_user(session, "bound-card-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "BoundCard")
+
+    issued = authz_client.post(
+        API,
+        json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
+    )
+    assert issued.status_code == 201, issued.text
+    before = session.exec(
+        select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)
+    ).all()
+
+    existing_card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    assert existing_card.qr_credential_id == before[0].id
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert rendered.status_code == 409
+    assert rendered.json()["detail"] == (
+        "Active QR credential is bound to a card that has no printable QR snapshot."
+    )
+    after = session.exec(
+        select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)
+    ).all()
+    assert [(item.id, item.status) for item in after] == [
+        (item.id, item.status) for item in before
+    ]
+
+
+def test_print_replaces_unbound_active_qr_credential(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "UNBOUND")
+    user = _make_user(session, "unbound-credential-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "UnboundCredential")
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=user.id,
+    )
+    session.commit()
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert rendered.status_code == 200, rendered.text
+    session.refresh(issued.credential)
+    assert issued.credential.status == QrCredentialStatus.REPLACED
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    assert card.qr_credential_id != issued.credential.id
 
 
 def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(

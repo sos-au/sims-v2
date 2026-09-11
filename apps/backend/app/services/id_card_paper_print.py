@@ -58,7 +58,7 @@ from app.services.id_card_placeholders import (
     source_for_gender,
 )
 from app.services.identifiers import current_human_references
-from app.services.qr_credentials import issue_qr_credential
+from app.services.qr_credentials import active_opaque_qr_credential, issue_qr_credential
 from app.services.qr_payload import check_in_url, public_app_origin
 from app.storage import get_storage
 
@@ -945,6 +945,23 @@ def prepare_print_batch(
                 detail="Selected card photos exceed the batch size limit.",
             )
 
+        active_credential = active_opaque_qr_credential(
+            db,
+            sevadar_id=sevadar_id,
+            centre_id=centre_id,
+        )
+        if active_credential is not None:
+            bound_card = db.exec(
+                select(IdCard).where(IdCard.qr_credential_id == active_credential.id)
+            ).first()
+            if bound_card is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Active QR credential is bound to a card that has no printable "
+                        "QR snapshot."
+                    ),
+                )
         issued_qr = issue_qr_credential(
             db,
             sevadar_id=sevadar_id,
