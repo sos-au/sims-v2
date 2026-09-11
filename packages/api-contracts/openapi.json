@@ -20333,6 +20333,41 @@
         ]
       }
     },
+    "/api/v1/id-cards/{card_id}/qr-image": {
+      "get": {
+        "operationId": "get_card_qr_image_api_v1_id_cards__card_id__qr_image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Card Qr Image",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
     "/api/v1/id-cards/{card_id}/replace": {
       "post": {
         "operationId": "replace_card_api_v1_id_cards__card_id__replace_post",
