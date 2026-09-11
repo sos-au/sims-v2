@@ -94,6 +94,7 @@ docs/_build/
 /.github/skills/impeccable/
 /.opencode/skills/impeccable/
 
+.superpowers/
 # Editor and local project metadata
 .idea/
 .vscode/
