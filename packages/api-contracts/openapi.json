@@ -20349,7 +20349,18 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Printed QR snapshot image"
+          },
+          "404": {
+            "description": "Card or printed QR snapshot not found"
           },
           "422": {
             "content": {

@@ -10340,8 +10340,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Printed QR snapshot image */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Card or printed QR snapshot not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

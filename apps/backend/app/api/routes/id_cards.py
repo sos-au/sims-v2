@@ -680,6 +680,13 @@ def get_card(
 @router.get(
     "/{card_id}/qr-image",
     response_class=Response,
+    responses={
+        200: {
+            "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "Printed QR snapshot image",
+        },
+        404: {"description": "Card or printed QR snapshot not found"},
+    },
     dependencies=[Depends(require_permission("id_cards.read"))],
 )
 def get_card_qr_image(
