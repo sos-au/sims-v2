@@ -1,0 +1,116 @@
+# Manual linux .next build for hosts that cannot run `next build`
+# (e.g. Rocky Linux 8 / glibc 2.28 vs current @next/swc requiring glibc 2.29+).
+#
+# Run: Actions → "Frontend Next artifact" → Run workflow
+# Download the artifact on the server, extract over apps/frontend/.next, restart UI.
+#
+# Not gated by RUN_REMOTE_CI so it remains available when Application CI is paused.
+
+name: Frontend Next artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to build (branch, tag, or SHA). Leave empty for the branch selected in the UI.
+        required: false
+        type: string
+        default: ""
+      api_url:
+        description: NEXT_PUBLIC_API_URL baked into the client bundle (e.g. https://sims.example/api or http://127.0.0.1:8000)
+        required: true
+        type: string
+        default: "http://127.0.0.1:8000"
+      app_origin:
+        description: NEXT_PUBLIC_APP_ORIGIN baked into the client bundle
+        required: true
+        type: string
+        default: "http://127.0.0.1:3000"
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24.18.0"
+  NPM_VERSION: "12.0.1"
+
+jobs:
+  build-next:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
+
+      - name: Record build identity
+        id: meta
+        working-directory: ${{ github.workspace }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          short="$(git rev-parse --short HEAD)"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          echo "Building frontend at ${short} (${sha})"
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Install npm
+        run: npm install --global "npm@${NPM_VERSION}"
+
+      - name: Assert Node and npm versions
+        run: |
+          test "$(node --version)" = "v${NODE_VERSION}"
+          test "$(npm --version)" = "${NPM_VERSION}"
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Enable frontend package runtime scripts
+        run: npm rebuild
+
+      - name: Build frontend
+        env:
+          NEXT_PUBLIC_API_URL: ${{ inputs.api_url }}
+          NEXT_PUBLIC_APP_ORIGIN: ${{ inputs.app_origin }}
+        run: npm run build
+
+      - name: Verify build output
+        working-directory: ${{ github.workspace }}
+        run: |
+          test -f apps/frontend/.next/BUILD_ID
+          echo "BUILD_ID=$(cat apps/frontend/.next/BUILD_ID)"
+          du -sh apps/frontend/.next
+
+      - name: Write artifact provenance
+        working-directory: ${{ github.workspace }}
+        run: |
+          cat > apps/frontend/.next/sims-build-info.json <<EOF
+          {
+            "sha": "${{ steps.meta.outputs.sha }}",
+            "ref": "${{ inputs.ref != '' && inputs.ref || github.ref }}",
+            "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "node": "${{ env.NODE_VERSION }}",
+            "next_public_api_url": ${{ toJSON(inputs.api_url) }},
+            "next_public_app_origin": ${{ toJSON(inputs.app_origin) }},
+            "runner_os": "${{ runner.os }}",
+            "workflow": "${{ github.workflow }}",
+            "run_id": "${{ github.run_id }}"
+          }
+          EOF
+
+      - name: Upload .next artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: frontend-next-${{ steps.meta.outputs.short }}
+          retention-days: 14
+          path: apps/frontend/.next
+          # .next is a dot-directory; upload-artifact excludes hidden paths by default
+          include-hidden-files: true
