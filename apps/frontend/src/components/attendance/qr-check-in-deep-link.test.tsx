@@ -44,7 +44,7 @@ describe("QrCheckIn deep links", () => {
     post.mockResolvedValueOnce({
       data: {
         person: {
-          display_name: "Aditi",
+          display_name: "Aditi Shah",
           human_ref: "SVD-MEL-000002",
           simsv1_sevadar_id: 9105,
           simsv1_card_id: "39105",
@@ -69,5 +69,6 @@ describe("QrCheckIn deep links", () => {
     expect(
       await screen.findByRole("heading", { name: "Attendance check in" }),
     ).toBeVisible();
+    expect(screen.getByText("Aditi Shah")).toBeVisible();
   });
 });

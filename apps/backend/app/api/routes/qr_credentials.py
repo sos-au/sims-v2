@@ -114,7 +114,8 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     preferred = (row.preferred_name or "").strip()
-    name = preferred or " ".join(part for part in (row.first_name, row.last_name) if part).strip()
+    full_name = " ".join(part for part in (row.first_name, row.last_name) if part).strip()
+    name = full_name or preferred
     references = current_human_references(
         db,
         entity_type="sevadar",

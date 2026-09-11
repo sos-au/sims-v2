@@ -223,6 +223,34 @@ def test_qr_preview_discovers_centre_and_returns_gate_checklist(authz_client, se
     assert rejected
 
 
+def test_qr_preview_returns_full_name_when_preferred_name_is_shortened(authz_client, session):
+    centre = _make_centre(session, "ADL-FULL-NAME")
+    sevadar = _make_sevadar(session, centre.id)
+    sangat = session.get(Sangat, sevadar.sangat_id)
+    assert sangat is not None
+    sangat.first_name = "Aditi"
+    sangat.last_name = "Shah"
+    sangat.preferred_name = "Aditi"
+    session.commit()
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-preview-full-name", centre.id)
+    authz_client.set_user(user)
+
+    preview = authz_client.post(
+        f"{API}/qr-credentials/preview",
+        json={"token": issued.token},
+    )
+
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["person"]["display_name"] == "Aditi Shah"
+
+
 def test_qr_check_in_records_card_scan_and_rejects_replay(authz_client, session):
     centre = _make_centre(session, "MEL-CHECKIN")
     sevadar = _make_sevadar(session, centre.id)
