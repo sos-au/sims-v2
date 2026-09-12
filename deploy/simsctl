@@ -1223,6 +1223,29 @@ PY
 }
 
 
+check_expected_lan_address() {
+    python3 - "$1" "$2" <<'PY'
+import ipaddress
+import sys
+
+expected = ipaddress.ip_address(sys.argv[1])
+for line in sys.argv[2].splitlines():
+    tokens = line.split()
+    for index, token in enumerate(tokens[:-1]):
+        if token != "inet":
+            continue
+        address = tokens[index + 1]
+        if "/" not in address:
+            continue
+        try:
+            if ipaddress.ip_interface(address).ip == expected:
+                raise SystemExit(0)
+        except ValueError:
+            continue
+raise SystemExit("expected LAN address is not assigned to interface")
+PY
+}
+
 check_network_and_limits() {
     python3 - "$SIMS_EXPECTED_LAN_IP" "$SIMS_LAN_CIDRS" "$SIMS_ADMIN_CIDR" "$SIMS_COMPOSE_SUBNET" <<'PY'
 import ipaddress
@@ -1241,12 +1264,7 @@ PY
     command -v ip >/dev/null 2>&1 || fail "ip is required for LAN validation"
     local addresses
     addresses=$(ip -4 addr show dev "$SIMS_LAN_INTERFACE")
-    python3 - "$SIMS_EXPECTED_LAN_IP" "$addresses" <<'PY'
-import sys
-needle = sys.argv[1] + "/"
-if not any(needle in line.split() for line in sys.argv[2].splitlines()):
-    raise SystemExit("expected LAN address is not assigned to interface")
-PY
+    check_expected_lan_address "$SIMS_EXPECTED_LAN_IP" "$addresses"
     local free_bytes free_inodes
     free_bytes=$(df -Pk "$SIMS_DATA_DIR" | awk 'NR==2 {print $4 * 1024}')
     free_inodes=$(df -Pik "$SIMS_DATA_DIR" | awk 'NR==2 {print $4}')
