@@ -108,8 +108,8 @@ The normal layout is:
 /var/lib/sims/current/media/                  current media, service-owned
 /var/lib/sims/staging/                        deployment staging
 /var/lib/sims/rollback/                       short-lived rollback snapshot
-/var/lib/sims/runs/                           bounded migration/deploy run records
-/var/lib/sims/retained-migration-evidence/    retained backup evidence
+/var/lib/sims/runs/                           bounded deployment run records
+/var/lib/sims/retained-migration-evidence/    optional retained evidence
 /var/backups/sims/                            encrypted backup archives
 /etc/sims/backup-passphrase                   service-owned, mode 0600
 /run/lock/simsctl.lock                        operator lock
@@ -187,10 +187,10 @@ cannot undo upstream exposure.
 The legacy `.local` name is also advertised by Avahi; it is not suitable for the
 public certificate.
 
-On the Debian host, build the pinned images and install the firewall before the
-handoff. Do not start `legacy-mdns` or poll its healthcheck in this pre-handoff
-stage; activation starts it only after `database-promoted` and the digest
-checks.
+On the Debian host, build the pinned images and install the firewall before
+application activation. Do not start `legacy-mdns` or poll its healthcheck in
+this pre-activation stage; activation starts it only after database promotion
+and the runtime checks.
 
 ```sh
 set -eu
@@ -258,7 +258,7 @@ persistent rules. It restores the previous rules if an installation step fails.
 
 Create the frontend and backend containers without starting them. There is
 intentionally no `up` subcommand in `simsctl`; do not start application services
-until the selected current database handoff is complete:
+until the selected current database has been deployed:
 
 ```sh
 set -eu
@@ -283,8 +283,8 @@ evaluating shell code.
 Prepare the Caddy settings only after DNS and the firewall are ready. Staging
 uses separate Caddy data and config volumes from production and the Let's
 Encrypt staging directory. Do not run `ingress bootstrap`, start Caddy or run a
-TLS handshake in this pre-handoff section. Those operations are deferred until
-the `database-promoted` activation sequence below.
+TLS handshake in this pre-activation section. Those operations are deferred
+until database promotion and the activation sequence below.
 
 Record the approved staging `SIMS_ACME_CA` and token custody, then record the
 approved production `SIMS_ACME_CA` and token custody separately. Keep production
@@ -309,11 +309,11 @@ isolated test project. Never place tokens or token-bearing logs in evidence.
 Until implemented and evidenced, production certificate acceptance remains
 blocked.
 
-The post-handoff activation sequence runs staging bootstrap and its issuer,
-canonical HTTPS and redirect checks first, stops Caddy, changes to production
-storage and CA, then runs production bootstrap and its trusted handshake. It
-re-applies and asserts `restart=no` after each bootstrap/recreate before any
-service is active. If any guard fails, keep activation blocked.
+The activation sequence runs staging bootstrap and its issuer, canonical HTTPS
+and redirect checks first, stops Caddy, changes to production storage and CA,
+then runs production bootstrap and its trusted handshake. It re-applies and
+asserts `restart=no` after each bootstrap/recreate before any service is active.
+If any guard fails, keep activation blocked.
 
 Check the full non-mDNS state:
 
@@ -392,45 +392,39 @@ worktree.
 source must be an absolute regular non-symlink file outside the managed data and
 backup trees. It must have no SQLite sidecars and must pass `PRAGMA integrity_check`
 with exactly one `alembic_version` row at `0127_restricted_auth_sessions`.
-`simsctl deploy` enforces these database and path checks only; it does not inspect
-a migration publication receipt, owner approval or runtime evidence.
+`simsctl deploy` enforces these database and path checks only; it does not
+require migration or publication evidence.
 
-Before selection, obtain the centre owner's approval and verify the matching
-`publish-check` receipt, destination digest and runtime evidence. Record those
-references with the deployment change, stop writers if the source is currently in
-use, and obtain a reviewed checksum. Complete the published media handoff below
-before activation.
+Deployment is independent of legacy migration. It may happen before, after or
+without a legacy migration. This procedure requires only a validated
+current-schema database; it does not require migration manifests, publication
+receipts, owner-approval records or migration digests.
 
-The combined media handoff requires an existing current database because
-`simsctl backup` cannot create an archive without one. Check
-`/var/lib/sims/current/database.sqlite` before starting the handoff. A first
-deployment with no current database is outside this transaction: do not call
-`simsctl backup` or archive restore, and keep first-deployment acceptance blocked
-until a separate approved procedure covers its database, media and recovery
-evidence.
+Stop writers before selecting a live source. If the current media directory is
+empty, the database deployment can still proceed; media can be supplied later
+as a separate operation.
 
-### Published media handoff
+Run the database deployment with the selected source:
 
-`simsctl deploy` promotes and validates SQLite only. It does not copy media from
-the migration publication. Before activation, the authorised publication process
-must provide a current-schema database, a published media tree and its sealed
-run manifest:
+```sh
+simsctl deploy --database /absolute/path/to/database.sqlite
+```
 
-The CLI `publish-check` receipt at
-`/data/centres/CENTRE/receipts/RELEASE_ID.publish-receipt.json` must be a
-successful, read-only receipt for this candidate. It is evidence of the checks
-the CLI can perform, but it does not bind the release destination or media
-handoff. Before staging, the authorised publication owner must create
-`/data/centres/CENTRE/receipts/RELEASE_ID.publication-approval.json` as a
-separate, read-only approval record. It must contain `status: "SUCCESS"`,
-`release_id`, `candidate_digest`, `destination_db`, `destination_media`,
-`database_sha256`, `media_digest`, `media_file_count` and
-`qr_digest_key_fingerprint`; the values must match the sealed candidate and the
-paths and digests below. Do not include secrets, tokens or customer data.
+## 8. Optional migration media handoff
 
-The publication and media-handoff shell blocks below form one executable
-script. Concatenate them in document order and run the result in one root
-`bash` process; do not paste an individual fence into a new shell. Variables and
+`simsctl deploy` promotes and validates SQLite only; it does not copy media.
+Use this section only when a separate migration later supplies a media tree that
+must be promoted with its database. Skip it for a database-only deployment or
+when migration has not happened. This handoff is not a prerequisite for
+`simsctl deploy`.
+
+The optional handoff expects paths and manifests produced by the separate
+migration process. Keep that process outside this deployment procedure; its
+evidence is not required for database deployment.
+
+The optional media-handoff shell blocks below form one executable script.
+Concatenate them in document order and run the result in one root `bash`
+process; do not paste an individual fence into a new shell. Variables and
 functions intentionally persist only within that single process, and every
 failure exits before the next block.
 
@@ -1837,264 +1831,11 @@ Do not pass a v1 database, a legacy source database, a live database with sideca
 or a database from `/var/lib/sims` or `/var/backups/sims`. Do not start the stack
 with a legacy database and expect startup migration.
 
-Run migration on a controlled migration workstation or disposable target. Keep the
-source database, source media and destination outside the managed deployment trees.
-Before `inspect` or `snapshot`, stop the source application and every worker that
-can write the database or media. Confirm the source service is stopped, no writer
-holds the files, and SQLite has no `-wal`, `-shm` or `-journal` sidecars. Keep the
-source workspace read-only for the migration run; the CLI rejects sidecars but
-cannot quiesce a live source. Use one immutable snapshot and one disposable
-rehearsal run directory per centre. Snapshot evidence is sealed read-only. A
-successful/sealed rehearsal output is also retained read-only (run mode `0500`,
-root and directories `0500`, files `0400`); a blocked or failed rehearsal that
-returns before sealing remains mutable operator-protected evidence (run mode
-`0700`, root and directories `0700`, files `0600`). Neither rehearsal result is
-authorised custody or publication evidence or can pass `publish-check`. Keep any
-authorised final run in a separate run path. The commands require explicit source
-and destination arguments:
 
-The migration CLI accepts dedicated external paths. `simsctl deploy` rejects a
-selected database inside the managed `/var/lib/sims` or `/var/backups/sims`
-trees, and requires an absolute regular non-symlink file; it does not reject
-every descendant of `/srv`. Use a local filesystem handoff root such as
-`/data/centres/CENTRE`, with dedicated path components and no symlinked
-components. Create it with restricted ownership before the run:
-
-```sh
-test ! -L /data
-test ! -L /data/centres
-test ! -L /data/centres/CENTRE
-sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0700 /data/centres/CENTRE
-install -d -m 0700 /data/centres/CENTRE/source \
-  /data/centres/CENTRE/runs /data/centres/CENTRE/targets \
-  /data/centres/CENTRE/protected-bundles /data/centres/CENTRE/imported \
-  /data/centres/CENTRE/published-runs /data/centres/CENTRE/published \
-  /data/centres/CENTRE/receipts
-```
-
-The migration workstation must use the repository CI toolchain pin:
-`UV_VERSION=0.12.0`. Keep this workstation separate from the Debian deployment
-host. Install and verify `uv` before running any migration command:
-
-```sh
-python3 -m pip install --user --upgrade uv==0.12.0
-export PATH="$HOME/.local/bin:$PATH"
-test "$(uv --version | cut -d' ' -f2)" = "0.12.0"
-```
-
-Then run the inspection, immutable snapshot and disposable rehearsal sequence:
-
-```sh
-cd /opt/sims/apps/backend
-uv run python -m app.legacy_migration inspect \
-  --source-db /data/centres/CENTRE/source/database.sqlite \
-  --source-media /data/centres/CENTRE/source/media
-
-uv run python -m app.legacy_migration snapshot \
-  --source-db /data/centres/CENTRE/source/database.sqlite \
-  --source-media /data/centres/CENTRE/source/media \
-  --run-path /data/centres/CENTRE/runs/SNAPSHOT_ID
-
-uv run python -m app.legacy_migration rehearse \
-  --source-db /data/centres/CENTRE/runs/SNAPSHOT_ID/source.sqlite \
-  --source-media /data/centres/CENTRE/runs/SNAPSHOT_ID/source-media \
-  --run-path /data/centres/CENTRE/runs/REHEARSAL_ID \
-  --destination-db /data/centres/CENTRE/targets/REHEARSAL_ID/database.sqlite \
-  --application-revision APP_REVISION
-
-
-uv run python -m app.legacy_migration report \
-  --run-path /data/centres/CENTRE/runs/REHEARSAL_ID
-```
-
-### Migration archive passphrase
-
-The `--archive` option is optional. If used, `--passphrase-file` is mandatory
-and the file must be a regular, non-empty, owner-readable-only file. The
-migration CLI does not provision this file. Create it before `rehearse` on the
-migration workstation, or use a passphrase supplied by the named custodian:
-
-```sh
-set -eu
-sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0700 /etc/sims
-umask 077
-temporary=$(mktemp /etc/sims/.migration-passphrase.XXXXXX)
-cleanup() { rm -f -- "$temporary"; }
-trap cleanup EXIT HUP INT TERM
-openssl rand -hex 32 >"$temporary"
-value=$(tr -d '\n' <"$temporary")
-test "${#value}" -eq 64
-case "$value" in
-  ''|*[!0123456789abcdef]*) exit 1 ;;
-esac
-test "$(wc -c <"$temporary")" -eq 65
-test "$(stat -c '%a' "$temporary")" = "600"
-target=/etc/sims/migration-passphrase
-if test -e "$target" || test -L "$target"; then
-  echo "refusing to overwrite existing migration passphrase: $target" >&2
-  exit 1
-fi
-mv -- "$temporary" "$target"
-trap - EXIT HUP INT TERM
-```
-
-Verify the file before use:
-
-```sh
-test -f /etc/sims/migration-passphrase
-test -s /etc/sims/migration-passphrase
-test "$(stat -c '%a' /etc/sims/migration-passphrase)" = "600"
-```
-
-Keep one encrypted recovery copy with the named centre custodian, separate
-from the source run, exported ZIP and deployed host. Record the custodian,
-storage location, access approval, recovery test date and retention expiry,
-but never record the passphrase value. The setup refuses to overwrite an
-existing passphrase. For a rotation, obtain owner approval first, record the
-old archive impact and custody decision, preserve the old passphrase for any
-archives that remain recoverable, and only then remove the old target and run
-the setup again. The encrypted retired archive cannot be recovered if this
-passphrase is lost. Runtime custody and recovery evidence is not available in
-this worktree.
-
-`snapshot` creates an immutable evidence run at `SNAPSHOT_ID`, including
-`source.sqlite`, `source-media/`, `source-manifest.json` and
-`media-manifest.json`. It must use a different run path from `rehearse`. It does
-not alter the source; the later rehearsal explicitly uses the immutable
-`source.sqlite` and `source-media/` outputs. `rehearse` creates a fresh disposable
-target and does not publish it. It can also create an AES-256 encrypted retired
-archive when `--archive` and `--passphrase-file` are provided. A successful
-sealed rehearsal is retained read-only (run mode `0500`, root and directories
-`0500`, files `0400`). If the runner returns blocked or failed before sealing,
-the retained rehearsal evidence remains mutable operator-protected (run mode
-`0700`, root and directories `0700`, files `0600`); it is not custody or
-publication evidence and cannot pass `publish-check`. Its final report contains
-source comparison and reconciliation result. Its target is at
-`/data/centres/CENTRE/runs/REHEARSAL_ID/target/database.sqlite`.
-
-The generic `compare` command compares physical table names and is not a migration
-approval check: without same-schema projection files it will report `BLOCKED` for a
-legacy source and a v2 target. Do not use that result as evidence of migration
-failure or success.
-
-An authorised process must produce and seal a final run before evidence
-transfer. The mutable `REHEARSAL_ID` directory is not that run and must not be
-passed to `export`, `import` or `publish-check`. Use a distinct
-`SEALED_RUN_ID` produced by that authorised process. The current CLI has no
-operator sealing command.
-
-For an authorised sealed run without `retired-archive.zip`, create the export:
-
-```sh
-install -d -m 0700 /data/centres/CENTRE/protected-bundles
-umask 077
-uv run python -m app.legacy_migration export \
-  --run-path /data/centres/CENTRE/runs/SEALED_RUN_ID \
-  --output /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip
-```
-
-If the sealed run contains `retired-archive.zip`, do not run the previous
-command. Use the same passphrase file supplied to the authorised process:
-
-```sh
-install -d -m 0700 /data/centres/CENTRE/protected-bundles
-umask 077
-uv run python -m app.legacy_migration export \
-  --run-path /data/centres/CENTRE/runs/SEALED_RUN_ID \
-  --output /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip \
-  --passphrase-file /etc/sims/migration-passphrase
-```
-
-In both cases, `export` writes the ZIP as mode `0400`; do not make the sealed
-bundle writable. Create a read-only checksum before transfer:
-
-```sh
-sha256sum /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip \
-  > /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip.sha256
-chmod 0400 /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip.sha256
-```
-
-The passphrase option verifies the nested AES-256 retired archive; it does not
-encrypt the outer export ZIP. Transfer the ZIP and checksum only through the
-approved encrypted channel. Never send the passphrase with the ZIP or include
-it in a bundle. Record the sender, receiver, checksum and retention expiry.
-
-On the receiving host, import a sealed run without a retired archive as follows:
-
-```sh
-uv run python -m app.legacy_migration import \
-  --bundle /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip \
-  --run-path /data/centres/CENTRE/imported/SEALED_RUN_ID
-```
-
-When the transferred sealed run contains `retired-archive.zip`, include the
-same protected passphrase file:
-
-```sh
-uv run python -m app.legacy_migration import \
-  --bundle /data/centres/CENTRE/protected-bundles/SEALED_RUN_ID.zip \
-  --run-path /data/centres/CENTRE/imported/SEALED_RUN_ID \
-  --passphrase-file /etc/sims/migration-passphrase
-```
-
-`import` creates sealed evidence with mode `0500` on the run and directories
-and `0400` on files. Do not chmod the imported run to `0700` or `0600`: that
-would make evidence mutable and can make `publish-check` fail. If a working
-copy is needed, create it separately, mark it non-publishable, and retain the
-sealed run unchanged. After the receiving owner records the receipt, source
-and destination custodians, retention expiry and checksum, remove temporary
-transfer copies under the centre's approved media-disposal procedure.
-
-## Approval and publication boundary
-
-`rehearse` always invokes the runner with `publish=False`. Its candidate manifest
-therefore contains the fingerprint `rehearsal-no-publication`, and that candidate
-cannot pass `publish-check`. The rehearsal target is evidence only. An
-exported/imported sealed final run is also evidence until an authorised process
-publishes its database; neither is a deployment database.
-
-`publish-check` applies only to a sealed run produced by an authorised process
-that invokes the runner with `publish=True`, and requires a fresh destination path
-plus the matching 64-character lower-case destination QR fingerprint:
-
-```sh
-PUBLISHED_RUN=/data/centres/CENTRE/published-runs/PUBLISHED_RUN_ID
-ARCHIVE="$PUBLISHED_RUN/retired-archive.zip"
-if test -e "$ARCHIVE" || test -L "$ARCHIVE"; then
-  test -f "$ARCHIVE" && test ! -L "$ARCHIVE"
-  uv run python -m app.legacy_migration publish-check \
-    --run "$PUBLISHED_RUN" \
-    --approve CANDIDATE_DIGEST \
-    --destination-db /data/centres/CENTRE/published/RELEASE_ID/database.sqlite \
-    --receipt /data/centres/CENTRE/receipts/RELEASE_ID.publish-receipt.json \
-    --qr-key-fingerprint DESTINATION_QR_DIGEST_KEY_FINGERPRINT \
-    --passphrase-file /etc/sims/migration-passphrase
-else
-  uv run python -m app.legacy_migration publish-check \
-    --run "$PUBLISHED_RUN" \
-    --approve CANDIDATE_DIGEST \
-    --destination-db /data/centres/CENTRE/published/RELEASE_ID/database.sqlite \
-    --receipt /data/centres/CENTRE/receipts/RELEASE_ID.publish-receipt.json \
-    --qr-key-fingerprint DESTINATION_QR_DIGEST_KEY_FINGERPRINT
-fi
-```
-
-Include `--passphrase-file` when the publication run contains
-`retired-archive.zip`; otherwise omit that option. Use the same protected
-passphrase file supplied to `rehearse`, with mode `0600`, and keep it in a
-separate custody channel from the run and its export. The check verifies the
-retired archive; it does not publish or encrypt the run.
-
-
-The current CLI has no operator command to invoke `publish=True`; do not invent
-one or treat the command above as runnable after `rehearse`. An authorised
-migration process must produce the publication run, destination database and
-media, then provide runtime evidence and the matching fingerprint. Until it does,
-
-Operational policy permits only an actual published current-schema destination
-after the receipt and owner approval are recorded. `simsctl deploy` cannot enforce
-that publication gate; preserve source and run evidence until the retention
-decision is recorded.
+Legacy migration is documented separately from this deployment runbook. Run it
+before or after deployment when required. It owns its source, target and
+evidence paths; none of those artefacts are required to deploy a validated
+current-schema database. See [Data Import, Migration and Reconciliation](../docs/product-specs/11-data-import-migration.md).
 
 ## 9. Backup, off-VM copy and restore
 
@@ -2113,53 +1854,10 @@ restricted tree, writes a manifest with size and SHA-256 values, encrypts one
 Temporary plaintext is removed by the backup implementation. The archive is still
 sensitive: it contains the application secret and customer data.
 
-Migration runs under `/data/centres/...` are not included automatically. Before
-`simsctl backup`, copy each sealed run into the configured retained-evidence tree,
-then register its digest, owner and retention decision:
-
-```sh
-CENTRE=centre-id
-RUN_ID=SEALED_RUN_ID
-RUN_PATH="/data/centres/${CENTRE}/runs/${RUN_ID}"
-EVIDENCE_PARENT="/var/lib/sims/retained-migration-evidence/${CENTRE}"
-EVIDENCE_PATH="${EVIDENCE_PARENT}/${RUN_ID}"
-DIGEST_FILE="${EVIDENCE_PATH}/evidence.sha256"
-DIGEST_TEMP="${EVIDENCE_PARENT}/.${RUN_ID}.evidence.sha256"
-if test -e "$DIGEST_FILE" || test -L "$DIGEST_FILE" ||
-   test -e "$DIGEST_TEMP" || test -L "$DIGEST_TEMP"; then
-  echo "refusing to overwrite existing evidence digest: $DIGEST_FILE" >&2
-  exit 1
-fi
-install -d -o 10001 -g 10001 -m 0700 "$EVIDENCE_PARENT"
-if test -e "$EVIDENCE_PATH" || test -L "$EVIDENCE_PATH"; then
-  echo "refusing to merge into existing evidence path: $EVIDENCE_PATH" >&2
-  exit 1
-fi
-mkdir -m 0500 -- "$EVIDENCE_PATH"
-cp -a --no-preserve=ownership "$RUN_PATH"/. "$EVIDENCE_PATH"/
-chown -R 10001:10001 "$EVIDENCE_PATH"
-find "$EVIDENCE_PATH" -type d -exec chmod 500 {} +
-find "$EVIDENCE_PATH" -type f -exec chmod 400 {} +
-find "$EVIDENCE_PATH" -type f -print0 | sort -z | xargs -0 sha256sum \
-  > "$DIGEST_TEMP"
-chmod 0400 "$DIGEST_TEMP"
-chown 10001:10001 "$DIGEST_TEMP"
-mv -- "$DIGEST_TEMP" "$DIGEST_FILE"
-```
-
-The digest is inside the retained run so `simsctl prune_runs` continues to see
-only supported run directories under `/var/lib/sims/runs`; do not place this
-digest directly under that pruned directory.
-
-If the copy or digest command fails, treat the destination as a partial run and
-do not rerun into it. Remove it only after an explicit integrity check and
-owner approval, then repeat the procedure with a new run ID.
-
-The centre evidence register must record the source run, copied path, digest-file
-digest, centre owner, approval, retention expiry and the backup archive that
-contains it. Verify the copy before continuing. The encrypted backup then includes
-the retained evidence; the source run remains outside the deployment tree until
-the approved retention handoff is complete.
+The retained-evidence directory is optional. If it contains records from a
+separate migration, `simsctl backup` includes them automatically. An empty
+directory is valid. Migration evidence is not a prerequisite for deployment or
+backup.
 
 ### Approved-operator, TOTP and audit gate
 
@@ -2456,10 +2154,10 @@ Acceptance is based on runtime evidence from the actual Debian host and LAN
 clients. Unit tests, Compose parsing and a macOS host check do not prove this
 record. The following remain unchecked until an operator captures evidence:
 
-- [ ] Media/database transaction evidence shows every Compose container had
-      `restart=no` before the transaction and after each recreate; `legacy-mdns`,
-      frontend, backend and Caddy were started and checked while `restart=no`
-      after the `database-promoted` marker and digest match; then
+- [ ] If a database/media transaction is performed, transaction evidence shows
+      every Compose container had `restart=no` before the transaction and after
+      each recreate; `legacy-mdns`, frontend, backend and Caddy were started and
+      checked while `restart=no` after database promotion; then
       `unless-stopped` was enabled and asserted before `active`. The crash
       recovery record proves this ordering and policy state; otherwise acceptance
       is blocked.
@@ -2482,20 +2180,16 @@ record. The following remain unchecked until an operator captures evidence:
       supported browsers and scanners.
 - [ ] Fresh start, image upgrade, encrypted backup, off-VM receipt, verification,
       restore and rollback are rehearsed.
-- [ ] Migration rehearsal, comparison, owner approval and publish receipt exist for
-      each centre; only the approved current-schema destination is selected.
-- [ ] The durable media phase records `services-stopped` after the exact
-      all-service stop check and before backup; after backup verification, the
-      stopped state and `restart=no` policies are reasserted and the marker is
-      written again before any media rename or database promotion.
-- [ ] `media_manifest_sha256` matches the published `media-manifest.jsonl`, and
-      the candidate `media_sha256` and `media_file_count` match the published,
-      staged and current media trees under the exact `_media_tree_digest`
-      contract; the phase marker records database/media release match.
-- [ ] Media promotion and any rollback result are recorded, including failure
-      phase or recovery evidence; rollback media remains until owner acceptance.
-- [ ] Post-activation LAN media smoke evidence proves representative upload,
-      read-back and application health with the promoted database release.
+- [ ] If a separate media update is performed, the durable media phase records
+      `services-stopped` after the exact all-service stop check and before
+      backup; after backup verification, the stopped state and `restart=no`
+      policies are reasserted before any media rename or database promotion.
+- [ ] If media is updated, its promotion and any rollback result are recorded,
+      including failure phase or recovery evidence; rollback media remains until
+      owner acceptance.
+- [ ] If media is updated, post-activation LAN media smoke evidence proves
+      representative upload, read-back and application health with the promoted
+      database release.
 
 Record evidence outside Git in the centre's approved evidence store. Do not add
 customer data, raw databases, passphrases, tokens or extracted backup payloads to
