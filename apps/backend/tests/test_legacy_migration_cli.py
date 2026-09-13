@@ -15,11 +15,6 @@ from alembic.script import ScriptDirectory
 import app.legacy_migration.cli as cli_module
 import app.legacy_migration.reconcile as reconcile_module
 import app.legacy_migration.reports as reports_module
-from app.legacy_migration.schema import current_alembic_head
-
-import app.legacy_migration.cli as cli_module
-import app.legacy_migration.reconcile as reconcile_module
-import app.legacy_migration.reports as reports_module
 from app.legacy_migration.cli import _manifest_payload, build_parser, main
 from app.legacy_migration.reconcile import (
     CANONICAL_MAPPING_FILES,
@@ -44,6 +39,7 @@ from app.legacy_migration.reports import (
     read_final_report,
     write_final_report,
 )
+from app.legacy_migration.schema import current_alembic_head
 from app.legacy_migration.source import SourceManifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
