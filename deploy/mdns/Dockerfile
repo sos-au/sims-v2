@@ -9,7 +9,7 @@ RUN apt-get update \
 COPY avahi-daemon.conf /usr/local/share/avahi-daemon.conf.template
 COPY hosts.template /usr/local/share/hosts.template
 
-RUN <<'EOF' > /usr/local/bin/legacy-mdns
+RUN cat <<'EOF' > /usr/local/bin/legacy-mdns
 #!/bin/sh
 set -eu
 
@@ -27,6 +27,8 @@ case "${SIMS_LAN_INTERFACE}" in
     *[!A-Za-z0-9_.-]*|"") echo "invalid LAN interface" >&2; exit 2 ;;
 esac
 
+mkdir -p /run/avahi-daemon
+chown avahi:avahi /run/avahi-daemon
 mkdir -p /etc/avahi
 sed \
     -e "s|\${SIMS_LAN_INTERFACE}|${SIMS_LAN_INTERFACE}|g" \

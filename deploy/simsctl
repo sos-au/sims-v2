@@ -2067,6 +2067,12 @@ firewall_install() {
             return 1
         fi
     done
+    if ! iptables -A "$replacement" -p tcp -s "$SIMS_CADDY_IP" --dport 443 -j ACCEPT; then
+        iptables -F "$replacement" || true
+        iptables -X "$replacement" || true
+        firewall_abort "unable to build firewall Caddy egress rule"
+        return 1
+    fi
     if ! iptables -A "$replacement" -p tcp -m multiport --dports 80,443 -j DROP; then
         iptables -F "$replacement" || true
         iptables -X "$replacement" || true

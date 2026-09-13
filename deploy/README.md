@@ -66,6 +66,7 @@ before starting the stack:
 
 ```sh
 systemctl disable --now avahi-daemon.service
+systemctl disable --now avahi-daemon.socket
 ```
 
 Confirm that these commands exist before proceeding:
@@ -256,9 +257,15 @@ revision. The firewall command updates `SIMSCTL-WEB` in Docker's `DOCKER-USER`
 chain and `SIMSCTL-INPUT` in `INPUT`, saves `/etc/iptables/rules.v4` and reloads
 persistent rules. It restores the previous rules if an installation step fails.
 
+The web chain permits TCP/443 egress only from `SIMS_CADDY_IP` for ACME
+certificate issuance; other forwarded TCP/80 and TCP/443 traffic remains blocked.
+
 Create the frontend and backend containers without starting them. There is
 intentionally no `up` subcommand in `simsctl`; do not start application services
 until the selected current database has been deployed:
+
+`docker compose create` leaves containers stopped by default. The supported
+Compose syntax does not accept `--no-start` or `--no-deps`; omit both flags.
 
 ```sh
 set -eu
@@ -266,7 +273,7 @@ COMPOSE_PROJECT=$(python3 -c 'from pathlib import Path; import sys; print(next(l
 test -n "$COMPOSE_PROJECT"
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" create --no-start --no-deps frontend backend
+  -p "$COMPOSE_PROJECT" create frontend backend
 CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
   -p "$COMPOSE_PROJECT" ps --all -q)
@@ -1198,7 +1205,7 @@ staging route check meaningful without permitting an uncontrolled restart:
 set -eu
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" create --no-start --no-deps legacy-mdns frontend backend caddy
+  -p "$COMPOSE_PROJECT" create legacy-mdns frontend backend caddy
 disable_restarts
 assert_restarts_disabled
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
@@ -1242,7 +1249,7 @@ set -eu
 CANONICAL_HOST=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_CANONICAL_HOST=")))' deploy/.env)
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" create --no-start --no-deps caddy
+  -p "$COMPOSE_PROJECT" create caddy
 disable_restarts
 assert_restarts_disabled
 simsctl ingress bootstrap staging
@@ -1292,7 +1299,7 @@ guard are recorded:
 ```sh
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" create --no-start --no-deps caddy
+  -p "$COMPOSE_PROJECT" create caddy
 disable_restarts
 assert_restarts_disabled
 simsctl ingress bootstrap production
@@ -1326,7 +1333,7 @@ and assert `restart=no` before starting any service; then run the bounded
 set -eu
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" create --no-start --no-deps legacy-mdns frontend backend caddy
+  -p "$COMPOSE_PROJECT" create legacy-mdns frontend backend caddy
 disable_restarts
 assert_restarts_disabled
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
@@ -2001,7 +2008,7 @@ set -eu
 COMPOSE_PROJECT=$(python3 -c 'from pathlib import Path; import sys; print(next(line.split("=", 1)[1] for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line.startswith("SIMS_COMPOSE_PROJECT=")))' deploy/.env)
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
-  -p "$COMPOSE_PROJECT" create --force-recreate --no-start --no-deps frontend backend >/dev/null
+  -p "$COMPOSE_PROJECT" create --force-recreate frontend backend >/dev/null
 UPGRADE_CONTAINERS=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$HOME" \
   docker compose --env-file deploy/.env -f deploy/compose.yml \
   -p "$COMPOSE_PROJECT" ps --all -q)
