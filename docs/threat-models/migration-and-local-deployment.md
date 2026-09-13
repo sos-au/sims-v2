@@ -30,19 +30,22 @@ Status: Draft
   destination paths. It creates immutable source snapshots, disposable fresh
   targets, comparison digests and sealed run evidence. `publish-check` writes a
   receipt and does not promote a target.
-- `simsctl deploy` accepts only a regular, non-symlink database at
-  `0127_restricted_auth_sessions`, outside managed data and backup trees. It
-  checkpoints, stages, validates and journals promotion, with rollback on
-  failure. Deployment does not invoke migration.
+- `simsctl update` validates the current database, creates an encrypted backup,
+  stops the backend writer, runs the Compose `migrate` service with
+  `python -m alembic upgrade head`, then starts the full stack and waits for
+  health-gated Caddy, mDNS, frontend and backend services. A migration failure
+  leaves the backend stopped with the verified backup available.
+- The rare host checks remain in `deploy/setup-host.sh`; the public `simsctl`
+  command surface does not expose host bootstrap or database-selector commands.
 - Compose keeps frontend and backend ports private, Caddy is the only web
   ingress, and the firewall limits web, SSH and mDNS input to configured IPv4
   ranges. Listener checks reject unexpected IPv6 web endpoints.
 - Caddy's legacy bridge is redirect-only, discards access logs and does not
   authorise or serve profile content. `simsctl logs` bounds and redacts output.
-- Server backup checkpoints the current schema, encrypts database/media/evidence
-  and application-secret state, verifies the manifest and archive, and restores
-  atomically with health-check rollback. The passphrase is a separate
-  `0600` service-owned file.
+- Server backup checkpoints the current database, records its actual Alembic
+  revision, encrypts database/media/evidence and application-secret state,
+  verifies the manifest and archive, and restores atomically with health-check
+  rollback. The passphrase is a separate `0600` service-owned file.
 
 ## Evidence boundary
 
