@@ -17,7 +17,7 @@ from app.server_backup import (
 pytestmark = pytest.mark.runtime
 
 
-def make_db(path: Path, value: str = "before") -> None:
+def make_db(path: Path, value: str = "before", schema_revision: str = "0127_restricted_auth_sessions") -> None:
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
@@ -27,7 +27,7 @@ def make_db(path: Path, value: str = "before") -> None:
         connection.execute("INSERT INTO parent VALUES (1)")
         connection.execute("INSERT INTO child VALUES (1, ?)", (value,))
         connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
-        connection.execute("INSERT INTO alembic_version VALUES ('0127_restricted_auth_sessions')")
+        connection.execute("INSERT INTO alembic_version VALUES (?)", (schema_revision,))
         connection.commit()
 
 
@@ -98,6 +98,45 @@ def test_encrypted_round_trip_has_generic_outer_name_and_restores_all_state(tmp_
     assert (evidence / "issue" / "record.json").read_text(encoding="utf-8") == "issue"
     assert "SIMS_SECRET_KEY=secret-before" in env.read_text(encoding="utf-8")
 
+
+
+def test_previous_schema_backup_records_actual_revision_without_current_head(
+    tmp_path: Path,
+) -> None:
+    database, media, evidence, backups = make_fixture(tmp_path)
+    database.unlink()
+    make_db(database, schema_revision="0126_migration_provenance")
+    archive = create_server_backup(
+        database,
+        media,
+        backups,
+        b"right",
+        evidence_dir=evidence,
+        app_secret="secret",
+    )
+
+    manifest = verify_server_backup(archive, b"right")
+
+    assert manifest["schema_revision"] == "0126_migration_provenance"
+
+
+def test_schema_verification_rejects_multiple_version_rows(tmp_path: Path) -> None:
+    database, media, evidence, backups = make_fixture(tmp_path)
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute(
+            "INSERT INTO alembic_version VALUES ('0126_migration_provenance')"
+        )
+        connection.commit()
+
+    with pytest.raises(BackupError, match="schema"):
+        create_server_backup(
+            database,
+            media,
+            backups,
+            b"right",
+            evidence_dir=evidence,
+            app_secret="secret",
+        )
 
 def test_wrong_passphrase_tamper_and_unsafe_payload_are_rejected(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)

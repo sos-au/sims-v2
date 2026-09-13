@@ -23,7 +23,6 @@ MAX_BACKUP_FILES = 100_000
 MAX_BACKUP_MEMBERS = MAX_BACKUP_FILES * 4
 MAX_BACKUP_BYTES = 100 * 1024 * 1024 * 1024
 MAX_ARCHIVE_BYTES = MAX_BACKUP_BYTES
-CURRENT_SCHEMA_REVISION = "0127_restricted_auth_sessions"
 _SECRET_MEMBER = "runtime/application-secret"
 _MANIFEST_MEMBER = "backup-manifest.json"
 
@@ -31,6 +30,30 @@ _MANIFEST_MEMBER = "backup-manifest.json"
 class BackupError(RuntimeError):
     """Raised when a backup cannot be trusted or safely applied."""
 
+
+
+def _read_schema_revision(database: Path) -> str:
+    try:
+        with closing(sqlite3.connect(database, timeout=2)) as connection:
+            rows = connection.execute(
+                "SELECT version_num FROM alembic_version ORDER BY rowid"
+            ).fetchall()
+    except sqlite3.Error as error:
+        raise BackupError("backup database schema could not be checked") from error
+    if (
+        len(rows) != 1
+        or not isinstance(rows[0][0], str)
+        or not rows[0][0]
+    ):
+        raise BackupError("backup database schema is invalid")
+    return rows[0][0]
+
+
+def _check_schema(database: Path, expected: str | None) -> str:
+    actual = _read_schema_revision(database)
+    if expected is not None and actual != expected:
+        raise BackupError("backup database schema is incompatible")
+    return actual
 
 def _password(value: str | bytes | Path) -> bytes:
     if isinstance(value, Path):
@@ -42,16 +65,6 @@ def _password(value: str | bytes | Path) -> bytes:
     return value
 
 
-def _check_schema(database: Path, expected: str | None) -> None:
-    if not expected:
-        return
-    try:
-        with closing(sqlite3.connect(database, timeout=2)) as connection:
-            rows = connection.execute("SELECT version_num FROM alembic_version").fetchall()
-    except sqlite3.Error as error:
-        raise BackupError("backup database schema could not be checked") from error
-    if rows != [(expected,)]:
-        raise BackupError("backup database schema is incompatible")
 
 
 def _validate_path(path: Path, label: str, *, directory: bool = False) -> None:
@@ -422,7 +435,7 @@ def create_server_backup(
     evidence_dir: Path,
     app_secret: str | bytes | Path,
     app_revision: str = "unknown",
-    schema_revision: str = CURRENT_SCHEMA_REVISION,
+    schema_revision: str | None = None,
     image_revision: str | None = None,
     retention_count: int | str | None = None,
     max_backup_bytes: int | None = None,
@@ -448,7 +461,7 @@ def create_server_backup(
         checkpoint_database(database)
     except (OSError, RuntimeError, sqlite3.Error) as error:
         raise BackupError("current database could not be checkpointed") from error
-    _check_schema(database, schema_revision)
+    schema_revision = _check_schema(database, schema_revision)
     if isinstance(app_secret, Path):
         secret = app_secret.read_bytes()
     elif isinstance(app_secret, str):
@@ -700,7 +713,7 @@ def restore_server_backup(
     passphrase: str | bytes | Path,
     *,
     env_file: Path | None = None,
-    expected_schema_revision: str | None = CURRENT_SCHEMA_REVISION,
+    expected_schema_revision: str | None = None,
     expected_image: str | None = None,
     max_backup_bytes: int | None = None,
     max_backup_files: int | None = None,
