@@ -177,6 +177,7 @@ services:
       target: production
     image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
     user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
+    network_mode: none
     environment:
       APP_ENV: production
       DB_URL: sqlite:////data/database.sqlite

@@ -67,7 +67,7 @@ check_free_space() { record check_free_space; }
 check_data_limits() { record check_data_limits; }
 compose() { record "compose $*"; }
 build_images() { record build_images; }
-backup() { record backup; }
+backup() { record "backup $*"; }
 wait_backend_healthy() { record wait_backend_healthy; }
 write_journal_state() { record "write_journal_state $*"; }
 update_stack
@@ -90,7 +90,7 @@ update_stack
                 "check_data_limits",
                 "compose config --quiet",
                 "build_images",
-                "backup",
+                "backup 1",
                 "compose stop backend",
                 "compose --profile maintenance run --rm migrate",
                 "compose up -d --wait",
@@ -119,7 +119,7 @@ compose() {
     [[ "$*" != "--profile maintenance run --rm migrate" ]]
 }
 build_images() { record build_images; }
-backup() { record backup; }
+backup() { record "backup $*"; }
 wait_backend_healthy() { record wait_backend_healthy; }
 write_journal_state() { record "write_journal_state $*"; }
 update_stack
@@ -142,13 +142,69 @@ update_stack
                 "check_data_limits",
                 "compose config --quiet",
                 "build_images",
-                "backup",
+                "backup 1",
                 "compose stop backend",
                 "compose --profile maintenance run --rm migrate",
             ],
         )
         self.assertNotIn("compose up -d --wait", result.stdout)
         self.assertNotIn("simsctl: update complete", result.stdout)
+
+    def test_update_contains_stack_after_startup_failure(self) -> None:
+        environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                """
+source "$SIMSCTL_TEST_SCRIPT"
+record() { printf '%s\\n' "$*"; }
+load_config() { record load_config; }
+prepare_paths() { record prepare_paths; }
+check_filesystem() { record check_filesystem; }
+check_free_space() { record check_free_space; }
+check_data_limits() { record check_data_limits; }
+compose() {
+    record "compose $*"
+    if [[ "$*" = "up -d --wait" ]]; then
+        return 1
+    fi
+}
+build_images() { record build_images; }
+backup() { record "backup $*"; }
+wait_backend_healthy() { record wait_backend_healthy; }
+write_journal_state() { record "write_journal_state $*"; }
+update_stack
+""",
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "load_config",
+                "prepare_paths",
+                "check_filesystem",
+                "check_free_space",
+                "check_data_limits",
+                "compose config --quiet",
+                "build_images",
+                "backup 1",
+                "compose stop backend",
+                "compose --profile maintenance run --rm migrate",
+                "compose up -d --wait",
+                "write_journal_state update_failed",
+                "compose stop caddy frontend backend legacy-mdns",
+                "write_journal_state idle",
+            ],
+        )
+        self.assertNotIn("simsctl: update complete", result.stdout)
+        self.assertIn("Compose startup failed; Compose services stopped", result.stderr)
 
 
 class SimsctlLanAddressTests(unittest.TestCase):

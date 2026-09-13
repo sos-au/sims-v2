@@ -108,6 +108,7 @@ class DeploymentConfigurationTests(unittest.TestCase):
         self.assertIn("alembic", migrate)
         self.assertIn("upgrade", migrate)
         self.assertIn("head", migrate)
+        self.assertIn("network_mode: none", migrate)
         self.assertIn('restart: "no"', migrate)
 
     def test_production_services_use_health_gated_startup(self) -> None:

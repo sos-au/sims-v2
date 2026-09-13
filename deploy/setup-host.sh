@@ -204,6 +204,12 @@ recover_interrupted() {
     [[ -f "$JOURNAL_PATH" ]] || return 0
     local journal_phase
     journal_phase=$(python3 -c 'import json,sys; print(json.loads(open(sys.argv[1], encoding="utf-8").read()).get("phase", ""))' "$JOURNAL_PATH")
+    if [[ "$journal_phase" = update_failed ]]; then
+        load_config
+        compose stop caddy frontend backend legacy-mdns || fail "update recovery could not contain Compose services"
+        write_journal_state idle || fail "update recovery could not clear operation journal"
+        return 0
+    fi
     if [[ "$journal_phase" = restore || "$journal_phase" = backup ]]; then
         load_config
     fi
@@ -221,7 +227,7 @@ try:
 except (OSError, ValueError) as exc:
     raise SystemExit(f"simsctl: invalid operation journal: {exc}")
 phase = state.get("phase")
-if not isinstance(phase, str) or phase not in {"backup", "restore", "staged", "promoted", "rollback_pending", "complete", "recovered", "idle"}:
+if not isinstance(phase, str) or phase not in {"backup", "restore", "staged", "promoted", "rollback_pending", "update_failed", "complete", "recovered", "idle"}:
     raise SystemExit("simsctl: invalid operation journal phase")
 if backup_dir_value:
     backup_dir = Path(backup_dir_value)
@@ -1157,7 +1163,7 @@ check_filesystem() {
     local fs_type
     command -v findmnt >/dev/null 2>&1 || fail "findmnt is required for filesystem validation"
     fs_type=$(findmnt -n -o FSTYPE -T "$current") || fail "unable to determine filesystem type"
-    case "$fs_type" in nfs|nfs4|cifs|smb3|fuse.*|sshfs) fail "unsupported filesystem: $fs_type";; esac
+    case "$fs_type" in nfs|nfs4|cifs|smb3|fuse*|sshfs) fail "unsupported filesystem: $fs_type";; esac
     [[ -n "$fs_type" ]] || fail "filesystem type is missing"
     [[ "$(stat_dev "$current")" = "$(stat_dev "$staging")" && "$(stat_dev "$current")" = "$(stat_dev "$rollback")" ]] || fail "deployment paths are on different filesystems"
     python3 - "$staging" <<'PY'
@@ -1340,9 +1346,10 @@ build_images() {
     done
 }
 backup() {
+    local keep_backend_stopped=${1:-0}
+    [[ "$keep_backend_stopped" = 0 || "$keep_backend_stopped" = 1 ]] || fail "invalid backup mode"
     load_config
     prepare_paths
-    check_free_space
     [[ -f "$SIMS_DATA_DIR/current/database.sqlite" && ! -L "$SIMS_DATA_DIR/current/database.sqlite" ]] || fail "backup requires a current database"
     check_data_limits
     validate_database "$SIMS_DATA_DIR/current/database.sqlite" 1
@@ -1382,7 +1389,7 @@ backup() {
         fail "backup failed"
     fi
     rm -f -- "$backup_manifest"
-    if [[ "$backend_running" = 1 ]]; then
+    if [[ "$backend_running" = 1 && "$keep_backend_stopped" != 1 ]]; then
         compose_backend_image "$backend_image" up -d --force-recreate backend || fail "unable to restore backend service state"
         wait_backend_healthy || fail "backend health check failed after backup"
     else

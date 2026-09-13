@@ -206,10 +206,14 @@ def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     utility = UTILITY.read_text(encoding="utf-8")
     assert "validate_safe_path" in utility
     assert 'Path("/var")' in utility
+    assert "fuse*" in utility
+    assert "keep_backend_stopped=${1:-0}" in utility
+    assert '"$keep_backend_stopped" != 1' in utility
     assert "SIMS_MAX_SOURCE_BYTES" in utility
     assert "database has an unsafe SQLite sidecar" in utility
     assert "prune_runs" in utility
     assert "compose_backend_image" in utility
+    assert "update_failed" in utility
     assert "-verify_return_error" in utility
     assert "timeout 15s openssl s_client" in utility
     assert "rollback_pending" in utility
