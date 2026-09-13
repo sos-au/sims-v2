@@ -762,12 +762,11 @@ try:
     ]
 except ValueError as error:
     raise SystemExit("SIMS_CADDY_IP and network CIDRs must be valid IP values") from error
-if (
-    caddy.version != 4
-    or compose.version != 4
-    or caddy not in compose
-    or caddy in {compose.network_address, compose.broadcast_address}
-):
+if caddy.version != 4 or compose.version != 4:
+    raise SystemExit("SIMS_CADDY_IP must be a single IPv4 host inside SIMS_COMPOSE_SUBNET")
+if caddy == compose.network_address + 1:
+    raise SystemExit("SIMS_CADDY_IP must not use the Compose gateway address")
+if caddy not in compose or caddy in {compose.network_address, compose.broadcast_address}:
     raise SystemExit("SIMS_CADDY_IP must be a single IPv4 host inside SIMS_COMPOSE_SUBNET")
 if any(
     compose.version == network.version and compose.overlaps(network)

@@ -126,6 +126,22 @@ def test_compose_subnet_must_not_overlap_lan(tmp_path: Path) -> None:
     assert "overlap" in result.stderr
 
 
+def test_caddy_address_must_not_use_compose_gateway(tmp_path: Path) -> None:
+    deploy, lock, journal = make_deploy(tmp_path)
+    assert run_ctl(deploy, lock, journal, "init").returncode == 0
+    env_file = deploy / ".env"
+    env_file.write_text(
+        env_file.read_text(encoding="utf-8").replace(
+            "SIMS_CADDY_IP=172.30.0.2", "SIMS_CADDY_IP=172.30.0.1"
+        ),
+        encoding="utf-8",
+    )
+    env_file.chmod(0o600)
+    result = run_ctl(deploy, lock, journal, "down")
+    assert result.returncode != 0
+    assert "gateway" in result.stderr
+
+
 def test_uid_mismatch_is_rejected_before_host_access(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
     assert run_ctl(deploy, lock, journal, "init").returncode == 0
