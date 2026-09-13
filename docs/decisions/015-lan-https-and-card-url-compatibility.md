@@ -81,17 +81,19 @@ The current deployment artefacts implement the following parts of this direction
 - The canonical host redirects HTTP to HTTPS, routes `/api/*` to the backend and
   other paths to the frontend. `deploy/compose.yml` publishes only Caddy ports;
   backend and frontend ports remain private to the Compose network.
-- `deploy/simsctl ingress bootstrap staging|production` selects separate Caddy
-  staging/production storage and ACME endpoints for Cloudflare DNS-01. The
-  configured Cloudflare token is passed only to Caddy.
-- `deploy/simsctl mdns start` renders and starts the Avahi service with the
+- `deploy/setup-host.sh ingress bootstrap staging|production` selects separate
+  Caddy staging/production storage and ACME endpoints for Cloudflare DNS-01. The
+  configured Cloudflare token is passed only to Caddy. The public `simsctl`
+  wrapper does not expose this host bootstrap command.
+- `deploy/setup-host.sh mdns start` renders and starts the Avahi service with the
   configured legacy hostname and expected IPv4 address, but its readiness
   resolver uses the host Avahi IPC socket. It cannot validate the service when
   the host daemon is disabled and the container owns a separate runtime socket.
   In that topology, use the pinned container healthcheck and actual per-client
-  mDNS/browser tests; do not claim `simsctl mdns start` readiness.
-- `deploy/simsctl firewall install` limits IPv4 web and mDNS ingress to configured
-  LAN ranges and rejects unexpected IPv6 web listeners during doctor checks.
+  mDNS/browser tests; do not claim `setup-host.sh mdns start` readiness.
+- `deploy/setup-host.sh firewall install` limits IPv4 web and mDNS ingress to
+  configured LAN ranges and rejects unexpected IPv6 web listeners during doctor
+  checks. These host-only controls are not public `simsctl` commands.
 
 Runtime evidence for a Debian/Proxmox host, PfSense split-DNS override, supported
 client matrix, certificate renewal, QR scanner behaviour and LAN-only exposure is

@@ -51,6 +51,7 @@ from app.legacy_migration.reconcile import (
     run_target_checks,
 )
 from app.legacy_migration.reports import final_report_payload_digest
+from app.legacy_migration.schema import current_alembic_head
 from app.legacy_migration.source import (
     SourceConfig,
     SourceError,
@@ -2030,7 +2031,7 @@ def run_migration(
         assert digest is not None
         target_checks = run_target_checks(
             target,
-            expected_alembic_head="0127_restricted_auth_sessions",
+            expected_alembic_head=current_alembic_head(),
             uniqueness=(("alembic_version", ("version_num",)),),
             invariants=(
                 (

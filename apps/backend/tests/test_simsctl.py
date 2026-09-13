@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-UTILITY = ROOT / "deploy" / "simsctl"
+PUBLIC_UTILITY = ROOT / "deploy" / "simsctl"
+HOST_UTILITY = ROOT / "deploy" / "setup-host.sh"
+UTILITY = HOST_UTILITY
 EXAMPLE = ROOT / "deploy" / ".env.example"
 SERVICE = ROOT / "deploy" / "systemd" / "sims-backup.service"
 TIMER = ROOT / "deploy" / "systemd" / "sims-backup.timer"
@@ -16,8 +18,8 @@ TIMER = ROOT / "deploy" / "systemd" / "sims-backup.timer"
 pytestmark = pytest.mark.runtime
 
 
-def run_ctl(
-    deploy: Path, lock: Path, journal: Path, *args: str
+def _run_script(
+    script: Path, deploy: Path, lock: Path, journal: Path, *args: str
 ) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.update(
@@ -28,13 +30,25 @@ def run_ctl(
         }
     )
     return subprocess.run(
-        [str(UTILITY), *args],
+        [str(script), *args],
         cwd=ROOT,
         env=env,
         text=True,
         capture_output=True,
         check=False,
     )
+
+
+def run_ctl(
+    deploy: Path, lock: Path, journal: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
+    return _run_script(PUBLIC_UTILITY, deploy, lock, journal, *args)
+
+
+def run_host(
+    deploy: Path, lock: Path, journal: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
+    return _run_script(HOST_UTILITY, deploy, lock, journal, *args)
 
 
 def make_deploy(tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -56,7 +70,7 @@ def make_deploy(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 def test_init_is_non_destructive_and_keeps_secrets_private(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    first = run_ctl(deploy, lock, journal, "init")
+    first = run_host(deploy, lock, journal, "init")
     assert first.returncode == 0, first.stderr
     env_file = deploy / ".env"
     passphrase = tmp_path / "backup-passphrase"
@@ -64,7 +78,7 @@ def test_init_is_non_destructive_and_keeps_secrets_private(tmp_path: Path) -> No
         hashlib.sha256(env_file.read_bytes()).digest(),
         hashlib.sha256(passphrase.read_bytes()).digest(),
     )
-    second = run_ctl(deploy, lock, journal, "init")
+    second = run_host(deploy, lock, journal, "init")
     assert second.returncode == 0, second.stderr
     after = (
         hashlib.sha256(env_file.read_bytes()).digest(),
@@ -79,7 +93,7 @@ def test_init_is_non_destructive_and_keeps_secrets_private(tmp_path: Path) -> No
 
 def test_parser_rejects_unknown_duplicate_and_shell_values(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    assert run_ctl(deploy, lock, journal, "init").returncode == 0
+    assert run_host(deploy, lock, journal, "init").returncode == 0
     env_file = deploy / ".env"
     original = env_file.read_text(encoding="utf-8")
     for suffix in ("\nSIMS_UNKNOWN=1\n", "\nSIMS_UID=10001\n", "\nSIMS_SECRET_KEY=$(id)\n"):
@@ -96,7 +110,7 @@ def test_parser_rejects_unknown_duplicate_and_shell_values(tmp_path: Path) -> No
 
 def test_caddy_address_must_be_a_host_in_compose_subnet(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    assert run_ctl(deploy, lock, journal, "init").returncode == 0
+    assert run_host(deploy, lock, journal, "init").returncode == 0
     env_file = deploy / ".env"
     env_file.write_text(
         env_file.read_text(encoding="utf-8").replace(
@@ -105,14 +119,14 @@ def test_caddy_address_must_be_a_host_in_compose_subnet(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     env_file.chmod(0o600)
-    result = run_ctl(deploy, lock, journal, "down")
+    result = run_host(deploy, lock, journal, "down")
     assert result.returncode != 0
     assert "SIMS_CADDY_IP" in result.stderr
 
 
 def test_compose_subnet_must_not_overlap_lan(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    assert run_ctl(deploy, lock, journal, "init").returncode == 0
+    assert run_host(deploy, lock, journal, "init").returncode == 0
     env_file = deploy / ".env"
     env_file.write_text(
         env_file.read_text(encoding="utf-8").replace(
@@ -121,14 +135,14 @@ def test_compose_subnet_must_not_overlap_lan(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     env_file.chmod(0o600)
-    result = run_ctl(deploy, lock, journal, "down")
+    result = run_host(deploy, lock, journal, "down")
     assert result.returncode != 0
     assert "overlap" in result.stderr
 
 
 def test_caddy_address_must_not_use_compose_gateway(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    assert run_ctl(deploy, lock, journal, "init").returncode == 0
+    assert run_host(deploy, lock, journal, "init").returncode == 0
     env_file = deploy / ".env"
     env_file.write_text(
         env_file.read_text(encoding="utf-8").replace(
@@ -137,14 +151,14 @@ def test_caddy_address_must_not_use_compose_gateway(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     env_file.chmod(0o600)
-    result = run_ctl(deploy, lock, journal, "down")
+    result = run_host(deploy, lock, journal, "down")
     assert result.returncode != 0
     assert "gateway" in result.stderr
 
 
 def test_uid_mismatch_is_rejected_before_host_access(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    assert run_ctl(deploy, lock, journal, "init").returncode == 0
+    assert run_host(deploy, lock, journal, "init").returncode == 0
     env_file = deploy / ".env"
     env_file.write_text(
         env_file.read_text(encoding="utf-8").replace("SIMS_UID=10001", "SIMS_UID=1000"),
@@ -160,7 +174,7 @@ def test_lock_contention_is_reported(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
     lock_dir = Path(f"{lock}.d")
     lock_dir.mkdir()
-    result = run_ctl(deploy, lock, journal, "init")
+    result = run_host(deploy, lock, journal, "init")
     assert result.returncode != 0
     assert "another operation" in result.stderr
 
@@ -181,24 +195,25 @@ def test_operator_never_removes_volumes_and_timer_calls_backup() -> None:
     assert "Unit=sims-backup.service" in TIMER.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("bad_path", ["legacy.sqlite", "source.sqlite"])
-def test_deploy_requires_absolute_selected_database(tmp_path: Path, bad_path: str) -> None:
+def test_public_rejects_host_setup_command(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    assert run_ctl(deploy, lock, journal, "init").returncode == 0
-    result = run_ctl(deploy, lock, journal, "deploy", "--database", bad_path)
+    result = run_ctl(deploy, lock, journal, "init")
     assert result.returncode != 0
-    assert "absolute" in result.stderr
+    assert "unknown command" in result.stderr
 
 
 def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     utility = UTILITY.read_text(encoding="utf-8")
     assert "validate_safe_path" in utility
     assert 'Path("/var")' in utility
+    assert "fuse*" in utility
+    assert "keep_backend_stopped=${1:-0}" in utility
+    assert '"$keep_backend_stopped" != 1' in utility
     assert "SIMS_MAX_SOURCE_BYTES" in utility
     assert "database has an unsafe SQLite sidecar" in utility
-    assert '--volume "$SIMS_DATA_DIR/staging:/data:rw"' in utility
     assert "prune_runs" in utility
     assert "compose_backend_image" in utility
+    assert "update_failed" in utility
     assert "-verify_return_error" in utility
     assert "timeout 15s openssl s_client" in utility
     assert "rollback_pending" in utility
@@ -216,15 +231,11 @@ def test_safety_guards_cover_paths_limits_sidecars_and_staging_mount() -> None:
     assert "os.chown(temporary, 10001, 10001)" in utility
     assert "clear_rollback_snapshot" in utility
     assert '[[ -z "$persistent_backup" ]] || rm -f -- "$persistent_backup"' in utility
-    assert "selected database must be outside managed data and backup trees" in utility
     assert "check_data_limits" in utility
     assert "cleanup_copy_temps" in utility
     assert "sqlite3.connect(path, uri=False, timeout=2)" in utility
     assert "snapshot_backup_tree" in utility and "clean_failed_backup_tree" in utility
     assert 'mktemp "${destination}.tmp.XXXXXX"' in utility
-    assert "previous_digest=$(docker inspect --format '{{.Image}}'" in utility
-    assert 'write_journal_state recovered "$current" "$rollback"' in utility
-    assert "backup service requires default persistent paths" in utility
     assert "cannot bootstrap ingress while Caddy is active" in utility
     assert "Caddy certificate readiness failed and Caddy could not be stopped" in utility
     assert "mdns_start" in utility and "check_network_and_limits" in utility

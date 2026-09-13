@@ -3,8 +3,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
+ROOT_COMPOSE = ROOT / "docker-compose.yml"
 COMPOSE = ROOT / "deploy" / "compose.yml"
 CADDYFILE = ROOT / "deploy" / "Caddyfile"
 CADDY_DOCKERFILE = ROOT / "deploy" / "caddy" / "Dockerfile"
@@ -23,8 +23,8 @@ class DeploymentConfigurationTests(unittest.TestCase):
         cls.frontend_dockerfile = FRONTEND_DOCKERFILE.read_text(encoding="utf-8")
 
     def test_frontend_build_uses_frontend_and_contract_contexts(self) -> None:
-        frontend = self.compose.split("  frontend:\n", 1)[1].split(
-            "  backend:\n", 1
+        frontend = self.compose.split("\n  frontend:\n", 1)[1].split(
+            "\n  backend:\n", 1
         )[0]
         self.assertIn("context: ../apps/frontend", frontend)
         self.assertIn("api_contracts: ../packages/api-contracts", frontend)
@@ -33,14 +33,14 @@ class DeploymentConfigurationTests(unittest.TestCase):
             frontend,
         )
         self.assertIn("ARG NEXT_PUBLIC_APP_ORIGIN", self.frontend_dockerfile)
-        self.assertIn("NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}", self.frontend_dockerfile)
+        self.assertIn(
+            "NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}", self.frontend_dockerfile
+        )
 
     def test_canonical_caddy_site_uses_dns01_and_routes_api_first(self) -> None:
         self.assertIn("email {$SIMS_ACME_EMAIL}", self.caddy)
         self.assertIn("acme_ca {$SIMS_ACME_CA}", self.caddy)
-        self.assertIn(
-            "acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}", self.caddy
-        )
+        self.assertIn("acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}", self.caddy)
         canonical = self.caddy.split("https://{$SIMS_CANONICAL_HOST} {", 1)[1]
         self.assertIn("@api path /api/*", canonical)
         self.assertLess(
@@ -70,9 +70,7 @@ class DeploymentConfigurationTests(unittest.TestCase):
         )
 
     def test_backup_current_database_mount_allows_sqlite_checkpoint(self) -> None:
-        backup = self.compose.split("  backup:\n", 1)[1].split(
-            "\nnetworks:\n", 1
-        )[0]
+        backup = self.compose.split("  backup:\n", 1)[1].split("\nnetworks:\n", 1)[0]
         self.assertIn(
             "      - ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current:/data:rw",
             backup,
@@ -85,18 +83,52 @@ class DeploymentConfigurationTests(unittest.TestCase):
             if line.startswith("SIMS_SECRET_KEY=")
         )
         self.assertLess(len(secret), 32)
-        self.assertNotEqual(
-            secret, "replace-with-a-unique-32-character-secret"
+        self.assertNotEqual(secret, "replace-with-a-unique-32-character-secret")
+        self.assertIn(
+            "SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}", self.compose
         )
-        self.assertIn("SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}", self.compose)
 
     def test_avahi_privilege_drop_capabilities_are_available(self) -> None:
-        mdns = self.compose.split("  legacy-mdns:\n", 1)[1].split(
-            "  frontend:\n", 1
-        )[0]
+        mdns = self.compose.split("  legacy-mdns:\n", 1)[1].split("  frontend:\n", 1)[0]
         for capability in ("NET_RAW", "SETUID", "SETGID", "SETPCAP"):
             self.assertIn(f"      - {capability}", mdns)
         self.assertIn("no-new-privileges:true", mdns)
+
+    def test_production_migration_service_uses_current_data_and_head(self) -> None:
+        migrate = self.compose.split("  migrate:\n", 1)[1].split("  backup:\n", 1)[0]
+        self.assertIn("      - maintenance", migrate)
+        self.assertIn("DB_URL: sqlite:////data/database.sqlite", migrate)
+        self.assertIn("      - type: bind", migrate)
+        self.assertIn(
+            "        source: ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current",
+            migrate,
+        )
+        self.assertIn("        target: /data", migrate)
+        self.assertIn("python", migrate)
+        self.assertIn("alembic", migrate)
+        self.assertIn("upgrade", migrate)
+        self.assertIn("head", migrate)
+        self.assertIn("network_mode: none", migrate)
+        self.assertIn('restart: "no"', migrate)
+
+    def test_production_services_use_health_gated_startup(self) -> None:
+        caddy = self.compose.split("  caddy:\n", 1)[1].split("  legacy-mdns:\n", 1)[0]
+        frontend = self.compose.split("\n  frontend:\n", 1)[1].split(
+            "\n  backend:\n", 1
+        )[0]
+        for service in (caddy, frontend):
+            self.assertIn("depends_on:", service)
+            self.assertIn("condition: service_healthy", service)
+
+    def test_production_configuration_has_no_release_schema_setting(self) -> None:
+        self.assertNotIn("SIMS_SCHEMA_REVISION", self.compose)
+        self.assertNotIn("SIMS_SCHEMA_REVISION", self.env_example)
+
+    def test_developer_compose_remains_a_distinct_stack(self) -> None:
+        developer = ROOT_COMPOSE.read_text(encoding="utf-8")
+        self.assertNotIn("SIMS_CANONICAL_HOST", developer)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", developer)
+        self.assertIn("seed demo", developer)
 
 
 if __name__ == "__main__":
