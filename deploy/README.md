@@ -342,7 +342,8 @@ Caddy is configured in `deploy/Caddyfile` as follows:
 
 - `http://SIMS_LEGACY_HOST/qr_code/<28-character-token>` returns a 308 redirect to
   `https://SIMS_CANONICAL_HOST/check-in?token=<token>`.
-- Encoded legacy QR paths and other legacy paths return 404.
+- Encoded or malformed legacy QR paths return 404. Other legacy paths return a 308
+  redirect to the canonical HTTPS host, preserving the path and query.
 - Canonical HTTP preserves the path and query while returning a 308 HTTPS redirect.
 - Arbitrary HTTP host headers return 404.
 - The canonical HTTPS host sends `/api/*` to the backend and other paths to the
