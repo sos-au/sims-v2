@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -209,6 +210,43 @@ update_stack
         )
         self.assertNotIn("simsctl: update complete", result.stdout)
         self.assertIn("Compose startup failed; Compose services stopped", result.stderr)
+
+    def test_failed_update_journal_is_contained_on_next_operation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "operation.json"
+            environment = os.environ | {
+                "SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT),
+                "SIMSCTL_JOURNAL_PATH": str(journal),
+            }
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    """
+printf '{"phase":"update_failed"}\\n' > "$SIMSCTL_JOURNAL_PATH"
+source "$SIMSCTL_TEST_SCRIPT"
+record() { printf '%s\\n' "$*"; }
+load_config() { record load_config; }
+compose() { record "compose $*"; }
+write_journal_state() { record "write_journal_state $*"; }
+recover_interrupted
+""",
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                result.stdout.splitlines(),
+                [
+                    "load_config",
+                    "compose stop caddy frontend backend legacy-mdns",
+                    "write_journal_state idle",
+                ],
+            )
 
 
 class SimsctlLanAddressTests(unittest.TestCase):
