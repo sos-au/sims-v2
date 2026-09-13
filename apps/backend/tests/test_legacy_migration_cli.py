@@ -9,6 +9,13 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+import app.legacy_migration.cli as cli_module
+import app.legacy_migration.reconcile as reconcile_module
+import app.legacy_migration.reports as reports_module
+from app.legacy_migration.schema import current_alembic_head
 
 import app.legacy_migration.cli as cli_module
 import app.legacy_migration.reconcile as reconcile_module
@@ -40,6 +47,16 @@ from app.legacy_migration.reports import (
 from app.legacy_migration.source import SourceManifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
+
+
+def test_current_alembic_head_matches_repository_scripts() -> None:
+    backend_root = Path(__file__).resolve().parents[1]
+    config = Config(str(backend_root / "alembic.ini"))
+    config.set_main_option("script_location", str(backend_root / "app" / "alembic"))
+    heads = ScriptDirectory.from_config(config).get_heads()
+
+    assert len(heads) == 1
+    assert current_alembic_head() == heads[0]
 
 
 def _write_valid_mapping_bundle(run: Path) -> None:
@@ -443,17 +460,18 @@ def test_compare_does_not_mutate_source_database(tmp_path: Path) -> None:
 
 def test_target_checks_accept_sealed_readonly_database(tmp_path: Path) -> None:
     target = tmp_path / "target.sqlite"
+    head = current_alembic_head()
     connection = sqlite3.connect(target)
     try:
         connection.execute("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
-        connection.execute("INSERT INTO alembic_version VALUES ('0127_restricted_auth_sessions')")
+        connection.execute("INSERT INTO alembic_version VALUES (?)", (head,))
         connection.commit()
     finally:
         connection.close()
     target.chmod(0o400)
     checks = run_target_checks(
         target,
-        expected_alembic_head="0127_restricted_auth_sessions",
+        expected_alembic_head=head,
         uniqueness=(("alembic_version", ("version_num",)),),
     )
     assert checks["ok"] is True
@@ -462,11 +480,12 @@ def test_target_checks_accept_sealed_readonly_database(tmp_path: Path) -> None:
 def test_target_checks_and_candidate_publish_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    head = current_alembic_head()
     target = tmp_path / "target.sqlite"
     connection = sqlite3.connect(target)
     try:
         connection.execute("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
-        connection.execute("INSERT INTO alembic_version VALUES ('0127_restricted_auth_sessions')")
+        connection.execute("INSERT INTO alembic_version VALUES (?)", (head,))
         connection.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY, value TEXT UNIQUE)")
         connection.execute("INSERT INTO sample VALUES (1, 'ok')")
         connection.commit()
@@ -476,7 +495,7 @@ def test_target_checks_and_candidate_publish_check(
     assert checks["ok"] is True
     publication_checks = run_target_checks(
         target,
-        expected_alembic_head="0127_restricted_auth_sessions",
+        expected_alembic_head=head,
         uniqueness=(("alembic_version", ("version_num",)),),
         invariants=(
             ("alembic_head_present", "SELECT 1 WHERE (SELECT count(*) FROM alembic_version) < 1"),

@@ -27,6 +27,7 @@ from app.legacy_migration.reconcile import (
     safe_path,
     verify_candidate_manifest,
 )
+from app.legacy_migration.schema import current_alembic_head
 
 
 class ReportStatus(StrEnum):
@@ -452,7 +453,7 @@ def publish_check(
             initial_digest = _sha256(target_files[0])
             target_checks = run_target_checks(
                 target_files[0],
-                expected_alembic_head="0127_restricted_auth_sessions",
+                expected_alembic_head=current_alembic_head(),
                 uniqueness=(("alembic_version", ("version_num",)),),
                 invariants=(
                     (
