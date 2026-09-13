@@ -36,7 +36,7 @@ RUN apt-get update \
 
 FROM backend-base AS production
 
-ARG TZDATA_VERSION=2026a-0+deb13u1
+ARG TZDATA_VERSION=2026c-0+deb13u1
 
 RUN apt-get update \
     && apt-get install --no-install-recommends -y "tzdata=${TZDATA_VERSION}" \
