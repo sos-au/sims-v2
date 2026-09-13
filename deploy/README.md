@@ -1,9 +1,15 @@
 # SIMS offline and LAN operations runbook
 
 This runbook covers the Debian host profile in this repository. It is an operator
-procedure, not a claim that a centre deployment has passed acceptance. Runtime
-validation on a Debian/Proxmox host is not available in this worktree. Host-only
-checks on macOS have not been performed and must not be recorded as passed.
+procedure, not a claim that a centre deployment has passed acceptance. An isolated
+Compose-first smoke test ran on the Debian test VM: it created a disposable
+previous-head database, verified a pre-migration backup, upgraded to the current
+Alembic head, started health-gated Caddy, mDNS, frontend and backend services, and
+confirmed that a forced migration failure left the backend stopped. The smoke test
+used separate test data, high test ports, bridge-mode mDNS and cached images; it
+does not prove host-network mDNS, ports 80/443, certificate issuance, firewall,
+LAN-client, off-VM transfer or restore readiness. Host-only checks on macOS have
+not been performed and must not be recorded as passed.
 
 The public runtime command is `deploy/simsctl`. It is a thin wrapper around the
 production Compose project:

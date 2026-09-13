@@ -49,8 +49,13 @@ Status: Draft
 
 ## Evidence boundary
 
-These controls are implemented in source and focused tests, but this repository
-does not contain runtime evidence for a Debian/Proxmox host, PfSense, independent
-LAN clients, certificate renewal, off-VM transfer, or restore rehearsal. Do not
-mark the required controls effective for production until those scenarios have
-runtime records. macOS host-only checks are not substitutes.
+Focused tests cover the source controls. An isolated Compose-first smoke test on
+the Debian test VM also covered a disposable previous-head database, encrypted
+backup verification, migration to the current Alembic head, health-gated
+Compose services and a forced migration failure that left the backend stopped.
+The test used separate data, high test ports, bridge-mode mDNS and cached images.
+It does not provide evidence for production host-network mDNS, ports 80/443,
+certificate renewal, firewall rules, independent LAN clients, off-VM transfer or
+restore rehearsal. Do not mark the required controls effective for production
+until those scenarios have runtime records. macOS host-only checks are not
+substitutes.
