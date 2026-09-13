@@ -46,7 +46,10 @@ update_stack() {
     compose config --quiet
     build_images
     backup 1
-    compose stop backend
+    if ! compose stop backend; then
+        contain_update_failure "backend stop failed"
+        return 1
+    fi
     if ! compose --profile maintenance run --rm migrate; then
         contain_update_failure "migration failed"
         return 1
@@ -59,7 +62,10 @@ update_stack() {
         contain_update_failure "backend health check failed"
         return 1
     fi
-    write_journal_state idle
+    if ! write_journal_state idle; then
+        contain_update_failure "operation journal cleanup failed"
+        return 1
+    fi
     printf 'simsctl: update complete\n'
 }
 
