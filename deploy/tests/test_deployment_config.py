@@ -37,6 +37,7 @@ class DeploymentConfigurationTests(unittest.TestCase):
             "NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}", self.frontend_dockerfile
         )
 
+
     def test_canonical_caddy_site_uses_dns01_and_routes_api_first(self) -> None:
         self.assertIn("email {$SIMS_ACME_EMAIL}", self.caddy)
         self.assertIn("acme_ca {$SIMS_ACME_CA}", self.caddy)

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
+COMPOSE = ROOT / "deploy" / "compose.yml"
 PUBLIC_UTILITY = ROOT / "deploy" / "simsctl"
 HOST_UTILITY = ROOT / "deploy" / "setup-host.sh"
 UTILITY = HOST_UTILITY
@@ -185,6 +187,22 @@ def test_help_does_not_acquire_lock(tmp_path: Path) -> None:
     result = run_ctl(deploy, lock, journal, "--help")
     assert result.returncode == 0
     assert "Usage:" in result.stdout
+
+
+def test_production_builds_use_host_network_for_dependency_access() -> None:
+    compose = COMPOSE.read_text(encoding="utf-8")
+    services = dict(
+        re.findall(
+            r"(?ms)^  ([A-Za-z0-9_-]+):\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)",
+            compose,
+        )
+    )
+    for service in ("caddy", "legacy-mdns", "frontend", "backend", "migrate", "backup"):
+        assert "    build:\n      network: host" in services[service]
+    for service in ("caddy", "frontend", "backend", "migrate", "backup"):
+        assert "    network_mode: host" not in services[service]
+    assert "    network_mode: none" in services["migrate"]
+    assert "    network_mode: host" in services["legacy-mdns"]
 
 
 def test_operator_never_removes_volumes_and_timer_calls_backup() -> None:
