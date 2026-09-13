@@ -107,6 +107,9 @@ Dockerfile network fetches (`--pull`, package indexes and language package
 installs) during its image-build stage. It is therefore a connected build
 activity, not an air-gapped image import workflow. Complete and record the build
 before removing build egress. This repository has no image export/import command.
+Build networking is host-only during trusted image builds so package indexes
+remain reachable on hosts with a Docker bridge that cannot route IPv6. Runtime
+service networks and the migration service's `network_mode: none` are unchanged.
 
 ## 3. Files, secrets and ownership
 

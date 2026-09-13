@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -36,6 +37,16 @@ class DeploymentConfigurationTests(unittest.TestCase):
         self.assertIn(
             "NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}", self.frontend_dockerfile
         )
+    def test_production_builds_use_host_network_for_dependency_access(self) -> None:
+        services = dict(
+            re.findall(
+                r"(?ms)^  ([A-Za-z0-9_-]+):\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)",
+                self.compose,
+            )
+        )
+        for service in ("caddy", "legacy-mdns", "frontend", "backend", "migrate", "backup"):
+            self.assertIn("    build:\n      network: host", services[service])
+
 
     def test_canonical_caddy_site_uses_dns01_and_routes_api_first(self) -> None:
         self.assertIn("email {$SIMS_ACME_EMAIL}", self.caddy)
