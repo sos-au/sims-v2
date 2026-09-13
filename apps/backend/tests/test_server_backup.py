@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 import zipfile
 from contextlib import closing
@@ -9,6 +11,7 @@ import pytest
 
 from app.server_backup import (
     BackupError,
+    _verify_root,
     create_server_backup,
     restore_server_backup,
     verify_server_backup,
@@ -119,6 +122,37 @@ def test_previous_schema_backup_records_actual_revision_without_current_head(
     manifest = verify_server_backup(archive, b"right")
 
     assert manifest["schema_revision"] == "0126_migration_provenance"
+
+
+@pytest.mark.parametrize("manifest_revision", [None, "", "0127_restricted_auth_sessions"])
+def test_manifest_schema_revision_must_match_database(
+    tmp_path: Path, manifest_revision: object
+) -> None:
+    root = tmp_path / "root"
+    (root / "media").mkdir(parents=True)
+    (root / "evidence").mkdir()
+    database = root / "database.sqlite"
+    make_db(database, schema_revision="0126_migration_provenance")
+    secret = root / "runtime" / "application-secret"
+    secret.parent.mkdir()
+    secret.write_text("secret", encoding="utf-8")
+    records = []
+    for path in (database, secret):
+        data = path.read_bytes()
+        records.append(
+            {
+                "path": path.relative_to(root).as_posix(),
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        )
+    (root / "backup-manifest.json").write_text(
+        json.dumps({"format": 1, "schema_revision": manifest_revision, "files": records}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BackupError, match="schema revision"):
+        _verify_root(root)
 
 
 def test_schema_verification_rejects_multiple_version_rows(tmp_path: Path) -> None:

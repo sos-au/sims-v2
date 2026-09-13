@@ -323,6 +323,9 @@ def _manifest(root: Path) -> dict[str, object]:
 
 def _verify_root(root: Path, expected_schema_revision: str | None = None) -> dict[str, object]:
     manifest = _manifest(root)
+    schema_revision = manifest.get("schema_revision")
+    if not isinstance(schema_revision, str) or not schema_revision:
+        raise BackupError("backup manifest schema revision is invalid")
     expected: set[str] = set()
     files = manifest["files"]
     assert isinstance(files, list)
@@ -373,7 +376,9 @@ def _verify_root(root: Path, expected_schema_revision: str | None = None) -> dic
     try:
         ensure_supported_sqlite()
         with closing(sqlite3.connect(database, timeout=2)) as connection:
-            _check_schema(database, expected_schema_revision)
+            actual_schema_revision = _check_schema(database, expected_schema_revision)
+            if schema_revision != actual_schema_revision:
+                raise BackupError("backup manifest schema revision is inconsistent")
             if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise BackupError("backup database failed integrity check")
             if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
