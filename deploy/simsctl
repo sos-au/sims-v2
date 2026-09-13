@@ -749,15 +749,19 @@ PY
 }
 
 validate_caddy_address() {
-    python3 - "$SIMS_CADDY_IP" "$SIMS_COMPOSE_SUBNET" <<'PY'
+    python3 - "$SIMS_CADDY_IP" "$SIMS_COMPOSE_SUBNET" "$SIMS_LAN_CIDRS" <<'PY'
 import ipaddress
 import sys
 
 try:
     caddy = ipaddress.ip_address(sys.argv[1])
     compose = ipaddress.ip_network(sys.argv[2], strict=False)
+    lan = [
+        ipaddress.ip_network(value, strict=False)
+        for value in sys.argv[3].split(",")
+    ]
 except ValueError as error:
-    raise SystemExit("SIMS_CADDY_IP and SIMS_COMPOSE_SUBNET must be valid IP values") from error
+    raise SystemExit("SIMS_CADDY_IP and network CIDRs must be valid IP values") from error
 if (
     caddy.version != 4
     or compose.version != 4
@@ -765,6 +769,11 @@ if (
     or caddy in {compose.network_address, compose.broadcast_address}
 ):
     raise SystemExit("SIMS_CADDY_IP must be a single IPv4 host inside SIMS_COMPOSE_SUBNET")
+if any(
+    compose.version == network.version and compose.overlaps(network)
+    for network in lan
+):
+    raise SystemExit("SIMS_COMPOSE_SUBNET must not overlap SIMS_LAN_CIDRS")
 PY
 }
 
