@@ -60,11 +60,10 @@ host, and do not claim disconnected renewal readiness.
 
 ## 2. Debian host preparation
 
-Use a dedicated Debian host with a local filesystem for the data tree. The
-controller rejects NFS, CIFS, SMB3, filesystem types matching `fuse.*`, and
-SSHFS; its match does not include `fuseblk`. The deployment preflight below
-rejects filesystem types beginning with `fuse`, including `fuse.*` and `fuseblk`,
-before the transaction. Keep the repository at `/opt/sims` in the examples below.
+Use a dedicated Debian host with a local filesystem for the data tree. The controller
+rejects NFS, CIFS, SMB3, FUSE-backed filesystems (including `fuseblk`), and SSHFS.
+The deployment preflight runs before the transaction. Keep the repository at
+`/opt/sims` in the examples below.
 
 Install the host packages using the centre's approved Debian repository process:
 
@@ -150,6 +149,10 @@ approved canonical and legacy host names, IPv4 topology, ACME email and CA,
 Cloudflare DNS-01 token, application revision, persistent paths, fixed service
 identity and bounded byte/file limits. No release-specific schema setting is
 accepted; Alembic records the actual database revision.
+
+For an existing `.env` from before this cutover, remove any
+`SIMS_SCHEMA_REVISION=...` line before the first `simsctl update`. The key is no
+longer accepted or read; do not replace it with another schema setting.
 
 The service identity is fixed at UID/GID `10001`. Do not change `SIMS_UID` or
 `SIMS_GID`; the host setup script rejects another identity. Do not place the data
