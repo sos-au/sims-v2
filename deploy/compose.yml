@@ -8,6 +8,11 @@ x-bounded-logs: &bounded-logs
 
 services:
   caddy:
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     build:
       context: ..
       dockerfile: deploy/caddy/Dockerfile
@@ -82,6 +87,9 @@ services:
       start_period: 5s
 
   frontend:
+    depends_on:
+      backend:
+        condition: service_healthy
     build:
       context: ../apps/frontend
       dockerfile: Dockerfile

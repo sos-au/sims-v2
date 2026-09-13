@@ -24,8 +24,8 @@ class DeploymentConfigurationTests(unittest.TestCase):
         cls.frontend_dockerfile = FRONTEND_DOCKERFILE.read_text(encoding="utf-8")
 
     def test_frontend_build_uses_frontend_and_contract_contexts(self) -> None:
-        frontend = self.compose.split("  frontend:\n", 1)[1].split(
-            "  backend:\n", 1
+        frontend = self.compose.split("\n  frontend:\n", 1)[1].split(
+            "\n  backend:\n", 1
         )[0]
         self.assertIn("context: ../apps/frontend", frontend)
         self.assertIn("api_contracts: ../packages/api-contracts", frontend)
@@ -116,6 +116,17 @@ class DeploymentConfigurationTests(unittest.TestCase):
         self.assertIn("head", migrate)
         self.assertIn('restart: "no"', migrate)
 
+
+    def test_production_services_use_health_gated_startup(self) -> None:
+        caddy = self.compose.split("  caddy:\n", 1)[1].split(
+            "  legacy-mdns:\n", 1
+        )[0]
+        frontend = self.compose.split("\n  frontend:\n", 1)[1].split(
+            "\n  backend:\n", 1
+        )[0]
+        for service in (caddy, frontend):
+            self.assertIn("depends_on:", service)
+            self.assertIn("condition: service_healthy", service)
     def test_production_configuration_has_no_release_schema_setting(self) -> None:
         self.assertNotIn("SIMS_SCHEMA_REVISION", self.compose)
         self.assertNotIn("SIMS_SCHEMA_REVISION", self.env_example)
