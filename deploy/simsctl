@@ -701,6 +701,7 @@ load_config() {
     [[ "$SIMS_SECRET_KEY" != replace-* && ${#SIMS_SECRET_KEY} -ge 32 ]] || fail "invalid application secret"
     [[ "$SIMS_ACME_STORAGE_MODE" = staging || "$SIMS_ACME_STORAGE_MODE" = production ]] || fail "invalid Caddy storage mode"
     [[ "$SIMS_DATA_DIR" = /* && "$SIMS_BACKUP_DIR" = /* && "$SIMS_BACKUP_PASSPHRASE_FILE" = /* ]] || fail "persistent paths must be absolute"
+    validate_caddy_address
 }
 
 validate_safe_path() {
@@ -744,6 +745,26 @@ for raw in sys.argv[2].split(","):
     network = ipaddress.ip_network(raw, strict=False)
     if network.version != 4 or network.prefixlen < 8:
         raise SystemExit("SIMS_LAN_CIDRS must contain restricted IPv4 networks")
+PY
+}
+
+validate_caddy_address() {
+    python3 - "$SIMS_CADDY_IP" "$SIMS_COMPOSE_SUBNET" <<'PY'
+import ipaddress
+import sys
+
+try:
+    caddy = ipaddress.ip_address(sys.argv[1])
+    compose = ipaddress.ip_network(sys.argv[2], strict=False)
+except ValueError as error:
+    raise SystemExit("SIMS_CADDY_IP and SIMS_COMPOSE_SUBNET must be valid IP values") from error
+if (
+    caddy.version != 4
+    or compose.version != 4
+    or caddy not in compose
+    or caddy in {compose.network_address, compose.broadcast_address}
+):
+    raise SystemExit("SIMS_CADDY_IP must be a single IPv4 host inside SIMS_COMPOSE_SUBNET")
 PY
 }
 
