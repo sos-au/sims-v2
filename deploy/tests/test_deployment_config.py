@@ -5,6 +5,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+ROOT_COMPOSE = ROOT / "docker-compose.yml"
 COMPOSE = ROOT / "deploy" / "compose.yml"
 CADDYFILE = ROOT / "deploy" / "Caddyfile"
 CADDY_DOCKERFILE = ROOT / "deploy" / "caddy" / "Dockerfile"
@@ -97,6 +98,33 @@ class DeploymentConfigurationTests(unittest.TestCase):
         for capability in ("NET_RAW", "SETUID", "SETGID", "SETPCAP"):
             self.assertIn(f"      - {capability}", mdns)
         self.assertIn("no-new-privileges:true", mdns)
+    def test_production_migration_service_uses_current_data_and_head(self) -> None:
+        migrate = self.compose.split("  migrate:\n", 1)[1].split(
+            "  backup:\n", 1
+        )[0]
+        self.assertIn("      - maintenance", migrate)
+        self.assertIn("DB_URL: sqlite:////data/database.sqlite", migrate)
+        self.assertIn("      - type: bind", migrate)
+        self.assertIn(
+            "        source: ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current",
+            migrate,
+        )
+        self.assertIn("        target: /data", migrate)
+        self.assertIn("python", migrate)
+        self.assertIn("alembic", migrate)
+        self.assertIn("upgrade", migrate)
+        self.assertIn("head", migrate)
+        self.assertIn('restart: "no"', migrate)
+
+    def test_production_configuration_has_no_release_schema_setting(self) -> None:
+        self.assertNotIn("SIMS_SCHEMA_REVISION", self.compose)
+        self.assertNotIn("SIMS_SCHEMA_REVISION", self.env_example)
+
+    def test_developer_compose_remains_a_distinct_stack(self) -> None:
+        developer = ROOT_COMPOSE.read_text(encoding="utf-8")
+        self.assertNotIn("SIMS_CANONICAL_HOST", developer)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", developer)
+        self.assertIn("seed demo", developer)
 
 
 if __name__ == "__main__":

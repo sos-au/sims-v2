@@ -160,6 +160,43 @@ services:
       retries: 5
       start_period: 15s
 
+  migrate:
+    profiles:
+      - maintenance
+    build:
+      context: ../apps/backend
+      dockerfile: Dockerfile
+      target: production
+    image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
+    user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
+    environment:
+      APP_ENV: production
+      DB_URL: sqlite:////data/database.sqlite
+      SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}
+      PUBLIC_APP_ORIGIN: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
+    volumes:
+      - type: bind
+        source: ${SIMS_DATA_DIR:?Set SIMS_DATA_DIR}/current
+        target: /data
+        read_only: false
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    logging: *bounded-logs
+    command:
+      - python
+      - -m
+      - alembic
+      - upgrade
+      - head
+
   backup:
     profiles:
       - backup
@@ -172,7 +209,6 @@ services:
     environment:
       SIMS_SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}
       SIMS_APP_REVISION: ${SIMS_APP_REVISION:-unknown}
-      SIMS_SCHEMA_REVISION: 0127_restricted_auth_sessions
       SIMS_BACKUP_RETENTION_COUNT: ${SIMS_BACKUP_RETENTION_COUNT:-}
       SIMS_BACKUP_IMAGE: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
       SIMS_MAX_SOURCE_BYTES: ${SIMS_MAX_SOURCE_BYTES:?Set SIMS_MAX_SOURCE_BYTES}
@@ -201,7 +237,7 @@ services:
         import os;
         from pathlib import Path;
         from app.server_backup import create_server_backup;
-        archive = create_server_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), evidence_dir=Path('/evidence'), app_secret=os.environ['SIMS_SECRET_KEY'], app_revision=os.environ['SIMS_APP_REVISION'], schema_revision=os.environ['SIMS_SCHEMA_REVISION'], image_revision=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), retention_count=os.environ.get('SIMS_BACKUP_RETENTION_COUNT'));
+        archive = create_server_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), evidence_dir=Path('/evidence'), app_secret=os.environ['SIMS_SECRET_KEY'], app_revision=os.environ['SIMS_APP_REVISION'], image_revision=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), retention_count=os.environ.get('SIMS_BACKUP_RETENTION_COUNT'));
         raise SystemExit(0 if archive else 1)
 
 networks:
