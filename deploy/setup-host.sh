@@ -32,7 +32,6 @@ Host-only commands:
   init
   doctor
   build
-  deploy --database PATH
   ingress bootstrap <staging|production>
   mdns start
   firewall install
@@ -938,12 +937,6 @@ if total > max_bytes or files > max_files:
     raise SystemExit("retained runs exceed configured limits")
 PY
 }
-check_staging_limits() {
-    local staging="$SIMS_DATA_DIR/staging/database.sqlite"
-    [[ -f "$staging" && ! -L "$staging" ]] || fail "staging database is missing or unsafe"
-    [[ "$(file_size_bytes "$staging")" -le "$SIMS_MAX_SOURCE_BYTES" ]] || fail "staging database exceeds configured source limit"
-    check_bounded_tree "$SIMS_DATA_DIR/current/media" "$SIMS_MAX_MEDIA_BYTES" "$SIMS_MAX_MEDIA_FILES" media
-}
 prune_backup_overflow() {
     python3 - "$SIMS_BACKUP_DIR" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" <<'PY'
 import os, sys
@@ -1349,7 +1342,6 @@ build_images() {
 backup() {
     load_config
     prepare_paths
-    [[ "$SIMS_DATA_DIR" = /var/lib/sims && "$SIMS_BACKUP_DIR" = /var/backups/sims && "$SIMS_BACKUP_PASSPHRASE_FILE" = /etc/sims/backup-passphrase ]] || fail "backup service requires default persistent paths"
     check_free_space
     [[ -f "$SIMS_DATA_DIR/current/database.sqlite" && ! -L "$SIMS_DATA_DIR/current/database.sqlite" ]] || fail "backup requires a current database"
     check_data_limits
@@ -1637,277 +1629,7 @@ wait_backend_healthy() {
     fail "backend health check failed"
 }
 
-deploy_rollback() {
-    local current=$1 rollback=$2 staging=$3 was_running=$4 backend_image=$5 suffix
-    if ! compose stop backend; then
-        fail "rollback failed: unable to stop backend before database restore"
-        exit 1
-    fi
-    local active_services
-    active_services=$(compose ps --status running --services 2>/dev/null) || {
-        fail "rollback failed: unable to verify backend stopped"
-        exit 1
-    }
-    [[ "$active_services" != *"backend"* ]] || {
-        fail "rollback failed: backend remains running"
-        exit 1
-    }
-    if ! write_journal_state rollback_pending "$current" "$rollback" "$was_running" "$backend_image" "$staging"; then
-        fail "rollback failed: unable to journal pending restore"
-        exit 1
-    fi
-    if [[ -f "$rollback" && ! -L "$rollback" ]]; then
-        for suffix in -wal -shm -journal; do
-            if [[ -e "${current}${suffix}" || -L "${current}${suffix}" ]]; then
-                if ! rm -f -- "${current}${suffix}"; then
-                    fail "rollback failed: unable to remove current database sidecar"
-                    exit 1
-                fi
-            fi
-        done
-        if ! copy_service_file "$rollback" "$current"; then
-            fail "rollback failed: unable to restore previous database"
-            exit 1
-        fi
-        if ! fsync_directory "$(dirname -- "$current")"; then
-            fail "rollback failed: unable to sync restored database"
-            exit 1
-        fi
-    elif [[ ! -e "$staging" && ! -L "$staging" ]]; then
-        rm -f -- "$current" || {
-            fail "rollback failed: unable to remove promoted database"
-            exit 1
-        }
-        for suffix in -wal -shm -journal; do rm -f -- "${current}${suffix}" || true; done
-        if ! fsync_directory "$(dirname -- "$current")"; then
-            fail "rollback failed: unable to sync database directory"
-            exit 1
-        fi
-    elif ! fsync_directory "$(dirname -- "$current")"; then
-        fail "rollback failed: unable to sync quiesced database"
-        exit 1
-    fi
-    for suffix in -wal -shm -journal; do
-        rm -f -- "${staging}${suffix}" || {
-            fail "rollback failed: unable to remove staging database sidecar"
-            exit 1
-        }
-    done
-    if ! rm -f -- "$staging"; then
-        fail "rollback failed: unable to remove staging database"
-        exit 1
-    fi
-    if [[ "$was_running" = 1 ]]; then
-        if ! compose_backend_image "$backend_image" up -d --force-recreate backend; then
-            fail "rollback failed: unable to restart backend"
-            exit 1
-        fi
-        if ! wait_backend_healthy; then
-            fail "rollback failed: backend did not become healthy"
-            exit 1
-        fi
-    elif ! compose stop backend >/dev/null 2>&1; then
-        fail "rollback failed: unable to restore stopped backend state"
-        exit 1
-    fi
-    if ! write_journal_state recovered "$current" "$rollback" "$was_running" "$backend_image" "$staging"; then
-        fail "rollback failed: unable to journal recovery"
-        exit 1
-    fi
-    if ! clear_rollback_snapshot "$rollback"; then
-        fail "rollback failed: unable to remove recovery snapshot"
-        exit 1
-    fi
-}
 
-deploy_database() {
-    local input=$1
-    load_config
-    prepare_paths
-    check_filesystem
-    check_free_space
-    check_data_limits
-    [[ "$input" = /* ]] || fail "database path must be absolute"
-    validate_safe_path "$input" selected_database
-    [[ -f "$input" && ! -L "$input" ]] || fail "database must be a regular non-symlink file"
-    [[ "$(file_size_bytes "$input")" -le "$SIMS_MAX_SOURCE_BYTES" ]] || fail "database exceeds configured source limit"
-    validate_database "$input"
-    local current="$SIMS_DATA_DIR/current/database.sqlite"
-    python3 - "$input" "$SIMS_DATA_DIR" "$SIMS_BACKUP_DIR" <<'PY'
-from pathlib import Path
-import sys
-source = Path(sys.argv[1]).resolve(strict=True)
-data = Path(sys.argv[2]).resolve()
-backups = Path(sys.argv[3]).resolve()
-if source.is_relative_to(data) or source.is_relative_to(backups):
-    raise SystemExit("selected database must be outside managed data and backup trees")
-PY
-    [[ "$input" != "$current" ]] || fail "selected database is already the current target"
-    local run="$SIMS_DATA_DIR/runs/$(date -u +%Y%m%dT%H%M%SZ)-$$"
-    local staging="$SIMS_DATA_DIR/staging/database.sqlite"
-    local rollback="$SIMS_DATA_DIR/rollback/database.sqlite"
-    clear_rollback_snapshot "$rollback"
-    install -d -m 0700 "$run"
-    copy_service_file "$input" "$run/database.sqlite"
-    cmp -s -- "$input" "$run/database.sqlite" || fail "immutable candidate copy mismatch"
-    prune_runs
-    for suffix in -wal -shm -journal; do
-        [[ ! -L "${staging}${suffix}" ]] || fail "staging database sidecar is a symlink"
-        rm -f -- "${staging}${suffix}"
-    done
-    rm -f -- "$staging"
-    copy_service_file "$input" "$staging"
-    cmp -s -- "$input" "$staging" || fail "staging candidate copy mismatch"
-    local has_current=0
-    [[ -f "$current" && ! -L "$current" ]] && has_current=1
-    if [[ "$has_current" = 0 ]]; then
-        for suffix in -wal -shm -journal; do
-            [[ ! -e "${current}${suffix}" && ! -L "${current}${suffix}" ]] || fail "current database sidecar exists without database"
-        done
-    fi
-    local previous_state previous_container previous_digest="" was_running=0
-    previous_state=$(compose ps --status running --services 2>/dev/null) || fail "unable to determine previous backend service state"
-    if [[ "$previous_state" == *"backend"* ]]; then
-        was_running=1
-        previous_container=$(compose ps -q backend) || fail "unable to determine running backend container"
-        [[ -n "$previous_container" ]] || fail "running backend container is missing"
-        previous_digest=$(docker inspect --format '{{.Image}}' "$previous_container" 2>/dev/null) || fail "unable to determine running backend image"
-        [[ "$previous_digest" = sha256:* ]] || fail "running backend image digest is invalid"
-    fi
-    local backup_image
-    backup_image=$(docker image inspect --format '{{.Id}}' "$SIMS_BACKEND_IMAGE" 2>/dev/null) || fail "configured backend image is missing"
-    [[ "$backup_image" = sha256:* ]] || fail "configured backend image digest is invalid"
-    printf '%s\n' "service-state=$previous_state" >"$run/service-state"
-    printf '%s\n' "backend-image=$previous_digest" >>"$run/service-state"
-    write_journal_state staged "$current" "$rollback" "$was_running" "$previous_digest" "$staging" "" "$has_current"
-    if ! compose stop backend; then
-        fail "failed to stop backend; no database files were changed"
-        return 1
-    fi
-    if [[ -f "$current" && ! -L "$current" ]]; then
-        validate_database_sidecars "$current"
-        local rollback_source_bytes
-        rollback_source_bytes=$(file_size_bytes "$current")
-        [[ "$rollback_source_bytes" -le "$SIMS_MAX_SOURCE_BYTES" ]] || {
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "current database exceeds configured source limit; previous service state restored"
-        }
-        for suffix in -wal -shm -journal; do
-            if [[ -e "${current}${suffix}" ]]; then
-                local sidecar_size
-                sidecar_size=$(file_size_bytes "${current}${suffix}")
-                [[ "$sidecar_size" -le "$SIMS_MAX_SOURCE_BYTES" ]] || {
-                    deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-                    fail "current database sidecar exceeds configured source limit; previous service state restored"
-                }
-                rollback_source_bytes=$((rollback_source_bytes + sidecar_size))
-            fi
-        done
-        [[ "$rollback_source_bytes" -le "$SIMS_MAX_SOURCE_BYTES" ]] || {
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "database rollback snapshot exceeds configured source limit; previous service state restored"
-        }
-        if ! compose run --rm backend python -c "import sqlite3; db=sqlite3.connect('/data/database.sqlite', timeout=2); assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0; db.close()"; then
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "current database checkpoint failed; previous service state restored"
-        fi
-        if ! remove_database_sidecars "$current"; then
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "current database sidecar cleanup failed; previous service state restored"
-        fi
-        if ! copy_service_file "$current" "$rollback"; then
-            rm -f -- "$rollback"
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "rollback snapshot failed; previous service state restored"
-        fi
-        if ! validate_database "$rollback"; then
-            rm -f -- "$rollback"
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "rollback snapshot validation failed; previous service state restored"
-        fi
-    fi
-    if [[ "$has_current" = 1 ]]; then
-        local backup_manifest
-        if ! backup_manifest=$(mktemp); then
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "unable to snapshot backup output; previous service state restored"
-        fi
-        if ! snapshot_backup_tree "$backup_manifest"; then
-            rm -f -- "$backup_manifest"
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "unable to snapshot backup output; previous service state restored"
-        fi
-        if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$backup_image" SIMS_BACKUP_IMAGE="$backup_image" compose --profile backup run --rm backup; then
-            if ! clean_failed_backup_tree "$backup_manifest"; then
-                rm -f -- "$backup_manifest"
-                deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-                fail "failed to clean failed backup output; previous service state restored"
-            fi
-            rm -f -- "$backup_manifest"
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "backup failed; previous service state restored"
-        fi
-        rm -f -- "$backup_manifest"
-        if ! check_bounded_tree "$SIMS_BACKUP_DIR" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" backups; then
-            if ! prune_backup_overflow; then
-                deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-                fail "backup cleanup failed; previous service state restored"
-            fi
-            deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-            fail "backup output exceeds configured limits; previous service state restored"
-        fi
-    fi
-    if ! compose run --rm --volume "$SIMS_DATA_DIR/staging:/data:rw" backend python -m alembic upgrade head; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "migration failed; previous service state restored"
-    fi
-    if ! compose run --rm --volume "$SIMS_DATA_DIR/staging:/data:rw" backend python -c "import sqlite3; db=sqlite3.connect('/data/database.sqlite', timeout=2); assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0; db.close()"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "staging database checkpoint failed; previous service state restored"
-    fi
-    if ! remove_database_sidecars "$staging"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "staging database sidecar cleanup failed; previous service state restored"
-    fi
-    if ! validate_database "$staging"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "staging validation failed; previous service state restored"
-    fi
-    if ! check_staging_limits; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "staging limits failed; previous service state restored"
-    fi
-    if ! mv -f -- "$staging" "$current"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "database promotion failed; previous service state restored"
-    fi
-    if ! fsync_path "$current"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "database promotion sync failed; previous service state restored"
-    fi
-    if ! write_journal_state promoted "$current" "$rollback" "$was_running" "$previous_digest" "$staging"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "operation journal update failed; previous service state restored"
-    fi
-    if ! compose up -d --force-recreate backend || ! wait_backend_healthy; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "backend health check failed; previous database restored"
-    fi
-    if [[ "$was_running" = 0 ]] && ! compose stop backend; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "failed to restore stopped backend state; previous database restored"
-    fi
-    if ! write_journal_state complete "$current" "$rollback" "$was_running" "$previous_digest"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "operation journal update failed; previous database restored"
-    fi
-    if ! rm -f -- "$rollback"; then
-        deploy_rollback "$current" "$rollback" "$staging" "$was_running" "$previous_digest"
-        fail "rollback cleanup failed; previous database restored"
-    fi
-    printf 'deployed database\n'
-
-}
 check_certificate_ready() {
     local mode=$1
     command -v timeout >/dev/null 2>&1 || fail "timeout is required for certificate validation"
@@ -2214,10 +1936,6 @@ main() {
         restore)
             [[ $# -eq 2 ]] || { fail "restore requires ARCHIVE"; return 1; }
             restore "$2"
-            ;;
-        deploy)
-            [[ $# -eq 3 && "$2" = --database ]] || { fail "deploy requires --database PATH"; return 1; }
-            deploy_database "$3"
             ;;
         ingress)
             [[ $# -eq 3 && "$2" = bootstrap ]] || { fail "use ingress bootstrap <staging|production>"; return 1; }
