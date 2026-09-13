@@ -145,8 +145,12 @@ update_stack
                 "backup 1",
                 "compose stop backend",
                 "compose --profile maintenance run --rm migrate",
+                "write_journal_state update_failed",
+                "compose stop caddy frontend backend legacy-mdns",
+                "write_journal_state idle",
             ],
         )
+        self.assertIn("migration failed; Compose services stopped", result.stderr)
         self.assertNotIn("compose up -d --wait", result.stdout)
         self.assertNotIn("simsctl: update complete", result.stdout)
 
