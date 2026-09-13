@@ -31,7 +31,6 @@ class BackupError(RuntimeError):
     """Raised when a backup cannot be trusted or safely applied."""
 
 
-
 def _read_schema_revision(database: Path) -> str:
     try:
         with closing(sqlite3.connect(database, timeout=2)) as connection:
@@ -40,11 +39,7 @@ def _read_schema_revision(database: Path) -> str:
             ).fetchall()
     except sqlite3.Error as error:
         raise BackupError("backup database schema could not be checked") from error
-    if (
-        len(rows) != 1
-        or not isinstance(rows[0][0], str)
-        or not rows[0][0]
-    ):
+    if len(rows) != 1 or not isinstance(rows[0][0], str) or not rows[0][0]:
         raise BackupError("backup database schema is invalid")
     return rows[0][0]
 
@@ -55,6 +50,7 @@ def _check_schema(database: Path, expected: str | None) -> str:
         raise BackupError("backup database schema is incompatible")
     return actual
 
+
 def _password(value: str | bytes | Path) -> bytes:
     if isinstance(value, Path):
         value = value.read_bytes()
@@ -63,8 +59,6 @@ def _password(value: str | bytes | Path) -> bytes:
     if not isinstance(value, bytes) or not value:
         raise BackupError("backup passphrase is empty")
     return value
-
-
 
 
 def _validate_path(path: Path, label: str, *, directory: bool = False) -> None:
