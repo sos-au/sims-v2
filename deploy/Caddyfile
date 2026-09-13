@@ -10,21 +10,26 @@ http://{$SIMS_LEGACY_HOST} {
 	log {
 		output discard
 	}
+	header Cache-Control "no-store"
 
-	@encodedLegacyQr expression `{http.request.orig_uri}.matches("^/qr_code/[^?]*%[0-9A-Fa-f]{2}[^?]*")`
+	@encodedLegacyQr expression `{http.request.orig_uri}.matches("^[^?]*%[^?]*") && {http.request.orig_uri}.matches("^/(q|%71)(r|%72)(_|%5[fF])(c|%63)(o|%6[fF])(d|%64)(e|%65)(/|%)")`
 	@legacyQr {
 		method GET HEAD
 		path_regexp legacyQr ^/qr_code/([A-Za-z0-9=]{28})/?$
+		expression `{http.request.orig_uri}.matches("^/qr_code/[A-Za-z0-9=]{28}/?([?].*)?$")`
 	}
+	@legacyQrPath expression `{http.request.orig_uri}.matches("^/qr_code($|[/?%])")`
 	route {
 		handle @encodedLegacyQr {
 			respond 404
 		}
 		handle @legacyQr {
-			header Cache-Control "no-store"
 			redir https://{$SIMS_CANONICAL_HOST}/check-in?token={re.legacyQr.1} 308
 		}
-		respond 404
+		handle @legacyQrPath {
+			respond 404
+		}
+		redir https://{$SIMS_CANONICAL_HOST}{uri} 308
 	}
 }
 
