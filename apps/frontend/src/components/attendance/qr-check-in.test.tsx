@@ -176,6 +176,37 @@ describe("QrCheckIn", () => {
     expect(screen.getByText(/Pool seva:/)).toHaveTextContent(poolSeva.trim());
   });
 
+  it("uses the portrait photo frame for photo and fallback states", async () => {
+    resolveWith(
+      previewFor({
+        person: {
+          ...previewFor().person,
+          photo_url: "/api/v1/files/file-1?variant=profile",
+        },
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    const photo = screen.getByRole("img", { name: "Sevadar photo" });
+    expect(photo).toHaveClass("qr-check-in-person-photo");
+    expect(photo).toHaveStyle(
+      "background-image: url(http://localhost:8000/api/v1/files/file-1?variant=profile)",
+    );
+  });
+
+  it("keeps the portrait frame when the photo is unavailable", async () => {
+    resolveWith(previewFor());
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    expect(screen.getByRole("img", { name: "Sevadar photo" })).toHaveClass(
+      "qr-check-in-person-photo",
+    );
+  });
+
   it("posts checkout for an open attendance session and shows the result", async () => {
     const user = userEvent.setup();
     resolveWith(

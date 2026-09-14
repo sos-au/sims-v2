@@ -565,12 +565,10 @@ function PersonDetails({ preview }: { preview: QrCheckInPreviewResponse }) {
     <div className="qr-check-in-person">
       {preview.person.photo_url ? (
         <div
+          className="qr-check-in-person-photo"
           role="img"
           aria-label="Sevadar photo"
           style={{
-            width: "100%",
-            aspectRatio: "4 / 3",
-            borderRadius: 12,
             backgroundImage: `url(${fileUrl(preview.person.photo_url)})`,
             backgroundPosition: "center",
             backgroundSize: "cover",
@@ -578,12 +576,10 @@ function PersonDetails({ preview }: { preview: QrCheckInPreviewResponse }) {
         />
       ) : (
         <div
+          className="qr-check-in-person-photo"
           role="img"
           aria-label="Sevadar photo"
           style={{
-            width: "100%",
-            aspectRatio: "4 / 3",
-            borderRadius: 12,
             display: "grid",
             placeItems: "center",
             background: "var(--indigo-tint2)",
