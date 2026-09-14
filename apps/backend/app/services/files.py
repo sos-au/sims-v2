@@ -28,6 +28,7 @@ from app.models.file import File
 from app.services.headshots import (
     HEADSHOT_MASTER_SIZE,
     HEADSHOT_MAX_PIXELS,
+    HEADSHOT_VARIANTS,
     ensure_headshot_derivatives,
     normalise_headshot_bytes,
 )
@@ -352,9 +353,15 @@ def ingest_document(
         raise
 
 
-def photo_url(photo_file_id: str | None) -> str | None:
-    """Relative serve URL for a photo file id (the frontend prepends the API base)."""
-    return f"/api/v1/files/{photo_file_id}" if photo_file_id else None
+def photo_url(photo_file_id: str | None, variant: str = "master") -> str | None:
+    """Relative serve URL for a named profile photo variant."""
+    if not photo_file_id:
+        return None
+    if variant == "master":
+        return f"/api/v1/files/{photo_file_id}"
+    if variant not in HEADSHOT_VARIANTS:
+        raise ValueError(f"unknown headshot variant: {variant}")
+    return f"/api/v1/files/{photo_file_id}?variant={variant}"
 
 
 def open_file(file: File):

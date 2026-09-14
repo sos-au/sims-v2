@@ -19427,6 +19427,22 @@
               "title": "File Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "required": false,
+            "schema": {
+              "default": "master",
+              "enum": [
+                "master",
+                "card_print",
+                "profile",
+                "thumbnail"
+              ],
+              "title": "Variant",
+              "type": "string"
+            }
           }
         ],
         "responses": {

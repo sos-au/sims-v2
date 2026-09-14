@@ -1227,7 +1227,7 @@ def list_sevadars(
                     else None
                 ),
                 current_seva=current_seva,
-                photo_url=_photo_url(photo_file_id),
+                photo_url=_photo_url(photo_file_id, "thumbnail"),
             )
         )
 
@@ -1840,7 +1840,7 @@ def get_sevadar(
         certificates=certificates,
         emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
-        photo_url=_photo_url(photo_file_id),
+        photo_url=_photo_url(photo_file_id, "profile"),
         qr_code=None,
         qr_credential_id=active_credential.id if active_credential is not None else None,
         has_previous_qr_code=has_revertible_qr_credential(db, sd.id),

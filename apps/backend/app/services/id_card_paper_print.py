@@ -290,7 +290,7 @@ def list_paper_print_candidates(
             gender=str(row[6]) if row[6] is not None else None,
             simsv1_sevadar_id=row[3],
             simsv1_card_id=row[4],
-            photo_url=_photo_url(row[5]),
+            photo_url=_photo_url(row[5], "thumbnail"),
             has_photo=bool(row[5]),
             has_active_qr=bool(row[7]),
         )

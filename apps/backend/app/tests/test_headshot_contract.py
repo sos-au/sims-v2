@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException
 from PIL import Image, ImageDraw
 
-from app.services.files import _validate_and_normalize_image
+from app.services.files import _validate_and_normalize_image, photo_url
 from app.services.headshots import (
     HEADSHOT_MAX_PIXELS,
     headshot_variant_bytes,
@@ -64,7 +64,13 @@ def test_normalise_headshot_bytes_rejects_declared_oversized_images(
     with pytest.raises(ValueError, match="large"):
         normalise_headshot_bytes(b"not decoded")
 
+
 pytestmark = [pytest.mark.unit, pytest.mark.regression]
+
+
+def test_photo_url_requests_named_variant() -> None:
+    assert photo_url("file-1") == "/api/v1/files/file-1"
+    assert photo_url("file-1", "profile") == "/api/v1/files/file-1?variant=profile"
 
 
 def _jpeg_bytes(size: tuple[int, int], orientation: int | None = None) -> bytes:

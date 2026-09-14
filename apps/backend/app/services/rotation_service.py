@@ -251,7 +251,7 @@ def _fetch_sangat_basic(
     ).first()
     if row is None:
         return None, None, None, None
-    return row[0], row[1], row[2], _photo_url(row[3] if row[4] else None)
+    return row[0], row[1], row[2], _photo_url(row[3] if row[4] else None, "thumbnail")
 
 
 # Seva continuity from the curated yearly registers (2016-2025) — the verified,

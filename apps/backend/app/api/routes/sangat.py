@@ -842,7 +842,7 @@ def list_sangats(
                 seva_area=seva_area,
                 family_id=family_id,
                 family_label=family_label,
-                photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None),
+                photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None, "thumbnail"),
             )
         )
 
@@ -1175,7 +1175,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         family_label=family_label,
         on_waitlist=on_waitlist,
         waitlist_entry_id=waitlist_entry_id,
-        photo_url=_photo_url(photo_file_id if is_sevadar else None),
+        photo_url=_photo_url(photo_file_id if is_sevadar else None, "profile"),
         phone_tree=_phone_tree_read(db, phone_tree_file_id),
         household=household,
     )
