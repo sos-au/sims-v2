@@ -17,7 +17,7 @@ import logging
 from datetime import timedelta
 
 from fastapi import HTTPException, status
-from PIL import Image, ImageOps
+from PIL import Image
 from sqlalchemy import text
 from sqlmodel import Session, select
 
@@ -25,16 +25,20 @@ from app.core.config import settings
 from app.core.time import utc_now, utc_now_naive
 from app.models.base import new_uuid
 from app.models.file import File
-from app.services.headshots import ensure_headshot_derivatives
+from app.services.headshots import (
+    HEADSHOT_MASTER_SIZE,
+    HEADSHOT_MAX_PIXELS,
+    ensure_headshot_derivatives,
+    normalise_headshot_bytes,
+)
 from app.storage import get_storage
 
 # Allowlist of decodable image formats. MPO is a multi-frame JPEG (some phones);
 # convert("RGB") takes the primary frame, so it normalizes to a plain JPEG.
 _ALLOWED_IMAGE = {"JPEG", "PNG", "WEBP", "MPO"}
-_HEADSHOT_SIZE = (800, 1000)  # v1 canonical 4:5 master, fixed for card/profile use
+_HEADSHOT_SIZE = HEADSHOT_MASTER_SIZE
 _MIN_HEADSHOT_SIZE = (400, 500)
-_JPEG_QUALITY = 85
-_MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked pre-decode)
+_MAX_PIXELS = HEADSHOT_MAX_PIXELS
 
 # Belt-and-suspenders: also cap Pillow's process-global bomb threshold. A small
 # compressed file (PNG/WEBP compress flat rasters >1000:1) can declare a
@@ -114,32 +118,16 @@ def _validate_and_normalize_image(
     if fmt != "MPO" and n_frames and n_frames > 1:
         raise HTTPException(status_code=400, detail="Animated images are not supported.")
 
-    # Second pass: re-open (verify() consumes the image), normalize, re-encode.
     try:
-        img = Image.open(io.BytesIO(raw))
-        img = ImageOps.exif_transpose(img)  # honour orientation, then drop EXIF
-        img = img.convert("RGB")  # flatten alpha/palette for JPEG
-        if (x, y, width, height) != (0, 0, 1, 1):
-            image_width, image_height = img.size
-            img = img.crop(
-                (
-                    round(x * image_width),
-                    round(y * image_height),
-                    round((x + width) * image_width),
-                    round((y + height) * image_height),
-                )
-            )
-        img = ImageOps.fit(
-            img,
-            _HEADSHOT_SIZE,
-            method=Image.Resampling.LANCZOS,
-            centering=(0.5, 0.5),
+        data = normalise_headshot_bytes(
+            raw,
+            size=_HEADSHOT_SIZE,
+            crop=(x, y, width, height),
+            allow_multiframe=fmt == "MPO",
         )
-        out = io.BytesIO()
-        img.save(out, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
     except Exception:
         raise HTTPException(status_code=400, detail="Could not process the image.")
-    return out.getvalue(), "image/jpeg", "jpg"
+    return data, "image/jpeg", "jpg"
 
 
 def ingest_image(
