@@ -791,6 +791,7 @@ def _profile_photo_issue(
         relative = safe_media_path(value.strip())
         hash_media_file(media_root, relative)
         validate_media_content(media_root, relative)
+        normalise_media_file(media_root, relative)
     except SourceError as error:
         return "PHOTO_MEDIA_MISSING", str(error)
     except MediaCopyError as error:

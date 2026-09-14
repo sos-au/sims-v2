@@ -91,6 +91,26 @@ def test_profile_photo_derivatives_are_migrated_from_normalised_master(
     assert {row["checksum"] for row in rows} <= blob_digests
 
 
+def test_animated_profile_photo_is_reported_as_reviewable(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    output = io.BytesIO()
+    first = Image.new("RGB", (800, 1000), (120, 80, 40))
+    second = Image.new("RGB", (800, 1000), (40, 80, 120))
+    first.save(output, format="GIF", save_all=True, append_images=[second], loop=0)
+    (fixture.media_root / "photos" / "600.bin").write_bytes(output.getvalue())
+
+    with _connection(fixture.database_path) as connection:
+        bundle = MappingBundle.load(source_connection=connection)
+        issues = sevadars_decision_issues(connection, bundle, fixture.media_root)
+
+    issue = next(
+        item
+        for item in issues
+        if item.source.source_primary_key == 600 and item.kind == "PHOTO_MEDIA_INVALID"
+    )
+    assert issue.kind == "PHOTO_MEDIA_INVALID"
+
+
 @contextmanager
 def _connection(path: Path) -> Iterator[sqlite3.Connection]:
     connection = sqlite3.connect(path)
