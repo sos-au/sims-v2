@@ -203,7 +203,7 @@ def _record_photo_failure(
     if ledger_sha256 is None and isinstance(value, str) and root is not None:
         try:
             media = hash_media_file(root, safe_media_path(value.strip()))
-        except (MediaCopyError, SourceError):
+        except MediaCopyError, SourceError:
             pass
         else:
             media_hash = media.sha256
@@ -218,6 +218,7 @@ def _record_photo_failure(
             disposition,
         )
     )
+
 
 def _record_photo_reference(
     context: MigrationContext,

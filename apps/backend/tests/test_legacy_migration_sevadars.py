@@ -74,9 +74,9 @@ def test_profile_photo_derivatives_are_migrated_from_normalised_master(
         assert image.size == (800, 1000)
     assert all((media_root / row["storage_key"]).is_file() for row in rows)
 
-    references = json.loads(
-        (result.target_db.parent.parent / "media-references.json").read_text()
-    )["sevadar_photo"]
+    references = json.loads((result.target_db.parent.parent / "media-references.json").read_text())[
+        "sevadar_photo"
+    ]
     migrated = next(item for item in references if item["source_primary_key"] == 600)
     assert migrated["sha256"] == hashlib.sha256(source_photo.read_bytes()).hexdigest()
     assert migrated["size"] == source_photo.stat().st_size

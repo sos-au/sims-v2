@@ -1358,7 +1358,7 @@ def _build_media_ledger(
                     media_root,
                     relative_path,
                 )
-            except (MediaCopyError, SourceError):
+            except MediaCopyError, SourceError:
                 valid_media = False
                 profile_outputs.pop(relative_path, None)
         source_ref = SourceRef.from_row("sevamgmt_sevadar", row["id"], dict(row))
@@ -1381,7 +1381,7 @@ def _build_media_ledger(
                 item.get("issue_id") == expected_issue_id and item.get("resolution") == "ARCHIVE"
                 for item in decisions
             )
-        if valid_media and not relative_path.startswith("__unsafe__"):
+        if valid_media and not relative_path.startswith("__unsafe__/"):
             referenced_paths.add(relative_path)
         stored_master = profile_outputs.get(relative_path)
         database_entries.append(
@@ -1414,7 +1414,7 @@ def _build_media_ledger(
                 continue
             relative_path = _canonical_media_path(value)
             archive_only = table in {"sangat_person", "sangat_family"}
-            if not archive_only and not relative_path.startswith("__unsafe__"):
+            if not archive_only and not relative_path.startswith("__unsafe__/"):
                 referenced_paths.add(relative_path)
                 non_profile_referenced_paths.add(relative_path)
             source_ref = SourceRef.from_row(table, row[primary_key], dict(row))
