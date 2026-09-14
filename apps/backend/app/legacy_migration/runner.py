@@ -42,6 +42,7 @@ from app.legacy_migration.media import (
     MediaCopyError,
     canonical_media_ledger_path,
     copy_media_file,
+    normalise_media_file,
     safe_media_path,
     validate_media_content,
 )
@@ -89,6 +90,7 @@ from app.legacy_migration.types import (
     write_issue_artifacts,
 )
 from app.models.migration_provenance import MigrationProvenance
+from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
 from app.services.qr_credentials import digest_token
 
 _EXPECTED_SEVA_ASSIGNMENTS = 7696
@@ -1315,6 +1317,18 @@ def _canonical_media_path(value: Any) -> str:
     return canonical_media_ledger_path(value) or ""
 
 
+def _profile_variant_metadata(
+    media_root: Path,
+    relative_path: str,
+) -> tuple[tuple[str, int], ...]:
+    normalised = normalise_media_file(media_root, safe_media_path(relative_path))
+    metadata = [(normalised.sha256, normalised.size)]
+    for variant in HEADSHOT_VARIANTS:
+        data = headshot_variant_bytes(normalised.data, variant)
+        metadata.append((hashlib.sha256(data).hexdigest(), len(data)))
+    return tuple(metadata)
+
+
 def _build_media_ledger(
     source: sqlite3.Connection,
     media_manifest: tuple[MediaManifestEntry, ...],
@@ -1327,6 +1341,8 @@ def _build_media_ledger(
         if not _canonical_media_path(entry.relative_path).startswith("__unsafe__/")
     }
     referenced_paths: set[str] = set()
+    non_profile_referenced_paths: set[str] = set()
+    profile_outputs: dict[str, tuple[tuple[str, int], ...]] = {}
     database_entries: list[MediaLedgerEntry] = []
     for row in source.execute('SELECT * FROM "sevamgmt_sevadar" ORDER BY "id"'):
         image = row["image"]
@@ -1338,8 +1354,13 @@ def _build_media_ledger(
         if valid_media and media_root is not None:
             try:
                 validate_media_content(media_root, safe_media_path(relative_path))
-            except MediaCopyError, SourceError:
+                profile_outputs[relative_path] = _profile_variant_metadata(
+                    media_root,
+                    relative_path,
+                )
+            except (MediaCopyError, SourceError):
                 valid_media = False
+                profile_outputs.pop(relative_path, None)
         source_ref = SourceRef.from_row("sevamgmt_sevadar", row["id"], dict(row))
         issue_kind = (
             None
@@ -1360,17 +1381,25 @@ def _build_media_ledger(
                 item.get("issue_id") == expected_issue_id and item.get("resolution") == "ARCHIVE"
                 for item in decisions
             )
-        if valid_media and not relative_path.startswith("__unsafe__/"):
+        if valid_media and not relative_path.startswith("__unsafe__"):
             referenced_paths.add(relative_path)
-        disposition = "MIGRATE" if valid_media else "MISSING_APPROVED" if approved else "REVIEW"
+        stored_master = profile_outputs.get(relative_path)
         database_entries.append(
             MediaLedgerEntry(
                 "database",
                 f"sevamgmt_sevadar:{row['id']}:image",
                 relative_path,
-                media.sha256 if media is not None else source_ref.source_row_hash,
-                media.size if media is not None else 0,
-                disposition,
+                stored_master[0][0]
+                if stored_master is not None
+                else media.sha256
+                if media is not None
+                else source_ref.source_row_hash,
+                stored_master[0][1]
+                if stored_master is not None
+                else media.size
+                if media is not None
+                else 0,
+                "MIGRATE" if valid_media else "MISSING_APPROVED" if approved else "REVIEW",
             )
         )
     for table, column, primary_key in (
@@ -1385,15 +1414,11 @@ def _build_media_ledger(
                 continue
             relative_path = _canonical_media_path(value)
             archive_only = table in {"sangat_person", "sangat_family"}
-            if not archive_only and not relative_path.startswith("__unsafe__/"):
+            if not archive_only and not relative_path.startswith("__unsafe__"):
                 referenced_paths.add(relative_path)
+                non_profile_referenced_paths.add(relative_path)
             source_ref = SourceRef.from_row(table, row[primary_key], dict(row))
             media = manifest_by_path.get(relative_path)
-            disposition = (
-                "ARCHIVED_RETIRED"
-                if archive_only
-                else ("MIGRATE" if media is not None else "REVIEW")
-            )
             database_entries.append(
                 MediaLedgerEntry(
                     "database",
@@ -1401,7 +1426,11 @@ def _build_media_ledger(
                     relative_path,
                     media.sha256 if media is not None else source_ref.source_row_hash,
                     media.size if media is not None else 0,
-                    disposition,
+                    "ARCHIVED_RETIRED"
+                    if archive_only
+                    else "MIGRATE"
+                    if media is not None
+                    else "REVIEW",
                 )
             )
     blob_entries: list[MediaLedgerEntry] = []
@@ -1409,12 +1438,16 @@ def _build_media_ledger(
     for media in media_manifest:
         relative_path = _canonical_media_path(media.relative_path)
         if relative_path in referenced_paths:
-            if media.sha256 in seen_digests:
-                continue
-            seen_digests.add(media.sha256)
-            blob_entries.append(
-                MediaLedgerEntry("blob", None, relative_path, media.sha256, media.size, "MIGRATE")
-            )
+            outputs = list(profile_outputs.get(relative_path, ()))
+            if relative_path in non_profile_referenced_paths or not outputs:
+                outputs.append((media.sha256, media.size))
+            for digest, size in outputs:
+                if digest in seen_digests:
+                    continue
+                seen_digests.add(digest)
+                blob_entries.append(
+                    MediaLedgerEntry("blob", None, relative_path, digest, size, "MIGRATE")
+                )
         else:
             blob_entries.append(
                 MediaLedgerEntry(

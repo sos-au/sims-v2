@@ -8,7 +8,7 @@ import re
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from sqlmodel import Session, select
@@ -20,9 +20,10 @@ from app.legacy_migration.mappings import MappingBundle, MappingError
 from app.legacy_migration.media import (
     MediaCopyError,
     canonical_media_ledger_path,
-    copy_media_file,
+    normalise_media_file,
     safe_media_path,
     validate_media_content,
+    write_media_bytes,
 )
 from app.legacy_migration.source import SourceError
 from app.legacy_migration.types import (
@@ -44,6 +45,7 @@ from app.models.sevadar import (
     Sevadar,
     SevadarLanguage,
 )
+from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
 from app.services.qr_credentials import digest_token
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
@@ -185,6 +187,8 @@ def _record_photo_failure(
     value: Any,
     *,
     disposition: str = "REVIEW",
+    ledger_sha256: str | None = None,
+    ledger_size: int | None = None,
 ) -> None:
     media_ledger = getattr(context, "media_ledger", None)
     ledger_path = canonical_media_ledger_path(value)
@@ -193,13 +197,13 @@ def _record_photo_failure(
     source_reference = f"{source_ref.source_table}:{source_ref.source_primary_key}:image"
     if any(entry.source_reference == source_reference for entry in media_ledger.entries):
         return
-    media_hash = source_ref.source_row_hash
-    size = 0
+    media_hash = ledger_sha256 or source_ref.source_row_hash
+    size = ledger_size if ledger_size is not None else 0
     root = getattr(context, "source_media_root", None)
-    if isinstance(value, str) and root is not None:
+    if ledger_sha256 is None and isinstance(value, str) and root is not None:
         try:
             media = hash_media_file(root, safe_media_path(value.strip()))
-        except MediaCopyError, SourceError:
+        except (MediaCopyError, SourceError):
             pass
         else:
             media_hash = media.sha256
@@ -215,7 +219,6 @@ def _record_photo_failure(
         )
     )
 
-
 def _record_photo_reference(
     context: MigrationContext,
     source_ref: SourceRef,
@@ -226,8 +229,11 @@ def _record_photo_reference(
     disposition: str,
     missing: bool,
     reason: str | None = None,
+    stored_sha256: str | None = None,
+    stored_size: int | None = None,
+    stored_variants: list[dict[str, object]] | None = None,
 ) -> None:
-    reference = {
+    reference: dict[str, object] = {
         "source_table": source_ref.source_table,
         "source_primary_key": source_ref.source_primary_key,
         "source_row_hash": source_ref.source_row_hash,
@@ -237,9 +243,143 @@ def _record_photo_reference(
         "disposition": disposition,
         "missing": missing,
     }
+    if stored_sha256 is not None and stored_size is not None:
+        reference.update(
+            {
+                "stored_sha256": stored_sha256,
+                "stored_size": stored_size,
+                "transformed": True,
+                "stored_variants": stored_variants or [],
+            }
+        )
     if reason is not None:
         reference["reason"] = reason
     context.media_references.setdefault("sevadar_photo", []).append(reference)
+
+
+def _photo_issue(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    value: Any,
+    media_hash: str,
+    size: int,
+    *,
+    issue_kind: str,
+    missing: bool,
+    record_ledger: bool,
+    ledger_sha256: str | None = None,
+    ledger_size: int | None = None,
+) -> str | None:
+    approved = _approved_photo_decision(context, source_ref, issue_kind)
+    disposition = "MISSING_APPROVED" if approved else "REVIEW"
+    if record_ledger:
+        _record_photo_failure(
+            context,
+            source_ref,
+            value,
+            disposition=disposition,
+            ledger_sha256=ledger_sha256,
+            ledger_size=ledger_size,
+        )
+        _record_photo_reference(
+            context,
+            source_ref,
+            value,
+            media_hash,
+            size,
+            disposition=disposition,
+            missing=missing,
+            reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE if approved else None,
+        )
+    return None if approved else "PHOTO_MEDIA_MISSING" if missing else "PHOTO_MEDIA_REVIEW"
+
+
+def _write_photo_files(
+    context: MigrationContext,
+    source_ref: SourceRef,
+    relative: PurePosixPath,
+    normalised_data: bytes,
+    session: Session,
+) -> tuple[File, list[File], list[dict[str, object]]]:
+    staging_root = context.media_staging_root
+    blobs_root = staging_root / "blobs"
+    written: list[Path] = []
+    try:
+        master_hash = hashlib.sha256(normalised_data).hexdigest()
+        master_result = write_media_bytes(
+            normalised_data,
+            blobs_root,
+            f"{master_hash[:2]}/{master_hash}",
+            expected_sha256=master_hash,
+            expected_size=len(normalised_data),
+        )
+        if not master_result.reused:
+            written.append(master_result.destination)
+        variant_rows: list[File] = []
+        variant_metadata: list[dict[str, object]] = [
+            {"variant": "master", "sha256": master_hash, "size": len(normalised_data)}
+        ]
+        for variant, size in HEADSHOT_VARIANTS.items():
+            data = headshot_variant_bytes(normalised_data, variant)
+            checksum = hashlib.sha256(data).hexdigest()
+            result = write_media_bytes(
+                data,
+                blobs_root,
+                f"{checksum[:2]}/{checksum}",
+                expected_sha256=checksum,
+                expected_size=len(data),
+            )
+            if not result.reused and result.destination not in written:
+                written.append(result.destination)
+            variant_metadata.append({"variant": variant, "sha256": checksum, "size": len(data)})
+            variant_rows.append(
+                File(
+                    id=str(
+                        context.target_id(
+                            "file",
+                            f"{source_ref.source_primary_key}:{variant}",
+                        )
+                    ),
+                    entity_type="sevadar",
+                    entity_id=str(context.target_id(_SEVADAR_TABLE, source_ref.source_primary_key)),
+                    document_type=f"profile_photo_{variant}",
+                    storage_key=result.destination.relative_to(staging_root).as_posix(),
+                    original_filename=None,
+                    content_type="image/jpeg",
+                    size_bytes=len(data),
+                    checksum=checksum,
+                    created_by=None,
+                    updated_by=None,
+                    variant=variant,
+                    source_file_id=str(context.target_id("file", source_ref.source_primary_key)),
+                    image_width=size[0],
+                    image_height=size[1],
+                )
+            )
+    except Exception:
+        for path in written:
+            path.unlink(missing_ok=True)
+        raise
+    master = File(
+        id=str(context.target_id("file", source_ref.source_primary_key)),
+        entity_type="sevadar",
+        entity_id=str(context.target_id(_SEVADAR_TABLE, source_ref.source_primary_key)),
+        document_type="profile_photo",
+        storage_key=master_result.destination.relative_to(staging_root).as_posix(),
+        original_filename=relative.name[:255],
+        content_type="image/jpeg",
+        size_bytes=len(normalised_data),
+        checksum=master_hash,
+        created_by=None,
+        updated_by=None,
+        variant="master",
+        image_width=HEADSHOT_VARIANTS["card_print"][0],
+        image_height=HEADSHOT_VARIANTS["card_print"][1],
+    )
+    session.add(master)
+    for row in variant_rows:
+        session.add(row)
+    return master, variant_rows, variant_metadata
 
 
 def _photo_reference(
@@ -262,118 +402,95 @@ def _photo_reference(
         approved = _approved_photo_decision(context, source_ref, "PHOTO_MEDIA_INVALID")
         if not approved:
             raise
-        media_hash = source_ref.source_row_hash
-        size = 0
-        if record_ledger:
-            _record_photo_failure(
-                context,
-                source_ref,
-                value,
-                disposition="MISSING_APPROVED",
-            )
-            _record_photo_reference(
-                context,
-                source_ref,
-                value,
-                media_hash,
-                size,
-                disposition="MISSING_APPROVED",
-                missing=True,
-                reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE,
-            )
-        return None
+        return _photo_issue(
+            context,
+            source_ref,
+            value,
+            source_ref.source_row_hash,
+            0,
+            issue_kind="PHOTO_MEDIA_INVALID",
+            missing=True,
+            record_ledger=record_ledger,
+        )
     root = getattr(context, "source_media_root", None)
     if root is None:
-        media_hash = source_ref.source_row_hash
-        size = 0
-        missing = True
-    else:
-        try:
-            media = hash_media_file(root, relative)
-        except SourceError:
-            media_hash = source_ref.source_row_hash
-            size = 0
-            missing = True
-        else:
-            media_hash = media.sha256
-            size = media.size
-            missing = False
-    if missing:
-        approved = _approved_photo_decision(context, source_ref, "PHOTO_MEDIA_MISSING")
-        disposition = "MISSING_APPROVED" if approved else "REVIEW"
-        if record_ledger:
-            _record_photo_failure(
-                context,
-                source_ref,
-                value,
-                disposition=disposition,
-            )
-            _record_photo_reference(
-                context,
-                source_ref,
-                value,
-                media_hash,
-                size,
-                disposition=disposition,
-                missing=True,
-                reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE if approved else None,
-            )
-        return None if approved else "PHOTO_MEDIA_MISSING"
+        return _photo_issue(
+            context,
+            source_ref,
+            value,
+            source_ref.source_row_hash,
+            0,
+            issue_kind="PHOTO_MEDIA_MISSING",
+            missing=True,
+            record_ledger=record_ledger,
+        )
     try:
-        content_type = validate_media_content(root, relative)
+        media = hash_media_file(root, relative)
+    except SourceError:
+        return _photo_issue(
+            context,
+            source_ref,
+            value,
+            source_ref.source_row_hash,
+            0,
+            issue_kind="PHOTO_MEDIA_MISSING",
+            missing=True,
+            record_ledger=record_ledger,
+        )
+    media_hash = media.sha256
+    size = media.size
+    try:
+        validate_media_content(root, relative)
+        normalised = normalise_media_file(root, relative)
     except MediaCopyError:
-        approved = _approved_photo_decision(context, source_ref, "PHOTO_MEDIA_INVALID")
-        disposition = "MISSING_APPROVED" if approved else "REVIEW"
-        if record_ledger:
-            _record_photo_failure(
+        return _photo_issue(
+            context,
+            source_ref,
+            value,
+            media_hash,
+            size,
+            issue_kind="PHOTO_MEDIA_INVALID",
+            missing=False,
+            record_ledger=record_ledger,
+        )
+    stored_variants: list[dict[str, object]] = []
+    master: File | None = None
+    if session is not None:
+        try:
+            master, _, stored_variants = _write_photo_files(
                 context,
                 source_ref,
-                value,
-                disposition=disposition,
+                relative,
+                normalised.data,
+                session,
             )
-            _record_photo_reference(
+        except MediaCopyError:
+            return _photo_issue(
                 context,
                 source_ref,
                 value,
                 media_hash,
                 size,
-                disposition=disposition,
+                issue_kind="PHOTO_MEDIA_INVALID",
                 missing=False,
-                reason=_PROFILE_PHOTO_ARCHIVE_RATIONALE if approved else None,
+                record_ledger=record_ledger,
+                ledger_sha256=normalised.sha256,
+                ledger_size=normalised.size,
             )
-        return None if approved else "PHOTO_MEDIA_REVIEW"
-    if session is not None:
-        result = copy_media_file(
-            root,
-            relative,
-            context.media_staging_root / "blobs",
-            destination_relative_path=f"{media_hash[:2]}/{media_hash}",
-            expected_sha256=media_hash,
-            expected_size=size,
+        sevadar = session.get(
+            Sevadar,
+            str(context.target_id(_SEVADAR_TABLE, source_ref.source_primary_key)),
         )
-        file = File(
-            id=str(context.target_id("file", source_ref.source_primary_key)),
-            entity_type="sevadar",
-            entity_id=str(context.target_id(_SEVADAR_TABLE, source_ref.source_primary_key)),
-            document_type="profile_photo",
-            storage_key=result.destination.relative_to(context.media_staging_root).as_posix(),
-            original_filename=relative.name[:255],
-            content_type=content_type,
-            size_bytes=size,
-            checksum=media_hash,
-            created_by=None,
-            updated_by=None,
-        )
-        session.add(file)
-        sevadar = session.get(Sevadar, file.entity_id)
-        if sevadar is not None:
-            sevadar.photo_file_id = file.id
+        if sevadar is not None and master is not None:
+            sevadar.photo_file_id = master.id
     if record_ledger:
         _record_photo_failure(
             context,
             source_ref,
             value,
             disposition="MIGRATE",
+            ledger_sha256=normalised.sha256,
+            ledger_size=normalised.size,
         )
         _record_photo_reference(
             context,
@@ -383,6 +500,9 @@ def _photo_reference(
             size,
             disposition="MIGRATE",
             missing=False,
+            stored_sha256=normalised.sha256,
+            stored_size=normalised.size,
+            stored_variants=stored_variants,
         )
     return None
 
