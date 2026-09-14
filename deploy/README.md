@@ -110,6 +110,13 @@ before removing build egress. This repository has no image export/import command
 Build networking is host-only during trusted image builds so package indexes
 remain reachable on hosts with a Docker bridge that cannot route IPv6. Runtime
 service networks and the migration service's `network_mode: none` are unchanged.
+When Compose exposes `build --print` and Docker Buildx has a usable builder,
+`simsctl` validates the generated definition and passes it to Buildx with
+explicit `network.host` and repository `fs.read` entitlements. This supports
+stricter Compose installations such as Rocky Linux 10's. If any probe fails,
+including on older Compose installations, it uses the direct Compose build
+path. The printed definition uses absolute local context paths, so the read
+entitlement is limited to the repository build tree.
 
 ## 3. Files, secrets and ownership
 

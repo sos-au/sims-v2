@@ -205,6 +205,130 @@ def test_production_builds_use_host_network_for_dependency_access() -> None:
     assert "    network_mode: host" in services["legacy-mdns"]
 
 
+def _install_fake_build_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    log = tmp_path / "docker.log"
+    docker = fake_bin / "docker"
+    docker.write_text(
+        """#!/usr/bin/env python3
+import os
+import sys
+
+args = sys.argv[1:]
+with open(os.environ["FAKE_DOCKER_LOG"], "a", encoding="utf-8") as stream:
+    stream.write(" ".join(args) + "\\n")
+
+if args[:1] == ["compose"] and "build" in args:
+    if "--print" in args:
+        mode = os.environ.get("FAKE_COMPOSE_PRINT_MODE", "valid")
+        if mode == "fail":
+            raise SystemExit(1)
+        if mode == "invalid":
+            print("build output")
+        else:
+            print('{"group":{"default":{"targets":[]}}}')
+        raise SystemExit(0)
+    if "--quiet" in args:
+        raise SystemExit(0)
+if args[:2] == ["buildx", "version"]:
+    raise SystemExit(1 if os.environ.get("FAKE_BUILDX_VERSION_FAIL") == "1" else 0)
+if args[:2] == ["buildx", "inspect"]:
+    raise SystemExit(1 if os.environ.get("FAKE_BUILDX_INSPECT_FAIL") == "1" else 0)
+if args[:2] == ["buildx", "bake"]:
+    if "--print" in args:
+        if (
+            "network.host" not in args
+            or not any(value.startswith("fs.read=") for value in args)
+            or os.environ.get("FAKE_COMPOSE_PRINT_MODE") == "invalid"
+        ):
+            raise SystemExit(1)
+    elif os.environ.get("FAKE_BUILDX_BAKE_FAIL") == "1":
+        raise SystemExit(1)
+    raise SystemExit(0)
+if args[:2] == ["image", "inspect"]:
+    print("sha256:test")
+raise SystemExit(0)
+""",
+        encoding="utf-8",
+    )
+    docker.chmod(0o700)
+    stat = fake_bin / "stat"
+    stat.write_text(
+        """#!/bin/sh
+case "${2:-}" in
+    %a) printf '600\n' ;;
+    %u|%g) printf '10001\n' ;;
+    %d) printf '1\n' ;;
+    *) exit 1 ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    stat.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_DOCKER_LOG", str(log))
+    temp_dir = tmp_path / "tmp"
+    temp_dir.mkdir()
+    monkeypatch.setenv("TMPDIR", str(temp_dir))
+    return log, temp_dir
+
+
+def test_build_path_selects_buildx_and_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deploy, lock, journal = make_deploy(tmp_path)
+    assert run_host(deploy, lock, journal, "init").returncode == 0
+    log, temp_dir = _install_fake_build_tools(tmp_path, monkeypatch)
+
+    modern = run_host(deploy, lock, journal, "build")
+    assert modern.returncode == 0, modern.stderr
+    commands = log.read_text(encoding="utf-8")
+    assert "build --pull --print" in commands
+    assert "buildx version" in commands
+    assert "buildx inspect --bootstrap" in commands
+    assert any(
+        command.startswith(f"buildx bake --allow network.host --allow fs.read={ROOT}")
+        and "--progress quiet" in command
+        for command in commands.splitlines()
+    )
+    assert "build --pull --quiet" not in commands
+    assert not any(temp_dir.iterdir())
+    log.write_text("", encoding="utf-8")
+    monkeypatch.setenv("FAKE_BUILDX_BAKE_FAIL", "1")
+    failed = run_host(deploy, lock, journal, "build")
+    assert failed.returncode != 0
+    commands = log.read_text(encoding="utf-8")
+    assert "--progress quiet" in commands
+    assert not any(temp_dir.iterdir())
+    monkeypatch.delenv("FAKE_BUILDX_BAKE_FAIL", raising=False)
+
+    for mode in ("invalid", "fail"):
+        log.write_text("", encoding="utf-8")
+        monkeypatch.setenv("FAKE_COMPOSE_PRINT_MODE", mode)
+        legacy = run_host(deploy, lock, journal, "build")
+        assert legacy.returncode == 0, legacy.stderr
+        commands = log.read_text(encoding="utf-8")
+        assert "build --pull --print" in commands
+        assert "build --pull --quiet" in commands
+        assert "--progress quiet" not in commands
+        assert not any(temp_dir.iterdir())
+
+    for failure_var in ("FAKE_BUILDX_VERSION_FAIL", "FAKE_BUILDX_INSPECT_FAIL"):
+        log.write_text("", encoding="utf-8")
+        monkeypatch.delenv("FAKE_BUILDX_VERSION_FAIL", raising=False)
+        monkeypatch.delenv("FAKE_BUILDX_INSPECT_FAIL", raising=False)
+        monkeypatch.setenv("FAKE_COMPOSE_PRINT_MODE", "valid")
+        monkeypatch.setenv(failure_var, "1")
+        unavailable = run_host(deploy, lock, journal, "build")
+        assert unavailable.returncode == 0, unavailable.stderr
+        commands = log.read_text(encoding="utf-8")
+        assert "build --pull --quiet" in commands
+        assert "--progress quiet" not in commands
+        assert "buildx bake" not in commands
+        assert not any(temp_dir.iterdir())
+
+
 def test_operator_never_removes_volumes_and_timer_calls_backup() -> None:
     utility = UTILITY.read_text(encoding="utf-8")
     assert "compose down --remove-orphans" in utility

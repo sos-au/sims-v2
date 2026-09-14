@@ -1325,14 +1325,31 @@ doctor() {
 build_images() {
     load_config
     prepare_paths
-    local output image digest
+    local output bake_file image digest
     output=$(mktemp)
-    if ! compose build --pull --quiet >"$output" 2>&1; then
-        tail -n 200 "$output" >&2
+    if ! bake_file=$(mktemp); then
         rm -f "$output"
         return 1
     fi
-    rm -f "$output"
+    if compose build --pull --print >"$bake_file" 2>"$output" &&
+        docker buildx version >/dev/null 2>&1 &&
+        docker buildx inspect --bootstrap >/dev/null 2>&1 &&
+        docker buildx bake --allow network.host \
+            --allow "fs.read=$REPO_DIR" --file "$bake_file" \
+            --print >/dev/null 2>&1; then
+        if ! docker buildx bake --allow network.host \
+            --allow "fs.read=$REPO_DIR" --file "$bake_file" \
+            --pull --progress quiet >>"$output" 2>&1; then
+            tail -n 200 "$output" >&2
+            rm -f "$output" "$bake_file"
+            return 1
+        fi
+    elif ! compose build --pull --quiet >"$output" 2>&1; then
+        tail -n 200 "$output" >&2
+        rm -f "$output" "$bake_file"
+        return 1
+    fi
+    rm -f "$output" "$bake_file"
     for image in "$SIMS_CADDY_IMAGE" "$SIMS_MDNS_IMAGE" "$SIMS_FRONTEND_IMAGE" "$SIMS_BACKEND_IMAGE"; do
         digest=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null) || {
             fail "built image is missing: $image"
