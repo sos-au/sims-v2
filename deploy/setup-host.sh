@@ -1364,12 +1364,16 @@ build_images() {
             rm -f "$bake_file"
             return 1
         fi
-        if ! docker buildx bake \
-            --allow network.host \
-            --allow "fs.read=$REPO_DIR" \
-            --pull \
-            --progress quiet \
-            --file "$bake_file"; then
+        if ! (
+            cd "$REPO_DIR"
+            docker buildx bake \
+                --allow network.host \
+                --allow "fs.read=$REPO_DIR" \
+                --load \
+                --pull \
+                --progress quiet \
+                --file "$bake_file"
+        ); then
             rm -f "$bake_file"
             return 1
         fi

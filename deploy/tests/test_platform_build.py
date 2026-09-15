@@ -30,7 +30,9 @@ class PlatformBuildTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             os_release = Path(directory) / "os-release"
             marker = Path(directory) / "executed"
-            os_release.write_text(f'ID="rocky"\nRUN="touch {marker}"\n', encoding="utf-8")
+            os_release.write_text(
+                f'ID="rocky"\nRUN="touch {marker}"\n', encoding="utf-8"
+            )
             result = self._run_shell(
                 """
 source "$SIMS_TEST_SCRIPT"
@@ -106,7 +108,7 @@ compose() {
 }
 docker() {
     if [[ "$1" = buildx ]]; then
-        printf 'docker %s\n' "$*" >> "$SIMS_CALL_LOG"
+        printf 'docker %s pwd=%s\n' "$*" "$PWD" >> "$SIMS_CALL_LOG"
         return 0
     fi
     [[ "$1" = image && "$2" = inspect ]] || return 1
@@ -116,6 +118,7 @@ SIMS_CADDY_IMAGE=caddy
 SIMS_MDNS_IMAGE=mdns
 SIMS_FRONTEND_IMAGE=frontend
 SIMS_BACKEND_IMAGE=backend
+cd "$TMPDIR"
 build_images
 """,
                 env={
@@ -126,9 +129,11 @@ build_images
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = call_log.read_text(encoding="utf-8")
             self.assertIn("compose build --pull --print", calls)
+            self.assertIn("--load", calls)
             self.assertIn("--allow network.host", calls)
             self.assertIn(f"--allow fs.read={ROOT}", calls)
             self.assertIn("--pull --progress quiet", calls)
+            self.assertIn(f"pwd={ROOT}", calls)
 
     def test_rocky_build_cleans_bake_file_after_build_failure(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
