@@ -665,7 +665,39 @@ PY
     printf 'simsctl: initialised %s\n' "$ENV_FILE"
 }
 
+detect_host_os() {
+    local os_release=${1:-/etc/os-release}
+    local line value host_os=""
+    [[ -r "$os_release" ]] || fail "cannot read host operating system metadata: $os_release"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^ID=(.*)$ ]] || continue
+        value=${BASH_REMATCH[1]}
+        if [[ "$value" =~ ^\"([a-z0-9._-]+)\"$ ]]; then
+            host_os=${BASH_REMATCH[1]}
+        elif [[ "$value" =~ ^\'([a-z0-9._-]+)\'$ ]]; then
+            host_os=${BASH_REMATCH[1]}
+        else
+            host_os=$value
+        fi
+        break
+    done < "$os_release"
+    case "$host_os" in
+        debian)
+            SIMS_HOST_OS=debian
+            SIMS_HOST_OS_NAME=Debian
+            ;;
+        rocky)
+            SIMS_HOST_OS=rocky
+            SIMS_HOST_OS_NAME="Rocky Linux"
+            ;;
+        *)
+            fail "unsupported host operating system ID: ${host_os:-unknown}; supported IDs are debian and rocky"
+            ;;
+    esac
+}
+
 load_config() {
+    detect_host_os /etc/os-release
     [[ ! -L "$ENV_FILE" ]] || fail "deploy/.env must not be a symlink"
     [[ -f "$ENV_FILE" ]] || fail "missing deploy/.env; run deploy/setup-host.sh init"
     [[ $((8#$(stat_mode "$ENV_FILE") & 8#0077)) -eq 0 ]] || fail "deploy/.env mode is broader than 0600"
@@ -1325,14 +1357,32 @@ doctor() {
 build_images() {
     load_config
     prepare_paths
-    local output image digest
-    output=$(mktemp)
-    if ! compose build --pull --quiet >"$output" 2>&1; then
-        tail -n 200 "$output" >&2
+    local output image digest bake_file
+    if [[ "$SIMS_HOST_OS" = rocky ]]; then
+        bake_file=$(mktemp)
+        if ! compose build --pull --print >"$bake_file"; then
+            rm -f "$bake_file"
+            return 1
+        fi
+        if ! docker buildx bake \
+            --allow network.host \
+            --allow "fs.read=$REPO_DIR" \
+            --pull \
+            --progress quiet \
+            --file "$bake_file"; then
+            rm -f "$bake_file"
+            return 1
+        fi
+        rm -f "$bake_file"
+    else
+        output=$(mktemp)
+        if ! compose build --pull --quiet >"$output" 2>&1; then
+            tail -n 200 "$output" >&2
+            rm -f "$output"
+            return 1
+        fi
         rm -f "$output"
-        return 1
     fi
-    rm -f "$output"
     for image in "$SIMS_CADDY_IMAGE" "$SIMS_MDNS_IMAGE" "$SIMS_FRONTEND_IMAGE" "$SIMS_BACKEND_IMAGE"; do
         digest=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null) || {
             fail "built image is missing: $image"
