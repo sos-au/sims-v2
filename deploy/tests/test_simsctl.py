@@ -44,7 +44,8 @@ class SimsctlPublicBoundaryTests(unittest.TestCase):
         )
 
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("unknown command", result.stderr)
+        self.assertIn("Error: unknown command", result.stderr)
+        self.assertNotIn("simsctl:", result.stderr)
 
     def test_public_wrapper_has_no_release_schema_configuration(self) -> None:
         source = PUBLIC_SCRIPT.read_text(encoding="utf-8")
@@ -52,27 +53,24 @@ class SimsctlPublicBoundaryTests(unittest.TestCase):
         self.assertNotIn("TARGET_REVISION", source)
         self.assertNotIn("SIMS_SCHEMA_REVISION", source)
 
-    def test_update_runs_backup_migration_and_health_in_order(self) -> None:
+    def test_public_unknown_command_has_plain_error(self) -> None:
+        result = subprocess.run(
+            ["bash", str(PUBLIC_SCRIPT), "unsupported"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "Error: unknown command: unsupported\n")
+
+    def test_public_lock_failure_has_plain_error(self) -> None:
         environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}
         result = subprocess.run(
             [
                 "bash",
                 "-c",
-                """
-source "$SIMSCTL_TEST_SCRIPT"
-record() { printf '%s\\n' "$*"; }
-load_config() { record load_config; }
-prepare_paths() { record prepare_paths; }
-check_filesystem() { record check_filesystem; }
-check_free_space() { record check_free_space; }
-check_data_limits() { record check_data_limits; }
-compose() { record "compose $*"; }
-build_images() { record build_images; }
-backup() { record "backup $*"; }
-wait_backend_healthy() { record wait_backend_healthy; }
-write_journal_state() { record "write_journal_state $*"; }
-update_stack
-""",
+                'source "$SIMSCTL_TEST_SCRIPT"; acquire_lock() { return 1; }; simsctl_main status',
             ],
             env=environment,
             capture_output=True,
@@ -80,9 +78,82 @@ update_stack
             check=False,
         )
 
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Error: operation failed (exit 1)", result.stderr)
+        self.assertNotIn("simsctl:", result.stderr)
+
+    def _run_update(
+        self, fail_step: str = ""
+    ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+        with tempfile.TemporaryDirectory() as directory:
+            call_log = Path(directory) / "calls.log"
+            environment = os.environ | {
+                "SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT),
+                "SIMSCTL_CALL_LOG": str(call_log),
+                "FAIL_STEP": fail_step,
+            }
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    r"""
+source "$SIMSCTL_TEST_SCRIPT"
+record() { printf '%s\n' "$*" >> "$SIMSCTL_CALL_LOG"; }
+load_config() {
+    record load_config
+    SIMS_HOST_OS_NAME='Rocky Linux'
+    SIMS_CANONICAL_HOST='example.test'
+    SIMS_SECRET_KEY='test-secret-not-for-output'
+    [[ "$FAIL_STEP" != load_config ]]
+}
+prepare_paths() { record prepare_paths; [[ "$FAIL_STEP" != prepare_paths ]]; }
+check_filesystem() {
+    record check_filesystem
+    [[ "$FAIL_STEP" != check_filesystem ]]
+}
+check_free_space() { record check_free_space; [[ "$FAIL_STEP" != check_free_space ]]; }
+check_data_limits() { record check_data_limits; [[ "$FAIL_STEP" != check_data_limits ]]; }
+compose() {
+    record "compose $*"
+    case "$*" in
+        "config --quiet") [[ "$FAIL_STEP" != config ]] ;;
+        "stop backend") [[ "$FAIL_STEP" != stop_backend ]] ;;
+        "--profile maintenance run --rm migrate") [[ "$FAIL_STEP" != migrate ]] ;;
+        "up -d --wait") [[ "$FAIL_STEP" != startup ]] ;;
+        *) return 0 ;;
+    esac
+}
+build_images() { record build_images; [[ "$FAIL_STEP" != build_images ]]; }
+backup() { record "backup $*"; [[ "$FAIL_STEP" != backup ]]; }
+wait_backend_healthy() {
+    record wait_backend_healthy
+    [[ "$FAIL_STEP" != health ]]
+}
+write_journal_state() {
+    record "write_journal_state $*"
+    [[ "$FAIL_STEP" != journal ]]
+}
+update_stack
+""",
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            calls = (
+                call_log.read_text(encoding="utf-8").splitlines()
+                if call_log.exists()
+                else []
+            )
+            return result, calls
+
+    def test_update_runs_backup_migration_and_health_in_order(self) -> None:
+        result, calls = self._run_update()
+
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
-            result.stdout.splitlines(),
+            calls,
             [
                 "load_config",
                 "prepare_paths",
@@ -97,44 +168,84 @@ update_stack
                 "compose up -d --wait",
                 "wait_backend_healthy",
                 "write_journal_state idle",
-                "simsctl: update complete",
             ],
         )
-
-    def test_update_stops_after_migration_failure(self) -> None:
-        environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}
-        result = subprocess.run(
+        self.assertEqual(
+            result.stdout.splitlines(),
             [
-                "bash",
-                "-c",
-                """
-source "$SIMSCTL_TEST_SCRIPT"
-record() { printf '%s\\n' "$*"; }
-load_config() { record load_config; }
-prepare_paths() { record prepare_paths; }
-check_filesystem() { record check_filesystem; }
-check_free_space() { record check_free_space; }
-check_data_limits() { record check_data_limits; }
-compose() {
-    record "compose $*"
-    [[ "$*" != "--profile maintenance run --rm migrate" ]]
-}
-build_images() { record build_images; }
-backup() { record "backup $*"; }
-wait_backend_healthy() { record wait_backend_healthy; }
-write_journal_state() { record "write_journal_state $*"; }
-update_stack
-""",
+                "Stage 1 of 6: Checking host and data.",
+                "Stage 2 of 6: Building application images.",
+                "Stage 3 of 6: Creating encrypted backup.",
+                "Stage 4 of 6: Applying database migration.",
+                "Stage 5 of 6: Starting application services.",
+                "Stage 6 of 6: Checking application health.",
+                "Summary",
+                "Update complete.",
+                "Host: Rocky Linux",
+                "Images built.",
+                "Encrypted backup created.",
+                "Database migration applied.",
+                "Application services are healthy.",
+                "URL: https://example.test",
+                "Next steps",
+                "Verify the canonical URL from a LAN client.",
+                "Verify the legacy host name from a LAN client.",
+                "Keep the backup passphrase in the approved secret store.",
             ],
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=False,
         )
+        self.assertNotIn("compose", result.stdout.lower())
+        self.assertNotIn("alembic", result.stdout.lower())
+        self.assertNotIn("test-secret-not-for-output", result.stdout)
+
+    def test_update_stops_after_host_check_failure(self) -> None:
+        result, calls = self._run_update("check_filesystem")
 
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(
-            result.stdout.splitlines(),
+            calls,
+            ["load_config", "prepare_paths", "check_filesystem"],
+        )
+        self.assertIn(
+            "Error: Update failed during Stage 1 of 6: host or data checks failed.",
+            result.stderr,
+        )
+        self.assertIn("Completed stages: none.", result.stderr)
+        self.assertIn(
+            "Next action: Check the host and data configuration", result.stderr
+        )
+        self.assertNotIn("build_images", calls)
+
+    def test_update_stops_after_backup_failure(self) -> None:
+        result, calls = self._run_update("backup")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            calls,
+            [
+                "load_config",
+                "prepare_paths",
+                "check_filesystem",
+                "check_free_space",
+                "check_data_limits",
+                "compose config --quiet",
+                "build_images",
+                "backup 1",
+            ],
+        )
+        self.assertIn(
+            "Error: Update failed during Stage 3 of 6: encrypted backup failed.",
+            result.stderr,
+        )
+        self.assertIn("Completed stages: 1 and 2.", result.stderr)
+        self.assertIn("Next action: Check backup storage", result.stderr)
+        self.assertNotIn("compose up -d --wait", calls)
+
+    def test_update_stops_after_migration_failure(self) -> None:
+        result, calls = self._run_update("migrate")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            calls,
             [
                 "load_config",
                 "prepare_paths",
@@ -151,46 +262,24 @@ update_stack
                 "write_journal_state idle",
             ],
         )
-        self.assertIn("migration failed; Compose services stopped", result.stderr)
-        self.assertNotIn("compose up -d --wait", result.stdout)
-        self.assertNotIn("simsctl: update complete", result.stdout)
+        self.assertIn(
+            "Error: Update failed during Stage 4 of 6: database migration failed. "
+            "Services are contained.",
+            result.stderr,
+        )
+        self.assertIn("Completed stages: 1, 2 and 3.", result.stderr)
+        self.assertIn(
+            "Next action: Check database migration prerequisites", result.stderr
+        )
+        self.assertNotIn("compose up -d --wait", calls)
+        self.assertNotIn("simsctl:", result.stderr)
 
     def test_update_contains_stack_after_startup_failure(self) -> None:
-        environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}
-        result = subprocess.run(
-            [
-                "bash",
-                "-c",
-                """
-source "$SIMSCTL_TEST_SCRIPT"
-record() { printf '%s\\n' "$*"; }
-load_config() { record load_config; }
-prepare_paths() { record prepare_paths; }
-check_filesystem() { record check_filesystem; }
-check_free_space() { record check_free_space; }
-check_data_limits() { record check_data_limits; }
-compose() {
-    record "compose $*"
-    if [[ "$*" = "up -d --wait" ]]; then
-        return 1
-    fi
-}
-build_images() { record build_images; }
-backup() { record "backup $*"; }
-wait_backend_healthy() { record wait_backend_healthy; }
-write_journal_state() { record "write_journal_state $*"; }
-update_stack
-""",
-            ],
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result, calls = self._run_update("startup")
 
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(
-            result.stdout.splitlines(),
+            calls,
             [
                 "load_config",
                 "prepare_paths",
@@ -208,8 +297,47 @@ update_stack
                 "write_journal_state idle",
             ],
         )
-        self.assertNotIn("simsctl: update complete", result.stdout)
-        self.assertIn("Compose startup failed; Compose services stopped", result.stderr)
+        self.assertIn(
+            "Error: Update failed during Stage 5 of 6: application services did not start. "
+            "Services are contained.",
+            result.stderr,
+        )
+        self.assertIn("Completed stages: 1, 2, 3 and 4.", result.stderr)
+        self.assertIn("Next action: Check application service startup", result.stderr)
+        self.assertNotIn("simsctl:", result.stderr)
+
+    def test_update_load_config_does_not_export_secrets_to_helpers(self) -> None:
+        environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                r"""
+source "$SIMSCTL_TEST_SCRIPT"
+export SIMS_SECRET_KEY=preloaded-secret
+export SIMS_CLOUDFLARE_API_TOKEN=preloaded-token
+load_config() {
+    SIMS_APP_REVISION='release declare -- keep'
+    SIMS_SECRET_KEY='loaded-secret'
+    SIMS_CLOUDFLARE_API_TOKEN='loaded-token'
+}
+update_load_config
+assert_no_secrets() {
+    [[ -z "${SIMS_SECRET_KEY+x}" ]]
+    [[ -z "${SIMS_CLOUDFLARE_API_TOKEN+x}" ]]
+}
+update_command assert_no_secrets
+printf '%s\n' "$SIMS_APP_REVISION"
+""",
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "release declare -- keep\n")
 
     def test_failed_update_journal_is_contained_on_next_operation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -223,12 +351,12 @@ update_stack
                     "bash",
                     "-c",
                     """
-printf '{"phase":"update_failed"}\\n' > "$SIMSCTL_JOURNAL_PATH"
-source "$SIMSCTL_TEST_SCRIPT"
-record() { printf '%s\\n' "$*"; }
+printf '{\"phase\":\"update_failed\"}\n' > \"$SIMSCTL_JOURNAL_PATH\"
+source \"$SIMSCTL_TEST_SCRIPT\"
+record() { printf '%s\\n' \"$*\"; }
 load_config() { record load_config; }
-compose() { record "compose $*"; }
-write_journal_state() { record "write_journal_state $*"; }
+compose() { record \"compose $*\"; }
+write_journal_state() { record \"write_journal_state $*\"; }
 recover_interrupted
 """,
                 ],

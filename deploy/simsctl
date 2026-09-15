@@ -18,56 +18,200 @@ Commands:
 EOF
 }
 
-contain_update_failure() {
-    local message=$1 stop_failed=0 journal_failed=0
-    write_journal_state update_failed || journal_failed=1
-    compose stop caddy frontend backend legacy-mdns || stop_failed=1
-    if [[ "$stop_failed" = 0 ]]; then
-        write_journal_state idle || journal_failed=1
+fail() {
+    SIMS_PUBLIC_ERROR_REPORTED=1
+    printf 'Error: %s\n' "$*" >&2
+    return 1
+}
+error_trap() {
+    local code=$?
+    if [[ "${SIMS_UPDATE_ERROR_REPORTED:-0}" != 1 && "${SIMS_PUBLIC_ERROR_REPORTED:-0}" != 1 ]]; then
+        printf 'Error: operation failed (exit %s)\n' "$code" >&2
     fi
-    if [[ "$stop_failed" = 1 ]]; then
-        printf 'simsctl: %s; Compose services could not be contained\n' "$message" >&2
-        return 1
-    fi
-    if [[ "$journal_failed" = 1 ]]; then
-        printf 'simsctl: %s; Compose services stopped but journal cleanup failed\n' "$message" >&2
-        return 1
-    fi
-    printf 'simsctl: %s; Compose services stopped\n' "$message" >&2
+    exit "$code"
+}
+trap error_trap ERR
+
+format_completed_stages() {
+    case "$1" in
+        0) printf 'none' ;;
+        1) printf '1' ;;
+        2) printf '1 and 2' ;;
+        3) printf '1, 2 and 3' ;;
+        4) printf '1, 2, 3 and 4' ;;
+        5) printf '1, 2, 3, 4 and 5' ;;
+        *) printf '1, 2, 3, 4, 5 and 6' ;;
+    esac
+}
+
+update_failure() {
+    local message=$1 action=$2
+    SIMS_UPDATE_ERROR_REPORTED=1
+    printf 'Error: Update failed during Stage %s of 6: %s.\n' "$update_stage" "$message" >&2
+    printf 'Completed stages: %s.\n' "$(format_completed_stages "$completed_stages")" >&2
+    printf 'Next action: %s\n' "$action" >&2
     return 1
 }
 
-update_stack() {
-    load_config
-    prepare_paths
-    check_filesystem
-    check_free_space
-    check_data_limits
-    compose config --quiet
-    build_images
-    backup 1
-    if ! compose stop backend; then
-        contain_update_failure "backend stop failed"
-        return 1
+contain_update_failure() {
+    local message=$1 action=$2 stop_failed=0 journal_failed=0
+    local containment
+    write_journal_state update_failed >/dev/null 2>&1 || journal_failed=1
+    compose stop caddy frontend backend legacy-mdns >/dev/null 2>&1 || stop_failed=1
+    if [[ "$stop_failed" = 0 ]]; then
+        write_journal_state idle >/dev/null 2>&1 || journal_failed=1
     fi
-    if ! compose --profile maintenance run --rm migrate; then
-        contain_update_failure "migration failed"
-        return 1
+    if [[ "$stop_failed" = 1 ]]; then
+        containment='Services could not be contained.'
+    elif [[ "$journal_failed" = 1 ]]; then
+        containment='Services are stopped, but operation record cleanup failed.'
+    else
+        containment='Services are contained.'
     fi
-    if ! compose up -d --wait; then
-        contain_update_failure "Compose startup failed"
-        return 1
-    fi
-    if ! wait_backend_healthy; then
-        contain_update_failure "backend health check failed"
-        return 1
-    fi
-    if ! write_journal_state idle; then
-        contain_update_failure "operation journal cleanup failed"
-        return 1
-    fi
-    printf 'simsctl: update complete\n'
+    SIMS_UPDATE_ERROR_REPORTED=1
+    printf 'Error: Update failed during Stage %s of 6: %s. %s\n' "$update_stage" "$message" "$containment" >&2
+    printf 'Completed stages: %s.\n' "$(format_completed_stages "$completed_stages")" >&2
+    printf 'Next action: %s\n' "$action" >&2
+    return 1
 }
+update_export_state() {
+    local variable
+    for variable in $(compgen -A variable SIMS_); do
+        case "$variable" in
+            SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY) export -n "$variable" ;;
+            *) export "$variable" ;;
+        esac
+    done
+    for variable in ENV_FILE SCRIPT_DIR REPO_DIR DEPLOY_DIR JOURNAL_PATH LOCK_PATH SERVICE_UID SERVICE_GID; do
+        export "$variable"
+    done
+}
+
+update_load_config() {
+    local definitions config line
+    update_export_state
+    definitions=$(declare -f)
+    config=$(bash -c "$definitions
+set -e
+load_config >/dev/null 2>&1
+for variable in \$(compgen -A variable SIMS_); do
+    declare -p \"\$variable\"
+done" --) || return 1
+    [[ -z "$config" ]] && return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+            'declare -- SIMS_'*|'declare -x SIMS_'*)
+                line=${line#declare -- }
+                line=${line#declare -x }
+                eval "$line" || return 1
+                ;;
+            *) return 1 ;;
+        esac
+    done <<< "$config"
+}
+
+update_command() {
+    local definitions
+    update_export_state
+    definitions=$(declare -f)
+    bash -c "$definitions
+set -e
+\"\$@\"" -- "$@" >/dev/null 2>&1
+}
+
+
+update_stack() {
+    local update_stage=0 completed_stages=0
+    SIMS_UPDATE_ERROR_REPORTED=0
+    printf 'Stage 1 of 6: Checking host and data.\n'
+    update_stage=1
+    if ! update_load_config; then
+        update_failure 'host or data checks failed' 'Check the host and data configuration, then run update again.'
+        return 1
+    fi
+    if ! update_command prepare_paths; then
+        update_failure 'host or data checks failed' 'Check the host and data configuration, then run update again.'
+        return 1
+    fi
+    if ! update_command check_filesystem; then
+        update_failure 'host or data checks failed' 'Check the host and data configuration, then run update again.'
+        return 1
+    fi
+    if ! update_command check_free_space; then
+        update_failure 'host or data checks failed' 'Check the host and data configuration, then run update again.'
+        return 1
+    fi
+    if ! update_command check_data_limits; then
+        update_failure 'host or data checks failed' 'Check the host and data configuration, then run update again.'
+        return 1
+    fi
+    if ! update_command compose config --quiet; then
+        update_failure 'host or data checks failed' 'Check the host and data configuration, then run update again.'
+        return 1
+    fi
+    completed_stages=1
+
+    printf 'Stage 2 of 6: Building application images.\n'
+    update_stage=2
+    if ! update_command build_images; then
+        update_failure 'application image build failed' 'Check Docker and image build settings, then run update again.'
+        return 1
+    fi
+    completed_stages=2
+
+    printf 'Stage 3 of 6: Creating encrypted backup.\n'
+    update_stage=3
+    if ! update_command backup 1; then
+        update_failure 'encrypted backup failed' 'Check backup storage and the passphrase file, then run update again.'
+        return 1
+    fi
+    completed_stages=3
+
+    printf 'Stage 4 of 6: Applying database migration.\n'
+    update_stage=4
+    if ! update_command compose stop backend; then
+        contain_update_failure 'backend service did not stop' 'Check the backend service state, then run update again.'
+        return 1
+    fi
+    if ! update_command compose --profile maintenance run --rm migrate; then
+        contain_update_failure 'database migration failed' 'Check database migration prerequisites, then run update again.'
+        return 1
+    fi
+    completed_stages=4
+
+    printf 'Stage 5 of 6: Starting application services.\n'
+    update_stage=5
+    if ! update_command compose up -d --wait; then
+        contain_update_failure 'application services did not start' 'Check application service startup, then run update again.'
+        return 1
+    fi
+    completed_stages=5
+
+    printf 'Stage 6 of 6: Checking application health.\n'
+    update_stage=6
+    if ! update_command wait_backend_healthy; then
+        contain_update_failure 'backend health check failed' 'Check application health checks, then run update again.'
+        return 1
+    fi
+    if ! update_command write_journal_state idle; then
+        contain_update_failure 'operation journal cleanup failed' 'Check the operation journal, then run update again.'
+        return 1
+    fi
+    completed_stages=6
+    printf 'Summary\n'
+    printf 'Update complete.\n'
+    printf 'Host: %s\n' "${SIMS_HOST_OS_NAME:-host}"
+    printf 'Images built.\n'
+    printf 'Encrypted backup created.\n'
+    printf 'Database migration applied.\n'
+    printf 'Application services are healthy.\n'
+    printf 'URL: https://%s\n' "${SIMS_CANONICAL_HOST:-localhost}"
+    printf 'Next steps\n'
+    printf 'Verify the canonical URL from a LAN client.\n'
+    printf 'Verify the legacy host name from a LAN client.\n'
+    printf 'Keep the backup passphrase in the approved secret store.\n'
+}
+
 
 simsctl_main() {
     [[ $# -ge 1 ]] || { usage >&2; return 2; }
