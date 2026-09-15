@@ -76,7 +76,13 @@ contain_update_failure() {
 }
 update_export_state() {
     local variable
-    for variable in $(compgen -A variable SIMS_) ENV_FILE SCRIPT_DIR REPO_DIR DEPLOY_DIR JOURNAL_PATH LOCK_PATH SERVICE_UID SERVICE_GID; do
+    for variable in $(compgen -A variable SIMS_); do
+        case "$variable" in
+            SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY) export -n "$variable" ;;
+            *) export "$variable" ;;
+        esac
+    done
+    for variable in ENV_FILE SCRIPT_DIR REPO_DIR DEPLOY_DIR JOURNAL_PATH LOCK_PATH SERVICE_UID SERVICE_GID; do
         export "$variable"
     done
 }

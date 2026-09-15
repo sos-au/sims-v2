@@ -141,7 +141,11 @@ update_stack
                 text=True,
                 check=False,
             )
-            calls = call_log.read_text(encoding="utf-8").splitlines() if call_log.exists() else []
+            calls = (
+                call_log.read_text(encoding="utf-8").splitlines()
+                if call_log.exists()
+                else []
+            )
             return result, calls
 
     def test_update_runs_backup_migration_and_health_in_order(self) -> None:
@@ -206,7 +210,9 @@ update_stack
             result.stderr,
         )
         self.assertIn("Completed stages: none.", result.stderr)
-        self.assertIn("Next action: Check the host and data configuration", result.stderr)
+        self.assertIn(
+            "Next action: Check the host and data configuration", result.stderr
+        )
         self.assertNotIn("build_images", calls)
 
     def test_update_stops_after_backup_failure(self) -> None:
@@ -262,7 +268,9 @@ update_stack
             result.stderr,
         )
         self.assertIn("Completed stages: 1, 2 and 3.", result.stderr)
-        self.assertIn("Next action: Check database migration prerequisites", result.stderr)
+        self.assertIn(
+            "Next action: Check database migration prerequisites", result.stderr
+        )
         self.assertNotIn("compose up -d --wait", calls)
         self.assertNotIn("simsctl:", result.stderr)
 
@@ -298,7 +306,7 @@ update_stack
         self.assertIn("Next action: Check application service startup", result.stderr)
         self.assertNotIn("simsctl:", result.stderr)
 
-    def test_update_load_config_preserves_declaration_text(self) -> None:
+    def test_update_load_config_does_not_export_secrets_to_helpers(self) -> None:
         environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}
         result = subprocess.run(
             [
@@ -306,8 +314,19 @@ update_stack
                 "-c",
                 r"""
 source "$SIMSCTL_TEST_SCRIPT"
-load_config() { SIMS_APP_REVISION='release declare -- keep'; }
+export SIMS_SECRET_KEY=preloaded-secret
+export SIMS_CLOUDFLARE_API_TOKEN=preloaded-token
+load_config() {
+    SIMS_APP_REVISION='release declare -- keep'
+    SIMS_SECRET_KEY='loaded-secret'
+    SIMS_CLOUDFLARE_API_TOKEN='loaded-token'
+}
 update_load_config
+assert_no_secrets() {
+    [[ -z "${SIMS_SECRET_KEY+x}" ]]
+    [[ -z "${SIMS_CLOUDFLARE_API_TOKEN+x}" ]]
+}
+update_command assert_no_secrets
 printf '%s\n' "$SIMS_APP_REVISION"
 """,
             ],
