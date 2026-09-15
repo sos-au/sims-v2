@@ -697,7 +697,7 @@ detect_host_os() {
 }
 
 load_config() {
-    detect_host_os /etc/os-release
+    detect_host_os "${SIMSCTL_OS_RELEASE_PATH:-/etc/os-release}"
     [[ ! -L "$ENV_FILE" ]] || fail "deploy/.env must not be a symlink"
     [[ -f "$ENV_FILE" ]] || fail "missing deploy/.env; run deploy/setup-host.sh init"
     [[ $((8#$(stat_mode "$ENV_FILE") & 8#0077)) -eq 0 ]] || fail "deploy/.env mode is broader than 0600"

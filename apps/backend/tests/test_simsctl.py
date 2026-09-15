@@ -29,6 +29,7 @@ def _run_script(
             "SIMSCTL_DEPLOY_DIR": str(deploy),
             "SIMSCTL_LOCK_PATH": str(lock),
             "SIMSCTL_JOURNAL_PATH": str(journal),
+            "SIMSCTL_OS_RELEASE_PATH": str(deploy.parent / "os-release"),
         }
     )
     return subprocess.run(
@@ -56,6 +57,7 @@ def run_host(
 def make_deploy(tmp_path: Path) -> tuple[Path, Path, Path]:
     deploy = tmp_path / "deploy"
     deploy.mkdir()
+    (tmp_path / "os-release").write_text("ID=debian\n", encoding="utf-8")
     data = tmp_path / "data"
     backup = tmp_path / "backups"
     passphrase = tmp_path / "backup-passphrase"
