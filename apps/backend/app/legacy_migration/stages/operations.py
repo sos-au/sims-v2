@@ -1024,6 +1024,15 @@ def _import_assignments(
                 DecisionDisposition.MIGRATE.value,
                 DecisionDisposition.DEACTIVATE.value,
             }:
+                selected_event = decision.get("selected_event_id") if decision else None
+                if selected_event is not None:
+                    selected_value = str(selected_event)
+                    event_id = (
+                        str(context.target_id("sevamgmt_event", int(selected_value)))
+                        if selected_value.isdigit()
+                        else selected_value
+                    )
+                    event = session.get(Event, event_id)
                 if decision is not None and decision.get("selected_area_id") is not None:
                     area = _decision_area(
                         context,

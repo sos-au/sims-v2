@@ -1003,6 +1003,7 @@ def load_mapping_bundle(
         "source_row_hash",
         "selected_centre_id",
         "selected_area_id",
+        "selected_event_id",
         "approved_role",
         "dependent_row_ids",
         "dependent_row_hashes",
@@ -1038,6 +1039,7 @@ def load_mapping_bundle(
         "source_row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "selected_centre_id": {"type": "string", "minLength": 1},
         "selected_area_id": {"type": "string", "minLength": 1},
+        "selected_event_id": {"type": "string", "minLength": 1},
         "approved_role": {
             "enum": [
                 "CENTRE_ADMIN",
@@ -1159,6 +1161,7 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
         "source_row_hash",
         "selected_centre_id",
         "selected_area_id",
+        "selected_event_id",
         "approved_role",
         "dependent_row_ids",
         "dependent_row_hashes",
@@ -1198,7 +1201,7 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
         or re.fullmatch(r"[0-9a-f]{64}", item["source_row_hash"]) is None
     ):
         raise MappingError(f"invalid source_row_hash at {index}")
-    for key in ("selected_centre_id", "selected_area_id"):
+    for key in ("selected_centre_id", "selected_area_id", "selected_event_id"):
         if key in item and (not isinstance(item[key], str) or not item[key]):
             raise MappingError(f"invalid {key} at {index}")
     if "approved_role" in item and item["approved_role"] not in {
@@ -1309,7 +1312,18 @@ def validate_decisions(
         is_family_centre = issue_kind == "FAMILY_CENTRE_UNRESOLVED"
         is_event_mapping = issue_kind == "EVENT_MAPPING_INVALID"
         is_profile_photo = issue_kind in {"PHOTO_MEDIA_MISSING", "PHOTO_MEDIA_INVALID"}
-        if is_event_mapping:
+        if "selected_event_id" in item and (
+            not is_scope_conflict or item["resolution"] != "MIGRATE"
+        ):
+            raise MappingError(
+                "event selections are valid only for scope conflict MIGRATE decisions"
+            )
+        if item.get("selected_area_id") is not None and (
+            not is_scope_conflict or item["resolution"] not in {"MIGRATE", "DEACTIVATE"}
+        ):
+            raise MappingError(
+                "area selections are valid only for scope conflict migrate or deactivate decisions"
+            )
             if item["resolution"] not in {"MIGRATE", "ARCHIVE"}:
                 raise MappingError("event mapping exceptions require migrate or archive resolution")
             if item["resolution"] == "MIGRATE" and "corrected_end_date" not in item:

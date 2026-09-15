@@ -358,6 +358,50 @@ def test_ambiguity_decision_timestamp_field_matches_issue_kind() -> None:
         validate_decisions([missing_fold], identity, [issue])
 
 
+def test_scope_decision_can_select_a_reviewed_target_event() -> None:
+    identity = SourceIdentity("schema", "media", ("a" * 64,))
+    issue = MigrationIssue(
+        "SEVA_SCOPE_CONFLICT",
+        SourceRef("sevamgmt_seva", 1, "b" * 64),
+        dependent_row_ids=(
+            "sevamgmt_event:20",
+            "sevamgmt_seva_area_detail:1013",
+            "sevamgmt_sevadar:7453",
+        ),
+        dependent_row_hashes=("c" * 64, "d" * 64, "e" * 64),
+    )
+    decision = {
+        "issue_id": issue.issue_id,
+        "resolution": "MIGRATE",
+        "source_identity_digest": identity.digest,
+        "selected_event_id": "44",
+        "selected_area_id": "1013",
+        "dependent_row_ids": list(issue.dependent_row_ids),
+        "dependent_row_hashes": list(issue.dependent_row_hashes),
+    }
+
+    validated = validate_decisions([decision], identity, [issue])
+    assert validated[0]["selected_event_id"] == "44"
+
+
+def test_area_selection_is_rejected_for_non_scope_decisions() -> None:
+    identity = SourceIdentity("schema", "media", ("a" * 64,))
+    issue = MigrationIssue(
+        "EVENT_MAPPING_INVALID",
+        SourceRef("sevamgmt_event", 1, "b" * 64),
+    )
+    decision = {
+        "issue_id": issue.issue_id,
+        "resolution": "MIGRATE",
+        "source_identity_digest": identity.digest,
+        "corrected_end_date": "2025-01-01",
+        "selected_area_id": "1013",
+    }
+
+    with pytest.raises(MappingError, match="area selections"):
+        validate_decisions([decision], identity, [issue])
+
+
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
     import sqlite3
 

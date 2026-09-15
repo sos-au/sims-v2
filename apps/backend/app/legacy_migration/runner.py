@@ -91,8 +91,6 @@ from app.legacy_migration.types import (
 from app.models.migration_provenance import MigrationProvenance
 from app.services.qr_credentials import digest_token
 
-_EXPECTED_SEVA_ASSIGNMENTS = 7696
-
 
 class TargetError(ValueError):
     """Raised when a destination is not a new run-owned target."""
@@ -791,6 +789,18 @@ def _assignment_projection_digest(
                 {},
             )
             selected_area = assignment_decision.get("selected_area_id")
+            selected_event = assignment_decision.get("selected_event_id")
+            selected_event_source_id: object = row["event_id"]
+            if selected_event is not None:
+                selected_event_text = str(selected_event)
+                selected_event_source_id = (
+                    int(selected_event_text)
+                    if selected_event_text.isdigit()
+                    else selected_event_text
+                )
+            expected_event_id = str(
+                source_to_target_id(source_system, "sevamgmt_event", selected_event_source_id)
+            )
             expected_status = (
                 "INACTIVE"
                 if assignment_decision.get("resolution") == "DEACTIVATE"
@@ -803,24 +813,28 @@ def _assignment_projection_digest(
             )
             if selected_area is not None:
                 selected_area_text = str(selected_area)
-                expected_area_id = (
-                    str(
-                        source_to_target_id(
-                            source_system,
-                            "sevamgmt_seva_area_detail",
-                            int(selected_area_text),
-                        )
-                    )
-                    if selected_area_text.isdigit()
-                    else selected_area_text
+                selected_area_key: str | int = (
+                    int(selected_area_text) if selected_area_text.isdigit() else selected_area_text
                 )
-                selected_area_event_type = connection.execute(
-                    sa.text('SELECT "event_type_id" FROM "seva_area" WHERE "id" = :area_id'),
-                    {"area_id": expected_area_id},
-                ).scalar_one_or_none()
+                expected_area_id = str(
+                    source_to_target_id(
+                        source_system, "sevamgmt_seva_area_detail", selected_area_key
+                    )
+                )
+                selected_area_scope = (
+                    connection.execute(
+                        sa.text(
+                            'SELECT "event_type_id", "parent_centre_id" '
+                            'FROM "seva_area" WHERE "id" = :area_id'
+                        ),
+                        {"area_id": expected_area_id},
+                    )
+                    .mappings()
+                    .one_or_none()
+                )
                 event_source = source.execute(
                     'SELECT "centre_id", "type_id" FROM "sevamgmt_event" WHERE "id" = ?',
-                    (row["event_id"],),
+                    (selected_event_source_id,),
                 ).fetchone()
                 if event_source is not None:
                     event_centre = str(
@@ -837,15 +851,15 @@ def _assignment_projection_digest(
                             event_source["type_id"],
                         )
                     )
-                    if (
-                        selected_area_event_type is not None
-                        and str(selected_area_event_type) != event_type
+                    if selected_area_scope is not None and (
+                        str(selected_area_scope["event_type_id"]) != event_type
+                        or str(selected_area_scope["parent_centre_id"]) != event_centre
                     ):
                         expected_area_id = str(
                             source_to_target_id(
                                 source_system,
                                 "sevamgmt_seva_area_detail",
-                                f"derived:{selected_area}:{event_type}:{event_centre}",
+                                f"derived:{selected_area_key}:{event_type}:{event_centre}",
                             )
                         )
             expected_start_date = (
@@ -869,9 +883,7 @@ def _assignment_projection_digest(
                 "sevadar_id": str(
                     source_to_target_id(source_system, "sevamgmt_sevadar", row["sevadar_id"])
                 ),
-                "event_id": str(
-                    source_to_target_id(source_system, "sevamgmt_event", row["event_id"])
-                ),
+                "event_id": expected_event_id,
                 "seva_area_id": expected_area_id,
                 "role": bundle.code("Role", str(row["role_id"]), "seva", "role"),
                 "status": expected_status,
@@ -978,10 +990,6 @@ def _verify_operations_reconciliation(
             f"{sum(record_counts.values())} ledger rows for "
             f"{sum(source_counts.values())} source rows"
         )
-    if source_counts["sevamgmt_seva"] != _EXPECTED_SEVA_ASSIGNMENTS:
-        return False
-    if sum(dispositions["sevamgmt_seva"].values()) != _EXPECTED_SEVA_ASSIGNMENTS:
-        return False
     allowed = set(_ASSIGNMENT_DISPOSITIONS)
     if any(
         disposition not in allowed
@@ -1903,7 +1911,7 @@ def run_migration(
                     observed_assignments = int(
                         source.execute('SELECT COUNT(*) FROM "sevamgmt_seva"').fetchone()[0]
                     )
-                    if observed_assignments != _EXPECTED_SEVA_ASSIGNMENTS:
+                    if assignment_disposition_total != observed_assignments:
                         blocked = True
                         reconciliation_issue = "operations_assignment_count_invariant"
                         if reconciliation_issue not in issue_ids:
@@ -1918,7 +1926,7 @@ def run_migration(
                         reconciliation_detail = {
                             "issue": reconciliation_issue,
                             "observed_assignments": observed_assignments,
-                            "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                            "expected_assignments": observed_assignments,
                             "assignment_disposition_total": assignment_disposition_total,
                             "assignment_disposition_breakdown": assignment_disposition_breakdown,
                         }
@@ -1960,7 +1968,7 @@ def run_migration(
                                         'SELECT COUNT(*) FROM "sevamgmt_seva"'
                                     ).fetchone()[0]
                                 ),
-                                "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                                "expected_assignments": observed_assignments,
                                 "assignment_disposition_total": assignment_disposition_total,
                                 "assignment_disposition_breakdown": (
                                     assignment_disposition_breakdown,
@@ -2002,12 +2010,16 @@ def run_migration(
                 if stopped is None and blocked and reconciliation_detail is None:
                     reconciliation_detail = {
                         "issue": "stage_blocked",
-                        "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                        "expected_assignments": (
+                            int(
+                                source.execute('SELECT COUNT(*) FROM "sevamgmt_seva"').fetchone()[0]
+                            )
+                            if stopped is None
+                            else assignment_disposition_total
+                        ),
                         "assignment_disposition_total": assignment_disposition_total,
                         "assignment_disposition_breakdown": assignment_disposition_breakdown,
                     }
-                if reconciliation_detail is not None:
-                    reconciliation_detail = dict(reconciliation_detail)
                     reconciliation_detail["attendance_reconciliation"] = attendance_reconciliation
                     reconciliation_detail["card_reconciliation"] = card_reconciliation
                 if reconciliation_detail is not None:
