@@ -43,6 +43,9 @@ class DeploymentConfigurationTests(unittest.TestCase):
         self.assertIn("acme_ca {$SIMS_ACME_CA}", self.caddy)
         self.assertIn("acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}", self.caddy)
         canonical = self.caddy.split("https://{$SIMS_CANONICAL_HOST} {", 1)[1]
+        self.assertIn(
+            "\ttls {\n\t\tresolvers 1.1.1.1 8.8.8.8\n\t}", canonical
+        )
         self.assertIn("@api path /api/*", canonical)
         self.assertLess(
             canonical.index("reverse_proxy backend:8000"),
