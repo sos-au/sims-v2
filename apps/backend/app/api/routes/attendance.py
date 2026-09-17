@@ -133,7 +133,10 @@ def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
     if sevadar_status != "Active":
         raise HTTPException(
             status_code=409,
-            detail="Sevadar is not active",
+            detail=(
+                f"Sevadar status is {row.status}. Attendance can only be recorded "
+                "for an Active sevadar."
+            ),
             headers={"Cache-Control": "no-store"},
         )
 

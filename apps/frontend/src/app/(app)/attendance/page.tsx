@@ -18,6 +18,7 @@ import { Can } from "@/components/can";
 import { Avatar, Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
+import { ManualAttendance } from "@/components/attendance/manual-attendance";
 import {
   downloadAttendanceCsv,
   downloadAttendanceRegisterCsv,
@@ -328,8 +329,33 @@ export default function AttendancePage() {
         />
       </div>
 
+      <hr
+        style={{
+          border: 0,
+          borderTop: "2px solid var(--ok)",
+          opacity: 0.5,
+          margin: "0 0 18px",
+        }}
+      />
+
+      <Can permission="attendance.write" centreId={centreId}>
+        <ManualAttendance centreId={centreId} timeZone={centre?.timezone} />
+      </Can>
+
+      <hr
+        style={{
+          border: 0,
+          borderTop: "2px solid var(--ok)",
+          opacity: 0.5,
+          margin: "0 0 18px",
+        }}
+      />
+
       {/* filters */}
       <div className="card card-pad" style={{ marginBottom: 18 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 12 }}>
+          Search Attendance
+        </h2>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />

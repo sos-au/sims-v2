@@ -306,6 +306,7 @@ class SevadarListItem(SQLModel):
     last_name: Optional[str]
     gender: Optional[GenderEnum]
     mobile: Optional[str] = None
+    email: Optional[str] = None
     status: str
     role: Optional[str] = None
     centre_id: str
@@ -1223,6 +1224,7 @@ def list_sevadars(
                 last_name=last_name,
                 gender=gender,
                 mobile=mobile,
+                email=sd.email,
                 status=sd.status.value,
                 role=role,
                 centre_id=centre_id,
