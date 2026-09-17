@@ -2,13 +2,14 @@
 
 /**
  * Waitlist — sangat people waiting to be brought into active seva, ordered by
- * queue position. The row's pencil icon opens an inline "Change waitlist"
- * quick-edit modal (design parity); it links out to the full waitlist detail
- * page (contact log, planned-leave, assigned-caller chips) for anything that
- * modal can't hold.
+ * queue position. Clicking a row opens its dedicated waitlist detail page.
+ * The row's pencil icon opens an inline "Change waitlist" quick-edit modal
+ * (design parity); it links out to the full waitlist detail page (contact log,
+ * planned-leave, assigned-caller chips) for anything that modal can't hold.
  */
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
@@ -82,6 +83,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function WaitlistPage() {
+  const router = useRouter();
   const { centre, centreId } = useCentre();
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
@@ -522,7 +524,7 @@ export default function WaitlistPage() {
               const name = fullName(w.first_name, w.last_name);
               const tries = w.contact_count;
               return (
-                <tr key={w.id} style={{ cursor: "default" }}>
+                <tr key={w.id} onClick={() => router.push(`/waitlist/${w.id}`)}>
                   <td
                     onClick={(e) => e.stopPropagation()}
                     style={{ textAlign: "center" }}
@@ -659,7 +661,10 @@ export default function WaitlistPage() {
                       className="icon-btn"
                       aria-label={`Edit ${name}`}
                       title="Edit"
-                      onClick={() => setEditingId(w.id)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setEditingId(w.id);
+                      }}
                     >
                       <Icon name="edit" style={{ width: 15, height: 15 }} />
                     </button>

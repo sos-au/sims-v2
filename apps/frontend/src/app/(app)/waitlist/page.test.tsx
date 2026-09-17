@@ -1,0 +1,129 @@
+import type { ReactNode } from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import WaitlistPage from "./page";
+
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  useWaitlist: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push }),
+}));
+
+vi.mock("@/components/centre-context", () => ({
+  useCentre: () => ({
+    centre: {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    },
+    centreId: "centre-1",
+  }),
+}));
+
+vi.mock("@/components/can", () => ({
+  Can: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("@/components/icon", () => ({
+  Icon: ({ name }: { name: string }) => <span aria-hidden>{name}</span>,
+}));
+
+vi.mock("@/components/primitives", () => ({
+  Avatar: () => null,
+  Badge: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Field: ({ children }: { children: ReactNode }) => <>{children}</>,
+  GenderTag: () => null,
+  fullName: (firstName: string, lastName: string) => `${firstName} ${lastName}`,
+  inputStyle: {},
+}));
+
+vi.mock("@/components/pagination", () => ({
+  Pagination: () => null,
+}));
+
+vi.mock("@/components/waitlist/assign-to-rotation-modal", () => ({
+  AssignToRotationModal: () => null,
+}));
+
+vi.mock("@/lib/api", () => ({
+  fileUrl: (value: string | null) => value,
+}));
+
+vi.mock("@/lib/people-api", () => ({
+  downloadWaitlistListCsv: vi.fn(),
+  useWaitlist: mocks.useWaitlist,
+}));
+
+vi.mock("@/lib/waitlist-api", () => ({
+  useBulkAssignCaller: () => ({ isPending: false, mutate: vi.fn() }),
+  useBulkUpdateContactPreference: () => ({ isPending: false, mutate: vi.fn() }),
+  useCallers: () => ({ data: [] }),
+  useUpdateWaitlistEntry: () => ({ isPending: false, mutate: vi.fn() }),
+  useWaitlistEntry: () => ({ data: undefined, isLoading: false }),
+}));
+
+vi.mock("@/lib/utils", () => ({
+  formatDisplayDate: () => "1 Sep 2026",
+}));
+
+vi.mock("@/lib/with-totp-step-up", () => ({
+  withTotpStepUp: (action: () => Promise<void>) => action(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
+
+const waitlistEntry = {
+  id: "entry-1",
+  first_name: "Aditi",
+  last_name: "Shah",
+  gender: "F",
+  photo_url: null,
+  position: 1,
+  suburb: "Glenroy",
+  original_waitlisted_at: "2026-09-01T00:00:00Z",
+  wednesday_available: true,
+  is_available: true,
+  transport_mode: "OWN_CAR",
+  contact_preference: "YES",
+  contact_count: 0,
+  status: "WAITING",
+  assigned_caller: null,
+  allocation: null,
+};
+
+function renderWaitlist() {
+  mocks.useWaitlist.mockReturnValue({
+    data: { total: 1, items: [waitlistEntry], years: [] },
+    isLoading: false,
+    isFetching: false,
+  });
+  render(<WaitlistPage />);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("Waitlist list", () => {
+  it("opens the dedicated detail page when a row is clicked", () => {
+    renderWaitlist();
+
+    fireEvent.click(screen.getByRole("row", { name: /Aditi Shah/ }));
+
+    expect(mocks.push).toHaveBeenCalledWith("/waitlist/entry-1");
+  });
+
+  it("keeps the row edit action from navigating to the detail page", () => {
+    renderWaitlist();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Aditi Shah" }));
+
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+});
