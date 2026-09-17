@@ -59,7 +59,13 @@ function Field({
         style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
       >
         {label}
-        {required && <span style={{ color: "var(--discont)" }}> *</span>}
+        {required && (
+          <span aria-hidden="true" style={{ color: "var(--danger)" }}>
+            {" "}
+            *
+          </span>
+        )}
+        {required && <span className="sr-only"> (required)</span>}
       </span>
       {children}
     </label>
@@ -130,10 +136,10 @@ export default function AddSangatPage() {
     gender: Gender | null;
     waitlist: {
       on_waitlist: boolean;
-      email?: string | null;
       birth_year?: number | null;
       current_occupation?: string | null;
     };
+
     family_mode: FamilyMode;
     family_id: string;
     new_suburb: string;
@@ -147,10 +153,10 @@ export default function AddSangatPage() {
     alt_phone: "",
     waitlist: {
       on_waitlist: false,
-      email: "",
       birth_year: null,
       current_occupation: "",
     },
+
     family_mode: "new",
     family_id: "",
     new_suburb: "",
@@ -178,7 +184,6 @@ export default function AddSangatPage() {
       form.first_name,
       form.last_name,
       form.mobile,
-      form.waitlist.email,
       selectedFamilyForCentre?.suburb ?? form.new_suburb,
     ]
       .map((value) => value?.trim())
@@ -189,7 +194,6 @@ export default function AddSangatPage() {
       first_name: form.first_name,
       last_name: form.last_name,
       mobile: form.mobile,
-      email: form.waitlist.email,
       suburb: selectedFamilyForCentre?.suburb ?? form.new_suburb,
     };
   }, [
@@ -198,9 +202,9 @@ export default function AddSangatPage() {
     form.last_name,
     form.mobile,
     form.new_suburb,
-    form.waitlist.email,
     selectedFamilyForCentre?.suburb,
   ]);
+
   const { data: liveDuplicateCandidates = [] } =
     useDuplicateCandidates(duplicateLookup);
 
@@ -210,12 +214,12 @@ export default function AddSangatPage() {
     !!(form.last_name ?? "").trim() &&
     !!form.gender &&
     (!form.waitlist.on_waitlist ||
-      (!!form.waitlist.email?.trim() &&
-        form.waitlist.birth_year != null &&
+      (form.waitlist.birth_year != null &&
         !!form.waitlist.current_occupation?.trim())) &&
     (familyMode === "new"
       ? !!(form.new_suburb ?? "").trim()
       : !familyLookupError && !!familyId);
+
   const onSave = () => {
     setSubmitError(null);
     if (!centreId) return toast.error("Select a centre first");
@@ -227,8 +231,6 @@ export default function AddSangatPage() {
       return toast.error("Family name is required");
     const gender = form.gender;
     if (!gender) return toast.error("Gender is required");
-    if (form.waitlist.on_waitlist && !form.waitlist.email?.trim())
-      return toast.error("Email is required for the seva waitlist");
     if (form.waitlist.on_waitlist && form.waitlist.birth_year == null)
       return toast.error("Birth year is required for the seva waitlist");
     if (form.waitlist.on_waitlist && !form.waitlist.current_occupation?.trim())
@@ -702,14 +704,6 @@ export default function AddSangatPage() {
         {form.waitlist.on_waitlist && (
           <div className="task8-pipeline-details">
             <strong>Pipeline details</strong>
-            <Field label="Email" required>
-              <input
-                style={inputStyle}
-                type="email"
-                value={form.waitlist.email ?? ""}
-                onChange={(e) => setWaitlist({ email: e.target.value })}
-              />
-            </Field>
             <Field label="Birth year" required>
               <input
                 style={inputStyle}
@@ -735,6 +729,8 @@ export default function AddSangatPage() {
         )}
       </div>
       <DuplicateReviewDialog
+        showEmail={false}
+
         open={duplicateCandidate !== null}
         candidate={duplicateCandidate}
         candidates={duplicateCandidates}
@@ -742,7 +738,6 @@ export default function AddSangatPage() {
           first_name: form.first_name,
           last_name: form.last_name,
           mobile: form.mobile,
-          email: form.waitlist.email,
           suburb:
             familyMode === "new"
               ? form.new_suburb

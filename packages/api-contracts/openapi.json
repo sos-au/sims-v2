@@ -10838,17 +10838,6 @@
             ],
             "title": "Current Occupation"
           },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
           "on_waitlist": {
             "title": "On Waitlist",
             "type": "boolean"

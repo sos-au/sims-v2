@@ -6614,8 +6614,6 @@ export interface components {
             birth_year?: number | null;
             /** Current Occupation */
             current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             /** On Waitlist */
             on_waitlist: boolean;
         };

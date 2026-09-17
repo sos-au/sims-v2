@@ -33,7 +33,6 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
         centre.id,
         1990,
         "Engineer",
-        "a@example.com",
         "actor-id",
     )
 
@@ -41,7 +40,7 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
     assert stored.status is SevadarStatus.PIPELINE
     assert stored.birth_year == 1990
     assert stored.current_occupation == "Engineer"
-    assert stored.email == "a@example.com"
+    assert stored.email is None
     assert stored.induction_completed is False
 
 
@@ -86,7 +85,7 @@ def test_waitlist_conversion_changes_only_default_queue(session: Session):
         sangat.id,
         centre.id,
         True,
-        {"birth_year": 1990, "current_occupation": "Engineer", "email": "a@example.com"},
+        {"birth_year": 1990, "current_occupation": "Engineer"},
         user.id,
     )
     assert result.on_waitlist is True
@@ -106,7 +105,7 @@ def test_waitlist_conversion_changes_only_default_queue(session: Session):
     assert reactivated.sevadar is not None
     assert reactivated.sevadar.birth_year == 1990
     assert reactivated.sevadar.current_occupation == "Engineer"
-    assert reactivated.sevadar.email == "a@example.com"
+    assert reactivated.sevadar.email is None
 
 
 def test_under_fourteen_pipeline_requires_parent_contact(session: Session):
@@ -176,13 +175,32 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
                 "on_waitlist": True,
                 "birth_year": 1990,
                 "current_occupation": "Engineer",
-                "email": "waitlisted@example.com",
             },
         },
     )
 
     assert response.status_code == 201, response.text
     assert response.json()["sevadar"]["status"] == "Pipeline"
+    stored = session.exec(select(Sevadar).where(Sevadar.sangat_id == response.json()["id"])).one()
+    assert stored.email is None
+
+    legacy_response = authz_client.post(
+        "/api/v1/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Legacy",
+            "last_name": "Payload",
+            "gender": "FEMALE",
+            "family": {"suburb": "Carlton"},
+            "waitlist": {
+                "on_waitlist": True,
+                "birth_year": 1990,
+                "current_occupation": "Engineer",
+                "email": "legacy@example.com",
+            },
+        },
+    )
+    assert legacy_response.status_code == 422, legacy_response.text
 
 
 def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session):
@@ -226,7 +244,6 @@ def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session
                 "on_waitlist": True,
                 "birth_year": 1990,
                 "current_occupation": "Engineer",
-                "email": "existing@example.com",
             },
         },
     )
@@ -235,9 +252,8 @@ def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session
     assert response.json()["id"] == candidate.id
 
 
-@pytest.mark.parametrize("email_decision", ["KEEP_EXISTING", "LEAVE_UNCHANGED"])
-def test_reused_sangat_preserves_reviewed_existing_email(
-    authz_client, session: Session, email_decision: str
+def test_reused_sangat_preserves_existing_email_without_waitlist_email(
+    authz_client, session: Session
 ):
     from app.models.waitlist import WaitlistType
 
@@ -282,15 +298,11 @@ def test_reused_sangat_preserves_reviewed_existing_email(
             "duplicate_action": "USE_EXISTING",
             "duplicate_candidate_id": candidate.id,
             "duplicate_score": 100,
-            "duplicate_field_decisions": {
-                "name": "KEEP_EXISTING",
-                "email": email_decision,
-            },
+            "duplicate_field_decisions": {"name": "KEEP_EXISTING"},
             "waitlist": {
                 "on_waitlist": True,
                 "birth_year": 1990,
                 "current_occupation": "Submitted occupation",
-                "email": "submitted@example.com",
             },
         },
     )
