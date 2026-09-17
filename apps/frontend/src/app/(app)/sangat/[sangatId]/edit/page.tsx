@@ -121,7 +121,6 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     comments: sangat.comments ?? "",
     waitlist: {
       on_waitlist: sangat.on_waitlist,
-      email: undefined,
       birth_year: undefined,
       current_occupation: undefined,
     },
@@ -206,8 +205,6 @@ function EditSangatForm({
       waitlist?.on_waitlist &&
       !sangat.sevadar?.has_active_seva &&
       !sangat.sevadar;
-    if (requiresPipelineFields && !waitlist?.email?.trim())
-      return toast.error("Email is required for the seva waitlist");
     if (requiresPipelineFields && waitlist?.birth_year == null)
       return toast.error("Birth year is required for the seva waitlist");
     if (requiresPipelineFields && !waitlist?.current_occupation?.trim())
@@ -433,14 +430,6 @@ function EditSangatForm({
         {form.waitlist?.on_waitlist && (
           <div className="task8-pipeline-details">
             <strong style={{ fontSize: 13 }}>Pipeline details</strong>
-            <Field label="Email" required>
-              <input
-                style={inputStyle}
-                type="email"
-                value={form.waitlist.email ?? ""}
-                onChange={(e) => setWaitlist({ email: e.target.value })}
-              />
-            </Field>
             <Field label="Birth year" required>
               <input
                 style={inputStyle}

@@ -36,6 +36,7 @@ type Props = {
   onConfirm: (review: DuplicateReviewInput) => void;
   submitting?: boolean;
   conflictMessage?: string | null;
+  showEmail?: boolean;
 };
 
 const FIELDS = [
@@ -94,6 +95,7 @@ function DuplicateReviewDialogContent({
   onConfirm,
   submitting = false,
   conflictMessage = null,
+  showEmail = true,
 }: Props) {
   const candidateList = candidates.length
     ? candidates
@@ -111,6 +113,9 @@ function DuplicateReviewDialogContent({
   const candidate =
     candidateList.find((item) => item.candidate_id === selectedId) ||
     candidateList[0];
+  const fields = showEmail
+    ? FIELDS
+    : FIELDS.filter(([field]) => field !== "email");
 
   if (!candidate) return null;
 
@@ -222,7 +227,7 @@ function DuplicateReviewDialogContent({
               <strong role="columnheader">Existing / submitted</strong>
               {reviewMode && <strong>Decision</strong>}
             </div>
-            {FIELDS.map(([field, label]) => (
+            {fields.map(([field, label]) => (
               <div className="task8-duplicate-row" role="row" key={field}>
                 <strong role="rowheader">{label}</strong>
                 <span role="cell" className="task8-duplicate-value-pair">

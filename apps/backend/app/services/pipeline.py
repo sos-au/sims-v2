@@ -25,7 +25,7 @@ class BlockedSevadarError(PipelineError):
 
 
 class MissingPipelineFieldsError(PipelineError):
-    """A waitlist conversion does not contain its required three fields."""
+    """A waitlist conversion does not contain its required two fields."""
 
 
 @dataclass(frozen=True)
@@ -41,36 +41,30 @@ class WaitlistResult:
 def _pipeline_values(
     birth_year: int | None,
     occupation: str | None,
-    email: str | None,
-) -> tuple[int | None, str | None, str | None]:
+) -> tuple[int | None, str | None]:
     return (
         birth_year,
         occupation.strip() if isinstance(occupation, str) else occupation,
-        email.strip() if isinstance(email, str) else email,
     )
 
 
 def _require_pipeline_values(
     birth_year: int | None,
     occupation: str | None,
-    email: str | None,
-) -> tuple[int, str, str]:
-    birth_year, occupation, email = _pipeline_values(birth_year, occupation, email)
+) -> tuple[int, str]:
+    birth_year, occupation = _pipeline_values(birth_year, occupation)
     missing = []
     if birth_year is None:
         missing.append("birth_year")
     if not occupation:
         missing.append("current_occupation")
-    if not email:
-        missing.append("email")
     if missing:
         raise MissingPipelineFieldsError(
             "Complete these waitlist fields before adding the person: " + ", ".join(missing)
         )
     assert birth_year is not None
     assert occupation
-    assert email
-    return birth_year, occupation, email
+    return birth_year, occupation
 
 
 def _active_seva_exists(db: Session, sevadar_id: str) -> bool:
@@ -214,14 +208,13 @@ def create_pipeline_for_sangat(
     centre_id: str,
     birth_year: int | None,
     occupation: str | None,
-    email: str | None,
     actor_id: str,
 ) -> Sevadar:
     """Create or update the single linked Pipeline record for a Sangat person."""
     sangat = db.get(Sangat, sangat_id)
     if sangat is None or sangat.centre_id != centre_id:
         raise PipelineError("Sangat person does not belong to this centre.")
-    birth_year, occupation, email = _require_pipeline_values(birth_year, occupation, email)
+    birth_year, occupation = _require_pipeline_values(birth_year, occupation)
     sevadar = db.exec(select(Sevadar).where(Sevadar.sangat_id == sangat_id)).first()
     if sevadar is None:
         sevadar = Sevadar(
@@ -229,7 +222,6 @@ def create_pipeline_for_sangat(
             status=SevadarStatus.PIPELINE,
             birth_year=birth_year,
             current_occupation=occupation,
-            email=email,
             created_by=actor_id,
             updated_by=actor_id,
         )
@@ -242,7 +234,6 @@ def create_pipeline_for_sangat(
         sevadar.status = SevadarStatus.PIPELINE
     sevadar.birth_year = birth_year
     sevadar.current_occupation = occupation
-    sevadar.email = email
     sevadar.updated_by = actor_id
     db.add(sevadar)
     db.flush()
@@ -281,21 +272,18 @@ def apply_waitlist_checkbox(
             "current_occupation",
             fields.get("occupation", sevadar.current_occupation if sevadar else None),
         )
-        email = fields.get("email", sevadar.email if sevadar else None)
         sevadar = create_pipeline_for_sangat(
             db,
             sangat_id,
             centre_id,
             birth_year,
             occupation,
-            email,
             actor_id,
         )
     else:
         for field, value in (
             ("birth_year", fields.get("birth_year")),
             ("current_occupation", fields.get("current_occupation", fields.get("occupation"))),
-            ("email", fields.get("email")),
         ):
             if value is not None:
                 setattr(sevadar, field, value.strip() if isinstance(value, str) else value)

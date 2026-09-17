@@ -47,6 +47,26 @@ describe("DuplicateReviewDialog", () => {
       expect.objectContaining({ action: "CREATE_SEPARATE", score: 90 }),
     );
   });
+
+  it("can hide Email for the Sangat workflow", async () => {
+    render(
+      <DuplicateReviewDialog
+        open
+        candidate={candidate}
+        submitted={{ first_name: "Submitted", last_name: "Candidate" }}
+        centreId="centre-1"
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+        showEmail={false}
+      />,
+    );
+
+    expect(
+      screen.queryByText("Email", { exact: true }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use existing" }));
+    expect(screen.queryByLabelText("Email decision")).not.toBeInTheDocument();
+  });
   it("keeps existing and submitted labels in every comparison row", () => {
     render(
       <DuplicateReviewDialog

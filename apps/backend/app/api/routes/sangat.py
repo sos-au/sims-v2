@@ -182,7 +182,6 @@ class SangatWaitlistPayload(SQLModel):
     model_config = ConfigDict(extra="forbid")
 
     on_waitlist: bool
-    email: Optional[str] = None
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
 
@@ -1248,9 +1247,9 @@ def create_sangat(
         "first_name": body.first_name,
         "last_name": body.last_name,
         "mobile": body.mobile,
-        "email": body.waitlist.email if body.waitlist is not None else None,
         "suburb": suburb,
     }
+
     candidates = find_duplicate_candidates(db, submitted)
     threshold = effective_duplicate_threshold(db, body.centre_id)
 
@@ -1328,14 +1327,6 @@ def create_sangat(
                 text(f"UPDATE sangat SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :sid"),
                 {**updates, "sid": selected.candidate_id},
             )
-        if decisions.get("email") == "USE_SUBMITTED" and submitted["email"]:
-            db.execute(
-                text(
-                    "UPDATE sevadar SET email=:email, updated_by=:uid, "
-                    "updated_at=CURRENT_TIMESTAMP WHERE sangat_id=:sid"
-                ),
-                {"email": submitted["email"], "uid": current_user.id, "sid": selected.candidate_id},
-            )
         if decisions.get("suburb") == "USE_SUBMITTED" and suburb:
             set_family_suburb_for_sangat(
                 db,
@@ -1376,12 +1367,6 @@ def create_sangat(
                 for key in ("birth_year", "current_occupation")
                 if key in waitlist
             }
-            email_decision = decisions.get("email")
-            if email_decision in {"KEEP_EXISTING", "LEAVE_UNCHANGED"}:
-                if selected.email is not None:
-                    waitlist_fields["email"] = selected.email
-            elif "email" in waitlist:
-                waitlist_fields["email"] = waitlist["email"]
             _apply_waitlist_request(
                 db,
                 sangat_id=selected.candidate_id,
@@ -1390,6 +1375,7 @@ def create_sangat(
                 fields=waitlist_fields,
                 actor_id=current_user.id,
             )
+
         db.commit()
         return _build_sangat_detail(db, selected.candidate_id)
     if body.family_id:
@@ -1509,11 +1495,12 @@ def create_sangat(
             on_waitlist=bool(waitlist["on_waitlist"]),
             fields={
                 key: waitlist[key]
-                for key in ("birth_year", "current_occupation", "email")
+                for key in ("birth_year", "current_occupation")
                 if key in waitlist
             },
             actor_id=current_user.id,
         )
+
     db.commit()
     return _build_sangat_detail(db, new_sangat_id)
 
@@ -1641,7 +1628,7 @@ def update_sangat(
             on_waitlist=bool(waitlist["on_waitlist"]),
             fields={
                 key: waitlist[key]
-                for key in ("birth_year", "current_occupation", "email")
+                for key in ("birth_year", "current_occupation")
                 if key in waitlist
             },
             actor_id=current_user.id,

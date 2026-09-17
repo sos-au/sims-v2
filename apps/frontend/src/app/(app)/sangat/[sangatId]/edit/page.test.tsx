@@ -260,10 +260,13 @@ describe("Sangat edit form", () => {
       screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
     );
     expect(screen.getByText("Pipeline details")).toBeInTheDocument();
-    fireEvent.change(
-      screen.getByText("Email").closest("label")!.querySelector("input")!,
-      { target: { value: "aditi@example.com" } },
-    );
+    expect(screen.queryByText("Email")).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Birth year/).closest("label"),
+    ).toHaveTextContent("*");
+    expect(
+      screen.getByLabelText(/Current occupation/).closest("label"),
+    ).toHaveTextContent("*");
     fireEvent.change(
       screen.getByText("Birth year").closest("label")!.querySelector("input")!,
       { target: { value: "1990" } },
@@ -282,7 +285,6 @@ describe("Sangat edit form", () => {
         expect.objectContaining({
           waitlist: {
             on_waitlist: true,
-            email: "aditi@example.com",
             birth_year: 1990,
             current_occupation: "Engineer",
           },
