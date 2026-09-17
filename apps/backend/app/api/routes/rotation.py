@@ -24,7 +24,9 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
+from pydantic import Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
@@ -39,6 +41,7 @@ from app.api.deps import (
 )
 from app.core.time import utc_now
 from app.models.rotation import (
+    OPEN_CYCLE_STATUSES,
     CycleStatus,
     LeadFeedbackCreate,
     ProposalAction,
@@ -113,8 +116,8 @@ class CycleCreateRequest(SQLModel):
 
     centre_id: str
     category_area_id: str
-    cycle_year: int
-    name: Optional[str] = None
+    cycle_year: int = Field(ge=2000, le=2100)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     opens_at: Optional[date] = None
     target_close_at: Optional[date] = None
     notes: Optional[str] = None
@@ -255,6 +258,27 @@ def list_categories(
     return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas if a.is_active]
 
 
+def _open_cycle_for_key(db, *, centre_id: str, category_area_id: str, cycle_year: int):
+    return db.exec(
+        select(RotationCycle).where(
+            RotationCycle.centre_id == centre_id,
+            RotationCycle.category_area_id == category_area_id,
+            RotationCycle.cycle_year == cycle_year,
+            RotationCycle.status.in_(OPEN_CYCLE_STATUSES),
+        )
+    ).first()
+
+
+def _cycle_conflict(cycle: RotationCycle) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            f"Rotation cycle '{cycle.name}' is still {cycle.status.value} for this "
+            "centre/category/year. Confirm it before starting another."
+        ),
+    )
+
+
 @router.post(
     "/cycles",
     response_model=CycleSummary,
@@ -287,19 +311,14 @@ def create_cycle(
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
 
-    # Check unique constraint
-    existing = db.exec(
-        select(RotationCycle).where(
-            RotationCycle.centre_id == body.centre_id,
-            RotationCycle.category_area_id == body.category_area_id,
-            RotationCycle.cycle_year == body.cycle_year,
-        )
-    ).first()
+    existing = _open_cycle_for_key(
+        db,
+        centre_id=body.centre_id,
+        category_area_id=body.category_area_id,
+        cycle_year=body.cycle_year,
+    )
     if existing is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A rotation cycle already exists for this centre/category/year.",
-        )
+        raise _cycle_conflict(existing)
 
     name = body.name or f"{centre.name} {cat_area.name} {body.cycle_year} Rotation"
 
@@ -316,7 +335,20 @@ def create_cycle(
         updated_by=current_user.id,
     )
     db.add(cycle)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        # The pre-check is only advisory; the database index arbitrates races.
+        db.rollback()
+        existing = _open_cycle_for_key(
+            db,
+            centre_id=body.centre_id,
+            category_area_id=body.category_area_id,
+            cycle_year=body.cycle_year,
+        )
+        if existing is not None:
+            raise _cycle_conflict(existing) from exc
+        raise
     audit_service.record_registered(
         db,
         action="rotation.cycle_create",

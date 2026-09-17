@@ -4,6 +4,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
+from sqlalchemy import Index, text
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
 
 from app.core.time import UTCDateTime
@@ -16,6 +17,10 @@ class CycleStatus(str, Enum):
     IN_REVIEW = "IN_REVIEW"
     CONFIRMED = "CONFIRMED"
     COMPLETE = "COMPLETE"
+
+
+OPEN_CYCLE_STATUSES: tuple[CycleStatus, ...] = (CycleStatus.DRAFT, CycleStatus.IN_REVIEW)
+OPEN_CYCLE_PREDICATE = "status IN ('DRAFT', 'IN_REVIEW')"
 
 
 class ProposalAction(str, Enum):
@@ -45,7 +50,15 @@ class RecommendedAction(str, Enum):
 class RotationCycle(AuditBase, table=True):
     __tablename__ = "rotation_cycle"
     __table_args__ = (
-        UniqueConstraint("centre_id", "category_area_id", "cycle_year", name="uq_rotation_cycle"),
+        Index(
+            "uq_rotation_cycle_open",
+            "centre_id",
+            "category_area_id",
+            "cycle_year",
+            unique=True,
+            sqlite_where=text(OPEN_CYCLE_PREDICATE),
+            postgresql_where=text(OPEN_CYCLE_PREDICATE),
+        ),
     )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
