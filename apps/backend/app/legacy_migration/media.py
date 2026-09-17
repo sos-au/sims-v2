@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
+
+from PIL import Image
+
+from app.services.headshots import normalise_headshot_bytes
 
 DEFAULT_COPY_CHUNK_SIZE = 1024 * 1024
 DEFAULT_MAX_MEDIA_BYTES = 100 * 1024 * 1024
@@ -26,6 +31,13 @@ class MediaCopyResult:
     destination: Path
     content_type: str | None = None
     reused: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NormalisedMedia:
+    data: bytes
+    sha256: str
+    size: int
 
 
 def safe_media_path(value: str | os.PathLike[str]) -> PurePosixPath:
@@ -195,6 +207,106 @@ def _hash_existing(path: Path, *, chunk_size: int, max_bytes: int) -> tuple[str,
         raise MediaCopyError(f"cannot read destination media: {error}") from error
 
 
+def normalise_media_file(
+    source_root: Path,
+    relative_path: str | os.PathLike[str],
+    *,
+    max_bytes: int = DEFAULT_MAX_MEDIA_BYTES,
+) -> NormalisedMedia:
+    """Read one source image safely and return canonical JPEG bytes."""
+    if max_bytes < 1:
+        raise ValueError("media size bound must be positive")
+    relative = safe_media_path(relative_path)
+    source = _root(source_root)
+    try:
+        fd, info = _open_source(source, relative)
+        try:
+            if info.st_size > max_bytes:
+                raise MediaCopyError("media file exceeds the configured size bound")
+            raw = bytearray()
+            while True:
+                chunk = os.read(fd, min(DEFAULT_COPY_CHUNK_SIZE, max_bytes - len(raw) + 1))
+                if not chunk:
+                    break
+                raw.extend(chunk)
+                if len(raw) > max_bytes:
+                    raise MediaCopyError("media file exceeds the configured size bound")
+        finally:
+            os.close(fd)
+    except (OSError, MediaCopyError) as error:
+        if isinstance(error, MediaCopyError):
+            raise
+        raise MediaCopyError(f"cannot read source media: {error}") from error
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            allow_multiframe = image.format == "MPO"
+        data = normalise_headshot_bytes(bytes(raw), allow_multiframe=allow_multiframe)
+    except Exception as error:
+        raise MediaCopyError(f"cannot process media content: {relative.name}") from error
+    return NormalisedMedia(data, hashlib.sha256(data).hexdigest(), len(data))
+
+
+def write_media_bytes(
+    data: bytes,
+    destination_root: Path,
+    destination_relative_path: str | os.PathLike[str],
+    *,
+    expected_sha256: str | None = None,
+    expected_size: int | None = None,
+    max_bytes: int = DEFAULT_MAX_MEDIA_BYTES,
+) -> MediaCopyResult:
+    """Write transformed bytes atomically and verify the installed blob."""
+    if max_bytes < 1:
+        raise ValueError("media size bound must be positive")
+    if len(data) > max_bytes:
+        raise MediaCopyError("media file exceeds the configured size bound")
+    if expected_size is not None and (expected_size < 0 or expected_size > max_bytes):
+        raise MediaCopyError("expected media size is outside the configured bound")
+    digest = hashlib.sha256(data).hexdigest()
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise MediaCopyError("media digest does not match expected content")
+    if expected_size is not None and len(data) != expected_size:
+        raise MediaCopyError("media size does not match expected content")
+    relative = safe_media_path(destination_relative_path)
+    destination = _safe_destination(Path(destination_root), relative)
+    if destination.exists() and not destination.is_symlink():
+        existing_hash, existing_size = _hash_existing(
+            destination,
+            chunk_size=DEFAULT_COPY_CHUNK_SIZE,
+            max_bytes=max_bytes,
+        )
+        if existing_hash == digest and existing_size == len(data):
+            return MediaCopyResult(relative.as_posix(), digest, len(data), destination, reused=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.",
+            dir=destination.parent,
+        )
+        temporary = Path(temporary_name)
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, destination)
+        temporary = None
+    except OSError as error:
+        raise MediaCopyError(f"cannot write destination media: {error}") from error
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    installed_hash, installed_size = _hash_existing(
+        destination,
+        chunk_size=DEFAULT_COPY_CHUNK_SIZE,
+        max_bytes=max_bytes,
+    )
+    if installed_hash != digest or installed_size != len(data):
+        destination.unlink(missing_ok=True)
+        raise MediaCopyError("installed media failed post-write verification")
+    return MediaCopyResult(relative.as_posix(), digest, len(data), destination)
+
+
 def copy_media_file(
     source_root: Path,
     relative_path: str | os.PathLike[str],
@@ -303,9 +415,12 @@ __all__ = [
     "DEFAULT_COPY_CHUNK_SIZE",
     "DEFAULT_MAX_MEDIA_BYTES",
     "MediaCopyError",
+    "NormalisedMedia",
     "canonical_media_ledger_path",
     "validate_media_content",
     "MediaCopyResult",
+    "normalise_media_file",
+    "write_media_bytes",
     "copy_media_file",
     "copy_referenced_media",
     "safe_media_path",

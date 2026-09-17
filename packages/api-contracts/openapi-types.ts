@@ -9785,7 +9785,9 @@ export interface operations {
     };
     serve_file_api_v1_files__file_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                variant?: "master" | "card_print" | "profile" | "thumbnail";
+            };
             header?: never;
             path: {
                 file_id: string;

@@ -6,7 +6,7 @@ import hashlib
 import io
 import logging
 
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -15,23 +15,84 @@ from app.models.base import new_uuid
 from app.models.file import File
 from app.storage import get_storage
 
+HEADSHOT_MASTER_SIZE = (800, 1000)
+HEADSHOT_MAX_PIXELS = 40_000_000
 HEADSHOT_VARIANTS: dict[str, tuple[int, int]] = {
-    "card_print": (800, 1000),
+    "card_print": HEADSHOT_MASTER_SIZE,
     "profile": (400, 500),
     "thumbnail": (160, 200),
 }
 _JPEG_QUALITY = 85
+Image.MAX_IMAGE_PIXELS = HEADSHOT_MAX_PIXELS
 logger = logging.getLogger(__name__)
 
 
-def _variant_bytes(master_data: bytes, variant: str, size: tuple[int, int]) -> bytes:
+def normalise_headshot_bytes(
+    raw: bytes,
+    *,
+    size: tuple[int, int] = HEADSHOT_MASTER_SIZE,
+    crop: tuple[float, float, float, float] | None = None,
+    allow_multiframe: bool = False,
+) -> bytes:
+    """Decode one image and emit an oriented, centre-cropped JPEG."""
+    if not raw:
+        raise ValueError("headshot image is empty")
+    try:
+        with Image.open(io.BytesIO(raw)) as source:
+            source_width, source_height = source.size
+            if source_width * source_height > HEADSHOT_MAX_PIXELS:
+                raise ValueError("headshot image is too large")
+            if getattr(source, "n_frames", 1) > 1 and not allow_multiframe:
+                raise ValueError("animated headshot images are not supported")
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            if crop is not None:
+                x, y, width, height = crop
+                image_width, image_height = image.size
+                image = image.crop(
+                    (
+                        round(x * image_width),
+                        round(y * image_height),
+                        round((x + width) * image_width),
+                        round((y + height) * image_height),
+                    )
+                )
+            image = ImageOps.fit(
+                image,
+                size,
+                method=Image.Resampling.LANCZOS,
+                centering=(0.5, 0.5),
+            )
+            output = io.BytesIO()
+            image.save(output, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
+            return output.getvalue()
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError("could not process headshot image") from error
+
+
+def headshot_variant_bytes(master_data: bytes, variant: str) -> bytes:
+    """Render one named derivative from canonical master bytes."""
+    try:
+        size = HEADSHOT_VARIANTS[variant]
+    except KeyError as error:
+        raise ValueError(f"unknown headshot variant: {variant}") from error
     if variant == "card_print":
         return master_data
-    with Image.open(io.BytesIO(master_data)) as source:
-        image = source.convert("RGB").resize(size, Image.Resampling.LANCZOS)
-        output = io.BytesIO()
-        image.save(output, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
-        return output.getvalue()
+    try:
+        with Image.open(io.BytesIO(master_data)) as source:
+            if source.size[0] * source.size[1] > HEADSHOT_MAX_PIXELS:
+                raise ValueError("headshot image is too large")
+            if getattr(source, "n_frames", 1) > 1:
+                raise ValueError("animated headshot images are not supported")
+            image = source.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            image.save(output, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
+            return output.getvalue()
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError("could not process headshot variant") from error
 
 
 def _active_variants(db: Session, master_id: str) -> list[File]:
@@ -94,7 +155,7 @@ def ensure_headshot_derivatives(
     replaced: list[tuple[str, bytes]] = []
     try:
         for variant, size in HEADSHOT_VARIANTS.items():
-            data = _variant_bytes(master_data, variant, size)
+            data = headshot_variant_bytes(master_data, variant)
             checksum = hashlib.sha256(data).hexdigest()
             row = existing.get(variant)
             if row is None:

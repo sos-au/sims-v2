@@ -126,6 +126,7 @@ def _to_read(
     simsv1_card_id: str | None = None,
     sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
+    photo_variant: str = "profile",
 ) -> IdCardRead:
     if first_name is None:
         row = db.execute(
@@ -168,7 +169,7 @@ def _to_read(
         sevadar_last_name=last_name,
         simsv1_sevadar_id=simsv1_sevadar_id,
         simsv1_card_id=simsv1_card_id,
-        photo_url=_photo_url(photo_file_id),
+        photo_url=_photo_url(photo_file_id, photo_variant),
     )
 
 
@@ -711,6 +712,7 @@ def list_id_cards(
                 simsv1_sevadar_id=row[4],
                 simsv1_card_id=row[5],
                 photo_file_id=row[6],
+                photo_variant="thumbnail",
                 sevadar_human_ref=sevadar_refs.get(row[1]),
             )
         )

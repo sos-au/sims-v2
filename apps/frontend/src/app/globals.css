@@ -3866,6 +3866,20 @@ h2.sec,
 .qr-check-in-surface .qr-check-in-person {
   text-align: center;
 }
+.qr-check-in-surface .qr-check-in-person-photo {
+  display: block;
+  width: min(100%, 400px);
+  aspect-ratio: 4 / 5;
+  margin-inline: auto;
+  border-radius: 12px;
+  overflow: hidden;
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  .qr-check-in-surface .qr-check-in-person-photo {
+    width: auto;
+    height: min(42dvh, 300px);
+  }
+}
 .qr-check-in-surface .qr-check-in-person-name {
   display: block;
   margin-top: 12px;

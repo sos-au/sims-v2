@@ -431,6 +431,65 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
     assert authz_client.get(f"{API}/files/{derivative.id}").status_code == 404
 
 
+def test_centre_admin_can_read_requested_photo_variant(
+    authz_client,
+    session,
+    monkeypatch,
+):
+    centre = _make_centre(session, "FV", "File Variant Centre")
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
+    master = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo",
+        storage_key="sangat/master.jpg",
+        content_type="image/jpeg",
+        variant="master",
+    )
+    session.add(master)
+    session.commit()
+    derivative = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo_profile",
+        storage_key="sangat/profile.jpg",
+        content_type="image/jpeg",
+        variant="profile",
+        source_file_id=master.id,
+        image_width=400,
+        image_height=500,
+    )
+    session.add(derivative)
+    sevadar.photo_file_id = master.id
+    session.add(sevadar)
+    user = _make_user(session, "file-variant@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    authz_client.set_user(user)
+    seen: list[str] = []
+
+    def open_file(file: File):
+        seen.append(file.id)
+        return io.BytesIO(b"profile" if file.id == derivative.id else b"master"), "image/jpeg"
+
+    monkeypatch.setattr("app.api.routes.files.open_file", open_file)
+
+    response = authz_client.get(f"{API}/files/{master.id}?variant=profile")
+
+    assert response.status_code == 200
+    assert response.content == b"profile"
+    assert seen == [derivative.id]
+
+    derivative.deleted_at = utc_now()
+    session.add(derivative)
+    session.commit()
+    fallback = authz_client.get(f"{API}/files/{master.id}?variant=profile")
+
+    assert fallback.status_code == 200
+    assert fallback.content == b"master"
+    assert seen == [derivative.id, master.id]
+
+
 def test_centre_admin_cannot_assign_family_across_centres(authz_client, session):
     centre_x = _make_centre(session, "AX", "Assignment Centre X")
     centre_y = _make_centre(session, "AY", "Assignment Centre Y")

@@ -126,7 +126,7 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
         human_ref=references.get(sevadar_id),
         simsv1_sevadar_id=row.simsv1_sevadar_id,
         simsv1_card_id=row.simsv1_card_id,
-        photo_url=photo_url(row.photo_file_id),
+        photo_url=photo_url(row.photo_file_id, "profile"),
     )
 
 

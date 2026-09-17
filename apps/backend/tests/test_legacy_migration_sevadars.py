@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -9,7 +11,9 @@ from pathlib import Path
 from typing import Iterator
 
 import pytest
+from PIL import Image
 
+from app.legacy_migration.context import source_to_target_id
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 from app.legacy_migration.mappings import MappingBundle, source_identity_for
 from app.legacy_migration.runner import run_migration
@@ -24,6 +28,87 @@ from app.services.qr_credentials import digest_token
 from tests.helpers.legacy_database import build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
+
+
+def test_profile_photo_derivatives_are_migrated_from_normalised_master(
+    tmp_path: Path,
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    source_photo = fixture.media_root / "photos" / "600.jpg"
+    output = io.BytesIO()
+    Image.new("RGB", (1600, 800), (120, 80, 40)).save(output, format="JPEG")
+    source_photo.write_bytes(output.getvalue())
+    (fixture.media_root / "photos" / "600.bin").unlink()
+    with _connection(fixture.database_path) as connection:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar SET image = ? WHERE id = ?",
+            ("photos/600.jpg", 600),
+        )
+        connection.commit()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    target_id = str(source_to_target_id("legacy-django", "sevamgmt_sevadar", 600))
+    with _connection(result.target_db) as connection:
+        rows = connection.execute(
+            "SELECT id, variant, source_file_id, storage_key, checksum, size_bytes, "
+            "image_width, image_height FROM file WHERE entity_id = ? ORDER BY variant",
+            (target_id,),
+        ).fetchall()
+        sevadar = connection.execute(
+            "SELECT photo_file_id FROM sevadar WHERE id = ?", (target_id,)
+        ).fetchone()
+    assert result.status is RunStatus.BLOCKED
+    assert {(row["variant"], row["image_width"], row["image_height"]) for row in rows} == {
+        ("master", 800, 1000),
+        ("card_print", 800, 1000),
+        ("profile", 400, 500),
+        ("thumbnail", 160, 200),
+    }
+    master = next(row for row in rows if row["variant"] == "master")
+    assert sevadar["photo_file_id"] == master["id"]
+    assert all(row["source_file_id"] == master["id"] for row in rows if row["variant"] != "master")
+    media_root = result.target_db.parent.parent / "target" / "media"
+    with Image.open(media_root / master["storage_key"]) as image:
+        assert image.format == "JPEG"
+        assert image.size == (800, 1000)
+    assert all((media_root / row["storage_key"]).is_file() for row in rows)
+
+    references = json.loads((result.target_db.parent.parent / "media-references.json").read_text())[
+        "sevadar_photo"
+    ]
+    migrated = next(item for item in references if item["source_primary_key"] == 600)
+    assert migrated["sha256"] == hashlib.sha256(source_photo.read_bytes()).hexdigest()
+    assert migrated["size"] == source_photo.stat().st_size
+    assert migrated["stored_sha256"] == master["checksum"]
+    assert migrated["stored_size"] == master["size_bytes"]
+    assert migrated["transformed"] is True
+    blob_digests = {
+        json.loads(line)["sha256"]
+        for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
+        if line and '"source_kind":"blob"' in line
+    }
+    assert {row["checksum"] for row in rows} <= blob_digests
+
+
+def test_animated_profile_photo_is_reported_as_reviewable(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    output = io.BytesIO()
+    first = Image.new("RGB", (800, 1000), (120, 80, 40))
+    second = Image.new("RGB", (800, 1000), (40, 80, 120))
+    first.save(output, format="GIF", save_all=True, append_images=[second], loop=0)
+    (fixture.media_root / "photos" / "600.bin").write_bytes(output.getvalue())
+
+    with _connection(fixture.database_path) as connection:
+        bundle = MappingBundle.load(source_connection=connection)
+        issues = sevadars_decision_issues(connection, bundle, fixture.media_root)
+
+    issue = next(
+        item
+        for item in issues
+        if item.source.source_primary_key == 600 and item.kind == "PHOTO_MEDIA_INVALID"
+    )
+    assert issue.kind == "PHOTO_MEDIA_INVALID"
 
 
 @contextmanager
@@ -140,7 +225,7 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
         for line in (result.target_db.parent.parent / "media-ledger.jsonl").read_text().splitlines()
     ]
     assert sum(record["source_kind"] == "database" for record in media_records) == 3
-    assert sum(record["source_kind"] == "blob" for record in media_records) == 1
+    assert sum(record["source_kind"] == "unreferenced" for record in media_records) == 1
 
 
 def test_sevadar_projection_ids_and_qr_digests_are_deterministic(tmp_path: Path) -> None:

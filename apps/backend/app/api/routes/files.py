@@ -14,8 +14,9 @@ Profile photos stay ``inline`` without a presentation name.
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from starlette.background import BackgroundTask
@@ -33,6 +34,28 @@ from app.services.presentation_filenames import (
 router = APIRouter(prefix="/files", tags=["files"])
 
 
+def _resolve_photo_variant(db: SessionDep, file: File, variant: str) -> File:
+    if (
+        variant == "master"
+        or file.variant != "master"
+        or file.entity_type != "sevadar"
+        or file.document_type != "profile_photo"
+    ):
+        return file
+    derivative_id = db.execute(
+        text(
+            "SELECT id FROM file "
+            "WHERE source_file_id = :source_file_id "
+            "AND variant = :variant AND deleted_at IS NULL"
+        ),
+        {"source_file_id": file.id, "variant": variant},
+    ).scalar()
+    if derivative_id is None:
+        return file
+    derivative = db.get(File, derivative_id)
+    return derivative if derivative is not None else file
+
+
 @router.get("/{file_id}")
 def serve_file(
     *,
@@ -40,9 +63,14 @@ def serve_file(
     access: CurrentAccess,
     current_user: CurrentUser,
     file_id: str = Path(min_length=1, max_length=36),
+    variant: Literal["master", "card_print", "profile", "thumbnail"] = Query(default="master"),
 ) -> StreamingResponse:
-    f = db.get(File, file_id)
-    if f is None or f.deleted_at is not None or f.entity_type not in {"sevadar", "family"}:
+    requested = db.get(File, file_id)
+    if (
+        requested is None
+        or requested.deleted_at is not None
+        or requested.entity_type not in {"sevadar", "family"}
+    ):
         _record_file_access(
             db,
             actor_id=current_user.id,
@@ -51,6 +79,7 @@ def serve_file(
             reason="not_found",
         )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    f = _resolve_photo_variant(db, requested, variant)
 
     owner_centre: str | None = None
     if f.entity_type == "sevadar":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import sqlite3
@@ -10,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from sqlalchemy import event
 from sqlmodel import Session, create_engine, select
 
@@ -21,8 +23,10 @@ from app.legacy_migration.media import (
     MediaCopyError,
     canonical_media_ledger_path,
     copy_media_file,
+    normalise_media_file,
     safe_media_path,
     validate_media_content,
+    write_media_bytes,
 )
 from app.legacy_migration.runner import (
     TargetError,
@@ -48,6 +52,63 @@ from app.storage.local import LocalDiskStorage
 from tests.helpers.legacy_database import build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
+
+
+def _jpeg_bytes(size: tuple[int, int]) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", size, (120, 80, 40)).save(output, format="JPEG")
+    return output.getvalue()
+
+
+def test_normalise_media_file_returns_canonical_jpeg_metadata(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "photo.png").write_bytes(_jpeg_bytes((1600, 800)))
+
+    result = normalise_media_file(source, "photo.png")
+
+    with Image.open(io.BytesIO(result.data)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (800, 1000)
+    assert result.sha256 == hashlib.sha256(result.data).hexdigest()
+    assert result.size == len(result.data)
+
+
+def test_normalise_media_file_accepts_legacy_multiframe_mpo(tmp_path: Path) -> None:
+    output = io.BytesIO()
+    first = Image.new("RGB", (1600, 800), (120, 80, 40))
+    second = Image.new("RGB", (1600, 800), (40, 80, 120))
+    first.save(output, format="MPO", save_all=True, append_images=[second])
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "photo.jpg").write_bytes(output.getvalue())
+
+    result = normalise_media_file(source, "photo.jpg")
+
+    with Image.open(io.BytesIO(result.data)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (800, 1000)
+
+
+def test_write_media_bytes_verifies_content_and_destination(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    data = b"transformed media"
+    digest = hashlib.sha256(data).hexdigest()
+    destination = f"blobs/{digest[:2]}/{digest}"
+
+    result = write_media_bytes(
+        data,
+        target,
+        destination,
+        expected_sha256=digest,
+        expected_size=len(data),
+    )
+
+    assert result.destination == target / destination
+    assert result.destination.read_bytes() == data
+    with pytest.raises(MediaCopyError, match="digest"):
+        write_media_bytes(data, target, destination, expected_sha256="a" * 64)
 
 
 def test_copy_media_file_hashes_and_copies_only_into_run_owned_target(tmp_path: Path) -> None:
@@ -443,13 +504,25 @@ def test_photo_copy_failure_records_review_media_identity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixture = build_legacy_database(tmp_path / "source")
+    source_photo = fixture.media_root / "photos" / "600.jpg"
+    source_photo.write_bytes(_jpeg_bytes((1600, 800)))
+    (fixture.media_root / "photos" / "600.bin").unlink()
+    connection = sqlite3.connect(fixture.database_path)
+    try:
+        connection.execute(
+            "UPDATE sevamgmt_sevadar SET image = ? WHERE id = ?",
+            ("photos/600.jpg", 600),
+        )
+        connection.commit()
+    finally:
+        connection.close()
 
-    def fail_copy(*_args: object, **_kwargs: object) -> None:
+    def fail_write(*_args: object, **_kwargs: object) -> None:
         raise MediaCopyError("synthetic destination failure")
 
     monkeypatch.setattr(
-        "app.legacy_migration.stages.sevadars.copy_media_file",
-        fail_copy,
+        "app.legacy_migration.stages.sevadars.write_media_bytes",
+        fail_write,
     )
     result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
 
@@ -463,7 +536,9 @@ def test_photo_copy_failure_records_review_media_identity(
         item for item in records if item["source_reference"] == "sevamgmt_sevadar:600:image"
     )
     assert photo["disposition"] == "REVIEW"
-    assert photo["size"] == fixture.media_manifest[0].size
+    normalised = normalise_media_file(fixture.media_root, "photos/600.jpg")
+    assert photo["sha256"] == normalised.sha256
+    assert photo["size"] == normalised.size
 
 
 def test_invalid_evidence_date_is_quarantined_not_approved_media(

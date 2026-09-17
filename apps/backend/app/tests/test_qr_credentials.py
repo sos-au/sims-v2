@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.file import File
 from app.models.qr_credential import (
     QrCredential,
     QrCredentialKind,
@@ -191,6 +192,18 @@ def test_qr_resolver_requires_centre_scope_and_does_not_leak_tokens(authz_client
 def test_qr_preview_discovers_centre_and_returns_gate_checklist(authz_client, session):
     centre = _make_centre(session, "ADL-PREVIEW")
     sevadar = _make_sevadar(session, centre.id)
+    photo = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo",
+        storage_key="qr/profile.jpg",
+        content_type="image/jpeg",
+        variant="master",
+    )
+    session.add(photo)
+    sevadar.photo_file_id = photo.id
+    session.add(sevadar)
+    session.commit()
     issued = issue_qr_credential(
         session,
         sevadar_id=sevadar.id,
@@ -209,6 +222,7 @@ def test_qr_preview_discovers_centre_and_returns_gate_checklist(authz_client, se
     assert preview.headers["cache-control"] == "no-store"
     assert preview.json()["centre_id"] == centre.id
     assert preview.json()["person"]["display_name"] == "QR"
+    assert preview.json()["person"]["photo_url"].endswith(f"{photo.id}?variant=profile")
     assert preview.json()["gates"][0]["code"] == "CENTRE_POLICY"
     assert "token" not in preview.json()
 

@@ -8,9 +8,69 @@ import pytest
 from fastapi import HTTPException
 from PIL import Image, ImageDraw
 
-from app.services.files import _validate_and_normalize_image
+from app.services.files import _validate_and_normalize_image, photo_url
+from app.services.headshots import (
+    HEADSHOT_MAX_PIXELS,
+    headshot_variant_bytes,
+    normalise_headshot_bytes,
+)
+
+
+def test_normalise_headshot_bytes_applies_canonical_master_contract() -> None:
+    data = normalise_headshot_bytes(_jpeg_bytes((1600, 800), orientation=6))
+
+    with Image.open(io.BytesIO(data)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (800, 1000)
+        assert image.mode == "RGB"
+
+
+def test_headshot_variant_bytes_renders_existing_variant_sizes() -> None:
+    master = normalise_headshot_bytes(_jpeg_bytes((800, 1000)))
+
+    assert headshot_variant_bytes(master, "card_print") == master
+    with Image.open(io.BytesIO(headshot_variant_bytes(master, "profile"))) as profile:
+        assert profile.size == (400, 500)
+    with Image.open(io.BytesIO(headshot_variant_bytes(master, "thumbnail"))) as thumbnail:
+        assert thumbnail.size == (160, 200)
+
+
+def test_normalise_headshot_bytes_rejects_animated_images() -> None:
+    first = Image.new("RGB", (800, 1000), "red")
+    second = Image.new("RGB", (800, 1000), "blue")
+    output = io.BytesIO()
+    first.save(output, format="GIF", save_all=True, append_images=[second], duration=100)
+
+    with pytest.raises(ValueError, match="animated"):
+        normalise_headshot_bytes(output.getvalue())
+
+
+def test_normalise_headshot_bytes_rejects_declared_oversized_images(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class OversizedImage:
+        format = "JPEG"
+        size = (HEADSHOT_MAX_PIXELS + 1, 1)
+        n_frames = 1
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    monkeypatch.setattr("app.services.headshots.Image.open", lambda _stream: OversizedImage())
+
+    with pytest.raises(ValueError, match="large"):
+        normalise_headshot_bytes(b"not decoded")
+
 
 pytestmark = [pytest.mark.unit, pytest.mark.regression]
+
+
+def test_photo_url_requests_named_variant() -> None:
+    assert photo_url("file-1") == "/api/v1/files/file-1"
+    assert photo_url("file-1", "profile") == "/api/v1/files/file-1?variant=profile"
 
 
 def _jpeg_bytes(size: tuple[int, int], orientation: int | None = None) -> bytes:
