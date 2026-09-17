@@ -125,5 +125,6 @@ describe("Waitlist list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Aditi Shah" }));
 
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(screen.getByText("Change waitlist")).toBeInTheDocument();
   });
 });
