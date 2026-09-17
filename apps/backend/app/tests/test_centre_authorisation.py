@@ -18,7 +18,7 @@ from app.api.routes.waitlist import WaitlistEntryUpdate, add_to_waitlist, update
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.rotation import LeadFeedbackCreate, RotationCycle, RotationProposal
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva_area import EventType, SevaArea, SevaAreaUpdate
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -37,8 +37,18 @@ def _world(session: Session) -> dict[str, object]:
     centre_b = Centre(name="Auth Centre B", code="AUTH-B")
     session.add_all([centre_a, centre_b])
     session.flush()
-    sangat_a = Sangat(centre_id=centre_a.id, first_name="Asha")
-    sangat_b = Sangat(centre_id=centre_b.id, first_name="Bina")
+    sangat_a = Sangat(
+        centre_id=centre_a.id,
+        first_name="Asha",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
+    sangat_b = Sangat(
+        centre_id=centre_b.id,
+        first_name="Bina",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     waitlist_type = WaitlistType(code="AUTH-SATSANG", name="Auth Satsang")
     event_type = EventType(code="AUTH-ROT", name="Auth Rotation")
     session.add_all([sangat_a, sangat_b, waitlist_type, event_type])

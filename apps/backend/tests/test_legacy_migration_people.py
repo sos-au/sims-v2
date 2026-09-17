@@ -64,6 +64,27 @@ def test_people_ids_are_deterministic_and_duplicate_phones_do_not_link(
         assert connection.execute("SELECT COUNT(*) FROM family_sangat").fetchone()[0] == 2
 
 
+def test_people_quarantines_blank_required_identity(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    with closing(sqlite3.connect(fixture.database_path)) as connection:
+        connection.execute(
+            'UPDATE "sangat_person" SET "first_name" = ? WHERE "id" = ?', ("  ", 100)
+        )
+        connection.commit()
+
+    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+
+    assert result.status is RunStatus.BLOCKED
+    with closing(sqlite3.connect(result.target_db)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM sangat").fetchone()[0] == 1
+        assert (
+            connection.execute("SELECT COUNT(*) FROM sangat WHERE first_name = 'Alex'").fetchone()[
+                0
+            ]
+            == 0
+        )
+
+
 def test_source_digest_is_unchanged_and_quarantine_propagates(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     before = hashlib.sha256(fixture.database_path.read_bytes()).hexdigest()

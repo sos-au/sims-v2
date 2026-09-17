@@ -10156,29 +10156,17 @@
             "title": "Family Id"
           },
           "first_name": {
+            "maxLength": 100,
             "title": "First Name",
             "type": "string"
           },
           "gender": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GenderEnum"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/GenderEnum"
           },
           "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
+            "maxLength": 255,
+            "title": "Last Name",
+            "type": "string"
           },
           "middle_name": {
             "anyOf": [
@@ -10225,7 +10213,9 @@
         },
         "required": [
           "centre_id",
-          "first_name"
+          "first_name",
+          "last_name",
+          "gender"
         ],
         "title": "SangatCreate2",
         "type": "object"
@@ -10723,6 +10713,7 @@
           "first_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -10744,6 +10735,7 @@
           "last_name": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -12967,6 +12959,17 @@
               }
             ]
           },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "first_name": {
             "anyOf": [
               {
@@ -13135,7 +13138,7 @@
       },
       "SevadarRegister": {
         "additionalProperties": false,
-        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
+        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. This path creates a sangat person, so it\ncarries the same required identity fields as the Add sangat form:\n``centre_id``, ``first_name``, ``last_name`` and ``gender``. Everything\nelse (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -13279,18 +13282,12 @@
             "title": "Emergency Contacts"
           },
           "first_name": {
+            "maxLength": 100,
             "title": "First Name",
             "type": "string"
           },
           "gender": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GenderEnum"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/GenderEnum"
           },
           "general_comments": {
             "anyOf": [
@@ -13328,15 +13325,9 @@
             "title": "Language Ids"
           },
           "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
+            "maxLength": 255,
+            "title": "Last Name",
+            "type": "string"
           },
           "middle_name": {
             "anyOf": [
@@ -13427,7 +13418,9 @@
         },
         "required": [
           "centre_id",
-          "first_name"
+          "first_name",
+          "last_name",
+          "gender"
         ],
         "title": "SevadarRegister",
         "type": "object"
@@ -13544,6 +13537,7 @@
           "first_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -13624,6 +13618,7 @@
           "last_name": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {

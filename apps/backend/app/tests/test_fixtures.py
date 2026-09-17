@@ -22,7 +22,7 @@ from app.models.family import Family, FamilySangat
 from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.role_enum import Role
 from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
-from app.models.sangat import Sangat, SangatAddress
+from app.models.sangat import GenderEnum, Sangat, SangatAddress
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Language, Sevadar, SevadarLanguage
@@ -143,6 +143,7 @@ def test_reference_seed_reconciles_legacy_language_rows(session: Session):
         id=fixture_id("test-sangat", "legacy-language"),
         centre_id=centre.id,
         first_name="Legacy",
+        last_name="Kaur",
     )
     sevadar = Sevadar(
         id=fixture_id("test-sevadar", "legacy-language"),
@@ -277,6 +278,9 @@ def test_demo_seed_reuses_legacy_family_link(session: Session):
             Sangat(
                 id=sangat_id,
                 centre_id=fixture_id("centre", "melbourne"),
+                first_name="Legacy",
+                last_name="Kaur",
+                gender=GenderEnum.FEMALE,
             )
         )
         session.add(

@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import Session
 
 from app.models.centre import Centre
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.sangat_identity import (
     emergency_contact_decision,
@@ -60,6 +60,8 @@ def test_duplicate_candidate_limit_is_applied_after_scoring(migrated_session: Se
                 id=f"00000000-0000-7000-8000-{index:012d}",
                 centre_id=centre.id,
                 first_name=f"Person {index}",
+                last_name="Kaur",
+                gender=GenderEnum.FEMALE,
             )
         )
     target = Sangat(
@@ -67,6 +69,7 @@ def test_duplicate_candidate_limit_is_applied_after_scoring(migrated_session: Se
         centre_id=centre.id,
         first_name="Target",
         last_name="Person",
+        gender=GenderEnum.FEMALE,
     )
     migrated_session.add(target)
     migrated_session.add(
@@ -101,6 +104,7 @@ def test_duplicate_candidate_query_ranks_exact_signals_before_limit(
         centre_id=centre.id,
         first_name="Target",
         last_name="Person",
+        gender=GenderEnum.FEMALE,
     )
     stronger = Sangat(
         id="ffffffff-ffff-7fff-8fff-ffffffffffff",
@@ -108,6 +112,7 @@ def test_duplicate_candidate_query_ranks_exact_signals_before_limit(
         first_name="Target",
         last_name="Person",
         mobile="0400 111 222",
+        gender=GenderEnum.FEMALE,
     )
     migrated_session.add(weaker)
     migrated_session.add(stronger)
@@ -138,6 +143,7 @@ def test_duplicate_candidates_include_bounded_fuzzy_name_matches(
         centre_id=centre.id,
         first_name="Alex",
         last_name="Sample",
+        gender=GenderEnum.FEMALE,
     )
     migrated_session.add(target)
     migrated_session.commit()
@@ -245,6 +251,8 @@ def test_duplicate_candidate_scan_reaches_records_after_legacy_cutoff(
                 id=f"00000000-0000-7000-8000-{index:012d}",
                 centre_id=centre.id,
                 first_name=f"Unrelated {index}",
+                last_name="Kaur",
+                gender=GenderEnum.FEMALE,
             )
         )
     target = Sangat(
@@ -253,6 +261,7 @@ def test_duplicate_candidate_scan_reaches_records_after_legacy_cutoff(
         first_name="Target",
         last_name="Person",
         mobile="0400 111 222",
+        gender=GenderEnum.FEMALE,
     )
     migrated_session.add(target)
     migrated_session.commit()

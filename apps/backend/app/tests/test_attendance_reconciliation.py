@@ -40,7 +40,7 @@ from app.models.attendance_reconciliation import (
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva_area import Event, EventType
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
@@ -72,6 +72,7 @@ def _world(session: Session) -> tuple[Centre, str, Sevadar]:
         first_name="Asha",
         last_name="Singh",
         mobile="0400000001",
+        gender=GenderEnum.FEMALE,
     )
     session.add(sangat)
     session.flush()
@@ -300,7 +301,12 @@ def test_decision_rejects_target_from_other_centre(migrated_session: Session) ->
     other = Centre(name="Target Centre", code=f"IMP-{new_uuid()[-8:].upper()}", state="QLD")
     migrated_session.add(other)
     migrated_session.flush()
-    other_sangat = Sangat(centre_id=other.id, first_name="Other")
+    other_sangat = Sangat(
+        centre_id=other.id,
+        first_name="Other",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add(other_sangat)
     migrated_session.flush()
     other_sevadar = Sevadar(sangat_id=other_sangat.id, status=SevadarStatus.ACTIVE)

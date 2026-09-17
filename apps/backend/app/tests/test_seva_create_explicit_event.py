@@ -14,7 +14,7 @@ from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -81,7 +81,12 @@ def _fixture(
 
     et, leaf = _taxonomy(session, suffix=suffix, centre_id=centre.id)
     event = Event(centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}", is_active=True)
-    sangat = Sangat(centre_id=centre.id, first_name=f"Person {suffix}")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name=f"Person {suffix}",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add_all([event, sangat])
     session.commit()
     session.refresh(event)

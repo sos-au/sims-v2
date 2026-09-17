@@ -40,7 +40,7 @@ def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
         ).one()
         session.add(UserCentreRole(user_id="test-actor", role_id=role.id, centre_id=None))
         session.commit()
-    sangat = Sangat(centre_id=centre_id, first_name="QR")
+    sangat = Sangat(centre_id=centre_id, first_name="QR", last_name="Test")
     session.add(sangat)
     session.commit()
     session.refresh(sangat)

@@ -133,7 +133,10 @@ def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
     if sevadar_status != "Active":
         raise HTTPException(
             status_code=409,
-            detail="Sevadar is not active",
+            detail=(
+                f"Sevadar status is {sevadar_status}. Attendance can only be recorded "
+                "for an Active sevadar."
+            ),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -374,8 +377,14 @@ def _record_attendance(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if event_end_time is not None and event_end_time < event_time:
-        raise HTTPException(status_code=422, detail="End time must not precede start time")
+    now_utc = utc_now().replace(tzinfo=None)
+    if event_time > now_utc:
+        raise HTTPException(status_code=422, detail="Check-in time cannot be in the future")
+    if event_end_time is not None:
+        if event_end_time > now_utc:
+            raise HTTPException(status_code=422, detail="Check-out time cannot be in the future")
+        if event_end_time <= event_time:
+            raise HTTPException(status_code=422, detail="End time must be after start time")
 
     # Block a new check-in only while a session is still OPEN — you must check
     # out before checking in again. Multiple check-in/out cycles a day are fine.

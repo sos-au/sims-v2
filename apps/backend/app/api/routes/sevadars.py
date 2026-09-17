@@ -29,7 +29,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import ConfigDict, model_validator
+from pydantic import ConfigDict, field_validator, model_validator
 from sqlalchemy import text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, SQLModel, select
@@ -48,6 +48,7 @@ from app.api.deps import (
     require_totp_assurance,
 )
 from app.api.headshot import HeadshotCrop, headshot_crop_from_form
+from app.api.validation import reject_null, require_text
 from app.core.config import settings
 from app.core.time import as_utc, centre_timezone, centre_today, utc_now
 from app.models.base import new_uuid
@@ -105,7 +106,10 @@ from app.services.identifiers import (
     current_human_references,
 )
 from app.services.people_search import apply_search
-from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
+from app.services.pipeline import (
+    missing_application_fields,
+    promote_pipeline_if_complete,
+)
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     active_qr_credential,
@@ -303,6 +307,7 @@ class SevadarListItem(SQLModel):
     last_name: Optional[str]
     gender: Optional[GenderEnum]
     mobile: Optional[str] = None
+    email: Optional[str] = None
     status: str
     role: Optional[str] = None
     centre_id: str
@@ -452,8 +457,13 @@ class SevadarUpdate(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    _check_first_name = field_validator("first_name")(require_text("First name"))
+    _check_last_name = field_validator("last_name")(require_text("Family name"))
+    _check_gender = field_validator("gender")(reject_null("Gender"))
+    _check_status = field_validator("status")(reject_null("Status"))
+
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
@@ -489,8 +499,10 @@ class SevadarRegister(SQLModel):
     """Create a brand-new sangat person + sevadar in one step (Add sevadar form).
 
     Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
-    full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
-    required; everything else (including the list sub-resources) is optional.
+    full parity with the Edit form. This path creates a sangat person, so it
+    carries the same required identity fields as the Add sangat form:
+    ``centre_id``, ``first_name``, ``last_name`` and ``gender``. Everything
+    else (including the list sub-resources) is optional.
 
     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
     sangat person (no new sangat row) — used by the "Create sevadar" action on a
@@ -500,13 +512,16 @@ class SevadarRegister(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    _check_first_name = field_validator("first_name")(require_text("First name"))
+    _check_last_name = field_validator("last_name")(require_text("Family name"))
+
     sangat_id: Optional[str] = None
     centre_id: str
-    first_name: str
-    last_name: Optional[str] = None
+    first_name: str = Field(max_length=100)
+    last_name: str = Field(max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
-    gender: Optional[GenderEnum] = None
+    gender: GenderEnum
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     suburb: Optional[str] = None
@@ -1218,6 +1233,7 @@ def list_sevadars(
                 last_name=last_name,
                 gender=gender,
                 mobile=mobile,
+                email=sd.email,
                 status=sd.status.value,
                 role=role,
                 centre_id=centre_id,
@@ -2141,11 +2157,16 @@ def update_sevadar(
             )
     if explicit_active:
         db.flush()
-        if not is_full_application_complete(db, sd.id):
+        missing = missing_application_fields(db, sd.id)
+        if missing:
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Complete all required application fields before setting status to Active.",
+                detail=(
+                    "Complete these fields before setting status to Active: "
+                    + ", ".join(missing)
+                    + "."
+                ),
             )
     if requested_status is not None:
         try:
@@ -2640,12 +2661,15 @@ def register_sevadar(
         )
     if requested_status is SevadarStatus.ACTIVE:
         db.flush()
-        if not is_full_application_complete(db, sd.id):
+        missing = missing_application_fields(db, sd.id)
+        if missing:
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
-                    "Complete all required application fields before creating an Active Sevadar."
+                    "Complete these fields before creating an Active Sevadar: "
+                    + ", ".join(missing)
+                    + "."
                 ),
             )
 

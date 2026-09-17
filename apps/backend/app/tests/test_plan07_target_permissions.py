@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from app.models.attendance_intake import TemporaryAttendanceSubject
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -93,6 +93,7 @@ def test_duplicate_review_requires_target_centre_write(authz_client, session) ->
         first_name="Asha",
         last_name="Kaur",
         mobile="0400111222",
+        gender=GenderEnum.FEMALE,
     )
     session.add(existing)
     session.commit()
@@ -116,7 +117,12 @@ def test_duplicate_review_requires_target_centre_write(authz_client, session) ->
 def test_certificate_waiver_requires_target_centre_write(authz_client, session) -> None:
     centre_x = _make_centre(session, "TARGET-CERT-X")
     centre_y = _make_centre(session, "TARGET-CERT-Y")
-    sangat = Sangat(centre_id=centre_y.id, first_name="Bala")
+    sangat = Sangat(
+        centre_id=centre_y.id,
+        first_name="Bala",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.flush()
     sevadar = Sevadar(sangat_id=sangat.id)

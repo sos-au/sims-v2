@@ -14,7 +14,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import Sangat, SangatAddress, SangatStatus, TitleEnum
+from app.models.sangat import GenderEnum, Sangat, SangatAddress, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
@@ -100,6 +100,7 @@ def _make_sevadar(
         last_name=last_name,
         title=title,
         mobile=mobile,
+        gender=GenderEnum.FEMALE,
     )
     session.add(sangat)
     session.flush()

@@ -38,9 +38,9 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
             )
             session.execute(
                 text(
-                    "INSERT INTO sangat (id, centre_id, first_name, status, created_at, "
-                    "updated_at) "
-                    "VALUES ('sangat-qr', 'centre-qr', 'QR', 'ACTIVE', :now, :now)"
+                    "INSERT INTO sangat (id, centre_id, first_name, last_name, status, "
+                    "created_at, updated_at) "
+                    "VALUES ('sangat-qr', 'centre-qr', 'QR', 'Kaur', 'ACTIVE', :now, :now)"
                 ),
                 {"now": now},
             )
@@ -138,10 +138,10 @@ def test_qr_migration_rejects_cross_owner_digest(tmp_path: Path) -> None:
             )
             session.execute(
                 text(
-                    "INSERT INTO sangat (id, centre_id, first_name, status, created_at, "
-                    "updated_at) VALUES "
-                    "('sangat-owner', 'centre-collision', 'Owner', 'ACTIVE', :now, :now), "
-                    "('sangat-other', 'centre-collision', 'Other', 'ACTIVE', :now, :now)"
+                    "INSERT INTO sangat (id, centre_id, first_name, last_name, status, "
+                    "created_at, updated_at) VALUES "
+                    "('sangat-owner', 'centre-collision', 'Owner', 'Kaur', 'ACTIVE', :now, :now), "
+                    "('sangat-other', 'centre-collision', 'Other', 'Kaur', 'ACTIVE', :now, :now)"
                 ),
                 {"now": now},
             )

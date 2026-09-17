@@ -427,6 +427,8 @@ harness.describe("generic browser runtime harness", () => {
           request.method() === "POST",
       );
       await page.getByLabel("First name").fill("New");
+      await page.getByLabel("Family name").fill("Person");
+      await page.getByLabel("Gender").selectOption("FEMALE");
       await page.getByRole("button", { name: "Save" }).click();
       const payload = (await createRequest).postDataJSON() as {
         family_id?: string;
@@ -462,6 +464,8 @@ harness.describe("generic browser runtime harness", () => {
         page.getByRole("button", { name: "Retry lookup" }),
       ).toBeVisible();
       await page.getByLabel("First name").fill("Lookup");
+      await page.getByLabel("Family name").fill("Person");
+      await page.getByLabel("Gender").selectOption("FEMALE");
       await page.getByLabel("Suburb").fill("Carlton");
       await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
     },

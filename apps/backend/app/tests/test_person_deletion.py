@@ -16,7 +16,7 @@ from app.models.family import Family, FamilySangat
 from app.models.file import File
 from app.models.person_deletion import DeletionOperation, DeletionOperationStatus, DeletionType
 from app.models.role_enum import Role as RoleEnum
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -46,6 +46,7 @@ def test_cross_centre_contact_only_match_does_not_require_national_review(
         first_name="Source",
         last_name="Person",
         mobile="0412345678",
+        gender=GenderEnum.FEMALE,
     )
     sevadar = Sevadar(sangat_id=sangat.id, email="source@example.com")
     migrated_session.add_all([source_centre, other_centre, sangat, sevadar])
@@ -86,6 +87,7 @@ def test_cross_centre_name_and_contact_match_requires_national_review(
         first_name="Source",
         last_name="Person",
         mobile="0412345678",
+        gender=GenderEnum.FEMALE,
     )
     sevadar = Sevadar(sangat_id=sangat.id, email="source@example.com")
     migrated_session.add_all([source_centre, other_centre, sangat, sevadar])
@@ -146,7 +148,12 @@ def test_sevadar_delete_retains_sangat_family_and_waitlist(migrated_session: Ses
     migrated_session.add(User(id="actor-1", username="actor-1"))
     migrated_session.add(centre)
     migrated_session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Test")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Test",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     family = Family(centre_id=centre.id, suburb="Test suburb")
     waitlist_type = WaitlistType(code="TEST", name="Test waitlist", centre_id=centre.id)
     migrated_session.add_all([sangat, family, waitlist_type])
@@ -197,7 +204,12 @@ def test_sangat_delete_blocks_active_seva(migrated_session: Session):
         name="Active event",
         is_active=True,
     )
-    sangat = Sangat(centre_id=centre.id, first_name="Active")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Active",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add_all([area, event, sangat])
     migrated_session.flush()
     sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
@@ -232,7 +244,12 @@ def test_sangat_delete_removes_owned_graph(migrated_session: Session):
         ]
     )
     migrated_session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Owned")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Owned",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     family = Family(centre_id=centre.id)
     waitlist_type = WaitlistType(code="OWNED", name="Owned waitlist", centre_id=centre.id)
     migrated_session.add_all([sangat, family, waitlist_type])
@@ -288,7 +305,12 @@ def test_staging_failure_is_durable_and_retryable(migrated_session: Session, mon
     migrated_session.add_all([centre, actor])
     migrated_session.flush()
     migrated_session.add(UserCentreRole(user_id=actor.id, role_id=role.id, centre_id=None))
-    sangat = Sangat(centre_id=centre.id, first_name="Storage")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Storage",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add(sangat)
     migrated_session.flush()
     sevadar = Sevadar(sangat_id=sangat.id)
@@ -326,7 +348,12 @@ def test_preflight_audit_count_includes_owned_file_rows(migrated_session: Sessio
     centre = Centre(name="Audit Centre", code="AUDIT")
     migrated_session.add(centre)
     migrated_session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Audit")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Audit",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add(sangat)
     migrated_session.flush()
     sevadar = Sevadar(sangat_id=sangat.id)
@@ -414,7 +441,12 @@ def test_post_0118_file_and_waitlist_callers_use_live_people(
     ).one()
     centre = Centre(name="Cutover Centre", code="CUTOVER")
     actor = User(id="cutover-actor", username="cutover-actor")
-    sangat = Sangat(centre_id=centre.id, first_name="Cutover")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Cutover",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     migrated_session.add_all(
         [centre, actor, UserCentreRole(user_id=actor.id, role_id=role.id, centre_id=None), sangat]
     )

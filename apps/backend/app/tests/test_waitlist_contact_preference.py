@@ -17,7 +17,7 @@ from sqlmodel import Session, select
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat import ContactPreference, Sangat
+from app.models.sangat import ContactPreference, GenderEnum, Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistType
@@ -47,7 +47,12 @@ def _make_coordinator(session: Session, centre_id: str) -> User:
 
 def _waitlisted_sangat(session: Session) -> tuple[Centre, Sangat, WaitlistEntry]:
     centre = _make_centre(session)
-    sangat = Sangat(centre_id=centre.id, first_name="Asha", last_name="Kaur")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Asha",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     wl_type = WaitlistType(code="SATSANG", name="Satsang")
     session.add(sangat)
     session.add(wl_type)

@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from app.core.time import utc_now_naive
 from app.models.centre import Centre, CentreHierarchyRole
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
@@ -105,7 +105,9 @@ def _make_event(session: Session, *, centre_id: str, event_type_id: str, name: s
 
 
 def _make_sevadar(session: Session, centre_id: str, name: str) -> Sevadar:
-    sangat = Sangat(centre_id=centre_id, first_name=name)
+    sangat = Sangat(
+        centre_id=centre_id, first_name=name, last_name="Kaur", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)

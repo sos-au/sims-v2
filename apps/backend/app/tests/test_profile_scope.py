@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from app.models.centre import Centre, CentreType
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.auth import get_effective_access
@@ -67,6 +67,7 @@ def test_duplicate_review_blocks_new_sangat_without_attachment(
         first_name="Asha",
         last_name="Kaur",
         mobile="0400 111 222",
+        gender=GenderEnum.FEMALE,
     )
     session.add(existing)
     session.commit()
@@ -94,6 +95,7 @@ def test_duplicate_review_blocks_new_sangat_without_attachment(
             "centre_id": centre.id,
             "first_name": "Asha",
             "last_name": "Kaur",
+            "gender": "FEMALE",
             "mobile": "0400111222",
             "family": {"suburb": "Carlton"},
         },

@@ -29,7 +29,7 @@ from app.models.hosted_guest import (
 )
 from app.models.operational_placement import PlacementCreate
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarProfileKind, SevadarStatus
@@ -90,7 +90,11 @@ def _world(session: Session) -> _World:
     )
     event_b = Event(centre_id=centre_b.id, event_type_id=type_b.id, name="Event B", is_active=True)
     sangat_a = Sangat(
-        centre_id=centre_a.id, first_name="Visiting", last_name="Sevadar", mobile="0400000001"
+        centre_id=centre_a.id,
+        first_name="Visiting",
+        last_name="Sevadar",
+        mobile="0400000001",
+        gender=GenderEnum.FEMALE,
     )
     session.add_all([area_b, event_b, sangat_a])
     session.commit()

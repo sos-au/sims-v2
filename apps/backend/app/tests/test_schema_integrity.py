@@ -495,6 +495,76 @@ def test_sangat_rename_downgrades_and_reapplies(tmp_path: Path) -> None:
             os.environ["DB_URL"] = previous_db_url
 
 
+def test_sangat_required_identity_migration_preflights_and_preserves_triggers(
+    tmp_path: Path,
+) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-required-identity.db'}"
+    _run_migrations(db_url, "0128_rotation_cycle_open_uniqueness")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            centre = insert_historical_centre(session, name="Melbourne", code="MEL-IDENTITY")
+            session.execute(
+                text(
+                    "INSERT INTO sangat "
+                    "(id, centre_id, first_name, last_name, status, contact_preference, "
+                    "created_at, updated_at) VALUES "
+                    "('sangat-blank', :centre_id, ' ', NULL, 'ACTIVE', 'UNSPECIFIED', "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"centre_id": centre.id},
+            )
+            session.commit()
+            before = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                )
+            }
+    finally:
+        engine.dispose()
+
+    with pytest.raises(RuntimeError, match="0129 cannot require sangat names"):
+        _run_migrations(db_url)
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            session.execute(
+                text(
+                    "UPDATE sangat SET first_name = 'Harpreet', last_name = 'Kaur' "
+                    "WHERE id = 'sangat-blank'"
+                )
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            columns = {
+                row[1]: row[3] for row in session.execute(text("PRAGMA table_info('sangat')"))
+            }
+            after = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                )
+            }
+    finally:
+        engine.dispose()
+
+    assert columns["first_name"] == 1
+    assert columns["last_name"] == 1
+    assert before <= after
+
+
 def test_attendance_reconciliation_downgrade_removes_circular_fk_safely(
     tmp_path: Path,
 ) -> None:

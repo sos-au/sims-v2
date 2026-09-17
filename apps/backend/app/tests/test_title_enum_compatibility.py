@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import text
 
 from app.models.centre import Centre
-from app.models.sangat import Sangat, TitleEnum
+from app.models.sangat import GenderEnum, Sangat, TitleEnum
 
 pytestmark = pytest.mark.integration
 
@@ -14,7 +14,13 @@ def test_sangat_title_reads_legacy_persisted_value(migrated_session):
     migrated_session.add(centre)
     migrated_session.commit()
 
-    sangat = Sangat(centre_id=centre.id, first_name="Asha", title=TitleEnum.MR)
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Asha",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+        title=TitleEnum.MR,
+    )
     migrated_session.add(sangat)
     migrated_session.commit()
 

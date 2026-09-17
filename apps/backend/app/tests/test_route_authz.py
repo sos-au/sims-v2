@@ -28,7 +28,7 @@ from app.models.rotation import (
     RotationLeadFeedback,
     RotationProposal,
 )
-from app.models.sangat import Sangat, SangatStatus
+from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.models.user import Role as RoleModel
@@ -82,7 +82,9 @@ def _make_sangat(
     *,
     with_sevadar: bool = False,
 ) -> Sangat:
-    sangat = Sangat(centre_id=centre_id, first_name=first_name)
+    sangat = Sangat(
+        centre_id=centre_id, first_name=first_name, last_name="Kaur", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
