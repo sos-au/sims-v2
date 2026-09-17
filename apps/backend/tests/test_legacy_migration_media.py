@@ -74,6 +74,23 @@ def test_normalise_media_file_returns_canonical_jpeg_metadata(tmp_path: Path) ->
     assert result.size == len(result.data)
 
 
+def test_normalise_media_file_accepts_legacy_multiframe_mpo(tmp_path: Path) -> None:
+    output = io.BytesIO()
+    first = Image.new("RGB", (1600, 800), (120, 80, 40))
+    second = Image.new("RGB", (1600, 800), (40, 80, 120))
+    first.save(output, format="MPO", save_all=True, append_images=[second])
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "photo.jpg").write_bytes(output.getvalue())
+
+    result = normalise_media_file(source, "photo.jpg")
+
+    with Image.open(io.BytesIO(result.data)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (800, 1000)
+
+
 def test_write_media_bytes_verifies_content_and_destination(tmp_path: Path) -> None:
     target = tmp_path / "target"
     data = b"transformed media"

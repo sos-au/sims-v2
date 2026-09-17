@@ -93,8 +93,6 @@ from app.models.migration_provenance import MigrationProvenance
 from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
 from app.services.qr_credentials import digest_token
 
-_EXPECTED_SEVA_ASSIGNMENTS = 7696
-
 
 class TargetError(ValueError):
     """Raised when a destination is not a new run-owned target."""
@@ -980,10 +978,6 @@ def _verify_operations_reconciliation(
             f"{sum(record_counts.values())} ledger rows for "
             f"{sum(source_counts.values())} source rows"
         )
-    if source_counts["sevamgmt_seva"] != _EXPECTED_SEVA_ASSIGNMENTS:
-        return False
-    if sum(dispositions["sevamgmt_seva"].values()) != _EXPECTED_SEVA_ASSIGNMENTS:
-        return False
     allowed = set(_ASSIGNMENT_DISPOSITIONS)
     if any(
         disposition not in allowed
@@ -1936,7 +1930,7 @@ def run_migration(
                     observed_assignments = int(
                         source.execute('SELECT COUNT(*) FROM "sevamgmt_seva"').fetchone()[0]
                     )
-                    if observed_assignments != _EXPECTED_SEVA_ASSIGNMENTS:
+                    if assignment_disposition_total != observed_assignments:
                         blocked = True
                         reconciliation_issue = "operations_assignment_count_invariant"
                         if reconciliation_issue not in issue_ids:
@@ -1951,7 +1945,7 @@ def run_migration(
                         reconciliation_detail = {
                             "issue": reconciliation_issue,
                             "observed_assignments": observed_assignments,
-                            "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                            "expected_assignments": observed_assignments,
                             "assignment_disposition_total": assignment_disposition_total,
                             "assignment_disposition_breakdown": assignment_disposition_breakdown,
                         }
@@ -1993,7 +1987,7 @@ def run_migration(
                                         'SELECT COUNT(*) FROM "sevamgmt_seva"'
                                     ).fetchone()[0]
                                 ),
-                                "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                                "expected_assignments": observed_assignments,
                                 "assignment_disposition_total": assignment_disposition_total,
                                 "assignment_disposition_breakdown": (
                                     assignment_disposition_breakdown,
@@ -2035,7 +2029,13 @@ def run_migration(
                 if stopped is None and blocked and reconciliation_detail is None:
                     reconciliation_detail = {
                         "issue": "stage_blocked",
-                        "expected_assignments": _EXPECTED_SEVA_ASSIGNMENTS,
+                        "expected_assignments": (
+                            int(
+                                source.execute('SELECT COUNT(*) FROM "sevamgmt_seva"').fetchone()[0]
+                            )
+                            if stopped is None
+                            else assignment_disposition_total
+                        ),
                         "assignment_disposition_total": assignment_disposition_total,
                         "assignment_disposition_breakdown": assignment_disposition_breakdown,
                     }

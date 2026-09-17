@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
+
+from PIL import Image
 
 from app.services.headshots import normalise_headshot_bytes
 
@@ -235,7 +238,9 @@ def normalise_media_file(
             raise
         raise MediaCopyError(f"cannot read source media: {error}") from error
     try:
-        data = normalise_headshot_bytes(bytes(raw))
+        with Image.open(io.BytesIO(raw)) as image:
+            allow_multiframe = image.format == "MPO"
+        data = normalise_headshot_bytes(bytes(raw), allow_multiframe=allow_multiframe)
     except Exception as error:
         raise MediaCopyError(f"cannot process media content: {relative.name}") from error
     return NormalisedMedia(data, hashlib.sha256(data).hexdigest(), len(data))
