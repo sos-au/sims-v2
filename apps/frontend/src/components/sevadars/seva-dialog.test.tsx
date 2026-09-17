@@ -134,6 +134,7 @@ const seva: SevaRecord = {
   end_date: null,
   event_id: "event-1",
   event_name: "Weekly satsang",
+  comments: "Existing note",
 };
 
 function renderDialog(
@@ -175,6 +176,7 @@ describe("initialSelection", () => {
       role: "SEVADAR",
       statusVal: "ACTIVE",
       startDate: "2026-01-01",
+      comments: "Existing note",
     });
   });
 
@@ -243,6 +245,9 @@ describe("SevaDialog add mode — explicit Event", () => {
     await user.selectOptions(selects[1], "cat-1");
     await user.selectOptions(selects[2], "area-1");
     await user.selectOptions(selects[3], "leaf-1");
+    const comments = screen.getByLabelText("Comments");
+    await user.type(comments, "  Note from desk  ");
+    expect(comments).toHaveValue("  Note from desk  ");
     await user.click(screen.getByRole("button", { name: "Add seva" }));
 
     expect(createMutate).toHaveBeenCalledOnce();
@@ -250,6 +255,7 @@ describe("SevaDialog add mode — explicit Event", () => {
       event_id: "event-1",
       seva_area_id: "leaf-1",
       role: "SEVADAR",
+      comments: "Note from desk",
     });
   });
 });
@@ -267,6 +273,7 @@ describe("SevaDialog edit mode", () => {
     expect(selects[0]).toHaveValue("cat-1");
     expect(selects[1]).toHaveValue("area-1");
     expect(selects[2]).toHaveValue("leaf-1");
+    expect(screen.getByLabelText("Comments")).toHaveValue("Existing note");
 
     const categoryOptions = Array.from(
       selects[0].querySelectorAll("option"),

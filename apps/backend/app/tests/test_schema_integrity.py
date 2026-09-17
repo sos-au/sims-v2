@@ -878,7 +878,7 @@ def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: P
         engine.dispose()
 
 
-def test_rotation_cycle_migration_restores_global_uniqueness(tmp_path: Path) -> None:
+def test_rotation_cycle_migration_allows_finished_history(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'rotation-cycle-uniqueness.db'}"
     _run_migrations(db_url, "0122_merge_rotation_and_canonical_heads")
 
@@ -930,6 +930,29 @@ def test_rotation_cycle_migration_restores_global_uniqueness(tmp_path: Path) -> 
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO rotation_cycle "
+                    "(id, centre_id, category_area_id, name, cycle_year, status, "
+                    "created_at, updated_at) "
+                    "VALUES ('rotation-cycle-2', :centre_id, 'rotation-area', "
+                    "'Second completed cycle', 2026, 'COMPLETE', "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"centre_id": centre.id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO rotation_cycle "
+                    "(id, centre_id, category_area_id, name, cycle_year, status, "
+                    "created_at, updated_at) "
+                    "VALUES ('rotation-cycle-3', :centre_id, 'rotation-area', "
+                    "'Open cycle', 2026, 'DRAFT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"centre_id": centre.id},
+            )
+
         with pytest.raises(IntegrityError):
             with engine.begin() as connection:
                 connection.execute(
@@ -937,8 +960,8 @@ def test_rotation_cycle_migration_restores_global_uniqueness(tmp_path: Path) -> 
                         "INSERT INTO rotation_cycle "
                         "(id, centre_id, category_area_id, name, cycle_year, status, "
                         "created_at, updated_at) "
-                        "VALUES ('rotation-cycle-2', :centre_id, 'rotation-area', "
-                        "'Second completed cycle', 2026, 'COMPLETE', "
+                        "VALUES ('rotation-cycle-4', :centre_id, 'rotation-area', "
+                        "'Second open cycle', 2026, 'IN_REVIEW', "
                         "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                     ),
                     {"centre_id": centre.id},

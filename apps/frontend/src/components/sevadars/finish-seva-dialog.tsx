@@ -2,8 +2,8 @@
 
 /**
  * Finish (close) an active seva — a small confirm Dialog with an end-date
- * picker. Confirms => PATCH {status: 'CLOSED', end_date}. The list refreshes
- * via the mutation's query invalidation.
+ * picker and an optional comment. Confirms => PATCH {status: 'CLOSED',
+ * end_date, comments}. The list refreshes via the mutation's query invalidation.
  */
 import * as React from "react";
 import { toast } from "sonner";
@@ -17,6 +17,28 @@ import { getTodayIsoDate } from "@/lib/utils";
 
 function todayISO(timeZone?: string): string {
   return getTodayIsoDate(timeZone);
+}
+
+/** Mirrors COMMENTS_MAX_LENGTH in app/services/seva_service.py. */
+const COMMENTS_MAX_LENGTH = 500;
+
+function errorDetail(error: unknown, fallback: string): string {
+  if (typeof error !== "object" || error === null || !("response" in error)) {
+    return fallback;
+  }
+  const response = error.response;
+  if (
+    typeof response !== "object" ||
+    response === null ||
+    !("data" in response)
+  ) {
+    return fallback;
+  }
+  const data = response.data;
+  if (typeof data !== "object" || data === null || !("detail" in data)) {
+    return fallback;
+  }
+  return typeof data.detail === "string" ? data.detail : fallback;
 }
 
 export function FinishSevaDialog({
@@ -62,6 +84,7 @@ function FinishSevaDialogBody({
   const today = todayISO(timeZone ?? centre?.timezone);
   const [endDate, setEndDate] = React.useState(() => today);
   const [dateTouched, setDateTouched] = React.useState(false);
+  const [comments, setComments] = React.useState(seva?.comments ?? "");
   const effectiveEndDate = dateTouched ? endDate : today;
 
   const areaLabel = seva
@@ -85,6 +108,7 @@ function FinishSevaDialogBody({
         body: {
           status: "CLOSED",
           end_date: effectiveEndDate,
+          comments: comments.trim() || null,
         },
       },
       {
@@ -92,11 +116,8 @@ function FinishSevaDialogBody({
           toast.success("Seva finished");
           onOpenChange(false);
         },
-        onError: (e) =>
-          toast.error(
-            (e as { response?: { data?: { detail?: string } } })?.response?.data
-              ?.detail ?? "Could not finish the seva",
-          ),
+        onError: (error) =>
+          toast.error(errorDetail(error, "Could not finish the seva")),
       },
     );
   };
@@ -158,6 +179,37 @@ function FinishSevaDialogBody({
               setEndDate(e.target.value);
             }}
           />
+        </label>
+
+        <label className="col" style={{ gap: 6, marginTop: 14 }}>
+          <span
+            style={{
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: "var(--ink-soft)",
+            }}
+          >
+            Comments
+          </span>
+          <textarea
+            aria-label="Comments"
+            style={{ ...inputStyle, minHeight: 72, resize: "vertical" }}
+            value={comments}
+            maxLength={COMMENTS_MAX_LENGTH}
+            placeholder="Optional note about why this seva is closing"
+            onChange={(e) => setComments(e.target.value)}
+          />
+          <span
+            className="muted"
+            aria-hidden="true"
+            style={{
+              fontSize: 12,
+              color: "var(--ink-soft)",
+              alignSelf: "flex-end",
+            }}
+          >
+            {comments.length}/{COMMENTS_MAX_LENGTH}
+          </span>
         </label>
       </div>
 
