@@ -3871,8 +3871,17 @@ h2.sec,
   width: min(100%, 400px);
   aspect-ratio: 4 / 5;
   margin-inline: auto;
+  position: relative;
   border-radius: 12px;
   overflow: hidden;
+  background: var(--field-paper);
+}
+.qr-check-in-surface .qr-check-in-person-photo-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 @media (max-height: 640px) and (orientation: landscape) {
   .qr-check-in-surface .qr-check-in-person-photo {

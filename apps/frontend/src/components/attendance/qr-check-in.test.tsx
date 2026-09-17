@@ -176,7 +176,7 @@ describe("QrCheckIn", () => {
     expect(screen.getByText(/Pool seva:/)).toHaveTextContent(poolSeva.trim());
   });
 
-  it("uses the portrait photo frame for photo and fallback states", async () => {
+  it("renders the complete photo inside the portrait frame", async () => {
     resolveWith(
       previewFor({
         person: {
@@ -190,10 +190,12 @@ describe("QrCheckIn", () => {
 
     await waitForPreviewResolution();
     const photo = screen.getByRole("img", { name: "Sevadar photo" });
-    expect(photo).toHaveClass("qr-check-in-person-photo");
-    expect(photo).toHaveStyle(
-      "background-image: url(http://localhost:8000/api/v1/files/file-1?variant=profile)",
+    expect(photo).toHaveClass("qr-check-in-person-photo-image");
+    expect(photo).toHaveAttribute(
+      "src",
+      "http://localhost:8000/api/v1/files/file-1?variant=profile",
     );
+    expect(photo.parentElement).toHaveClass("qr-check-in-person-photo");
   });
 
   it("keeps the portrait frame when the photo is unavailable", async () => {

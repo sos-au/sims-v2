@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
 import {
@@ -564,16 +565,16 @@ function PersonDetails({ preview }: { preview: QrCheckInPreviewResponse }) {
   return (
     <div className="qr-check-in-person">
       {preview.person.photo_url ? (
-        <div
-          className="qr-check-in-person-photo"
-          role="img"
-          aria-label="Sevadar photo"
-          style={{
-            backgroundImage: `url(${fileUrl(preview.person.photo_url)})`,
-            backgroundPosition: "center",
-            backgroundSize: "cover",
-          }}
-        />
+        <div className="qr-check-in-person-photo">
+          <Image
+            className="qr-check-in-person-photo-image"
+            src={fileUrl(preview.person.photo_url) ?? ""}
+            alt="Sevadar photo"
+            fill
+            sizes="(max-width: 480px) 100vw, 400px"
+            unoptimized
+          />
+        </div>
       ) : (
         <div
           className="qr-check-in-person-photo"
