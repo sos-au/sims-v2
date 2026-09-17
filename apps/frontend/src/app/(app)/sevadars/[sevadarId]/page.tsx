@@ -1444,6 +1444,22 @@ function SevaHistory({
                     {areaLabel || "Seva"} · {roleLabel(h.role)}
                     {h.event_name ? ` · ${h.event_name}` : ""}
                   </div>
+                  {h.comments && (
+                    <div
+                      style={{
+                        marginTop: 8,
+                        padding: "6px 10px",
+                        borderLeft: "1px solid var(--line-strong)",
+                        color: "var(--ink-soft)",
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {h.comments}
+                    </div>
+                  )}
                 </div>
                 {gap && (
                   <div style={{ position: "relative", marginBottom: 18 }}>
