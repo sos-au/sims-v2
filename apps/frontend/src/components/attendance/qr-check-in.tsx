@@ -154,36 +154,14 @@ function QrDetailsRegion({
   children: React.ReactNode;
   style?: React.CSSProperties;
 }) {
-  const regionRef = React.useRef<HTMLDivElement>(null);
-  const [isOverflowing, setIsOverflowing] = React.useState(false);
-
-  React.useEffect(() => {
-    const region = regionRef.current;
-    if (!region) return;
-
-    const updateOverflow = () => {
-      setIsOverflowing(region.scrollHeight > region.clientHeight);
-    };
-    updateOverflow();
-    if (typeof ResizeObserver === "undefined") return;
-
-    const observer = new ResizeObserver(updateOverflow);
-    observer.observe(region);
-    const content = region.firstElementChild;
-    if (content) observer.observe(content);
-    return () => observer.disconnect();
-  }, [children]);
-
   return (
     <div
-      ref={regionRef}
       className="qr-check-in-scroll"
-      role={isOverflowing ? "region" : undefined}
-      aria-label={isOverflowing ? "Sevadar details" : undefined}
-      tabIndex={isOverflowing ? 0 : undefined}
+      role="region"
+      aria-label="Sevadar details"
       style={{
         ...style,
-        overflowY: isOverflowing ? "auto" : "visible",
+        overflow: "hidden",
       }}
     >
       {children}
@@ -566,30 +544,26 @@ function PersonDetails({ preview }: { preview: QrCheckInPreviewResponse }) {
     <div className="qr-check-in-person">
       {preview.person.photo_url ? (
         <div className="qr-check-in-person-photo">
-          <Image
-            className="qr-check-in-person-photo-image"
-            src={fileUrl(preview.person.photo_url) ?? ""}
-            alt="Sevadar photo"
-            fill
-            sizes="(max-width: 480px) 100vw, 400px"
-            unoptimized
-          />
+          <div className="qr-check-in-person-photo-window">
+            <Image
+              className="qr-check-in-person-photo-image"
+              src={fileUrl(preview.person.photo_url) ?? ""}
+              alt="Sevadar photo"
+              fill
+              sizes="(max-width: 480px) 100vw, 400px"
+              unoptimized
+            />
+          </div>
         </div>
       ) : (
         <div
           className="qr-check-in-person-photo"
           role="img"
           aria-label="Sevadar photo"
-          style={{
-            display: "grid",
-            placeItems: "center",
-            background: "var(--indigo-tint2)",
-            color: "var(--indigo)",
-            fontSize: 64,
-            fontWeight: 800,
-          }}
         >
-          {preview.person.display_name.slice(0, 1).toUpperCase()}
+          <div className="qr-check-in-person-photo-window qr-check-in-person-photo-placeholder">
+            {preview.person.display_name.slice(0, 1).toUpperCase()}
+          </div>
         </div>
       )}
       <strong className="qr-check-in-person-name">

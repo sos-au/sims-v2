@@ -195,7 +195,10 @@ describe("QrCheckIn", () => {
       "src",
       "http://localhost:8000/api/v1/files/file-1?variant=profile",
     );
-    expect(photo.parentElement).toHaveClass("qr-check-in-person-photo");
+    expect(photo.parentElement).toHaveClass("qr-check-in-person-photo-window");
+    expect(photo.parentElement?.parentElement).toHaveClass(
+      "qr-check-in-person-photo",
+    );
   });
 
   it("keeps the portrait frame when the photo is unavailable", async () => {
