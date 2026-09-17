@@ -8,7 +8,7 @@ from sqlmodel import Session
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.check_in import CheckInGateStatus, CheckInRule, CheckInRuleType
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.services.check_in_policy import evaluate_check_in_gates
 
@@ -19,7 +19,9 @@ def test_requires_expiry_has_pending_expired_and_waived_outcomes(session: Sessio
     centre = Centre(name="Gate Centre", code="GATE-P")
     session.add(centre)
     session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Gate", last_name="Person")
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Gate", last_name="Person", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.flush()
     sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)

@@ -105,7 +105,10 @@ from app.services.identifiers import (
     current_human_references,
 )
 from app.services.people_search import apply_search
-from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
+from app.services.pipeline import (
+    missing_application_fields,
+    promote_pipeline_if_complete,
+)
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     active_qr_credential,
@@ -489,8 +492,10 @@ class SevadarRegister(SQLModel):
     """Create a brand-new sangat person + sevadar in one step (Add sevadar form).
 
     Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
-    full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
-    required; everything else (including the list sub-resources) is optional.
+    full parity with the Edit form. This path creates a sangat person, so it
+    carries the same required identity fields as the Add sangat form:
+    ``centre_id``, ``first_name``, ``last_name`` and ``gender``. Everything
+    else (including the list sub-resources) is optional.
 
     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
     sangat person (no new sangat row) — used by the "Create sevadar" action on a
@@ -503,10 +508,10 @@ class SevadarRegister(SQLModel):
     sangat_id: Optional[str] = None
     centre_id: str
     first_name: str
-    last_name: Optional[str] = None
+    last_name: str
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
-    gender: Optional[GenderEnum] = None
+    gender: GenderEnum
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     suburb: Optional[str] = None
@@ -2141,11 +2146,16 @@ def update_sevadar(
             )
     if explicit_active:
         db.flush()
-        if not is_full_application_complete(db, sd.id):
+        missing = missing_application_fields(db, sd.id)
+        if missing:
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Complete all required application fields before setting status to Active.",
+                detail=(
+                    "Complete these fields before setting status to Active: "
+                    + ", ".join(missing)
+                    + "."
+                ),
             )
     if requested_status is not None:
         try:
@@ -2640,12 +2650,15 @@ def register_sevadar(
         )
     if requested_status is SevadarStatus.ACTIVE:
         db.flush()
-        if not is_full_application_complete(db, sd.id):
+        missing = missing_application_fields(db, sd.id)
+        if missing:
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
-                    "Complete all required application fields before creating an Active Sevadar."
+                    "Complete these fields before creating an Active Sevadar: "
+                    + ", ".join(missing)
+                    + "."
                 ),
             )
 

@@ -120,7 +120,9 @@ def _png_bytes() -> bytes:
 def _make_sevadar_with_photo(
     session: Session, centre_id: str, first_name: str, *, with_photo: bool = True
 ) -> Sevadar:
-    sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Print")
+    sangat = Sangat(
+        centre_id=centre_id, first_name=first_name, last_name="Print", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.flush()
     sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, simsv1_sevadar_id=9001)

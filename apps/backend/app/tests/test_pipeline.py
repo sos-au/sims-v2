@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -21,7 +21,9 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
     centre = Centre(name="Melbourne", code="MEL")
     session.add(centre)
     session.flush()
-    sangat = Sangat(centre_id=centre.id, first_name="Amrita", last_name="Singh")
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Amrita", last_name="Singh", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
 
@@ -168,6 +170,7 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
             "centre_id": centre.id,
             "first_name": "Waitlisted",
             "last_name": "Person",
+            "gender": "FEMALE",
             "family": {"suburb": "Carlton"},
             "waitlist": {
                 "on_waitlist": True,
@@ -191,6 +194,7 @@ def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session
         first_name="Existing",
         last_name="Person",
         mobile="0400000000",
+        gender=GenderEnum.FEMALE,
     )
     family = Family(centre_id=centre.id, suburb="Carlton")
     session.add_all([centre, candidate, family])
@@ -211,6 +215,7 @@ def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session
             "centre_id": centre.id,
             "first_name": "Existing",
             "last_name": "Person",
+            "gender": "FEMALE",
             "mobile": "0400000000",
             "family_id": family.id,
             "duplicate_action": "USE_EXISTING",
@@ -242,6 +247,7 @@ def test_reused_sangat_preserves_reviewed_existing_email(
         first_name="Existing",
         last_name="Email",
         mobile="0400000000",
+        gender=GenderEnum.FEMALE,
     )
     family = Family(centre_id=centre.id, suburb="Carlton")
     session.add_all([centre, candidate, family, WaitlistType(code="SATSANG", name="Satsang")])
@@ -270,6 +276,7 @@ def test_reused_sangat_preserves_reviewed_existing_email(
             "centre_id": centre.id,
             "first_name": "Existing",
             "last_name": "Email",
+            "gender": "FEMALE",
             "mobile": "0400000000",
             "family_id": family.id,
             "duplicate_action": "USE_EXISTING",

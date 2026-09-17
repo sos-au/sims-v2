@@ -9,7 +9,7 @@ from PIL import Image
 
 from app.models.centre import Centre
 from app.models.file import File
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.services.headshot_backfill import backfill_headshots
 
@@ -52,7 +52,9 @@ def test_backfill_dry_run_then_apply_is_idempotent(session, monkeypatch) -> None
     centre = Centre(name="Backfill Centre", code="BFC", state="VIC")
     session.add(centre)
     session.commit()
-    sangat = Sangat(centre_id=centre.id, first_name="Legacy", last_name="Photo")
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Legacy", last_name="Photo", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
     sevadar = Sevadar(sangat_id=sangat.id)

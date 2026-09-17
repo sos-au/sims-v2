@@ -94,7 +94,14 @@ describe("Sangat creation form", () => {
       ?.querySelector("input");
     expect(firstName).not.toBeNull();
     expect(suburb).not.toBeNull();
+    const lastName = screen
+      .getByText(/^Family name/)
+      .closest("label")
+      ?.querySelector("input");
+    expect(lastName).not.toBeNull();
     await user.type(firstName as HTMLInputElement, "Amar");
+    await user.type(lastName as HTMLInputElement, "Singh");
+    await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(suburb as HTMLInputElement, "Beas");
     expect(save).toBeEnabled();
     await user.click(save);
@@ -102,6 +109,8 @@ describe("Sangat creation form", () => {
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         first_name: "Amar",
+        last_name: "Singh",
+        gender: "MALE",
         family: { suburb: "Beas" },
       }),
       expect.any(Object),
@@ -120,9 +129,20 @@ describe("Sangat creation form", () => {
     );
 
     await user.type(
-      screen.getByText("First name").closest("label")!.querySelector("input")!,
+      screen
+        .getByText(/^First name/)
+        .closest("label")!
+        .querySelector("input")!,
       "Amar",
     );
+    await user.type(
+      screen
+        .getByText(/^Family name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Singh",
+    );
+    await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(
       screen.getByText("Suburb").closest("label")!.querySelector("input")!,
       "Beas",

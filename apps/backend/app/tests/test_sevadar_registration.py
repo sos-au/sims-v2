@@ -14,7 +14,7 @@ from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -26,6 +26,7 @@ def test_malformed_emergency_contact_decision_is_rejected() -> None:
             {
                 "centre_id": "centre-1",
                 "first_name": "Synthetic",
+                "gender": "FEMALE",
                 "duplicate_field_decisions": {
                     "emergency_contacts": [
                         {
@@ -122,7 +123,12 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert data["qr_code"] is None
     assert data["qr_credential_id"] == created["qr_credential_id"]
 
-    sangat = Sangat(centre_id=centre.id, first_name="Direct")
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Direct",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
@@ -137,7 +143,12 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert direct_response.json()["status"] == "Pipeline"
     assert len(direct_response.json()["qr_code"]) >= 32
 
-    active_sangat = Sangat(centre_id=centre.id, first_name="Direct Active")
+    active_sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Direct Active",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add(active_sangat)
     session.commit()
     active_response = authz_client.post(
@@ -192,6 +203,7 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
         first_name="Existing",
         last_name="Person",
         mobile="0400000000",
+        gender=GenderEnum.FEMALE,
     )
     family = Family(centre_id=centre.id, suburb="Oldtown")
     session.add_all([sangat, family])
@@ -205,6 +217,7 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
             "centre_id": centre.id,
             "first_name": "Existing",
             "last_name": "Person",
+            "gender": "FEMALE",
             "mobile": "0400000000",
             "email": "submitted@example.com",
             "suburb": "Newtown",
@@ -242,6 +255,7 @@ def test_duplicate_registration_redacts_cross_centre_details(
         first_name="Cross",
         last_name="Centre",
         mobile="0400 111 222",
+        gender=GenderEnum.FEMALE,
     )
     session.add(candidate)
     session.commit()
@@ -253,6 +267,7 @@ def test_duplicate_registration_redacts_cross_centre_details(
             "centre_id": centre.id,
             "first_name": "Cross",
             "last_name": "Centre",
+            "gender": "FEMALE",
             "mobile": "0400111222",
             "suburb": "Carlton",
             "status": "Pipeline",
@@ -348,7 +363,9 @@ def test_manual_active_update_requires_complete_under_fourteen_application(
 
     rejected = authz_client.patch(f"{API}/sevadars/{sevadar_id}", json={"status": "Active"})
     assert rejected.status_code == 422, rejected.text
-    assert "required application fields" in rejected.json()["detail"]
+    detail = rejected.json()["detail"]
+    assert "before setting status to Active" in detail
+    assert "Parent or guardian emergency contact" in detail
     assert authz_client.get(f"{API}/sevadars/{sevadar_id}").json()["status"] == "Pipeline"
 
     completed = authz_client.patch(
@@ -380,6 +397,7 @@ def test_direct_active_registration_rejects_incomplete_application(authz_client,
             "centre_id": centre.id,
             "first_name": "Incomplete",
             "last_name": "Applicant",
+            "gender": "FEMALE",
             "status": "Active",
             "suburb": "Carlton",
         },

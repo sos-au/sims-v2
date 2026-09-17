@@ -335,6 +335,7 @@ function AddSevadarForm({
     setSubmitError(null);
     setDuplicateConflict(null);
     if (!centreId) return toast.error("Select a centre first");
+    // Always required: the sangat person cannot be stored without these.
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
 
@@ -348,6 +349,23 @@ function AddSevadarForm({
       return toast.error("Enter a name for each other emergency contact.");
     }
 
+    if (!(form.last_name ?? "").trim())
+      return toast.error("Family name is required");
+    if (!form.gender) return toast.error("Gender is required");
+    if (!form.status) return toast.error("Status is required");
+    // The rest complete a full application and are only demanded for Active;
+    // a Pipeline or Blocked record may legitimately leave them blank.
+    if (form.status === "Active") {
+      if (!form.title) return toast.error("Title is required to activate");
+      if (form.birth_year == null)
+        return toast.error("Birth year is required to activate");
+      if (!(form.mobile ?? "").trim())
+        return toast.error("Mobile is required to activate");
+      if (!(form.email ?? "").trim())
+        return toast.error("Email is required to activate");
+      if (!(form.current_occupation ?? "").trim())
+        return toast.error("Current occupation is required to activate");
+    }
     const payload: SevadarRegister = {
       ...form,
       title: form.title || null,
@@ -469,11 +487,15 @@ function AddSevadarForm({
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Personal details
         </h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
+          Fields marked * are required to set the status to Active. A Pipeline
+          record may leave the rest blank.
+        </p>
         <div className="task8-form-grid">
-          <Field label="Title">
+          <Field label="Title" required>
             <select
               style={inputStyle}
               value={form.title ?? ""}
@@ -502,14 +524,14 @@ function AddSevadarForm({
               onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
-          <Field label="Family name">
+          <Field label="Family name" required>
             <input
               style={inputStyle}
               value={form.last_name ?? ""}
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
-          <Field label="Gender">
+          <Field label="Gender" required>
             <select
               style={inputStyle}
               value={form.gender ?? ""}
@@ -520,7 +542,7 @@ function AddSevadarForm({
               <option value="FEMALE">Female</option>
             </select>
           </Field>
-          <Field label="Birth year">
+          <Field label="Birth year" required>
             <input
               style={inputStyle}
               type="number"
@@ -533,7 +555,7 @@ function AddSevadarForm({
               }
             />
           </Field>
-          <Field label="Mobile">
+          <Field label="Mobile" required>
             <input
               style={inputStyle}
               value={form.mobile ?? ""}
@@ -547,7 +569,7 @@ function AddSevadarForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
-          <Field label="Email">
+          <Field label="Email" required>
             <input
               style={inputStyle}
               value={form.email ?? ""}
@@ -590,7 +612,7 @@ function AddSevadarForm({
               style={{ width: "100%" }}
             />
           </div>
-          <Field label="Status">
+          <Field label="Status" required>
             <select
               style={inputStyle}
               value={form.status ?? "Pipeline"}
@@ -604,7 +626,7 @@ function AddSevadarForm({
               <option value="Blocked">Blocked</option>
             </select>
           </Field>
-          <Field label="Current occupation">
+          <Field label="Current occupation" required>
             <input
               style={inputStyle}
               value={form.current_occupation ?? ""}

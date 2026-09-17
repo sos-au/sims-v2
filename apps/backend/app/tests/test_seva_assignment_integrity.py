@@ -13,7 +13,7 @@ from sqlmodel import Session
 
 from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -68,8 +68,18 @@ def _world(session: Session) -> _World:
 
     event_a = Event(centre_id=centre_a.id, event_type_id=type_a.id, name="Event A", is_active=True)
     event_b = Event(centre_id=centre_b.id, event_type_id=type_b.id, name="Event B", is_active=True)
-    sangat_a = Sangat(centre_id=centre_a.id, first_name="Person A")
-    sangat_b = Sangat(centre_id=centre_b.id, first_name="Person B")
+    sangat_a = Sangat(
+        centre_id=centre_a.id,
+        first_name="Person A",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
+    sangat_b = Sangat(
+        centre_id=centre_b.id,
+        first_name="Person B",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
     session.add_all([event_a, event_b, sangat_a, sangat_b])
     session.commit()
 

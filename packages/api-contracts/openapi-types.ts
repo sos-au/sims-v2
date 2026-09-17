@@ -6451,9 +6451,9 @@ export interface components {
             family_id?: string | null;
             /** First Name */
             first_name: string;
-            gender?: components["schemas"]["GenderEnum"] | null;
+            gender: components["schemas"]["GenderEnum"];
             /** Last Name */
-            last_name?: string | null;
+            last_name: string;
             /** Middle Name */
             middle_name?: string | null;
             /** Mobile */
@@ -7224,8 +7224,10 @@ export interface components {
          * @description Create a brand-new sangat person + sevadar in one step (Add sevadar form).
          *
          *     Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
-         *     full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
-         *     required; everything else (including the list sub-resources) is optional.
+         *     full parity with the Edit form. This path creates a sangat person, so it
+         *     carries the same required identity fields as the Add sangat form:
+         *     ``centre_id``, ``first_name``, ``last_name`` and ``gender``. Everything
+         *     else (including the list sub-resources) is optional.
          *
          *     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
          *     sangat person (no new sangat row) — used by the "Create sevadar" action on a
@@ -7262,7 +7264,7 @@ export interface components {
             emergency_contacts?: components["schemas"]["EmergencyContactEdit"][] | null;
             /** First Name */
             first_name: string;
-            gender?: components["schemas"]["GenderEnum"] | null;
+            gender: components["schemas"]["GenderEnum"];
             /** General Comments */
             general_comments?: string | null;
             /**
@@ -7278,7 +7280,7 @@ export interface components {
             /** Language Ids */
             language_ids?: string[] | null;
             /** Last Name */
-            last_name?: string | null;
+            last_name: string;
             /** Middle Name */
             middle_name?: string | null;
             /** Mobile */

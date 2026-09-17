@@ -10,7 +10,7 @@ from app.models.centre import Centre
 from app.models.family import Family
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.identifiers import (
@@ -35,7 +35,9 @@ def _make_centre(session: Session, code: str) -> Centre:
 
 
 def _make_sangat(session: Session, centre_id: str, first_name: str = "Test") -> Sangat:
-    sangat = Sangat(centre_id=centre_id, first_name=first_name)
+    sangat = Sangat(
+        centre_id=centre_id, first_name=first_name, last_name="Kaur", gender=GenderEnum.FEMALE
+    )
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
@@ -269,6 +271,8 @@ def test_sangat_creation_allocates_human_reference(authz_client, session):
         json={
             "centre_id": centre.id,
             "first_name": "Created",
+            "last_name": "Kaur",
+            "gender": "FEMALE",
             "family": {"suburb": "Carlton"},
         },
     )

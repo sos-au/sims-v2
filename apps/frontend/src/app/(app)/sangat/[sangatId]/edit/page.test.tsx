@@ -234,7 +234,7 @@ describe("Sangat edit form", () => {
     updateMutate.mockResolvedValue({});
     render(<EditSangatPage />);
 
-    const status = screen.getByLabelText("Status");
+    const status = screen.getByLabelText(/^Status/);
     expect(
       Array.from(status.querySelectorAll("option")).map((option) => [
         option.value,
