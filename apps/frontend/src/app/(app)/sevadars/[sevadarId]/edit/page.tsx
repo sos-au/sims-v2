@@ -107,9 +107,7 @@ function Field({
 }) {
   return (
     <label className="col" style={{ gap: 6 }}>
-      <span
-        style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
-      >
+      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-soft)" }}>
         {label}
         {required && (
           <span aria-hidden="true" style={{ color: "var(--danger)" }}>
@@ -504,9 +502,10 @@ function EditSevadarForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Personal details
         </h2>
-        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
-          Fields marked * are required to set the status to Active. A Pipeline
-          record may leave the rest blank.
+        <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
+          First name, family name and gender are always required. Fields marked
+          * complete an Active application; a Pipeline record may leave those
+          fields blank.
         </p>
         <div className="task8-form-grid">
           <Field label="Title" required>

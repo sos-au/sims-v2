@@ -60,7 +60,7 @@ def _fixture(session: Session, suffix: str) -> tuple[Event, SevaArea, Sevadar, U
         name=f"Event {suffix}",
         is_active=True,
     )
-    sangat = Sangat(centre_id=centre.id, first_name=f"Person {suffix}")
+    sangat = Sangat(centre_id=centre.id, first_name=f"Person {suffix}", last_name="Test")
     session.add_all([event, sangat])
     session.commit()
     session.refresh(event)

@@ -332,8 +332,7 @@ export default function AttendancePage() {
       <hr
         style={{
           border: 0,
-          borderTop: "2px solid var(--ok)",
-          opacity: 0.5,
+          borderTop: "1px solid var(--line-strong)",
           margin: "0 0 18px",
         }}
       />
@@ -345,8 +344,7 @@ export default function AttendancePage() {
       <hr
         style={{
           border: 0,
-          borderTop: "2px solid var(--ok)",
-          opacity: 0.5,
+          borderTop: "1px solid var(--line-strong)",
           margin: "0 0 18px",
         }}
       />

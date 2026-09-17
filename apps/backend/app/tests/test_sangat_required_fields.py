@@ -11,6 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.api.routes.sangat import SangatCreate2, SangatUpdate
+from app.api.routes.sevadars import SevadarRegister, SevadarUpdate
 
 pytestmark = [pytest.mark.unit]
 
@@ -42,6 +43,34 @@ def test_create_rejects_blank_names(field: str, blank: str) -> None:
 def test_update_rejects_blank_names(field: str, blank: str) -> None:
     with pytest.raises(ValidationError):
         SangatUpdate(**{field: blank})  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("model", [SangatUpdate, SevadarUpdate])
+@pytest.mark.parametrize("field", NAME_FIELDS)
+def test_edit_rejects_explicit_null_names(
+    model: type[SangatUpdate] | type[SevadarUpdate], field: str
+) -> None:
+    with pytest.raises(ValidationError):
+        model(**{field: None})  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("field", NAME_FIELDS)
+def test_register_rejects_blank_names(field: str) -> None:
+    payload = {
+        "centre_id": "centre-1",
+        "first_name": "Harpreet",
+        "last_name": "Kaur",
+        "gender": "FEMALE",
+    }
+    payload[field] = "   "
+    with pytest.raises(ValidationError):
+        SevadarRegister(**payload)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("field", ["gender", "status"])
+def test_sevadar_edit_rejects_explicit_null_required_fields(field: str) -> None:
+    with pytest.raises(ValidationError):
+        SevadarUpdate(**{field: None})  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("field", NAME_FIELDS)

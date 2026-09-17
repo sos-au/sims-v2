@@ -39,14 +39,13 @@ function sevaArea(item: Sevadar): string {
   );
 }
 
-/** A green rule separating one part of the form from the next. */
+/** A rule separating one part of the form from the next. */
 function Divider() {
   return (
     <hr
       style={{
         border: 0,
-        borderTop: "2px solid var(--ok)",
-        opacity: 0.5,
+        borderTop: "1px solid var(--line-strong)",
         margin: "14px 0",
       }}
     />
@@ -64,9 +63,7 @@ function Detail({
 }) {
   return (
     <div className="col" style={{ gap: 2, minWidth: 0 }}>
-      <span
-        style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ink-soft)" }}
-      >
+      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-soft)" }}>
         {label}
       </span>
       <span style={{ fontSize: 13, fontWeight: strong ? 700 : 500 }}>
@@ -176,16 +173,16 @@ export function ManualAttendance({
   };
 
   const control: React.CSSProperties = {
-    height: 32,
+    height: 40,
     padding: "0 9px",
     borderRadius: 8,
     border: `1px solid ${error ? "var(--danger)" : "var(--line-strong)"}`,
     background: "var(--surface)",
-    fontSize: 13,
+    fontSize: 14,
     color: "var(--ink)",
   };
   const caption: React.CSSProperties = {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: 700,
     color: "var(--ink-soft)",
   };
@@ -195,7 +192,7 @@ export function ManualAttendance({
       <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
         Add Manual Attendance
       </h2>
-      <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
+      <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
         Search for a sevadar, then record a past check-in. Check-out is
         optional.
       </p>
@@ -273,12 +270,12 @@ export function ManualAttendance({
 
       {selected && (
         <div
-          className="card card-pad"
           style={{
             padding: "12px 14px",
             marginBottom: 14,
             background: "var(--ok-tint)",
-            borderColor: "var(--ok)",
+            border: "1px solid var(--ok)",
+            borderRadius: 10,
           }}
         >
           <div
@@ -347,7 +344,7 @@ export function ManualAttendance({
           className="btn btn-ghost btn-sm"
           onClick={add}
           disabled={record.isPending}
-          style={{ height: 32 }}
+          style={{ height: 40 }}
         >
           <Icon name="plus" style={{ width: 14, height: 14 }} />{" "}
           {record.isPending ? "Saving…" : "Add Manual Attendance"}
@@ -357,7 +354,7 @@ export function ManualAttendance({
       {error && (
         <p
           role="alert"
-          style={{ color: "var(--danger)", fontSize: 12.5, margin: "10px 0 0" }}
+          style={{ color: "var(--danger)", fontSize: 13, margin: "10px 0 0" }}
         >
           {error}
         </p>

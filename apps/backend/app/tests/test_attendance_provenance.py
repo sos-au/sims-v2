@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,8 +16,9 @@ from sqlalchemy import event, text
 from sqlmodel import Session, create_engine, select
 
 import scripts.migrate_attendance as migrate_attendance
-from app.api.routes.attendance import record_attendance
+from app.api.routes.attendance import lock_active_sevadar, record_attendance
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.core.time import utc_now
 from app.models.attendance import (
     AttendanceCaptureMethod,
     AttendanceCreate,
@@ -198,6 +199,75 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
     assert result.recorded_at.tzinfo == UTC
     assert result.event_time == result.start_time
     assert result.business_day == datetime(2026, 1, 1).date()
+
+
+def _attendance_subject(
+    session: Session, status: SevadarStatus = SevadarStatus.ACTIVE
+) -> tuple[Sevadar, EffectiveAccess]:
+    centre = Centre(name="Melbourne", code="MEL-ATT", state="VIC")
+    session.add(centre)
+    session.add(User(id="operator-1", username="operator-1", email="operator-1@example.org"))
+    role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+    session.add(UserCentreRole(user_id="operator-1", role_id=role.id, centre_id=None))
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Attendance",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, status=status)
+    session.add(sevadar)
+    session.commit()
+    return sevadar, EffectiveAccess(
+        national_permissions=frozenset(),
+        centre_permissions={centre.id: frozenset({"attendance.write"})},
+        role_names=("CENTRE_ADMIN",),
+        is_national=False,
+    )
+
+
+def test_attendance_api_reports_actual_inactive_status(migrated_session: Session) -> None:
+    sevadar, _ = _attendance_subject(migrated_session, SevadarStatus.BLOCKED)
+
+    with pytest.raises(HTTPException) as error:
+        lock_active_sevadar(migrated_session, sevadar.id)
+
+    assert error.value.status_code == 409
+    assert error.value.detail == (
+        "Sevadar status is Blocked. Attendance can only be recorded for an Active sevadar."
+    )
+
+
+def test_attendance_api_rejects_future_and_non_positive_sessions(
+    migrated_session: Session,
+) -> None:
+    sevadar, access = _attendance_subject(migrated_session)
+    future = utc_now() + timedelta(minutes=5)
+    with pytest.raises(HTTPException) as future_error:
+        record_attendance(
+            db=migrated_session,
+            current_user=SimpleNamespace(id="operator-1"),
+            access=access,
+            sevadar_id=sevadar.id,
+            body=AttendanceCreate(start_time=future),
+        )
+    assert future_error.value.status_code == 422
+    assert future_error.value.detail == "Check-in time cannot be in the future"
+
+    start = utc_now() - timedelta(hours=1)
+    with pytest.raises(HTTPException) as equal_error:
+        record_attendance(
+            db=migrated_session,
+            current_user=SimpleNamespace(id="operator-1"),
+            access=access,
+            sevadar_id=sevadar.id,
+            body=AttendanceCreate(start_time=start, end_time=start),
+        )
+    assert equal_error.value.status_code == 422
+    assert equal_error.value.detail == "End time must be after start time"
 
 
 def test_attendance_api_rejects_ambiguous_centre_local_time(

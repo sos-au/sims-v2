@@ -143,6 +143,7 @@ def test_reference_seed_reconciles_legacy_language_rows(session: Session):
         id=fixture_id("test-sangat", "legacy-language"),
         centre_id=centre.id,
         first_name="Legacy",
+        last_name="Kaur",
     )
     sevadar = Sevadar(
         id=fixture_id("test-sevadar", "legacy-language"),

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
@@ -388,7 +389,9 @@ export default function SevadarProfilePage() {
                   {exportingPdf ? "Exporting…" : "PDF"}
                 </button>
               )}
-              <CheckInButton sevadarId={s.id} />
+              <Can permission="attendance.write" centreId={s.centre_id}>
+                <CheckInButton sevadarId={s.id} />
+              </Can>
               {canInCentre("audit.read", s.centre_id) &&
                 (s.human_ref || s.simsv1_sevadar_id != null) && (
                   <Link
@@ -1656,22 +1659,25 @@ function AddManualAttendance({
   };
 
   const control: React.CSSProperties = {
-    height: 30,
+    height: 40,
     padding: "0 8px",
     borderRadius: 8,
     border: `1px solid ${error ? "var(--danger)" : "var(--line)"}`,
     background: "var(--surface)",
-    fontSize: 12.5,
+    fontSize: 14,
     color: "var(--ink)",
   };
   const caption: React.CSSProperties = {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: 700,
     color: "var(--ink-soft)",
   };
 
   return (
-    <div className="row" style={{ gap: 6, alignItems: "center" }}>
+    <div
+      className="row"
+      style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
+    >
       <span style={caption}>Check-In Datetime</span>
       <input
         type="date"
@@ -1709,11 +1715,19 @@ function AddManualAttendance({
         className="btn btn-ghost btn-sm"
         onClick={add}
         disabled={!inDate || !inTime || record.isPending}
-        style={{ height: 30 }}
+        style={{ height: 40 }}
       >
         <Icon name="plus" style={{ width: 14, height: 14 }} /> Add Manual
         Attendance
       </button>
+      {error && (
+        <p
+          role="alert"
+          style={{ color: "var(--danger)", fontSize: 13, margin: "10px 0 0" }}
+        >
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -2030,8 +2044,10 @@ function Attendance({
           className="row"
           style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
         >
-          <AddManualAttendance sevadarId={sevadarId} timeZone={timeZone} />
-          <CheckInButton sevadarId={sevadarId} />
+          <Can permission="attendance.write" centreId={centreId}>
+            <AddManualAttendance sevadarId={sevadarId} timeZone={timeZone} />
+            <CheckInButton sevadarId={sevadarId} />
+          </Can>
         </div>
       }
     >

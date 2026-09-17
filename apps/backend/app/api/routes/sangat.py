@@ -43,6 +43,7 @@ from app.api.deps import (
     require_permission,
     require_totp_assurance,
 )
+from app.api.validation import reject_null, require_text
 from app.core.config import settings
 from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
@@ -215,38 +216,13 @@ class SangatDetail(SQLModel):
     household: list[HouseholdSangat] = []
 
 
-def _require_text(field: str):
-    """Reject a supplied-but-blank value; ``None`` stays a no-op for PATCH."""
-
-    def check(value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-        value = value.strip()
-        if not value:
-            raise ValueError(f"{field} must contain text.")
-        return value
-
-    return check
-
-
-def _reject_null(field: str):
-    """A required enum may be changed but never cleared."""
-
-    def check(value):
-        if value is None:
-            raise ValueError(f"{field} is required.")
-        return value
-
-    return check
-
-
 class SangatUpdate(SQLModel):
     """Editable fields on a sangat person (contact + status)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
@@ -261,10 +237,10 @@ class SangatUpdate(SQLModel):
     # The nested payload keeps Sevadar-owned fields out of Sangat's schema.
     waitlist: Optional[SangatWaitlistPayload] = None
 
-    _check_first_name = field_validator("first_name")(_require_text("First name"))
-    _check_last_name = field_validator("last_name")(_require_text("Family name"))
-    _check_gender = field_validator("gender")(_reject_null("Gender"))
-    _check_status = field_validator("status")(_reject_null("Status"))
+    _check_first_name = field_validator("first_name")(require_text("First name"))
+    _check_last_name = field_validator("last_name")(require_text("Family name"))
+    _check_gender = field_validator("gender")(reject_null("Gender"))
+    _check_status = field_validator("status")(reject_null("Status"))
 
 
 class FamilyCreateInline(SQLModel):
@@ -292,8 +268,8 @@ class SangatCreate2(SQLModel):
     """Create a brand-new sangat person (Add sangat form)."""
 
     centre_id: str
-    first_name: str
-    last_name: str
+    first_name: str = Field(max_length=100)
+    last_name: str = Field(max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
     gender: GenderEnum
@@ -307,8 +283,8 @@ class SangatCreate2(SQLModel):
     duplicate_score: Optional[int] = Field(default=None, ge=0, le=100)
     duplicate_field_decisions: dict[str, object] = Field(default_factory=dict)
 
-    _check_first_name = field_validator("first_name")(_require_text("First name"))
-    _check_last_name = field_validator("last_name")(_require_text("Family name"))
+    _check_first_name = field_validator("first_name")(require_text("First name"))
+    _check_last_name = field_validator("last_name")(require_text("Family name"))
 
     family_id: Optional[str] = Field(
         default=None,

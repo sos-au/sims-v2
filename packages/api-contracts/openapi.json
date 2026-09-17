@@ -10156,6 +10156,7 @@
             "title": "Family Id"
           },
           "first_name": {
+            "maxLength": 100,
             "title": "First Name",
             "type": "string"
           },
@@ -10163,6 +10164,7 @@
             "$ref": "#/components/schemas/GenderEnum"
           },
           "last_name": {
+            "maxLength": 255,
             "title": "Last Name",
             "type": "string"
           },
@@ -10711,6 +10713,7 @@
           "first_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -10732,6 +10735,7 @@
           "last_name": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -13278,6 +13282,7 @@
             "title": "Emergency Contacts"
           },
           "first_name": {
+            "maxLength": 100,
             "title": "First Name",
             "type": "string"
           },
@@ -13320,6 +13325,7 @@
             "title": "Language Ids"
           },
           "last_name": {
+            "maxLength": 255,
             "title": "Last Name",
             "type": "string"
           },
@@ -13531,6 +13537,7 @@
           "first_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -13611,6 +13618,7 @@
           "last_name": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {

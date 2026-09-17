@@ -207,6 +207,8 @@ export default function AddSangatPage() {
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
+    !!(form.last_name ?? "").trim() &&
+    !!form.gender &&
     (!form.waitlist.on_waitlist ||
       (!!form.waitlist.email?.trim() &&
         form.waitlist.birth_year != null &&

@@ -29,7 +29,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import ConfigDict, model_validator
+from pydantic import ConfigDict, field_validator, model_validator
 from sqlalchemy import text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, SQLModel, select
@@ -48,6 +48,7 @@ from app.api.deps import (
     require_totp_assurance,
 )
 from app.api.headshot import HeadshotCrop, headshot_crop_from_form
+from app.api.validation import reject_null, require_text
 from app.core.config import settings
 from app.core.time import as_utc, centre_timezone, centre_today, utc_now
 from app.models.base import new_uuid
@@ -456,8 +457,13 @@ class SevadarUpdate(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    _check_first_name = field_validator("first_name")(require_text("First name"))
+    _check_last_name = field_validator("last_name")(require_text("Family name"))
+    _check_gender = field_validator("gender")(reject_null("Gender"))
+    _check_status = field_validator("status")(reject_null("Status"))
+
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
@@ -506,10 +512,13 @@ class SevadarRegister(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    _check_first_name = field_validator("first_name")(require_text("First name"))
+    _check_last_name = field_validator("last_name")(require_text("Family name"))
+
     sangat_id: Optional[str] = None
     centre_id: str
-    first_name: str
-    last_name: str
+    first_name: str = Field(max_length=100)
+    last_name: str = Field(max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
     gender: GenderEnum

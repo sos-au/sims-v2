@@ -31,6 +31,14 @@ def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) ->
     }
 
 
+def _require_person_identity(mapped: dict[str, Any]) -> None:
+    for field, label in (("first_name", "first name"), ("last_name", "family name")):
+        value = mapped.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise MappingError(f"{label} is required")
+        mapped[field] = value.strip()
+
+
 def _contact_preference(value: Any) -> ContactPreference:
     if value is None:
         return ContactPreference.UNSPECIFIED
@@ -280,6 +288,7 @@ def migrate_people(
                 address = None
                 try:
                     mapped = _mapped_fields(bundle, "sangat_person", values)
+                    _require_person_identity(mapped)
                     mapped["id"] = target_id
                     mapped["centre_id"] = str(
                         context.target_id("configmgmt_centre", centres[centre_key])
