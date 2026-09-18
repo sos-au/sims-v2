@@ -6,6 +6,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.id_card import IdCard, IdCardStatus
 from app.models.qr_credential import QrCredential, QrCredentialKind
 from app.models.role_enum import Role
@@ -21,6 +22,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 def _make_centre(session: Session, code: str = "MEL") -> Centre:
     centre = Centre(name=f"Centre {code}", code=code, state="VIC")
     session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
     session.commit()
     session.refresh(centre)
     return centre
@@ -80,7 +83,7 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["status"] == "READY"
-    assert body["card_code"] == "IDC-34242"
+    assert body["card_code"] == "34242"
     assert body["qr_credential_id"]
     qr = session.get(QrCredential, body["qr_credential_id"])
     assert qr is not None
@@ -100,7 +103,7 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     qr_count = len(session.exec(select(QrCredential)).all())
     collision = authz_client.post(API, json={"sevadar_id": collision_sd.id})
     assert collision.status_code == 409, collision.text
-    assert collision.json()["detail"] == "Card code already exists in this centre."
+    assert collision.json()["detail"] == "Card code already exists."
     assert len(session.exec(select(QrCredential)).all()) == qr_count
 
     blank_qr_sd = _make_sevadar(session, centre.id, "BlankQr", simsv1_sevadar_id=4243)
@@ -110,6 +113,21 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     )
     assert blank_qr.status_code == 201, blank_qr.text
     assert blank_qr.json()["qr_credential_id"]
+
+
+def test_issue_without_v1_identity_uses_human_reference_sequence(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "MEL")
+    user = _make_user(session, "idcard-human-ref")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar(session, centre.id, "NoV1", simsv1_sevadar_id=None)
+
+    response = authz_client.post(API, json={"sevadar_id": sevadar.id})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["card_code"] == "3000001"
 
 
 def test_distribution_handover_and_replace(authz_client, session: Session) -> None:
@@ -147,8 +165,7 @@ def test_distribution_handover_and_replace(authz_client, session: Session) -> No
 
     replaced = authz_client.post(f"{API}/{card_id}/replace", json={})
     assert replaced.status_code == 409, replaced.text
-    assert replaced.json()["detail"] == "Card code already exists in this centre."
-
+    assert replaced.json()["detail"] == "Card code already exists."
     old = authz_client.get(f"{API}/{card_id}")
     assert old.json()["status"] == "ACTIVE"
     assert old.json()["replaced_by_id"] is None

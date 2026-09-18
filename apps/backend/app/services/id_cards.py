@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 
 from fastapi import HTTPException, status
@@ -27,11 +26,20 @@ from app.models.id_card import (
     IdCardStatus,
     IdCardTransition,
 )
+from app.models.centre import Centre
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
-from app.services.identifiers import current_human_references, format_simsv1_card_id
+from app.services.identifiers import (
+    SIMSV1_STATE_PREFIXES,
+    allocate_human_reference_for_request,
+    current_human_references,
+    database_centre_id,
+    database_centre_state,
+    format_simsv1_card_id,
+    parse_human_reference,
+)
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     active_opaque_qr_credential,
@@ -231,31 +239,42 @@ def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
     ).first()
     if alias is not None and alias.external_id:
         return str(alias.external_id)
+
+    database_centre = db.get(Centre, database_centre_id(db))
+    if database_centre is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Database centre is not configured.",
+        )
+    state = database_centre_state(db)
     if sevadar.simsv1_sevadar_id is not None:
-        centre_state = db.execute(
-            text("SELECT state FROM centre WHERE id = :centre_id"),
-            {"centre_id": centre_id},
-        ).scalar_one_or_none()
-        simsv1_card_id = format_simsv1_card_id(centre_state, sevadar.simsv1_sevadar_id)
-        if simsv1_card_id is not None:
-            return f"IDC-{simsv1_card_id}"
+        card_code = format_simsv1_card_id(state, sevadar.simsv1_sevadar_id)
+        if card_code is not None:
+            return card_code
+
     human_ref = current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar.id]).get(
         sevadar.id
     )
     if human_ref:
-        return f"IDC-{human_ref}"
-    digest = hashlib.sha256(sevadar.id.encode("utf-8")).hexdigest()[:12].upper()
-    return f"IDC-X{digest}"
+        _, _, sequence = parse_human_reference(
+            human_ref,
+            expected_entity_prefix="SVD",
+            expected_centre_code=str(database_centre.code).upper(),
+        )
+        return f"{SIMSV1_STATE_PREFIXES[state]}{sequence:06d}"
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Sevadar has no deterministic card identity.",
+    )
 
 
 def _require_available_card_code(db: Session, *, centre_id: str, card_code: str) -> None:
-    conflict = db.exec(
-        select(IdCard).where(IdCard.centre_id == centre_id, IdCard.card_code == card_code)
-    ).first()
+    del centre_id
+    conflict = db.exec(select(IdCard).where(IdCard.card_code == card_code)).first()
     if conflict is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Card code already exists in this centre.",
+            detail="Card code already exists.",
         )
 
 
@@ -299,6 +318,14 @@ def issue_id_card(
         )
     centre_id = centre_row[0]
     _require_no_live_card(db, sevadar.id)
+    allocate_human_reference_for_request(
+        db,
+        entity_type="sevadar",
+        entity_uuid=sevadar.id,
+        centre_id=centre_id,
+        writer_id=f"id-card:{actor_id}",
+        created_by=actor_id,
+    )
     card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=centre_id)
     _require_available_card_code(db, centre_id=centre_id, card_code=card_code)
 
