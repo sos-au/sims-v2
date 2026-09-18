@@ -146,8 +146,6 @@ def database_centre_state(db: Session) -> str:
     return state
 
 
-
-
 @dataclass(frozen=True)
 class IdentifierLease:
     centre_id: str
@@ -753,6 +751,7 @@ def release_writer_lease(
     ):
         raise IdentifierLeaseConflict("Identifier writer lease has been fenced")
     namespace.writer_id = None
+    namespace.writer_epoch = 0
     namespace.lease_id = None
     namespace.lease_expires_at = None
     db.add(namespace)
