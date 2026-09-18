@@ -219,9 +219,6 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
           <span className="centre-dot" />
           <span className="city">
             <span>{centre?.name ?? "Select centre"}</span>
-            <small>
-              {centre ? `${centre.state} · ${centre.code}` : "loading…"}
-            </small>
           </span>
           <Icon name="chevDown" />
         </button>
@@ -305,9 +302,6 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                         }}
                       >
                         {c.name}
-                      </span>
-                      <span className="faint" style={{ fontSize: 11.5 }}>
-                        {c.state} · {c.code}
                       </span>
                     </span>
                     {selected && (

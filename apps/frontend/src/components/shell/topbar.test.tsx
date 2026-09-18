@@ -21,8 +21,11 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
-    centres: [],
-    centre: { id: "centre-1", name: "Melbourne", state: "VIC", code: "MEL" },
+    centres: [
+      { id: "centre-1", name: "Melbourne", state: "VIC", code: "L8" },
+      { id: "centre-2", name: "Adelaide", state: "SA", code: "L12" },
+    ],
+    centre: { id: "centre-1", name: "Melbourne", state: "VIC", code: "L8" },
     setCentre: vi.fn(),
   }),
 }));
@@ -79,6 +82,20 @@ describe("Topbar search", () => {
     expect(useIdentifierSearch).toHaveBeenCalledWith("centre-1", "", [
       "sevadar",
     ]);
+  });
+
+  it("keeps centre switching focused on names, not internal metadata", async () => {
+    const user = userEvent.setup();
+    render(<Topbar />);
+
+    await user.click(screen.getByRole("button", { name: "Melbourne" }));
+
+    expect(screen.getByRole("menuitem", { name: /Melbourne/ })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: /Adelaide/ })).toBeVisible();
+    expect(screen.queryByText("VIC")).not.toBeInTheDocument();
+    expect(screen.queryByText("SA")).not.toBeInTheDocument();
+    expect(screen.queryByText("L8")).not.toBeInTheDocument();
+    expect(screen.queryByText("L12")).not.toBeInTheDocument();
   });
 
   it("opens with Cmd-K and navigates highlighted result", async () => {
