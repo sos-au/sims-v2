@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
 from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
-from sqlmodel import Session, create_engine
+from sqlmodel import Session, create_engine, select
 
 from app.core.config import Settings
 from app.core.sqlite import (
@@ -18,7 +20,22 @@ from app.core.sqlite import (
     is_sqlite_url,
 )
 from app.fixtures import seed_demo_data, seed_reference_data
+from app.models.audit_log import AuditLog
+from app.models.base import new_uuid
+from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
+from app.models.identifier_alias import (
+    ExternalIdentifierAlias,
+    IdentifierNamespace,
+    IdentifierType,
+)
 from app.services.attendance_reconciliation import purge_expired_intake_data
+from app.services.identifiers import (
+    ENTITY_PREFIXES,
+    SIMSV1_STATE_PREFIXES,
+    ensure_human_references,
+    parse_human_reference,
+)
 
 UNSAFE_DB_NAMES = {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}
 DEVELOPMENT_DB_NAMES = {"sims-dev.db"}
@@ -183,10 +200,220 @@ def purge_attendance_intake() -> int:
     return 0
 
 
+def _database_centre_code(value: str) -> str:
+    if not isinstance(value, str):
+        raise argparse.ArgumentTypeError("database centre code is required")
+    code = value.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{1,10}", code):
+        raise argparse.ArgumentTypeError("database centre code must be 1-10 letters or numbers")
+    return code
+
+
+def _backfill_centre_preflight(
+    db: Session, requested_code: str
+) -> tuple[Centre, list[ExternalIdentifierAlias], list[IdentifierNamespace]]:
+    centres = db.exec(select(Centre).where(Centre.code == requested_code)).all()
+    if len(centres) != 1:
+        if not centres:
+            raise CliError(f"database centre code {requested_code!r} is absent")
+        raise CliError(f"database centre code {requested_code!r} is ambiguous")
+    centre = centres[0]
+    state = getattr(centre.state, "value", str(centre.state)) if centre.state else ""
+    if state not in SIMSV1_STATE_PREFIXES:
+        raise CliError(f"database centre {centre.code!r} has invalid state {state or 'NULL'!r}")
+
+    configured = db.exec(select(DatabaseCentre)).all()
+    if len(configured) > 1:
+        raise CliError("database_centre contains multiple rows")
+    if configured and configured[0].centre_id != centre.id:
+        raise CliError("database centre is already configured to a different centre")
+
+    aliases = db.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_to.is_(None),
+        )
+    ).all()
+    active_by_entity: set[tuple[str, str]] = set()
+    active_references: set[tuple[str, str]] = set()
+    for alias in aliases:
+        key = (alias.entity_type, alias.entity_uuid)
+        if key in active_by_entity:
+            raise CliError(
+                f"multiple active HUMAN_REF aliases for {alias.entity_type} {alias.entity_uuid}"
+            )
+        active_by_entity.add(key)
+        entity_prefix = ENTITY_PREFIXES.get(alias.entity_type)
+        if entity_prefix is None:
+            raise CliError(f"unsupported HUMAN_REF entity type: {alias.entity_type}")
+        expected_namespace = f"{entity_prefix}-{centre.code.upper()}"
+        if alias.site_scope != centre.id or alias.namespace != expected_namespace:
+            raise CliError(f"wrong HUMAN_REF namespace for {alias.entity_type} {alias.entity_uuid}")
+        reference_key = (alias.namespace, alias.external_id)
+        if reference_key in active_references:
+            raise CliError(f"duplicate active HUMAN_REF {alias.external_id}")
+        active_references.add(reference_key)
+        try:
+            parse_human_reference(
+                alias.external_id,
+                expected_entity_prefix=entity_prefix,
+                expected_centre_code=str(centre.code).upper(),
+            )
+        except ValueError as exc:
+            raise CliError(
+                f"invalid HUMAN_REF value for {alias.entity_type} {alias.entity_uuid}"
+            ) from exc
+
+    namespaces = db.exec(select(IdentifierNamespace)).all()
+    for namespace in namespaces:
+        entity_prefix = ENTITY_PREFIXES.get(namespace.entity_type)
+        if entity_prefix is None:
+            raise CliError(f"unsupported identifier namespace type: {namespace.entity_type}")
+        expected_prefix = f"{entity_prefix}-{centre.code.upper()}"
+        if namespace.centre_id != centre.id or namespace.prefix != expected_prefix:
+            raise CliError(f"invalid identifier namespace row: {namespace.id}")
+    return centre, aliases, namespaces
+
+
+def _record_backfill_audit(db: Session, record, centre_id: str) -> None:
+    entity_centre = db.execute(
+        text(
+            "SELECT centre_id FROM sangat WHERE id = :entity_id "
+            "UNION ALL SELECT centre_id FROM family WHERE id = :entity_id "
+            "UNION ALL SELECT m.centre_id FROM sevadar s "
+            "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = :entity_id"
+        ),
+        {"entity_id": record.entity_uuid},
+    ).scalar_one_or_none()
+    db.add(
+        AuditLog(
+            id=new_uuid(),
+            created_by="system",
+            updated_by="system",
+            entity_type=record.entity_type,
+            entity_id=record.entity_uuid,
+            centre_id=entity_centre or centre_id,
+            action="identifier.human_ref.backfill",
+            event_class="SYSTEM_IMPORT",
+            source="SYSTEM",
+            field="human_reference",
+            new_value=json.dumps(record.external_id),
+            reason=f"Allocated {record.namespace} sequence {record.sequence}.",
+            redaction_policy="default-v1",
+        )
+    )
+
+
+def _seed_sevadar_sequence(db: Session) -> None:
+    maximum = db.execute(text("SELECT MAX(simsv1_sevadar_id) FROM sevadar")).scalar_one()
+    if maximum is None:
+        return
+    namespace = db.exec(
+        select(IdentifierNamespace).where(IdentifierNamespace.entity_type == "sevadar")
+    ).one()
+    expected = int(maximum) + 1
+    if namespace.next_sequence < expected:
+        namespace.next_sequence = expected
+        db.add(namespace)
+        db.flush()
+
+
+def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict[str, object]:
+    sevadar_ids = {
+        str(row[0]): row[1]
+        for row in db.execute(text("SELECT id, simsv1_sevadar_id FROM sevadar")).all()
+    }
+    rows = [
+        {
+            "entity_type": record.entity_type,
+            "entity_uuid": record.entity_uuid,
+            "simsv1_sevadar_id": (
+                sevadar_ids.get(record.entity_uuid) if record.entity_type == "sevadar" else None
+            ),
+            "human_reference": record.external_id,
+            "classification": "already correct" if not record.created else "needs human reference",
+        }
+        for record in records
+    ]
+    totals: dict[str, dict[str, int]] = {}
+    for record in records:
+        counts = totals.setdefault(record.entity_type, {"total": 0, "created": 0, "existing": 0})
+        counts["total"] += 1
+        counts["created" if record.created else "existing"] += 1
+    namespaces = {
+        namespace.entity_type: namespace.next_sequence
+        for namespace in db.exec(select(IdentifierNamespace)).all()
+    }
+    return {
+        "mode": mode,
+        "database_centre": {
+            "id": centre.id,
+            "code": centre.code,
+            "state": getattr(centre.state, "value", str(centre.state)),
+        },
+        "totals": totals,
+        "next_sequence": namespaces,
+        "rows": rows,
+    }
+
+
+def _run_identifier_backfill(db: Session, *, requested_code: str, apply: bool) -> dict[str, object]:
+    centre, _, _ = _backfill_centre_preflight(db, requested_code)
+    try:
+        if not db.exec(select(DatabaseCentre)).all():
+            db.add(DatabaseCentre(centre_id=centre.id))
+            db.flush()
+        records = ensure_human_references(
+            db,
+            writer_id="identifier-backfill",
+            created_by="system",
+            lease_seconds=600,
+        )
+        for record in records:
+            if record.created:
+                _record_backfill_audit(db, record, centre.id)
+        _seed_sevadar_sequence(db)
+        report = _backfill_report(db, records, mode="apply" if apply else "preview", centre=centre)
+        if apply:
+            db.commit()
+        else:
+            db.rollback()
+        return report
+    except Exception:
+        db.rollback()
+        raise
+
+
+def backfill_identifiers(*, requested_code: str, apply: bool) -> int:
+    engine = create_cli_engine(current_db_url())
+    try:
+        with Session(engine) as db:
+            report = _run_identifier_backfill(
+                db,
+                requested_code=_database_centre_code(requested_code),
+                apply=apply,
+            )
+    except CliError:
+        raise
+    except Exception as exc:
+        raise CliError(str(exc)) from exc
+    finally:
+        engine.dispose()
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("verify-test-database")
+    backfill_parser = subparsers.add_parser(
+        "backfill-identifiers", help="allocate database-centre human references"
+    )
+    backfill_parser.add_argument("--database-centre", type=_database_centre_code, required=True)
+    backfill_parser.add_argument(
+        "--apply", action="store_true", help="write changes; preview is default"
+    )
 
     db_parser = subparsers.add_parser("db")
     db_subparsers = db_parser.add_subparsers(dest="db_command", required=True)
@@ -208,6 +435,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "verify-test-database":
             return verify_test_database()
+        if args.command == "backfill-identifiers":
+            return backfill_identifiers(
+                requested_code=args.database_centre,
+                apply=args.apply,
+            )
         if args.command == "db" and args.db_command == "reset":
             return reset_database()
         if args.command == "db" and args.db_command == "dispose-retired-skills":
