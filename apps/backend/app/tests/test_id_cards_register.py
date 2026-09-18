@@ -115,6 +115,32 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     assert blank_qr.json()["qr_credential_id"]
 
 
+def test_generated_card_code_collision_is_database_wide(authz_client, session: Session) -> None:
+    database_centre = _make_centre(session, "MEL")
+    other_centre = Centre(name="Centre SYD", code="SYD", state="NSW")
+    session.add(other_centre)
+    session.commit()
+    first_user = _make_user(session, "idcard-cross-centre-first")
+    _assign(session, first_user, database_centre.id)
+    first = _make_sevadar(session, database_centre.id, "First", simsv1_sevadar_id=4242)
+    authz_client.set_user(first_user)
+    first_response = authz_client.post(API, json={"sevadar_id": first.id})
+    assert first_response.status_code == 201, first_response.text
+    second_user = _make_user(session, "idcard-cross-centre-second")
+    _assign(session, second_user, other_centre.id)
+    second = _make_sevadar(session, other_centre.id, "Second", simsv1_sevadar_id=4242)
+    authz_client.set_user(second_user)
+    qr_count = len(session.exec(select(QrCredential)).all())
+    card_count = len(session.exec(select(IdCard)).all())
+
+    collision = authz_client.post(API, json={"sevadar_id": second.id})
+
+    assert collision.status_code == 409, collision.text
+    assert collision.json()["detail"] == "Card code already exists."
+    assert len(session.exec(select(QrCredential)).all()) == qr_count
+    assert len(session.exec(select(IdCard)).all()) == card_count
+
+
 def test_issue_without_v1_identity_uses_human_reference_sequence(
     authz_client, session: Session
 ) -> None:

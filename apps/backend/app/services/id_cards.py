@@ -11,6 +11,7 @@ from sqlmodel import Session, col, select
 
 from app.core.sql import cast_text_expr, concat_expr
 from app.core.time import utc_now
+from app.models.centre import Centre
 from app.models.id_card import (
     LIVE_ID_CARD_STATUSES,
     IdCard,
@@ -26,7 +27,6 @@ from app.models.id_card import (
     IdCardStatus,
     IdCardTransition,
 )
-from app.models.centre import Centre
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.sevadar import Sevadar
 from app.services import audit_service
