@@ -117,10 +117,10 @@ def display_card_code(
 ) -> str:
     if not _LEGACY_UUID_CARD_CODE.fullmatch(card_code):
         return card_code
-    if human_reference:
-        return f"IDC-{human_reference}"
     if simsv1_sevadar_id is not None:
         return f"IDC-{simsv1_sevadar_id}"
+    if human_reference:
+        return f"IDC-{human_reference}"
     return "IDC-INTERNAL"
 
 

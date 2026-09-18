@@ -150,14 +150,14 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 2
     by_name = {r[4]: r for r in rows}
-    assert by_name["'=Asha"][0] == "IDC-601"
+    assert by_name["'=Asha"][0] == "IDC-SVD-IDC-000001"
     assert by_name["'=Asha"][6] == centre.name
     assert by_name["'=Asha"][7] == "READY"
-    assert by_name["'=Asha"][12] == "IDC-601"
+    assert by_name["'=Asha"][12] == "IDC-SVD-IDC-000001"
     assert by_name["'=Asha"][14] == "'+note"
-    assert by_name["Beta"][0] == "Unavailable"
-    assert by_name["Beta"][1] == "Unavailable"
-    assert by_name["Beta"][12] == "Unavailable"
+    assert by_name["Beta"][0] == "IDC-SVD-IDC-000002"
+    assert by_name["Beta"][1] == "SVD-IDC-000002"
+    assert by_name["Beta"][12] == "IDC-SVD-IDC-000002"
     assert by_name["Beta"][14] == "permanent card"
     assert "Expires" not in data_rows[header_idx]
     assert other_sd.id not in {r[1] for r in rows}
