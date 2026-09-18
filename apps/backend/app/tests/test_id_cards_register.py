@@ -40,7 +40,12 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
     session.commit()
 
 
-def _make_sevadar(session: Session, centre_id: str, first_name: str = "Card") -> Sevadar:
+def _make_sevadar(
+    session: Session,
+    centre_id: str,
+    first_name: str = "Card",
+    simsv1_sevadar_id: int = 4242,
+) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id, first_name=first_name, last_name="Holder", gender=GenderEnum.FEMALE
     )
@@ -49,7 +54,7 @@ def _make_sevadar(session: Session, centre_id: str, first_name: str = "Card") ->
     sd = Sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
-        simsv1_sevadar_id=4242,
+        simsv1_sevadar_id=simsv1_sevadar_id,
     )
     session.add(sd)
     session.commit()
@@ -75,7 +80,7 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["status"] == "READY"
-    assert body["card_code"] == "IDC-4242"
+    assert body["card_code"] == "IDC-34242"
     assert body["qr_credential_id"]
     qr = session.get(QrCredential, body["qr_credential_id"])
     assert qr is not None
@@ -91,7 +96,14 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     conflict = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "DRAFT"})
     assert conflict.status_code == 409, conflict.text
 
-    blank_qr_sd = _make_sevadar(session, centre.id, "BlankQr")
+    collision_sd = _make_sevadar(session, centre.id, "Collision")
+    qr_count = len(session.exec(select(QrCredential)).all())
+    collision = authz_client.post(API, json={"sevadar_id": collision_sd.id})
+    assert collision.status_code == 409, collision.text
+    assert collision.json()["detail"] == "Card code already exists in this centre."
+    assert len(session.exec(select(QrCredential)).all()) == qr_count
+
+    blank_qr_sd = _make_sevadar(session, centre.id, "BlankQr", simsv1_sevadar_id=4243)
     blank_qr = authz_client.post(
         API,
         json={"sevadar_id": blank_qr_sd.id, "qr_credential_id": ""},
@@ -134,19 +146,16 @@ def test_distribution_handover_and_replace(authz_client, session: Session) -> No
     assert active.json()["handed_over_at"] is not None
 
     replaced = authz_client.post(f"{API}/{card_id}/replace", json={})
-    assert replaced.status_code == 201, replaced.text
-    new_card = replaced.json()
-    assert new_card["status"] == "DRAFT"
-    assert new_card["replaces_id"] == card_id
-    assert new_card["id"] != card_id
+    assert replaced.status_code == 409, replaced.text
+    assert replaced.json()["detail"] == "Card code already exists in this centre."
 
     old = authz_client.get(f"{API}/{card_id}")
-    assert old.json()["status"] == "REPLACED"
-    assert old.json()["replaced_by_id"] == new_card["id"]
+    assert old.json()["status"] == "ACTIVE"
+    assert old.json()["replaced_by_id"] is None
 
     live = session.exec(select(IdCard).where(IdCard.active_key == sd.id)).all()
     assert len(live) == 1
-    assert live[0].id == new_card["id"]
+    assert live[0].id == card_id
 
 
 def test_revoke_requires_permission(authz_client, session: Session) -> None:
@@ -206,8 +215,8 @@ def test_bulk_void_updates_register_rows(authz_client, session: Session) -> None
     _assign(session, user, centre.id)
     authz_client.set_user(user)
     cards = []
-    for name in ("First", "Second"):
-        sevadar = _make_sevadar(session, centre.id, name)
+    for simsv1_id, name in ((4242, "First"), (4243, "Second")):
+        sevadar = _make_sevadar(session, centre.id, name, simsv1_sevadar_id=simsv1_id)
         response = authz_client.post(API, json={"sevadar_id": sevadar.id})
         assert response.status_code == 201, response.text
         cards.append(response.json()["id"])

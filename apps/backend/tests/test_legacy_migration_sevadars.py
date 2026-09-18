@@ -191,7 +191,7 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
         sevadars = connection.execute(
             "SELECT simsv1_sevadar_id, simsv1_card_id FROM sevadar ORDER BY simsv1_sevadar_id"
         ).fetchall()
-        assert [(row[0], row[1]) for row in sevadars] == [(600, "30600"), (601, "30601")]
+        assert [(row[0], row[1]) for row in sevadars] == [(600, "3600"), (601, "3601")]
 
         qr_rows = connection.execute(
             "SELECT token_digest, kind, status FROM qr_credential ORDER BY token_digest"

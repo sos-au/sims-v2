@@ -60,7 +60,7 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
     assert _rows(
         result.target_db,
         "SELECT card_code, status, qr_credential_id FROM id_card",
-    ) == [("30600", "ACTIVE", str(source_to_target_id("legacy-django", "qr_credential", 600)))]
+    ) == [("3600", "ACTIVE", str(source_to_target_id("legacy-django", "qr_credential", 600)))]
     assert len(_rows(result.target_db, "SELECT id FROM id_card_event")) == 2
     assert len(_rows(result.target_db, "SELECT id FROM id_card")) == 1
 
@@ -200,7 +200,7 @@ def test_repeated_source_card_numbers_are_audited_without_target_collision(tmp_p
 
     cards = _rows(result.target_db, "SELECT card_code FROM id_card")
     reasons = _rows(result.target_db, "SELECT reason FROM id_card_event ORDER BY id")
-    assert cards == [("30600",)]
+    assert cards == [("3600",)]
     assert all('"card_number_state":"repeated"' in str(row[0]) for row in reasons)
 
 

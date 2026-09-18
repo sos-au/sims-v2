@@ -1851,6 +1851,8 @@ def run_migration(
                             stage_results.append(stopped)
                             break
                         continue
+                    if stage == "sevadars" and _database_centre_state is None:
+                        raise RuntimeError("database centre state is unavailable")
                     result = (
                         migrate_archive(
                             context,
@@ -1876,7 +1878,12 @@ def run_migration(
                             max_family_members=config.max_family_members,
                         )
                         if stage == "people"
-                        else migrate_sevadars(context, source, validated_decisions)
+                        else migrate_sevadars(
+                            context,
+                            source,
+                            validated_decisions,
+                            database_centre_state=_database_centre_state,
+                        )
                         if stage == "sevadars"
                         else migrate_cards(
                             context,

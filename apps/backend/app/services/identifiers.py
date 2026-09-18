@@ -50,6 +50,17 @@ def format_simsv1_card_id(
     return f"{prefix}{simsv1_sevadar_id}"
 
 
+def parse_simsv1_card_id(value: str) -> tuple[str, int] | None:
+    """Parse a canonical SIMS v1 card ID into its state and local number."""
+    if not isinstance(value, str) or not value.isdigit():
+        return None
+    for state, prefix in sorted(SIMSV1_STATE_PREFIXES.items(), key=lambda item: -len(item[1])):
+        if not value.startswith(prefix) or len(value) == len(prefix):
+            continue
+        return state, int(value[len(prefix) :])
+    return None
+
+
 HUMAN_REF_SOURCE = "sims"
 SEARCH_ENTITY_TYPES = tuple(ENTITY_PREFIXES)
 SEARCH_WINDOW_SECONDS = 60
