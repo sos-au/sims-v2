@@ -75,22 +75,16 @@ APPROVED_EVENT_NAME = re.compile(
     r"(?:Sydney|Melbourne|Darwin|Launceston|Hobart)(?: \d{4})?$|^National Seva Day$"
 )
 RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})
-REMOVED_DEMO_CERTIFICATE_IDS = frozenset({"5", "6"})
 REMOVED_DEMO_CERTIFICATE_NAMES = frozenset({"third booster"})
 
 
 def _is_removed_demo_certificate(row: dict[str, Any]) -> bool:
-    certificate_id = str(row.get("id", "")).strip()
     name = str(row.get("name", "")).strip().casefold()
-    return (
-        certificate_id in REMOVED_DEMO_CERTIFICATE_IDS
-        or name in REMOVED_DEMO_CERTIFICATE_NAMES
-        or "covid" in name
-    )
+    return name in REMOVED_DEMO_CERTIFICATE_NAMES or "covid" in name
 
 
 def _is_removed_demo_code(row: dict[str, Any]) -> bool:
-    return "covid" in str(row.get("field_name", "")).strip().casefold()
+    return any("covid" in str(value).casefold() for value in row.values())
 
 
 PROVENANCE_EXCLUDED_TABLES = frozenset(

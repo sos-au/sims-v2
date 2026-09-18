@@ -203,9 +203,13 @@ def test_legacy_configuration_import_filters_removed_demo_values():
     assert importer._is_removed_demo_certificate(
         {"id": 99, "name": "COVID-19 infection control training"}
     )
-    assert not importer._is_removed_demo_certificate({"id": 99, "name": "First Aid Certificate"})
+    assert not importer._is_removed_demo_certificate({"id": 5, "name": "First Aid Certificate"})
+    assert not importer._is_removed_demo_certificate({"id": 6, "name": "Automotive Certificate"})
 
     assert importer._is_removed_demo_code({"field_name": "COVID Vax Status"})
+    assert importer._is_removed_demo_code(
+        {"field_name": "Centre Type", "long_description": "COVID vaccination"}
+    )
     assert not importer._is_removed_demo_code({"field_name": "Centre Type"})
 
 

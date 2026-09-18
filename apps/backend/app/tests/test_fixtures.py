@@ -518,7 +518,7 @@ def test_legacy_configuration_rejects_removed_demo_data():
     payload = fixtures._read_fixture(
         fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
     )
-    payload["codes"].append({**payload["codes"][0], "field_name": "COVID Vax Status"})
+    payload["codes"].append({**payload["codes"][0], "long_description": "COVID vaccination"})
 
     with pytest.raises(ValueError, match="COVID"):
         fixtures._validate_legacy_configuration_payload(payload)
