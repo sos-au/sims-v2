@@ -11,6 +11,7 @@ from sqlmodel import Session, create_engine, select
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.family import Family, FamilySangat
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
@@ -31,6 +32,11 @@ def _make_centre(session: Session, code: str = "MEL") -> Centre:
     session.add(centre)
     session.commit()
     session.refresh(centre)
+    if inspect(session.connection()).has_table("database_centre"):
+        setting = session.exec(select(DatabaseCentre)).first()
+        if setting is None:
+            session.add(DatabaseCentre(centre_id=centre.id))
+            session.commit()
     return centre
 
 

@@ -17,7 +17,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 
 # Import the full model package so every table is registered on the metadata
 # before create_all runs (and FK targets exist).
@@ -25,6 +25,7 @@ import app.models  # noqa: F401  (side-effect: metadata registration)
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.services.auth import seed_rbac
 
 BOUNDARY_MARKERS = {"unit", "integration", "contract", "browser", "runtime"}
@@ -150,6 +151,22 @@ def session(request: pytest.FixtureRequest, engine):
         seed_rbac(s.connection())
         s.commit()
         yield s
+
+
+@pytest.fixture
+def configure_database_centre():
+    def _configure(session: Session, centre_id: str) -> DatabaseCentre:
+        existing = session.exec(select(DatabaseCentre)).first()
+        if existing is not None:
+            if existing.centre_id != centre_id:
+                raise AssertionError("test database centre is already configured")
+            return existing
+        setting = DatabaseCentre(centre_id=centre_id)
+        session.add(setting)
+        session.commit()
+        return setting
+
+    return _configure
 
 
 def _sqlite_url(path: Path) -> str:
