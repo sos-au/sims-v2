@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -33,6 +34,15 @@ def _path(value: str) -> Path:
     return path
 
 
+def _database_centre_code(value: str) -> str:
+    if not isinstance(value, str):
+        raise argparse.ArgumentTypeError("database centre code is required")
+    code = value.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{1,10}", code):
+        raise argparse.ArgumentTypeError("database centre code must be 1-10 letters or numbers")
+    return code
+
+
 def _required(parser: argparse.ArgumentParser, name: str, **kwargs: Any) -> None:
     parser.add_argument(name, type=_path, required=True, **kwargs)
 
@@ -55,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     _common_source(snapshot)
     rehearse = commands.add_parser("rehearse", help="run a disposable fresh-target rehearsal")
     _common_source(rehearse)
+    rehearse.add_argument("--database-centre", type=_database_centre_code, required=True)
     _required(rehearse, "--destination-db", help="new disposable target database")
     rehearse.add_argument("--source-system", default="legacy-django")
     rehearse.add_argument("--application-revision", default=os.getenv("APP_REVISION"))
@@ -330,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.source_db,
                     source_media,
                     rehearsal_destination,
+                    database_centre_code=args.database_centre,
                     source_system=args.source_system,
                     application_revision=args.application_revision,
                     decisions=decisions,

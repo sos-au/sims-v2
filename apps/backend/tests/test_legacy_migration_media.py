@@ -424,7 +424,12 @@ def test_blank_document_path_is_quarantined_without_empty_media_ledger_path(
     finally:
         connection.close()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     media_records = [
@@ -450,7 +455,12 @@ def test_invalid_evidence_content_records_one_review_entry(tmp_path: Path) -> No
     finally:
         connection.close()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     records = [
@@ -482,7 +492,12 @@ def test_invalid_auxiliary_content_records_one_review_entry(tmp_path: Path) -> N
     finally:
         connection.close()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     records = [
@@ -524,7 +539,12 @@ def test_photo_copy_failure_records_review_media_identity(
         "app.legacy_migration.stages.sevadars.write_media_bytes",
         fail_write,
     )
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     records = [
@@ -555,7 +575,12 @@ def test_invalid_evidence_date_is_quarantined_not_approved_media(
     finally:
         connection.close()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     records = [
@@ -595,7 +620,12 @@ def test_unsafe_document_path_is_blocked_with_safe_ledger_identity(
     finally:
         connection.close()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     records = [

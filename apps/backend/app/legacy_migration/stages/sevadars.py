@@ -46,6 +46,7 @@ from app.models.sevadar import (
     SevadarLanguage,
 )
 from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
+from app.services.identifiers import format_simsv1_card_id
 from app.services.qr_credentials import digest_token
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
@@ -134,10 +135,13 @@ def _reviewed_field(
     return mapping
 
 
-def _card_identifier(source_id: Any) -> str:
+def _card_identifier(database_centre_state: str, source_id: Any) -> str:
     if isinstance(source_id, bool) or not isinstance(source_id, int) or source_id < 0:
         raise MappingError("legacy sevadar ID must be a non-negative integer")
-    return f"3{source_id:04d}"
+    identifier = format_simsv1_card_id(database_centre_state, source_id)
+    if identifier is None:
+        raise MappingError("database centre state is required for sevadar card IDs")
+    return identifier
 
 
 def _alias_active_key(
@@ -614,6 +618,7 @@ def _preflight(
     context: MigrationContext,
     source: sqlite3.Connection,
     session: Session,
+    database_centre_state: str,
 ) -> tuple[dict[Any, tuple[str, ...]], dict[Any, SourceRef]]:
     issues: dict[Any, list[str]] = {}
     card_ids: dict[str, Any] = {}
@@ -643,7 +648,7 @@ def _preflight(
                 mark(source_id, f"LANGUAGE_MAPPING_INVALID::{error}")
         try:
             _photo_reference(context, source_ref, values.get("image"), None, record_ledger=False)
-            card_id = _card_identifier(source_id)
+            card_id = _card_identifier(database_centre_state, source_id)
             previous = card_ids.setdefault(card_id, source_id)
             if previous != source_id:
                 mark(source_id, "legacy displayed identifier collides")
@@ -920,17 +925,20 @@ def migrate_sevadars(
     context: MigrationContext,
     source: sqlite3.Connection,
     decisions: tuple[Mapping[str, Any], ...] = (),
+    *,
+    database_centre_state: str,
 ) -> StageResult:
     """Import sevadars after people, with collision-safe credential preflight."""
     if decisions:
         context.decisions = tuple(decisions)
     session: Session = context.target_session
     issue_ids: list[str] = []
+    preflight: dict[Any, tuple[str, ...]]
     processed = 0
     imported: set[Any] = set()
     try:
         bundle = context.mapping_bundle or MappingBundle.load(source_connection=source)
-        preflight, refs = _preflight(context, source, session)
+        preflight, refs = _preflight(context, source, session, database_centre_state)
         session.rollback()
         if preflight:
             with session.begin():
@@ -989,7 +997,7 @@ def migrate_sevadars(
                             "id": target_id,
                             "sangat_id": sangat_id,
                             "simsv1_sevadar_id": source_id,
-                            "simsv1_card_id": _card_identifier(source_id),
+                            "simsv1_card_id": _card_identifier(database_centre_state, source_id),
                             "status": bundle.code(
                                 "Status",
                                 str(values["status_id"]),

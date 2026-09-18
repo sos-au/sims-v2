@@ -24,6 +24,12 @@ APPROVED_CENTRE_CODES = {
 }
 
 
+SATELLITE_PARENT_NAMES: dict[str, str] = {
+    "Launceston": "Melbourne",
+    "Hobart": "Melbourne",
+}
+
+
 def allocate_centre_code(name: str, used: set[str]) -> str:
     """Return a unique centre code up to 10 characters."""
     preferred = APPROVED_CENTRE_CODES.get(name)

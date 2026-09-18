@@ -17,7 +17,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 
 # Import the full model package so every table is registered on the metadata
 # before create_all runs (and FK targets exist).
@@ -25,6 +25,8 @@ import app.models  # noqa: F401  (side-effect: metadata registration)
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
+from app.models.user import UserCentreRole
 from app.services.auth import seed_rbac
 
 BOUNDARY_MARKERS = {"unit", "integration", "contract", "browser", "runtime"}
@@ -152,6 +154,22 @@ def session(request: pytest.FixtureRequest, engine):
         yield s
 
 
+@pytest.fixture
+def configure_database_centre():
+    def _configure(session: Session, centre_id: str) -> DatabaseCentre:
+        existing = session.exec(select(DatabaseCentre)).first()
+        if existing is not None:
+            if existing.centre_id != centre_id:
+                raise AssertionError("test database centre is already configured")
+            return existing
+        setting = DatabaseCentre(centre_id=centre_id)
+        session.add(setting)
+        session.commit()
+        return setting
+
+    return _configure
+
+
 def _sqlite_url(path: Path) -> str:
     return f"sqlite:///{path}"
 
@@ -271,7 +289,25 @@ def authz_client(request: pytest.FixtureRequest, session):
     app.dependency_overrides[_get_current_auth_session] = _elevated_session
 
     c = TestClient(app)
-    c.set_user = lambda user: holder.__setitem__("user", user)  # type: ignore[attr-defined]
+
+    def _set_user(user) -> None:
+        holder["user"] = user
+        if session.exec(select(DatabaseCentre)).first() is not None:
+            return
+        placement = session.exec(
+            select(UserCentreRole).where(UserCentreRole.user_id == user.id)
+        ).first()
+        centre_id = (
+            placement.centre_id
+            if placement is not None
+            else session.exec(select(Centre.id)).first()
+        )
+        if centre_id is None:
+            return
+        session.add(DatabaseCentre(centre_id=centre_id))
+        session.commit()
+
+    c.set_user = _set_user  # type: ignore[attr-defined]
     try:
         yield c
     finally:

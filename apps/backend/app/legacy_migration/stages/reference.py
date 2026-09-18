@@ -1,13 +1,12 @@
 """Reference-data stage for centres, code catalogues and suburbs."""
 
-from __future__ import annotations
-
+import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import date
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import LedgerEntry
@@ -19,9 +18,11 @@ from app.legacy_migration.types import (
     SourceRef,
     StageResult,
 )
-from app.models.centre import AustralianState, Centre
+from app.models.audit_log import AuditLog
+from app.models.centre import AustralianState, Centre, CentreHierarchyRole
 from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.suburb import Suburb
+from app.services.centre_codes import SATELLITE_PARENT_NAMES, allocate_centre_code
 
 _STATE_TIMEZONES = {
     "VIC": "Australia/Melbourne",
@@ -90,6 +91,40 @@ def _issue(context: MigrationContext, kind: str, source: SourceRef, summary: str
     return issue.issue_id
 
 
+def _audit_centre_field(
+    session: Session,
+    centre: Centre,
+    *,
+    field: str,
+    old_value: object,
+    new_value: object,
+    action: str,
+    reason: str,
+) -> None:
+    def serialise(value: object) -> str | None:
+        if value is None:
+            return None
+        return json.dumps(getattr(value, "value", value), sort_keys=True)
+
+    session.add(
+        AuditLog(
+            created_by="system",
+            updated_by="system",
+            entity_type="centre",
+            entity_id=centre.id,
+            centre_id=centre.id,
+            action=action,
+            event_class="SYSTEM_IMPORT",
+            source="SYSTEM",
+            field=field,
+            old_value=serialise(old_value),
+            new_value=serialise(new_value),
+            reason=reason,
+            redaction_policy="security-v2",
+        )
+    )
+
+
 def _rows(
     connection: sqlite3.Connection,
     table: str,
@@ -116,29 +151,118 @@ def migrate_reference(
     processed = 0
     try:
         bundle = _bundle(context)
+        centres_by_name: dict[str, list[Centre]] = {}
         with session.begin():
+            used_codes = {str(code) for code in session.exec(select(Centre.code)).all()}
             for row in _rows(source, "configmgmt_centre", '"centre_id"', batch_size=batch_size):
                 values = dict(row)
                 source_ref = SourceRef.from_row("configmgmt_centre", values["centre_id"], values)
                 try:
                     mapped = _mapped_fields(bundle, "configmgmt_centre", values)
+                    centre_name = str(mapped["name"])
                     state, timezone = _centre_state_timezone(source, values["centre_address_id"])
-                    mapped.update({"state": state, "timezone": timezone})
+                    mapped.update(
+                        {
+                            "state": state,
+                            "timezone": timezone,
+                            "hierarchy_role": CentreHierarchyRole.PARENT,
+                            "parent_centre_id": None,
+                        }
+                    )
                     target_id = str(
                         source_to_target_id(
                             context.source_system, "configmgmt_centre", values["centre_id"]
                         )
                     )
-                    mapped.update({"id": target_id, "code": f"L{values['centre_id']}"})
+                    mapped.update(
+                        {
+                            "id": target_id,
+                            "code": allocate_centre_code(centre_name, used_codes),
+                        }
+                    )
                     centre = Centre(**mapped)
                     session.add(centre)
                     session.flush()
+                    centres_by_name.setdefault(centre_name, []).append(centre)
+                    _audit_centre_field(
+                        session,
+                        centre,
+                        field="code",
+                        old_value=None,
+                        new_value=centre.code,
+                        action="centre.create.system",
+                        reason="Canonical code assigned during reference migration.",
+                    )
+                    _audit_centre_field(
+                        session,
+                        centre,
+                        field="hierarchy_role",
+                        old_value=None,
+                        new_value=centre.hierarchy_role,
+                        action="centre.create.system",
+                        reason="Initial parent topology assigned during reference migration.",
+                    )
                     context.target_id("configmgmt_centre", values["centre_id"])
                     _record(context, source_ref, Disposition.MIGRATE, target=target_id)
                     processed += 1
                 except (MappingError, TypeError, ValueError) as error:
                     issues.append(_issue(context, "CENTRE_MAPPING_INVALID", source_ref, str(error)))
 
+            for satellite_name, parent_name in SATELLITE_PARENT_NAMES.items():
+                satellite_rows = centres_by_name.get(satellite_name, [])
+                parent_rows = centres_by_name.get(parent_name, [])
+                if not satellite_rows and not parent_rows:
+                    continue
+                if len(satellite_rows) != 1 or len(parent_rows) != 1:
+                    raise ValueError(
+                        f"Satellite topology requires exactly one {satellite_name!r} "
+                        f"and {parent_name!r} centre"
+                    )
+                satellite = satellite_rows[0]
+                parent = parent_rows[0]
+                if (
+                    satellite.hierarchy_role == CentreHierarchyRole.SATELLITE
+                    and satellite.parent_centre_id == parent.id
+                ):
+                    continue
+                if (
+                    satellite.hierarchy_role != CentreHierarchyRole.PARENT
+                    or satellite.parent_centre_id is not None
+                ):
+                    raise ValueError(f"Cannot apply satellite topology to {satellite.name!r}")
+                old_version = satellite.topology_version
+                satellite.hierarchy_role = CentreHierarchyRole.SATELLITE
+                satellite.parent_centre_id = parent.id
+                satellite.topology_version += 1
+                session.add(satellite)
+                session.flush()
+                _audit_centre_field(
+                    session,
+                    satellite,
+                    field="hierarchy_role",
+                    old_value=CentreHierarchyRole.PARENT,
+                    new_value=satellite.hierarchy_role,
+                    action="centre.topology.system",
+                    reason=f"Assigned {parent.name} as the satellite parent.",
+                )
+                _audit_centre_field(
+                    session,
+                    satellite,
+                    field="parent_centre_id",
+                    old_value=None,
+                    new_value=parent.id,
+                    action="centre.topology.system",
+                    reason=f"Assigned {parent.name} as the satellite parent.",
+                )
+                _audit_centre_field(
+                    session,
+                    satellite,
+                    field="topology_version",
+                    old_value=old_version,
+                    new_value=satellite.topology_version,
+                    action="centre.topology.system",
+                    reason="Invalidated cached centre topology after repair.",
+                )
             for row in _rows(
                 source,
                 "configmgmt_codes",

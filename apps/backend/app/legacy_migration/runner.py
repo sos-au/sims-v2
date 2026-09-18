@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
-from sqlmodel import Session, create_engine
+from sqlmodel import Session, create_engine, select
 
 from app.core.config import settings
 from app.legacy_migration.archive import verify_archive
@@ -89,8 +90,11 @@ from app.legacy_migration.types import (
     issue_id_for,
     write_issue_artifacts,
 )
+from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.migration_provenance import MigrationProvenance
 from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
+from app.services.identifiers import SIMSV1_STATE_PREFIXES
 from app.services.qr_credentials import digest_token
 
 
@@ -550,10 +554,40 @@ def _json_value(value: Any) -> Any:
     return value
 
 
+def _configure_database_centre(
+    session: Session,
+    requested_code: str,
+) -> tuple[dict[str, str], str]:
+    centres = session.exec(select(Centre).where(Centre.code == requested_code)).all()
+    if len(centres) != 1:
+        if not centres:
+            raise TargetError(f"database centre code {requested_code!r} is absent from the target")
+        raise TargetError(f"database centre code {requested_code!r} resolves to multiple centres")
+    centre = centres[0]
+    state = getattr(centre.state, "value", str(centre.state)) if centre.state else ""
+    if state not in SIMSV1_STATE_PREFIXES:
+        raise TargetError(f"database centre {centre.code!r} has invalid state {state or 'NULL'!r}")
+    existing = session.exec(select(DatabaseCentre)).all()
+    if existing and existing[0].centre_id != centre.id:
+        raise TargetError("target already has a different database centre")
+    if not existing:
+        session.add(DatabaseCentre(centre_id=centre.id))
+        session.flush()
+    metadata = {
+        "requested_code": requested_code,
+        "resolved_centre_id": centre.id,
+        "resolved_centre_code": centre.code,
+        "resolved_state": state,
+    }
+    session.commit()
+    return metadata, state
+
+
 def reconciliation_digest(session: Session) -> str:
     """Hash semantic projections, excluding operational provenance and audit times."""
     tables = (
         "centre",
+        "database_centre",
         "legacy_configuration_code",
         "suburb",
         "sangat",
@@ -1603,6 +1637,7 @@ def run_migration(
     source_db: Path,
     source_media: Path,
     destination_db: Path,
+    database_centre_code: str,
     source_system: str = "legacy-django",
     source_config: SourceConfig | None = None,
     application_revision: str | None = None,
@@ -1613,6 +1648,11 @@ def run_migration(
     publish: bool = True,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
+    if not isinstance(database_centre_code, str):
+        raise TargetError("database_centre_code must be text")
+    database_centre_code = database_centre_code.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{1,10}", database_centre_code):
+        raise TargetError("database_centre_code must be a valid centre code")
     if (archive_destination is None) != (passphrase_file is None):
         raise TargetError("archive_destination and passphrase_file must be supplied together")
     source_db = Path(source_db).expanduser()
@@ -1782,9 +1822,37 @@ def run_migration(
                 for issue in known_issues:
                     if issue.kind in {"PHOTO_MEDIA_MISSING", "PHOTO_MEDIA_INVALID"}:
                         context.add_issue(issue)
+                database_centre_metadata: dict[str, str] = {
+                    "requested_code": database_centre_code,
+                }
+                _database_centre_state: str | None = None
                 for stage in STAGE_ORDER:
                     if stage == "archive" and archive_destination is None:
                         continue
+                    if stage == "reference":
+                        result = migrate_reference(context, source, batch_size=config.batch_size)
+                        stage_results.append(result)
+                        if result.status is RunStatus.BLOCKED:
+                            blocked = True
+                            break
+                        if result.status is RunStatus.FAILED:
+                            stopped = result
+                            break
+                        try:
+                            database_centre_metadata, _database_centre_state = (
+                                _configure_database_centre(session, database_centre_code)
+                            )
+                        except Exception as error:
+                            stopped = StageResult(
+                                "database-centre",
+                                RunStatus.FAILED,
+                                error=str(error),
+                            )
+                            stage_results.append(stopped)
+                            break
+                        continue
+                    if stage == "sevadars" and _database_centre_state is None:
+                        raise RuntimeError("database centre state is unavailable")
                     result = (
                         migrate_archive(
                             context,
@@ -1795,8 +1863,6 @@ def run_migration(
                             media_root=source_media,
                         )
                         if stage == "archive"
-                        else migrate_reference(context, source, batch_size=config.batch_size)
-                        if stage == "reference"
                         else migrate_identities(
                             context,
                             source,
@@ -1812,7 +1878,12 @@ def run_migration(
                             max_family_members=config.max_family_members,
                         )
                         if stage == "people"
-                        else migrate_sevadars(context, source, validated_decisions)
+                        else migrate_sevadars(
+                            context,
+                            source,
+                            validated_decisions,
+                            database_centre_state=_database_centre_state,
+                        )
                         if stage == "sevadars"
                         else migrate_cards(
                             context,
@@ -1920,7 +1991,12 @@ def run_migration(
                     ledger.seal()
                 report_counts = _report_counts(source, session, stage_results, issue_ids)
                 _write_final_report(
-                    run_root, report_status, stage_results, issue_ids, counts=report_counts
+                    run_root,
+                    report_status,
+                    stage_results,
+                    issue_ids,
+                    reconciliation={"database_centre": database_centre_metadata},
+                    counts=report_counts,
                 )
                 assignment_disposition_breakdown = _assignment_disposition_breakdown(ledger)
                 assignment_disposition_total = sum(assignment_disposition_breakdown.values())
@@ -2041,6 +2117,7 @@ def run_migration(
                     }
                 if reconciliation_detail is not None:
                     reconciliation_detail = dict(reconciliation_detail)
+                    reconciliation_detail["database_centre"] = database_centre_metadata
                     reconciliation_detail["attendance_reconciliation"] = attendance_reconciliation
                     reconciliation_detail["card_reconciliation"] = card_reconciliation
                 if reconciliation_detail is not None:
@@ -2079,7 +2156,10 @@ def run_migration(
                 RunStatus.BLOCKED,
                 stage_results,
                 issue_ids,
-                reconciliation={"source_comparison": {"ok": False, "checks": target_checks}},
+                reconciliation={
+                    "database_centre": database_centre_metadata,
+                    "source_comparison": {"ok": False, "checks": target_checks},
+                },
                 counts=report_counts,
             )
             engine.dispose()
@@ -2108,17 +2188,19 @@ def run_migration(
                 stage_results,
                 issue_ids,
                 reconciliation={
+                    "database_centre": database_centre_metadata,
                     "ledger": {
                         "publishable": False,
                         "archive_required": ledger_requires_archive,
                         "archive_staged": archive_staged,
-                    }
+                    },
                 },
                 counts=report_counts,
             )
             engine.dispose()
             return MigrationResult(run_id, RunStatus.BLOCKED, target, tuple(stage_results))
         final_reconciliation = {
+            "database_centre": database_centre_metadata,
             "assignment_projection_digest": assignment_projection_digest,
             "assignment_disposition_breakdown": assignment_disposition_breakdown,
             "assignment_disposition_total": assignment_disposition_total,

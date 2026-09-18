@@ -22,6 +22,7 @@ from app.legacy_migration.mappings import (
 )
 from app.legacy_migration.source import REQUIRED_SOURCE_COLUMNS, SOURCE_TABLES
 from app.legacy_migration.types import MigrationIssue, SourceRef
+from app.services.centre_codes import SATELLITE_PARENT_NAMES, allocate_centre_code
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -372,3 +373,15 @@ def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None
             load_mapping_bundle(ROOT, source_connection=source_connection)
     finally:
         source_connection.close()
+
+
+def test_canonical_centre_codes_and_satellite_mapping_are_stable() -> None:
+    used: set[str] = set()
+
+    assert allocate_centre_code("Melbourne", used) == "MEL"
+    assert allocate_centre_code("Sydney", used) == "SYD"
+    assert allocate_centre_code("Perth", used) == "PER"
+    assert SATELLITE_PARENT_NAMES == {
+        "Launceston": "Melbourne",
+        "Hobart": "Melbourne",
+    }
