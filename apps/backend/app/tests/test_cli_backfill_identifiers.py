@@ -70,6 +70,18 @@ def test_backfill_preview_rolls_back_and_apply_is_idempotent(session: Session) -
     assert applied["mode"] == "apply"
     assert sevadar_namespace.next_sequence == 8590
     assert len(session.exec(select(AuditLog)).all()) == 5
+    references = {
+        alias.entity_uuid: alias.external_id
+        for alias in session.exec(
+            select(ExternalIdentifierAlias).where(ExternalIdentifierAlias.entity_type == "sevadar")
+        ).all()
+    }
+    assert references[
+        session.exec(select(Sevadar).where(Sevadar.simsv1_sevadar_id == 1020)).one().id
+    ].endswith("-000001")
+    assert references[
+        session.exec(select(Sevadar).where(Sevadar.simsv1_sevadar_id == 8589)).one().id
+    ].endswith("-000002")
     assert sevadar_namespace.writer_id is None
     assert sevadar_namespace.writer_epoch == 0
     assert sevadar_namespace.lease_id is None
