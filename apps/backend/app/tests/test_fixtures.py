@@ -473,6 +473,12 @@ def test_reference_seed_imports_legacy_non_person_configuration(session: Session
     )
 
     assert session.exec(select(LegacyConfigurationCode)).all() == []
+    assert len(payload["certificates"]) == 14
+    assert not any("covid" in str(row["name"]).casefold() for row in payload["certificates"])
+    assert not any(
+        str(row["name"]).strip().casefold() == "third booster" for row in payload["certificates"]
+    )
+    assert not any("covid" in str(row).casefold() for row in payload["codes"])
     assert len(session.exec(select(CertificateType)).all()) == len(payload["certificates"]) * 6
     assert len(session.exec(select(SevadarDocumentType)).all()) == len(payload["documents"]) * 6
     assert session.exec(select(Centre).where(Centre.code == "ADL")).one().name == "Adelaide"
@@ -497,6 +503,24 @@ def test_legacy_configuration_rejects_unapproved_person_fields():
     payload["events"][0]["full_name"] = "Imported Person"
 
     with pytest.raises(ValueError, match="unexpected fields"):
+        fixtures._validate_legacy_configuration_payload(payload)
+
+
+def test_legacy_configuration_rejects_removed_demo_data():
+    payload = fixtures._read_fixture(
+        fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
+    )
+    payload["certificates"] = [{**payload["certificates"][0], "name": "COVID Example Certificate"}]
+
+    with pytest.raises(ValueError, match="removed"):
+        fixtures._validate_legacy_configuration_payload(payload)
+
+    payload = fixtures._read_fixture(
+        fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
+    )
+    payload["codes"].append({**payload["codes"][0], "field_name": "COVID Vax Status"})
+
+    with pytest.raises(ValueError, match="COVID"):
         fixtures._validate_legacy_configuration_payload(payload)
 
 

@@ -233,6 +233,24 @@ def _is_retired_skill_code(row: dict[str, Any]) -> bool:
     return field_name in {"skill", "skill type"}
 
 
+REMOVED_DEMO_CERTIFICATE_IDS = frozenset({"5", "6"})
+REMOVED_DEMO_CERTIFICATE_NAMES = frozenset({"third booster"})
+
+
+def _is_removed_demo_certificate(row: dict[str, Any]) -> bool:
+    certificate_id = str(row.get("id", "")).strip()
+    name = str(row.get("name", "")).strip().casefold()
+    return (
+        certificate_id in REMOVED_DEMO_CERTIFICATE_IDS
+        or name in REMOVED_DEMO_CERTIFICATE_NAMES
+        or "covid" in name
+    )
+
+
+def _is_removed_demo_code(row: dict[str, Any]) -> bool:
+    return "covid" in str(row.get("field_name", "")).strip().casefold()
+
+
 def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
     provenance = payload.get("provenance", {})
     if provenance.get("source") != "legacy_django_configuration":
@@ -241,6 +259,10 @@ def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
         raise ValueError("legacy configuration fixture must contain no person data")
     if "skills" in payload or any(_is_retired_skill_code(row) for row in payload.get("codes", [])):
         raise ValueError("legacy skill configuration is retired")
+    if any(_is_removed_demo_certificate(row) for row in payload.get("certificates", [])):
+        raise ValueError("legacy configuration fixture contains a removed certificate")
+    if any(_is_removed_demo_code(row) for row in payload.get("codes", [])):
+        raise ValueError("legacy configuration fixture contains COVID configuration")
     forbidden_keys = {
         "email",
         "mobile",
@@ -262,6 +284,9 @@ def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
             for child in value:
                 walk(child)
         elif isinstance(value, str):
+            normalised = re.sub(r"\s+", " ", value.strip().casefold())
+            if "covid" in normalised or normalised == "third booster":
+                raise ValueError("legacy configuration fixture contains removed COVID data")
             digits = re.sub(r"\D", "", value)
             if re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", value) or len(digits) >= 9:
                 raise ValueError("legacy configuration fixture contains contact data")

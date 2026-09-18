@@ -75,6 +75,24 @@ APPROVED_EVENT_NAME = re.compile(
     r"(?:Sydney|Melbourne|Darwin|Launceston|Hobart)(?: \d{4})?$|^National Seva Day$"
 )
 RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})
+REMOVED_DEMO_CERTIFICATE_IDS = frozenset({"5", "6"})
+REMOVED_DEMO_CERTIFICATE_NAMES = frozenset({"third booster"})
+
+
+def _is_removed_demo_certificate(row: dict[str, Any]) -> bool:
+    certificate_id = str(row.get("id", "")).strip()
+    name = str(row.get("name", "")).strip().casefold()
+    return (
+        certificate_id in REMOVED_DEMO_CERTIFICATE_IDS
+        or name in REMOVED_DEMO_CERTIFICATE_NAMES
+        or "covid" in name
+    )
+
+
+def _is_removed_demo_code(row: dict[str, Any]) -> bool:
+    return "covid" in str(row.get("field_name", "")).strip().casefold()
+
+
 PROVENANCE_EXCLUDED_TABLES = frozenset(
     table for table in FORBIDDEN_TABLES if "skill" not in table.casefold()
 )
@@ -148,7 +166,11 @@ def extract(source: Path) -> dict[str, Any]:
             "contains_person_data": False,
             "excluded_tables": sorted(PROVENANCE_EXCLUDED_TABLES),
         },
-        "codes": [row for row in data["codes"] if not _is_retired_code(row)],
+        "codes": [
+            row
+            for row in data["codes"]
+            if not _is_retired_code(row) and not _is_removed_demo_code(row)
+        ],
         "centres": [
             {
                 "code": _centre_code(row["centre_name"]),
@@ -157,7 +179,9 @@ def extract(source: Path) -> dict[str, Any]:
             }
             for row in data["centres"]
         ],
-        "certificates": data["certificates"],
+        "certificates": [
+            row for row in data["certificates"] if not _is_removed_demo_certificate(row)
+        ],
         "documents": data["documents"],
         "seva_area_details": data["seva_area_details"],
         "events": events,

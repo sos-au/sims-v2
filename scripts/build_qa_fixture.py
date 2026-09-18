@@ -4,18 +4,21 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
 import hashlib
 import json
 import os
 import sqlite3
 import zipfile
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 MAX_COMPRESSED_BYTES = 20 * 1024 * 1024
 MAX_EXPANDED_BYTES = 50 * 1024 * 1024
 RETIRED_TABLES = ("skill", "sevadar_skill")
+REMOVED_DEMO_CERTIFICATE_QUERY = (
+    "LOWER(TRIM(name)) LIKE '%covid%' OR LOWER(TRIM(name)) = 'third booster'"
+)
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "apps" / "backend" / "fixtures"
 
@@ -46,9 +49,7 @@ def read_fixture(path: Path) -> dict:
 
 def expected_row_counts() -> dict[str, int]:
     centres = read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
-    parent_centre_count = sum(
-        not row["key"].endswith("-satellite") for row in centres["centres"]
-    )
+    parent_centre_count = sum(not row["key"].endswith("-satellite") for row in centres["centres"])
     users = read_fixture(FIXTURE_ROOT / "demo" / "users.json")
     operational = read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
     synthetic = read_fixture(FIXTURE_ROOT / "demo" / "synthetic_profiles.json")
@@ -166,6 +167,12 @@ def prepare_database(path: Path, expected_counts: dict[str, int]) -> dict[str, i
                 raise RuntimeError(
                     f"QA database contains retired table {table} with {count} row(s)"
                 )
+        removed_certificates = connection.execute(
+            f"SELECT name FROM certificate_type WHERE {REMOVED_DEMO_CERTIFICATE_QUERY}"
+        ).fetchall()
+        if removed_certificates:
+            names = sorted(str(row[0]) for row in removed_certificates)
+            raise RuntimeError(f"QA database contains removed certificate types: {names}")
         counts: dict[str, int] = {}
         for table in expected_counts:
             row = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()
