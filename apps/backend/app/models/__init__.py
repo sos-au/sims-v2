@@ -25,6 +25,7 @@ from app.models.attendance_reconciliation import (  # noqa: F401
 from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401
+from app.models.database_centre import DatabaseCentre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.duplicate_review import DuplicateReview  # noqa: F401
 from app.models.family import Family, FamilySangat  # noqa: F401

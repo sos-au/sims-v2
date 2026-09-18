@@ -20,6 +20,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.models.base import AuditBase
 from app.models.centre import AustralianState, Centre, CentreClassification, CentreHierarchyRole
+from app.models.database_centre import DatabaseCentre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
 from app.models.id_card import IdCardTemplate
@@ -1664,6 +1665,17 @@ def _mark_demo_fixture(session: Session) -> None:
     session.add(marker)
 
 
+def _configure_fixture_database_centre(session: Session) -> None:
+    centre = session.exec(select(Centre).where(Centre.code == "MEL")).one()
+    setting = session.exec(select(DatabaseCentre)).first()
+    if setting is not None:
+        if setting.centre_id != centre.id:
+            raise RuntimeError("demo fixture database centre is not Melbourne")
+        return
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.flush()
+
+
 def seed_demo_data(session: Session) -> dict[str, int]:
     _assert_fixture_seed_allowed(session)
     operational = _read_demo_operational_fixture()
@@ -1672,6 +1684,7 @@ def seed_demo_data(session: Session) -> dict[str, int]:
     counts.update(_seed_demo_users(session, users))
     counts.update(_seed_operational_data(session, operational))
     _mark_demo_fixture(session)
+    _configure_fixture_database_centre(session)
     ensure_human_references(session, writer_id="fixture")
     session.commit()
     return counts

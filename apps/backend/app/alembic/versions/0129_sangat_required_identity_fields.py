@@ -1,9 +1,8 @@
 """Require a first name and family name on every sangat person.
 
-v1 treated these as mandatory; v2 left the columns nullable. The upgrade
-refuses to run while any row would violate the constraint rather than inventing
-a name for a real person — the failure names every offending row so the
-operator can correct the data first.
+v1 treated these as mandatory; v2 left the columns nullable. The upgrade repairs
+blank family names from ``middle_name`` or ``first_name`` and then enforces the
+constraint. Rows with no usable source value still abort the upgrade.
 
 Gender is deliberately excluded. 0115 maps the retired v1 codes ``O`` and ``U``
 to NULL, so a migrated database legitimately holds people with no gender. It is
@@ -12,11 +11,93 @@ required at the API boundary for new and edited records instead.
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from typing import Any, Iterator
 
 import sqlalchemy as sa
 from alembic import op
+
+from app.core.time import utc_now
+from app.models.base import new_uuid
+
+
+def _repair_blank_last_names(bind: Any) -> None:
+    audit_table = sa.table(
+        "audit_log",
+        sa.column("id", sa.String()),
+        sa.column("created_by", sa.String()),
+        sa.column("created_at", sa.DateTime()),
+        sa.column("updated_by", sa.String()),
+        sa.column("updated_at", sa.DateTime()),
+        sa.column("entity_type", sa.String()),
+        sa.column("entity_id", sa.String()),
+        sa.column("centre_id", sa.String()),
+        sa.column("action", sa.String()),
+        sa.column("event_class", sa.String()),
+        sa.column("source", sa.String()),
+        sa.column("schema_version", sa.Integer()),
+        sa.column("field", sa.String()),
+        sa.column("old_value", sa.String()),
+        sa.column("new_value", sa.String()),
+        sa.column("reason", sa.String()),
+        sa.column("redaction_policy", sa.String()),
+    )
+    rows = bind.execute(
+        sa.text(
+            """
+            SELECT id, centre_id, first_name, middle_name, last_name
+            FROM sangat
+            WHERE last_name IS NULL OR TRIM(last_name) = ''
+            ORDER BY id
+            """
+        )
+    ).mappings()
+    for row in rows:
+        middle_name = str(row["middle_name"] or "").strip()
+        first_name = str(row["first_name"] or "").strip()
+        derived_name = middle_name or first_name
+        if not derived_name:
+            continue
+        now = utc_now()
+        bind.execute(
+            sa.text(
+                """
+                UPDATE sangat
+                SET last_name = :last_name, updated_by = :updated_by, updated_at = :updated_at
+                WHERE id = :id
+                """
+            ),
+            {
+                "id": row["id"],
+                "last_name": derived_name,
+                "updated_by": "system",
+                "updated_at": now,
+            },
+        )
+        source = "middle_name" if middle_name else "first_name"
+        bind.execute(
+            sa.insert(audit_table).values(
+                id=new_uuid(),
+                created_by="system",
+                created_at=now,
+                updated_by="system",
+                updated_at=now,
+                entity_type="sangat",
+                entity_id=row["id"],
+                centre_id=row["centre_id"],
+                action="sangat.last_name.system_repair",
+                event_class="SYSTEM_IMPORT",
+                source="SYSTEM",
+                schema_version=1,
+                field="last_name",
+                old_value=json.dumps(row["last_name"]),
+                new_value=json.dumps(derived_name),
+                reason=f"Derived from {source}.",
+                redaction_policy="security-v2",
+            )
+        )
+
 
 revision = "0129_sangat_required_identity_fields"
 down_revision = "0128_rotation_cycle_open_uniqueness"
@@ -88,7 +169,9 @@ def _set_nullable(nullable: bool) -> None:
 
 
 def upgrade() -> None:
-    blank = _blank_rows(op.get_bind())
+    bind = op.get_bind()
+    _repair_blank_last_names(bind)
+    blank = _blank_rows(bind)
     if blank:
         listed = "; ".join(blank[:MAX_LISTED_ROWS])
         more = (

@@ -6,11 +6,14 @@ from uuid import UUID
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.family import Family
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.identifiers import (
@@ -18,9 +21,14 @@ from app.services.identifiers import (
     IdentifierLeaseConflict,
     acquire_writer_lease,
     allocate_human_reference,
+    allocate_human_reference_for_request,
     create_external_alias,
+    ensure_human_references,
+    parse_human_reference,
+    release_writer_lease,
     resolve_identifier,
 )
+from scripts.backfill_human_references import run_backfill
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -98,6 +106,107 @@ def test_allocator_uses_centre_entity_sequence_and_uuid7(session):
     assert UUID(family_alias.id).version == 7
 
 
+def test_database_scoped_request_allocation_and_reference_parser(
+    session, configure_database_centre
+) -> None:
+    database_centre = _make_centre(session, "MEL")
+    entity_centre = _make_centre(session, "SYD")
+    sangat = _make_sangat(session, entity_centre.id)
+    configure_database_centre(session, database_centre.id)
+    assert session.exec(select(DatabaseCentre)).first() is not None
+    alias = allocate_human_reference_for_request(
+        session,
+        entity_type="sangat",
+        entity_uuid=sangat.id,
+        centre_id=entity_centre.id,
+        writer_id="request-writer",
+    )
+
+    assert alias.site_scope == database_centre.id
+    assert parse_human_reference(alias.external_id) == ("sangat", "MEL", 1)
+    assert (
+        resolve_identifier(
+            session,
+            external_id=alias.external_id,
+            entity_type="sangat",
+            centre_id=entity_centre.id,
+        )
+        == alias
+    )
+
+
+def test_ensure_human_references_returns_existing_and_created_records(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "MEL")
+    first = _make_sangat(session, centre.id, "First")
+    second = _make_sangat(session, centre.id, "Second")
+    family = Family(centre_id=centre.id)
+    session.add_all(
+        [
+            family,
+            Sevadar(
+                sangat_id=first.id,
+                simsv1_sevadar_id=20,
+                status=SevadarStatus.CLOSED,
+            ),
+            Sevadar(
+                sangat_id=second.id,
+                simsv1_sevadar_id=10,
+                status=SevadarStatus.PIPELINE,
+            ),
+        ]
+    )
+    session.commit()
+    configure_database_centre(session, centre.id)
+
+    first_run = ensure_human_references(session, writer_id="fixture")
+    second_run = ensure_human_references(session, writer_id="fixture")
+
+    sevadar_rows = [row for row in first_run if row.entity_type == "sevadar"]
+    assert [row.entity_uuid for row in sevadar_rows] == [
+        session.exec(select(Sevadar).where(Sevadar.simsv1_sevadar_id == 10)).one().id,
+        session.exec(select(Sevadar).where(Sevadar.simsv1_sevadar_id == 20)).one().id,
+    ]
+    assert all(row.created for row in first_run)
+    assert all(not row.created and row.classification == "existing" for row in second_run)
+
+
+def test_backfill_command_audits_created_references_once(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "AUD")
+    _make_sangat(session, centre.id, "Audited")
+    family = Family(centre_id=centre.id)
+    session.add(family)
+    session.commit()
+    configure_database_centre(session, centre.id)
+
+    first = run_backfill(session)
+
+    assert first.created == 2
+    assert first.existing == 0
+    audit_rows = session.exec(
+        select(AuditLog).where(AuditLog.action == "identifier.human_ref.backfill")
+    ).all()
+    assert len(audit_rows) == 2
+    assert {row.field for row in audit_rows} == {"human_reference"}
+    assert {row.entity_type for row in audit_rows} == {"sangat", "family"}
+
+    second = run_backfill(session)
+
+    assert second.created == 0
+    assert second.existing == 2
+    assert (
+        len(
+            session.exec(
+                select(AuditLog).where(AuditLog.action == "identifier.human_ref.backfill")
+            ).all()
+        )
+        == 2
+    )
+
+
 def test_active_writer_lease_fences_other_and_expired_writer(session):
     centre = _make_centre(session, "SYD")
     start = datetime.now(UTC)
@@ -127,6 +236,10 @@ def test_active_writer_lease_fences_other_and_expired_writer(session):
     )
     assert second.epoch == first.epoch + 1
     assert second.lease_id != first.lease_id
+
+    release_writer_lease(session, second)
+    with pytest.raises(IdentifierLeaseConflict):
+        release_writer_lease(session, first)
 
 
 def test_external_alias_preserves_leading_zero_and_is_centre_scoped(session):
@@ -260,8 +373,11 @@ def test_alias_table_stores_one_active_alias_per_key(session):
     assert stored.active_key is not None
 
 
-def test_sangat_creation_allocates_human_reference(authz_client, session):
+def test_sangat_creation_allocates_human_reference(
+    authz_client, session, configure_database_centre
+) -> None:
     centre = _make_centre(session, "CNS")
+    configure_database_centre(session, centre.id)
     user = _make_user(session, "sangat-creator")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)
     authz_client.set_user(user)

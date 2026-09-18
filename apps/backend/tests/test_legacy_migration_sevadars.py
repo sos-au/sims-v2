@@ -46,7 +46,12 @@ def test_profile_photo_derivatives_are_migrated_from_normalised_master(
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     target_id = str(source_to_target_id("legacy-django", "sevamgmt_sevadar", 600))
     with _connection(result.target_db) as connection:
@@ -152,7 +157,12 @@ def test_combined_free_text_languages_create_two_links(tmp_path: Path) -> None:
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     with _connection(result.target_db) as connection:
         codes = connection.execute(
@@ -169,14 +179,19 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
     tmp_path: Path,
 ) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     with _connection(result.target_db) as connection:
         sevadars = connection.execute(
             "SELECT simsv1_sevadar_id, simsv1_card_id FROM sevadar ORDER BY simsv1_sevadar_id"
         ).fetchall()
-        assert [(row[0], row[1]) for row in sevadars] == [(600, "30600"), (601, "30601")]
+        assert [(row[0], row[1]) for row in sevadars] == [(600, "3600"), (601, "3601")]
 
         qr_rows = connection.execute(
             "SELECT token_digest, kind, status FROM qr_credential ORDER BY token_digest"
@@ -230,8 +245,18 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
 
 def test_sevadar_projection_ids_and_qr_digests_are_deterministic(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    first = run_migration(fixture.database_path, fixture.media_root, tmp_path / "one.sqlite")
-    second = run_migration(fixture.database_path, fixture.media_root, tmp_path / "two.sqlite")
+    first = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "one.sqlite",
+        database_centre_code="EC",
+    )
+    second = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "two.sqlite",
+        database_centre_code="EC",
+    )
 
     assert first.status is RunStatus.BLOCKED
     assert second.status is RunStatus.BLOCKED
@@ -258,7 +283,12 @@ def test_qr_digest_collision_is_quarantined_before_import(tmp_path: Path) -> Non
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     sevadar_stage = next(stage for stage in result.stages if stage.stage == "sevadars")
@@ -306,6 +336,7 @@ def test_approved_profile_photo_omission_retains_sevadar(tmp_path: Path) -> None
         tmp_path / "target.sqlite",
         application_revision="test-profile-photo-approval",
         decisions=(decision,),
+        database_centre_code="EC",
         publish=False,
     )
 

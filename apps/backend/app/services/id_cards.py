@@ -31,7 +31,7 @@ from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
-from app.services.identifiers import current_human_references
+from app.services.identifiers import current_human_references, format_simsv1_card_id
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     active_opaque_qr_credential,
@@ -232,7 +232,13 @@ def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
     if alias is not None and alias.external_id:
         return str(alias.external_id)
     if sevadar.simsv1_sevadar_id is not None:
-        return f"IDC-{sevadar.simsv1_sevadar_id}"
+        centre_state = db.execute(
+            text("SELECT state FROM centre WHERE id = :centre_id"),
+            {"centre_id": centre_id},
+        ).scalar_one_or_none()
+        simsv1_card_id = format_simsv1_card_id(centre_state, sevadar.simsv1_sevadar_id)
+        if simsv1_card_id is not None:
+            return f"IDC-{simsv1_card_id}"
     human_ref = current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar.id]).get(
         sevadar.id
     )
@@ -240,6 +246,17 @@ def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
         return f"IDC-{human_ref}"
     digest = hashlib.sha256(sevadar.id.encode("utf-8")).hexdigest()[:12].upper()
     return f"IDC-X{digest}"
+
+
+def _require_available_card_code(db: Session, *, centre_id: str, card_code: str) -> None:
+    conflict = db.exec(
+        select(IdCard).where(IdCard.centre_id == centre_id, IdCard.card_code == card_code)
+    ).first()
+    if conflict is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Card code already exists in this centre.",
+        )
 
 
 def _require_no_live_card(db: Session, sevadar_id: str) -> None:
@@ -269,6 +286,7 @@ def issue_id_card(
     sevadar = db.get(Sevadar, body.sevadar_id)
     if sevadar is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+
     centre_row = db.execute(
         text("SELECT centre_id, status FROM sangat WHERE id = :sid"),
         {"sid": sevadar.sangat_id},
@@ -281,6 +299,8 @@ def issue_id_card(
         )
     centre_id = centre_row[0]
     _require_no_live_card(db, sevadar.id)
+    card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=centre_id)
+    _require_available_card_code(db, centre_id=centre_id, card_code=card_code)
 
     qr_credential_id = body.qr_credential_id or None
     if qr_credential_id is None:
@@ -327,13 +347,6 @@ def issue_id_card(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Physical ID cards require an opaque QR credential.",
             )
-
-    card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=centre_id)
-    conflict = db.exec(
-        select(IdCard).where(IdCard.centre_id == centre_id, IdCard.card_code == card_code)
-    ).first()
-    if conflict is not None:
-        card_code = f"{card_code}-{utc_now().strftime('%y%m%d%H%M%S')}"
 
     now = utc_now()
     card = IdCard(
@@ -553,6 +566,11 @@ def replace_id_card(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only a live ID card can be replaced.",
         )
+    sevadar = db.get(Sevadar, old.sevadar_id)
+    if sevadar is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=old.centre_id)
+    _require_available_card_code(db, centre_id=old.centre_id, card_code=card_code)
     # Clear live key so issue can proceed.
     old.active_key = None
     old.status = IdCardStatus.REPLACED

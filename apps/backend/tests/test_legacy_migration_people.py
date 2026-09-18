@@ -37,8 +37,18 @@ def test_people_ids_are_deterministic_and_duplicate_phones_do_not_link(
     tmp_path: Path,
 ) -> None:
     fixture = build_legacy_database(tmp_path / "source")
-    first = run_migration(fixture.database_path, fixture.media_root, tmp_path / "one.sqlite")
-    second = run_migration(fixture.database_path, fixture.media_root, tmp_path / "two.sqlite")
+    first = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "one.sqlite",
+        database_centre_code="EC",
+    )
+    second = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "two.sqlite",
+        database_centre_code="EC",
+    )
     assert first.status is RunStatus.BLOCKED
     assert second.status is RunStatus.BLOCKED
     rows: list[tuple[object, ...]] = []
@@ -72,7 +82,12 @@ def test_people_quarantines_blank_required_identity(tmp_path: Path) -> None:
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     with closing(sqlite3.connect(result.target_db)) as connection:
@@ -88,7 +103,12 @@ def test_people_quarantines_blank_required_identity(tmp_path: Path) -> None:
 def test_source_digest_is_unchanged_and_quarantine_propagates(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path)
     before = hashlib.sha256(fixture.database_path.read_bytes()).hexdigest()
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
     after = hashlib.sha256(fixture.database_path.read_bytes()).hexdigest()
     assert result.status is RunStatus.BLOCKED
     assert before == after
