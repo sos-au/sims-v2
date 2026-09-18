@@ -177,7 +177,7 @@ def _resolve_satellite_pairs(
     for satellite_name, parent_name in SATELLITE_PARENT_NAMES.items():
         satellites = by_name.get(satellite_name, [])
         parents = by_name.get(parent_name, [])
-        if not satellites:
+        if not satellites and not parents:
             continue
         if len(satellites) != 1 or len(parents) != 1:
             raise RuntimeError(
