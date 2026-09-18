@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
@@ -228,12 +229,14 @@ def _backfill_centre_preflight(
     if configured and configured[0].centre_id != centre.id:
         raise CliError("database centre is already configured to a different centre")
 
-    aliases = db.exec(
-        select(ExternalIdentifierAlias).where(
-            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
-            ExternalIdentifierAlias.valid_to.is_(None),
-        )
-    ).all()
+    aliases = list(
+        db.exec(
+            select(ExternalIdentifierAlias).where(
+                ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+                ExternalIdentifierAlias.valid_to.is_(None),
+            )
+        ).all()
+    )
     active_by_entity: set[tuple[str, str]] = set()
     active_references: set[tuple[str, str]] = set()
     for alias in aliases:
@@ -264,7 +267,7 @@ def _backfill_centre_preflight(
                 f"invalid HUMAN_REF value for {alias.entity_type} {alias.entity_uuid}"
             ) from exc
 
-    namespaces = db.exec(select(IdentifierNamespace)).all()
+    namespaces = list(db.exec(select(IdentifierNamespace)).all())
     for namespace in namespaces:
         entity_prefix = ENTITY_PREFIXES.get(namespace.entity_type)
         if entity_prefix is None:
@@ -318,7 +321,7 @@ def _seed_sevadar_sequence(db: Session) -> None:
         db.flush()
 
 
-def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict[str, object]:
+def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict[str, Any]:
     sevadar_ids = {
         str(row[0]): row[1]
         for row in db.execute(text("SELECT id, simsv1_sevadar_id FROM sevadar")).all()
@@ -357,7 +360,7 @@ def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict
     }
 
 
-def _run_identifier_backfill(db: Session, *, requested_code: str, apply: bool) -> dict[str, object]:
+def _run_identifier_backfill(db: Session, *, requested_code: str, apply: bool) -> dict[str, Any]:
     centre, _, _ = _backfill_centre_preflight(db, requested_code)
     try:
         if not db.exec(select(DatabaseCentre)).all():
