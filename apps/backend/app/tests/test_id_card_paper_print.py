@@ -636,9 +636,9 @@ def test_badgy_package_contains_template_rows_and_photos(authz_client, session: 
     raw_token = _decrypt_qr_token(batch_item.qr_token_ciphertext or "")
     assert row[1][3] == check_in_url(raw_token)
     assert row[1][4] == "'=Badgy Print"
-    assert row[1][5] == "IDC-39001"
+    assert row[1][5] == "39001"
     assert row[1][6] == "Return this card to:\n2 Boundary Road\nCarrum Downs VIC 3201"
-    assert image_name.endswith("_IDC-39001.jpg")
+    assert image_name.endswith("0001_39001.jpg")
     assert all(name.endswith("badgy-import.xlsx") or "/images/" in name for name in names)
 
 

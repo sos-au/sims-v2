@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 from uuid import UUID
@@ -385,3 +386,24 @@ def test_canonical_centre_codes_and_satellite_mapping_are_stable() -> None:
         "Launceston": "Melbourne",
         "Hobart": "Melbourne",
     }
+
+
+def test_canonical_topology_rejects_incomplete_satellite_pairs() -> None:
+    migration = importlib.import_module("app.alembic.versions.0131_canonical_centre_codes")
+    assert (
+        migration._resolve_satellite_pairs(
+            None,
+            [{"id": "per", "name": "Perth"}],
+        )
+        == []
+    )
+    with pytest.raises(RuntimeError, match="exactly one"):
+        migration._resolve_satellite_pairs(
+            None,
+            [{"id": "mel", "name": "Melbourne"}],
+        )
+    with pytest.raises(RuntimeError, match="exactly one"):
+        migration._resolve_satellite_pairs(
+            None,
+            [{"id": "lst", "name": "Launceston"}],
+        )

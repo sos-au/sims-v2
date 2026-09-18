@@ -25,6 +25,18 @@ def test_sevadar_identifier_migration_renames_and_backfills_card_id(tmp_path: Pa
                 code="MEL",
                 state="VIC",
             )
+            insert_historical_centre(
+                session,
+                name="Launceston",
+                code="LST",
+                state="TAS",
+            )
+            insert_historical_centre(
+                session,
+                name="Hobart",
+                code="HBA",
+                state="TAS",
+            )
             session.execute(
                 text(
                     "INSERT INTO sangat "

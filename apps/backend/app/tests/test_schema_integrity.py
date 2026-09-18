@@ -505,6 +505,8 @@ def test_sangat_required_identity_migration_preflights_and_preserves_triggers(
     try:
         with Session(engine) as session:
             centre = insert_historical_centre(session, name="Melbourne", code="MEL-IDENTITY")
+            insert_historical_centre(session, name="Launceston", code="LST")
+            insert_historical_centre(session, name="Hobart", code="HBA")
             session.execute(
                 text(
                     "INSERT INTO sangat "

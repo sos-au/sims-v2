@@ -629,6 +629,8 @@ def test_migration_preserves_populated_rows(tmp_path: Path) -> None:
     try:
         with Session(engine) as session:
             centre = _centre(session)
+            _centre(session, name="Launceston", code="LST")
+            _centre(session, name="Hobart", code="HBA")
             centre_id = centre.id
             event_type = EventType(code="regular_seva", name="Satsang")
             session.add(event_type)

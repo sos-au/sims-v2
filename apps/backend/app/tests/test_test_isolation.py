@@ -548,6 +548,22 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         session.execute(
             text(
+                "INSERT INTO centre "
+                "(id, name, code, is_active, created_at, updated_at) "
+                "VALUES ('centre-2', 'Launceston', 'LST', 1, :now, :now)"
+            ),
+            {"now": now},
+        )
+        session.execute(
+            text(
+                "INSERT INTO centre "
+                "(id, name, code, is_active, created_at, updated_at) "
+                "VALUES ('centre-3', 'Hobart', 'HBA', 1, :now, :now)"
+            ),
+            {"now": now},
+        )
+        session.execute(
+            text(
                 "INSERT INTO member "
                 "(id, centre_id, first_name, last_name, gender, status, "
                 "contact_preference, created_at, updated_at) "
@@ -623,6 +639,24 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
                 "INSERT INTO centre "
                 "(id, name, code, state, is_active, centre_type, timezone, created_at, updated_at) "
                 "VALUES ('centre-2', 'Sydney', 'SYD', 'NSW', 1, 'PARENT', "
+                "'Australia/Melbourne', :now, :now)"
+            ),
+            {"now": datetime(2026, 1, 1)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO centre "
+                "(id, name, code, state, is_active, centre_type, timezone, created_at, updated_at) "
+                "VALUES ('centre-3', 'Launceston', 'LST', 'TAS', 1, 'PARENT', "
+                "'Australia/Melbourne', :now, :now)"
+            ),
+            {"now": datetime(2026, 1, 1)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO centre "
+                "(id, name, code, state, is_active, centre_type, timezone, created_at, updated_at) "
+                "VALUES ('centre-4', 'Hobart', 'HBA', 'TAS', 1, 'PARENT', "
                 "'Australia/Melbourne', :now, :now)"
             ),
             {"now": datetime(2026, 1, 1)},

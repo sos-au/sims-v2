@@ -108,7 +108,9 @@ def _centre_rows(bind) -> list[dict[str, object]]:
         dict(row)
         for row in bind.execute(
             sa.text(
-                "SELECT id, name, code, hierarchy_role, parent_centre_id, topology_version "
+                "SELECT id, name, code, "
+                "COALESCE(hierarchy_role, centre_type) AS hierarchy_role, "
+                "parent_centre_id, topology_version "
                 "FROM centre ORDER BY id"
             )
         ).mappings()
@@ -177,7 +179,7 @@ def _resolve_satellite_pairs(
     for satellite_name, parent_name in SATELLITE_PARENT_NAMES.items():
         satellites = by_name.get(satellite_name, [])
         parents = by_name.get(parent_name, [])
-        if not satellites:
+        if not satellites and not parents:
             continue
         if len(satellites) != 1 or len(parents) != 1:
             raise RuntimeError(

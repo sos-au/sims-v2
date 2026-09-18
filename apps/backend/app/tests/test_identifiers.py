@@ -17,7 +17,9 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.identifiers import (
+    DatabaseCentreNotConfigured,
     IdentifierAliasConflict,
+    IdentifierError,
     IdentifierLeaseConflict,
     acquire_writer_lease,
     allocate_human_reference,
@@ -123,13 +125,79 @@ def test_database_scoped_request_allocation_and_reference_parser(
     )
 
     assert alias.site_scope == database_centre.id
-    assert parse_human_reference(alias.external_id) == ("sangat", "MEL", 1)
+    assert parse_human_reference(
+        alias.external_id,
+        expected_entity_prefix="SGT",
+        expected_centre_code="MEL",
+    ) == ("SGT", "MEL", 1)
     assert (
         resolve_identifier(
             session,
             external_id=alias.external_id,
             entity_type="sangat",
             centre_id=entity_centre.id,
+        )
+        == alias
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_prefix", "expected_code"),
+    [
+        ("SGT-MEL-000001", "SVD", "MEL"),
+        ("SGT-MEL-000001", "SGT", "SYD"),
+        ("SVD-MEL-1", "SVD", "MEL"),
+    ],
+)
+def test_parse_human_reference_rejects_invalid_namespace(
+    value: str, expected_prefix: str, expected_code: str
+) -> None:
+    with pytest.raises(IdentifierError):
+        parse_human_reference(
+            value,
+            expected_entity_prefix=expected_prefix,
+            expected_centre_code=expected_code,
+        )
+
+
+def test_request_allocation_fails_closed_when_database_centre_row_is_unset(session) -> None:
+    centre = _make_centre(session, "MEL")
+    sangat = _make_sangat(session, centre.id)
+
+    with pytest.raises(DatabaseCentreNotConfigured) as error:
+        allocate_human_reference_for_request(
+            session,
+            entity_type="sangat",
+            entity_uuid=sangat.id,
+            centre_id=centre.id,
+            writer_id="request-writer",
+        )
+
+    assert error.value.table_absent is False
+
+
+def test_existing_request_alias_does_not_require_database_centre(session) -> None:
+    centre = _make_centre(session, "MEL")
+    sangat = _make_sangat(session, centre.id)
+    alias = create_external_alias(
+        session,
+        source_system="sims",
+        namespace="SGT-MEL",
+        identifier_type=IdentifierType.HUMAN_REF,
+        entity_type="sangat",
+        external_id="SGT-MEL-000001",
+        site_scope=centre.id,
+        entity_uuid=sangat.id,
+    )
+    session.commit()
+
+    assert (
+        allocate_human_reference_for_request(
+            session,
+            entity_type="sangat",
+            entity_uuid=sangat.id,
+            centre_id=centre.id,
+            writer_id="request-writer",
         )
         == alias
     )

@@ -11,7 +11,7 @@ from threading import Lock
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import inspect, or_, text
+from sqlalchemy import and_, inspect, or_, text
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
@@ -146,17 +146,6 @@ def database_centre_state(db: Session) -> str:
     return state
 
 
-def _identifier_scope_ids(db: Session, centre_id: str) -> tuple[str, ...]:
-    """Include the local centre and configured database centre when available."""
-    try:
-        configured_centre_id = database_centre_id(db)
-    except DatabaseCentreNotConfigured as exc:
-        if exc.table_absent or exc.row_absent:
-            return (centre_id,)
-        raise
-    return tuple(dict.fromkeys((centre_id, configured_centre_id)))
-
-
 @dataclass(frozen=True)
 class IdentifierLease:
     centre_id: str
@@ -172,6 +161,8 @@ class HumanReferenceEnsureRecord:
     entity_type: str
     entity_uuid: str
     external_id: str
+    namespace: str
+    sequence: int
     created: bool
 
     @property
@@ -179,15 +170,28 @@ class HumanReferenceEnsureRecord:
         return "created" if self.created else "existing"
 
 
-def parse_human_reference(value: str) -> tuple[str, str, int] | None:
-    """Parse the canonical entity-code-sequence human reference form."""
-    if not isinstance(value, str):
-        return None
-    match = re.fullmatch(r"(SGT|FAM|SVD)-([A-Z0-9]{1,10})-(\d{6})", value.strip().upper())
-    if match is None:
-        return None
-    entity_type = {prefix: entity for entity, prefix in ENTITY_PREFIXES.items()}[match[1]]
-    return entity_type, match[2], int(match[3])
+def parse_human_reference(
+    ref: str,
+    *,
+    expected_entity_prefix: str,
+    expected_centre_code: str,
+) -> tuple[str, str, int]:
+    """Parse and validate one database-centre human reference."""
+    if not isinstance(ref, str):
+        raise IdentifierError("Human reference must be text")
+    parts = ref.strip().upper().split("-")
+    if len(parts) != 3:
+        raise IdentifierError("Human reference must contain three components")
+    entity_prefix, centre_code, sequence = parts
+    if entity_prefix != expected_entity_prefix.strip().upper():
+        raise IdentifierError("Human reference entity prefix is invalid")
+    if centre_code != expected_centre_code.strip().upper():
+        raise IdentifierError("Human reference centre code is invalid")
+    if not re.fullmatch(r"[A-Z0-9]{1,10}", centre_code):
+        raise IdentifierError("Human reference centre code is invalid")
+    if not re.fullmatch(r"\d{6}", sequence):
+        raise IdentifierError("Human reference sequence is invalid")
+    return entity_prefix, centre_code, int(sequence)
 
 
 def utc_now() -> datetime:
@@ -269,6 +273,7 @@ def _search_aliases(
     *,
     centre_id: str,
     scope_ids: tuple[str, ...],
+    db_centre_id: str | None,
     term: str,
     entity_types: tuple[str, ...],
     prefix: bool,
@@ -291,6 +296,13 @@ def _search_aliases(
     }
     params.update({f"entity_type_{index}": value for index, value in enumerate(entity_types)})
     params.update({f"scope_{index}": value for index, value in enumerate(scope_ids)})
+    scope_clause = f"(a.site_scope IN ({scope_placeholders}) OR a.site_scope IS NULL)"
+    if db_centre_id is not None and db_centre_id not in scope_ids:
+        scope_clause = (
+            f"({scope_clause} OR (a.identifier_type = 'human_ref' "
+            "AND a.site_scope = :db_centre_id))"
+        )
+        params["db_centre_id"] = db_centre_id
     name_sql = _person_name_sql(dialect)
     family_sql = _family_name_sql(dialect)
     if dialect == "mysql":
@@ -311,7 +323,7 @@ def _search_aliases(
             "LEFT JOIN sangat m ON (a.entity_type = 'sangat' AND m.id = a.entity_uuid) "
             "OR (a.entity_type = 'sevadar' AND m.id = s.sangat_id) "
             "LEFT JOIN family f ON a.entity_type = 'family' AND f.id = a.entity_uuid "
-            f"WHERE (a.site_scope IN ({scope_placeholders}) OR a.site_scope IS NULL) "
+            f"WHERE {scope_clause} "
             "AND a.entity_type IN (" + type_placeholders + ") "
             "AND a.valid_from <= :now AND (a.valid_to IS NULL OR a.valid_to > :now) "
             f"AND a.external_id {match_sql} "
@@ -344,6 +356,7 @@ def _has_alias_collision(
     *,
     centre_id: str,
     scope_ids: tuple[str, ...],
+    db_centre_id: str | None,
     term: str,
     entity_types: tuple[str, ...],
     now: datetime,
@@ -357,11 +370,18 @@ def _has_alias_collision(
     }
     params.update({f"entity_type_{index}": value for index, value in enumerate(entity_types)})
     params.update({f"scope_{index}": value for index, value in enumerate(scope_ids)})
+    scope_clause = f"(a.site_scope IN ({scope_placeholders}) OR a.site_scope IS NULL)"
+    if db_centre_id is not None and db_centre_id not in scope_ids:
+        scope_clause = (
+            f"({scope_clause} OR (a.identifier_type = 'human_ref' "
+            "AND a.site_scope = :db_centre_id))"
+        )
+        params["db_centre_id"] = db_centre_id
     owners = db.execute(
         text(
             "SELECT DISTINCT a.entity_type, a.entity_uuid "
             "FROM external_identifier_alias a "
-            f"WHERE (a.site_scope IN ({scope_placeholders}) OR a.site_scope IS NULL) "
+            f"WHERE {scope_clause} "
             "AND a.entity_type IN (" + type_placeholders + ") "
             "AND a.valid_from <= :now AND (a.valid_to IS NULL OR a.valid_to > :now) "
             + (
@@ -498,12 +518,17 @@ def search_identifiers(
         _validate_entity_type(entity_type)
     cleaned = term.strip()
     current = _aware(now or utc_now())
-    scope_ids = _identifier_scope_ids(db, centre_id)
+    scope_ids = (centre_id,)
+    try:
+        db_centre_id = database_centre_id(db)
+    except DatabaseCentreNotConfigured:
+        db_centre_id = None
     stage_limit = limit + 1
     if _has_alias_collision(
         db,
         centre_id=centre_id,
         scope_ids=scope_ids,
+        db_centre_id=db_centre_id,
         term=cleaned,
         entity_types=entity_types,
         now=current,
@@ -527,6 +552,7 @@ def search_identifiers(
         db,
         centre_id=centre_id,
         scope_ids=scope_ids,
+        db_centre_id=db_centre_id,
         term=cleaned,
         entity_types=entity_types,
         prefix=False,
@@ -537,6 +563,7 @@ def search_identifiers(
         db,
         centre_id=centre_id,
         scope_ids=scope_ids,
+        db_centre_id=db_centre_id,
         term=cleaned,
         entity_types=entity_types,
         prefix=True,
@@ -724,6 +751,7 @@ def release_writer_lease(
     ):
         raise IdentifierLeaseConflict("Identifier writer lease has been fenced")
     namespace.writer_id = None
+    namespace.writer_epoch = 0
     namespace.lease_id = None
     namespace.lease_expires_at = None
     db.add(namespace)
@@ -808,15 +836,21 @@ def ensure_human_references(
     *,
     writer_id: str,
     created_by: str | None = None,
+    lease_seconds: int = 30,
 ) -> tuple[HumanReferenceEnsureRecord, ...]:
     """Ensure deterministic references in the configured database-centre namespace."""
     configured_centre_id = database_centre_id(db)
+    configured_centre = db.get(Centre, configured_centre_id)
+    if configured_centre is None:
+        raise DatabaseCentreNotConfigured(
+            "The configured database centre does not exist",
+            table_absent=False,
+        )
     entity_queries = {
-        "sangat": ("SELECT id FROM sangat WHERE centre_id = :centre_id ORDER BY id"),
-        "family": "SELECT id FROM family WHERE centre_id = :centre_id ORDER BY id",
+        "sangat": "SELECT id FROM sangat ORDER BY id",
+        "family": "SELECT id FROM family ORDER BY id",
         "sevadar": (
             "SELECT s.id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE m.centre_id = :centre_id "
             "ORDER BY CASE WHEN s.simsv1_sevadar_id IS NULL THEN 1 ELSE 0 END, "
             "s.simsv1_sevadar_id, s.id"
         ),
@@ -828,9 +862,10 @@ def ensure_human_references(
             centre_id=configured_centre_id,
             entity_type=entity_type,
             writer_id=writer_id,
+            lease_seconds=lease_seconds,
         )
         try:
-            for row in db.execute(text(query), {"centre_id": configured_centre_id}).all():
+            for row in db.execute(text(query)).all():
                 entity_uuid = str(row[0])
                 existing = db.exec(
                     select(ExternalIdentifierAlias).where(
@@ -848,11 +883,18 @@ def ensure_human_references(
                     lease=lease,
                     created_by=created_by,
                 )
+                _, _, sequence = parse_human_reference(
+                    alias.external_id,
+                    expected_entity_prefix=ENTITY_PREFIXES[entity_type],
+                    expected_centre_code=str(configured_centre.code).upper(),
+                )
                 results.append(
                     HumanReferenceEnsureRecord(
                         entity_type=entity_type,
                         entity_uuid=entity_uuid,
                         external_id=alias.external_id,
+                        namespace=alias.namespace,
+                        sequence=sequence,
                         created=existing is None,
                     )
                 )
@@ -1000,14 +1042,26 @@ def resolve_identifier(
     """Resolve exact alias within requested centre and current validity window."""
     _validate_entity_type(entity_type)
     current = _aware(now or utc_now())
-    scope_ids = _identifier_scope_ids(db, centre_id)
+    try:
+        db_centre_id = database_centre_id(db)
+    except DatabaseCentreNotConfigured:
+        db_centre_id = None
+    scope_filter = or_(
+        ExternalIdentifierAlias.site_scope == centre_id,
+        ExternalIdentifierAlias.site_scope.is_(None),
+    )
+    if db_centre_id is not None and db_centre_id != centre_id:
+        scope_filter = or_(
+            scope_filter,
+            and_(
+                ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+                ExternalIdentifierAlias.site_scope == db_centre_id,
+            ),
+        )
     filters = [
         ExternalIdentifierAlias.external_id == external_id,
         ExternalIdentifierAlias.entity_type == entity_type,
-        or_(
-            ExternalIdentifierAlias.site_scope.in_(scope_ids),
-            ExternalIdentifierAlias.site_scope.is_(None),
-        ),
+        scope_filter,
         ExternalIdentifierAlias.valid_from <= current,
         or_(
             ExternalIdentifierAlias.valid_to.is_(None),
@@ -1060,12 +1114,14 @@ def allocate_human_reference_for_request(
         return existing
 
     try:
-        try:
-            allocation_centre_id = database_centre_id(db)
-        except DatabaseCentreNotConfigured as exc:
-            if not exc.table_absent:
-                raise
+        allocation_centre_id = database_centre_id(db)
+    except DatabaseCentreNotConfigured as exc:
+        if exc.table_absent:
             allocation_centre_id = centre_id
+        else:
+            raise
+
+    try:
         lease = acquire_writer_lease(
             db,
             centre_id=allocation_centre_id,
@@ -1083,5 +1139,7 @@ def allocate_human_reference_for_request(
             )
         finally:
             release_writer_lease(db, lease)
+    except DatabaseCentreNotConfigured:
+        raise
     except IdentifierError as exc:
         raise alias_to_http_error(exc) from exc
