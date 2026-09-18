@@ -21,6 +21,7 @@ from app.main import app
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
 from app.models.id_card import IdCard, IdCardTemplate
@@ -222,6 +223,7 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
     user = User(username="public-export-matrix", email="matrix@sims.org.au")
     session.add_all([centre, user])
     session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
     _assign_national_admin(session, user)
 
     event_type = EventType(code="matrix_regular", name="Matrix regular")
@@ -415,7 +417,7 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
 def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
     centre, person, sid, event = f.centre.name, "Asha Matrix", f.sevadar.id, f.event.name
     first_last = ("Asha", "Matrix")
-    public_ref = "#314"
+    public_ref = "SVD-MAT-000001"
     report_params = {"centre_id": f.centre.id}
     return {
         "attendance_dashboard": ExportCase(
@@ -543,7 +545,7 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
         "sevadar_profile": ExportCase(
             lambda c: c.get(f"{API}/sevadars/{sid}/profile/export"),
             ("Matrix Certificate",),
-            ("sevadar-#314.pdf",),
+            ("sevadar-SVD-MAT-000001.pdf",),
         ),
         "waitlist": ExportCase(
             lambda c: c.get(f"{API}/waitlist/export", params=report_params),
