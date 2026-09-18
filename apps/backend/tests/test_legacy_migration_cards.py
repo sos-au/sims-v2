@@ -29,7 +29,12 @@ def _rows(path: Path, query: str) -> list[tuple[object, ...]]:
 def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
     report = json.loads((result.target_db.parent.parent / "final-report.json").read_text())
     card_reconciliation = report["reconciliation"]["card_reconciliation"]
     assert card_reconciliation["source_event_rows"] == 2
@@ -68,7 +73,12 @@ def test_expiry_before_issue_is_retained_as_history_exception(tmp_path: Path) ->
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
     cards_stage = next(stage for stage in result.stages if stage.stage == "cards")
     assert cards_stage.status is RunStatus.SUCCEEDED
     reasons = _rows(result.target_db, "SELECT reason FROM id_card_event")
@@ -89,6 +99,7 @@ def test_failed_report_counts_include_terminal_runner_stage(
         fixture.media_root,
         tmp_path / "target.sqlite",
         application_revision="test-revision",
+        database_centre_code="EC",
         publish=False,
     )
     report = json.loads((result.target_db.parent.parent / "final-report.json").read_text())
@@ -106,7 +117,12 @@ def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path)
         connection.execute("UPDATE sevamgmt_sevadar_idcard SET card_number = '' WHERE id = 1001")
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     events = _rows(
         result.target_db,
@@ -128,7 +144,12 @@ def test_invalid_card_timestamp_quarantines_every_row_in_history(tmp_path: Path)
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert result.status is RunStatus.BLOCKED
     card_ledger = [
@@ -148,7 +169,12 @@ def test_malformed_card_date_is_quarantined(tmp_path: Path) -> None:
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert _rows(result.target_db, "SELECT id FROM id_card") == []
     assert _rows(result.target_db, "SELECT id FROM id_card_event") == []
@@ -165,7 +191,12 @@ def test_repeated_source_card_numbers_are_audited_without_target_collision(tmp_p
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     cards = _rows(result.target_db, "SELECT card_code FROM id_card")
     reasons = _rows(result.target_db, "SELECT reason FROM id_card_event ORDER BY id")
@@ -181,7 +212,12 @@ def test_card_detail_orders_equal_issue_dates_by_stable_event_id(tmp_path: Path)
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
     engine = create_engine(f"sqlite:///{result.target_db}")
     try:
         with Session(engine) as session:
@@ -210,7 +246,12 @@ def test_other_handover_requires_details(tmp_path: Path) -> None:
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert _rows(result.target_db, "SELECT id FROM id_card") == []
     card_stage = next(stage for stage in result.stages if stage.stage == "cards")
@@ -226,7 +267,12 @@ def test_pending_latest_card_clears_previous_handover_fields(tmp_path: Path) -> 
         )
         connection.commit()
 
-    result = run_migration(fixture.database_path, fixture.media_root, tmp_path / "target.sqlite")
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
 
     assert _rows(
         result.target_db,

@@ -80,6 +80,40 @@ def test_cli_exposes_all_controlled_commands() -> None:
         )
 
 
+def test_rehearse_requires_database_centre_code() -> None:
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "rehearse",
+            "--source-db",
+            "source.sqlite",
+            "--source-media",
+            "media",
+            "--run-path",
+            "run",
+            "--destination-db",
+            "target.sqlite",
+            "--database-centre",
+            " ec ",
+        ]
+    )
+    assert args.database_centre == "EC"
+    with pytest.raises(SystemExit):
+        parser.parse_args(
+            [
+                "rehearse",
+                "--source-db",
+                "source.sqlite",
+                "--source-media",
+                "media",
+                "--run-path",
+                "run",
+                "--destination-db",
+                "target.sqlite",
+            ]
+        )
+
+
 def test_import_rejects_noncanonical_zip_member(tmp_path: Path) -> None:
     bundle = tmp_path / "alias.zip"
     with zipfile.ZipFile(bundle, "w") as archive:
