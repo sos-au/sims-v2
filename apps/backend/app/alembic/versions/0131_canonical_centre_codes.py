@@ -108,7 +108,9 @@ def _centre_rows(bind) -> list[dict[str, object]]:
         dict(row)
         for row in bind.execute(
             sa.text(
-                "SELECT id, name, code, hierarchy_role, parent_centre_id, topology_version "
+                "SELECT id, name, code, "
+                "COALESCE(hierarchy_role, centre_type) AS hierarchy_role, "
+                "parent_centre_id, topology_version "
                 "FROM centre ORDER BY id"
             )
         ).mappings()
