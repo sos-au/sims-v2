@@ -10,10 +10,12 @@ from threading import Lock
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, text
+from sqlalchemy import inspect, or_, text
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.identifier_alias import (
     ExternalIdentifierAlias,
     IdentifierNamespace,
@@ -59,6 +61,14 @@ class IdentifierError(ValueError):
     """Base error for invalid identifier operations."""
 
 
+class DatabaseCentreNotConfigured(IdentifierError):
+    """The database-centre setting is absent or invalid."""
+
+    def __init__(self, message: str, *, table_absent: bool) -> None:
+        super().__init__(message)
+        self.table_absent = table_absent
+
+
 class IdentifierLeaseConflict(IdentifierError):
     """Another writer currently owns a live namespace lease."""
 
@@ -69,6 +79,51 @@ class IdentifierAliasConflict(IdentifierError):
 
 class IdentifierSearchRateLimit(IdentifierError):
     """Search request limit exceeded for one user and centre."""
+
+
+def _database_centre_row(db: Session) -> DatabaseCentre:
+    try:
+        bind = db.get_bind()
+        table_present = inspect(bind).has_table("database_centre")
+    except OperationalError as exc:
+        raise DatabaseCentreNotConfigured(
+            "The database_centre table is not available",
+            table_absent=True,
+        ) from exc
+    if not table_present:
+        raise DatabaseCentreNotConfigured(
+            "The database_centre table is not available",
+            table_absent=True,
+        )
+    row = db.exec(select(DatabaseCentre)).first()
+    if row is None:
+        raise DatabaseCentreNotConfigured(
+            "The database centre has not been configured",
+            table_absent=False,
+        )
+    return row
+
+
+def database_centre_id(db: Session) -> str:
+    """Return the centre UUID configured as this database's owner."""
+    return _database_centre_row(db).centre_id
+
+
+def database_centre_state(db: Session) -> str:
+    """Return the configured database centre's validated state code."""
+    centre = db.get(Centre, database_centre_id(db))
+    if centre is None or centre.state is None:
+        raise DatabaseCentreNotConfigured(
+            "The database centre has no valid centre state",
+            table_absent=False,
+        )
+    state = getattr(centre.state, "value", str(centre.state)).upper()
+    if state not in SIMSV1_STATE_PREFIXES:
+        raise DatabaseCentreNotConfigured(
+            f"The database centre state {state!r} has no SIMS v1 prefix",
+            table_absent=False,
+        )
+    return state
 
 
 @dataclass(frozen=True)
