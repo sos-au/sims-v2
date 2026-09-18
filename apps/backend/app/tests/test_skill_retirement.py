@@ -195,6 +195,24 @@ def test_legacy_configuration_import_filters_retired_skill_codes():
     assert fixtures._is_retired_skill_code({"field_name": "skill_type"})
 
 
+def test_legacy_configuration_import_filters_removed_demo_values():
+    importer = _load_root_script("import_legacy_configuration")
+
+    assert importer._is_removed_demo_certificate({"id": 5, "name": "COVID-19 Digital Certificate"})
+    assert importer._is_removed_demo_certificate({"id": 6, "name": "Third Booster"})
+    assert importer._is_removed_demo_certificate(
+        {"id": 99, "name": "COVID-19 infection control training"}
+    )
+    assert not importer._is_removed_demo_certificate({"id": 5, "name": "First Aid Certificate"})
+    assert not importer._is_removed_demo_certificate({"id": 6, "name": "Automotive Certificate"})
+
+    assert importer._is_removed_demo_code({"field_name": "COVID Vax Status"})
+    assert importer._is_removed_demo_code(
+        {"field_name": "Centre Type", "long_description": "COVID vaccination"}
+    )
+    assert not importer._is_removed_demo_code({"field_name": "Centre Type"})
+
+
 def test_qa_fixture_rejects_retired_skill_tables(tmp_path: Path):
     database = tmp_path / "stale-qa.db"
     connection = sqlite3.connect(database)
@@ -205,6 +223,24 @@ def test_qa_fixture_rejects_retired_skill_tables(tmp_path: Path):
 
     builder = _load_root_script("build_qa_fixture")
     with pytest.raises(RuntimeError, match="retired table skill"):
+        builder.prepare_database(database, {})
+
+
+def test_qa_fixture_rejects_removed_demo_certificate(tmp_path: Path):
+    database = tmp_path / "removed-certificate-qa.db"
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("CREATE TABLE certificate_type (name TEXT)")
+        connection.execute(
+            "INSERT INTO certificate_type (name) VALUES (?)",
+            ("COVID-19 Digital Certificate",),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    builder = _load_root_script("build_qa_fixture")
+    with pytest.raises(RuntimeError, match="removed certificate"):
         builder.prepare_database(database, {})
 
 

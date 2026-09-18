@@ -62,20 +62,6 @@
     },
     {
       "add_to_seva_report": 0,
-      "id": 5,
-      "name": "COVID-19 Digital Certificate",
-      "requires_exp_dt": 0,
-      "requires_id": 0
-    },
-    {
-      "add_to_seva_report": 0,
-      "id": 6,
-      "name": "Third Booster",
-      "requires_exp_dt": 0,
-      "requires_id": 0
-    },
-    {
-      "add_to_seva_report": 0,
       "id": 7,
       "name": "Automotive Certificate",
       "requires_exp_dt": 0,
@@ -146,78 +132,6 @@
     }
   ],
   "codes": [
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Evidence Type",
-      "field_value": "CDVET1",
-      "long_description": "Digital Certificate",
-      "sequence": 1,
-      "short_description": "Digital Certificate"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Evidence Type",
-      "field_value": "CDVET2",
-      "long_description": "Medical Exemption letter",
-      "sequence": 2,
-      "short_description": "Medical Exemption letter"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Evidence Type",
-      "field_value": "CDVET3",
-      "long_description": "Australian Immunisation Register",
-      "sequence": 3,
-      "short_description": "Australian Immunisation Register"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Status",
-      "field_value": "CDVAXS1",
-      "long_description": "Fully Vaccinated",
-      "sequence": 1,
-      "short_description": "Fully Vaccinated"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Status",
-      "field_value": "CDVAXS2",
-      "long_description": "Partially Vaccinated",
-      "sequence": 2,
-      "short_description": "Partially Vaccinated"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Status",
-      "field_value": "CDVAXS3",
-      "long_description": "Not vaccinated - intend to be vaccinated",
-      "sequence": 3,
-      "short_description": "Not vaccinated - intend to be vaccinated"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Status",
-      "field_value": "CDVAXS4",
-      "long_description": "Don't intend to be vaccinated",
-      "sequence": 4,
-      "short_description": "Don't intend to be vaccinated"
-    },
-    {
-      "effective_date": "2021-10-12",
-      "effective_status": "A",
-      "field_name": "COVID Vax Status",
-      "field_value": "CDVAXS5",
-      "long_description": "Exempted",
-      "sequence": 5,
-      "short_description": "Exempted"
-    },
     {
       "effective_date": "2020-05-29",
       "effective_status": "A",
