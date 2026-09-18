@@ -198,7 +198,7 @@ def _apply_topology(bind, satellite: dict[str, object], parent: dict[str, object
     ).scalar_one()
     if child_count:
         raise RuntimeError(f"0131 cannot re-parent {satellite['name']!r} with existing children")
-    old_version = int(satellite["topology_version"])
+    old_version = int(str(satellite["topology_version"]))
     new_version = old_version + 1
     bind.execute(
         sa.text(

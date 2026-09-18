@@ -73,7 +73,7 @@ def simsv1_identifiers_for_import(
     source_id: object,
     centre_state: object,
 ) -> tuple[int | None, str | None]:
-    simsv1_sevadar_id = int(source_id) if str(source_id).isdigit() else None
+    simsv1_sevadar_id = int(str(source_id)) if str(source_id).isdigit() else None
     return simsv1_sevadar_id, format_simsv1_card_id(centre_state, simsv1_sevadar_id)
 
 
