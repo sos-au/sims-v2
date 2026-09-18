@@ -389,13 +389,14 @@ def test_canonical_centre_codes_and_satellite_mapping_are_stable() -> None:
 
 
 def test_canonical_topology_rejects_incomplete_satellite_pairs() -> None:
-    migration = importlib.import_module(
-        "app.alembic.versions.0131_canonical_centre_codes"
+    migration = importlib.import_module("app.alembic.versions.0131_canonical_centre_codes")
+    assert (
+        migration._resolve_satellite_pairs(
+            None,
+            [{"id": "per", "name": "Perth"}],
+        )
+        == []
     )
-    assert migration._resolve_satellite_pairs(
-        None,
-        [{"id": "per", "name": "Perth"}],
-    ) == []
     with pytest.raises(RuntimeError, match="exactly one"):
         migration._resolve_satellite_pairs(
             None,
