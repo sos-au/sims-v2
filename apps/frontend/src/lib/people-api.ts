@@ -262,6 +262,8 @@ export function useSevadars(params: {
   gender?: string;
   initiated?: boolean | null;
   sevaAreaId?: string;
+  minAge?: number;
+  maxAge?: number;
   offset?: number;
   limit?: number;
 }) {
@@ -273,6 +275,8 @@ export function useSevadars(params: {
     gender,
     initiated,
     sevaAreaId,
+    minAge,
+    maxAge,
     offset = 0,
     limit = 50,
   } = params;
@@ -285,6 +289,8 @@ export function useSevadars(params: {
       gender ?? "",
       initiated ?? "",
       sevaAreaId ?? "",
+      minAge ?? "",
+      maxAge ?? "",
       offset,
       limit,
     ),
@@ -301,6 +307,8 @@ export function useSevadars(params: {
           ...(gender ? { gender } : {}),
           ...(initiated != null ? { initiated } : {}),
           ...(sevaAreaId ? { seva_area_id: sevaAreaId } : {}),
+          ...(minAge != null ? { min_age: minAge } : {}),
+          ...(maxAge != null ? { max_age: maxAge } : {}),
           offset,
           limit,
         },
@@ -522,6 +530,8 @@ export async function downloadSevadarListCsv(params: {
   gender?: string;
   initiated?: boolean | null;
   sevaAreaId?: string;
+  minAge?: number;
+  maxAge?: number;
   search?: string;
 }): Promise<void> {
   const res = await api.get("/api/v1/sevadars/export", {
@@ -539,6 +549,8 @@ export async function downloadSevadarListCsv(params: {
           ? undefined
           : params.initiated,
       seva_area_id: params.sevaAreaId || undefined,
+      ...(params.minAge != null ? { min_age: params.minAge } : {}),
+      ...(params.maxAge != null ? { max_age: params.maxAge } : {}),
       search: params.search || undefined,
     },
     responseType: "blob",

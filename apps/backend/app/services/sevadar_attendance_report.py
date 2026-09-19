@@ -41,6 +41,7 @@ CSV_COLUMNS = (
     "Suburb",
     "Post code",
     "Age",
+    "Gender",
     "Attendance count",
     "Status",
     "SIMSv1_Sevadar_ID",
@@ -62,6 +63,7 @@ class SevadarAttendanceReportRow(SQLModel):
     suburb: str | None = None
     postcode: str | None = None
     age: int | None = None
+    gender: str | None = None
     attendance_count: int
     last_attended: date | None = None
     status: str
@@ -296,6 +298,7 @@ def build_sevadar_attendance_report(
                     THEN :as_of_year - sv.birth_year
                 ELSE NULL
             END AS age,
+            m.gender AS gender,
             dc.attendance_count AS attendance_count,
             dc.last_attended AS last_attended,
             sv.status AS status,
@@ -339,6 +342,7 @@ def build_sevadar_attendance_report(
                 suburb=r.suburb,
                 postcode=r.postcode,
                 age=int(r.age) if r.age is not None else None,
+                gender=str(r.gender) if r.gender is not None else None,
                 attendance_count=count,
                 last_attended=r.last_attended,
                 status=str(r.status) if r.status is not None else "",
@@ -454,6 +458,7 @@ def render_attendance_report_csv(
                 csv_neutralise(row.suburb),
                 csv_neutralise(row.postcode),
                 row.age if row.age is not None else "",
+                csv_neutralise(row.gender),
                 row.attendance_count,
                 csv_neutralise(row.status),
                 csv_neutralise(row.simsv1_sevadar_id),

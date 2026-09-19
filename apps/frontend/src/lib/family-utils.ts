@@ -56,7 +56,9 @@ export function familyItemFromSangat(sangat: {
     id: string;
     first_name?: string | null;
     last_name?: string | null;
+    mobile?: string | null;
     is_sevadar?: boolean;
+    sevadar_id?: string | null;
     human_ref?: string | null;
     relationship?: string | null;
   }>;
@@ -67,7 +69,9 @@ export function familyItemFromSangat(sangat: {
       id: sangat.id,
       first_name: sangat.first_name,
       last_name: sangat.last_name,
+      mobile: null,
       is_sevadar: false,
+      sevadar_id: null,
       human_ref: sangat.human_ref ?? null,
       relationship: null,
     },
@@ -75,7 +79,9 @@ export function familyItemFromSangat(sangat: {
       id: member.id,
       first_name: member.first_name,
       last_name: member.last_name,
+      mobile: member.mobile ?? null,
       is_sevadar: member.is_sevadar ?? false,
+      sevadar_id: member.sevadar_id ?? null,
       human_ref: member.human_ref ?? null,
       relationship: member.relationship ?? null,
     })),

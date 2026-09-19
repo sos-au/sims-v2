@@ -2295,7 +2295,7 @@ export interface paths {
          * @description List sevadars, enriched with sangat name/gender and current active seva area.
          *
          *     Supports filtering by centre_id, category (root seva area name), sevadar
-         *     status, gender, and initiated flags, and a search on sangat name or
+         *     status, gender, initiated flags, age range, and a search on sangat name or
          *     phone number.
          */
         get: operations["list_sevadars_api_v1_sevadars_get"];
@@ -4076,7 +4076,9 @@ export interface components {
             expiry_date?: string | null;
             /** Id Number */
             id_number?: string | null;
-            /** @default NOT_SIGHTED */
+            /** Manually Verified */
+            manually_verified?: boolean | null;
+            /** @default SIGHTED */
             review_status: components["schemas"]["CertificateReviewStatus"];
         };
         /** CertItem */
@@ -4150,6 +4152,8 @@ export interface components {
             id_number?: string | null;
             /** Last Name */
             last_name?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
@@ -4916,8 +4920,12 @@ export interface components {
             is_sevadar: boolean;
             /** Last Name */
             last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
             /** Relationship */
             relationship?: string | null;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
         };
         /** FeedbackUploadResult */
         FeedbackUploadResult: {
@@ -5501,6 +5509,8 @@ export interface components {
             induction_completed_at?: string | null;
             /** Last Name */
             last_name?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
@@ -6917,6 +6927,8 @@ export interface components {
             email?: string | null;
             /** Emergency Contact */
             emergency_contact?: string | null;
+            /** Gender */
+            gender?: string | null;
             /** Last Attended */
             last_attended?: string | null;
             /** Phone */
@@ -6970,6 +6982,8 @@ export interface components {
         };
         /** SevadarCount */
         SevadarCount: {
+            /** Age */
+            age?: number | null;
             /**
              * Months
              * @default {}
@@ -7179,6 +7193,8 @@ export interface components {
         };
         /** SevadarListItem */
         SevadarListItem: {
+            /** Age */
+            age?: number | null;
             /** Centre Id */
             centre_id: string;
             current_seva?: components["schemas"]["SevaAreaSummary"] | null;
@@ -13354,6 +13370,10 @@ export interface operations {
                 initiated?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
+                /** @description Minimum age (inclusive) */
+                min_age?: number | null;
+                /** @description Maximum age (inclusive) */
+                max_age?: number | null;
                 /** @description Search by name or phone (digits) */
                 search?: string | null;
                 limit?: number;
@@ -13615,6 +13635,10 @@ export interface operations {
                 initiated?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
+                /** @description Minimum age (inclusive) */
+                min_age?: number | null;
+                /** @description Maximum age (inclusive) */
+                max_age?: number | null;
                 /** @description Search by name or phone (digits) */
                 search?: string | null;
                 limit?: number;

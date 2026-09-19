@@ -32,6 +32,7 @@ InductionStatus = Literal["COMPLETE", "COMPLETE_NO_DATE", "INCOMPLETE"]
 
 CSV_COLUMNS = (
     "Sevadar",
+    "Phone",
     "Sangat",
     "Centre",
     "First name",
@@ -50,6 +51,7 @@ class InductionReportRow(SQLModel):
     centre_id: str
     first_name: str | None = None
     last_name: str | None = None
+    phone: str | None = None
     simsv1_sevadar_id: int | None = None
     simsv1_card_id: str | None = None
     induction_completed: bool
@@ -133,6 +135,7 @@ def build_induction_report(
         raw_rows = db.execute(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
+                "m.mobile, "
                 "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
                 "sd.induction_completed, sd.induction_completed_at "
                 "FROM sevadar sd "
@@ -144,8 +147,8 @@ def build_induction_report(
             params,
         ).all()
         for row in raw_rows:
-            completed = bool(row[7])
-            completed_at = row[8]
+            completed = bool(row[8])
+            completed_at = row[9]
             if isinstance(completed_at, str):
                 completed_at = date.fromisoformat(completed_at[:10])
             rows.append(
@@ -155,8 +158,9 @@ def build_induction_report(
                     centre_id=row[2],
                     first_name=row[3],
                     last_name=row[4],
-                    simsv1_sevadar_id=row[5],
-                    simsv1_card_id=row[6],
+                    phone=row[5],
+                    simsv1_sevadar_id=row[6],
+                    simsv1_card_id=row[7],
                     induction_completed=completed,
                     induction_completed_at=completed_at,
                     status=induction_status(completed=completed, completed_at=completed_at),
@@ -261,6 +265,7 @@ def render_induction_report_csv(
         write_row(
             [
                 sevadar_ref,
+                row.phone or "",
                 sangat_ref,
                 (centre_names or {}).get(row.centre_id, UNAVAILABLE),
                 row.first_name or "",

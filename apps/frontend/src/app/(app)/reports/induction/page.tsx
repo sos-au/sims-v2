@@ -190,6 +190,7 @@ export default function InductionReportPage() {
             <thead>
               <tr>
                 <th>Sevadar</th>
+                <th>Phone</th>
                 <th>Status</th>
                 <th>Completed on</th>
               </tr>
@@ -209,6 +210,7 @@ export default function InductionReportPage() {
                         <b style={{ color: "var(--indigo)" }}>{name}</b>
                       </div>
                     </td>
+                    <td className="faint">{r.phone || "—"}</td>
                     <td>
                       <Badge kind={statusBadgeKind(r.status)}>{r.status}</Badge>
                     </td>

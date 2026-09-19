@@ -65,7 +65,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
-  review_status: "NOT_SIGHTED" | "SIGHTED";
+  manually_verified: boolean;
   /** Chosen but not yet sent — the scan endpoint needs a saved row's id. */
   file: File | null;
   /** A scan already held for this certificate, so the control offers replace. */
@@ -90,7 +90,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
-    review_status: "NOT_SIGHTED",
+    manually_verified: false,
     file: null,
     existing_file_id: null,
   };
@@ -249,15 +249,9 @@ function sevadarCertRows(
     certificate_type_id: byName.get(c.name) ?? "",
     id_number: c.id_number ?? "",
     expiry_date: c.expiry_date ?? "",
-    review_status: normaliseReviewStatus(c.review_status),
+    manually_verified: Boolean(c.manually_verified),
     existing_file_id: c.has_evidence ? (c.file_id ?? null) : null,
   }));
-}
-
-function normaliseReviewStatus(
-  value: string | null | undefined,
-): CertRow["review_status"] {
-  return value === "SIGHTED" ? "SIGHTED" : "NOT_SIGHTED";
 }
 
 function sevadarContactRows(sevadar: SevadarDetail): {
@@ -389,7 +383,8 @@ function EditSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
-          review_status: r.review_status,
+          review_status: "SIGHTED" as const,
+          manually_verified: r.manually_verified,
         })),
       emergency_contacts: buildEmergencyContactPayload([
         ...parentContacts,
@@ -844,16 +839,15 @@ function EditSevadarForm({
                 <Field label="Verification status">
                   <select
                     style={inputStyle}
-                    value={row.review_status}
+                    value={row.manually_verified ? "VERIFIED" : "NOT_VERIFIED"}
                     onChange={(e) =>
                       setCert(row.key, {
-                        review_status: e.target
-                          .value as CertRow["review_status"],
+                        manually_verified: e.target.value === "VERIFIED",
                       })
                     }
                   >
-                    <option value="NOT_SIGHTED">Not sighted</option>
-                    <option value="SIGHTED">Sighted</option>
+                    <option value="NOT_VERIFIED">Not Verified</option>
+                    <option value="VERIFIED">Verified</option>
                   </select>
                 </Field>
                 {/* Not a Field: its <label> would re-open the picker on any click. */}

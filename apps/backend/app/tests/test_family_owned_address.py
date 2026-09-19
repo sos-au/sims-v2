@@ -308,6 +308,46 @@ def test_deleted_family_members_are_not_rostered(authz_client, session: Session)
     assert [member["id"] for member in roster["sangats"]] == [active.id]
 
 
+def test_family_roster_includes_sevadar_link_and_mobile(
+    authz_client, session: Session
+) -> None:
+    from app.models.sevadar import Sevadar, SevadarStatus
+
+    centre = _make_centre(session, "SVL")
+    user = _make_user(session, "family-sevadar-link")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    sevadar_person = _make_sangat(session, centre.id, "Seva")
+    sevadar_person.mobile = "0491570006"
+    sangat_only = _make_sangat(session, centre.id, "Sangat")
+    sangat_only.mobile = "0491570007"
+    session.add_all([sevadar_person, sangat_only])
+    session.flush()
+    sevadar = Sevadar(sangat_id=sevadar_person.id, status=SevadarStatus.ACTIVE)
+    family = Family(centre_id=centre.id, suburb="Linkville")
+    session.add_all([sevadar, family])
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=family.id, sangat_id=sevadar_person.id),
+            FamilySangat(family_id=family.id, sangat_id=sangat_only.id),
+        ]
+    )
+    session.commit()
+
+    listed = authz_client.get(f"{API}/families", params={"centre_id": centre.id})
+    assert listed.status_code == 200, listed.text
+    roster = next(row for row in listed.json() if row["id"] == family.id)
+    by_id = {member["id"]: member for member in roster["sangats"]}
+    assert by_id[sevadar_person.id]["is_sevadar"] is True
+    assert by_id[sevadar_person.id]["sevadar_id"] == sevadar.id
+    assert by_id[sevadar_person.id]["mobile"] == "0491570006"
+    assert by_id[sangat_only.id]["is_sevadar"] is False
+    assert by_id[sangat_only.id]["sevadar_id"] is None
+    assert by_id[sangat_only.id]["mobile"] == "0491570007"
+
+
 def test_assign_family_join_or_create_with_suburb(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session)

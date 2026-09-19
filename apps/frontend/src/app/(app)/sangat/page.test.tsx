@@ -1,10 +1,26 @@
 import type { ReactNode } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SangatPage from "./page";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: ReactNode;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock("@/components/centre-context", () => ({
@@ -47,7 +63,33 @@ vi.mock("@/lib/sangat-api", () => ({
   SANGAT_STATUS_LABELS: { ACTIVE: "Active" },
   SANGAT_STATUS_OPTIONS: [{ value: "ACTIVE", label: "Active" }],
   useFamilies: () => ({
-    data: [],
+    data: [
+      {
+        id: "family-1",
+        human_ref: "FAM-MEL-000001",
+        suburb: "Glenroy",
+        sangat_count: 2,
+        sevadar_count: 1,
+        sangats: [
+          {
+            id: "sangat-sv",
+            first_name: "Ravi",
+            last_name: "Patel",
+            mobile: "0491570006",
+            is_sevadar: true,
+            sevadar_id: "sevadar-1",
+          },
+          {
+            id: "sangat-only",
+            first_name: "Meera",
+            last_name: "Patel",
+            mobile: "0491570007",
+            is_sevadar: false,
+            sevadar_id: null,
+          },
+        ],
+      },
+    ],
     isLoading: false,
     isFetching: false,
     isError: false,
@@ -96,5 +138,23 @@ describe("Sangat list", () => {
     const cells = within(table).getAllByRole("cell");
     expect(cells[4]).toHaveTextContent("Glenroy");
     expect(cells[5]).toHaveTextContent("0491 570 001");
+  });
+
+  it("links every household member to their sangat profile and shows phones", async () => {
+    const user = userEvent.setup();
+    render(<SangatPage />);
+
+    await user.click(screen.getByRole("button", { name: "Households" }));
+
+    expect(screen.getByRole("link", { name: "Ravi Patel" })).toHaveAttribute(
+      "href",
+      "/sangat/sangat-sv",
+    );
+    expect(screen.getByRole("link", { name: "Meera Patel" })).toHaveAttribute(
+      "href",
+      "/sangat/sangat-only",
+    );
+    expect(screen.getByText("0491 570 006")).toBeInTheDocument();
+    expect(screen.getByText("0491 570 007")).toBeInTheDocument();
   });
 });

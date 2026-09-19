@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
-import { Avatar, Field, inputStyle } from "@/components/primitives";
+import { Avatar, Field, GenderTag, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import {
   downloadSevadarAttendanceCsv,
@@ -295,6 +295,8 @@ export default function SevadarAttendanceReportPage() {
             <thead>
               <tr>
                 <th>Sevadar</th>
+                <th>Age</th>
+                <th>Gender</th>
                 <th>Days attended</th>
                 <th>Last seen</th>
               </tr>
@@ -314,6 +316,14 @@ export default function SevadarAttendanceReportPage() {
                       <Avatar name={r.sevadar_name} size={26} />
                       <b style={{ color: "var(--indigo)" }}>{r.sevadar_name}</b>
                     </div>
+                  </td>
+                  <td className="tnum">{r.age ?? "—"}</td>
+                  <td>
+                    {r.gender ? (
+                      <GenderTag g={r.gender} />
+                    ) : (
+                      <span className="faint">—</span>
+                    )}
                   </td>
                   <td className="tnum">{r.attendance_count}</td>
                   <td className="faint">

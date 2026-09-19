@@ -437,6 +437,7 @@ export default function AttendancePage() {
           <thead>
             <tr>
               <th>Sevadar</th>
+              <th>Age</th>
               <th>Seva area</th>
               <th>{periodLabel}</th>
               <th>Last seen</th>
@@ -446,14 +447,14 @@ export default function AttendancePage() {
           <tbody>
             {isLoading && (
               <tr style={{ cursor: "default" }}>
-                <td colSpan={5} className="faint" style={{ padding: 16 }}>
+                <td colSpan={6} className="faint" style={{ padding: 16 }}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr style={{ cursor: "default" }}>
-                <td colSpan={5} className="faint" style={{ padding: 16 }}>
+                <td colSpan={6} className="faint" style={{ padding: 16 }}>
                   No attendance in this period.
                 </td>
               </tr>
@@ -552,6 +553,9 @@ function SevadarRow({
             {row.name}
           </Link>
         </div>
+      </td>
+      <td className="tnum" style={{ color: "var(--ink-soft)" }}>
+        {row.age ?? "—"}
       </td>
       <td style={{ color: "var(--ink-soft)" }}>{area}</td>
       <td className="tnum" style={{ color: "var(--ink-soft)" }}>

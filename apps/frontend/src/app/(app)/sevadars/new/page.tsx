@@ -62,7 +62,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
-  review_status: "NOT_SIGHTED" | "SIGHTED";
+  manually_verified: boolean;
 }
 
 let certKeySeq = 0;
@@ -73,7 +73,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
-    review_status: "NOT_SIGHTED",
+    manually_verified: false,
   };
 }
 
@@ -384,7 +384,8 @@ function AddSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
-          review_status: r.review_status,
+          review_status: "SIGHTED" as const,
+          manually_verified: r.manually_verified,
         })),
       emergency_contacts: buildEmergencyContactPayload([
         ...parentContacts,
@@ -774,16 +775,15 @@ function AddSevadarForm({
                 <Field label="Verification status">
                   <select
                     style={inputStyle}
-                    value={row.review_status}
+                    value={row.manually_verified ? "VERIFIED" : "NOT_VERIFIED"}
                     onChange={(e) =>
                       setCert(row.key, {
-                        review_status: e.target
-                          .value as CertRow["review_status"],
+                        manually_verified: e.target.value === "VERIFIED",
                       })
                     }
                   >
-                    <option value="NOT_SIGHTED">Not sighted</option>
-                    <option value="SIGHTED">Sighted</option>
+                    <option value="NOT_VERIFIED">Not Verified</option>
+                    <option value="VERIFIED">Verified</option>
                   </select>
                 </Field>
                 <button
