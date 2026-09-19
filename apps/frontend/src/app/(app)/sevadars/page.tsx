@@ -116,6 +116,8 @@ export default function SevadarsPage() {
   const [gender, setGender] = React.useState("");
   const [initiated, setInitiated] = React.useState("");
   const [sevaAreaId, setSevaAreaId] = React.useState("");
+  const [minAge, setMinAge] = React.useState("");
+  const [maxAge, setMaxAge] = React.useState("");
   const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const [selection, setSelection] = React.useState({
@@ -123,11 +125,17 @@ export default function SevadarsPage() {
     ids: EMPTY_SELECTION,
   });
   const areaGroups = useSevaAreaGroups(centreId);
+  const parsedMinAge = minAge === "" ? null : Number(minAge);
+  const parsedMaxAge = maxAge === "" ? null : Number(maxAge);
+  const ageFilterActive =
+    (parsedMinAge != null && Number.isFinite(parsedMinAge)) ||
+    (parsedMaxAge != null && Number.isFinite(parsedMaxAge));
   const activeFilterCount =
     (cat !== "All" ? 1 : 0) +
     (gender ? 1 : 0) +
     (initiated ? 1 : 0) +
-    (sevaAreaId ? 1 : 0);
+    (sevaAreaId ? 1 : 0) +
+    (ageFilterActive ? 1 : 0);
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -142,6 +150,14 @@ export default function SevadarsPage() {
     gender: gender || undefined,
     initiated: initiated === "" ? null : initiated === "true",
     sevaAreaId: sevaAreaId || undefined,
+    minAge:
+      parsedMinAge != null && Number.isFinite(parsedMinAge)
+        ? parsedMinAge
+        : undefined,
+    maxAge:
+      parsedMaxAge != null && Number.isFinite(parsedMaxAge)
+        ? parsedMaxAge
+        : undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   });
@@ -155,6 +171,8 @@ export default function SevadarsPage() {
     gender,
     initiated,
     sevaAreaId,
+    minAge,
+    maxAge,
     page,
   ].join("|");
   const selected =
@@ -189,6 +207,8 @@ export default function SevadarsPage() {
     setGender("");
     setInitiated("");
     setSevaAreaId("");
+    setMinAge("");
+    setMaxAge("");
     setPage(0);
     setShowFilters(false);
     clearSelection();
@@ -209,6 +229,14 @@ export default function SevadarsPage() {
           gender: gender || undefined,
           initiated: initiated === "" ? null : initiated === "true",
           sevaAreaId: sevaAreaId || undefined,
+          minAge:
+            parsedMinAge != null && Number.isFinite(parsedMinAge)
+              ? parsedMinAge
+              : undefined,
+          maxAge:
+            parsedMaxAge != null && Number.isFinite(parsedMaxAge)
+              ? parsedMaxAge
+              : undefined,
           search: debounced || undefined,
         }),
       );
@@ -551,6 +579,38 @@ export default function SevadarsPage() {
                   ))}
                 </select>
               </Field>
+              <Field label="Min age">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={120}
+                  step={1}
+                  style={inputStyle}
+                  placeholder="Any"
+                  value={minAge}
+                  onChange={(e) => {
+                    setMinAge(e.target.value);
+                    setPage(0);
+                  }}
+                />
+              </Field>
+              <Field label="Max age">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={120}
+                  step={1}
+                  style={inputStyle}
+                  placeholder="Any"
+                  value={maxAge}
+                  onChange={(e) => {
+                    setMaxAge(e.target.value);
+                    setPage(0);
+                  }}
+                />
+              </Field>
             </div>
           </div>
         )}
@@ -584,6 +644,7 @@ export default function SevadarsPage() {
               </th>
               <th style={{ width: "24%" }}>Sevadar</th>
               <th>Phone</th>
+              <th>Age</th>
               <th>Seva area</th>
               <th>Status</th>
               <th style={{ width: 40 }}></th>
@@ -593,7 +654,7 @@ export default function SevadarsPage() {
             {isLoading && (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   style={{
                     textAlign: "center",
                     padding: "32px",
@@ -607,7 +668,7 @@ export default function SevadarsPage() {
             {!isLoading && items.length === 0 && (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   style={{
                     textAlign: "center",
                     padding: "32px",
@@ -678,6 +739,7 @@ export default function SevadarsPage() {
                       {fmtPhone(s.mobile) || "—"}
                     </span>
                   </td>
+                  <td className="tnum">{s.age ?? "—"}</td>
                   <td>
                     <div style={{ fontWeight: 600, color: "var(--ink)" }}>
                       {s.current_seva?.area ?? "—"}

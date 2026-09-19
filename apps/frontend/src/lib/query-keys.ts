@@ -64,6 +64,8 @@ export const queryKeys = {
       gender: string,
       initiated: boolean | string,
       sevaAreaId: string,
+      minAge: number | string,
+      maxAge: number | string,
       offset: number,
       limit: number,
     ) =>
@@ -76,6 +78,8 @@ export const queryKeys = {
         gender,
         initiated,
         sevaAreaId,
+        minAge,
+        maxAge,
         offset,
         limit,
       ] as const,

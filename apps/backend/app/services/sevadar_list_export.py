@@ -12,7 +12,7 @@ import io
 import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -112,6 +112,8 @@ def freeze_filter_scope(
     seva_area_id: str | None,
     search: str | None,
     limit: int,
+    min_age: int | None = None,
+    max_age: int | None = None,
     selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     scope = {
@@ -122,6 +124,8 @@ def freeze_filter_scope(
         "gender": gender,
         "initiated": initiated,
         "seva_area": seva_area_path(db, seva_area_id),
+        "min_age": min_age,
+        "max_age": max_age,
         "search": search,
         "limit": limit,
     }
@@ -196,6 +200,8 @@ def build_sevadar_export_rows(
     initiated: bool | None = None,
     seva_area_id: str | None = None,
     search: str | None = None,
+    min_age: int | None = None,
+    max_age: int | None = None,
     limit: int = 10000,
     selected_ids: list[str] | None = None,
 ) -> list[SevadarExportRow]:
@@ -204,6 +210,9 @@ def build_sevadar_export_rows(
     if selected_ids is not None:
         if not selected_ids or len(selected_ids) > 500:
             raise ValueError("selected_ids must contain between 1 and 500 IDs")
+    if min_age is not None and max_age is not None and min_age > max_age:
+        raise ValueError("min_age must be <= max_age")
+    as_of_year = date.today().year
 
     exclude_event_type_ids = {
         et.id
@@ -250,6 +259,13 @@ def build_sevadar_export_rows(
         stmt = stmt.where(Sangat.gender == gender)
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
+
+    if min_age is not None or max_age is not None:
+        stmt = stmt.where(Sevadar.birth_year.is_not(None))
+        if min_age is not None:
+            stmt = stmt.where(Sevadar.birth_year <= as_of_year - min_age)
+        if max_age is not None:
+            stmt = stmt.where(Sevadar.birth_year >= as_of_year - max_age)
 
     stmt = apply_search(
         stmt,
@@ -424,6 +440,8 @@ def build_sevadar_list_export(
     initiated: bool | None = None,
     seva_area_id: str | None = None,
     search: str | None = None,
+    min_age: int | None = None,
+    max_age: int | None = None,
     limit: int = 10000,
     centre_id_for_audit: str | None = None,
     selected_ids: list[str] | None = None,
@@ -440,6 +458,8 @@ def build_sevadar_list_export(
         initiated=initiated,
         seva_area_id=seva_area_id,
         search=search,
+        min_age=min_age,
+        max_age=max_age,
         limit=limit,
         selection=selection_manifest,
     )
@@ -453,6 +473,8 @@ def build_sevadar_list_export(
         initiated=initiated,
         seva_area_id=seva_area_id,
         search=search,
+        min_age=min_age,
+        max_age=max_age,
         limit=limit,
         selected_ids=selected_ids,
     )

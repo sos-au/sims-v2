@@ -307,6 +307,7 @@ class SevadarListItem(SQLModel):
     last_name: Optional[str]
     gender: Optional[GenderEnum]
     mobile: Optional[str] = None
+    age: Optional[int] = None
     email: Optional[str] = None
     status: str
     role: Optional[str] = None
@@ -1062,6 +1063,42 @@ def _detail_to_profile_pdf_input(
 # ---------------------------------------------------------------------------
 
 
+def _age_from_birth_year(birth_year: int | None, *, as_of_year: int) -> int | None:
+    if birth_year is None:
+        return None
+    return as_of_year - int(birth_year)
+
+
+def _validate_age_filters(min_age: int | None, max_age: int | None) -> None:
+    if min_age is not None and min_age < 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="min_age must be >= 0",
+        )
+    if max_age is not None and max_age < 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="max_age must be >= 0",
+        )
+    if min_age is not None and max_age is not None and min_age > max_age:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="min_age must be <= max_age",
+        )
+
+
+def _apply_age_filters(stmt, *, min_age: int | None, max_age: int | None, as_of_year: int):
+    """Filter by age derived from sevadar.birth_year (excludes unknown ages)."""
+    if min_age is None and max_age is None:
+        return stmt
+    stmt = stmt.where(Sevadar.birth_year.is_not(None))
+    if min_age is not None:
+        stmt = stmt.where(Sevadar.birth_year <= as_of_year - min_age)
+    if max_age is not None:
+        stmt = stmt.where(Sevadar.birth_year >= as_of_year - max_age)
+    return stmt
+
+
 @router.get(
     "",
     response_model=SevadarListResponse,
@@ -1080,6 +1117,8 @@ def list_sevadars(
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
+    min_age: int | None = Query(default=None, ge=0, description="Minimum age (inclusive)"),
+    max_age: int | None = Query(default=None, ge=0, description="Maximum age (inclusive)"),
     search: str | None = Query(
         default=None, max_length=100, description="Search by name or phone (digits)"
     ),
@@ -1089,9 +1128,12 @@ def list_sevadars(
     """List sevadars, enriched with sangat name/gender and current active seva area.
 
     Supports filtering by centre_id, category (root seva area name), sevadar
-    status, gender, and initiated flags, and a search on sangat name or
+    status, gender, initiated flags, age range, and a search on sangat name or
     phone number.
     """
+    _validate_age_filters(min_age, max_age)
+    as_of_year = date.today().year
+
     # Event types to exclude from "current area" resolution (Master Tour)
     exclude_event_type_ids = {
         et.id
@@ -1142,6 +1184,8 @@ def list_sevadars(
 
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
+
+    stmt = _apply_age_filters(stmt, min_age=min_age, max_age=max_age, as_of_year=as_of_year)
 
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Sangat is already joined above. A
@@ -1243,6 +1287,7 @@ def list_sevadars(
                 last_name=last_name,
                 gender=gender,
                 mobile=mobile,
+                age=_age_from_birth_year(sd.birth_year, as_of_year=as_of_year),
                 email=sd.email,
                 status=sd.status.value,
                 role=role,
@@ -1283,12 +1328,15 @@ def export_sevadars_csv(
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
+    min_age: int | None = Query(default=None, ge=0, description="Minimum age (inclusive)"),
+    max_age: int | None = Query(default=None, ge=0, description="Maximum age (inclusive)"),
     search: str | None = Query(
         default=None, max_length=100, description="Search by name or phone (digits)"
     ),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
     """Export sevadars matching the list filters (Spec 10 EXP-01)."""
+    _validate_age_filters(min_age, max_age)
     filter_kwargs = {
         "centre_id": centre_id,
         "category": category,
@@ -1296,6 +1344,8 @@ def export_sevadars_csv(
         "gender": gender,
         "initiated": initiated,
         "seva_area_id": seva_area_id,
+        "min_age": min_age,
+        "max_age": max_age,
         "search": search,
         "limit": limit,
     }

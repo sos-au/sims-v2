@@ -13011,6 +13011,17 @@
       },
       "SevadarListItem": {
         "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -26392,7 +26403,7 @@
     },
     "/api/v1/sevadars": {
       "get": {
-        "description": "List sevadars, enriched with sangat name/gender and current active seva area.\n\nSupports filtering by centre_id, category (root seva area name), sevadar\nstatus, gender, and initiated flags, and a search on sangat name or\nphone number.",
+        "description": "List sevadars, enriched with sangat name/gender and current active seva area.\n\nSupports filtering by centre_id, category (root seva area name), sevadar\nstatus, gender, initiated flags, age range, and a search on sangat name or\nphone number.",
         "operationId": "list_sevadars_api_v1_sevadars_get",
         "parameters": [
           {
@@ -26497,6 +26508,44 @@
               ],
               "description": "Filter to sevadars with an active seva in this seva area",
               "title": "Seva Area Id"
+            }
+          },
+          {
+            "description": "Minimum age (inclusive)",
+            "in": "query",
+            "name": "min_age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Minimum age (inclusive)",
+              "title": "Min Age"
+            }
+          },
+          {
+            "description": "Maximum age (inclusive)",
+            "in": "query",
+            "name": "max_age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum age (inclusive)",
+              "title": "Max Age"
             }
           },
           {
@@ -26937,6 +26986,44 @@
               ],
               "description": "Filter to sevadars with an active seva in this seva area",
               "title": "Seva Area Id"
+            }
+          },
+          {
+            "description": "Minimum age (inclusive)",
+            "in": "query",
+            "name": "min_age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Minimum age (inclusive)",
+              "title": "Min Age"
+            }
+          },
+          {
+            "description": "Maximum age (inclusive)",
+            "in": "query",
+            "name": "max_age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum age (inclusive)",
+              "title": "Max Age"
             }
           },
           {

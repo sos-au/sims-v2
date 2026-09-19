@@ -2295,7 +2295,7 @@ export interface paths {
          * @description List sevadars, enriched with sangat name/gender and current active seva area.
          *
          *     Supports filtering by centre_id, category (root seva area name), sevadar
-         *     status, gender, and initiated flags, and a search on sangat name or
+         *     status, gender, initiated flags, age range, and a search on sangat name or
          *     phone number.
          */
         get: operations["list_sevadars_api_v1_sevadars_get"];
@@ -7193,6 +7193,8 @@ export interface components {
         };
         /** SevadarListItem */
         SevadarListItem: {
+            /** Age */
+            age?: number | null;
             /** Centre Id */
             centre_id: string;
             current_seva?: components["schemas"]["SevaAreaSummary"] | null;
@@ -13368,6 +13370,10 @@ export interface operations {
                 initiated?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
+                /** @description Minimum age (inclusive) */
+                min_age?: number | null;
+                /** @description Maximum age (inclusive) */
+                max_age?: number | null;
                 /** @description Search by name or phone (digits) */
                 search?: string | null;
                 limit?: number;
@@ -13629,6 +13635,10 @@ export interface operations {
                 initiated?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
+                /** @description Minimum age (inclusive) */
+                min_age?: number | null;
+                /** @description Maximum age (inclusive) */
+                max_age?: number | null;
                 /** @description Search by name or phone (digits) */
                 search?: string | null;
                 limit?: number;
