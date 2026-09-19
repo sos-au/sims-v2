@@ -2264,9 +2264,20 @@
             ],
             "title": "Id Number"
           },
+          "manually_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manually Verified"
+          },
           "review_status": {
             "$ref": "#/components/schemas/CertificateReviewStatus",
-            "default": "NOT_SIGHTED"
+            "default": "SIGHTED"
           }
         },
         "required": [

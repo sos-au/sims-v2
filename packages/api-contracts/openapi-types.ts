@@ -4076,7 +4076,9 @@ export interface components {
             expiry_date?: string | null;
             /** Id Number */
             id_number?: string | null;
-            /** @default NOT_SIGHTED */
+            /** Manually Verified */
+            manually_verified?: boolean | null;
+            /** @default SIGHTED */
             review_status: components["schemas"]["CertificateReviewStatus"];
         };
         /** CertItem */

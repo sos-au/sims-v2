@@ -79,7 +79,6 @@ import { CertificateVerifyToggle } from "@/components/sevadars/certificate-verif
 import type {
   AttendanceRecord,
   CertItem,
-  CertStatus,
   EmergencyContact,
   SevadarDetail,
   SevaRecord,
@@ -861,13 +860,12 @@ type CertificateBadge = {
   label: string;
 };
 
-const CERT_BADGE: Record<CertStatus, CertificateBadge> = {
+const CERT_BADGE: Record<string, CertificateBadge> = {
   VALID: { kind: "ok", label: "Valid" },
   EXPIRING: { kind: "warn", label: "Expiring" },
   EXPIRED: { kind: "danger", label: "Expired" },
   NONE: { kind: "gray", label: "No expiry" },
   PENDING: { kind: "warn", label: "Pending" },
-  NOT_SIGHTED: { kind: "warn", label: "Not sighted" },
   WAIVED: { kind: "gray", label: "Waived" },
 };
 
@@ -875,6 +873,10 @@ export function certificateBadge(
   status: string | null | undefined,
 ): CertificateBadge {
   const key = status?.trim().toUpperCase() ?? "";
+  // Sighted/Not sighted is retired — treat legacy values as expiry-unknown.
+  if (key === "NOT_SIGHTED" || key === "SIGHTED") {
+    return CERT_BADGE.NONE;
+  }
   return (
     CERT_BADGE[key] ?? { kind: "gray", label: status?.trim() || "Unknown" }
   );
@@ -884,7 +886,7 @@ interface CertDraft {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
-  review_status: "NOT_SIGHTED" | "SIGHTED";
+  manually_verified: boolean;
   file: File | null;
 }
 
@@ -892,18 +894,11 @@ const BLANK_CERT_DRAFT: CertDraft = {
   certificate_type_id: "",
   id_number: "",
   expiry_date: "",
-  review_status: "NOT_SIGHTED",
+  manually_verified: false,
   file: null,
 };
 
 const CERT_SCAN_ACCEPT = ".pdf,.png,.jpg,.jpeg,.doc,.docx";
-
-/** The read model widens review_status to string; the write model does not. */
-function normaliseCertReviewStatus(
-  value: string | null | undefined,
-): CertDraft["review_status"] {
-  return value === "SIGHTED" ? "SIGHTED" : "NOT_SIGHTED";
-}
 
 const certFieldStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -953,13 +948,15 @@ function CertsLangs({
           certificate_type_id: c.certificate_type_id,
           id_number: c.id_number ?? null,
           expiry_date: c.expiry_date ?? null,
-          review_status: normaliseCertReviewStatus(c.review_status),
+          review_status: "SIGHTED" as const,
+          manually_verified: c.manually_verified,
         })),
         {
           certificate_type_id: draft.certificate_type_id,
           id_number: draft.id_number.trim() || null,
           expiry_date: draft.expiry_date || null,
-          review_status: draft.review_status,
+          review_status: "SIGHTED" as const,
+          manually_verified: draft.manually_verified,
         },
       ],
     };
@@ -1078,16 +1075,16 @@ function CertsLangs({
               <select
                 style={certFieldStyle}
                 aria-label="Verification status"
-                value={draft.review_status}
+                value={draft.manually_verified ? "VERIFIED" : "NOT_VERIFIED"}
                 onChange={(e) =>
                   setDraft({
                     ...draft,
-                    review_status: e.target.value as CertDraft["review_status"],
+                    manually_verified: e.target.value === "VERIFIED",
                   })
                 }
               >
-                <option value="NOT_SIGHTED">Not sighted</option>
-                <option value="SIGHTED">Sighted</option>
+                <option value="NOT_VERIFIED">Not Verified</option>
+                <option value="VERIFIED">Verified</option>
               </select>
               <input
                 ref={draftScanRef}

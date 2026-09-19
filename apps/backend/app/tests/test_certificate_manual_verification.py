@@ -294,3 +294,62 @@ def test_replace_certificates_does_not_copy_verification_between_duplicate_types
     assert len(rows) == 1
     assert rows[0].id_number == "ABC-2"
     assert rows[0].manually_verified is False
+
+
+def test_certificate_replace_can_set_manual_verification(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "CMV")
+    user = _make_user(session, "cert-manual-create")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    sd = _make_sevadar(session, centre.id, "Create")
+    ct = CertificateType(
+        centre_id=centre.id,
+        name="Police Check",
+        code="NPC",
+        requires_expiry=False,
+    )
+    session.add(ct)
+    session.commit()
+    session.refresh(ct)
+
+    created = authz_client.patch(
+        f"{API}/sevadars/{sd.id}",
+        json={
+            "certificates": [
+                {
+                    "certificate_type_id": ct.id,
+                    "id_number": "PC-9",
+                    "expiry_date": None,
+                    "manually_verified": True,
+                }
+            ]
+        },
+    )
+    assert created.status_code == 200, created.text
+    cert = next(c for c in created.json()["certificates"] if c["name"] == "Police Check")
+    assert cert["manually_verified"] is True
+    assert cert["manually_verified_at"]
+    # Sighted/Not sighted is no longer a display status.
+    assert cert["status"] != "NOT_SIGHTED"
+    assert cert["status"] in {"NONE", "VALID", "EXPIRING", "EXPIRED", "PENDING", "WAIVED"}
+
+    cleared = authz_client.patch(
+        f"{API}/sevadars/{sd.id}",
+        json={
+            "certificates": [
+                {
+                    "certificate_type_id": ct.id,
+                    "id_number": "PC-9",
+                    "expiry_date": None,
+                    "manually_verified": False,
+                }
+            ]
+        },
+    )
+    assert cleared.status_code == 200, cleared.text
+    cert = next(c for c in cleared.json()["certificates"] if c["name"] == "Police Check")
+    assert cert["manually_verified"] is False
+    assert cert["manually_verified_at"] is None

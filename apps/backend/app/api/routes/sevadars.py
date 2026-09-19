@@ -370,7 +370,11 @@ class CertEdit(SQLModel):
     certificate_type_id: str = Field(max_length=36)
     id_number: Optional[str] = Field(default=None, max_length=100)
     expiry_date: Optional[date] = None
-    review_status: CertificateReviewStatus = CertificateReviewStatus.NOT_SIGHTED
+    # Retained for storage/API compatibility; operator UI no longer edits this.
+    review_status: CertificateReviewStatus = CertificateReviewStatus.SIGHTED
+    # When set, drives the Verified/Not Verified toggle on create/replace.
+    # None preserves existing verification by certificate identity.
+    manually_verified: Optional[bool] = None
 
 
 class EmergencyContactEdit(SQLModel):
@@ -724,9 +728,9 @@ def _cert_display_status(
 ) -> str:
     if waived_at is not None:
         return "WAIVED"
-    status = normalise_certificate_review_status(review_status)
-    if status != CertificateReviewStatus.SIGHTED.value:
-        return status
+    # Operator UI uses manually_verified for Verified/Not Verified. Do not
+    # surface NOT_SIGHTED/SIGHTED as a separate badge — expiry drives status.
+    _ = review_status
     if requires_expiry and expiry is None:
         return "PENDING"
     return _cert_status(expiry)
@@ -832,6 +836,12 @@ def _replace_sevadar_certificates(
             verification = verification_by_key[identity]
         elif len(keys_by_type.get(type_id, [])) == 1 and incoming_counts[type_id] == 1:
             verification = verification_by_key.get(keys_by_type[type_id][0])
+        requested_verified = c.get("manually_verified")
+        if requested_verified is True:
+            if verification is None:
+                verification = (utc_now(), actor_id)
+        elif requested_verified is False:
+            verification = None
         db.execute(
             text(
                 "INSERT INTO sevadar_certificate (id, sevadar_id, "
