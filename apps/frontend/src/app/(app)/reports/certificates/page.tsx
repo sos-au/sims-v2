@@ -249,6 +249,7 @@ export default function CertificateReportPage() {
             <thead>
               <tr>
                 <th>Sevadar</th>
+                <th>Phone</th>
                 <th>Cert ID</th>
                 <th>Cert type</th>
                 <th>Expiry</th>
@@ -274,6 +275,7 @@ export default function CertificateReportPage() {
                         <b style={{ color: "var(--indigo)" }}>{name}</b>
                       </div>
                     </td>
+                    <td className="faint">{r.phone || "—"}</td>
                     <td className="faint">{r.id_number ?? "—"}</td>
                     <td className="faint">{r.certificate_type_name ?? "—"}</td>
                     <td className="faint">

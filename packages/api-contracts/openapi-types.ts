@@ -4152,6 +4152,8 @@ export interface components {
             id_number?: string | null;
             /** Last Name */
             last_name?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
@@ -5507,6 +5509,8 @@ export interface components {
             induction_completed_at?: string | null;
             /** Last Name */
             last_name?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */

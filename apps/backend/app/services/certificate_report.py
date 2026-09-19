@@ -39,6 +39,7 @@ CertExpiryStatus = Literal["VALID", "EXPIRING", "EXPIRED", "MISSING", "NONE"]
 
 CSV_COLUMNS = (
     "Sevadar",
+    "Phone",
     "Sangat",
     "Centre",
     "First name",
@@ -59,6 +60,7 @@ class CertificateReportRow(SQLModel):
     centre_id: str
     first_name: str | None = None
     last_name: str | None = None
+    phone: str | None = None
     simsv1_sevadar_id: int | None = None
     simsv1_card_id: str | None = None
     certificate_type_id: str | None = None
@@ -199,6 +201,7 @@ def build_certificate_report(
         raw_rows = db.execute(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
+                "m.mobile, "
                 "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
                 "ct.id AS ct_id, ct.name, "
                 "sc.id AS sc_id, sc.id_number, sc.expiry_date "
@@ -222,9 +225,9 @@ def build_certificate_report(
         ).all()
 
         for row in raw_rows:
-            ct_id = row[7]
-            sc_id = row[9]
-            expiry = row[11]
+            ct_id = row[8]
+            sc_id = row[10]
+            expiry = row[12]
             if isinstance(expiry, str):
                 expiry = date.fromisoformat(expiry[:10])
             if ct_id is None or sc_id is None:
@@ -239,11 +242,12 @@ def build_certificate_report(
                     centre_id=row[2],
                     first_name=row[3],
                     last_name=row[4],
-                    simsv1_sevadar_id=row[5],
-                    simsv1_card_id=row[6],
+                    phone=row[5],
+                    simsv1_sevadar_id=row[6],
+                    simsv1_card_id=row[7],
                     certificate_type_id=ct_id,
-                    certificate_type_name=row[8],
-                    id_number=row[10],
+                    certificate_type_name=row[9],
+                    id_number=row[11],
                     expiry_date=expiry,
                     status=status,
                     days_until_expiry=days,
@@ -353,6 +357,7 @@ def render_certificate_report_csv(
         write_row(
             [
                 sevadar_ref,
+                row.phone or "",
                 sangat_ref,
                 (centre_names or {}).get(row.centre_id, UNAVAILABLE),
                 row.first_name or "",

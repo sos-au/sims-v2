@@ -2528,6 +2528,17 @@
             ],
             "title": "Last Name"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "sangat_id": {
             "title": "Sangat Id",
             "type": "string"
@@ -7065,6 +7076,17 @@
               }
             ],
             "title": "Last Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "sangat_id": {
             "title": "Sangat Id",

@@ -45,9 +45,15 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
     session.commit()
 
 
-def _make_sevadar(session: Session, centre_id: str, first_name: str) -> Sevadar:
+def _make_sevadar(
+    session: Session, centre_id: str, first_name: str, *, mobile: str | None = None
+) -> Sevadar:
     sangat = Sangat(
-        centre_id=centre_id, first_name=first_name, last_name="Test", gender=GenderEnum.FEMALE
+        centre_id=centre_id,
+        first_name=first_name,
+        last_name="Test",
+        gender=GenderEnum.FEMALE,
+        mobile=mobile,
     )
     session.add(sangat)
     session.flush()
@@ -65,7 +71,7 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     authz_client.set_user(user)
 
     today = date.today()
-    expired_sd = _make_sevadar(session, centre.id, "Expired")
+    expired_sd = _make_sevadar(session, centre.id, "Expired", mobile="0400111222")
     expiring_sd = _make_sevadar(session, centre.id, "Expiring")
     valid_sd = _make_sevadar(session, centre.id, "Valid")
     _make_sevadar(session, centre.id, "Missing")
@@ -128,6 +134,10 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
         == wwcc.id
     )
     assert by_name["Missing"] == "MISSING"
+    assert (
+        next(row for row in body["rows"] if row["first_name"] == "Expired")["phone"]
+        == "0400111222"
+    )
     assert {row["centre_id"] for row in body["rows"]} == {centre.id}
 
 
@@ -251,7 +261,7 @@ def test_certificate_export_uses_public_labels(authz_client, session: Session) -
     assert response.status_code == 200, response.text
     assert_no_uuid_in_download(response)
     rows = list(csv.reader(io.StringIO(response.text)))
-    assert rows[0][2] == "Centre"
+    assert rows[0][3] == "Centre"
     assert "Melbourne Regional Centre" in response.text
     assert "Working With Children Check" in response.text
     assert centre.id not in response.text
