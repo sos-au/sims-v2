@@ -2,10 +2,9 @@
 
 /**
  * Seva Report — Spec 10 RPT-04 (v1 Seva Report with dynamic certificate columns).
- * Default filter row mirrors the design (search + Category + Area); the
- * dynamic certificate columns and Role filter the design doesn't have live
- * behind "More filters" instead of being dropped, and the table itself
- * collapses those into a single CERTS health badge per the design.
+ * Toolbar cascades Event → Category → Area (areas/categories scoped to the
+ * selected event's event type). Role lives behind "More filters"; dynamic
+ * certificate columns collapse into a single CERTS health badge.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -16,6 +15,7 @@ import { Icon } from "@/components/icon";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
+import { useReportEvents } from "@/lib/allocation-api";
 import { downloadSevaReportCsv, useSevaReport } from "@/lib/seva-report-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { getTodayIsoDate } from "@/lib/utils";
@@ -44,26 +44,40 @@ export default function SevaReportPage() {
   const canRead = can("reports.seva.read");
 
   const [search, setSearch] = React.useState("");
+  const [eventId, setEventId] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");
   const [areaId, setAreaId] = React.useState("");
   const [role, setRole] = React.useState<"" | SevaRole>("");
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
 
+  const { data: events = [] } = useReportEvents(centreId);
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
+  const eventTypeId = React.useMemo(
+    () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
+    [events, eventId],
+  );
+  const eventTree = React.useMemo(
+    () =>
+      eventTypeId
+        ? tree.filter((category) => category.event_type_id === eventTypeId)
+        : tree,
+    [eventTypeId, tree],
+  );
   const categoryOptions = React.useMemo(
-    () => tree.map((c) => ({ value: c.id, label: c.name })),
-    [tree],
+    () => eventTree.map((c) => ({ value: c.id, label: c.name })),
+    [eventTree],
   );
   const areaOptions = React.useMemo(() => {
     const source = categoryId
-      ? (tree.find((c) => c.id === categoryId)?.children ?? [])
-      : tree.flatMap((c) => c.children ?? []);
+      ? (eventTree.find((c) => c.id === categoryId)?.children ?? [])
+      : eventTree.flatMap((c) => c.children ?? []);
     return source.map((a) => ({ value: a.id, label: a.name }));
-  }, [tree, categoryId]);
+  }, [eventTree, categoryId]);
 
   const filters = {
     centreId,
+    eventId: eventId || null,
     categoryId: categoryId || null,
     areaId: areaId || null,
     role: role || null,
@@ -85,6 +99,7 @@ export default function SevaReportPage() {
 
   function clearAllFilters() {
     setSearch("");
+    setEventId("");
     setCategoryId("");
     setAreaId("");
     setRole("");
@@ -136,8 +151,8 @@ export default function SevaReportPage() {
             Seva report
           </h1>
           <p className="subtitle">
-            {centre?.name ?? "Centre"} — active seva assignments by category and
-            area, with certificate health.
+            {centre?.name ?? "Centre"} — active seva assignments by event,
+            category and area, with certificate health.
           </p>
         </div>
         <Can permission="reports.seva.export" centreId={centreId}>
@@ -163,6 +178,22 @@ export default function SevaReportPage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <select
+            className="toolbar-select"
+            value={eventId}
+            onChange={(e) => {
+              setEventId(e.target.value);
+              setCategoryId("");
+              setAreaId("");
+            }}
+          >
+            <option value="">All events</option>
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.name}
+              </option>
+            ))}
+          </select>
           <select
             className="toolbar-select"
             value={categoryId}
