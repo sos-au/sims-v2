@@ -6976,6 +6976,8 @@ export interface components {
         };
         /** SevadarCount */
         SevadarCount: {
+            /** Age */
+            age?: number | null;
             /**
              * Months
              * @default {}

@@ -295,6 +295,7 @@ export default function SevadarAttendanceReportPage() {
             <thead>
               <tr>
                 <th>Sevadar</th>
+                <th>Age</th>
                 <th>Days attended</th>
                 <th>Last seen</th>
               </tr>
@@ -315,6 +316,7 @@ export default function SevadarAttendanceReportPage() {
                       <b style={{ color: "var(--indigo)" }}>{r.sevadar_name}</b>
                     </div>
                   </td>
+                  <td className="tnum">{r.age ?? "—"}</td>
                   <td className="tnum">{r.attendance_count}</td>
                   <td className="faint">
                     {r.last_attended

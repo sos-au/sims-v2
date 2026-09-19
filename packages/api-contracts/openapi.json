@@ -12262,6 +12262,17 @@
       },
       "SevadarCount": {
         "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
           "months": {
             "additionalProperties": {
               "type": "integer"

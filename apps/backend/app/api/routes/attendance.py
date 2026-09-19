@@ -33,7 +33,7 @@ from app.api.deps import (
     require_totp_assurance,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
-from app.core.time import as_utc, centre_timezone, utc_now
+from app.core.time import as_utc, centre_timezone, centre_today, utc_now
 from app.models.attendance import (
     AreaCount,
     AttendanceCaptureMethod,
@@ -849,11 +849,12 @@ def attendance_dashboard(
     ).all()
     sevadars = db.execute(
         text(
-            "SELECT day_rows.sid, day_rows.nm, COUNT(*) n "
+            "SELECT day_rows.sid, day_rows.nm, day_rows.birth_year, COUNT(*) n "
             "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
-            f"{sevadar_name} nm {base} "
+            f"{sevadar_name} nm, sv.birth_year {base} "
             "AND att.business_day IS NOT NULL) AS day_rows "
-            "GROUP BY day_rows.sid, day_rows.nm ORDER BY n DESC LIMIT :top"
+            "GROUP BY day_rows.sid, day_rows.nm, day_rows.birth_year "
+            "ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
     ).all()
@@ -887,6 +888,10 @@ def attendance_dashboard(
         ).all()
     ]
 
+    as_of_year = (
+        centre_today(db, centre_id).year if centre_id is not None else date.today().year
+    )
+
     return AttendanceDashboard(
         total_sessions=int(total_days.n or 0),
         distinct_sevadars=int(distinct_sevadars.d or 0),
@@ -899,6 +904,7 @@ def attendance_dashboard(
                 sevadar_id=r.sid,
                 name=(r.nm or "—"),
                 sessions=int(r.n),
+                age=(as_of_year - int(r.birth_year)) if r.birth_year is not None else None,
                 months=months_by_sev.get(r.sid, {}),
             )
             for r in sevadars

@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import Session
 
 from app.api.routes.attendance import attendance_dashboard, list_attendance
+from app.core.time import centre_today
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
 from app.models.sangat import GenderEnum, Sangat
@@ -39,7 +40,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     )
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id)
+    sevadar = Sevadar(sangat_id=sangat.id, birth_year=1990)
     session.add(sevadar)
     session.flush()
     empty_sangat = Sangat(
@@ -125,6 +126,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     assert dashboard.total_sessions == 2
     assert dashboard.distinct_sevadars == 2
     assert dashboard.by_sevadar[0].sessions == 2
+    assert dashboard.by_sevadar[0].age == centre_today(session, centre.id).year - 1990
 
     filtered = attendance_dashboard(
         db=session,
