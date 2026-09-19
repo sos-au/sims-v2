@@ -480,58 +480,59 @@ def create_server_backup(
         max_files=max_evidence_files,
         required=True,
     )
-    with tempfile.TemporaryDirectory(
-        prefix=".sims-server-backup-", dir=_temporary_parent(backup_dir)
-    ) as temporary:
-        root = Path(temporary) / "root"
-        root.mkdir(mode=0o700)
-        shutil.copyfile(database, root / "database.sqlite")
-        (root / "database.sqlite").chmod(0o600)
-        with (root / "database.sqlite").open("rb") as stream:
-            os.fsync(stream.fileno())
-        _copy_tree(Path(media_dir), root / "media", "media", required=True)
-        _copy_tree(evidence_dir, root / "evidence", "retained evidence", required=True)
-        secret_path = root / _SECRET_MEMBER
-        secret_path.parent.mkdir(parents=True, exist_ok=True)
-        secret_path.write_bytes(secret)
-        secret_path.chmod(0o600)
-        with secret_path.open("rb") as stream:
-            os.fsync(stream.fileno())
-        records = _records(root)
-        _validate_manifest_limits(
-            {"files": records},
-            evidence_bytes=max_evidence_bytes,
-            evidence_files=max_evidence_files,
-        )
-        manifest = {
-            "format": 1,
-            "schema_revision": schema_revision,
-            "app_revision": app_revision,
-            "image_revision": image_revision or app_revision,
-            "files": records,
-        }
-        manifest_text = json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n"
-        total_bytes = sum(int(record["size"]) for record in records) + len(
-            manifest_text.encode("utf-8")
-        )
-        if max_backup_files is not None and len(records) + 1 > max_backup_files:
-            raise BackupError("backup payload exceeds configured file limit")
-        if max_backup_bytes is not None and total_bytes > max_backup_bytes:
-            raise BackupError("backup payload exceeds configured byte limit")
-        (root / _MANIFEST_MEMBER).write_text(manifest_text, encoding="utf-8")
-        payload_members = sum(1 for _ in root.rglob("*"))
-        if payload_members > MAX_BACKUP_MEMBERS:
-            raise BackupError("backup payload exceeds bounded member limits")
-        payload = Path(temporary) / "payload.tar"
-        _tar_payload(root, payload)
-        archive_overhead = payload_members * 4096 + 1024 * 1024
-        if (
-            max_backup_bytes is not None
-            and payload.stat().st_size + archive_overhead > max_backup_bytes
-        ):
-            raise BackupError("backup archive exceeds configured byte limit")
-        temporary_archive = backup_dir / f".{archive.name}.{uuid4().hex}.tmp"
-        try:
+    temporary_archive: Path | None = None
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix=".sims-server-backup-", dir=_temporary_parent(backup_dir)
+        ) as temporary:
+            root = Path(temporary) / "root"
+            root.mkdir(mode=0o700)
+            shutil.copyfile(database, root / "database.sqlite")
+            (root / "database.sqlite").chmod(0o600)
+            with (root / "database.sqlite").open("rb") as stream:
+                os.fsync(stream.fileno())
+            _copy_tree(Path(media_dir), root / "media", "media", required=True)
+            _copy_tree(evidence_dir, root / "evidence", "retained evidence", required=True)
+            secret_path = root / _SECRET_MEMBER
+            secret_path.parent.mkdir(parents=True, exist_ok=True)
+            secret_path.write_bytes(secret)
+            secret_path.chmod(0o600)
+            with secret_path.open("rb") as stream:
+                os.fsync(stream.fileno())
+            records = _records(root)
+            _validate_manifest_limits(
+                {"files": records},
+                evidence_bytes=max_evidence_bytes,
+                evidence_files=max_evidence_files,
+            )
+            manifest = {
+                "format": 1,
+                "schema_revision": schema_revision,
+                "app_revision": app_revision,
+                "image_revision": image_revision or app_revision,
+                "files": records,
+            }
+            manifest_text = json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n"
+            total_bytes = sum(int(record["size"]) for record in records) + len(
+                manifest_text.encode("utf-8")
+            )
+            if max_backup_files is not None and len(records) + 1 > max_backup_files:
+                raise BackupError("backup payload exceeds configured file limit")
+            if max_backup_bytes is not None and total_bytes > max_backup_bytes:
+                raise BackupError("backup payload exceeds configured byte limit")
+            (root / _MANIFEST_MEMBER).write_text(manifest_text, encoding="utf-8")
+            payload_members = sum(1 for _ in root.rglob("*"))
+            if payload_members > MAX_BACKUP_MEMBERS:
+                raise BackupError("backup payload exceeds bounded member limits")
+            payload = Path(temporary) / "payload.tar"
+            _tar_payload(root, payload)
+            archive_overhead = payload_members * 4096 + 1024 * 1024
+            if (
+                max_backup_bytes is not None
+                and payload.stat().st_size + archive_overhead > max_backup_bytes
+            ):
+                raise BackupError("backup archive exceeds configured byte limit")
+            temporary_archive = backup_dir / f".{archive.name}.{uuid4().hex}.tmp"
             with pyzipper.AESZipFile(
                 temporary_archive,
                 "w",
@@ -543,12 +544,15 @@ def create_server_backup(
             with temporary_archive.open("rb") as stream:
                 os.fsync(stream.fileno())
             temporary_archive.replace(archive)
+            temporary_archive = None
             _fsync_parent(archive)
-            verify_server_backup(archive, password)
-        except Exception:
+        # Do not retain the plaintext copy and tarball while verifying the archive.
+        verify_server_backup(archive, password)
+    except Exception:
+        if temporary_archive is not None:
             temporary_archive.unlink(missing_ok=True)
-            archive.unlink(missing_ok=True)
-            raise
+        archive.unlink(missing_ok=True)
+        raise
     _prune_backups(backup_dir, retention_count, newest=archive)
     return archive
 

@@ -376,6 +376,133 @@ recover_interrupted
                 ],
             )
 
+    def test_backup_staging_check_uses_actual_payload_size(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            (data / "current" / "media").mkdir(parents=True)
+            (data / "retained-migration-evidence").mkdir(parents=True)
+            (data / "current" / "database.sqlite").write_bytes(b"db")
+            (data / "current" / "media" / "photo.bin").write_bytes(b"media")
+            backups = root / "backups"
+            backups.mkdir()
+            (backups / "existing.zip").write_bytes(b"backup")
+            environment = os.environ | {
+                "SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT),
+                "SIMS_STAGING_ROOT": str(root),
+            }
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    r"""
+source "$SIMSCTL_TEST_SCRIPT"
+SIMS_DATA_DIR="$SIMS_STAGING_ROOT/data"
+SIMS_BACKUP_DIR="$SIMS_STAGING_ROOT/backups"
+SIMS_SECRET_KEY=$(printf 's%.0s' {1..32})
+SIMS_BACKEND_IMAGE='sims-backend:production'
+SIMS_MAX_BACKUP_BYTES=10000
+SIMS_MIN_FREE_BYTES=100
+df() {
+    printf '%s\n' \
+        'Filesystem 1024-blocks Used Available Capacity Mounted on' \
+        '/dev/test 1000 968 32 50% /'
+}
+check_backup_staging_space
+""",
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_recovery_falls_back_to_configured_image_name(self) -> None:
+        environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT)}
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                r"""
+source "$SIMSCTL_TEST_SCRIPT"
+SIMS_BACKEND_IMAGE='sims-backend:production'
+docker() {
+    if [[ "$1" = image && "$2" = inspect ]]; then
+        return 1
+    fi
+}
+compose() {
+    printf 'image=%s args=%s\n' "$COMPOSE_BACKEND_IMAGE_OVERRIDE" "$*"
+}
+compose_backend_image \
+    'sha256:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c' \
+    up -d --force-recreate backend
+""",
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(
+            result.stdout,
+            "image=sims-backend:production args=up -d --force-recreate backend\n",
+        )
+        self.assertIn("previous backend image is unavailable", result.stderr)
+
+    def test_recovery_tags_available_digest_before_compose(self) -> None:
+        environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT)}
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                r"""
+source "$SIMSCTL_TEST_SCRIPT"
+SIMS_BACKEND_IMAGE='sims-backend:production'
+docker() {
+    if [[ "$1" = image && "$2" = inspect ]]; then
+        case "$*" in
+            *sha256:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c*)
+                return 0
+                ;;
+            *sims-backend:production*)
+                printf 'sha256:current\n'
+                return 0
+                ;;
+            *simsctl-backend-recovery:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c*)
+                return 1
+                ;;
+        esac
+    elif [[ "$1" = image && "$2" = tag ]]; then
+        return 0
+    elif [[ "$1" = image && "$2" = rm ]]; then
+        return 0
+    fi
+    return 1
+}
+compose() {
+    printf 'image=%s args=%s\n' "$COMPOSE_BACKEND_IMAGE_OVERRIDE" "$*"
+}
+compose_backend_image \
+    'sha256:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c' \
+    up -d --force-recreate backend
+""",
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(
+            result.stdout,
+            "image=simsctl-backend-recovery:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c args=up -d --force-recreate backend\n",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 class SimsctlLanAddressTests(unittest.TestCase):
     @staticmethod

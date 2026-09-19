@@ -565,7 +565,7 @@ PY
     elif [[ "$restart" = 1 ]]; then
         [[ "$backend_image" = sha256:* ]] || fail "journal backend image digest is missing"
         load_config
-        if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$backend_image" compose up -d --force-recreate backend; then
+        if ! compose_backend_image "$backend_image" up -d --force-recreate backend; then
             fail "journal recovery could not restart backend"
             return 1
         fi
@@ -923,7 +923,7 @@ check_data_limits() {
     check_bounded_tree "$SIMS_BACKUP_DIR" "$SIMS_MAX_BACKUP_BYTES" "$SIMS_MAX_BACKUP_FILES" backups
 }
 check_backup_staging_space() {
-    local usage free required
+    local usage staging_bytes free required
     usage=$(python3 - "$SIMS_BACKUP_DIR" <<'PY'
 from pathlib import Path
 import sys
@@ -939,8 +939,74 @@ for path in root.rglob("*"):
 print(total)
 PY
     ) || fail "unable to estimate backup staging space"
+    staging_bytes=$(python3 - \
+        "$SIMS_DATA_DIR/current/database.sqlite" \
+        "$SIMS_DATA_DIR/current/media" \
+        "$SIMS_DATA_DIR/retained-migration-evidence" \
+        "${#SIMS_SECRET_KEY}" \
+        "${SIMS_APP_REVISION:-unknown}" \
+        "sha256:$(printf '0%.0s' {1..64})" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+database, media, evidence = map(Path, sys.argv[1:4])
+secret_size = int(sys.argv[4])
+app_revision = sys.argv[5]
+image_revision = sys.argv[6]
+files: list[tuple[str, int]] = []
+directories: list[str] = []
+
+
+def collect(path: Path, relative: str) -> None:
+    if path.is_symlink():
+        raise SystemExit(f"backup source contains a symbolic link: {path}")
+    if not path.exists():
+        return
+    if path.is_file():
+        files.append((relative, path.stat().st_size))
+        return
+    if not path.is_dir():
+        raise SystemExit(f"backup source contains a non-regular entry: {path}")
+    directories.append(relative)
+    for child in sorted(path.iterdir(), key=lambda item: item.name):
+        child_relative = f"{relative}/{child.name}"
+        collect(child, child_relative)
+
+collect(database, "database.sqlite")
+collect(media, "media")
+collect(evidence, "evidence")
+directories.append("runtime")
+files.append(("runtime/application-secret", secret_size))
+records = [
+    {"path": relative, "sha256": "0" * 64, "size": size}
+    for relative, size in files
+]
+manifest = (
+    json.dumps(
+        {
+            "app_revision": app_revision,
+            "files": records,
+            "format": 1,
+            "image_revision": image_revision,
+            "schema_revision": "0" * 64,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    + "\n"
+)
+files.append(("backup-manifest.json", len(manifest.encode("utf-8"))))
+payload_bytes = sum(size for _, size in files)
+tar_bytes = 1024 + sum(512 for _ in directories)
+tar_bytes += sum(512 + ((size + 511) // 512) * 512 for _, size in files)
+print(payload_bytes + tar_bytes)
+PY
+    ) || fail "unable to estimate backup staging space"
     free=$(df -Pk "$SIMS_BACKUP_DIR" | awk 'NR==2 {print $4 * 1024}')
-    required=$((usage + SIMS_MAX_BACKUP_BYTES * 5 + SIMS_MIN_FREE_BYTES))
+    # The backup keeps one payload tree and tarball while writing the archive.
+    # Verification runs after those temporary files are removed.
+    required=$((usage + staging_bytes + SIMS_MAX_BACKUP_BYTES + SIMS_MIN_FREE_BYTES))
     [[ "$free" =~ ^[0-9]+$ && "$free" -ge "$required" ]] || fail "insufficient free space for backup staging"
 }
 prune_runs() {
@@ -1117,9 +1183,42 @@ compose_env() {
 compose() { compose_env "" "$@"; }
 compose_backend_image() {
     [[ "$1" = sha256:* ]] || fail "backend rollback image digest is invalid"
-    local image=$1
+    local image=$1 image_ref="${SIMS_BACKEND_IMAGE:-}" temporary_tag="" temporary_owned=0 status=0
     shift
-    COMPOSE_BACKEND_IMAGE_OVERRIDE="$image" compose "$@"
+    [[ "$image_ref" != sha256:* ]] || fail "configured backend image must be a named image reference"
+    [[ -n "$image_ref" ]] || fail "configured backend image is missing"
+    if docker image inspect "$image" >/dev/null 2>&1; then
+        local configured_id existing_id
+        configured_id=$(docker image inspect --format '{{.Id}}' "$image_ref" 2>/dev/null || true)
+        if [[ "$configured_id" != "$image" ]]; then
+            temporary_tag="simsctl-backend-recovery:${image#sha256:}"
+            existing_id=$(docker image inspect --format '{{.Id}}' "$temporary_tag" 2>/dev/null || true)
+            if [[ -n "$existing_id" && "$existing_id" != "$image" ]]; then
+                fail "temporary backend recovery tag is already in use"
+                return 1
+            fi
+            if [[ -z "$existing_id" ]]; then
+                if ! docker image tag "$image" "$temporary_tag"; then
+                    fail "unable to tag backend recovery image"
+                    return 1
+                fi
+                temporary_owned=1
+            fi
+            image_ref="$temporary_tag"
+        fi
+    else
+        printf 'simsctl: previous backend image is unavailable; using configured image %s\n' "$image_ref" >&2
+    fi
+    if COMPOSE_BACKEND_IMAGE_OVERRIDE="$image_ref" compose "$@"; then
+        status=0
+    else
+        status=$?
+    fi
+    if [[ "$temporary_owned" = 1 ]] && ! docker image rm "$temporary_tag" >/dev/null 2>&1; then
+        printf 'simsctl: failed to remove temporary backend recovery tag\n' >&2
+        [[ "$status" -ne 0 ]] || status=1
+    fi
+    return "$status"
 }
 compose_mode() {
     local mode=$1
