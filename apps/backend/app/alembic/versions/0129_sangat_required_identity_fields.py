@@ -12,8 +12,8 @@ required at the API boundary for new and edited records instead.
 from __future__ import annotations
 
 import json
-from contextlib import contextmanager
-from typing import Any, Iterator
+from importlib import import_module
+from typing import Any
 
 import sqlalchemy as sa
 from alembic import op
@@ -134,32 +134,16 @@ def _drop_all_triggers(bind: Any) -> None:
         bind.exec_driver_sql(f"DROP TRIGGER IF EXISTS {preparer.quote(row[0])}")
 
 
-@contextmanager
-def _sqlite_foreign_keys_disabled(bind: Any) -> Iterator[None]:
-    """Temporarily disable SQLite FKs for Alembic's table recreation."""
-    if bind.dialect.name != "sqlite":
-        yield
-        return
-
-    previously_enabled = bool(bind.exec_driver_sql("PRAGMA foreign_keys").scalar())
-    if previously_enabled:
-        bind.exec_driver_sql("PRAGMA foreign_keys = OFF")
-    try:
-        yield
-    finally:
-        if previously_enabled:
-            bind.exec_driver_sql("PRAGMA foreign_keys = ON")
-
-
 def _set_nullable(nullable: bool) -> None:
     bind = op.get_bind()
+    trigger_module = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
     triggers: list[str] = []
     if bind.dialect.name == "sqlite":
         triggers = _saved_triggers(bind)
         _drop_all_triggers(bind)
 
     try:
-        with _sqlite_foreign_keys_disabled(bind):
+        with trigger_module._sqlite_foreign_keys_disabled(bind):
             with op.batch_alter_table("sangat") as batch:
                 for name, column_type in REQUIRED_COLUMNS:
                     batch.alter_column(name, existing_type=column_type, nullable=nullable)

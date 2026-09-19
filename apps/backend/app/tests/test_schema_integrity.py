@@ -517,6 +517,24 @@ def test_sangat_required_identity_migration_preflights_and_preserves_triggers(
                 ),
                 {"centre_id": centre.id},
             )
+            session.execute(
+                text(
+                    "INSERT INTO sangat "
+                    "(id, centre_id, first_name, last_name, status, contact_preference, "
+                    "created_at, updated_at) VALUES "
+                    "('sangat-repairable', :centre_id, 'Harpreet', NULL, "
+                    "'ACTIVE', 'UNSPECIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"centre_id": centre.id},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO sangat_address "
+                    "(id, sangat_id, address_type, country, is_primary, created_at, updated_at) "
+                    "VALUES ('address-repairable', 'sangat-repairable', 'HOME', "
+                    "'Australia', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
             session.commit()
             before = {
                 row[0]
@@ -545,9 +563,9 @@ def test_sangat_required_identity_migration_preflights_and_preserves_triggers(
         engine.dispose()
 
     _run_migrations(db_url)
-
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
+
     try:
         with Session(engine) as session:
             columns = {
@@ -559,10 +577,28 @@ def test_sangat_required_identity_migration_preflights_and_preserves_triggers(
                     text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
                 )
             }
+            repaired_last_name = session.execute(
+                text("SELECT last_name FROM sangat WHERE id = 'sangat-repairable'")
+            ).scalar_one()
+            address_owner = session.execute(
+                text("SELECT sangat_id FROM sangat_address WHERE id = 'address-repairable'")
+            ).scalar_one()
+            repair_audit_count = session.execute(
+                text(
+                    "SELECT COUNT(*) FROM audit_log "
+                    "WHERE action = 'sangat.last_name.system_repair' "
+                    "AND entity_id = 'sangat-repairable'"
+                )
+            ).scalar_one()
+            foreign_key_violations = session.execute(text("PRAGMA foreign_key_check")).all()
     finally:
         engine.dispose()
 
     assert columns["first_name"] == 1
+    assert repaired_last_name == "Harpreet"
+    assert address_owner == "sangat-repairable"
+    assert repair_audit_count == 1
+    assert foreign_key_violations == []
     assert columns["last_name"] == 1
     assert before <= after
 
