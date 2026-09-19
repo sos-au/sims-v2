@@ -583,9 +583,9 @@ export default function SevadarsPage() {
                 />
               </th>
               <th style={{ width: "24%" }}>Sevadar</th>
+              <th>Phone</th>
               <th>Seva area</th>
               <th>Status</th>
-              <th>Phone</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>
@@ -658,17 +658,6 @@ export default function SevadarsPage() {
                     </div>
                   </td>
                   <td>
-                    <div style={{ fontWeight: 600, color: "var(--ink)" }}>
-                      {s.current_seva?.area ?? "—"}
-                    </div>
-                    <div className="faint" style={{ fontSize: 12 }}>
-                      {s.current_seva
-                        ? `${s.current_seva.category} · ${s.current_seva.sub_area ?? ""}`
-                        : "No active seva"}
-                    </div>
-                  </td>
-                  <td>{statusBadge(s.status)}</td>
-                  <td>
                     <span
                       className="row"
                       style={{
@@ -689,6 +678,17 @@ export default function SevadarsPage() {
                       {fmtPhone(s.mobile) || "—"}
                     </span>
                   </td>
+                  <td>
+                    <div style={{ fontWeight: 600, color: "var(--ink)" }}>
+                      {s.current_seva?.area ?? "—"}
+                    </div>
+                    <div className="faint" style={{ fontSize: 12 }}>
+                      {s.current_seva
+                        ? `${s.current_seva.category} · ${s.current_seva.sub_area ?? ""}`
+                        : "No active seva"}
+                    </div>
+                  </td>
+                  <td>{statusBadge(s.status)}</td>
                   <td>
                     <Icon
                       name="chevRight"
