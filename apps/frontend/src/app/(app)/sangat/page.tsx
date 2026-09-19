@@ -735,36 +735,46 @@ function Households({
               )}
             </div>
             <div className="col" style={{ gap: 6 }}>
-              {f.sangats.map((m) => (
-                <div
-                  key={m.id}
-                  className="row"
-                  style={{
-                    gap: 9,
-                    padding: "6px 0",
-                    borderTop: "1px solid var(--line-soft)",
-                  }}
-                >
-                  <Avatar
-                    name={fullName(m.first_name, m.last_name)}
-                    size={24}
-                  />
-                  <span
+              {f.sangats.map((m) => {
+                const name = fullName(m.first_name, m.last_name);
+                return (
+                  <div
+                    key={m.id}
+                    className="row"
                     style={{
-                      fontSize: 13,
-                      color: "var(--ink-soft)",
-                      fontWeight: 600,
+                      gap: 9,
+                      padding: "6px 0",
+                      borderTop: "1px solid var(--line-soft)",
+                      alignItems: "flex-start",
                     }}
                   >
-                    {fullName(m.first_name, m.last_name)}
-                  </span>
-                  {m.is_sevadar && (
-                    <span style={{ marginLeft: "auto" }}>
-                      <Badge kind="gray">Sevadar</Badge>
-                    </span>
-                  )}
-                </div>
-              ))}
+                    <Avatar name={name} size={24} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Link
+                        href={`/sangat/${m.id}`}
+                        style={{
+                          fontSize: 13,
+                          color: "var(--ink)",
+                          fontWeight: 600,
+                          textDecoration: "none",
+                        }}
+                      >
+                        {name}
+                      </Link>
+                      {m.mobile ? (
+                        <div className="faint" style={{ fontSize: 12 }}>
+                          {fmtPhone(m.mobile)}
+                        </div>
+                      ) : null}
+                    </div>
+                    {m.is_sevadar && (
+                      <span style={{ marginLeft: "auto" }}>
+                        <Badge kind="gray">Sevadar</Badge>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         );

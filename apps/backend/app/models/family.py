@@ -61,7 +61,9 @@ class FamilySangatItem(SQLModel):
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    mobile: Optional[str] = None
     is_sevadar: bool
+    sevadar_id: Optional[str] = None
     relationship: Optional[str] = None
 
 

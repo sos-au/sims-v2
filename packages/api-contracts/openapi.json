@@ -5059,6 +5059,17 @@
             ],
             "title": "Last Name"
           },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
           "relationship": {
             "anyOf": [
               {
@@ -5069,6 +5080,17 @@
               }
             ],
             "title": "Relationship"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
           }
         },
         "required": [

@@ -344,7 +344,9 @@ class FamilySangatItem(SQLModel):
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    mobile: Optional[str] = None
     is_sevadar: bool
+    sevadar_id: Optional[str] = None
     relationship: Optional[str] = None
 
 
@@ -2164,12 +2166,12 @@ def list_families(
     )
     placeholders = ",".join(f"'{fid}'" for fid in family_ids)
 
-    # Batch-load all family_sangat rows with sangat name + sevadar flag
+    # Batch-load all family_sangat rows with name, phone, and sevadar link
     sangat_rows = db.execute(
         text(
             f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
-            f"m.first_name, m.last_name, "
-            f"(sv.id IS NOT NULL) AS is_sv "
+            f"m.first_name, m.last_name, m.mobile, "
+            f"sv.id AS sevadar_id "
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
@@ -2206,8 +2208,8 @@ def list_families(
         sangat_list: list[FamilySangatItem] = []
         sevadar_count = 0
         for mr in sangats_data:
-            _, sangat_id, relationship, first_name, last_name, is_sv = mr
-            is_sv_bool = bool(is_sv)
+            _, sangat_id, relationship, first_name, last_name, mobile, sevadar_id = mr
+            is_sv_bool = sevadar_id is not None
             if is_sv_bool:
                 sevadar_count += 1
             sangat_list.append(
@@ -2216,7 +2218,9 @@ def list_families(
                     human_ref=sangat_refs.get(sangat_id),
                     first_name=first_name,
                     last_name=last_name,
+                    mobile=mobile,
                     is_sevadar=is_sv_bool,
+                    sevadar_id=sevadar_id,
                     relationship=relationship,
                 )
             )

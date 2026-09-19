@@ -4916,8 +4916,12 @@ export interface components {
             is_sevadar: boolean;
             /** Last Name */
             last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
             /** Relationship */
             relationship?: string | null;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
         };
         /** FeedbackUploadResult */
         FeedbackUploadResult: {
