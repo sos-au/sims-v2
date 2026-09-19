@@ -943,10 +943,11 @@ PY
         "$SIMS_DATA_DIR/current/database.sqlite" \
         "$SIMS_DATA_DIR/current/media" \
         "$SIMS_DATA_DIR/retained-migration-evidence" \
-        "${#SIMS_SECRET_KEY}" \
+        "$(printf '%s' "$SIMS_SECRET_KEY" | wc -c)" \
         "${SIMS_APP_REVISION:-unknown}" \
         "sha256:$(printf '0%.0s' {1..64})" <<'PY'
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -954,6 +955,19 @@ database, media, evidence = map(Path, sys.argv[1:4])
 secret_size = int(sys.argv[4])
 app_revision = sys.argv[5]
 image_revision = sys.argv[6]
+schema_revision_size = 64
+if database.is_file():
+    try:
+        with sqlite3.connect(database) as connection:
+            rows = connection.execute(
+                "SELECT version_num FROM alembic_version ORDER BY rowid"
+            ).fetchall()
+        if len(rows) == 1 and isinstance(rows[0][0], str):
+            schema_revision_size = max(
+                schema_revision_size, len(rows[0][0].encode("utf-8"))
+            )
+    except sqlite3.Error:
+        pass
 files: list[tuple[str, int]] = []
 directories: list[str] = []
 
@@ -986,10 +1000,9 @@ manifest = (
     json.dumps(
         {
             "app_revision": app_revision,
-            "files": records,
+            "schema_revision": "0" * schema_revision_size,
             "format": 1,
             "image_revision": image_revision,
-            "schema_revision": "0" * 64,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -998,8 +1011,21 @@ manifest = (
 )
 files.append(("backup-manifest.json", len(manifest.encode("utf-8"))))
 payload_bytes = sum(size for _, size in files)
-tar_bytes = 1024 + sum(512 for _ in directories)
-tar_bytes += sum(512 + ((size + 511) // 512) * 512 for _, size in files)
+
+
+def tar_name_extension_bytes(name: str) -> int:
+    encoded_size = len(name.encode("utf-8"))
+    if encoded_size <= 100:
+        return 0
+    return 512 + ((encoded_size + 1 + 511) // 512) * 512
+
+
+tar_bytes = 1024
+tar_bytes += sum(512 + tar_name_extension_bytes(name) for name in directories)
+tar_bytes += sum(
+    512 + tar_name_extension_bytes(name) + ((size + 511) // 512) * 512
+    for name, size in files
+)
 print(payload_bytes + tar_bytes)
 PY
     ) || fail "unable to estimate backup staging space"
