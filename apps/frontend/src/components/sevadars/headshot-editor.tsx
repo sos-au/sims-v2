@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 
 const MASTER_WIDTH = 800;
 const MASTER_HEIGHT = 1000;
+/** Shrink the max-fit 4:5 crop so both pan axes usually have room to move. */
+const PAN_SLACK = 0.08;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_SOURCE_PIXELS = 40_000_000;
 const MAX_PREVIEW_PIXELS = 20_000_000;
@@ -31,8 +32,16 @@ export function cropRectFor(
   horizontal: number,
   vertical: number,
 ): CropRect {
-  const cropWidth = Math.min(width, height * (MASTER_WIDTH / MASTER_HEIGHT));
-  const cropHeight = cropWidth * (MASTER_HEIGHT / MASTER_WIDTH);
+  let cropWidth = Math.min(width, height * (MASTER_WIDTH / MASTER_HEIGHT));
+  let cropHeight = cropWidth * (MASTER_HEIGHT / MASTER_WIDTH);
+  // Portrait (and near-4:5) sources otherwise lock the horizontal slider with
+  // zero side margin; keep a little slack so both axes can frame the face.
+  const slackWidth = cropWidth * (1 - PAN_SLACK);
+  const slackHeight = cropHeight * (1 - PAN_SLACK);
+  if (slackWidth >= 64 && slackHeight >= 80) {
+    cropWidth = slackWidth;
+    cropHeight = slackHeight;
+  }
   const xPosition = Math.min(1, Math.max(0, horizontal));
   const yPosition = Math.min(1, Math.max(0, vertical));
   return {
@@ -40,6 +49,23 @@ export function cropRectFor(
     y: (height - cropHeight) * yPosition,
     width: cropWidth,
     height: cropHeight,
+  };
+}
+
+/** Preview placement that mirrors ``cropRectFor`` inside a 4:5 frame. */
+export function previewPlacementFor(
+  naturalWidth: number,
+  naturalHeight: number,
+  crop: CropRect,
+): React.CSSProperties {
+  return {
+    position: "absolute",
+    width: `${(naturalWidth / crop.width) * 100}%`,
+    height: `${(naturalHeight / crop.height) * 100}%`,
+    left: `${(-crop.x / crop.width) * 100}%`,
+    top: `${(-crop.y / crop.height) * 100}%`,
+    maxWidth: "none",
+    imageOrientation: "from-image",
   };
 }
 
@@ -76,7 +102,7 @@ function declaredImageDimensions(bytes: Uint8Array): [number, number] | null {
     textAt(bytes, 0, 4) === "RIFF" &&
     textAt(bytes, 8, 4) === "WEBP"
   ) {
-    for (let offset = 12; offset + 8 <= bytes.length;) {
+    for (let offset = 12; offset + 8 <= bytes.length; ) {
       const type = textAt(bytes, offset, 4);
       const size = view.getUint32(offset + 4, true);
       const data = offset + 8;
@@ -190,10 +216,21 @@ export function HeadshotEditor({
     file: File;
     url: string;
   } | null>(null);
-  const [image, setImage] = React.useState<HTMLImageElement | null>(null);
+  const [imageSize, setImageSize] = React.useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [horizontal, setHorizontal] = React.useState(0.5);
   const [vertical, setVertical] = React.useState(0.5);
   const [error, setError] = React.useState<string | null>(null);
+
+  const crop = React.useMemo(
+    () =>
+      imageSize
+        ? cropRectFor(imageSize.width, imageSize.height, horizontal, vertical)
+        : null,
+    [imageSize, horizontal, vertical],
+  );
 
   React.useEffect(() => {
     return () => {
@@ -212,7 +249,7 @@ export function HeadshotEditor({
       if (event.key === "Escape") {
         pickToken.current += 1;
         setSource(null);
-        setImage(null);
+        setImageSize(null);
         setError(null);
         triggerRef.current?.focus();
         return;
@@ -243,7 +280,7 @@ export function HeadshotEditor({
   function closeEditor() {
     pickToken.current += 1;
     setSource(null);
-    setImage(null);
+    setImageSize(null);
     setError(null);
     triggerRef.current?.focus();
   }
@@ -284,7 +321,7 @@ export function HeadshotEditor({
     }
     if (token !== pickToken.current) return;
     setError(null);
-    setImage(null);
+    setImageSize(null);
     setHorizontal(0.5);
     setVertical(0.5);
     setSource({ file, url: URL.createObjectURL(file) });
@@ -294,29 +331,26 @@ export function HeadshotEditor({
     const candidate = event.currentTarget;
     if (candidate.naturalWidth * candidate.naturalHeight > MAX_PREVIEW_PIXELS) {
       setError("Image dimensions are too large.");
-      setImage(null);
+      setImageSize(null);
       return;
     }
     setError(null);
-    setImage(candidate);
+    setImageSize({
+      width: candidate.naturalWidth,
+      height: candidate.naturalHeight,
+    });
   }
 
   function confirmCrop() {
-    if (!source || !image) return;
+    if (!source || !imageSize || !crop) return;
     setError(null);
     try {
-      const crop = cropRectFor(
-        image.naturalWidth,
-        image.naturalHeight,
-        horizontal,
-        vertical,
-      );
       onUpload({
         file: source.file,
-        x: crop.x / image.naturalWidth,
-        y: crop.y / image.naturalHeight,
-        width: crop.width / image.naturalWidth,
-        height: crop.height / image.naturalHeight,
+        x: crop.x / imageSize.width,
+        y: crop.y / imageSize.height,
+        width: crop.width / imageSize.width,
+        height: crop.height / imageSize.height,
       });
       closeEditor();
     } catch {
@@ -396,24 +430,31 @@ export function HeadshotEditor({
                 position: "relative",
               }}
             >
-              <Image
+              {/* Blob preview — native img so crop placement updates reliably. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
                 src={source.url}
                 alt="Headshot preview"
-                width={MASTER_WIDTH}
-                height={MASTER_HEIGHT}
-                unoptimized
                 onLoad={onImageLoad}
                 onError={() => {
-                  setImage(null);
+                  setImageSize(null);
                   setError("Could not read this image. Try another file.");
                 }}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  objectPosition: `${horizontal * 100}% ${vertical * 100}%`,
-                  imageOrientation: "from-image",
-                }}
+                style={
+                  crop && imageSize
+                    ? previewPlacementFor(
+                        imageSize.width,
+                        imageSize.height,
+                        crop,
+                      )
+                    : {
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        objectPosition: "50% 50%",
+                        imageOrientation: "from-image",
+                      }
+                }
               />
             </div>
             <label style={{ display: "grid", gap: 6, fontSize: 13 }}>
@@ -462,7 +503,7 @@ export function HeadshotEditor({
                 type="button"
                 className="btn btn-primary"
                 onClick={confirmCrop}
-                disabled={!image}
+                disabled={!imageSize}
               >
                 Use this crop
               </button>
