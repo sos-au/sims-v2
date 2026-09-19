@@ -214,6 +214,7 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     assert row["suburb"] == "Carlton"
     assert row["postcode"] == "3053"
     assert row["age"] == date.today().year - 1990
+    assert row["gender"] == "FEMALE"
     assert row["attendance_count"] == 2
     assert row["status"] == "Active"
     assert row["card_id"] == "VIC42"
@@ -327,6 +328,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
         "Suburb",
         "Post code",
         "Age",
+        "Gender",
         "Attendance count",
         "Status",
         "SIMSv1_Sevadar_ID",
@@ -337,7 +339,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
     ]
     data = rows[1]
     assert data[0].startswith("'") or not data[0].startswith("=")
-    assert data[7] == "1"
+    assert data[8] == "1"
 
     audits = session.exec(
         select(AuditLog).where(

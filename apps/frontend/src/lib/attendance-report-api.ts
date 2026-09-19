@@ -20,6 +20,7 @@ export interface SevadarAttendanceReportRow {
   suburb: string | null;
   postcode: string | null;
   age: number | null;
+  gender: string | null;
   attendance_count: number;
   last_attended: string | null;
   status: string;

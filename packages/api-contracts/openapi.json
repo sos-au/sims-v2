@@ -12053,6 +12053,17 @@
             ],
             "title": "Emergency Contact"
           },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
           "last_attended": {
             "anyOf": [
               {

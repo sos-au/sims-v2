@@ -6923,6 +6923,8 @@ export interface components {
             email?: string | null;
             /** Emergency Contact */
             emergency_contact?: string | null;
+            /** Gender */
+            gender?: string | null;
             /** Last Attended */
             last_attended?: string | null;
             /** Phone */
