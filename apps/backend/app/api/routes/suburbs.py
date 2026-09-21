@@ -59,7 +59,7 @@ def list_suburbs(
     *,
     db: SessionDep,
     current_user: CurrentUser,
-    state: AustralianState | None = Query(default=None, description="Filter to a state, e.g. VIC"),
+    state: str | None = Query(default=None, description="Filter to a state, e.g. VIC"),
 ) -> list[SuburbOption]:
     del current_user
     stmt = select(Suburb)
