@@ -642,6 +642,8 @@ export default function AddSangatPage() {
                 value={form.new_suburb}
                 onChange={(v) => set("new_suburb", v)}
                 state={centre?.state}
+                required
+                placeholder="Select a suburb"
               />
             </Field>
           ) : (

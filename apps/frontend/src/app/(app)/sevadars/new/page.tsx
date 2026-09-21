@@ -584,11 +584,13 @@ function AddSevadarForm({
               onChange={(e) => set("email", e.target.value)}
             />
           </Field>
-          <Field label="Suburb">
+          <Field label="Suburb" required>
             <SuburbInput
               value={form.suburb ?? ""}
               onChange={(v) => set("suburb", v)}
               state={centre?.state}
+              required
+              placeholder="Select a suburb"
               style={inputStyle}
             />
           </Field>

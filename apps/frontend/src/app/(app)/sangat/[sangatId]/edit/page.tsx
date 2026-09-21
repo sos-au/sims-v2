@@ -339,11 +339,12 @@ function EditSangatForm({
               <option value="FEMALE">Female</option>
             </select>
           </Field>
-          <Field label="Household suburb">
+          <Field label="Household suburb" required>
             <SuburbInput
               value={form.suburb ?? ""}
               onChange={(value) => set("suburb", value)}
               state={centre?.state}
+              required
               style={inputStyle}
               placeholder="Household suburb"
             />
@@ -564,6 +565,7 @@ function EditSangatForm({
             <SuburbInput
               value={newSuburb}
               onChange={setNewSuburb}
+              required
               state={centre?.state}
               style={inputStyle}
               placeholder="Suburb for new one-person household"
