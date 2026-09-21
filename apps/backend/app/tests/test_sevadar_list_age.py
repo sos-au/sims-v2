@@ -73,7 +73,7 @@ def test_list_includes_age_and_filters_by_min_max(authz_client, session: Session
 
     year = date.today().year
     young = _make_sevadar(session, centre.id, "Young", birth_year=year - 25)
-    mid = _make_sevadar(session, centre.id, "Mid", birth_year=year - 40)
+    _make_sevadar(session, centre.id, "Mid", birth_year=year - 40)
     old = _make_sevadar(session, centre.id, "Old", birth_year=year - 70)
     _make_sevadar(session, centre.id, "Unknown", birth_year=None)
 

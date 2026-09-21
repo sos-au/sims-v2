@@ -296,9 +296,7 @@ def test_replace_certificates_does_not_copy_verification_between_duplicate_types
     assert rows[0].manually_verified is False
 
 
-def test_certificate_replace_can_set_manual_verification(
-    authz_client, session: Session
-) -> None:
+def test_certificate_replace_can_set_manual_verification(authz_client, session: Session) -> None:
     centre = _make_centre(session, "CMV")
     user = _make_user(session, "cert-manual-create")
     _assign(session, user, centre.id)

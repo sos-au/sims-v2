@@ -102,7 +102,7 @@ function declaredImageDimensions(bytes: Uint8Array): [number, number] | null {
     textAt(bytes, 0, 4) === "RIFF" &&
     textAt(bytes, 8, 4) === "WEBP"
   ) {
-    for (let offset = 12; offset + 8 <= bytes.length; ) {
+    for (let offset = 12; offset + 8 <= bytes.length;) {
       const type = textAt(bytes, offset, 4);
       const size = view.getUint32(offset + 4, true);
       const data = offset + 8;

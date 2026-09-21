@@ -888,9 +888,7 @@ def attendance_dashboard(
         ).all()
     ]
 
-    as_of_year = (
-        centre_today(db, centre_id).year if centre_id is not None else date.today().year
-    )
+    as_of_year = centre_today(db, centre_id).year if centre_id is not None else date.today().year
 
     return AttendanceDashboard(
         total_sessions=int(total_days.n or 0),

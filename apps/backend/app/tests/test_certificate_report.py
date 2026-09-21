@@ -135,8 +135,7 @@ def test_certificate_report_rows_and_summary(authz_client, session: Session) -> 
     )
     assert by_name["Missing"] == "MISSING"
     assert (
-        next(row for row in body["rows"] if row["first_name"] == "Expired")["phone"]
-        == "0400111222"
+        next(row for row in body["rows"] if row["first_name"] == "Expired")["phone"] == "0400111222"
     )
     assert {row["centre_id"] for row in body["rows"]} == {centre.id}
 
