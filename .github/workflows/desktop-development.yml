@@ -62,10 +62,43 @@ jobs:
       - name: Assert tool versions
         shell: bash
         run: |
+          set -euo pipefail
+
+          echo "Python:"
+          python --version
+          python -m pip --version
+
+          echo "uv:"
+          uv --version
           test "$(uv --version)" = "uv ${UV_VERSION}"
+
+          echo "Node:"
+          node --version
           test "$(node --version)" = "v${NODE_VERSION}"
-          npm install --global "npm@${NPM_VERSION}"
+
+          echo "npm before upgrade:"
+          npm --version
+
+          npm install --global --force "npm@${NPM_VERSION}"
+
+          echo "npm after upgrade:"
+          npm --version
           test "$(npm --version)" = "${NPM_VERSION}"
+      
+      - name: Diagnose packaging toolchain
+        shell: bash
+        run: |
+          set -euxo pipefail
+          command -v python
+          command -v uv
+          command -v node
+          command -v npm
+          python --version
+          uv --version
+          node --version
+          npm --version
+          git status --short    
+
 
       - name: Install locked packaging dependencies
         run: uv sync --project apps/backend --locked --group package
