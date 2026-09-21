@@ -37,6 +37,24 @@ from scripts.verify_release_manifest import (
 )
 
 
+def force_archive_executable_bits(archive: Path, executables: set[str]) -> None:
+    """Restore executable bits the host filesystem could not record.
+
+    Windows has no POSIX executable bit, so chmod(0o755) there is a no-op and the
+    zipped entries carry a mode the verifier rejects. macOS packages are always
+    built on macOS, so this affects fixtures only, never a real package.
+    """
+    with zipfile.ZipFile(archive) as source:
+        entries = [(info, source.read(info.filename)) for info in source.infolist()]
+    with zipfile.ZipFile(
+        archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as target:
+        for info, payload in entries:
+            if info.filename in executables:
+                info.external_attr = 0o755 << 16
+            target.writestr(info, payload)
+
+
 class DesktopReleaseTests(unittest.TestCase):
     def test_sbom_includes_registry_backend_dependencies(self):
         root = Path(__file__).resolve().parents[2]
@@ -75,6 +93,12 @@ class DesktopReleaseTests(unittest.TestCase):
                     patch.object(build_desktop, "validate_version"),
                     patch.object(build_desktop, "validate_source"),
                     patch.object(build_desktop, "validate_host"),
+                    # This test covers path resolution only. Left unpatched, the
+                    # host's own SQLite build decides the result, and no runner
+                    # reports the exact version a macOS target demands.
+                    patch.object(
+                        build_desktop, "validate_sqlite_runtime", return_value="wal"
+                    ),
                     patch.object(
                         build_desktop, "source_migration_head", return_value="head"
                     ),
@@ -389,6 +413,15 @@ class DesktopReleaseTests(unittest.TestCase):
             )
             archive = root / "package.tar.zip"
             deterministic_zip(package, archive, int(datetime.now(UTC).timestamp()))
+            force_archive_executable_bits(
+                archive,
+                {
+                    f"{package.name}/backend/sims-backend",
+                    f"{package.name}/node/bin/node",
+                    f"{package.name}/start-sims.command",
+                    f"{package.name}/stop-sims.command",
+                },
+            )
             sbom = root / "package.sbom.cdx.json"
             write_json(
                 sbom,
