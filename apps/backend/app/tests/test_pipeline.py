@@ -151,7 +151,7 @@ def test_under_fourteen_pipeline_requires_parent_contact(session: Session):
 def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Session):
     from app.models.waitlist import WaitlistType
 
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.flush()
     session.add(WaitlistType(code="SATSANG", name="Satsang"))

@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.family import FamilySangat
+from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -79,14 +79,18 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
 
     alpha = _make_sangat(session, centre.id, "=Asha", as_sevadar=True)
     beta = _make_sangat(session, centre.id, "Beta")
-    family_id = create_family(
-        session,
+    formula_family = Family(
         centre_id=centre.id,
         suburb="=Footscray",
         state="VIC",
-        actor_id=user.id,
+        created_by=user.id,
+        updated_by=user.id,
         comments="+note",
     )
+    session.add(formula_family)
+    session.commit()
+    session.refresh(formula_family)
+    family_id = formula_family.id
     link_sangat_to_family(
         session,
         sangat_id=alpha.id,
@@ -264,7 +268,7 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
         "Unavailable",
         "Elsewhere",
         "VIC",
-        "",
+        "3000",
         centre.name,
         "1",
         "0",

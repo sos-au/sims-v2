@@ -19,20 +19,18 @@ pytestmark = pytest.mark.unit
 
 
 def test_validation_is_case_insensitive_and_returns_catalogue_postcode(session: Session) -> None:
-    suburb = Suburb(name="Carlton", state=AustralianState.VIC, postcode="3053")
+    suburb = Suburb(name="Mildura", state=AustralianState.VIC, postcode="3500")
     session.add(suburb)
     session.commit()
 
-    canonical = validate_suburb(session, suburb=" carlton ", state="VIC")
+    canonical = validate_suburb(session, suburb=" mildura ", state="VIC")
 
     assert canonical.id == suburb.id
-    assert canonical.name == "Carlton"
-    assert suburb_postcode(session, suburb="CARLTON", state=AustralianState.VIC) == "3053"
+    assert canonical.name == "Mildura"
+    assert suburb_postcode(session, suburb="MILDURA", state=AustralianState.VIC) == "3500"
 
 
 def test_validation_rejects_missing_state_and_non_catalogue_suburbs(session: Session) -> None:
-    session.add(Suburb(name="Carlton", state=AustralianState.VIC, postcode="3053"))
-    session.commit()
 
     with pytest.raises(HTTPException, match="state is required"):
         validate_suburb(session, suburb="Carlton", state=None)
@@ -42,8 +40,7 @@ def test_validation_rejects_missing_state_and_non_catalogue_suburbs(session: Ses
 
 def test_family_creation_uses_canonical_name_and_postcode(session: Session) -> None:
     centre = Centre(name="Melbourne", code="VAL", state=AustralianState.VIC)
-    suburb = Suburb(name="Carlton", state=AustralianState.VIC, postcode="3053")
-    session.add_all([centre, suburb])
+    session.add(centre)
     actor = User(username="validation-test", email="validation-test@sims.org.au")
     session.add(actor)
     session.commit()

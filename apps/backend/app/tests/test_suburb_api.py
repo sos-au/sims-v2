@@ -47,22 +47,26 @@ def test_suburb_crud_is_permission_gated_and_audited(authz_client, session: Sess
 
     created = authz_client.post(
         f"{API}/suburbs",
-        json={"name": " Carlton ", "state": "VIC", "postcode": "3053"},
+        json={"name": " Geelong ", "state": "VIC", "postcode": "3220"},
     )
     assert created.status_code == 201, created.text
     suburb_id = created.json()["id"]
-    assert created.json()["name"] == "Carlton"
-    assert created.json()["postcode"] == "3053"
+    assert created.json()["name"] == "Geelong"
+    assert created.json()["postcode"] == "3220"
 
     managed = authz_client.get(f"{API}/suburbs/manage", params={"state": "VIC"})
     assert managed.status_code == 200, managed.text
-    assert managed.json() == [
-        {"id": suburb_id, "name": "Carlton", "postcode": "3053", "state": "VIC"}
-    ]
+    managed_row = next(item for item in managed.json() if item["id"] == suburb_id)
+    assert managed_row == {
+        "id": suburb_id,
+        "name": "Geelong",
+        "postcode": "3220",
+        "state": "VIC",
+    }
 
     duplicate = authz_client.post(
         f"{API}/suburbs",
-        json={"name": "Carlton", "state": "VIC", "postcode": "3053"},
+        json={"name": "Geelong", "state": "VIC", "postcode": "3220"},
     )
     assert duplicate.status_code == 409, duplicate.text
 

@@ -37,7 +37,7 @@ API = "/api/v1"
 
 
 def _make_centre(session: Session, code: str) -> Centre:
-    centre = Centre(name=f"Centre {code}", code=code)
+    centre = Centre(name=f"Centre {code}", code=code, state="VIC")
     session.add(centre)
     session.commit()
     session.refresh(centre)

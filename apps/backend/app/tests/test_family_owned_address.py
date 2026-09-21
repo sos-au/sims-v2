@@ -308,9 +308,7 @@ def test_deleted_family_members_are_not_rostered(authz_client, session: Session)
     assert [member["id"] for member in roster["sangats"]] == [active.id]
 
 
-def test_family_roster_includes_sevadar_link_and_mobile(
-    authz_client, session: Session
-) -> None:
+def test_family_roster_includes_sevadar_link_and_mobile(authz_client, session: Session) -> None:
     from app.models.sevadar import Sevadar, SevadarStatus
 
     centre = _make_centre(session, "SVL")
@@ -674,7 +672,7 @@ def test_create_sangat_rejects_duplicate_name_and_mobile(authz_client, session: 
             "gender": "FEMALE",
             "last_name": "Rana",
             "mobile": "0400 111 222",
-            "family": {"suburb": "Hobart"},
+            "family": {"suburb": "Carlton"},
         },
     )
     assert first.status_code == 201, first.text

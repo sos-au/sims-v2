@@ -26,6 +26,7 @@ from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
+from app.models.suburb import Suburb
 from app.models.user import UserCentreRole
 from app.services.auth import seed_rbac
 
@@ -150,6 +151,21 @@ def session(request: pytest.FixtureRequest, engine):
     _reject_integration_marker(request, "session")
     with Session(engine) as s:
         seed_rbac(s.connection())
+        s.commit()
+        s.add_all(
+            [
+                Suburb(name="Brunswick", state="VIC", postcode="3056"),
+                Suburb(name="Carlton", state="VIC", postcode="3053"),
+                Suburb(name="Elsewhere", state="NSW", postcode="2000"),
+                Suburb(name="Elsewhere", state="VIC", postcode="3000"),
+                Suburb(name="Footscray", state="VIC", postcode="3011"),
+                Suburb(name="Hobart", state="TAS", postcode="7000"),
+                Suburb(name="Newtown", state="VIC", postcode="3220"),
+                Suburb(name="Only", state="VIC", postcode="3000"),
+                Suburb(name="Preston", state="VIC", postcode="3072"),
+                Suburb(name="Reservoir", state="VIC", postcode="3073"),
+            ]
+        )
         s.commit()
         yield s
 
