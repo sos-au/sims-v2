@@ -65,25 +65,26 @@ jobs:
           set -euo pipefail
 
           echo "Python:"
-          python --version
-          python -m pip --version
+           python --version
+           python -m pip --version
 
-          echo "uv:"
-          uv --version
-          test "$(uv --version)" = "uv ${UV_VERSION}"
+           echo "uv:"
+           uv --version
+           actual_uv_version="$(uv --version | tr -d '\r' | awk '{print $2}')"
+           test "$actual_uv_version" = "${UV_VERSION}"
 
-          echo "Node:"
-          node --version
-          test "$(node --version)" = "v${NODE_VERSION}"
+           echo "Node:"
+           node --version
+           test "$(node --version | tr -d '\r')" = "v${NODE_VERSION}"
 
-          echo "npm before upgrade:"
-          npm --version
+           echo "npm before upgrade:"
+           npm --version
 
-          npm install --global --force "npm@${NPM_VERSION}"
+           npm install --global --force "npm@${NPM_VERSION}"
 
-          echo "npm after upgrade:"
-          npm --version
-          test "$(npm --version)" = "${NPM_VERSION}"
+           echo "npm after upgrade:"
+           npm --version
+           test "$(npm --version | tr -d '\r')" = "${NPM_VERSION}"
       
       - name: Diagnose packaging toolchain
         shell: bash
