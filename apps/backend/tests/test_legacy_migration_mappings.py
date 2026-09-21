@@ -388,7 +388,7 @@ def test_canonical_centre_codes_and_satellite_mapping_are_stable() -> None:
     }
 
 
-def test_canonical_topology_rejects_incomplete_satellite_pairs() -> None:
+def test_canonical_topology_skips_absent_satellites_and_rejects_orphans() -> None:
     migration = importlib.import_module("app.alembic.versions.0131_canonical_centre_codes")
     assert (
         migration._resolve_satellite_pairs(
@@ -397,13 +397,26 @@ def test_canonical_topology_rejects_incomplete_satellite_pairs() -> None:
         )
         == []
     )
-    with pytest.raises(RuntimeError, match="exactly one"):
+    # Parent-only databases (e.g. Sydney with Melbourne row, no TAS satellites)
+    # must not block the migration.
+    assert (
         migration._resolve_satellite_pairs(
             None,
             [{"id": "mel", "name": "Melbourne"}],
         )
+        == []
+    )
     with pytest.raises(RuntimeError, match="exactly one"):
         migration._resolve_satellite_pairs(
             None,
             [{"id": "lst", "name": "Launceston"}],
         )
+    pairs = migration._resolve_satellite_pairs(
+        None,
+        [
+            {"id": "mel", "name": "Melbourne"},
+            {"id": "lst", "name": "Launceston"},
+            {"id": "hba", "name": "Hobart"},
+        ],
+    )
+    assert [(s["id"], p["id"]) for s, p in pairs] == [("lst", "mel"), ("hba", "mel")]
