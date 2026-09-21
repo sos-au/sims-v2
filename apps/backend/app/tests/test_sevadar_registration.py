@@ -159,6 +159,174 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert "full registration route" in active_response.json()["detail"]
 
 
+def test_register_with_family_id_links_existing_family_without_creating_one(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    family = Family(centre_id=centre.id, suburb="Carlton")
+    session.add(family)
+    session.commit()
+    session.refresh(family)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Existing",
+            "last_name": "Family",
+            "gender": "FEMALE",
+            "family_id": family.id,
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["suburb"] == "Carlton"
+    assert len(session.exec(select(Family)).all()) == 1
+    links = session.exec(select(FamilySangat).where(FamilySangat.family_id == family.id)).all()
+    assert len(links) == 1
+
+
+def test_register_existing_family_uses_family_suburb_for_duplicate_matching(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    centre.duplicate_match_threshold = 100
+    session.add(centre)
+    session.commit()
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    candidate = Sangat(
+        centre_id=centre.id,
+        first_name="Exact",
+        last_name="Match",
+        mobile="0400111222",
+        gender=GenderEnum.FEMALE,
+    )
+    family = Family(centre_id=centre.id, suburb="Carlton")
+    session.add_all([candidate, family])
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=candidate.id))
+    session.commit()
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Exact",
+            "last_name": "Match",
+            "gender": "FEMALE",
+            "mobile": "0400111222",
+            "family_id": family.id,
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "DUPLICATE_REVIEW_REQUIRED"
+    assert detail["candidates"][0]["score"] == 100
+
+
+def test_register_with_family_id_and_suburb_is_rejected(authz_client, session: Session) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Both",
+            "last_name": "Choices",
+            "gender": "FEMALE",
+            "family_id": "family-existing",
+            "suburb": "Carlton",
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert "family_id or suburb" in response.json()["detail"][0]["msg"]
+
+
+def test_register_without_family_id_creates_family(authz_client, session: Session) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "New",
+            "last_name": "Family",
+            "gender": "FEMALE",
+            "suburb": "Carlton",
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    family_rows = session.exec(select(Family)).all()
+    assert len(family_rows) == 1
+    links = session.exec(
+        select(FamilySangat).where(FamilySangat.family_id == family_rows[0].id)
+    ).all()
+    assert len(links) == 1
+
+
+def test_register_with_invalid_or_wrong_centre_family_is_rejected(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    other = Centre(name="Other Centre", code="OTH", state="VIC")
+    session.add(other)
+    session.commit()
+    session.refresh(other)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    family = Family(centre_id=other.id, suburb="Carlton")
+    session.add(family)
+    session.commit()
+    session.refresh(family)
+
+    invalid = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Invalid",
+            "last_name": "Family",
+            "gender": "FEMALE",
+            "family_id": "00000000-0000-7000-8000-000000000001",
+            "status": "Pipeline",
+        },
+    )
+    wrong_centre = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Wrong",
+            "last_name": "Centre",
+            "gender": "FEMALE",
+            "family_id": family.id,
+            "status": "Pipeline",
+        },
+    )
+
+    assert invalid.status_code == 422, invalid.text
+    assert wrong_centre.status_code == 422, wrong_centre.text
+    assert invalid.json()["detail"] == "family_id must reference a family in the selected centre."
+    assert wrong_centre.json()["detail"] == invalid.json()["detail"]
+
+
 def test_status_change_rejects_open_attendance_without_checkout(authz_client, session: Session):
     centre = _make_centre(session)
     user = _make_user(session)

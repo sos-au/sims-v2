@@ -515,7 +515,41 @@ class SevadarRegister(SQLModel):
     Weekday availability is retired (Decision 028).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "allOf": [
+                {
+                    "if": {
+                        "anyOf": [
+                            {"not": {"required": ["sangat_id"]}},
+                            {"properties": {"sangat_id": {"type": "null"}}},
+                        ]
+                    },
+                    "then": {
+                        "oneOf": [
+                            {
+                                "required": ["family_id"],
+                                "properties": {
+                                    "family_id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": r"^\S+$",
+                                    }
+                                },
+                                "not": {"required": ["suburb"]},
+                            },
+                            {
+                                "required": ["suburb"],
+                                "properties": {"suburb": {"type": "string", "minLength": 1}},
+                                "not": {"required": ["family_id"]},
+                            },
+                        ]
+                    },
+                }
+            ]
+        },
+    )
 
     _check_first_name = field_validator("first_name")(require_text("First name"))
     _check_last_name = field_validator("last_name")(require_text("Family name"))
@@ -530,6 +564,12 @@ class SevadarRegister(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     suburb: Optional[str] = None
+    family_id: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        regex=r"^\S+$",
+        schema_extra={"pattern": r"^\S+$"},
+    )
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     email: Optional[str] = None
@@ -567,6 +607,18 @@ class SevadarRegister(SQLModel):
                     and not isinstance(item["decision"], str)
                 ):
                     raise ValueError("Emergency contact decisions must be strings")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_family_choice(self) -> "SevadarRegister":
+        if self.sangat_id is not None:
+            return self
+        has_family_id = bool((self.family_id or "").strip())
+        has_suburb = bool((self.suburb or "").strip())
+        if has_family_id and has_suburb:
+            raise ValueError("Provide family_id or suburb, not both.")
+        if not has_family_id and not has_suburb:
+            raise ValueError("family_id or suburb is required.")
         return self
 
 
@@ -2348,8 +2400,22 @@ def register_sevadar(
     selected_duplicate = None
     selected_updates: dict[str, object] = {}
     emergency_contacts_for_insert: list[dict[str, object]] | None = None
+    selected_family_id = body.family_id
+    selected_family_suburb = body.suburb
     if body.sangat_id is None:
         _assert_qr_write_access(access, body.centre_id)
+    if body.sangat_id is None and selected_family_id:
+        family_row = db.execute(
+            text("SELECT suburb FROM family WHERE id = :family_id AND centre_id = :centre_id"),
+            {"family_id": selected_family_id, "centre_id": body.centre_id},
+        ).first()
+        if family_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="family_id must reference a family in the selected centre.",
+            )
+        selected_family_suburb = family_row[0]
+    if body.sangat_id is None:
         duplicate_candidates = find_duplicate_candidates(
             db,
             {
@@ -2357,7 +2423,7 @@ def register_sevadar(
                 "last_name": body.last_name,
                 "mobile": body.mobile,
                 "email": body.email,
-                "suburb": body.suburb,
+                "suburb": selected_family_suburb,
                 "emergency_contacts": [
                     item.model_dump() for item in (body.emergency_contacts or [])
                 ],
@@ -2548,7 +2614,7 @@ def register_sevadar(
                 )
     else:
         _assert_qr_write_access(access, body.centre_id)
-        if not body.suburb or not str(body.suburb).strip():
+        if not selected_family_id and (not body.suburb or not str(body.suburb).strip()):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="suburb is required when creating a new sangat person (household address).",
@@ -2584,20 +2650,23 @@ def register_sevadar(
             writer_id=f"api:{current_user.id}",
             created_by=current_user.id,
         )
-        family_id = create_family(
-            db,
-            centre_id=sangat_centre_id,
-            suburb=str(body.suburb),
-            actor_id=current_user.id,
-        )
-        allocate_human_reference_for_request(
-            db,
-            entity_type="family",
-            entity_uuid=family_id,
-            centre_id=sangat_centre_id,
-            writer_id=f"api:{current_user.id}",
-            created_by=current_user.id,
-        )
+        if selected_family_id:
+            family_id = selected_family_id
+        else:
+            family_id = create_family(
+                db,
+                centre_id=sangat_centre_id,
+                suburb=str(body.suburb),
+                actor_id=current_user.id,
+            )
+            allocate_human_reference_for_request(
+                db,
+                entity_type="family",
+                entity_uuid=family_id,
+                centre_id=sangat_centre_id,
+                writer_id=f"api:{current_user.id}",
+                created_by=current_user.id,
+            )
         link_sangat_to_family(
             db,
             sangat_id=sangat_id,

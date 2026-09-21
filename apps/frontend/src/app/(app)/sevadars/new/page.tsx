@@ -32,9 +32,10 @@ import type {
   DuplicateCandidate,
   DuplicateReviewInput,
 } from "@/lib/duplicate-matching-api";
-import { useSangat } from "@/lib/sangat-api";
+import { useFamilies, useSangat } from "@/lib/sangat-api";
+import { familyOptionLabel } from "@/lib/family-utils";
 import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
-import type { SangatDetail } from "@/lib/api-types";
+import type { FamilyItem, SangatDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
 import {
   buildEmergencyContactPayload,
@@ -55,6 +56,8 @@ const inputStyle: React.CSSProperties = {
   outline: "none",
   width: "100%",
 };
+const FAMILY_OPTION_LIMIT = 50;
+type FamilyMode = "existing" | "new";
 
 /** One editable certificate row in local form state. */
 interface CertRow {
@@ -267,6 +270,50 @@ function AddSevadarForm({
     isError: languagesError,
   } = useLanguageCatalog();
   const { data: certCatalog = [] } = useCertTypeCatalog(centreId);
+  const [familySearchInput, setFamilySearchInput] = React.useState("");
+  const [familySearch, setFamilySearch] = React.useState("");
+  const [familyMode, setFamilyMode] = React.useState<FamilyMode>("new");
+  const [familyId, setFamilyId] = React.useState("");
+  const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
+    null,
+  );
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(
+      () => setFamilySearch(familySearchInput.trim()),
+      250,
+    );
+    return () => window.clearTimeout(timer);
+  }, [familySearchInput]);
+
+  const {
+    data: families = [],
+    isFetching: familyLookupFetching,
+    isError: familyLookupError,
+    refetch: retryFamilyLookup,
+  } = useFamilies({
+    centreId: sangatId ? null : centreId,
+    search: familySearch,
+    limit: FAMILY_OPTION_LIMIT,
+  });
+  const familyOptions =
+    selectedFamily &&
+    selectedFamily.centre_id === centreId &&
+    !families.some((family) => family.id === selectedFamily.id)
+      ? [selectedFamily, ...families]
+      : families;
+  const selectedFamilyForCentre =
+    selectedFamily?.centre_id === centreId ? selectedFamily : null;
+  const currentFamilyMode: FamilyMode =
+    familyMode === "existing" && selectedFamilyForCentre ? "existing" : "new";
+  const currentFamilyId =
+    selectedFamilyForCentre && familyId === selectedFamilyForCentre.id
+      ? familyId
+      : "";
+  const familyLookupPending =
+    !sangatId &&
+    (familySearchInput.trim() !== familySearch || familyLookupFetching);
+  const familySelectDisabled = !!familyLookupError || familyLookupPending;
 
   // "Create sevadar" launched from a sangat profile pre-fills from that person
   // and links new sevadar to them (no duplicate sangat row).
@@ -330,12 +377,17 @@ function AddSevadarForm({
 
   const removeOtherContact = (key: string) =>
     setOtherContacts((cur) => cur.filter((row) => row.key !== key));
+  const familySelectionReady =
+    !!sangatId ||
+    (currentFamilyMode === "existing"
+      ? !!currentFamilyId && !familyLookupError
+      : !!(form.suburb ?? "").trim());
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
     !!(form.last_name ?? "").trim() &&
     !!form.gender &&
-    (!!sangatId || !!(form.suburb ?? "").trim());
+    familySelectionReady;
 
   const onSave = () => {
     setSubmitError(null);
@@ -359,6 +411,17 @@ function AddSevadarForm({
       return toast.error("Family name is required");
     if (!form.gender) return toast.error("Gender is required");
     if (!form.status) return toast.error("Status is required");
+    if (!sangatId) {
+      if (currentFamilyMode === "existing") {
+        if (familyLookupError)
+          return toast.error(
+            "Existing family lookup unavailable. Retry before selecting a family.",
+          );
+        if (!currentFamilyId) return toast.error("Select an existing family.");
+      } else if (!(form.suburb ?? "").trim()) {
+        return toast.error("Suburb is required for a new family.");
+      }
+    }
     // The rest complete a full application and are only demanded for Active;
     // a Pipeline or Blocked record may legitimately leave them blank.
     if (form.status === "Active") {
@@ -374,6 +437,12 @@ function AddSevadarForm({
     }
     const payload: SevadarRegister = {
       ...form,
+      ...(sangatId || currentFamilyMode === "new"
+        ? { suburb: form.suburb }
+        : { suburb: undefined }),
+      ...(!sangatId && currentFamilyMode === "existing"
+        ? { family_id: currentFamilyId }
+        : { family_id: undefined }),
       title: form.title || null,
       sangat_id: sangatId ?? undefined,
       centre_id: centreId,
@@ -584,18 +653,137 @@ function AddSevadarForm({
               onChange={(e) => set("email", e.target.value)}
             />
           </Field>
-          <Field label="Suburb" required>
-            <SuburbInput
-              value={form.suburb ?? ""}
-              onChange={(v) => set("suburb", v)}
-              state={centre?.state}
-              required
-              placeholder="Select a suburb"
-              style={inputStyle}
-            />
-          </Field>
         </div>
       </div>
+      {!sangatId ? (
+        <div className="card card-pad" style={{ marginBottom: 16 }}>
+          <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
+            Household
+          </h2>
+          <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
+            Join an existing family or create a new one-person family.
+          </p>
+          <div className="task8-form-grid">
+            <Field label="Find existing family">
+              <input
+                style={inputStyle}
+                maxLength={100}
+                aria-label="Find existing family"
+                value={familySearchInput}
+                onChange={(e) => {
+                  setFamilySearchInput(e.target.value);
+                  if (currentFamilyMode === "existing") {
+                    setFamilyMode("new");
+                    setFamilyId("");
+                    setSelectedFamily(null);
+                  }
+                }}
+                placeholder="Search suburb or member name"
+              />
+            </Field>
+            <Field label="Family" required>
+              <select
+                style={inputStyle}
+                aria-label="Family selection"
+                disabled={familySelectDisabled}
+                value={
+                  currentFamilyMode === "new" ? "__new__" : currentFamilyId
+                }
+                onChange={(e) => {
+                  if (e.target.value === "__new__") {
+                    setFamilyMode("new");
+                    setFamilyId("");
+                    setSelectedFamily(null);
+                  } else {
+                    const family = familyOptions.find(
+                      (item) => item.id === e.target.value,
+                    );
+                    setFamilyMode("existing");
+                    setFamilyId(e.target.value);
+                    setSelectedFamily(family ?? null);
+                    setFamilySearchInput("");
+                    setFamilySearch("");
+                  }
+                }}
+              >
+                <option value="__new__">Create new one-person family…</option>
+                <option value="" disabled={currentFamilyMode === "existing"}>
+                  Select an existing family…
+                </option>
+                {familyOptions.map((family) => (
+                  <option key={family.id} value={family.id}>
+                    {familyOptionLabel(family)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {!familyLookupError && familySearch ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
+              {familyLookupPending
+                ? "Searching families…"
+                : `${families.length} famil${families.length === 1 ? "y" : "ies"} match — pick one above`}
+            </p>
+          ) : null}
+          {familyLookupError ? (
+            <div
+              className="row"
+              style={{ gap: 10, alignItems: "center", marginTop: 10 }}
+            >
+              <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+                Existing family lookup unavailable. Retry before selecting an
+                existing family.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void retryFamilyLookup()}
+              >
+                Retry lookup
+              </button>
+            </div>
+          ) : null}
+          {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
+              Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
+              more.
+            </p>
+          ) : null}
+          {currentFamilyMode === "new" ? (
+            <div style={{ marginTop: 14 }}>
+              <Field label="Suburb" required>
+                <SuburbInput
+                  value={form.suburb ?? ""}
+                  onChange={(v) => set("suburb", v)}
+                  state={centre?.state}
+                  required
+                  placeholder="Select a suburb"
+                  style={inputStyle}
+                />
+              </Field>
+            </div>
+          ) : (
+            <div style={{ marginTop: 14 }}>
+              <div
+                className="faint"
+                style={{ fontSize: 12.5, marginBottom: 4 }}
+              >
+                Suburb
+              </div>
+              <div
+                style={{
+                  ...inputStyle,
+                  background: "var(--paper-2)",
+                  minHeight: 40,
+                }}
+                aria-label="Selected family suburb"
+              >
+                {selectedFamily?.suburb || "No suburb recorded"}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : null}
       {/* 2. Parent and other emergency contacts */}
 
       <SevadarContactFields

@@ -7314,6 +7314,8 @@ export interface components {
             email?: string | null;
             /** Emergency Contacts */
             emergency_contacts?: components["schemas"]["EmergencyContactEdit"][] | null;
+            /** Family Id */
+            family_id?: string | null;
             /** First Name */
             first_name: string;
             gender: components["schemas"]["GenderEnum"];
@@ -7348,7 +7350,7 @@ export interface components {
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-        };
+        } & unknown;
         /**
          * SevadarStatus
          * @enum {string}
