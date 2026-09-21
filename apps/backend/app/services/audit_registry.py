@@ -1107,6 +1107,21 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Update sevadar document type reference row",
         ),
         _action(
+            "suburb.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create suburb reference row",
+        ),
+        _action(
+            "suburb.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update suburb reference row",
+        ),
+        _action(
+            "suburb.delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete suburb reference row",
+        ),
+        _action(
             "auth.login",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -1829,6 +1844,21 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.sevadar_documents:update_document_type",
         status=CoverageStatus.COVERED,
         action_codes=("document_type.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.suburbs:create_suburb",
+        status=CoverageStatus.COVERED,
+        action_codes=("suburb.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.suburbs:update_suburb",
+        status=CoverageStatus.COVERED,
+        action_codes=("suburb.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.suburbs:delete_suburb",
+        status=CoverageStatus.COVERED,
+        action_codes=("suburb.delete",),
     ),
     CoverageEntry(
         site="app.services.local_auth:create_session",
