@@ -62,6 +62,13 @@ const CARDS: SettingsCard[] = [
     perm: "document_type.manage",
   },
   {
+    href: "/settings/suburbs",
+    icon: "mapPin",
+    title: "Suburbs",
+    desc: "Maintain the canonical suburb and postcode list used by member addresses.",
+    perm: "suburb.manage",
+  },
+  {
     href: "/settings/certificate-types",
     icon: "id",
     title: "Certificate types",

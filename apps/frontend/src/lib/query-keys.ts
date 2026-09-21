@@ -365,6 +365,8 @@ export const queryKeys = {
     eventTypes: ["seva-area-event-types"] as const,
   },
   suburbs: (state: string) => ["suburbs", state] as const,
+  suburbsManage: (state: string) => ["suburbs-manage", state] as const,
+  suburbsManageAll: ["suburbs-manage"] as const,
   certificateTypes: (
     centreId: string | null | undefined,
     includeInactive: boolean,
