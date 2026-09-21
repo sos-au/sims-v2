@@ -2927,11 +2927,47 @@ export interface paths {
         /** List Suburbs */
         get: operations["list_suburbs_api_v1_suburbs_get"];
         put?: never;
+        /** Create Suburb */
+        post: operations["create_suburb_api_v1_suburbs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suburbs/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manage Suburbs */
+        get: operations["manage_suburbs_api_v1_suburbs_manage_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suburbs/{suburb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Suburb */
+        delete: operations["delete_suburb_api_v1_suburbs__suburb_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Suburb */
+        patch: operations["update_suburb_api_v1_suburbs__suburb_id__patch"];
         trace?: never;
     };
     "/api/v1/temporary-subjects": {
@@ -7446,6 +7482,25 @@ export interface components {
             simsv1_sevadar_id?: number | null;
             status: components["schemas"]["SevadarStatus"];
         };
+        /** SuburbCreate */
+        SuburbCreate: {
+            /** Name */
+            name: string;
+            /** Postcode */
+            postcode?: string | null;
+            state: components["schemas"]["AustralianState"];
+        };
+        /** SuburbManageOption */
+        SuburbManageOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Postcode */
+            postcode?: string | null;
+            /** State */
+            state: string;
+        };
         /** SuburbOption */
         SuburbOption: {
             /** Name */
@@ -7454,6 +7509,13 @@ export interface components {
             postcode?: string | null;
             /** State */
             state: string;
+        };
+        /** SuburbUpdate */
+        SuburbUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Postcode */
+            postcode?: string | null;
         };
         /** TemporaryBearerResolveRequest */
         TemporaryBearerResolveRequest: {
@@ -14738,6 +14800,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuburbOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_suburb_api_v1_suburbs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuburbCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuburbManageOption"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manage_suburbs_api_v1_suburbs_manage_get: {
+        parameters: {
+            query?: {
+                /** @description Filter to a state, e.g. VIC */
+                state?: components["schemas"]["AustralianState"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuburbManageOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_suburb_api_v1_suburbs__suburb_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suburb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_suburb_api_v1_suburbs__suburb_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suburb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuburbUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuburbManageOption"];
                 };
             };
             /** @description Validation Error */

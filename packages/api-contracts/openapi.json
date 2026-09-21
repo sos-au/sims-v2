@@ -14099,6 +14099,71 @@
         "title": "SevdarRead",
         "type": "object"
       },
+      "SuburbCreate": {
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "maxLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AustralianState"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "SuburbCreate",
+        "type": "object"
+      },
+      "SuburbManageOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "id"
+        ],
+        "title": "SuburbManageOption",
+        "type": "object"
+      },
       "SuburbOption": {
         "properties": {
           "name": {
@@ -14126,6 +14191,37 @@
           "state"
         ],
         "title": "SuburbOption",
+        "type": "object"
+      },
+      "SuburbUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "maxLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          }
+        },
+        "title": "SuburbUpdate",
         "type": "object"
       },
       "TemporaryBearerResolveRequest": {
@@ -28752,6 +28848,185 @@
           }
         },
         "summary": "List Suburbs",
+        "tags": [
+          "suburbs"
+        ]
+      },
+      "post": {
+        "operationId": "create_suburb_api_v1_suburbs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuburbCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuburbManageOption"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Suburb",
+        "tags": [
+          "suburbs"
+        ]
+      }
+    },
+    "/api/v1/suburbs/manage": {
+      "get": {
+        "operationId": "manage_suburbs_api_v1_suburbs_manage_get",
+        "parameters": [
+          {
+            "description": "Filter to a state, e.g. VIC",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AustralianState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to a state, e.g. VIC",
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SuburbManageOption"
+                  },
+                  "title": "Response Manage Suburbs Api V1 Suburbs Manage Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manage Suburbs",
+        "tags": [
+          "suburbs"
+        ]
+      }
+    },
+    "/api/v1/suburbs/{suburb_id}": {
+      "delete": {
+        "operationId": "delete_suburb_api_v1_suburbs__suburb_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "suburb_id",
+            "required": true,
+            "schema": {
+              "title": "Suburb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Suburb",
+        "tags": [
+          "suburbs"
+        ]
+      },
+      "patch": {
+        "operationId": "update_suburb_api_v1_suburbs__suburb_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "suburb_id",
+            "required": true,
+            "schema": {
+              "title": "Suburb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuburbUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuburbManageOption"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Suburb",
         "tags": [
           "suburbs"
         ]
