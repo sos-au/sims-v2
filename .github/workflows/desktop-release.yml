@@ -43,8 +43,8 @@ jobs:
           test "$REF_PROTECTED" = "true"
           tag_sha=$(git rev-parse "$GITHUB_REF^{commit}")
           test "$tag_sha" = "$SOURCE_SHA"
-          git fetch origin main --no-tags --depth=1
-          git merge-base --is-ancestor "$tag_sha" origin/main
+          git fetch origin release --no-tags --depth=1
+          git merge-base --is-ancestor "$tag_sha" origin/release
           printf 'source_sha=%s\n' "$tag_sha" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
