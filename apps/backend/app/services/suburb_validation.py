@@ -47,7 +47,7 @@ def validate_suburb(
     if canonical is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Select a suburb from the canonical list for the selected state.",
+            detail="Suburb must be on the canonical list for the selected state.",
         )
     return canonical
 
