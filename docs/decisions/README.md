@@ -39,6 +39,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`031-family-owned-household-address.md`](031-family-owned-household-address.md)
 - [`032-retire-sevadar-skills.md`](032-retire-sevadar-skills.md)
 - [`033-sevadar-attendance-corrections.md`](033-sevadar-attendance-corrections.md)
+- [`034-develop-and-release-branch-model.md`](034-develop-and-release-branch-model.md)
 
 ## Decision States
 
@@ -66,7 +67,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Identity, access and site scope | 001, 012, 014, 017, 018 |
 | Database, time, schema and dependencies | 002, 007, 013, 019, 023 |
 | Parity and product sequencing | 003, 031 |
-| Fixtures, repositories, packaging and releases | 004, 008, 009 |
+| Fixtures, repositories, packaging and releases | 004, 008, 009, 034 |
 | Identifiers, QR and cards | 005, 006, 015, 017, 020, 021, 022 |
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
 | Attendance and temporary subjects | 012, 015, 016, 017, 022, 024, 033 |
