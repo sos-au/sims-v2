@@ -136,14 +136,11 @@ export default function SuburbsSettingsPage() {
 
       <form
         onSubmit={handleCreate}
-        className="card card-pad"
+        className="card card-pad suburb-create-panel"
         style={{ marginBottom: 18 }}
       >
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", alignItems: "end" }}
-        >
-          <label style={{ display: "grid", gap: 5, minWidth: 220 }}>
+        <div className="suburb-create-form">
+          <label className="suburb-create-field">
             <span className="label">Suburb name</span>
             <input
               aria-label="Suburb name"
@@ -155,7 +152,7 @@ export default function SuburbsSettingsPage() {
               maxLength={100}
             />
           </label>
-          <label style={{ display: "grid", gap: 5, minWidth: 230 }}>
+          <label className="suburb-create-field">
             <span className="label">State or territory</span>
             <select
               aria-label="State or territory"
@@ -172,7 +169,7 @@ export default function SuburbsSettingsPage() {
               ))}
             </select>
           </label>
-          <label style={{ display: "grid", gap: 5, width: 130 }}>
+          <label className="suburb-create-field">
             <span className="label">Postcode</span>
             <input
               aria-label="Postcode"
@@ -189,14 +186,14 @@ export default function SuburbsSettingsPage() {
             />
           </label>
           <button
-            className="btn btn-primary"
+            className="btn btn-primary suburb-create-action"
             type="submit"
             disabled={create.isPending || !name.trim()}
           >
             {create.isPending ? "Adding…" : "Add suburb"}
           </button>
         </div>
-        <p className="faint" style={{ margin: "10px 0 0", fontSize: 12 }}>
+        <p className="faint suburb-create-help">
           A suburb can appear once per state. Leave postcode blank only when the
           catalogue has no postcode for that suburb.
         </p>
@@ -204,7 +201,7 @@ export default function SuburbsSettingsPage() {
 
       <div className="card" style={{ overflowX: "auto" }}>
         <div
-          className="row"
+          className="row suburb-list-header"
           style={{
             padding: "14px 16px",
             gap: 12,
@@ -220,7 +217,7 @@ export default function SuburbsSettingsPage() {
               Changes apply to new and updated household addresses.
             </p>
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <label className="suburb-filter-control">
             <span className="label">Filter</span>
             <select
               aria-label="Filter suburbs by state"

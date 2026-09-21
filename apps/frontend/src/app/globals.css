@@ -2551,6 +2551,88 @@ h2.sec,
 .field-sheet-list .field-sheet-list-footer-link a {
   color: var(--field-teal-dark) !important;
 }
+.suburb-create-form {
+  display: grid;
+  grid-template-columns:
+    minmax(220px, 1.2fr)
+    minmax(220px, 1.2fr)
+    minmax(160px, 0.7fr)
+    auto;
+  align-items: end;
+  gap: 14px;
+}
+.suburb-create-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.suburb-create-field .label {
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.suburb-create-field input,
+.suburb-create-field select {
+  box-sizing: border-box;
+  width: 100%;
+}
+.suburb-create-field input:focus,
+.suburb-create-field select:focus {
+  border-color: var(--field-teal) !important;
+  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: none;
+}
+.suburb-create-action {
+  align-self: end;
+  min-width: max-content;
+}
+.suburb-create-help {
+  max-width: 75ch;
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+.suburb-list-header > div:first-child,
+.suburb-filter-control {
+  min-width: 0;
+}
+.suburb-filter-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .suburb-list-header {
+    align-items: stretch !important;
+    flex-direction: column;
+  }
+  .suburb-filter-control {
+    justify-content: space-between;
+  }
+  .suburb-filter-control select {
+    flex: 1 1 auto;
+    min-width: 0 !important;
+  }
+}
+
+@media (max-width: 1100px) {
+  .suburb-create-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .suburb-create-action {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 600px) {
+  .suburb-create-form {
+    grid-template-columns: 1fr;
+  }
+  .suburb-create-action {
+    width: 100%;
+  }
+}
 
 .section-register {
   overflow: hidden;
