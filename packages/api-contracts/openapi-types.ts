@@ -7350,7 +7350,7 @@ export interface components {
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-        };
+        } & unknown;
         /**
          * SevadarStatus
          * @enum {string}

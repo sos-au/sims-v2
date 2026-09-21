@@ -515,7 +515,41 @@ class SevadarRegister(SQLModel):
     Weekday availability is retired (Decision 028).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "allOf": [
+                {
+                    "if": {
+                        "anyOf": [
+                            {"not": {"required": ["sangat_id"]}},
+                            {"properties": {"sangat_id": {"type": "null"}}},
+                        ]
+                    },
+                    "then": {
+                        "oneOf": [
+                            {
+                                "required": ["family_id"],
+                                "properties": {
+                                    "family_id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": r"^\S+$",
+                                    }
+                                },
+                                "not": {"required": ["suburb"]},
+                            },
+                            {
+                                "required": ["suburb"],
+                                "properties": {"suburb": {"type": "string", "minLength": 1}},
+                                "not": {"required": ["family_id"]},
+                            },
+                        ]
+                    },
+                }
+            ]
+        },
+    )
 
     _check_first_name = field_validator("first_name")(require_text("First name"))
     _check_last_name = field_validator("last_name")(require_text("Family name"))
@@ -2366,8 +2400,22 @@ def register_sevadar(
     selected_duplicate = None
     selected_updates: dict[str, object] = {}
     emergency_contacts_for_insert: list[dict[str, object]] | None = None
+    selected_family_id = body.family_id
+    selected_family_suburb = body.suburb
     if body.sangat_id is None:
         _assert_qr_write_access(access, body.centre_id)
+    if body.sangat_id is None and selected_family_id:
+        family_row = db.execute(
+            text("SELECT suburb FROM family WHERE id = :family_id AND centre_id = :centre_id"),
+            {"family_id": selected_family_id, "centre_id": body.centre_id},
+        ).first()
+        if family_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="family_id must reference a family in the selected centre.",
+            )
+        selected_family_suburb = family_row[0]
+    if body.sangat_id is None:
         duplicate_candidates = find_duplicate_candidates(
             db,
             {
@@ -2375,7 +2423,7 @@ def register_sevadar(
                 "last_name": body.last_name,
                 "mobile": body.mobile,
                 "email": body.email,
-                "suburb": body.suburb,
+                "suburb": selected_family_suburb,
                 "emergency_contacts": [
                     item.model_dump() for item in (body.emergency_contacts or [])
                 ],
@@ -2566,18 +2614,7 @@ def register_sevadar(
                 )
     else:
         _assert_qr_write_access(access, body.centre_id)
-        selected_family_id = body.family_id
-        if selected_family_id:
-            family_row = db.execute(
-                text("SELECT id FROM family WHERE id = :family_id AND centre_id = :centre_id"),
-                {"family_id": selected_family_id, "centre_id": body.centre_id},
-            ).first()
-            if family_row is None:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="family_id must reference a family in the selected centre.",
-                )
-        elif not body.suburb or not str(body.suburb).strip():
+        if not selected_family_id and (not body.suburb or not str(body.suburb).strip()):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="suburb is required when creating a new sangat person (household address).",

@@ -312,11 +312,8 @@ function AddSevadarForm({
       : "";
   const familyLookupPending =
     !sangatId &&
-    !!centreId &&
-    familyLookupFetching &&
-    familyOptions.length === 0;
-  const familySelectDisabled =
-    !!familyLookupError || (familyLookupPending && familyOptions.length === 0);
+    (familySearchInput.trim() !== familySearch || familyLookupFetching);
+  const familySelectDisabled = !!familyLookupError || familyLookupPending;
 
   // "Create sevadar" launched from a sangat profile pre-fills from that person
   // and links new sevadar to them (no duplicate sangat row).

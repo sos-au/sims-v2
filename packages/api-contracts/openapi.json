@@ -13215,6 +13215,65 @@
       },
       "SevadarRegister": {
         "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "not": {
+                    "required": [
+                      "sangat_id"
+                    ]
+                  }
+                },
+                {
+                  "properties": {
+                    "sangat_id": {
+                      "type": "null"
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "oneOf": [
+                {
+                  "not": {
+                    "required": [
+                      "suburb"
+                    ]
+                  },
+                  "properties": {
+                    "family_id": {
+                      "minLength": 1,
+                      "pattern": "^\\S+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "family_id"
+                  ]
+                },
+                {
+                  "not": {
+                    "required": [
+                      "family_id"
+                    ]
+                  },
+                  "properties": {
+                    "suburb": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "suburb"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
         "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. This path creates a sangat person, so it\ncarries the same required identity fields as the Add sangat form:\n``centre_id``, ``first_name``, ``last_name`` and ``gender``. Everything\nelse (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {

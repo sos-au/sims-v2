@@ -190,6 +190,48 @@ def test_register_with_family_id_links_existing_family_without_creating_one(
     assert len(links) == 1
 
 
+def test_register_existing_family_uses_family_suburb_for_duplicate_matching(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    centre.duplicate_match_threshold = 100
+    session.add(centre)
+    session.commit()
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    candidate = Sangat(
+        centre_id=centre.id,
+        first_name="Exact",
+        last_name="Match",
+        mobile="0400111222",
+        gender=GenderEnum.FEMALE,
+    )
+    family = Family(centre_id=centre.id, suburb="Carlton")
+    session.add_all([candidate, family])
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=candidate.id))
+    session.commit()
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Exact",
+            "last_name": "Match",
+            "gender": "FEMALE",
+            "mobile": "0400111222",
+            "family_id": family.id,
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "DUPLICATE_REVIEW_REQUIRED"
+    assert detail["candidates"][0]["score"] == 100
+
+
 def test_register_with_family_id_and_suburb_is_rejected(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session)
