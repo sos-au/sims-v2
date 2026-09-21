@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Field, SQLModel, select
 
@@ -111,6 +111,17 @@ def create_suburb(
     body: SuburbCreate,
 ) -> SuburbManageOption:
     name = _clean_name(body.name)
+    existing = db.exec(
+        select(Suburb).where(
+            func.lower(Suburb.name) == name.lower(),
+            Suburb.state == body.state,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A suburb with this name already exists in the selected state.",
+        )
     postcode = _clean_postcode(body.postcode)
     suburb = Suburb(
         name=name,
@@ -169,6 +180,18 @@ def update_suburb(
         suburb.name = _clean_name(updates["name"])
     if "postcode" in updates:
         suburb.postcode = _clean_postcode(updates["postcode"])
+    conflict = db.exec(
+        select(Suburb).where(
+            func.lower(Suburb.name) == suburb.name.lower(),
+            Suburb.state == suburb.state,
+            Suburb.id != suburb.id,
+        )
+    ).first()
+    if conflict is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A suburb with this name already exists in the selected state.",
+        )
     suburb.updated_by = current_user.id
     db.add(suburb)
     try:
