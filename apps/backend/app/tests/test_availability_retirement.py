@@ -61,7 +61,7 @@ _CONSUMER_MODULES = [
 
 
 def _make_centre(session: Session) -> Centre:
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.commit()
     session.refresh(centre)
