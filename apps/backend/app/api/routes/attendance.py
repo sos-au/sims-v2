@@ -75,11 +75,14 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
 
 
 def _resolve_ops_centre_id(db, sevadar_id: str, requested: str | None) -> str:
-    """Resolve ops centre for attendance: requested (validated) or home."""
+    """Resolve attendance centre: explicit request, deployment, then home."""
     home = sevadar_home_centre_id(db, sevadar_id)
     if home is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
-    ops = requested or home
+    deployment = db.execute(
+        text("SELECT centre_id FROM database_centre WHERE singleton = 1")
+    ).scalar()
+    ops = requested or deployment or home
     assert_sevadar_may_operate_at(db, sevadar_id=sevadar_id, centre_id=ops)
     return ops
 

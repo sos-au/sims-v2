@@ -31,6 +31,10 @@ from app.models.identifier_alias import (
     IdentifierType,
 )
 from app.services.attendance_reconciliation import purge_expired_intake_data
+from app.services.correct_attendance import (
+    CorrectAttendanceError,
+    correct_attendance_rows,
+)
 from app.services.identifiers import (
     ENTITY_PREFIXES,
     SIMSV1_STATE_PREFIXES,
@@ -406,10 +410,41 @@ def backfill_identifiers(*, requested_code: str, apply: bool) -> int:
     return 0
 
 
+def _run_correct_attendance(db: Session) -> int:
+    try:
+        return correct_attendance_rows(db)
+    except CorrectAttendanceError as exc:
+        db.rollback()
+        raise CliError(str(exc)) from exc
+
+
+def correct_attendance_command() -> int:
+    engine = create_cli_engine(current_db_url())
+    try:
+        with Session(engine) as db:
+            corrected = _run_correct_attendance(db)
+    except CliError:
+        raise
+    except Exception as exc:
+        raise CliError(str(exc)) from exc
+    finally:
+        engine.dispose()
+
+    if corrected:
+        print(f"{corrected} rows corrected")
+    else:
+        print("0 rows needed correction")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("verify-test-database")
+    subparsers.add_parser(
+        "correct-attendance",
+        help="correct attendance centres and timezone-derived timestamps",
+    )
     backfill_parser = subparsers.add_parser(
         "backfill-identifiers", help="allocate database-centre human references"
     )
@@ -438,6 +473,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "verify-test-database":
             return verify_test_database()
+        if args.command == "correct-attendance":
+            return correct_attendance_command()
         if args.command == "backfill-identifiers":
             return backfill_identifiers(
                 requested_code=args.database_centre,
