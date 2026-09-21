@@ -10,6 +10,7 @@ from app.models.base import new_uuid
 from app.models.centre import AustralianState
 from app.services import audit_service
 from app.services.people_search import build_search_clauses
+from app.services.suburb_validation import validate_suburb
 
 
 def normalize_suburb(suburb: str | None) -> str:
@@ -114,7 +115,15 @@ def create_family(
     """Insert a family row with required suburb. Does not commit."""
     suburb_val = normalize_suburb(suburb)
     state_val = parse_optional_state(state)
-    postcode_val = (postcode or "").strip() or None
+    if state_val is None:
+        centre_state = db.execute(
+            text("SELECT state FROM centre WHERE id = :cid"),
+            {"cid": centre_id},
+        ).scalar_one_or_none()
+        state_val = parse_optional_state(centre_state)
+    canonical = validate_suburb(db, suburb=suburb_val, state=state_val)
+    suburb_val = canonical.name
+    postcode_val = canonical.postcode
     family_id = new_uuid()
     db.execute(
         text(
@@ -237,15 +246,22 @@ def set_family_suburb_for_sangat(
     centre_id: str,
     suburb: str,
     actor_id: str,
+    state: str | AustralianState | None = None,
 ) -> None:
-    """Update linked family suburb, or mint a family when orphan (legacy bridge)."""
+    """Update linked family suburb, or mint a family when orphan."""
     suburb_val = normalize_suburb(suburb)
     link = db.execute(
         text("SELECT family_id FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
         {"sid": sangat_id},
     ).first()
     if link is None:
-        family_id = create_family(db, centre_id=centre_id, suburb=suburb_val, actor_id=actor_id)
+        family_id = create_family(
+            db,
+            centre_id=centre_id,
+            suburb=suburb_val,
+            state=state,
+            actor_id=actor_id,
+        )
         from app.services.identifiers import allocate_human_reference_for_request
 
         allocate_human_reference_for_request(
@@ -265,15 +281,31 @@ def set_family_suburb_for_sangat(
         )
         return
     family_id = link[0]
-    old = db.execute(text("SELECT suburb FROM family WHERE id = :fid"), {"fid": family_id}).first()
+    old = db.execute(
+        text("SELECT suburb, state, postcode FROM family WHERE id = :fid"),
+        {"fid": family_id},
+    ).first()
+    if old is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Family household not found.",
+        )
+    canonical = validate_suburb(db, suburb=suburb_val, state=old[1])
+    suburb_val = canonical.name
+    postcode_val = canonical.postcode
     db.execute(
         text(
-            "UPDATE family SET suburb = :suburb, updated_by = :uid, "
-            "updated_at = CURRENT_TIMESTAMP WHERE id = :fid"
+            "UPDATE family SET suburb = :suburb, postcode = :postcode, "
+            "updated_by = :uid, updated_at = CURRENT_TIMESTAMP WHERE id = :fid"
         ),
-        {"suburb": suburb_val, "uid": actor_id, "fid": family_id},
+        {
+            "suburb": suburb_val,
+            "postcode": postcode_val,
+            "uid": actor_id,
+            "fid": family_id,
+        },
     )
-    if old and old[0] != suburb_val:
+    if old[0] != suburb_val:
         audit_service.record_registered(
             db,
             action="family.update",
@@ -284,4 +316,16 @@ def set_family_suburb_for_sangat(
             field="suburb",
             old_value=old[0],
             new_value=suburb_val,
+        )
+    if old[2] != postcode_val:
+        audit_service.record_registered(
+            db,
+            action="family.update",
+            entity_type="family",
+            entity_id=family_id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+            field="postcode",
+            old_value=old[2],
+            new_value=postcode_val,
         )
