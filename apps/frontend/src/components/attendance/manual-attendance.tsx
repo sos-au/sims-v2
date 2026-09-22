@@ -10,11 +10,11 @@
  */
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { fileUrl } from "@/lib/api";
-import { formatApiError } from "@/lib/api-error";
 import { useRecordAttendance } from "@/lib/attendance-api";
 import { useSevadars } from "@/lib/people-api";
 import type { Sevadar } from "@/lib/api-types";
@@ -147,7 +147,7 @@ export function ManualAttendance({
     const reason = validate();
     if (reason) {
       setError(reason);
-      toast.error(reason);
+      feedback.error(reason);
       return;
     }
     record.mutate(
@@ -157,16 +157,15 @@ export function ManualAttendance({
       },
       {
         onSuccess: () => {
-          toast.success(`Attendance added for ${fullName(selected!)}`);
+          feedback.success(`Attendance added for ${fullName(selected!)}`);
           reset();
         },
         onError: (e: unknown) => {
-          const message = formatApiError(
-            e,
-            "Could not add attendance. Try again.",
-          );
-          setError(message);
-          toast.error(message);
+          const normalized = feedback.errorFrom(e, {
+            title: "Could not add attendance",
+            description: "Try again.",
+          });
+          setError(normalized.description);
         },
       },
     );
@@ -352,12 +351,11 @@ export function ManualAttendance({
       </div>
 
       {error && (
-        <p
-          role="alert"
-          style={{ color: "var(--danger)", fontSize: 13, margin: "10px 0 0" }}
-        >
-          {error}
-        </p>
+        <InlineFeedback
+          variant="error"
+          title="Attendance could not be recorded"
+          description={error}
+        />
       )}
     </div>
   );

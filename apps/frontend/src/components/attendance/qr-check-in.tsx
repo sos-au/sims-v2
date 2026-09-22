@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import {
   usePreviewQrCredential,
   useQrCheckIn,
@@ -16,19 +17,14 @@ import type {
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
 import { extractQrToken } from "@/lib/qr-checkin";
+import { normalizeApiError } from "@/lib/api-error";
 import { formatDisplayTime } from "@/lib/utils";
 
 function apiDetail(error: unknown, fallback: string): string {
-  if (axios.isAxiosError<{ detail?: unknown }>(error)) {
-    const detail = error.response?.data?.detail;
-    if (typeof detail === "string") return detail;
-    if (detail && typeof detail === "object" && "message" in detail) {
-      const message = detail.message;
-      if (typeof message === "string") return message;
-    }
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
+  return normalizeApiError(error, {
+    title: fallback,
+    description: fallback,
+  }).description;
 }
 
 function apiStatus(error: unknown): number | undefined {
@@ -607,38 +603,44 @@ function OutcomeCard({
         flexDirection: "column",
       }}
     >
-      <div
-        className="qr-check-in-status"
-        role="alert"
-        style={{
-          flexShrink: 0,
-          padding: "10px 0 0",
-          color:
-            outcome.kind === "success"
-              ? "var(--ok)"
-              : outcome.kind === "error"
-                ? "var(--danger)"
-                : "var(--gold-tint-ink)",
-        }}
-      >
-        <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
-          {title}
-        </h1>
-        <p
-          className="qr-check-in-status-detail"
-          style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
+      {outcome.kind === "error" ? (
+        <div
+          className="qr-check-in-status"
+          style={{ flexShrink: 0, padding: "10px 0 0" }}
         >
-          {message}
-        </p>
-        {outcome.kind === "error" && (
+          <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+            {title}
+          </h1>
+          <InlineFeedback variant="error" description={message} />
           <p
             className="qr-check-in-status-detail"
             style={{ margin: "6px 0 0" }}
           >
             Please check with office
           </p>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div
+          className="qr-check-in-status"
+          role="status"
+          style={{
+            flexShrink: 0,
+            padding: "10px 0 0",
+            color:
+              outcome.kind === "success" ? "var(--ok)" : "var(--gold-tint-ink)",
+          }}
+        >
+          <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+            {title}
+          </h1>
+          <p
+            className="qr-check-in-status-detail"
+            style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
+          >
+            {message}
+          </p>
+        </div>
+      )}
       {preview && (
         <QrDetailsRegion style={{ flex: 1, minHeight: 0, paddingTop: 12 }}>
           <PersonDetails preview={preview} />

@@ -9,7 +9,8 @@
  * global centre switcher instead).
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Field, inputStyle } from "@/components/primitives";
@@ -229,11 +230,11 @@ export default function SangatAttendancePage() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!centreId) {
-      toast.error("No centre selected");
+      feedback.error("No centre selected");
       return;
     }
     if (attendanceDate > today) {
-      toast.error("Attendance date cannot be in the future");
+      feedback.error("Attendance date cannot be in the future");
       return;
     }
     const submittedCentreId = centreId;
@@ -254,7 +255,7 @@ export default function SangatAttendancePage() {
       },
       {
         onSuccess: () => {
-          toast.success("Attendance recorded");
+          feedback.success("Attendance recorded");
           setFormState((current) =>
             current.centreId === submittedCentreId &&
             current.centreVersion === submittedCentreVersion &&
@@ -268,13 +269,11 @@ export default function SangatAttendancePage() {
               : current,
           );
         },
-        onError: (err: unknown) => {
-          const detail = (err as { response?: { data?: { detail?: string } } })
-            ?.response?.data?.detail;
-          toast.error(
-            typeof detail === "string" ? detail : "Could not record attendance",
-          );
-        },
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not record attendance",
+            description: "Try again.",
+          }),
       },
     );
   };
@@ -289,7 +288,7 @@ export default function SangatAttendancePage() {
   const [downloading, setDownloading] = React.useState(false);
   async function handleDownloadCsv() {
     if (exportFrom && exportTo && exportFrom > exportTo) {
-      toast.error("Export start date must not be after end date");
+      feedback.error("Export start date must not be after end date");
       return;
     }
     setDownloading(true);
@@ -302,7 +301,22 @@ export default function SangatAttendancePage() {
         ),
       );
     } catch (error: unknown) {
-      toast.error((await exportErrorDetail(error)) ?? "Could not download CSV");
+      const detail = await exportErrorDetail(error);
+      if (detail) {
+        feedback.error({
+          title: "Could not download CSV",
+          description: detail,
+        });
+      } else {
+        const normalized = normalizeApiError(error, {
+          title: "Could not download CSV",
+          description: "Try again.",
+        });
+        feedback.error({
+          title: normalized.title,
+          description: normalized.description,
+        });
+      }
     } finally {
       setDownloading(false);
     }
@@ -591,11 +605,11 @@ function EditRow({
 
   const save = () => {
     if (!form.attendance_date) {
-      toast.error("Attendance date is required");
+      feedback.error("Attendance date is required");
       return;
     }
     if (form.attendance_date > maxDate) {
-      toast.error("Attendance date cannot be in the future");
+      feedback.error("Attendance date cannot be in the future");
       return;
     }
     const submittedFormRevision = formRevisionRef.current;
@@ -614,13 +628,13 @@ function EditRow({
       {
         onSuccess: () => {
           if (!mountedRef.current) return;
-          toast.success("Entry updated");
+          feedback.success("Entry updated");
           if (formRevisionRef.current === submittedFormRevision) {
             onDone();
           }
         },
         onError: () => {
-          if (mountedRef.current) toast.error("Could not update entry");
+          if (mountedRef.current) feedback.error("Could not update entry");
         },
       },
     );
