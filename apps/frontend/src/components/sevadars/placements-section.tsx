@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { Badge, inputStyle } from "@/components/primitives";
@@ -14,18 +14,12 @@ import {
 } from "@/lib/sevadar-placements-api";
 import { exportPlacementHandoff } from "@/lib/hosted-guests-api";
 import { formatDisplayDate } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 
 const PLACEMENT_ROW_COLUMNS = "1.3fr 0.9fr 1fr 1fr 1.4fr 1.4fr";
 
 function formatWhen(value: string | null | undefined): string {
   return formatDisplayDate(value) ?? "—";
-}
-
-function errDetail(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: string } } })
-    ?.response?.data?.detail;
-  if (typeof detail === "string" && detail.trim()) return detail;
-  return fallback;
 }
 
 export function PlacementsSection({
@@ -50,6 +44,7 @@ export function PlacementsSection({
   const [adding, setAdding] = React.useState(false);
   const [targetCentreId, setTargetCentreId] = React.useState("");
   const [reason, setReason] = React.useState("");
+  const [endRow, setEndRow] = React.useState<PlacementRecord | null>(null);
 
   const items = data?.items ?? [];
   const activeCentreIds = new Set(
@@ -69,26 +64,28 @@ export function PlacementsSection({
       { centre_id: targetCentreId, reason: reason.trim() || null },
       {
         onSuccess: () => {
-          toast.success("Placement created");
+          feedback.success("Placement created");
           setAdding(false);
           setTargetCentreId("");
           setReason("");
         },
         onError: (error) =>
-          toast.error(errDetail(error, "Could not create placement")),
+          feedback.errorFrom(error, {
+            title: "Could not create placement",
+            description: "Try again.",
+          }),
       },
     );
   };
 
   const onEnd = (row: PlacementRecord) => {
-    if (!window.confirm(`End placement at ${row.centre_name ?? "centre"}?`)) {
-      return;
-    }
-    endPlacement.mutate(row.id, {
-      onSuccess: () => toast.success("Placement ended"),
-      onError: (error) =>
-        toast.error(errDetail(error, "Could not end placement")),
-    });
+    setEndRow(row);
+  };
+
+  const confirmEnd = async () => {
+    if (!endRow) return;
+    await endPlacement.mutateAsync(endRow.id);
+    feedback.success("Placement ended");
   };
 
   const onExportHandoff = async (row: PlacementRecord) => {
@@ -106,11 +103,14 @@ export function PlacementsSection({
       anchor.download = filename;
       anchor.click();
       URL.revokeObjectURL(url);
-      toast.success(
+      feedback.success(
         "Handoff packet downloaded — send to ops centre administrator",
       );
     } catch (error) {
-      toast.error(errDetail(error, "Could not export handoff"));
+      feedback.errorFrom(error, {
+        title: "Could not export handoff",
+        description: "Try again.",
+      });
     }
   };
 
@@ -290,6 +290,22 @@ export function PlacementsSection({
           </div>
         ))
       )}
+      <ConfirmDialog
+        open={endRow !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEndRow(null);
+        }}
+        title="End placement?"
+        description={
+          endRow
+            ? `End the placement at ${endRow.centre_name ?? "this centre"}?`
+            : "The active placement will be closed."
+        }
+        confirmLabel="End placement"
+        destructive
+        pending={endPlacement.isPending}
+        onConfirm={confirmEnd}
+      />
     </div>
   );
 }
@@ -315,6 +331,7 @@ export function PlacementsSummary({
   const canManage = isNational && can("sevadar.write");
   const { data, isLoading } = useSevadarPlacements(sevadarId);
   const endPlacement = useEndSevadarPlacement(sevadarId);
+  const [endOpen, setEndOpen] = React.useState(false);
 
   const items = data?.items ?? [];
   const current = items.find((p) => p.status === "ACTIVE") ?? null;
@@ -342,26 +359,25 @@ export function PlacementsSummary({
       anchor.download = filename;
       anchor.click();
       URL.revokeObjectURL(url);
-      toast.success(
+      feedback.success(
         "Handoff packet downloaded — send to ops centre administrator",
       );
     } catch (error) {
-      toast.error(errDetail(error, "Could not export handoff"));
+      feedback.errorFrom(error, {
+        title: "Could not export handoff",
+        description: "Try again.",
+      });
     }
   };
 
   const onEnd = () => {
+    if (current) setEndOpen(true);
+  };
+
+  const confirmEnd = async () => {
     if (!current) return;
-    if (
-      !window.confirm(`End placement at ${current.centre_name ?? "centre"}?`)
-    ) {
-      return;
-    }
-    endPlacement.mutate(current.id, {
-      onSuccess: () => toast.success("Placement ended"),
-      onError: (error) =>
-        toast.error(errDetail(error, "Could not end placement")),
-    });
+    await endPlacement.mutateAsync(current.id);
+    feedback.success("Placement ended");
   };
 
   return (
@@ -455,6 +471,20 @@ export function PlacementsSummary({
           View placement history ({historyCount})
         </button>
       )}
+      <ConfirmDialog
+        open={endOpen}
+        onOpenChange={setEndOpen}
+        title="End placement?"
+        description={
+          current
+            ? `End the placement at ${current.centre_name ?? "this centre"}?`
+            : "The active placement will be closed."
+        }
+        confirmLabel="End placement"
+        destructive
+        pending={endPlacement.isPending}
+        onConfirm={confirmEnd}
+      />
     </div>
   );
 }

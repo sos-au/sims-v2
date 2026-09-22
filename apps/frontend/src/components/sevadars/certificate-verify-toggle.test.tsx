@@ -20,12 +20,15 @@ vi.mock("@/lib/certificate-verification-api", () => ({
   }),
 }));
 
-const toastSuccess = vi.fn();
-const toastError = vi.fn();
-vi.mock("sonner", () => ({
-  toast: {
-    success: (...args: unknown[]) => toastSuccess(...args),
-    error: (...args: unknown[]) => toastError(...args),
+const mocks = vi.hoisted(() => ({
+  feedbackSuccess: vi.fn(),
+  feedbackError: vi.fn(),
+}));
+const { feedbackSuccess, feedbackError } = mocks;
+vi.mock("@/lib/feedback", () => ({
+  feedback: {
+    success: mocks.feedbackSuccess,
+    error: mocks.feedbackError,
   },
 }));
 
@@ -104,9 +107,11 @@ describe("CertificateVerifyToggle", () => {
     const [, options] = verifyMutate.mock.calls[0];
 
     options.onSuccess();
-    expect(toastSuccess).toHaveBeenCalledWith("Certificate marked as verified");
+    expect(feedbackSuccess).toHaveBeenCalledWith(
+      "Certificate marked as verified",
+    );
     options.onError();
-    expect(toastError).toHaveBeenCalledWith("Could not update verification");
+    expect(feedbackError).toHaveBeenCalledWith("Could not update verification");
   });
 
   it("clicking while Verified calls the unverify mutation with the certificate id", async () => {
@@ -143,7 +148,7 @@ describe("CertificateVerifyToggle", () => {
     const [, options] = unverifyMutate.mock.calls[0];
 
     options.onError();
-    expect(toastError).toHaveBeenCalledWith("Could not update verification");
+    expect(feedbackError).toHaveBeenCalledWith("Could not update verification");
   });
 
   it("disables the control while a mutation is pending", () => {

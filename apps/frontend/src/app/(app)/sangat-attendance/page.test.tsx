@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SangatAttendancePage from "./page";
 import type { SangatAttendanceRecord } from "@/lib/api-types";
@@ -24,8 +24,8 @@ vi.mock("@/lib/sangat-attendance-api", () => ({
     downloadSangatAttendanceCsv(...args),
 }));
 
-vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+vi.mock("@/lib/feedback", () => ({
+  feedback: { success: vi.fn(), error: vi.fn() },
 }));
 
 const currentCentre = {
@@ -330,8 +330,10 @@ describe("Sangat attendance entries", () => {
     callbacks[0].onError?.();
 
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
-    expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith("Entry updated");
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith(
+    expect(vi.mocked(feedback.success)).not.toHaveBeenCalledWith(
+      "Entry updated",
+    );
+    expect(vi.mocked(feedback.error)).not.toHaveBeenCalledWith(
       "Could not update entry",
     );
   });
@@ -352,7 +354,7 @@ describe("Sangat attendance entries", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(updateMutate).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+    expect(vi.mocked(feedback.error)).toHaveBeenCalledWith(
       "Attendance date cannot be in the future",
     );
   });
@@ -431,9 +433,10 @@ describe("Sangat attendance export", () => {
     await user.click(screen.getByRole("button", { name: /Download CSV/ }));
 
     await waitFor(() =>
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-        "Export exceeds 10,000 rows",
-      ),
+      expect(vi.mocked(feedback.error)).toHaveBeenCalledWith({
+        title: "Could not download CSV",
+        description: "Export exceeds 10,000 rows",
+      }),
     );
   });
 });

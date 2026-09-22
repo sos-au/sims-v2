@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -65,8 +65,12 @@ export default function CheckInSettingsPage() {
     success: string,
   ) {
     upsert.mutate(body, {
-      onSuccess: () => toast.success(success),
-      onError: () => toast.error("Could not update check-in policy"),
+      onSuccess: () => feedback.success(success),
+      onError: (error: unknown) =>
+        feedback.errorFrom(error, {
+          title: "Could not update check-in policy",
+          description: "Try again.",
+        }),
     });
   }
 

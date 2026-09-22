@@ -10,7 +10,7 @@
  * Admin-noise categories (Attendance Register, Master Tour) are excluded.
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { inputStyle } from "@/components/primitives";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -74,25 +74,6 @@ function Field({
       {children}
     </label>
   );
-}
-
-function errDetail(error: unknown, fallback: string): string {
-  if (typeof error !== "object" || error === null || !("response" in error)) {
-    return fallback;
-  }
-  const response = error.response;
-  if (
-    typeof response !== "object" ||
-    response === null ||
-    !("data" in response)
-  ) {
-    return fallback;
-  }
-  const data = response.data;
-  if (typeof data !== "object" || data === null || !("detail" in data)) {
-    return fallback;
-  }
-  return typeof data.detail === "string" ? data.detail : fallback;
 }
 
 export function SevaDialog({
@@ -270,19 +251,19 @@ function SevaDialogBody({
 
   const onSave = () => {
     if (!isEdit && !eventId) {
-      toast.error("Select an event");
+      feedback.error("Select an event");
       return;
     }
     if (!leafId) {
-      toast.error("Pick a category, area and sub-area");
+      feedback.error("Pick a category, area and sub-area");
       return;
     }
     if (effectiveStartDate && endDate && endDate < effectiveStartDate) {
-      toast.error("End date must be on or after start date");
+      feedback.error("End date must be on or after start date");
       return;
     }
     if (isEdit && statusVal === "CLOSED" && !endDate) {
-      toast.error("Closed seva needs an end date");
+      feedback.error("Closed seva needs an end date");
       return;
     }
     if (isEdit && seva) {
@@ -300,11 +281,14 @@ function SevaDialogBody({
         },
         {
           onSuccess: () => {
-            toast.success("Seva updated");
+            feedback.success("Seva updated");
             onOpenChange(false);
           },
           onError: (e) =>
-            toast.error(errDetail(e, "Could not update the seva")),
+            feedback.errorFrom(e, {
+              title: "Could not update the seva",
+              description: "Try again.",
+            }),
         },
       );
     } else {
@@ -318,10 +302,14 @@ function SevaDialogBody({
         },
         {
           onSuccess: () => {
-            toast.success("Seva added");
+            feedback.success("Seva added");
             onOpenChange(false);
           },
-          onError: (e) => toast.error(errDetail(e, "Could not add the seva")),
+          onError: (e) =>
+            feedback.errorFrom(e, {
+              title: "Could not add the seva",
+              description: "Try again.",
+            }),
         },
       );
     }

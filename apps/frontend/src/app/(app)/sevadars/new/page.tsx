@@ -15,11 +15,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fields";
 import { LanguageSelector } from "@/components/sevadars/language-selector";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import {
@@ -37,6 +38,7 @@ import { familyOptionLabel } from "@/lib/family-utils";
 import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
 import type { FamilyItem, SangatDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
+import type { UserFeedbackError } from "@/lib/api-error";
 import {
   buildEmergencyContactPayload,
   hasContactContent,
@@ -330,7 +332,8 @@ function AddSevadarForm({
     () => [newContactRow("PARENT"), newContactRow("PARENT")],
   );
   const [otherContacts, setOtherContacts] = React.useState<ContactRow[]>([]);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitError, setSubmitError] =
+    React.useState<UserFeedbackError | null>(null);
   const [duplicateCandidate, setDuplicateCandidate] =
     React.useState<DuplicateCandidate | null>(null);
   const [duplicateCandidates, setDuplicateCandidates] = React.useState<
@@ -392,48 +395,49 @@ function AddSevadarForm({
   const onSave = () => {
     setSubmitError(null);
     setDuplicateConflict(null);
-    if (!centreId) return toast.error("Select a centre first");
+    if (!centreId) return feedback.error("Select a centre first");
     // Always required: the sangat person cannot be stored without these.
     if (!(form.first_name ?? "").trim())
-      return toast.error("First name is required");
+      return feedback.error("First name is required");
 
     const parentError = parentContacts
       .map((row, index) =>
         parentContactError(row, parentRequired && index === 0, index + 1),
       )
       .find(Boolean);
-    if (parentError) return toast.error(parentError);
+    if (parentError) return feedback.error(parentError);
     if (otherContacts.some((row) => !row.name.trim() && row.phone.trim())) {
-      return toast.error("Enter a name for each other emergency contact.");
+      return feedback.error("Enter a name for each other emergency contact.");
     }
 
     if (!(form.last_name ?? "").trim())
-      return toast.error("Family name is required");
-    if (!form.gender) return toast.error("Gender is required");
-    if (!form.status) return toast.error("Status is required");
+      return feedback.error("Family name is required");
+    if (!form.gender) return feedback.error("Gender is required");
+    if (!form.status) return feedback.error("Status is required");
     if (!sangatId) {
       if (currentFamilyMode === "existing") {
         if (familyLookupError)
-          return toast.error(
+          return feedback.error(
             "Existing family lookup unavailable. Retry before selecting a family.",
           );
-        if (!currentFamilyId) return toast.error("Select an existing family.");
+        if (!currentFamilyId)
+          return feedback.error("Select an existing family.");
       } else if (!(form.suburb ?? "").trim()) {
-        return toast.error("Suburb is required for a new family.");
+        return feedback.error("Suburb is required for a new family.");
       }
     }
     // The rest complete a full application and are only demanded for Active;
     // a Pipeline or Blocked record may legitimately leave them blank.
     if (form.status === "Active") {
-      if (!form.title) return toast.error("Title is required to activate");
+      if (!form.title) return feedback.error("Title is required to activate");
       if (form.birth_year == null)
-        return toast.error("Birth year is required to activate");
+        return feedback.error("Birth year is required to activate");
       if (!(form.mobile ?? "").trim())
-        return toast.error("Mobile is required to activate");
+        return feedback.error("Mobile is required to activate");
       if (!(form.email ?? "").trim())
-        return toast.error("Email is required to activate");
+        return feedback.error("Email is required to activate");
       if (!(form.current_occupation ?? "").trim())
-        return toast.error("Current occupation is required to activate");
+        return feedback.error("Current occupation is required to activate");
     }
     const payload: SevadarRegister = {
       ...form,
@@ -464,7 +468,7 @@ function AddSevadarForm({
     setPendingRegistration(payload);
     register.mutate(payload, {
       onSuccess: (data) => {
-        toast.success(
+        feedback.success(
           data.status === "Active"
             ? "Application complete — Sevadar is Active"
             : "Sevadar created as Pipeline",
@@ -479,11 +483,13 @@ function AddSevadarForm({
           setDuplicateConflict(null);
           return;
         }
-        const message =
-          registrationErrorMessage(err) ??
-          "Could not create sevadar. Check the required fields and try again.";
-        setSubmitError(message);
-        toast.error(message);
+        const normalized = feedback.errorFrom(err, {
+          title: "Could not create sevadar",
+          description:
+            registrationErrorMessage(err) ??
+            "Check the required fields and try again.",
+        });
+        setSubmitError(normalized);
       },
     });
   };
@@ -501,7 +507,7 @@ function AddSevadarForm({
       onSuccess: (data) => {
         setDuplicateCandidate(null);
         setDuplicateConflict(null);
-        toast.success(
+        feedback.success(
           data.status === "Active"
             ? "Application complete — Sevadar is Active"
             : "Sevadar created as Pipeline",
@@ -545,20 +551,13 @@ function AddSevadarForm({
         </div>
       </div>
       {submitError && (
-        <div className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          <p>{submitError}</p>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onSave}
-          >
-            Try again
-          </button>
-        </div>
+        <InlineFeedback
+          variant="error"
+          title={submitError.title}
+          description={submitError.description}
+          fieldErrors={submitError.fieldErrors}
+          action={{ label: "Try again", onClick: () => void onSave() }}
+        />
       )}
 
       {/* 1. Personal details */}

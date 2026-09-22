@@ -11,7 +11,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
@@ -234,7 +235,7 @@ export default function AttendancePage() {
 
   async function handleDownloadCsv() {
     if (invalidRange) {
-      toast.error("Start date must be on or before end date");
+      feedback.error("Start date must be on or before end date");
       return;
     }
     setDownloading(true);
@@ -247,8 +248,11 @@ export default function AttendancePage() {
           sevaAreaId: sevaAreaId || null,
         }),
       );
-    } catch {
-      toast.error("Could not download CSV");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not download attendance",
+        description: "Try again.",
+      });
     } finally {
       setDownloading(false);
     }
@@ -256,7 +260,7 @@ export default function AttendancePage() {
 
   async function handleDownloadRegisterCsv() {
     if (invalidRange) {
-      toast.error("Start date must be on or before end date");
+      feedback.error("Start date must be on or before end date");
       return;
     }
     setDownloadingRegister(true);
@@ -269,8 +273,11 @@ export default function AttendancePage() {
           sevaAreaId: sevaAreaId || null,
         }),
       );
-    } catch {
-      toast.error("Could not download register CSV");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not download attendance register",
+        description: "Try again.",
+      });
     } finally {
       setDownloadingRegister(false);
     }
@@ -528,15 +535,22 @@ function SevadarRow({
       {},
       {
         onSuccess: () => {
-          toast.success(`${row.name} checked in`);
+          feedback.success(`${row.name} checked in`);
           onChecked();
         },
-        onError: (e: unknown) =>
-          toast.error(
-            (e as { response?: { status?: number } })?.response?.status === 409
-              ? "Already checked in today"
-              : "Could not check in",
-          ),
+        onError: (e: unknown) => {
+          const normalized = normalizeApiError(e, {
+            title: "Could not check in",
+            description: "Try again.",
+          });
+          feedback.error({
+            title:
+              normalized.status === 409
+                ? "Already checked in today"
+                : normalized.title,
+            description: normalized.description,
+          });
+        },
       },
     );
   };

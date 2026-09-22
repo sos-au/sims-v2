@@ -10,7 +10,9 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { normalizeApiError } from "@/lib/api-error";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Badge, Field, inputStyle } from "@/components/primitives";
@@ -83,6 +85,9 @@ export default function AllocationDemandPage() {
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editCount, setEditCount] = React.useState("");
   const [editNotes, setEditNotes] = React.useState("");
+  const [removeDemand, setRemoveDemand] = React.useState<SevaDemandRow | null>(
+    null,
+  );
 
   const [search, setSearch] = React.useState("");
   const [eventFilter, setEventFilter] = React.useState("");
@@ -118,12 +123,12 @@ export default function AllocationDemandPage() {
   async function onCreateDemand(e: React.FormEvent) {
     e.preventDefault();
     if (!demandEventId || !demandLeafId) {
-      toast.error("Select event and sub-area");
+      feedback.error("Select event and sub-area");
       return;
     }
     const count = Number(demandCount);
     if (!Number.isInteger(count) || count < 0) {
-      toast.error("Required count must be zero or a positive integer");
+      feedback.error("Required count must be zero or a positive integer");
       return;
     }
     try {
@@ -133,20 +138,25 @@ export default function AllocationDemandPage() {
         required_count: count,
         notes: demandNotes.trim() || null,
       });
-      toast.success("Demand saved");
+      feedback.success("Demand saved");
       setDemandCount("0");
       setDemandNotes("");
-    } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail;
-      toast.error(detail || "Could not save demand");
+    } catch (error: unknown) {
+      const normalized = normalizeApiError(error, {
+        title: "Could not save demand",
+        description: "Try again.",
+      });
+      feedback.error({
+        title: normalized.title,
+        description: normalized.description,
+      });
     }
   }
 
   async function onSaveEdit(demandId: string) {
     const count = Number(editCount);
     if (!Number.isInteger(count) || count < 0) {
-      toast.error("Required count must be zero or a positive integer");
+      feedback.error("Required count must be zero or a positive integer");
       return;
     }
     try {
@@ -157,12 +167,17 @@ export default function AllocationDemandPage() {
           notes: editNotes.trim() || null,
         },
       });
-      toast.success("Demand updated");
+      feedback.success("Demand updated");
       cancelEdit();
-    } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail;
-      toast.error(detail || "Could not update demand");
+    } catch (error: unknown) {
+      const normalized = normalizeApiError(error, {
+        title: "Could not update demand",
+        description: "Try again.",
+      });
+      feedback.error({
+        title: normalized.title,
+        description: normalized.description,
+      });
     }
   }
 
@@ -497,14 +512,7 @@ export default function AllocationDemandPage() {
                               aria-label="Remove demand"
                               title="Remove"
                               disabled={deleteDemand.isPending}
-                              onClick={async () => {
-                                try {
-                                  await deleteDemand.mutateAsync(d.id);
-                                  toast.success("Demand removed");
-                                } catch {
-                                  toast.error("Could not remove demand");
-                                }
-                              }}
+                              onClick={() => setRemoveDemand(d)}
                             >
                               <Icon
                                 name="x"
@@ -522,6 +530,33 @@ export default function AllocationDemandPage() {
           </table>
         </div>
       )}
+      <ConfirmDialog
+        open={removeDemand !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveDemand(null);
+        }}
+        title="Remove this demand?"
+        description="This demand row will be soft-deleted and removed from the planning list."
+        consequences={[
+          "The required count will no longer contribute to allocation planning.",
+        ]}
+        confirmLabel="Remove demand"
+        destructive
+        pending={deleteDemand.isPending}
+        onConfirm={async () => {
+          if (!removeDemand) return;
+          try {
+            await deleteDemand.mutateAsync(removeDemand.id);
+            feedback.success("Demand removed");
+            setRemoveDemand(null);
+          } catch (error: unknown) {
+            throw normalizeApiError(error, {
+              title: "Could not remove demand",
+              description: "Try again.",
+            });
+          }
+        }}
+      />
     </div>
   );
 }

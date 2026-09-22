@@ -8,6 +8,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
@@ -29,7 +30,8 @@ import { GenerateModal } from "@/components/rotation/generate-modal";
 import { FinalRotationsModal } from "@/components/rotation/final-rotations-modal";
 import { WaitlistIntakeModal } from "@/components/rotation/waitlist-intake-modal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import type { RotationProposal } from "@/lib/api-types";
 import { formatDisplayDate } from "@/lib/utils";
 
@@ -75,6 +77,9 @@ export default function RotationBoardPage() {
   const [genOpen, setGenOpen] = React.useState(false);
   const [finalRotationsOpen, setFinalRotationsOpen] = React.useState(false);
   const [waitlistOpen, setWaitlistOpen] = React.useState(false);
+  const [finaliseOpen, setFinaliseOpen] = React.useState(false);
+  const [removeWaitlistOpen, setRemoveWaitlistOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
 
   const areas = ["All areas", ...areaNames];
 
@@ -127,16 +132,15 @@ export default function RotationBoardPage() {
                   : ""
               }.`
             : "";
-        toast.success(
+        feedback.success(
           `Imported feedback — ${r.matched} matched, ${r.created} new, ${r.updated} updated, ${r.unmatched} unmatched.${hint}`,
         );
       },
-      onError: (err: unknown) => {
-        const msg =
-          (err as { response?: { data?: { detail?: string } } })?.response?.data
-            ?.detail ?? "Could not import feedback";
-        toast.error(msg);
-      },
+      onError: (error: unknown) =>
+        feedback.errorFrom(error, {
+          title: "Could not import feedback",
+          description: "Check the workbook and try again.",
+        }),
     });
   };
 
@@ -227,34 +231,45 @@ export default function RotationBoardPage() {
 
   const handleConfirm = () => {
     confirmCycle.mutate(undefined, {
-      onSuccess: () => toast.success("Rotation cycle confirmed"),
-      onError: (e: unknown) => {
-        const msg =
-          (e as { response?: { data?: { detail?: string } } })?.response?.data
-            ?.detail ?? "Could not confirm cycle";
-        toast.error(msg);
-      },
+      onSuccess: () => feedback.success("Rotation cycle confirmed"),
+      onError: (error: unknown) =>
+        feedback.errorFrom(error, {
+          title: "Could not confirm cycle",
+          description: "Try again.",
+        }),
     });
   };
 
   const draftCount = total - finalised;
   const handleFinaliseAll = () => {
-    if (
-      !window.confirm(
-        `Finalise all ${draftCount} remaining proposal(s)? This can't be bulk-undone.`,
-      )
-    )
-      return;
-    finaliseAll.mutate(undefined, {
-      onSuccess: (r) => toast.success(r.message),
-      onError: (e: unknown) => {
-        const msg =
-          (e as { response?: { data?: { detail?: string } } })?.response?.data
-            ?.detail ?? "Could not finalise all proposals";
-        toast.error(msg);
-      },
-    });
+    setFinaliseOpen(true);
   };
+
+  async function confirmFinaliseAll() {
+    try {
+      const result = await finaliseAll.mutateAsync(undefined);
+      feedback.success(result.message);
+      setFinaliseOpen(false);
+    } catch (error: unknown) {
+      throw normalizeApiError(error, {
+        title: "Could not finalise proposals",
+        description: "Try again.",
+      });
+    }
+  }
+  async function confirmDeleteCycle() {
+    try {
+      await deleteCycle.mutateAsync(cycleId);
+      feedback.success("Rotation deleted");
+      setDeleteOpen(false);
+      router.push("/rotation");
+    } catch (error: unknown) {
+      throw normalizeApiError(error, {
+        title: "Could not delete rotation",
+        description: "Try again.",
+      });
+    }
+  }
 
   // Waitlist entries behind this cycle's from-waitlist proposals, once the
   // whole rotation is confirmed — the "safe to remove from the waitlist"
@@ -282,21 +297,23 @@ export default function RotationBoardPage() {
       : [];
   const handleRemoveAllocated = () => {
     if (allocatedWaitlistIds.length === 0 || removeAllocated.isPending) return;
-    if (
-      !window.confirm(
-        `Remove ${allocatedWaitlistIds.length} ${allocatedWaitlistIds.length === 1 ? "person" : "people"} allocated seva in this rotation from the waitlist? They'll stay on record but drop off the active waitlist.`,
-      )
-    )
-      return;
-    const ids = allocatedWaitlistIds;
-    removeAllocated.mutate(ids, {
-      onSuccess: () => {
-        toast.success(`Removed ${ids.length} from the waitlist`);
-        setRemovedWaitlistIds((prev) => new Set([...prev, ...ids]));
-      },
-      onError: () => toast.error("Could not remove all entries"),
-    });
+    setRemoveWaitlistOpen(true);
   };
+
+  async function confirmRemoveAllocated() {
+    const ids = allocatedWaitlistIds;
+    try {
+      await removeAllocated.mutateAsync(ids);
+      feedback.success(`Removed ${ids.length} from the waitlist`);
+      setRemovedWaitlistIds((prev) => new Set([...prev, ...ids]));
+      setRemoveWaitlistOpen(false);
+    } catch (error: unknown) {
+      throw normalizeApiError(error, {
+        title: "Could not remove waitlist entries",
+        description: "Try again.",
+      });
+    }
+  }
 
   const back = (
     <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
@@ -365,21 +382,7 @@ export default function RotationBoardPage() {
             className="btn btn-ghost"
             disabled={deleteCycle.isPending}
             style={{ color: "var(--discont)" }}
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Delete "${cycle.name}" and all ${cycle.total_proposals} proposals? This cannot be undone.`,
-                )
-              ) {
-                deleteCycle.mutate(cycle.id, {
-                  onSuccess: () => {
-                    toast.success("Rotation deleted");
-                    router.push("/rotation");
-                  },
-                  onError: () => toast.error("Could not delete rotation"),
-                });
-              }
-            }}
+            onClick={() => setDeleteOpen(true)}
           >
             <Icon name="x" /> Delete
           </button>
@@ -591,6 +594,41 @@ export default function RotationBoardPage() {
         cycleId={cycleId}
         cycleYear={cycle?.cycle_year ?? null}
         areas={formAreas}
+      />
+      <ConfirmDialog
+        open={finaliseOpen}
+        onOpenChange={setFinaliseOpen}
+        title="Finalise all proposals?"
+        description={`Mark all ${draftCount} remaining proposal(s) as finalised.`}
+        consequences={["This bulk action cannot be undone."]}
+        confirmLabel="Finalise all"
+        destructive
+        pending={finaliseAll.isPending}
+        onConfirm={confirmFinaliseAll}
+      />
+      <ConfirmDialog
+        open={removeWaitlistOpen}
+        onOpenChange={setRemoveWaitlistOpen}
+        title="Remove allocated people from waitlist?"
+        description={`Remove ${allocatedWaitlistIds.length} ${allocatedWaitlistIds.length === 1 ? "person" : "people"} from the active waitlist.`}
+        consequences={[
+          "They remain on record but will drop off the active waitlist.",
+        ]}
+        confirmLabel="Remove from waitlist"
+        destructive
+        pending={removeAllocated.isPending}
+        onConfirm={confirmRemoveAllocated}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete rotation?"
+        description={`Delete "${cycle.name}" and all ${cycle.total_proposals} proposals?`}
+        consequences={["This cannot be undone."]}
+        confirmLabel="Delete rotation"
+        destructive
+        pending={deleteCycle.isPending}
+        onConfirm={confirmDeleteCycle}
       />
       <FinalRotationsModal
         open={finalRotationsOpen}

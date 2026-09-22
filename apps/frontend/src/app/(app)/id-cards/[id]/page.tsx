@@ -7,7 +7,8 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
@@ -63,6 +64,7 @@ export default function IdCardDetailPage() {
   const transition = useTransitionIdCard(cardId);
   const replace = useReplaceIdCard(cardId);
 
+  const [replaceConfirmOpen, setReplaceConfirmOpen] = React.useState(false);
   const [toStatus, setToStatus] = React.useState("");
   const [reason, setReason] = React.useState("");
   const [handedTo, setHandedTo] = React.useState<"SELF" | "OTHER">("SELF");
@@ -138,26 +140,19 @@ export default function IdCardDetailPage() {
               }
             : undefined,
       });
-      toast.success(`Card marked ${toStatus}`);
-    } catch {
-      toast.error("Transition failed");
+      feedback.success(`Card marked ${toStatus}`);
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not update card status",
+        description: "Try again.",
+      });
     }
   }
 
   async function onReplace() {
-    if (
-      !window.confirm(
-        "Replace this card? The current card becomes REPLACED and a new DRAFT card is issued.",
-      )
-    )
-      return;
-    try {
-      const next = await replace.mutateAsync({});
-      toast.success("Replacement card issued");
-      router.push(`/id-cards/${next.id}`);
-    } catch {
-      toast.error("Replace failed — need id_cards.revoke");
-    }
+    const next = await replace.mutateAsync({});
+    feedback.success("Replacement card issued");
+    router.push(`/id-cards/${next.id}`);
   }
 
   return (
@@ -386,7 +381,7 @@ export default function IdCardDetailPage() {
               <button
                 className="btn btn-ghost"
                 type="button"
-                onClick={onReplace}
+                onClick={() => setReplaceConfirmOpen(true)}
                 disabled={replace.isPending}
               >
                 {replace.isPending ? "Replacing…" : "Replace with new card"}
@@ -432,6 +427,20 @@ export default function IdCardDetailPage() {
           ))}
         </ul>
       </div>
+      <ConfirmDialog
+        open={replaceConfirmOpen}
+        onOpenChange={setReplaceConfirmOpen}
+        title="Replace this card?"
+        description="The current card becomes REPLACED and a new DRAFT card is issued."
+        consequences={[
+          "The current card is retired as REPLACED.",
+          "A new DRAFT card is issued for this sevadar.",
+        ]}
+        confirmLabel="Replace card"
+        destructive
+        pending={replace.isPending}
+        onConfirm={onReplace}
+      />
     </div>
   );
 }

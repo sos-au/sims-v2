@@ -5,7 +5,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge } from "@/components/primitives";
@@ -112,9 +112,12 @@ export default function IdCardsPage() {
           status: status || null,
         }),
       );
-      toast.success("ID-card CSV downloaded");
-    } catch {
-      toast.error("Could not download ID-card CSV");
+      feedback.success("ID-card CSV downloaded");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not download ID-card CSV",
+        description: "Try again.",
+      });
     } finally {
       setDownloading(false);
     }
@@ -133,7 +136,7 @@ export default function IdCardsPage() {
 
   async function handleBulkVoid() {
     if (!voidReason.trim()) {
-      toast.error("Enter a reason before voiding");
+      feedback.error("Enter a reason before voiding");
       return;
     }
     try {
@@ -143,9 +146,12 @@ export default function IdCardsPage() {
         reason: voidReason.trim(),
       });
       setSelected(new Set());
-      toast.success("Selected cards marked VOID");
-    } catch {
-      toast.error("Could not void selected cards");
+      feedback.success("Selected cards marked VOID");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not void selected cards",
+        description: "Try again.",
+      });
     }
   }
 

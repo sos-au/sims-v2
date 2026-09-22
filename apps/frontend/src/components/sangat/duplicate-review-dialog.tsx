@@ -15,6 +15,7 @@ import type {
   DuplicateEmergencyContactDecision,
   DuplicateReviewInput,
 } from "@/lib/duplicate-matching-api";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 
 export type DuplicateSubmitted = {
   first_name?: string | null;
@@ -163,20 +164,19 @@ function DuplicateReviewDialogContent({
         </DialogHeader>
         <div className="task8-dialog-body">
           {conflictMessage && (
-            <div className="task8-error" role="alert">
-              <p>{conflictMessage}</p>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
+            <InlineFeedback
+              variant="warning"
+              title="Duplicate review conflict"
+              description={conflictMessage}
+              action={{
+                label: "Review comparison",
+                onClick: () => {
                   setReviewMode(false);
                   setDecisions({});
                   setEmergencyDecisions({});
-                }}
-              >
-                Review comparison
-              </button>
-            </div>
+                },
+              }}
+            />
           )}
           {candidateList.length > 1 && (
             <label className="task8-field">

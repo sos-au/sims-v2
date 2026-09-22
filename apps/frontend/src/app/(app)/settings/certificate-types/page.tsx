@@ -10,7 +10,7 @@
  * `certificate_type.manage` permission.
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -76,17 +76,17 @@ export default function CertificateTypesPage() {
       },
       {
         onSuccess: () => {
-          toast.success("Certificate type added");
+          feedback.success("Certificate type added");
           setName("");
           setRequiresIdNumber(false);
           setRequiresExpiry(false);
           setShowOnReport(false);
         },
-        onError: (err: unknown) => {
-          const detail = (err as { response?: { data?: { detail?: string } } })
-            ?.response?.data?.detail;
-          toast.error(detail || "Could not add certificate type");
-        },
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not add certificate type",
+            description: "Try again.",
+          }),
       },
     );
   }
@@ -210,7 +210,13 @@ function CertificateTypeRow({
   ) {
     update.mutate(
       { [field]: !type[field] },
-      { onError: () => toast.error("Could not update") },
+      {
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not update certificate type",
+            description: "Try again.",
+          }),
+      },
     );
   }
 
@@ -219,8 +225,12 @@ function CertificateTypeRow({
       { is_active: !type.is_active },
       {
         onSuccess: () =>
-          toast.success(type.is_active ? "Deactivated" : "Reactivated"),
-        onError: () => toast.error("Could not update"),
+          feedback.success(type.is_active ? "Deactivated" : "Reactivated"),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not update certificate type",
+            description: "Try again.",
+          }),
       },
     );
   }

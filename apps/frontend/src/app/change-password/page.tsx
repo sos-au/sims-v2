@@ -1,11 +1,12 @@
 "use client";
 
-import axios from "axios";
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import api, { setCsrfToken } from "@/lib/api";
+import { normalizeApiError } from "@/lib/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 
 const MIN_PASSWORD_LENGTH = 15;
 
@@ -67,20 +68,16 @@ function ChangePasswordForm() {
       setCsrfToken(null);
       const target = safeRedirectTarget(searchParams.get("redirect_url"));
       router.replace(`/sign-in?redirect_url=${encodeURIComponent(target)}`);
-    } catch (changeError) {
-      if (
-        axios.isAxiosError(changeError) &&
-        changeError.response?.status === 401
-      ) {
-        setError("Your session has expired. Sign in again.");
-      } else if (
-        axios.isAxiosError(changeError) &&
-        typeof changeError.response?.data?.detail === "string"
-      ) {
-        setError(changeError.response.data.detail);
-      } else {
-        setError("Unable to change your password. Try again.");
-      }
+    } catch (changeError: unknown) {
+      const normalized = normalizeApiError(changeError, {
+        title: "Unable to change your password",
+        description: "Try again.",
+      });
+      setError(
+        normalized.status === 401
+          ? "Your session has expired. Sign in again."
+          : normalized.description,
+      );
     } finally {
       setIsPending(false);
     }
@@ -130,7 +127,13 @@ function ChangePasswordForm() {
               onChange={(event) => setConfirmation(event.target.value)}
             />
           </div>
-          {error && <p className="auth-error">{error}</p>}
+          {error && (
+            <InlineFeedback
+              variant="error"
+              title="Could not change password"
+              description={error}
+            />
+          )}
           <Button className="auth-submit" disabled={isPending} type="submit">
             {isPending ? "Changing password..." : "Change password"}
           </Button>

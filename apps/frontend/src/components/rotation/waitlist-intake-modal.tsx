@@ -9,7 +9,7 @@
  * WAITING", not any of these narrower criteria.
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FilterSelect } from "@/components/filter-select";
@@ -40,13 +40,6 @@ const YES_NO_OPTS = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
 ];
-
-function errMsg(e: unknown, fallback: string) {
-  return (
-    (e as { response?: { data?: { detail?: string } } })?.response?.data
-      ?.detail ?? fallback
-  );
-}
 
 export function WaitlistIntakeModal({
   open,
@@ -123,12 +116,15 @@ export function WaitlistIntakeModal({
       { cycleId, waitlist_entry_ids: idsToSubmit },
       {
         onSuccess: (r) => {
-          toast.success(r.message);
+          feedback.success(r.message);
           onOpenChange(false);
           reset();
         },
-        onError: (e) =>
-          toast.error(errMsg(e, "Could not bring in waitlist sangat people")),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not bring in waitlist people",
+            description: "Try again.",
+          }),
       },
     );
   };

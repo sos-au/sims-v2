@@ -9,7 +9,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge } from "@/components/primitives";
@@ -55,9 +55,12 @@ export default function InductionReportPage() {
     setExporting(true);
     try {
       await downloadInductionReportCsv(filters);
-      toast.success("Induction compliance CSV downloaded");
-    } catch {
-      toast.error("Export failed — check export permission / MFA");
+      feedback.success("Induction compliance CSV downloaded");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not export induction report",
+        description: "Check export permission or MFA, then try again.",
+      });
     } finally {
       setExporting(false);
     }

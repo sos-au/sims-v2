@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { ReasonDialog } from "@/components/feedback/reason-dialog";
 import { Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -44,13 +45,6 @@ function draftFromEvent(event: EventRecord): EventDraft {
   };
 }
 
-function errorDetail(error: unknown, fallback: string): string {
-  return (
-    (error as { response?: { data?: { detail?: string } } })?.response?.data
-      ?.detail ?? fallback
-  );
-}
-
 export default function EventsPage() {
   const { centre, centreId } = useCentre();
   const {
@@ -79,6 +73,10 @@ export default function EventsPage() {
   const [editingCentreId, setEditingCentreId] = React.useState<string | null>(
     null,
   );
+  const [renameTarget, setRenameTarget] = React.useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const page = pagination.centreId === centreId ? pagination.page : 0;
   const isEditing = editingEventId !== null && editingCentreId === centreId;
   const formDraft = editingEventId !== null && !isEditing ? emptyDraft : draft;
@@ -134,7 +132,7 @@ export default function EventsPage() {
   async function saveEvent(event: React.FormEvent) {
     event.preventDefault();
     if (!centreId || !formDraft.name.trim() || !formDraft.eventTypeId) {
-      toast.error("Enter event name and type");
+      feedback.error("Enter event name and type");
       return;
     }
     if (
@@ -142,7 +140,7 @@ export default function EventsPage() {
       formDraft.endDate &&
       formDraft.endDate < formDraft.startDate
     ) {
-      toast.error("End date must not be before start date");
+      feedback.error("End date must not be before start date");
       return;
     }
 
@@ -156,14 +154,17 @@ export default function EventsPage() {
     try {
       if (isEditing && editingEventId) {
         await updateEvent.mutateAsync({ eventId: editingEventId, body });
-        toast.success("Event updated");
+        feedback.success("Event updated");
       } else {
         await createEvent.mutateAsync({ centre_id: centreId, ...body });
-        toast.success("Event created");
+        feedback.success("Event created");
       }
       resetEditor();
     } catch (error: unknown) {
-      toast.error(errorDetail(error, "Could not save event"));
+      feedback.errorFrom(error, {
+        title: "Could not save event",
+        description: "Try again.",
+      });
     }
   }
 
@@ -173,18 +174,21 @@ export default function EventsPage() {
         eventId: event.id,
         body: { is_active: !event.is_active },
       });
-      toast.success(
+      feedback.success(
         event.is_active ? "Event deactivated" : "Event reactivated",
       );
     } catch (error: unknown) {
-      toast.error(errorDetail(error, "Could not update event"));
+      feedback.errorFrom(error, {
+        title: "Could not update event",
+        description: "Try again.",
+      });
     }
   }
 
   async function saveEventType(event: React.FormEvent) {
     event.preventDefault();
     if (!newEventTypeName.trim()) {
-      toast.error("Enter event type name");
+      feedback.error("Enter event type name");
       return;
     }
     try {
@@ -192,10 +196,22 @@ export default function EventsPage() {
         name: newEventTypeName.trim(),
       });
       setNewEventTypeName("");
-      toast.success("Event type created");
+      feedback.success("Event type created");
     } catch (error: unknown) {
-      toast.error(errorDetail(error, "Could not create event type"));
+      feedback.errorFrom(error, {
+        title: "Could not create event type",
+        description: "Try again.",
+      });
     }
+  }
+  async function renameEventType(name: string) {
+    if (!renameTarget) return;
+    await updateEventType.mutateAsync({
+      eventTypeId: renameTarget.id,
+      body: { name },
+    });
+    feedback.success("Event type renamed");
+    setRenameTarget(null);
   }
 
   return (
@@ -261,14 +277,7 @@ export default function EventsPage() {
               <button
                 className="btn btn-ghost btn-sm"
                 type="button"
-                onClick={() => {
-                  const name = window.prompt("Event type name", eventType.name);
-                  if (name?.trim())
-                    updateEventType.mutate({
-                      eventTypeId: eventType.id,
-                      body: { name: name.trim() },
-                    });
-                }}
+                onClick={() => setRenameTarget(eventType)}
               >
                 Rename
               </button>
@@ -506,6 +515,21 @@ export default function EventsPage() {
           </button>
         </div>
       )}
+      <ReasonDialog
+        open={renameTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenameTarget(null);
+        }}
+        title="Rename event type"
+        description={
+          renameTarget ? `Choose a new name for ${renameTarget.name}.` : ""
+        }
+        reasonLabel="New event type name"
+        placeholder="Enter event type name"
+        confirmLabel="Rename"
+        pending={updateEventType.isPending}
+        onConfirm={renameEventType}
+      />
     </div>
   );
 }

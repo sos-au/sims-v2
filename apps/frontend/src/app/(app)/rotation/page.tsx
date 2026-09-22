@@ -7,7 +7,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { normalizeApiError } from "@/lib/api-error";
 import { Icon } from "@/components/icon";
 import { Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
@@ -33,18 +35,28 @@ export default function RotationIndexPage() {
   const router = useRouter();
   const { data: cycles = [], isLoading } = useRotationCycles(centreId);
   const deleteCycle = useDeleteCycle();
+  const [deleteTarget, setDeleteTarget] = React.useState<{
+    id: string;
+    name: string;
+    count: number;
+  } | null>(null);
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      await deleteCycle.mutateAsync(deleteTarget.id);
+      feedback.success("Rotation deleted");
+      setDeleteTarget(null);
+    } catch (error: unknown) {
+      throw normalizeApiError(error, {
+        title: "Could not delete rotation",
+        description: "Try again.",
+      });
+    }
+  }
 
   const onDelete = (id: string, name: string, count: number) => {
-    if (
-      !window.confirm(
-        `Delete "${name}" and all ${count} proposals? This cannot be undone.`,
-      )
-    )
-      return;
-    deleteCycle.mutate(id, {
-      onSuccess: () => toast.success("Rotation deleted"),
-      onError: () => toast.error("Could not delete rotation"),
-    });
+    setDeleteTarget({ id, name, count });
   };
 
   return (
@@ -166,6 +178,23 @@ export default function RotationIndexPage() {
           </table>
         </div>
       )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete rotation?"
+        description={
+          deleteTarget
+            ? `Delete "${deleteTarget.name}" and all ${deleteTarget.count} proposals?`
+            : ""
+        }
+        consequences={["This cannot be undone."]}
+        confirmLabel="Delete rotation"
+        destructive
+        pending={deleteCycle.isPending}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

@@ -8,7 +8,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
@@ -21,28 +21,11 @@ import {
   type GuestHandoffPacket,
   type HostedGuestRecord,
 } from "@/lib/hosted-guests-api";
+import { normalizeApiError } from "@/lib/api-error";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 
 const STATUSES = ["All", "Active", "Departed"] as const;
 type StatusFilter = (typeof STATUSES)[number];
-
-function errDetail(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail;
-  if (typeof detail === "string" && detail.trim()) return detail;
-  if (Array.isArray(detail)) {
-    const parts = detail
-      .map((item) => {
-        if (typeof item === "string") return item;
-        if (item && typeof item === "object" && "msg" in item) {
-          return String((item as { msg: unknown }).msg);
-        }
-        return null;
-      })
-      .filter(Boolean);
-    if (parts.length) return parts.join("; ");
-  }
-  return fallback;
-}
 
 export default function InterstateSevadarsPage() {
   const { centre, centreId } = useCentre();
@@ -52,12 +35,19 @@ export default function InterstateSevadarsPage() {
     centreId ?? undefined,
   );
   const importGuest = useImportHostedGuest();
+  const loadError = isError
+    ? normalizeApiError(error, {
+        title: "Could not load interstate sevadars",
+        description: "Try again.",
+      })
+    : null;
   const endGuest = useEndHostedGuest();
 
   const [showImport, setShowImport] = React.useState(false);
   const [jsonText, setJsonText] = React.useState("");
   const [q, setQ] = React.useState("");
   const [status, setStatus] = React.useState<StatusFilter>("All");
+  const [endRow, setEndRow] = React.useState<HostedGuestRecord | null>(null);
 
   function clearAllFilters() {
     setQ("");
@@ -87,18 +77,18 @@ export default function InterstateSevadarsPage() {
           ? parsed.packet
           : (parsed as GuestHandoffPacket);
     } catch {
-      toast.error("Paste valid handoff JSON from the home centre export");
+      feedback.error("Paste valid handoff JSON from the home centre export");
       return;
     }
     importGuest.mutate(
       { packet, ops_centre_id: centreId ?? undefined },
       {
         onSuccess: (row) => {
-          toast.success(
+          feedback.success(
             `Hosted guest imported (${row.display_name ?? row.home_centre_code})`,
           );
           if (centreId && row.ops_centre_id !== centreId) {
-            toast.message(
+            feedback.info(
               `Guest is registered at ${row.ops_centre_name ?? "the ops centre in the handoff"}. Switch centre to view them here.`,
             );
           }
@@ -106,18 +96,22 @@ export default function InterstateSevadarsPage() {
           setShowImport(false);
         },
         onError: (error) =>
-          toast.error(errDetail(error, "Could not import hosted guest")),
+          feedback.errorFrom(error, {
+            title: "Could not import hosted guest",
+            description: "Try again.",
+          }),
       },
     );
   }
 
   function onEnd(row: HostedGuestRecord) {
-    if (!window.confirm(`End visit for ${row.display_name ?? "guest"}?`))
-      return;
-    endGuest.mutate(row.id, {
-      onSuccess: () => toast.success("Hosted guest visit ended"),
-      onError: (error) => toast.error(errDetail(error, "Could not end visit")),
-    });
+    setEndRow(row);
+  }
+
+  async function confirmEnd() {
+    if (!endRow) return;
+    await endGuest.mutateAsync(endRow.id);
+    feedback.success("Hosted guest visit ended");
   }
 
   return (
@@ -258,9 +252,7 @@ export default function InterstateSevadarsPage() {
                     cursor: "default",
                   }}
                 >
-                  <span className="faint">
-                    {errDetail(error, "Could not load interstate sevadars.")}
-                  </span>
+                  <span className="faint">{loadError?.description}</span>
                 </td>
               </tr>
             )}
@@ -334,6 +326,22 @@ export default function InterstateSevadarsPage() {
           </tbody>
         </table>
       </div>
+      <ConfirmDialog
+        open={endRow !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEndRow(null);
+        }}
+        title="End hosted guest visit?"
+        description={
+          endRow
+            ? `End the visit for ${endRow.display_name ?? "this guest"}?`
+            : "The guest visit will be marked as ended."
+        }
+        confirmLabel="End visit"
+        destructive
+        pending={endGuest.isPending}
+        onConfirm={confirmEnd}
+      />
     </div>
   );
 }

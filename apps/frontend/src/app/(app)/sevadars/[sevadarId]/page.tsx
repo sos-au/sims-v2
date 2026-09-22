@@ -9,7 +9,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
@@ -23,7 +23,6 @@ import {
   roleLabel,
 } from "@/components/primitives";
 import { fileUrl } from "@/lib/api";
-import { formatApiError } from "@/lib/api-error";
 import { auditLogHref } from "@/lib/audit-display";
 import {
   downloadSevadarProfilePdf,
@@ -65,6 +64,7 @@ import {
 } from "@/lib/utils";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
 import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import {
   PlacementVisitBadge,
   PlacementsSection,
@@ -119,12 +119,6 @@ function statusBadge(s: string) {
   );
 }
 
-function qrErrorDetail(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail;
-  return typeof detail === "string" ? detail : fallback;
-}
-
 /**
  * Check-in / check-out toggle. Shows "Check out" while a session is open,
  * otherwise "Check in now" — you can check in and out multiple times a day.
@@ -139,17 +133,23 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
   const act = () => {
     if (checkedIn)
       checkout.mutate(undefined, {
-        onSuccess: () => toast.success("Checked out"),
+        onSuccess: () => feedback.success("Checked out"),
         onError: (e: unknown) =>
-          toast.error(formatApiError(e, "Could not check out")),
+          feedback.errorFrom(e, {
+            title: "Could not check out",
+            description: "Try again.",
+          }),
       });
     else
       checkIn.mutate(
         {},
         {
-          onSuccess: () => toast.success("Checked in"),
+          onSuccess: () => feedback.success("Checked in"),
           onError: (e: unknown) =>
-            toast.error(formatApiError(e, "Could not check in")),
+            feedback.errorFrom(e, {
+              title: "Could not check in",
+              description: "Try again.",
+            }),
         },
       );
   };
@@ -203,8 +203,8 @@ export default function SevadarProfilePage() {
   const uploadPhoto = useUploadSevadarPhoto(s?.id ?? "");
   const onPhotoUpload = (selection: HeadshotSelection) => {
     uploadPhoto.mutate(selection, {
-      onSuccess: () => toast.success("Photo updated"),
-      onError: () => toast.error("Could not upload photo"),
+      onSuccess: () => feedback.success("Photo updated"),
+      onError: () => feedback.error("Could not upload photo"),
     });
   };
 
@@ -378,7 +378,7 @@ export default function SevadarProfilePage() {
                         downloadSevadarProfilePdf(s.id),
                       );
                     } catch {
-                      toast.error("Could not download profile PDF");
+                      feedback.error("Could not download profile PDF");
                     } finally {
                       setExportingPdf(false);
                     }
@@ -937,7 +937,7 @@ function CertsLangs({
 
   const addCertificate = async () => {
     if (!draft?.certificate_type_id) {
-      toast.error("Choose a certificate type");
+      feedback.error("Choose a certificate type");
       return;
     }
     // The API replaces the whole list, so resend every existing row alongside
@@ -965,7 +965,7 @@ function CertsLangs({
     try {
       saved = await update.mutateAsync(payload);
     } catch {
-      toast.error("Could not add certificate");
+      feedback.error("Could not add certificate");
       return;
     }
 
@@ -984,14 +984,14 @@ function CertsLangs({
             file: draft.file,
           });
         } catch {
-          toast.error("Certificate added, but the scan did not upload");
+          feedback.error("Certificate added, but the scan did not upload");
           setDraft(null);
           return;
         }
       }
     }
 
-    toast.success("Certificate added");
+    feedback.success("Certificate added");
     setDraft(null);
   };
 
@@ -1210,11 +1210,11 @@ function CertsLangs({
                                   { certificateId: c.id, file },
                                   {
                                     onSuccess: () =>
-                                      toast.success(
+                                      feedback.success(
                                         "Certificate scan uploaded",
                                       ),
                                     onError: () =>
-                                      toast.error("Could not upload scan"),
+                                      feedback.error("Could not upload scan"),
                                   },
                                 );
                                 e.target.value = "";
@@ -1626,7 +1626,7 @@ function AddManualAttendance({
     const reason = validate();
     if (reason) {
       setError(reason);
-      toast.error(reason);
+      feedback.error(reason);
       return;
     }
     record.mutate(
@@ -1636,7 +1636,7 @@ function AddManualAttendance({
       },
       {
         onSuccess: () => {
-          toast.success("Attendance added");
+          feedback.success("Attendance added");
           setInDate("");
           setInTime("");
           setOutDate("");
@@ -1644,12 +1644,11 @@ function AddManualAttendance({
           setError(null);
         },
         onError: (e: unknown) => {
-          const message = formatApiError(
-            e,
-            "Could not add attendance. Try again.",
-          );
-          setError(message);
-          toast.error(message);
+          const normalized = feedback.errorFrom(e, {
+            title: "Could not add attendance",
+            description: "Try again.",
+          });
+          setError(normalized.description);
         },
       },
     );
@@ -1811,17 +1810,17 @@ function AttendanceRow({
   const submitVoid = () => {
     const trimmed = reason.trim();
     if (!trimmed) {
-      toast.error("Enter a reason before voiding");
+      feedback.error("Enter a reason before voiding");
       return;
     }
     voidMutation.mutate(
       { attendanceId: record.id, body: { reason: trimmed } },
       {
         onSuccess: () => {
-          toast.success("Attendance voided");
+          feedback.success("Attendance voided");
           resetPanel();
         },
-        onError: () => toast.error("Could not void attendance"),
+        onError: () => feedback.error("Could not void attendance"),
       },
     );
   };
@@ -1829,11 +1828,11 @@ function AttendanceRow({
   const submitCorrect = () => {
     const trimmed = reason.trim();
     if (!trimmed) {
-      toast.error("Enter a reason before correcting");
+      feedback.error("Enter a reason before correcting");
       return;
     }
     if (!startDate || !startTime) {
-      toast.error("Start date and time are required");
+      feedback.error("Start date and time are required");
       return;
     }
     const body: {
@@ -1849,10 +1848,10 @@ function AttendanceRow({
       { attendanceId: record.id, body },
       {
         onSuccess: () => {
-          toast.success("Attendance corrected");
+          feedback.success("Attendance corrected");
           resetPanel();
         },
-        onError: () => toast.error("Could not correct attendance"),
+        onError: () => feedback.error("Could not correct attendance"),
       },
     );
   };
@@ -2120,192 +2119,239 @@ function Documents({
 
   const [documentTypeId, setDocumentTypeId] = React.useState("");
   const [documentDate, setDocumentDate] = React.useState("");
+  const [replaceRequest, setReplaceRequest] = React.useState<{
+    file: File;
+    documentTypeName: string;
+    existingFilename: string;
+  } | null>(null);
+  const [deleteId, setDeleteId] = React.useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
+  async function uploadDocument(file: File) {
+    await upload.mutateAsync({
+      file,
+      documentTypeId,
+      documentDate: documentDate || null,
+    });
+    feedback.success("Document uploaded");
+    setDocumentTypeId("");
+    setDocumentDate("");
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
   function performUpload(file: File) {
-    upload.mutate(
-      { file, documentTypeId, documentDate: documentDate || null },
-      {
-        onSuccess: () => {
-          toast.success("Document uploaded");
-          setDocumentTypeId("");
-          setDocumentDate("");
-          if (fileRef.current) fileRef.current.value = "";
-        },
-        onError: (err: unknown) => {
-          const detail = (err as { response?: { data?: { detail?: string } } })
-            ?.response?.data?.detail;
-          toast.error(detail || "Could not upload document");
-        },
-      },
-    );
+    void uploadDocument(file).catch((error: unknown) => {
+      feedback.errorFrom(error, {
+        title: "Could not upload document",
+        description: "Try again.",
+      });
+    });
   }
 
   function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     const file = fileRef.current?.files?.[0];
     if (!file) {
-      toast.error("Choose a file first");
+      feedback.error("Choose a file first");
       return;
     }
     if (!documentTypeId) {
-      toast.error("Choose a document type");
+      feedback.error("Choose a document type");
       return;
     }
 
     const docType = types.find((t) => t.id === documentTypeId);
     const existing = docs.find((d) => d.document_type_id === documentTypeId);
     if (existing && docType && !docType.allows_multiple) {
-      const filename = existing.original_filename ?? "current file";
-      const ok = window.confirm(
-        `A ${docType.name} document is already on file (${filename}). ` +
-          "Uploading will replace it. The previous file is archived, not deleted. Continue?",
-      );
-      if (!ok) return;
+      setReplaceRequest({
+        file,
+        documentTypeName: docType.name,
+        existingFilename: existing.original_filename ?? "current file",
+      });
+      return;
     }
 
     performUpload(file);
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Remove this document?")) return;
-    del.mutate(id, {
-      onSuccess: () => toast.success("Document removed"),
-      onError: () => toast.error("Could not remove document"),
-    });
+    setDeleteId(id);
+  }
+  async function confirmDelete() {
+    if (!deleteId) return;
+    await del.mutateAsync(deleteId);
+    feedback.success("Document removed");
   }
 
   return (
-    <Section title="Documents">
-      {missingRequired.length > 0 && (
-        <div
-          className="row"
-          style={{
-            gap: 8,
-            padding: "10px 14px",
-            marginBottom: 14,
-            borderRadius: 10,
-            background: "oklch(0.97 0.03 25)",
-            border: "1px solid oklch(0.85 0.08 25)",
-            fontSize: 13,
-            color: "oklch(0.4 0.15 25)",
-          }}
-        >
-          <Icon
-            name="warning"
-            style={{ width: 15, height: 15, flexShrink: 0 }}
-          />
-          Missing required: {missingRequired.join(", ")}
-        </div>
-      )}
-
-      {types.length === 0 ? (
-        <div
-          className="card card-pad faint"
-          style={{ marginBottom: 16, textAlign: "center" }}
-        >
-          No document types configured yet. An admin can add some in Settings →
-          Document types.
-        </div>
-      ) : (
-        <form
-          onSubmit={handleUpload}
-          className="card card-pad"
-          style={{ marginBottom: 16 }}
-        >
+    <>
+      <Section title="Documents">
+        {missingRequired.length > 0 && (
           <div
             className="row"
-            style={{ gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
+            style={{
+              gap: 8,
+              padding: "10px 14px",
+              marginBottom: 14,
+              borderRadius: 10,
+              background: "oklch(0.97 0.03 25)",
+              border: "1px solid oklch(0.85 0.08 25)",
+              fontSize: 13,
+              color: "oklch(0.4 0.15 25)",
+            }}
           >
-            <Field label="Document type">
-              <select
-                style={inputStyle}
-                value={documentTypeId}
-                onChange={(e) => setDocumentTypeId(e.target.value)}
-              >
-                <option value="">Choose…</option>
-                {types.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.is_required ? " (required)" : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Date">
-              <input
-                type="date"
-                style={inputStyle}
-                value={documentDate}
-                onChange={(e) => setDocumentDate(e.target.value)}
-              />
-            </Field>
-            <Field label="File">
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                style={inputStyle}
-              />
-            </Field>
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={upload.isPending}
-            >
-              {upload.isPending ? "Uploading…" : "Upload"}
-            </button>
+            <Icon
+              name="warning"
+              style={{ width: 15, height: 15, flexShrink: 0 }}
+            />
+            Missing required: {missingRequired.join(", ")}
           </div>
-        </form>
-      )}
+        )}
 
-      {isLoading && <p className="faint">Loading…</p>}
-      {!isLoading && docs.length === 0 && (
-        <p className="faint">No documents uploaded yet.</p>
-      )}
-      {docs.map((d) => (
-        <div
-          key={d.id}
-          className="row"
-          style={{
-            justifyContent: "space-between",
-            padding: "11px 14px",
-            border: "1px solid var(--line)",
-            borderRadius: 10,
-            marginBottom: 8,
-            background: "var(--surface-2)",
-          }}
-        >
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-              {d.document_type_name}
+        {types.length === 0 ? (
+          <div
+            className="card card-pad faint"
+            style={{ marginBottom: 16, textAlign: "center" }}
+          >
+            No document types configured yet. An admin can add some in Settings
+            → Document types.
+          </div>
+        ) : (
+          <form
+            onSubmit={handleUpload}
+            className="card card-pad"
+            style={{ marginBottom: 16 }}
+          >
+            <div
+              className="row"
+              style={{ gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
+            >
+              <Field label="Document type">
+                <select
+                  style={inputStyle}
+                  value={documentTypeId}
+                  onChange={(e) => setDocumentTypeId(e.target.value)}
+                >
+                  <option value="">Choose…</option>
+                  {types.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {t.is_required ? " (required)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Date">
+                <input
+                  type="date"
+                  style={inputStyle}
+                  value={documentDate}
+                  onChange={(e) => setDocumentDate(e.target.value)}
+                />
+              </Field>
+              <Field label="File">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                  style={inputStyle}
+                />
+              </Field>
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={upload.isPending}
+              >
+                {upload.isPending ? "Uploading…" : "Upload"}
+              </button>
             </div>
-            <div className="faint" style={{ fontSize: 12 }}>
-              {d.original_filename}
-              {d.document_date
-                ? ` · ${formatDisplayDate(d.document_date) ?? "—"}`
-                : ""}
+          </form>
+        )}
+
+        {isLoading && <p className="faint">Loading…</p>}
+        {!isLoading && docs.length === 0 && (
+          <p className="faint">No documents uploaded yet.</p>
+        )}
+        {docs.map((d) => (
+          <div
+            key={d.id}
+            className="row"
+            style={{
+              justifyContent: "space-between",
+              padding: "11px 14px",
+              border: "1px solid var(--line)",
+              borderRadius: 10,
+              marginBottom: 8,
+              background: "var(--surface-2)",
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                {d.document_type_name}
+              </div>
+              <div className="faint" style={{ fontSize: 12 }}>
+                {d.original_filename}
+                {d.document_date
+                  ? ` · ${formatDisplayDate(d.document_date) ?? "—"}`
+                  : ""}
+              </div>
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <a
+                className="btn btn-ghost btn-sm"
+                href={fileUrl(`/api/v1/files/${d.file_id}`)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Icon name="download" /> Download
+              </a>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => handleDelete(d.id)}
+              >
+                <Icon name="x" /> Remove
+              </button>
             </div>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <a
-              className="btn btn-ghost btn-sm"
-              href={fileUrl(`/api/v1/files/${d.file_id}`)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Icon name="download" /> Download
-            </a>
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => handleDelete(d.id)}
-            >
-              <Icon name="x" /> Remove
-            </button>
-          </div>
-        </div>
-      ))}
-    </Section>
+        ))}
+      </Section>
+      <ConfirmDialog
+        open={replaceRequest !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setReplaceRequest(null);
+        }}
+        title="Replace existing document?"
+        description={
+          replaceRequest
+            ? `${replaceRequest.documentTypeName} already has ${replaceRequest.existingFilename} on file.`
+            : "The existing document will be archived."
+        }
+        consequences={[
+          "The previous file is archived, not deleted.",
+          "The new upload becomes the current document.",
+        ]}
+        confirmLabel="Replace document"
+        destructive
+        pending={upload.isPending}
+        onConfirm={() =>
+          replaceRequest
+            ? uploadDocument(replaceRequest.file)
+            : Promise.resolve()
+        }
+      />
+      <ConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setDeleteId(null);
+        }}
+        title="Remove this document?"
+        description="The document will no longer be attached to this profile."
+        confirmLabel="Remove document"
+        destructive
+        pending={del.isPending}
+        onConfirm={confirmDelete}
+      />
+    </>
   );
 }
 
@@ -2325,28 +2371,31 @@ function IdQr({
   const canWriteCards = can("id_cards.write");
   const { live, isLoading: cardLoading } = useLiveIdCard(s.id, canReadCards);
   const issue = useIssueIdCard();
+  const [regenerateConfirmOpen, setRegenerateConfirmOpen] =
+    React.useState(false);
 
-  async function handleRegenerate() {
-    if (
-      !window.confirm(
-        "Generate a new QR code? The old one will stop working (you can revert once).",
-      )
-    )
-      return;
+  function handleRegenerate() {
+    setRegenerateConfirmOpen(true);
+  }
+
+  async function confirmRegenerate() {
     try {
       await withTotpStepUp(() => regenerate.mutateAsync());
-      toast.success("New QR code generated");
+      feedback.success("New QR code generated");
     } catch (error) {
-      toast.error(qrErrorDetail(error, "Could not regenerate QR code"));
+      throw error;
     }
   }
 
   async function handleRevert() {
     try {
       await withTotpStepUp(() => revert.mutateAsync());
-      toast.success("Reverted to the previous QR code");
+      feedback.success("Reverted to the previous QR code");
     } catch (error) {
-      toast.error(qrErrorDetail(error, "Could not revert QR code"));
+      feedback.errorFrom(error, {
+        title: "Could not revert QR code",
+        description: "Try again.",
+      });
     }
   }
 
@@ -2354,9 +2403,11 @@ function IdQr({
     issue.mutate(
       { sevadar_id: s.id, initial_status: "DRAFT" },
       {
-        onSuccess: () => toast.success("ID card issued into the register"),
+        onSuccess: () => feedback.success("ID card issued into the register"),
         onError: () =>
-          toast.error("Could not issue ID card (live card may already exist)"),
+          feedback.error(
+            "Could not issue ID card (live card may already exist)",
+          ),
       },
     );
   }
@@ -2482,6 +2533,16 @@ function IdQr({
           )}
         </div>
       </Section>
+      <ConfirmDialog
+        open={regenerateConfirmOpen}
+        onOpenChange={setRegenerateConfirmOpen}
+        title="Generate a new QR code?"
+        description="The old QR code will stop working. You can revert once."
+        confirmLabel="Generate QR code"
+        destructive
+        pending={regenerate.isPending}
+        onConfirm={confirmRegenerate}
+      />
     </div>
   );
 }

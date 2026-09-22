@@ -8,11 +8,16 @@ import { PhoneTreeUpload } from "./phone-tree-upload";
 const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   remove: vi.fn(),
+  removeAsync: vi.fn(),
 }));
 
 vi.mock("@/lib/sangat-api", () => ({
   useUploadFamilyPhoneTree: () => ({ isPending: false, mutate: mocks.upload }),
-  useDeleteFamilyPhoneTree: () => ({ isPending: false, mutate: mocks.remove }),
+  useDeleteFamilyPhoneTree: () => ({
+    isPending: false,
+    mutate: mocks.remove,
+    mutateAsync: mocks.removeAsync,
+  }),
 }));
 
 vi.mock("@/components/can", () => ({
@@ -23,14 +28,12 @@ vi.mock("@/lib/api", () => ({
   fileUrl: (url: string) => url,
 }));
 
-vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
-}));
-
 describe("PhoneTreeUpload", () => {
   beforeEach(() => {
     mocks.upload.mockReset();
     mocks.remove.mockReset();
+    mocks.removeAsync.mockReset();
+    mocks.removeAsync.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -69,7 +72,6 @@ describe("PhoneTreeUpload", () => {
 
   it("removes current file after confirmation", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     render(
       <PhoneTreeUpload
         familyId="family-1"
@@ -86,13 +88,8 @@ describe("PhoneTreeUpload", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Remove form" }));
 
-    expect(mocks.remove).toHaveBeenCalledWith(undefined, expect.any(Object));
-    const removeOptions = mocks.remove.mock.calls[0][1] as {
-      onSuccess: () => void;
-      onError: () => void;
-    };
-    removeOptions.onSuccess();
-    removeOptions.onError();
+    expect(mocks.removeAsync).toHaveBeenCalledWith();
   });
 });

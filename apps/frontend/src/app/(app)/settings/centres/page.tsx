@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { ReasonDialog } from "@/components/feedback/reason-dialog";
+import { normalizeApiError } from "@/lib/api-error";
 import { Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import {
@@ -75,30 +78,6 @@ function draftFromCentre(centre: Centre): CentreDraft {
     postcode: centre.postcode ?? "",
     notes: centre.notes ?? "",
   };
-}
-
-function errorDetail(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail;
-  if (typeof detail === "string" && detail.trim()) return detail;
-  if (Array.isArray(detail)) {
-    const messages = detail
-      .map((item) =>
-        typeof item === "string"
-          ? item
-          : typeof item === "object" &&
-              item !== null &&
-              "msg" in item &&
-              typeof item.msg === "string"
-            ? item.msg
-            : null,
-      )
-      .filter(
-        (item): item is string => item !== null && item.trim().length > 0,
-      );
-    if (messages.length > 0) return messages.join("; ");
-  }
-  return fallback;
 }
 
 function textOrNull(value: string): string | null {
@@ -180,6 +159,9 @@ export default function CentresPage() {
   const updateCentre = useUpdateCentre();
   const deactivateCentre = useDeactivateCentre();
   const [editingCentre, setEditingCentre] = React.useState<Centre | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = React.useState<Centre | null>(
+    null,
+  );
   const isEditing = editingCentre !== null;
   const [draft, setDraft] = React.useState<CentreDraft>(() =>
     createDraft(canCreateParent),
@@ -327,32 +309,36 @@ export default function CentresPage() {
           centreId: editingCentre.id,
           body: buildUpdateBody(draft),
         });
-        toast.success("Centre updated");
+        feedback.success("Centre updated");
       } else {
         await createCentre.mutateAsync(buildCreateBody(draft));
-        toast.success("Centre created");
+        feedback.success("Centre created");
       }
       cancelEditing();
     } catch (error: unknown) {
-      setFormError(errorDetail(error, "Could not save centre"));
+      setFormError(
+        normalizeApiError(error, {
+          title: "Could not save centre",
+          description: "Try again.",
+        }).description,
+      );
     }
   }
 
-  async function deactivate(centre: Centre) {
-    if (!window.confirm(`Deactivate ${centre.name}?`)) return;
-    const reason = window.prompt(
-      "Reason for deactivation",
-      "Centre deactivated",
-    );
-    if (reason === null) return;
+  async function deactivate(reason: string) {
+    if (!deactivateTarget) return;
     try {
       await deactivateCentre.mutateAsync({
-        centreId: centre.id,
-        reason: reason.trim() || "Centre deactivated",
+        centreId: deactivateTarget.id,
+        reason: reason.trim(),
       });
-      toast.success("Centre deactivated");
+      feedback.success("Centre deactivated");
+      setDeactivateTarget(null);
     } catch (error: unknown) {
-      toast.error(errorDetail(error, "Could not deactivate centre"));
+      throw normalizeApiError(error, {
+        title: "Could not deactivate centre",
+        description: "Try again.",
+      });
     }
   }
 
@@ -561,9 +547,11 @@ export default function CentresPage() {
           </div>
 
           {formError && (
-            <p role="alert" className="error" style={{ marginTop: 14 }}>
-              {formError}
-            </p>
+            <InlineFeedback
+              variant="error"
+              title="Centre could not be saved"
+              description={formError}
+            />
           )}
           <div className="row" style={{ marginTop: 16, gap: 8 }}>
             <button
@@ -665,8 +653,7 @@ export default function CentresPage() {
                               <button
                                 className="btn btn-ghost"
                                 type="button"
-                                aria-label={`Deactivate ${centre.name}`}
-                                onClick={() => void deactivate(centre)}
+                                onClick={() => setDeactivateTarget(centre)}
                                 disabled={deactivateCentre.isPending}
                               >
                                 Deactivate
@@ -685,6 +672,23 @@ export default function CentresPage() {
           </div>
         )}
       </section>
+      <ReasonDialog
+        open={deactivateTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeactivateTarget(null);
+        }}
+        title="Deactivate centre?"
+        description={
+          deactivateTarget
+            ? `Deactivate ${deactivateTarget.name} and record the reason.`
+            : ""
+        }
+        reasonLabel="Reason for deactivation"
+        placeholder="Explain why this centre is being deactivated"
+        confirmLabel="Deactivate centre"
+        pending={deactivateCentre.isPending}
+        onConfirm={deactivate}
+      />
     </div>
   );
 }

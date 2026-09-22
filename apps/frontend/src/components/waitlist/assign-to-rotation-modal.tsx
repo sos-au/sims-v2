@@ -7,20 +7,13 @@
  * uses (hand-pick mode, with the pre-selected entry ids).
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fullName, inputStyle } from "@/components/primitives";
 import { useRotationCycles, useIntakeWaitlist } from "@/lib/rotation-api";
 import { useSevaAreaOptions } from "@/lib/areas-api";
 import type { WaitlistEntry } from "@/lib/api-types";
-
-function errMsg(e: unknown, fallback: string) {
-  return (
-    (e as { response?: { data?: { detail?: string } } })?.response?.data
-      ?.detail ?? fallback
-  );
-}
 
 const OPEN_STATUSES = new Set(["DRAFT", "IN_REVIEW"]);
 const ROLE_OPTIONS = [
@@ -91,13 +84,16 @@ export function AssignToRotationModal({
       },
       {
         onSuccess: (r) => {
-          toast.success(r.message);
+          feedback.success(r.message);
           onOpenChange(false);
           reset();
           onAssigned();
         },
         onError: (e) =>
-          toast.error(errMsg(e, "Could not assign to that rotation")),
+          feedback.errorFrom(e, {
+            title: "Could not assign to that rotation",
+            description: "Try again.",
+          }),
       },
     );
   };

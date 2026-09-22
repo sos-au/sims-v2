@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import {
@@ -135,15 +136,16 @@ export default function SevaAreasPage() {
       {
         onSuccess: () => {
           setCreateError(null);
-          toast.success("Category added");
+          feedback.success("Category added");
           setName("");
           setEventTypeId("");
         },
-        onError: () => {
-          setCreateError(
-            "Could not add category. Check the fields and try again.",
-          );
-          toast.error("Could not add category");
+        onError: (error: unknown) => {
+          const normalized = feedback.errorFrom(error, {
+            title: "Could not add category",
+            description: "Check the fields and try again.",
+          });
+          setCreateError(normalized.description);
         },
       },
     );
@@ -206,13 +208,11 @@ export default function SevaAreasPage() {
         </button>
       </form>
       {createError && (
-        <p className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          {createError}
-        </p>
+        <InlineFeedback
+          variant="error"
+          title="Could not add category"
+          description={createError}
+        />
       )}
       {isLoading && <p className="faint">Loading…</p>}
       {!isLoading && tree.length === 0 && (
@@ -286,12 +286,15 @@ function SevaAreaNodeRow({
       { name: nameDraft.trim() },
       {
         onSuccess: () => {
-          toast.success("Renamed");
+          feedback.success("Renamed");
           setRenaming(false);
         },
-        onError: () => {
-          setActionError("Could not rename. Check the name and try again.");
-          toast.error("Could not rename");
+        onError: (error: unknown) => {
+          const normalized = feedback.errorFrom(error, {
+            title: "Could not rename area",
+            description: "Check the name and try again.",
+          });
+          setActionError(normalized.description);
         },
       },
     );
@@ -310,11 +313,14 @@ function SevaAreaNodeRow({
           setChildName("");
           setAdding(false);
           setExpanded(true);
-          toast.success("Added");
+          feedback.success("Added");
         },
-        onError: () => {
-          setActionError("Could not add area. Check the name and try again.");
-          toast.error("Could not add");
+        onError: (error: unknown) => {
+          const normalized = feedback.errorFrom(error, {
+            title: "Could not add area",
+            description: "Check the name and try again.",
+          });
+          setActionError(normalized.description);
         },
       },
     );
@@ -400,11 +406,12 @@ function SevaAreaNodeRow({
                 { parent_id: event.target.value || null },
                 {
                   onSuccess: () => setActionError(null),
-                  onError: () => {
-                    setActionError(
-                      "Could not move area. Choose a parent in the same event type.",
-                    );
-                    toast.error("Could not move area");
+                  onError: (error: unknown) => {
+                    const normalized = feedback.errorFrom(error, {
+                      title: "Could not move area",
+                      description: "Choose a parent in the same event type.",
+                    });
+                    setActionError(normalized.description);
                   },
                 },
               )
@@ -448,11 +455,12 @@ function SevaAreaNodeRow({
                 { is_active: !node.is_active },
                 {
                   onSuccess: () => setActionError(null),
-                  onError: () => {
-                    setActionError(
-                      "Deactivate active descendants first, then try again.",
-                    );
-                    toast.error("Deactivate active descendants first");
+                  onError: (error: unknown) => {
+                    const normalized = feedback.errorFrom(error, {
+                      title: "Could not update area",
+                      description: "Deactivate active descendants first.",
+                    });
+                    setActionError(normalized.description);
                   },
                 },
               )
@@ -464,9 +472,11 @@ function SevaAreaNodeRow({
         </div>
       </div>
       {actionError && (
-        <p className="task8-action-error" role="alert">
-          {actionError}
-        </p>
+        <InlineFeedback
+          variant="error"
+          title="Could not move area"
+          description={actionError}
+        />
       )}
       {adding && (
         <form

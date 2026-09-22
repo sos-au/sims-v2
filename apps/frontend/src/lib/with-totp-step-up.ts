@@ -1,7 +1,7 @@
 "use client";
 
-import axios from "axios";
 import { challengeMfa, isTotpStepUpRequired } from "@/lib/mfa-api";
+import { normalizeApiError } from "@/lib/api-error";
 import { promptTotpCode } from "@/lib/mfa-challenge-bus";
 
 /**
@@ -17,13 +17,11 @@ export async function withTotpStepUp<T>(action: () => Promise<T>): Promise<T> {
     try {
       await challengeMfa({ code });
     } catch (challengeError) {
-      if (axios.isAxiosError(challengeError)) {
-        const detail = challengeError.response?.data?.detail;
-        throw new Error(
-          typeof detail === "string" ? detail : "Invalid authenticator code",
-        );
-      }
-      throw challengeError;
+      const normalized = normalizeApiError(challengeError, {
+        title: "Authenticator verification failed",
+        description: "Enter a valid authenticator code and try again.",
+      });
+      throw new Error(normalized.description);
     }
     return await action();
   }

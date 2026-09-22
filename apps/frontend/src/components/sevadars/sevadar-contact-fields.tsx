@@ -5,6 +5,7 @@ import {
   parentContactError,
   type ContactRow,
 } from "@/lib/sevadar-contact-utils";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -102,13 +103,12 @@ export function SevadarContactFields({
                     onChange={(phone) => onParentChange(row.key, { phone })}
                   />
                   {error && (
-                    <p
+                    <InlineFeedback
                       id={errorId}
-                      className="task8-action-error sevadar-contact-error"
-                      role="alert"
-                    >
-                      {error}
-                    </p>
+                      className="sevadar-contact-error"
+                      variant="error"
+                      description={error}
+                    />
                   )}
                 </div>
               );
@@ -235,13 +235,12 @@ export function SevadarContactFields({
                     </button>
                   </div>
                   {error && (
-                    <p
+                    <InlineFeedback
                       id={errorId}
-                      className="task8-action-error sevadar-contact-error"
-                      role="alert"
-                    >
-                      {error}
-                    </p>
+                      className="sevadar-contact-error"
+                      variant="error"
+                      description={error}
+                    />
                   )}
                 </div>
               );

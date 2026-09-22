@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import {
   Dialog,
   DialogContent,
@@ -38,9 +39,10 @@ interface RoleAssignmentDialogProps {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  const detail = (error as { response?: { data?: { detail?: string } } })
-    ?.response?.data?.detail;
-  return detail || fallback;
+  return normalizeApiError(error, {
+    title: "Request failed",
+    description: fallback,
+  }).description;
 }
 
 function addIsoDays(value: string, days: number) {
@@ -142,11 +144,11 @@ export function RoleAssignmentDialog({
     setShowErrors(true);
     if (!canSubmit || !selectedRole) return;
     if (validFrom && validFrom < minimumStart) {
-      toast.error("Start date cannot be in the past.");
+      feedback.error("Start date cannot be in the past.");
       return;
     }
     if (expiresAt && expiresAt < minimumExpiry) {
-      toast.error("Expiry date must be on or after the start date.");
+      feedback.error("Expiry date must be on or after the start date.");
       return;
     }
     assign.mutate(
@@ -173,7 +175,7 @@ export function RoleAssignmentDialog({
       },
       {
         onSuccess: () => {
-          toast.success(`${selectedRole.label} assigned to ${user.name}`);
+          feedback.success(`${selectedRole.label} assigned to ${user.name}`);
           setRoleId("");
           setCentreId("");
           setValidFrom("");
@@ -182,22 +184,22 @@ export function RoleAssignmentDialog({
           setShowErrors(false);
         },
         onError: (error: unknown) =>
-          toast.error(errorMessage(error, "Could not assign this role")),
+          feedback.error(errorMessage(error, "Could not assign this role")),
       },
     );
   }
 
   function revokeAssignment(assignmentId: string, label: string) {
     if (reason.trim().length < 5) {
-      toast.error("Enter reason for this access change first.");
+      feedback.error("Enter reason for this access change first.");
       return;
     }
     revoke.mutate(
       { assignmentId, reason: reason.trim() },
       {
-        onSuccess: () => toast.success(`${label} revoked`),
+        onSuccess: () => feedback.success(`${label} revoked`),
         onError: (error: unknown) =>
-          toast.error(errorMessage(error, "Could not revoke this role")),
+          feedback.error(errorMessage(error, "Could not revoke this role")),
       },
     );
   }

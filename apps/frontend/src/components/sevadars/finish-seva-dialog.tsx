@@ -6,7 +6,7 @@
  * end_date, comments}. The list refreshes via the mutation's query invalidation.
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { inputStyle } from "@/components/primitives";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -21,25 +21,6 @@ function todayISO(timeZone?: string): string {
 
 /** Mirrors COMMENTS_MAX_LENGTH in app/services/seva_service.py. */
 const COMMENTS_MAX_LENGTH = 500;
-
-function errorDetail(error: unknown, fallback: string): string {
-  if (typeof error !== "object" || error === null || !("response" in error)) {
-    return fallback;
-  }
-  const response = error.response;
-  if (
-    typeof response !== "object" ||
-    response === null ||
-    !("data" in response)
-  ) {
-    return fallback;
-  }
-  const data = response.data;
-  if (typeof data !== "object" || data === null || !("detail" in data)) {
-    return fallback;
-  }
-  return typeof data.detail === "string" ? data.detail : fallback;
-}
 
 export function FinishSevaDialog({
   open,
@@ -95,11 +76,11 @@ function FinishSevaDialogBody({
   const onConfirm = () => {
     if (!seva) return;
     if (!effectiveEndDate) {
-      toast.error("End date is required");
+      feedback.error("End date is required");
       return;
     }
     if (seva.start_date && effectiveEndDate < seva.start_date) {
-      toast.error("End date must be on or after start date");
+      feedback.error("End date must be on or after start date");
       return;
     }
     update.mutate(
@@ -113,11 +94,14 @@ function FinishSevaDialogBody({
       },
       {
         onSuccess: () => {
-          toast.success("Seva finished");
+          feedback.success("Seva finished");
           onOpenChange(false);
         },
         onError: (error) =>
-          toast.error(errorDetail(error, "Could not finish the seva")),
+          feedback.errorFrom(error, {
+            title: "Could not finish the seva",
+            description: "Try again.",
+          }),
       },
     );
   };

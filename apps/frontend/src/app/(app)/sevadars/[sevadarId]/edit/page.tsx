@@ -15,9 +15,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fields";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { LanguageSelector } from "@/components/sevadars/language-selector";
 import { useCentre } from "@/components/centre-context";
 import {
@@ -46,7 +47,7 @@ import {
 import { fileUrl } from "@/lib/api";
 import { useUploadCertificateEvidence } from "@/lib/certificate-evidence-api";
 import { getTodayIsoDate } from "@/lib/utils";
-import { formatApiError } from "@/lib/api-error";
+import type { UserFeedbackError } from "@/lib/api-error";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -294,7 +295,8 @@ function EditSevadarForm({
   const [otherContacts, setOtherContacts] = React.useState<ContactRow[]>(
     () => sevadarContactRows(s).otherContacts,
   );
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitError, setSubmitError] =
+    React.useState<UserFeedbackError | null>(null);
   const [statusError, setStatusError] = React.useState<string | null>(null);
   const languageUnavailable = languageError || languageCatalog.length === 0;
 
@@ -340,7 +342,7 @@ function EditSevadarForm({
     setSubmitError(null);
     setStatusError(null);
     if (languageUnavailable) {
-      return toast.error(
+      return feedback.error(
         "Languages could not be loaded. Refresh and try again.",
       );
     }
@@ -349,29 +351,28 @@ function EditSevadarForm({
         parentContactError(row, parentRequired && index === 0, index + 1),
       )
       .find(Boolean);
-    if (parentError) return toast.error(parentError);
+    if (parentError) return feedback.error(parentError);
     if (otherContacts.some((row) => !row.name.trim() && row.phone.trim())) {
-      return toast.error("Enter a name for each other emergency contact.");
+      return feedback.error("Enter a name for each other emergency contact.");
     }
-    // Always required: the sangat person cannot be stored without these.
     if (!(form.first_name ?? "").trim())
-      return toast.error("First name is required");
+      return feedback.error("First name is required");
     if (!(form.last_name ?? "").trim())
-      return toast.error("Family name is required");
-    if (!form.gender) return toast.error("Gender is required");
-    if (!form.status) return toast.error("Status is required");
+      return feedback.error("Family name is required");
+    if (!form.gender) return feedback.error("Gender is required");
+    if (!form.status) return feedback.error("Status is required");
     // The rest complete a full application and are only demanded for Active;
     // a Pipeline or Blocked record may legitimately leave them blank.
     if (form.status === "Active") {
-      if (!form.title) return toast.error("Title is required to activate");
+      if (!form.title) return feedback.error("Title is required to activate");
       if (form.birth_year == null)
-        return toast.error("Birth year is required to activate");
+        return feedback.error("Birth year is required to activate");
       if (!(form.mobile ?? "").trim())
-        return toast.error("Mobile is required to activate");
+        return feedback.error("Mobile is required to activate");
       if (!(form.email ?? "").trim())
-        return toast.error("Email is required to activate");
+        return feedback.error("Email is required to activate");
       if (!(form.current_occupation ?? "").trim())
-        return toast.error("Current occupation is required to activate");
+        return feedback.error("Current occupation is required to activate");
     }
     const payload: SevadarUpdate = {
       ...form,
@@ -395,13 +396,12 @@ function EditSevadarForm({
     try {
       saved = await update.mutateAsync(payload);
     } catch (error) {
-      const message = formatApiError(
-        error,
-        "Could not save changes. Check the required fields and try again.",
-      );
-      setSubmitError(message);
-      if (payload.status !== s.status) setStatusError(message);
-      toast.error(message);
+      const normalized = feedback.errorFrom(error, {
+        title: "Could not save changes",
+        description: "Check the required fields and try again.",
+      });
+      setSubmitError(normalized);
+      if (payload.status !== s.status) setStatusError(normalized.description);
       return;
     }
 
@@ -444,12 +444,18 @@ function EditSevadarForm({
         }),
       );
       const message = `Saved, but could not upload: ${failed.join(", ")}. Retry below.`;
-      setSubmitError(message);
-      toast.error(message);
+      const evidenceError: UserFeedbackError = {
+        title: "Evidence upload incomplete",
+        description: message,
+        retryable: true,
+        action: "retry",
+      };
+      setSubmitError(evidenceError);
+      feedback.error({ title: evidenceError.title, description: message });
       return;
     }
 
-    toast.success(
+    feedback.success(
       saved.status === "Active"
         ? "Application complete — Sevadar is now Active"
         : "Sevadar updated",
@@ -476,20 +482,13 @@ function EditSevadarForm({
         </div>
       </div>
       {submitError && (
-        <div className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          <p>{submitError}</p>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onSave}
-          >
-            Try again
-          </button>
-        </div>
+        <InlineFeedback
+          variant="error"
+          title={submitError.title}
+          description={submitError.description}
+          fieldErrors={submitError.fieldErrors}
+          action={{ label: "Try again", onClick: () => void onSave() }}
+        />
       )}
 
       {/* 1. Personal details */}

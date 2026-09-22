@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import { Badge, Field } from "@/components/primitives";
 import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
@@ -117,7 +118,7 @@ export default function AttendanceIntakePage() {
 
   function importCsv() {
     if (!centreId || !importFile) {
-      toast.error("Choose attendance CSV file first");
+      feedback.error("Choose attendance CSV file first");
       return;
     }
     const body: CsvImportInput = {
@@ -126,8 +127,12 @@ export default function AttendanceIntakePage() {
       file: importFile,
     };
     createImport.mutate(body, {
-      onSuccess: () => toast.success("CSV staged for review"),
-      onError: () => toast.error("Could not stage CSV"),
+      onSuccess: () => feedback.success("CSV staged for review"),
+      onError: (error) =>
+        feedback.errorFrom(error, {
+          title: "Could not stage CSV",
+          description: "Try again.",
+        }),
     });
   }
 
@@ -158,7 +163,7 @@ export default function AttendanceIntakePage() {
       (decision === "NOT_A_MATCH" || decision === "REJECTED") &&
       !trimmedReason
     ) {
-      toast.error("Enter a reason before closing this row");
+      feedback.error("Enter a reason before closing this row");
       return;
     }
     decide.mutate(
@@ -177,9 +182,12 @@ export default function AttendanceIntakePage() {
             : undefined),
       },
       {
-        onSuccess: () => toast.success("Decision saved"),
-        onError: () =>
-          toast.error("Record changed or decision failed. Refresh review."),
+        onSuccess: () => feedback.success("Decision saved"),
+        onError: (error) =>
+          feedback.errorFrom(error, {
+            title: "Could not save decision",
+            description: "The record may have changed. Refresh review.",
+          }),
       },
     );
   }
@@ -412,8 +420,12 @@ export default function AttendanceIntakePage() {
                 onDecision={decideRecord}
                 onPublish={() =>
                   publish.mutate(selected.id, {
-                    onSuccess: () => toast.success("Attendance published"),
-                    onError: () => toast.error("Could not publish attendance"),
+                    onSuccess: () => feedback.success("Attendance published"),
+                    onError: (error) =>
+                      feedback.errorFrom(error, {
+                        title: "Could not publish attendance",
+                        description: "Try again.",
+                      }),
                   })
                 }
                 publishing={publish.isPending}
@@ -738,16 +750,20 @@ function TemporarySubjectRow({
                 {
                   onSuccess: (data) => {
                     issueKeys.current.delete(issueScope);
-                    toast.success(`Card ${data.display_code} issued`);
+                    feedback.success(`Card ${data.display_code} issued`);
                   },
                   onError: (error) => {
-                    if (
-                      (error as { response?: { status?: number } }).response
-                        ?.status === 409
-                    ) {
+                    const normalized = normalizeApiError(error, {
+                      title: "Could not issue card",
+                      description: "Try again.",
+                    });
+                    if (normalized.status === 409) {
                       issueKeys.current.delete(issueScope);
                     }
-                    toast.error("Could not issue card");
+                    feedback.error({
+                      title: normalized.title,
+                      description: normalized.description,
+                    });
                   },
                 },
               );
@@ -769,8 +785,12 @@ function TemporarySubjectRow({
                   transition: "RETURN",
                 },
                 {
-                  onSuccess: () => toast.success("Card returned"),
-                  onError: () => toast.error("Could not return card"),
+                  onSuccess: () => feedback.success("Card returned"),
+                  onError: (error) =>
+                    feedback.errorFrom(error, {
+                      title: "Could not return card",
+                      description: "Try again.",
+                    }),
                 },
               )
             }

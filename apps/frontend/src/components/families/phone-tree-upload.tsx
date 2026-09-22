@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { fileUrl } from "@/lib/api";
@@ -10,6 +10,7 @@ import {
   useUploadFamilyPhoneTree,
 } from "@/lib/sangat-api";
 import type { PhoneTreeFile } from "@/lib/api-types";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 
 const ACCEPTED = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
@@ -27,21 +28,23 @@ export function PhoneTreeUpload({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const upload = useUploadFamilyPhoneTree(familyId, sangatId);
   const remove = useDeleteFamilyPhoneTree(familyId, sangatId);
+  const [removeOpen, setRemoveOpen] = React.useState(false);
 
   function selectFile(file: File | undefined) {
     if (!file) return;
     upload.mutate(file, {
-      onSuccess: () => toast.success("Phone-tree form uploaded"),
-      onError: () => toast.error("Could not upload phone-tree form"),
+      onSuccess: () => feedback.success("Phone-tree form uploaded"),
+      onError: () => feedback.error("Could not upload phone-tree form"),
     });
   }
 
   function deleteFile() {
-    if (!current || !confirm("Remove current phone-tree form?")) return;
-    remove.mutate(undefined, {
-      onSuccess: () => toast.success("Phone-tree form removed"),
-      onError: () => toast.error("Could not remove phone-tree form"),
-    });
+    if (current) setRemoveOpen(true);
+  }
+
+  async function confirmDelete() {
+    await remove.mutateAsync();
+    feedback.success("Phone-tree form removed");
   }
 
   return (
@@ -105,6 +108,16 @@ export function PhoneTreeUpload({
           Assign a household before uploading.
         </span>
       )}
+      <ConfirmDialog
+        open={removeOpen}
+        onOpenChange={setRemoveOpen}
+        title="Remove phone-tree form?"
+        description="The current household phone-tree form will be removed."
+        confirmLabel="Remove form"
+        destructive
+        pending={remove.isPending}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

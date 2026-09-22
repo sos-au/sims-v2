@@ -4,7 +4,7 @@
  * Settings → Security — enrol / confirm TOTP for privileged step-up.
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
@@ -47,11 +47,12 @@ export default function SecuritySettingsPage() {
       setSecret(began.secret);
       setOtpauthUri(began.otpauth_uri);
       setCode("");
-      toast.success("Scan the QR code in your authenticator app");
-    } catch (error) {
-      const detail = (error as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail;
-      toast.error(detail || "Could not start authenticator enrolment");
+      feedback.success("Scan the QR code in your authenticator app");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not start authenticator enrolment",
+        description: "Try again.",
+      });
     } finally {
       setBusy(false);
     }
@@ -67,11 +68,12 @@ export default function SecuritySettingsPage() {
       setCode("");
       setCurrentCode("");
       await qc.invalidateQueries({ queryKey: queryKeys.mfaStatus });
-      toast.success("Authenticator enrolled");
-    } catch (error) {
-      const detail = (error as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail;
-      toast.error(detail || "Could not confirm authenticator code");
+      feedback.success("Authenticator enrolled");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not confirm authenticator code",
+        description: "Check the code and try again.",
+      });
     } finally {
       setBusy(false);
     }

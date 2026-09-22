@@ -7,12 +7,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import {
   useCreateSangat,
   useFamilies,
@@ -25,6 +26,7 @@ import {
   useDuplicateCandidates,
 } from "@/lib/duplicate-matching-api";
 import { queryKeys } from "@/lib/query-keys";
+import { getApiErrorDetail } from "@/lib/api-error";
 import { familyOptionLabel } from "@/lib/family-utils";
 import type {
   ContactPreference,
@@ -32,6 +34,7 @@ import type {
   Gender,
   Title,
 } from "@/lib/api-types";
+import type { UserFeedbackError } from "@/lib/api-error";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -91,7 +94,8 @@ export default function AddSangatPage() {
   const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(
     null,
   );
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitError, setSubmitError] =
+    React.useState<UserFeedbackError | null>(null);
   const create = useCreateSangat();
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
     null,
@@ -222,25 +226,25 @@ export default function AddSangatPage() {
 
   const onSave = () => {
     setSubmitError(null);
-    if (!centreId) return toast.error("Select a centre first");
+    if (!centreId) return feedback.error("Select a centre first");
     if (familyMode === "existing" && familyLookupError)
-      return toast.error("Family lookup must recover before saving");
+      return feedback.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
-      return toast.error("First name is required");
+      return feedback.error("First name is required");
     if (!(form.last_name ?? "").trim())
-      return toast.error("Family name is required");
+      return feedback.error("Family name is required");
     const gender = form.gender;
-    if (!gender) return toast.error("Gender is required");
+    if (!gender) return feedback.error("Gender is required");
     if (form.waitlist.on_waitlist && form.waitlist.birth_year == null)
-      return toast.error("Birth year is required for the seva waitlist");
+      return feedback.error("Birth year is required for the seva waitlist");
     if (form.waitlist.on_waitlist && !form.waitlist.current_occupation?.trim())
-      return toast.error(
+      return feedback.error(
         "Current occupation is required for the seva waitlist",
       );
     if (familyMode === "existing" && !familyId)
-      return toast.error("Select an existing family");
+      return feedback.error("Select an existing family");
     if (familyMode === "new" && !(form.new_suburb ?? "").trim())
-      return toast.error("Suburb is required for a new family");
+      return feedback.error("Suburb is required for a new family");
 
     const body: SangatCreate = {
       centre_id: centreId,
@@ -277,10 +281,10 @@ export default function AddSangatPage() {
               queryClient.invalidateQueries({
                 queryKey: queryKeys.sangats.all,
               });
-              toast.success("Sangat person and phone-tree form created");
+              feedback.success("Sangat person and phone-tree form created");
             })
             .catch(() =>
-              toast.error("Person created, but phone-tree upload failed"),
+              feedback.error("Person created, but phone-tree upload failed"),
             )
             .finally(() => {
               setIsUploadingPhoneTree(false);
@@ -288,15 +292,11 @@ export default function AddSangatPage() {
             });
           return;
         }
-        toast.success("Sangat person created");
+        feedback.success("Sangat person created");
         router.push(`/sangat/${data.id}`);
       },
-      onError: (error) => {
-        const detail = (
-          error as {
-            response?: { data?: { detail?: unknown } };
-          }
-        )?.response?.data?.detail;
+      onError: (error: unknown) => {
+        const detail = getApiErrorDetail(error);
         if (
           detail &&
           typeof detail === "object" &&
@@ -310,16 +310,11 @@ export default function AddSangatPage() {
           setDuplicateConflict(null);
           return;
         }
-        setSubmitError(
-          typeof detail === "string"
-            ? detail
-            : "Could not create sangat person. Check the fields and try again.",
-        );
-        toast.error(
-          typeof detail === "string"
-            ? detail
-            : "Could not create sangat person",
-        );
+        const normalized = feedback.errorFrom(error, {
+          title: "Could not create sangat person",
+          description: "Check the fields and try again.",
+        });
+        setSubmitError(normalized);
       },
     });
   };
@@ -374,20 +369,13 @@ export default function AddSangatPage() {
         </button>
       </div>
       {submitError && (
-        <div className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          <p>{submitError}</p>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onSave}
-          >
-            Try again
-          </button>
-        </div>
+        <InlineFeedback
+          variant="error"
+          title={submitError.title}
+          description={submitError.description}
+          fieldErrors={submitError.fieldErrors}
+          action={{ label: "Try again", onClick: () => void onSave() }}
+        />
       )}
 
       <div

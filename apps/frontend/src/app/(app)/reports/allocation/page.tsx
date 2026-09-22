@@ -11,7 +11,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Badge, Field, Stat, inputStyle } from "@/components/primitives";
@@ -85,9 +85,12 @@ export default function AllocationReportPage() {
     setExporting(true);
     try {
       await downloadAllocationCsv(filters);
-      toast.success("Allocation CSV downloaded");
-    } catch {
-      toast.error("Export failed — check export permission");
+      feedback.success("Allocation CSV downloaded");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not export allocation report",
+        description: "Check export permission and try again.",
+      });
     } finally {
       setExporting(false);
     }

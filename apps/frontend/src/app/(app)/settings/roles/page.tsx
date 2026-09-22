@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -561,14 +561,14 @@ export default function RolesPage() {
               { reason, version: archiveRole.version },
               {
                 onSuccess: () => {
-                  toast.success(`${archiveRole.label} archived`);
+                  feedback.success(`${archiveRole.label} archived`);
                   setArchiveRole(null);
                 },
                 onError: (error: unknown) =>
-                  toast.error(
-                    (error as { response?: { data?: { detail?: string } } })
-                      ?.response?.data?.detail || "Could not archive this role",
-                  ),
+                  feedback.errorFrom(error, {
+                    title: "Could not archive this role",
+                    description: "Try again.",
+                  }),
               },
             )
           }

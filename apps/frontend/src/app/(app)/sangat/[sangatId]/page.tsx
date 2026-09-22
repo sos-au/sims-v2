@@ -7,7 +7,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
@@ -315,11 +315,12 @@ export default function SangatProfilePage() {
                         { family_id: famChoice },
                         {
                           onSuccess: () => {
-                            toast.success("Family assigned");
+                            feedback.success("Family assigned");
                             setFamChoice("");
                             setShowFam(false);
                           },
-                          onError: () => toast.error("Could not assign family"),
+                          onError: () =>
+                            feedback.error("Could not assign family"),
                         },
                       )
                     }
@@ -354,11 +355,12 @@ export default function SangatProfilePage() {
                         { suburb: newSuburb.trim() },
                         {
                           onSuccess: () => {
-                            toast.success("New family created");
+                            feedback.success("New family created");
                             setNewSuburb("");
                             setShowFam(false);
                           },
-                          onError: () => toast.error("Could not create family"),
+                          onError: () =>
+                            feedback.error("Could not create family"),
                         },
                       )
                     }

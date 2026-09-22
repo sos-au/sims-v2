@@ -9,7 +9,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
@@ -89,9 +89,12 @@ export default function SevaReportPage() {
     setExporting(true);
     try {
       await downloadSevaReportCsv(filters);
-      toast.success("Seva report CSV downloaded");
-    } catch {
-      toast.error("Export failed — check export permission / MFA");
+      feedback.success("Seva report CSV downloaded");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not export seva report",
+        description: "Check export permission or MFA, then try again.",
+      });
     } finally {
       setExporting(false);
     }

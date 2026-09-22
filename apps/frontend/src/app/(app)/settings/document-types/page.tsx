@@ -9,7 +9,7 @@
  * Gated by the `document_type.manage` permission.
  */
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -74,16 +74,16 @@ export default function DocumentTypesPage() {
       },
       {
         onSuccess: () => {
-          toast.success("Document type added");
+          feedback.success("Document type added");
           setName("");
           setIsRequired(false);
           setRequiresExpiry(false);
         },
-        onError: (err: unknown) => {
-          const detail = (err as { response?: { data?: { detail?: string } } })
-            ?.response?.data?.detail;
-          toast.error(detail || "Could not add document type");
-        },
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not add document type",
+            description: "Try again.",
+          }),
       },
     );
   }
@@ -194,14 +194,26 @@ function DocumentTypeRow({
   function toggleRequired() {
     update.mutate(
       { is_required: !type.is_required },
-      { onError: () => toast.error("Could not update") },
+      {
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not update document type",
+            description: "Try again.",
+          }),
+      },
     );
   }
 
   function toggleExpiry() {
     update.mutate(
       { requires_expiry: !type.requires_expiry },
-      { onError: () => toast.error("Could not update") },
+      {
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not update document type",
+            description: "Try again.",
+          }),
+      },
     );
   }
 
@@ -210,8 +222,12 @@ function DocumentTypeRow({
       { is_active: !type.is_active },
       {
         onSuccess: () =>
-          toast.success(type.is_active ? "Deactivated" : "Reactivated"),
-        onError: () => toast.error("Could not update"),
+          feedback.success(type.is_active ? "Deactivated" : "Reactivated"),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not update document type",
+            description: "Try again.",
+          }),
       },
     );
   }
