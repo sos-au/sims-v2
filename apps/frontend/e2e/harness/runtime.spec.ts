@@ -44,9 +44,18 @@ const harness = test.extend<{ runtimeErrors: string[] }>({
       });
       page.on("pageerror", (error) => runtimeErrors.push(error.message));
       page.on("requestfailed", (request) => {
-        runtimeErrors.push(
-          `${request.method()} ${request.url()} ${request.failure()?.errorText}`,
-        );
+        const errorText = request.failure()?.errorText;
+        // Next.js prefetches the RSC payload behind every link in view and
+        // cancels it when the link unmounts, which the browser reports as an
+        // aborted request. Match that exact shape only, so a genuine network
+        // fault on a prefetch URL still fails the run.
+        if (
+          errorText === "net::ERR_ABORTED" &&
+          request.url().includes("_rsc=")
+        ) {
+          return;
+        }
+        runtimeErrors.push(`${request.method()} ${request.url()} ${errorText}`);
       });
       await use(runtimeErrors);
       if (runtimeErrors.length > 0) {
