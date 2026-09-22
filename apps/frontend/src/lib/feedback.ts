@@ -23,6 +23,8 @@ export type FeedbackOptions = {
   persistent?: boolean;
 };
 
+export type FeedbackInput = string | FeedbackOptions;
+
 export type FeedbackErrorOptions = ApiErrorContext & {
   id?: string | number;
   action?: FeedbackAction;
@@ -52,7 +54,11 @@ function toToastOptions(kind: FeedbackKind, options: FeedbackOptions) {
   };
 }
 
-function emit(kind: FeedbackKind, options: FeedbackOptions) {
+function emit(kind: FeedbackKind, input: FeedbackInput) {
+  const options =
+    typeof input === "string"
+      ? ({ title: input } satisfies FeedbackOptions)
+      : input;
   return toast[kind](options.title, toToastOptions(kind, options));
 }
 
@@ -87,17 +93,20 @@ function defaultAction(
 }
 
 export const feedback = {
-  success(options: FeedbackOptions) {
-    return emit("success", options);
+  success(input: FeedbackInput) {
+    return emit("success", input);
   },
-  info(options: FeedbackOptions) {
-    return emit("info", options);
+  info(input: FeedbackInput) {
+    return emit("info", input);
   },
-  warning(options: FeedbackOptions) {
-    return emit("warning", options);
+  warning(input: FeedbackInput) {
+    return emit("warning", input);
   },
-  error(options: FeedbackOptions) {
-    return emit("error", options);
+  error(input: FeedbackInput) {
+    return emit("error", input);
+  },
+  message(input: FeedbackInput) {
+    return emit("info", input);
   },
   errorFrom(error: unknown, options: FeedbackErrorOptions): UserFeedbackError {
     const normalized = normalizeApiError(error, options);

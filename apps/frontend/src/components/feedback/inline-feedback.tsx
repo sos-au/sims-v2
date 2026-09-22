@@ -14,6 +14,8 @@ export type InlineFeedbackAction = {
 };
 
 type Props = {
+  id?: string;
+  className?: string;
   variant?: InlineFeedbackVariant;
   title?: string;
   description: string;
@@ -30,6 +32,8 @@ const variantConfig = {
 };
 
 export function InlineFeedback({
+  id,
+  className,
   variant = "error",
   title,
   description,
@@ -42,7 +46,8 @@ export function InlineFeedback({
 
   return (
     <div
-      className={`feedback-inline feedback-inline--${variant}`}
+      id={id}
+      className={`feedback-inline feedback-inline--${variant}${className ? ` ${className}` : ""}`}
       role={role}
       aria-live={role === "alert" ? "assertive" : "polite"}
       aria-atomic="true"
