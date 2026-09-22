@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import {
   Dialog,
   DialogContent,
@@ -25,9 +26,10 @@ interface UserCreateDialogProps {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  const detail = (error as { response?: { data?: { detail?: string } } })
-    ?.response?.data?.detail;
-  return detail || fallback;
+  return normalizeApiError(error, {
+    title: "Request failed",
+    description: fallback,
+  }).description;
 }
 
 export function UserCreateDialog({
@@ -91,12 +93,12 @@ export function UserCreateDialog({
       },
       {
         onSuccess: () => {
-          toast.success("Account created. Assign centre access next.");
+          feedback.success("Account created. Assign centre access next.");
           clearForm();
           onOpenChange(false);
         },
         onError: (error: unknown) =>
-          toast.error(errorMessage(error, "Could not create this account.")),
+          feedback.error(errorMessage(error, "Could not create this account.")),
       },
     );
   }

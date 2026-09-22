@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { AustralianState } from "@/lib/api-types";
@@ -33,35 +33,6 @@ const inputStyle: React.CSSProperties = {
   fontSize: 14,
   color: "var(--ink)",
 };
-
-function errorMessage(error: unknown, fallback: string): string {
-  let detail: unknown;
-  if (typeof error === "object" && error !== null && "response" in error) {
-    const response = error.response;
-    if (
-      typeof response === "object" &&
-      response !== null &&
-      "data" in response
-    ) {
-      const data = response.data;
-      if (typeof data === "object" && data !== null && "detail" in data) {
-        detail = data.detail;
-      }
-    }
-  }
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) {
-    const message = detail.find(
-      (item): item is { msg: string } =>
-        typeof item === "object" &&
-        item !== null &&
-        "msg" in item &&
-        typeof item.msg === "string",
-    )?.msg;
-    if (message) return message;
-  }
-  return fallback;
-}
 
 export default function SuburbsSettingsPage() {
   const { can, isLoading: meLoading } = useCurrentUser();
@@ -108,12 +79,15 @@ export default function SuburbsSettingsPage() {
       },
       {
         onSuccess: () => {
-          toast.success("Suburb added");
+          feedback.success("Suburb added");
           setName("");
           setPostcode("");
         },
-        onError: (error) =>
-          toast.error(errorMessage(error, "Could not add suburb")),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not add suburb",
+            description: "Try again.",
+          }),
       },
     );
   }
@@ -301,21 +275,27 @@ function SuburbRow({ suburb }: { suburb: ManagedSuburb }) {
       { name: name.trim(), postcode: postcode.trim() || null },
       {
         onSuccess: () => {
-          toast.success("Suburb updated");
+          feedback.success("Suburb updated");
           setEditing(false);
         },
-        onError: (error) =>
-          toast.error(errorMessage(error, "Could not update suburb")),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not update suburb",
+            description: "Try again.",
+          }),
       },
     );
   }
 
   function deleteSuburb() {
     remove.mutate(suburb.id, {
-      onSuccess: () => toast.success("Suburb removed"),
-      onError: (error) => {
+      onSuccess: () => feedback.success("Suburb removed"),
+      onError: (error: unknown) => {
         setConfirmDelete(false);
-        toast.error(errorMessage(error, "Could not remove suburb"));
+        feedback.errorFrom(error, {
+          title: "Could not remove suburb",
+          description: "Try again.",
+        });
       },
     });
   }

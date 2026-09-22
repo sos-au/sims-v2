@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import {
   Dialog,
   DialogContent,
@@ -40,9 +41,10 @@ interface RoleEditorDialogProps {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  const detail = (error as { response?: { data?: { detail?: string } } })
-    ?.response?.data?.detail;
-  return detail || fallback;
+  return normalizeApiError(error, {
+    title: "Request failed",
+    description: fallback,
+  }).description;
 }
 
 function permissionGroups(permissions: PermissionCatalogueItem[]) {
@@ -164,7 +166,7 @@ export function RoleEditorDialog({
     };
     const callbacks = {
       onSuccess: () => {
-        toast.success(
+        feedback.success(
           mode === "edit"
             ? "Role updated"
             : mode === "clone"
@@ -174,7 +176,7 @@ export function RoleEditorDialog({
         onOpenChange(false);
       },
       onError: (error: unknown) =>
-        toast.error(errorMessage(error, "Could not save this role")),
+        feedback.error(errorMessage(error, "Could not save this role")),
     };
     if (mode === "create") {
       create.mutate(

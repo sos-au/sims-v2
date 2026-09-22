@@ -1,12 +1,13 @@
 "use client";
 
-import axios from "axios";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import api, { applyAuthenticatedSession } from "@/lib/api";
+import { normalizeApiError } from "@/lib/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Icon } from "@/components/icon";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 
 interface LoginResponse {
   csrf_token: string;
@@ -59,15 +60,16 @@ export default function SignInPage() {
         );
         router.refresh();
       });
-    } catch (loginError) {
-      if (
-        axios.isAxiosError(loginError) &&
-        loginError.response?.status === 429
-      ) {
-        setError("Too many attempts. Try again later.");
-      } else {
-        setError("Invalid username or password.");
-      }
+    } catch (loginError: unknown) {
+      const normalized = normalizeApiError(loginError, {
+        title: "Sign-in failed",
+        description: "Invalid username or password.",
+      });
+      setError(
+        normalized.status === 429
+          ? "Too many attempts. Try again later."
+          : "Invalid username or password.",
+      );
     } finally {
       setIsPending(false);
     }
@@ -117,7 +119,13 @@ export default function SignInPage() {
               </button>
             </div>
           </div>
-          {error && <p className="auth-error">{error}</p>}
+          {error && (
+            <InlineFeedback
+              variant="error"
+              title="Sign-in failed"
+              description={error}
+            />
+          )}
           <Button className="auth-submit" disabled={isPending} type="submit">
             {isPending ? "Signing in..." : "Sign in"}
           </Button>

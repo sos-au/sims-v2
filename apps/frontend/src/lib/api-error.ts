@@ -50,6 +50,9 @@ function statusOf(error: unknown): number | undefined {
 function detailOf(error: unknown): unknown {
   return errorShape(error).response?.data?.detail;
 }
+export function getApiErrorDetail(error: unknown): unknown {
+  return detailOf(error);
+}
 
 /** "body" and array indexes are noise; the last named segment is the field. */
 function fieldLabel(loc: unknown): string | null {
@@ -226,12 +229,4 @@ export function normalizeApiError(
     ...(status != null ? { status } : {}),
     retryable: false,
   };
-}
-
-/** Transitional string formatter; remove after all route callers migrate. */
-export function formatApiError(error: unknown, fallback: string): string {
-  return normalizeApiError(error, {
-    title: "Could not complete the request",
-    description: fallback,
-  }).description;
 }

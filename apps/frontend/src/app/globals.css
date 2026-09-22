@@ -1644,17 +1644,6 @@ h2.sec,
   border-color: var(--action-hover);
   background: var(--action-hover);
 }
-.auth-error {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--danger);
-  border-radius: 6px;
-  background: var(--danger-tint);
-  color: oklch(0.36 0.12 25);
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: left;
-}
 .auth-card-title,
 .auth-status-title {
   margin: 0;
@@ -3816,22 +3805,6 @@ h2.sec,
   color: var(--field-teal-dark);
   font-size: 13px;
 }
-.task8-form-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in oklch, var(--danger) 38%, var(--field-rule));
-  border-radius: 3px;
-  background: var(--danger-tint);
-  color: color-mix(in oklch, var(--danger) 80%, var(--field-ink));
-  font-size: 13px;
-  line-height: 1.45;
-}
-.task8-form-error p {
-  margin: 0;
-}
 .task8-catalogue-row {
   min-width: 0;
 }
@@ -3844,13 +3817,6 @@ h2.sec,
 }
 .task8-catalogue-row.is-inactive {
   opacity: 0.65;
-}
-.task8-catalogue-row .task8-action-error {
-  margin: 8px 0 0 30px;
-}
-.task8-action-error {
-  color: color-mix(in oklch, var(--danger) 80%, var(--field-ink));
-  font-size: 12.5px;
 }
 
 @media (max-width: 720px) {
@@ -3922,9 +3888,6 @@ h2.sec,
   .task8-catalogue-actions .btn,
   .task8-catalogue-actions select {
     flex: 1 1 auto;
-  }
-  .task8-catalogue-row .task8-action-error {
-    margin-left: 0;
   }
 }
 .qr-check-in-route {

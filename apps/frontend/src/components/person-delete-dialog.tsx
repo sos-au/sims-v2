@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getApiErrorDetail } from "@/lib/api-error";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import {
   PERSON_DELETION_REASONS,
@@ -26,9 +27,6 @@ type Props = {
   onComplete?: () => void;
 };
 
-type DeletionError = {
-  response?: { data?: { detail?: { operation_id?: string } } };
-};
 
 export function PersonDeleteDialog(props: Props) {
   const resetKey = `${props.open ? "open" : "closed"}:${props.type}:${props.personId}`;
@@ -80,10 +78,15 @@ function PersonDeleteDialogContent({
     deletion.mutate({ type, id: personId, request }, { onSuccess: onComplete });
   };
 
+  const deletionDetail = getApiErrorDetail(deletion.error);
   const operationId =
     deletion.data?.operation_id ||
-    (deletion.error as DeletionError | null)?.response?.data?.detail
-      ?.operation_id;
+    (typeof deletionDetail === "object" &&
+    deletionDetail !== null &&
+    "operation_id" in deletionDetail &&
+    typeof deletionDetail.operation_id === "string"
+      ? deletionDetail.operation_id
+      : undefined);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="task8-dialog task8-delete-dialog">

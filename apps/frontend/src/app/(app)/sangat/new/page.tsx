@@ -26,6 +26,7 @@ import {
   useDuplicateCandidates,
 } from "@/lib/duplicate-matching-api";
 import { queryKeys } from "@/lib/query-keys";
+import { getApiErrorDetail } from "@/lib/api-error";
 import { familyOptionLabel } from "@/lib/family-utils";
 import type {
   ContactPreference,
@@ -294,12 +295,8 @@ export default function AddSangatPage() {
         feedback.success("Sangat person created");
         router.push(`/sangat/${data.id}`);
       },
-      onError: (error) => {
-        const detail = (
-          error as {
-            response?: { data?: { detail?: unknown } };
-          }
-        )?.response?.data?.detail;
+      onError: (error: unknown) => {
+        const detail = getApiErrorDetail(error);
         if (
           detail &&
           typeof detail === "object" &&

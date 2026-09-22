@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
+import { normalizeApiError } from "@/lib/api-error";
 import {
   Dialog,
   DialogContent,
@@ -29,9 +30,10 @@ interface UserAccountDialogProps {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  const detail = (error as { response?: { data?: { detail?: string } } })
-    ?.response?.data?.detail;
-  return detail || fallback;
+  return normalizeApiError(error, {
+    title: "Request failed",
+    description: fallback,
+  }).description;
 }
 
 export function UserAccountDialog({
@@ -58,20 +60,22 @@ export function UserAccountDialog({
     const isActive = !user.is_active;
     if (statusReason.trim().length < 5) {
       setShowStatusError(true);
-      toast.error("Enter at least 5 characters explaining this status change.");
+      feedback.error(
+        "Enter at least 5 characters explaining this status change.",
+      );
       return;
     }
     updateStatus.mutate(
       { is_active: isActive, reason: statusReason.trim() },
       {
         onSuccess: () => {
-          toast.success(
+          feedback.success(
             isActive ? "Account reactivated." : "Account deactivated.",
           );
           onOpenChange(false);
         },
         onError: (error: unknown) =>
-          toast.error(
+          feedback.error(
             errorMessage(error, "Could not change this account status."),
           ),
       },
@@ -86,13 +90,15 @@ export function UserAccountDialog({
       { new_password: password },
       {
         onSuccess: () => {
-          toast.success("Password reset. Existing sessions were signed out.");
+          feedback.success(
+            "Password reset. Existing sessions were signed out.",
+          );
           setPassword("");
           setConfirmation("");
           setShowErrors(false);
         },
         onError: (error: unknown) =>
-          toast.error(errorMessage(error, "Could not reset this password.")),
+          feedback.error(errorMessage(error, "Could not reset this password.")),
       },
     );
   }

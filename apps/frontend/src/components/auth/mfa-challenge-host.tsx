@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +43,7 @@ export function MfaChallengeHost() {
     event.preventDefault();
     const trimmed = code.trim();
     if (trimmed.length < 6) {
-      toast.error("Enter the 6-digit authenticator code");
+      feedback.error("Enter the 6-digit authenticator code");
       return;
     }
     submitTotpCode(trimmed);
