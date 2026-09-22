@@ -420,7 +420,8 @@ function AddSevadarForm({
           return feedback.error(
             "Existing family lookup unavailable. Retry before selecting a family.",
           );
-        if (!currentFamilyId) return feedback.error("Select an existing family.");
+        if (!currentFamilyId)
+          return feedback.error("Select an existing family.");
       } else if (!(form.suburb ?? "").trim()) {
         return feedback.error("Suburb is required for a new family.");
       }

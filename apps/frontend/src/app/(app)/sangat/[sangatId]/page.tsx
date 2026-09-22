@@ -319,7 +319,8 @@ export default function SangatProfilePage() {
                             setFamChoice("");
                             setShowFam(false);
                           },
-                          onError: () => feedback.error("Could not assign family"),
+                          onError: () =>
+                            feedback.error("Could not assign family"),
                         },
                       )
                     }
@@ -358,7 +359,8 @@ export default function SangatProfilePage() {
                             setNewSuburb("");
                             setShowFam(false);
                           },
-                          onError: () => feedback.error("Could not create family"),
+                          onError: () =>
+                            feedback.error("Could not create family"),
                         },
                       )
                     }

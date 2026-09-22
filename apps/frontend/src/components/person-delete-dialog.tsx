@@ -27,7 +27,6 @@ type Props = {
   onComplete?: () => void;
 };
 
-
 export function PersonDeleteDialog(props: Props) {
   const resetKey = `${props.open ? "open" : "closed"}:${props.type}:${props.personId}`;
   return <PersonDeleteDialogContent key={resetKey} {...props} />;

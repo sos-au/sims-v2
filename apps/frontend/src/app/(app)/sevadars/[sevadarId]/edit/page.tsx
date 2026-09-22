@@ -355,16 +355,6 @@ function EditSevadarForm({
     if (otherContacts.some((row) => !row.name.trim() && row.phone.trim())) {
       return feedback.error("Enter a name for each other emergency contact.");
     }
-    // Always required: the sangat person cannot be stored without these.
-    if (currentFamilyMode === "existing") {
-      if (familyLookupError)
-        return feedback.error(
-          "Existing family lookup unavailable. Retry before selecting an existing family.",
-        );
-      if (!currentFamilyId) return feedback.error("Select an existing family.");
-    } else if (!(form.suburb ?? "").trim()) {
-      return feedback.error("Suburb is required for a new family.");
-    }
     if (!(form.first_name ?? "").trim())
       return feedback.error("First name is required");
     if (!(form.last_name ?? "").trim())

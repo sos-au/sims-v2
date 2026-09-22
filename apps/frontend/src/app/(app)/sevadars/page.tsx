@@ -338,7 +338,9 @@ export default function SevadarsPage() {
         const reasons = Array.from(
           new Set(result.excluded.map((item) => item.reason)),
         ).join(", ");
-        feedback.error(`No selected cards are eligible${reasons ? `: ${reasons}` : "."}`,);
+        feedback.error(
+          `No selected cards are eligible${reasons ? `: ${reasons}` : "."}`,
+        );
         return;
       }
       const warnings = Object.entries(result.warnings)
@@ -356,11 +358,15 @@ export default function SevadarsPage() {
         const reasons = Array.from(
           new Set(result.excluded.map((item) => item.reason)),
         ).join(", ");
-        feedback.warning(`${result.excluded.length} selected records need attention${reasons ? `: ${reasons}` : ""}${warnings ? `; ${warnings}` : ""}`,);
+        feedback.warning(
+          `${result.excluded.length} selected records need attention${reasons ? `: ${reasons}` : ""}${warnings ? `; ${warnings}` : ""}`,
+        );
       } else if (warnings) {
         feedback.warning(`Card preflight warnings: ${warnings}`);
       } else {
-        feedback.success(`${result.eligible_ids.length} cards ready for preflight`,);
+        feedback.success(
+          `${result.eligible_ids.length} cards ready for preflight`,
+        );
       }
       router.push(result.handoff_url);
     } catch {
