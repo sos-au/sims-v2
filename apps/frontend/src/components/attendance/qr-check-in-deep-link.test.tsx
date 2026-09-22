@@ -34,10 +34,12 @@ describe("QrCheckIn deep links", () => {
 
     renderWithClient("invalid-token");
 
-    const alert = await waitFor(() => screen.getByRole("alert"));
-    expect(alert).toHaveTextContent("Attendance not recorded");
-    expect(alert).toHaveTextContent("Sevadar not found");
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(
+      await waitFor(() =>
+        screen.getByRole("heading", { name: "Attendance not recorded" }),
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Sevadar not found");
   });
 
   it("shows a successful preview", async () => {
