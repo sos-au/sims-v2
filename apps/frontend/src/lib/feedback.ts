@@ -82,14 +82,9 @@ function defaultAction(
       },
     };
   }
-  return {
-    label: "Request access",
-    onClick: () => {
-      // This adapter runs outside React component scope and must navigate when invoked.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      globalThis.location.href = "/settings/users";
-    },
-  };
+  // There is no access-request route yet; do not navigate denied users to
+  // a settings page they may not be authorised to view.
+  return undefined;
 }
 
 export const feedback = {

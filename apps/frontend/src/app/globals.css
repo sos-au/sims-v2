@@ -4011,9 +4011,9 @@ h2.sec,
   }
 }
 
-/* Unified feedback notifications — below modal layers, above page content. */
+/* Unified feedback notifications above modal layers and page content. */
 .toaster {
-  z-index: 40 !important;
+  z-index: 100 !important;
   font-family: inherit;
 }
 .toaster [data-sonner-toast].cn-toast {

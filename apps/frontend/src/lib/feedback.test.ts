@@ -75,6 +75,23 @@ describe("feedback adapter", () => {
     );
   });
 
+  it("does not offer a dead-end access action for denied users", () => {
+    feedback.errorFrom(
+      { response: { status: 403, data: { detail: "Permission denied" } } },
+      {
+        title: "Access required",
+        description: "Use an account with the required permission.",
+      },
+    );
+
+    expect(toastMocks.error).toHaveBeenCalledWith(
+      "Access required",
+      expect.objectContaining({
+        action: undefined,
+      }),
+    );
+  });
+
   it("dismisses by stable id", () => {
     feedback.dismiss("attendance:entry-1");
     expect(toastMocks.dismiss).toHaveBeenCalledWith("attendance:entry-1");
