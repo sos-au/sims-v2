@@ -475,7 +475,17 @@ harness.describe("generic browser runtime harness", () => {
       await page.getByLabel("First name").fill("Lookup");
       await page.getByLabel("Family name").fill("Person");
       await page.getByLabel("Gender").selectOption("FEMALE");
-      await page.getByLabel("Suburb").fill("Carlton");
+      // The suburb picker is a state-scoped dropdown fed by the seeded
+      // catalogue, so take whichever option the active centre's state offers
+      // rather than naming one.
+      const suburb = page.getByLabel("Select a suburb");
+      await expect(suburb).toBeEnabled();
+      const firstSuburb = await suburb
+        .locator('option:not([value=""])')
+        .first()
+        .getAttribute("value");
+      expect(firstSuburb).toBeTruthy();
+      await suburb.selectOption(firstSuburb as string);
       await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
     },
   );
