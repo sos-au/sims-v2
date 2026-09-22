@@ -8,7 +8,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import {
@@ -240,9 +240,9 @@ export default function SevadarsPage() {
           search: debounced || undefined,
         }),
       );
-      toast.success("Sevadar CSV downloaded");
+      feedback.success("Sevadar CSV downloaded");
     } catch {
-      toast.error("Could not download sevadar CSV");
+      feedback.error("Could not download sevadar CSV");
     } finally {
       setDownloading(false);
     }
@@ -259,9 +259,9 @@ export default function SevadarsPage() {
           search: debounced || undefined,
         }),
       );
-      toast.success("Seva assignment CSV downloaded");
+      feedback.success("Seva assignment CSV downloaded");
     } catch {
-      toast.error("Could not download seva assignment CSV");
+      feedback.error("Could not download seva assignment CSV");
     } finally {
       setDownloadingAssignments(false);
     }
@@ -272,7 +272,7 @@ export default function SevadarsPage() {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else if (next.size < MAX_SELECTION) next.add(id);
-      else toast.error(`Select no more than ${MAX_SELECTION} records.`);
+      else feedback.error(`Select no more than ${MAX_SELECTION} records.`);
       return next;
     });
   }
@@ -300,10 +300,10 @@ export default function SevadarsPage() {
       await withTotpStepUp(() =>
         downloadSelectedSevadarCsv(centreId, Array.from(selected)),
       );
-      toast.success("Selected Sevadar CSV downloaded");
+      feedback.success("Selected Sevadar CSV downloaded");
       clearSelection();
     } catch {
-      toast.error("Could not download selected Sevadar CSV");
+      feedback.error("Could not download selected Sevadar CSV");
     } finally {
       setDownloading(false);
     }
@@ -316,10 +316,10 @@ export default function SevadarsPage() {
       await withTotpStepUp(() =>
         downloadSelectedProfileArchive(centreId, Array.from(selected)),
       );
-      toast.success("Selected profile archive downloaded");
+      feedback.success("Selected profile archive downloaded");
       clearSelection();
     } catch {
-      toast.error("Could not download selected profile archive");
+      feedback.error("Could not download selected profile archive");
     } finally {
       setDownloading(false);
     }
@@ -338,9 +338,7 @@ export default function SevadarsPage() {
         const reasons = Array.from(
           new Set(result.excluded.map((item) => item.reason)),
         ).join(", ");
-        toast.error(
-          `No selected cards are eligible${reasons ? `: ${reasons}` : "."}`,
-        );
+        feedback.error(`No selected cards are eligible${reasons ? `: ${reasons}` : "."}`,);
         return;
       }
       const warnings = Object.entries(result.warnings)
@@ -358,19 +356,15 @@ export default function SevadarsPage() {
         const reasons = Array.from(
           new Set(result.excluded.map((item) => item.reason)),
         ).join(", ");
-        toast.warning(
-          `${result.excluded.length} selected records need attention${reasons ? `: ${reasons}` : ""}${warnings ? `; ${warnings}` : ""}`,
-        );
+        feedback.warning(`${result.excluded.length} selected records need attention${reasons ? `: ${reasons}` : ""}${warnings ? `; ${warnings}` : ""}`,);
       } else if (warnings) {
-        toast.warning(`Card preflight warnings: ${warnings}`);
+        feedback.warning(`Card preflight warnings: ${warnings}`);
       } else {
-        toast.success(
-          `${result.eligible_ids.length} cards ready for preflight`,
-        );
+        feedback.success(`${result.eligible_ids.length} cards ready for preflight`,);
       }
       router.push(result.handoff_url);
     } catch {
-      toast.error("Could not preflight selected cards");
+      feedback.error("Could not preflight selected cards");
     } finally {
       setDownloading(false);
     }

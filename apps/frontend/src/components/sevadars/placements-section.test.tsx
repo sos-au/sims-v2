@@ -13,6 +13,7 @@ const useSevadarPlacements = vi.fn();
 const useEligiblePlacementCentres = vi.fn();
 const createMutate = vi.fn();
 const endMutate = vi.fn();
+const endMutateAsync = vi.fn();
 const exportHandoff = vi.fn();
 
 vi.mock("@/lib/sevadar-placements-api", () => ({
@@ -23,7 +24,11 @@ vi.mock("@/lib/sevadar-placements-api", () => ({
     mutate: createMutate,
     isPending: false,
   }),
-  useEndSevadarPlacement: () => ({ mutate: endMutate, isPending: false }),
+  useEndSevadarPlacement: () => ({
+    mutate: endMutate,
+    mutateAsync: endMutateAsync,
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/lib/hosted-guests-api", () => ({
@@ -90,7 +95,7 @@ describe("PlacementsSection", () => {
 
   it("lists placements and can end an active one", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    endMutateAsync.mockResolvedValue(undefined);
     wrap(
       <PlacementsSection
         sevadarId="s1"
@@ -101,7 +106,8 @@ describe("PlacementsSection", () => {
     expect(screen.getByText("Home: Melbourne")).toBeTruthy();
     expect(screen.getByText("Sydney")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "End" }));
-    expect(endMutate).toHaveBeenCalledWith("p1", expect.any(Object));
+    await user.click(screen.getByRole("button", { name: "End placement" }));
+    expect(endMutateAsync).toHaveBeenCalledWith("p1");
   });
 
   it("creates a placement for an eligible centre", async () => {

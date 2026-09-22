@@ -8,7 +8,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
@@ -202,9 +202,9 @@ export default function SangatPage() {
           }),
         );
       }
-      toast.success("CSV downloaded");
+      feedback.success("CSV downloaded");
     } catch {
-      toast.error("Could not download CSV");
+      feedback.error("Could not download CSV");
     } finally {
       setDownloading(false);
     }
@@ -215,7 +215,7 @@ export default function SangatPage() {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else if (next.size < MAX_SELECTION) next.add(id);
-      else toast.error(`Select no more than ${MAX_SELECTION} records.`);
+      else feedback.error(`Select no more than ${MAX_SELECTION} records.`);
       return next;
     });
   }
@@ -243,10 +243,10 @@ export default function SangatPage() {
       await withTotpStepUp(() =>
         downloadSelectedSangatCsv(centreId, Array.from(selected)),
       );
-      toast.success("Selected Sangat CSV downloaded");
+      feedback.success("Selected Sangat CSV downloaded");
       clearSelection();
     } catch {
-      toast.error("Could not download selected Sangat CSV");
+      feedback.error("Could not download selected Sangat CSV");
     } finally {
       setDownloading(false);
     }

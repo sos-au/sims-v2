@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import {
   PERSON_DELETION_REASONS,
   useDeletePerson,
@@ -99,16 +100,15 @@ function PersonDeleteDialogContent({
             <p className="task8-dialog-status">Loading deletion preflight…</p>
           )}
           {preflight.isError && (
-            <div className="task8-error" role="alert">
-              <p>The deletion preflight could not be loaded.</p>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => void preflight.refetch()}
-              >
-                Retry preflight
-              </button>
-            </div>
+            <InlineFeedback
+              variant="error"
+              title="Could not load deletion preflight"
+              description="The deletion preflight could not be loaded."
+              action={{
+                label: "Retry preflight",
+                onClick: () => void preflight.refetch(),
+              }}
+            />
           )}
           {data && (
             <>
@@ -131,9 +131,12 @@ function PersonDeleteDialogContent({
                 ))}
               </div>
               {data.blockers.map((blocker) => (
-                <p className="task8-error" role="alert" key={blocker.code}>
-                  {blocker.message}
-                </p>
+                <InlineFeedback
+                  key={blocker.code}
+                  variant="warning"
+                  title="Deletion blocked"
+                  description={blocker.message}
+                />
               ))}
               {data.review_request_id && (
                 <p className="task8-dialog-status" role="status">
@@ -218,11 +221,15 @@ function PersonDeleteDialogContent({
             </p>
           )}
           {(deletion.error || retry.error) && (
-            <p className="task8-error" role="alert">
-              {operationId
-                ? "Deletion did not finish. Retry the physical purge below."
-                : "Deletion request failed before a purge operation was created. Retry the deletion request."}
-            </p>
+            <InlineFeedback
+              variant="error"
+              title="Deletion request failed"
+              description={
+                operationId
+                  ? "Deletion did not finish. Retry the physical purge below."
+                  : "Deletion request failed before a purge operation was created. Retry the deletion request."
+              }
+            />
           )}
           <button
             type="button"

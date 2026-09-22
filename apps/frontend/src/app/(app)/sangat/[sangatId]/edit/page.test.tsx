@@ -44,7 +44,7 @@ vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
-    message: vi.fn(),
+    info: vi.fn(),
   },
 }));
 

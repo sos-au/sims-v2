@@ -10,7 +10,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import {
@@ -162,9 +162,9 @@ export default function WaitlistPage() {
           year: year ? Number(year) : undefined,
         }),
       );
-      toast.success("Waitlist CSV downloaded");
+      feedback.success("Waitlist CSV downloaded");
     } catch {
-      toast.error("Could not download waitlist CSV");
+      feedback.error("Could not download waitlist CSV");
     } finally {
       setDownloading(false);
     }
@@ -173,7 +173,7 @@ export default function WaitlistPage() {
   const allSelected = list.length > 0 && list.every((w) => selected.has(w.id));
   const toggleOne = (id: string) => {
     if (!selected.has(id) && selected.size >= MAX_BULK_SELECTION) {
-      toast.error(`Select up to ${MAX_BULK_SELECTION} entries`);
+      feedback.error(`Select up to ${MAX_BULK_SELECTION} entries`);
       return;
     }
     setSelected((prev) => {
@@ -196,7 +196,7 @@ export default function WaitlistPage() {
     const unselected = list.filter((w) => !selected.has(w.id));
     const available = MAX_BULK_SELECTION - selected.size;
     if (unselected.length > available) {
-      toast.error(`Select up to ${MAX_BULK_SELECTION} entries`);
+      feedback.error(`Select up to ${MAX_BULK_SELECTION} entries`);
     }
     setSelected((prev) => {
       const next = new Set(prev);
@@ -214,13 +214,11 @@ export default function WaitlistPage() {
       { ids, callerId: bulkCaller },
       {
         onSuccess: () => {
-          toast.success(
-            `Assigned caller to ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
-          );
+          feedback.success(`Assigned caller to ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,);
           setSelected(new Set());
           setBulkCaller("");
         },
-        onError: () => toast.error("Could not assign the caller"),
+        onError: () => feedback.error("Could not assign the caller"),
       },
     );
   };
@@ -232,13 +230,9 @@ export default function WaitlistPage() {
       {
         onSuccess: ({ failedIds, updatedIds }) => {
           if (failedIds.length > 0) {
-            toast.error(
-              `Updated ${updatedIds.length}; could not update ${failedIds.length}`,
-            );
+            feedback.error(`Updated ${updatedIds.length}; could not update ${failedIds.length}`,);
           } else {
-            toast.success(
-              `Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
-            );
+            feedback.success(`Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,);
           }
           if (failedIds.length > 0) {
             setSelected(new Set(failedIds));
@@ -247,7 +241,7 @@ export default function WaitlistPage() {
             setBulkPref("");
           }
         },
-        onError: () => toast.error("Could not update the contact preference"),
+        onError: () => feedback.error("Could not update the contact preference"),
       },
     );
   };
@@ -810,10 +804,10 @@ function WaitlistEditModal({
     }
     update.mutate(overrides, {
       onSuccess: () => {
-        toast.success("Waitlist entry updated");
+        feedback.success("Waitlist entry updated");
         onClose();
       },
-      onError: () => toast.error("Could not update waitlist entry"),
+      onError: () => feedback.error("Could not update waitlist entry"),
     });
   };
 

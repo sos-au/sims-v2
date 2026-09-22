@@ -8,15 +8,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import { FamilySearchCombobox } from "@/components/families/family-search-combobox";
 import { useCentre } from "@/components/centre-context";
 import { fullName } from "@/components/primitives";
 import { SuburbInput } from "@/components/suburb-input";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { displayReference } from "@/lib/id-display";
-import { formatApiError } from "@/lib/api-error";
+import type { UserFeedbackError } from "@/lib/api-error";
 import {
   useSangat,
   useUpdateSangat,
@@ -136,7 +137,8 @@ function EditSangatForm({
 }) {
   const router = useRouter();
   const update = useUpdateSangat(sangatId);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitError, setSubmitError] =
+    React.useState<UserFeedbackError | null>(null);
   const { centre, centreId } = useCentre();
   const assignFamily = useAssignFamily(sangatId);
   const [famChoice, setFamChoice] = React.useState("");
@@ -196,19 +198,21 @@ function EditSangatForm({
 
   const onSave = async () => {
     setSubmitError(null);
-    if (!form.first_name?.trim()) return toast.error("First name is required");
-    if (!form.last_name?.trim()) return toast.error("Family name is required");
-    if (!form.gender) return toast.error("Gender is required");
-    if (!form.status) return toast.error("Status is required");
+    if (!form.first_name?.trim())
+      return feedback.error("First name is required");
+    if (!form.last_name?.trim())
+      return feedback.error("Family name is required");
+    if (!form.gender) return feedback.error("Gender is required");
+    if (!form.status) return feedback.error("Status is required");
     const waitlist = form.waitlist;
     const requiresPipelineFields =
       waitlist?.on_waitlist &&
       !sangat.sevadar?.has_active_seva &&
       !sangat.sevadar;
     if (requiresPipelineFields && waitlist?.birth_year == null)
-      return toast.error("Birth year is required for the seva waitlist");
+      return feedback.error("Birth year is required for the seva waitlist");
     if (requiresPipelineFields && !waitlist?.current_occupation?.trim())
-      return toast.error(
+      return feedback.error(
         "Current occupation is required for the seva waitlist",
       );
 
@@ -229,24 +233,23 @@ function EditSangatForm({
         }
       }
       if (wasOnWaitlist && !nowOnWaitlist) {
-        toast.success("Removed from seva waitlist");
+        feedback.success("Removed from seva waitlist");
       } else if (!wasOnWaitlist && nowOnWaitlist) {
-        toast.success(
+        feedback.success(
           data?.sevadar?.status === "Pipeline"
             ? "Added to seva waitlist as Pipeline"
             : "Added to seva waitlist",
         );
       } else {
-        toast.success("Sangat person updated");
+        feedback.success("Sangat person updated");
       }
       router.push(`/sangat/${sangatId}`);
     } catch (error) {
-      const message = formatApiError(
-        error,
-        "Could not save changes. Check the fields and try again.",
-      );
-      setSubmitError(message);
-      toast.error(message);
+      const normalized = feedback.errorFrom(error, {
+        title: "Could not save changes",
+        description: "Check the fields and try again.",
+      });
+      setSubmitError(normalized);
     }
   };
 
@@ -267,23 +270,16 @@ function EditSangatForm({
             Sangat ID {displayReference(sangat.human_ref)}
           </div>
         </div>
-      </div>
-      {submitError && (
-        <div className="task8-form-error" role="alert">
-          <Icon
-            name="warning"
-            style={{ width: 16, height: 16, flexShrink: 0 }}
+        {submitError && (
+          <InlineFeedback
+            variant="error"
+            title={submitError.title}
+            description={submitError.description}
+            fieldErrors={submitError.fieldErrors}
+            action={{ label: "Try again", onClick: () => void onSave() }}
           />
-          <p>{submitError}</p>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onSave}
-          >
-            Try again
-          </button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
@@ -546,7 +542,7 @@ function EditSangatForm({
               setNewSuburb("");
               setFamChoice("");
               setSelectedFamily(null);
-              toast.message("Family change staged — save to apply");
+              feedback.info("Family change staged — save to apply");
             }}
           >
             Assign
@@ -578,7 +574,7 @@ function EditSangatForm({
               const suburb = newSuburb.trim();
               setPendingFamily({ kind: "new", suburb });
               setFamChoice("");
-              toast.message("New family staged — save to apply");
+              feedback.info("New family staged — save to apply");
             }}
           >
             <Icon name="plus" /> New family

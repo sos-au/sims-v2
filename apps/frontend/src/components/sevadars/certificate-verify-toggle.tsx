@@ -1,6 +1,6 @@
 "use client";
 
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import {
   useUnverifyCertificate,
@@ -40,12 +40,12 @@ export function CertificateVerifyToggle({
   function handleClick() {
     if (verified) {
       unverify.mutate(certificateId, {
-        onError: () => toast.error("Could not update verification"),
+        onError: () => feedback.error("Could not update verification"),
       });
     } else {
       verify.mutate(certificateId, {
-        onSuccess: () => toast.success("Certificate marked as verified"),
-        onError: () => toast.error("Could not update verification"),
+        onSuccess: () => feedback.success("Certificate marked as verified"),
+        onError: () => feedback.error("Could not update verification"),
       });
     }
   }

@@ -8,7 +8,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { auditLogHref } from "@/lib/audit-display";
@@ -35,6 +35,7 @@ import type {
   WaitlistDetail,
 } from "@/lib/api-types";
 import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 
 const statusKind: Record<string, "ok" | "warn" | "indigo" | "gray"> = {
   WAITING: "indigo",
@@ -79,6 +80,9 @@ export default function WaitlistDetailPage() {
   const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId);
   const update = useUpdateWaitlistEntry(params.entryId);
   const { canInCentre } = useCurrentUser();
+  const [statusAction, setStatusAction] = React.useState<
+    "remove" | "restore" | null
+  >(null);
 
   if (!w) {
     return (
@@ -98,6 +102,16 @@ export default function WaitlistDetailPage() {
           </span>
         </div>
       </div>
+    );
+  }
+  async function confirmStatus() {
+    if (!statusAction) return;
+    const nextStatus = statusAction === "remove" ? "REMOVED" : "WAITING";
+    await update.mutateAsync({ status: nextStatus });
+    feedback.success(
+      statusAction === "remove"
+        ? `${name} removed from the waitlist`
+        : `${name} restored to the waitlist`,
     );
   }
 
@@ -242,18 +256,7 @@ export default function WaitlistDetailPage() {
               )}
               {!closed ? (
                 <button
-                  onClick={() => {
-                    if (confirm(`Remove ${name} from the waitlist?`))
-                      update.mutate(
-                        { status: "REMOVED" },
-                        {
-                          onSuccess: () =>
-                            toast.success(`${name} removed from the waitlist`),
-                          onError: () =>
-                            toast.error("Could not remove from the waitlist"),
-                        },
-                      );
-                  }}
+                  onClick={() => setStatusAction("remove")}
                   disabled={update.isPending}
                   className="btn btn-sm wl-detail-danger"
                 >
@@ -262,18 +265,7 @@ export default function WaitlistDetailPage() {
                 </button>
               ) : (
                 <button
-                  onClick={() => {
-                    if (confirm(`Restore ${name} to the waitlist?`))
-                      update.mutate(
-                        { status: "WAITING" },
-                        {
-                          onSuccess: () =>
-                            toast.success(`${name} restored to the waitlist`),
-                          onError: () =>
-                            toast.error("Could not restore to the waitlist"),
-                        },
-                      );
-                  }}
+                  onClick={() => setStatusAction("restore")}
                   disabled={update.isPending}
                   className="btn btn-sm wl-detail-restore"
                 >
@@ -302,6 +294,28 @@ export default function WaitlistDetailPage() {
           />
         </div>
       </div>
+      <ConfirmDialog
+        open={statusAction !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setStatusAction(null);
+        }}
+        title={
+          statusAction === "remove"
+            ? "Remove from waitlist?"
+            : "Restore to waitlist?"
+        }
+        description={
+          statusAction === "remove"
+            ? `Remove ${name} from the active waitlist?`
+            : `Restore ${name} to the active waitlist?`
+        }
+        confirmLabel={
+          statusAction === "remove" ? "Remove entry" : "Restore entry"
+        }
+        destructive={statusAction === "remove"}
+        pending={update.isPending}
+        onConfirm={confirmStatus}
+      />
     </div>
   );
 }
@@ -527,8 +541,8 @@ function AssignedCaller({ w }: { w: WaitlistDetail }) {
       { assigned_caller_id: next },
       {
         onSuccess: () =>
-          toast.success(next ? "Caller assigned" : "Caller unassigned"),
-        onError: () => toast.error("Could not update the assigned caller"),
+          feedback.success(next ? "Caller assigned" : "Caller unassigned"),
+        onError: () => feedback.error("Could not update the assigned caller"),
       },
     );
   };
@@ -576,9 +590,9 @@ function LogAttempt({ entryId }: { entryId: string }) {
       {
         onSuccess: () => {
           setNote("");
-          toast.success("Contact attempt logged");
+          feedback.success("Contact attempt logged");
         },
-        onError: () => toast.error("Could not log the contact attempt"),
+        onError: () => feedback.error("Could not log the contact attempt"),
       },
     );
   };
