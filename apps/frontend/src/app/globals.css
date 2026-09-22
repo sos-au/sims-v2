@@ -3352,28 +3352,6 @@ h2.sec,
   font-size: 13px;
   line-height: 1.45;
 }
-.task8-error {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in oklch, var(--danger) 38%, var(--field-rule));
-  border-radius: 3px;
-  background: var(--danger-tint);
-  color: color-mix(in oklch, var(--danger) 80%, var(--field-ink));
-  font-size: 13px;
-  line-height: 1.45;
-}
-.task8-error p {
-  margin: 0;
-}
-.task8-dialog .task8-error .btn {
-  flex: 0 0 auto;
-  color: var(--field-teal-dark);
-  border-color: var(--field-rule);
-}
 .task8-delete-groups {
   display: grid;
   gap: 6px;
@@ -3442,10 +3420,6 @@ h2.sec,
   align-items: center;
   gap: 8px;
 }
-.task8-dialog-footer .task8-dialog-status,
-.task8-dialog-footer .task8-error {
-  margin-right: auto;
-}
 .task8-dialog :is(button, input, select, summary):focus-visible {
   outline: 3px solid var(--field-teal-dark);
   outline-offset: 2px;
@@ -3460,15 +3434,8 @@ h2.sec,
   .task8-dialog-footer {
     align-items: stretch;
   }
-  .task8-dialog-footer .task8-dialog-status,
-  .task8-dialog-footer .task8-error {
-    margin-right: 0;
-  }
   .task8-dialog-footer .btn {
     width: 100%;
-  }
-  .task8-error {
-    flex-direction: column;
   }
 }
 .task8-duplicate-summary {
