@@ -9,6 +9,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { normalizeApiError } from "@/lib/api-error";
+import { feedback } from "@/lib/feedback";
 import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
@@ -450,6 +453,7 @@ function KanbanCard({
   onOpen: (p: RotationProposal) => void;
 }) {
   const [menu, setMenu] = React.useState(false);
+  const [removeOpen, setRemoveOpen] = React.useState(false);
   const update = useUpdateProposal(cycleId);
   const remove = useRemoveProposal(cycleId);
   const name = fullName(p.first_name, p.last_name);
@@ -463,14 +467,21 @@ function KanbanCard({
 
   const removeFromRotation = () => {
     setMenu(false);
-    if (
-      window.confirm(
-        `Remove ${name} from this rotation? They'll stay on the waitlist and can be brought in again later.`,
-      )
-    ) {
-      remove.mutate(p.id);
-    }
+    setRemoveOpen(true);
   };
+
+  async function confirmRemove() {
+    try {
+      await remove.mutateAsync(p.id);
+      feedback.success(`${name} removed from this rotation`);
+      setRemoveOpen(false);
+    } catch (error: unknown) {
+      throw normalizeApiError(error, {
+        title: "Could not remove person",
+        description: "Try again.",
+      });
+    }
+  }
 
   return (
     <div
@@ -801,6 +812,16 @@ function KanbanCard({
           </span>
         </div>
       )}
+      <ConfirmDialog
+        open={removeOpen}
+        onOpenChange={setRemoveOpen}
+        title="Remove from this rotation?"
+        description={`${name} will stay on the waitlist and can be brought in again later.`}
+        confirmLabel="Remove from rotation"
+        destructive
+        pending={remove.isPending}
+        onConfirm={confirmRemove}
+      />
     </div>
   );
 }
@@ -815,6 +836,23 @@ export function TableView({
   const back = backHref ?? `/rotation/${cycleId}`;
   const finalise = useFinaliseProposal(cycleId);
   const remove = useRemoveProposal(cycleId);
+  const [removeTarget, setRemoveTarget] =
+    React.useState<RotationProposal | null>(null);
+
+  async function confirmTableRemove() {
+    if (!removeTarget) return;
+    const name = fullName(removeTarget.first_name, removeTarget.last_name);
+    try {
+      await remove.mutateAsync(removeTarget.id);
+      feedback.success(`${name} removed from this rotation`);
+      setRemoveTarget(null);
+    } catch (error: unknown) {
+      throw normalizeApiError(error, {
+        title: "Could not remove person",
+        description: "Try again.",
+      });
+    }
+  }
   const [sevaSort, setSevaSort] = React.useState<"none" | "desc" | "asc">(
     "none",
   );
@@ -926,15 +964,7 @@ export function TableView({
             {rows.map((p) => {
               const name = fullName(p.first_name, p.last_name);
               const fb = p.feedback;
-              const removeFromRotation = () => {
-                if (
-                  window.confirm(
-                    `Remove ${name} from this rotation? They'll stay on the waitlist and can be brought in again later.`,
-                  )
-                ) {
-                  remove.mutate(p.id);
-                }
-              };
+              const removeFromRotation = () => setRemoveTarget(p);
               const finalised = p.status === "CONFIRMED";
               return (
                 <tr key={p.id}>
@@ -1125,6 +1155,22 @@ export function TableView({
           </tbody>
         </table>
       </div>
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        title="Remove from this rotation?"
+        description={
+          removeTarget
+            ? `${fullName(removeTarget.first_name, removeTarget.last_name)} will stay on the waitlist and can be brought in again later.`
+            : ""
+        }
+        confirmLabel="Remove from rotation"
+        destructive
+        pending={remove.isPending}
+        onConfirm={confirmTableRemove}
+      />
     </div>
   );
 }

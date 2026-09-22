@@ -11,7 +11,7 @@ import { Icon } from "@/components/icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { downloadFeedbackForm } from "@/lib/rotation-api";
 import type { AreaOption } from "@/lib/areas-api";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 
 type DownloadState = "idle" | "loading" | "done";
 
@@ -37,10 +37,13 @@ export function GenerateModal({
       try {
         await downloadFeedbackForm(cycleId, sevaAreaId, name, cycleYear);
         setState((s) => ({ ...s, [key]: "done" }));
-        toast.success(`Downloaded ${name} form`);
-      } catch {
+        feedback.success(`Downloaded ${name} form`);
+      } catch (error: unknown) {
         setState((s) => ({ ...s, [key]: "idle" }));
-        toast.error(`Could not download ${name} form`);
+        feedback.errorFrom(error, {
+          title: `Could not download ${name} form`,
+          description: "Try again.",
+        });
       }
     },
     [cycleId, cycleYear],

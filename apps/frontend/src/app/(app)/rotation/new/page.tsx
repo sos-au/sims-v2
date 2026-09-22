@@ -10,7 +10,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
@@ -36,13 +36,6 @@ const inputStyle: React.CSSProperties = {
 };
 
 const STEPS = ["Setup", "Sevadars", "Waitlist", "Start"];
-
-function errMsg(e: unknown, fallback: string) {
-  return (
-    (e as { response?: { data?: { detail?: string } } })?.response?.data
-      ?.detail ?? fallback
-  );
-}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -95,8 +88,8 @@ export default function NewRotationPage() {
   const categoryName = categories.find((c) => c.id === categoryId)?.name ?? "";
 
   const onCreate = () => {
-    if (!centreId) return toast.error("Select a centre first");
-    if (!categoryId) return toast.error("Pick a category");
+    if (!centreId) return feedback.error("Select a centre first");
+    if (!categoryId) return feedback.error("Pick a category");
     createCycle.mutate(
       {
         centre_id: centreId,
@@ -108,7 +101,11 @@ export default function NewRotationPage() {
           setCycle({ id: c.id, name: c.name });
           setStep(1);
         },
-        onError: (e) => toast.error(errMsg(e, "Could not create rotation")),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not create rotation",
+            description: "Try again.",
+          }),
       },
     );
   };
@@ -117,9 +114,13 @@ export default function NewRotationPage() {
     generate.mutate(undefined, {
       onSuccess: (r) => {
         setSevadarCount(r.created);
-        toast.success(r.message);
+        feedback.success(r.message);
       },
-      onError: (e) => toast.error(errMsg(e, "Could not add sevadars")),
+      onError: (error: unknown) =>
+        feedback.errorFrom(error, {
+          title: "Could not add sevadars",
+          description: "Try again.",
+        }),
     });
   };
 
@@ -132,11 +133,14 @@ export default function NewRotationPage() {
       {
         onSuccess: (r) => {
           setIntakeCount(r.created);
-          toast.success(r.message);
+          feedback.success(r.message);
           setStep(3);
         },
-        onError: (e) =>
-          toast.error(errMsg(e, "Could not bring in waitlist sangat people")),
+        onError: (error: unknown) =>
+          feedback.errorFrom(error, {
+            title: "Could not bring in waitlist people",
+            description: "Try again.",
+          }),
       },
     );
   };
@@ -144,10 +148,14 @@ export default function NewRotationPage() {
   const onStart = () => {
     start.mutate(undefined, {
       onSuccess: (c) => {
-        toast.success("Rotation started");
+        feedback.success("Rotation started");
         router.push(`/rotation/${c.id}`);
       },
-      onError: (e) => toast.error(errMsg(e, "Could not start rotation")),
+      onError: (error: unknown) =>
+        feedback.errorFrom(error, {
+          title: "Could not start rotation",
+          description: "Try again.",
+        }),
     });
   };
 

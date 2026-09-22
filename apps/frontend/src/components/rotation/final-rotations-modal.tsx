@@ -13,7 +13,7 @@ import {
   downloadFinalRotations,
   downloadFinalRotationsZip,
 } from "@/lib/rotation-api";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 
 type DownloadState = "idle" | "loading" | "done";
 
@@ -46,10 +46,13 @@ export function FinalRotationsModal({
           cycleYear,
         );
         setState((s) => ({ ...s, [key]: "done" }));
-        toast.success(`Downloaded ${label}`);
-      } catch {
+        feedback.success(`Downloaded ${label}`);
+      } catch (error: unknown) {
         setState((s) => ({ ...s, [key]: "idle" }));
-        toast.error(`Could not download ${label}`);
+        feedback.errorFrom(error, {
+          title: `Could not download ${label}`,
+          description: "Try again.",
+        });
       }
     },
     [cycleId, cycleName, cycleYear],
@@ -63,12 +66,15 @@ export function FinalRotationsModal({
     try {
       await downloadFinalRotationsZip(cycleId, areaNames, cycleName, cycleYear);
       setState((s) => ({ ...s, __all__: "done" }));
-      toast.success(
+      feedback.success(
         `Downloaded the combined workbook + all ${areaNames.length} area files`,
       );
-    } catch {
+    } catch (error: unknown) {
       setState((s) => ({ ...s, __all__: "idle" }));
-      toast.error("Could not download the zip");
+      feedback.errorFrom(error, {
+        title: "Could not download the zip",
+        description: "Try again.",
+      });
     }
   }, [cycleId, cycleName, cycleYear, areaNames]);
 
