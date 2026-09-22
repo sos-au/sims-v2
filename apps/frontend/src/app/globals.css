@@ -4140,3 +4140,112 @@ h2.sec,
     animation: none !important;
   }
 }
+
+.feedback-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.feedback-inline--success {
+  border-color: color-mix(in oklch, var(--ok) 45%, var(--line-strong));
+  background: var(--ok-tint);
+}
+.feedback-inline--info {
+  border-color: color-mix(in oklch, var(--indigo) 35%, var(--line-strong));
+  background: var(--indigo-tint);
+}
+.feedback-inline--warning {
+  border-color: color-mix(in oklch, var(--warn) 55%, var(--line-strong));
+  background: var(--warn-tint);
+}
+.feedback-inline--error {
+  border-color: color-mix(in oklch, var(--danger) 55%, var(--line-strong));
+  background: var(--danger-tint);
+}
+.feedback-inline__icon {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+}
+.feedback-inline--success .feedback-inline__icon {
+  color: var(--ok);
+}
+.feedback-inline--info .feedback-inline__icon {
+  color: var(--indigo);
+}
+.feedback-inline--warning .feedback-inline__icon {
+  color: var(--warn);
+}
+.feedback-inline--error .feedback-inline__icon {
+  color: var(--danger);
+}
+.feedback-inline__body {
+  min-width: 0;
+  flex: 1;
+}
+.feedback-inline__title,
+.feedback-inline__description {
+  margin: 0;
+}
+.feedback-inline__title {
+  font-weight: 750;
+}
+.feedback-inline__description {
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.feedback-inline__title + .feedback-inline__description {
+  margin-top: 2px;
+}
+.feedback-inline__field-list {
+  margin: 7px 0 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+}
+.feedback-inline__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+.feedback-inline__action,
+.feedback-inline__dismiss {
+  min-height: 32px;
+  border: 1px solid var(--field-teal);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--field-teal-dark);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.feedback-inline__action {
+  padding: 5px 9px;
+}
+.feedback-inline__dismiss {
+  display: inline-grid;
+  width: 32px;
+  place-items: center;
+  padding: 5px;
+}
+.feedback-inline__dismiss svg {
+  width: 16px;
+  height: 16px;
+}
+.feedback-inline__action:hover,
+.feedback-inline__dismiss:hover {
+  background: var(--field-teal-wash);
+}
+.feedback-inline__action:focus-visible,
+.feedback-inline__dismiss:focus-visible {
+  outline: 3px solid var(--field-ring);
+  outline-offset: 2px;
+}
