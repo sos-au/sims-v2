@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "seed_version": "2026.09.22",
+  "notes": "Development and demo catalogue only. A migrated deployment builds the real suburb list from the legacy configmgmt_address table in app/legacy_migration/stages/reference.py; this fixture exists so a freshly seeded environment can save a new family, which requires a suburb. Covers every state the seeded centres sit in.",
+  "suburbs": [
+    { "name": "Adelaide", "state": "SA", "postcode": "5000" },
+    { "name": "Elizabeth", "state": "SA", "postcode": "5112" },
+    { "name": "Mawson Lakes", "state": "SA", "postcode": "5095" },
+    { "name": "Norwood", "state": "SA", "postcode": "5067" },
+    { "name": "Salisbury", "state": "SA", "postcode": "5108" },
+
+    { "name": "Alice Springs", "state": "NT", "postcode": "0870" },
+    { "name": "Casuarina", "state": "NT", "postcode": "0810" },
+    { "name": "Darwin", "state": "NT", "postcode": "0800" },
+    { "name": "Palmerston", "state": "NT", "postcode": "0830" },
+
+    { "name": "Auburn", "state": "NSW", "postcode": "2144" },
+    { "name": "Bankstown", "state": "NSW", "postcode": "2200" },
+    { "name": "Blacktown", "state": "NSW", "postcode": "2148" },
+    { "name": "Chatswood", "state": "NSW", "postcode": "2067" },
+    { "name": "Harris Park", "state": "NSW", "postcode": "2150" },
+    { "name": "Liverpool", "state": "NSW", "postcode": "2170" },
+    { "name": "Parramatta", "state": "NSW", "postcode": "2150" },
+    { "name": "Strathfield", "state": "NSW", "postcode": "2135" },
+    { "name": "Sydney", "state": "NSW", "postcode": "2000" },
+    { "name": "Westmead", "state": "NSW", "postcode": "2145" },
+
+    { "name": "Devonport", "state": "TAS", "postcode": "7310" },
+    { "name": "Glenorchy", "state": "TAS", "postcode": "7010" },
+    { "name": "Hobart", "state": "TAS", "postcode": "7000" },
+    { "name": "Kingston", "state": "TAS", "postcode": "7050" },
+    { "name": "Launceston", "state": "TAS", "postcode": "7250" },
+
+    { "name": "Box Hill", "state": "VIC", "postcode": "3128" },
+    { "name": "Brunswick", "state": "VIC", "postcode": "3056" },
+    { "name": "Carlton", "state": "VIC", "postcode": "3053" },
+    { "name": "Dandenong", "state": "VIC", "postcode": "3175" },
+    { "name": "Fitzroy", "state": "VIC", "postcode": "3065" },
+    { "name": "Footscray", "state": "VIC", "postcode": "3011" },
+    { "name": "Melbourne", "state": "VIC", "postcode": "3000" },
+    { "name": "Preston", "state": "VIC", "postcode": "3072" },
+    { "name": "Richmond", "state": "VIC", "postcode": "3121" },
+    { "name": "St Kilda", "state": "VIC", "postcode": "3182" }
+  ]
+}

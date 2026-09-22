@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import inspect
+from sqlalchemy import func, inspect
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -58,6 +58,7 @@ from app.models.sevadar import (
     SevadarStatus,
 )
 from app.models.sevadar_document import SevadarDocumentType
+from app.models.suburb import Suburb
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
     ContactMethod,
@@ -515,12 +516,14 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
 def demo_expected_counts() -> dict[str, int]:
     centres = _read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
     languages = _read_fixture(FIXTURE_ROOT / "reference" / "languages.json")
+    suburbs = _read_fixture(FIXTURE_ROOT / "reference" / "suburbs.json")
     users = _read_fixture(FIXTURE_ROOT / "demo" / "users.json")
     operational = _read_demo_operational_fixture()
     validate_operational_fixture_payload(operational)
     return {
         "centres": len(centres["centres"]),
         "languages": len(languages["languages"]),
+        "suburbs": len(suburbs["suburbs"]),
         "demo_users": len(users["users"]),
         "demo_user_roles": _demo_user_role_count(users),
         "identity_accounts": len(users["users"]),
@@ -910,6 +913,41 @@ def _seed_languages(session: Session) -> int:
     return count
 
 
+def _seed_suburbs(session: Session) -> int:
+    """Seed the state-scoped suburb catalogue behind the sangat address picker.
+
+    A migrated deployment builds this list from the legacy ``configmgmt_address``
+    table; the fixture only has to make a freshly seeded environment usable,
+    because saving a new family requires a suburb.
+    """
+    payload = _read_fixture(FIXTURE_ROOT / "reference" / "suburbs.json")
+    count = 0
+    for row in payload["suburbs"]:
+        name = str(row["name"]).strip()
+        state = AustralianState(str(row["state"]).strip())
+        postcode = str(row["postcode"]).strip()
+        suburb_id = fixture_id("suburb", f"{state.value}:{name.lower()}")
+        suburb = session.get(Suburb, suburb_id)
+        if suburb is None:
+            # An operator or legacy import may already own this pairing; the
+            # table has no unique constraint, so match before inserting.
+            suburb = session.exec(
+                select(Suburb).where(
+                    func.lower(Suburb.name) == name.lower(),
+                    Suburb.state == state,
+                )
+            ).first()
+        if suburb is None:
+            suburb = Suburb(id=suburb_id)
+        suburb.name = name
+        suburb.state = state
+        suburb.postcode = postcode
+        _set_audit(suburb)
+        session.add(suburb)
+        count += 1
+    return count
+
+
 def seed_reference_data(session: Session) -> dict[str, int]:
     _assert_fixture_seed_allowed(session)
     legacy_configuration = _read_fixture(LEGACY_CONFIGURATION_FIXTURE)
@@ -960,8 +998,9 @@ def seed_reference_data(session: Session) -> dict[str, int]:
     }
     _seed_legacy_configuration(session, legacy_configuration, fixture_centre_ids)
     language_count = _seed_languages(session)
+    suburb_count = _seed_suburbs(session)
     session.commit()
-    return {"centres": count, "languages": language_count}
+    return {"centres": count, "languages": language_count, "suburbs": suburb_count}
 
 
 def _centres_by_code(session: Session) -> dict[str, str]:

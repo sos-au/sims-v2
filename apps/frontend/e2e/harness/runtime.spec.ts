@@ -44,9 +44,18 @@ const harness = test.extend<{ runtimeErrors: string[] }>({
       });
       page.on("pageerror", (error) => runtimeErrors.push(error.message));
       page.on("requestfailed", (request) => {
-        runtimeErrors.push(
-          `${request.method()} ${request.url()} ${request.failure()?.errorText}`,
-        );
+        const errorText = request.failure()?.errorText;
+        // Next.js prefetches the RSC payload behind every link in view and
+        // cancels it when the link unmounts, which the browser reports as an
+        // aborted request. Match that exact shape only, so a genuine network
+        // fault on a prefetch URL still fails the run.
+        if (
+          errorText === "net::ERR_ABORTED" &&
+          request.url().includes("_rsc=")
+        ) {
+          return;
+        }
+        runtimeErrors.push(`${request.method()} ${request.url()} ${errorText}`);
       });
       await use(runtimeErrors);
       if (runtimeErrors.length > 0) {
@@ -466,7 +475,17 @@ harness.describe("generic browser runtime harness", () => {
       await page.getByLabel("First name").fill("Lookup");
       await page.getByLabel("Family name").fill("Person");
       await page.getByLabel("Gender").selectOption("FEMALE");
-      await page.getByLabel("Suburb").fill("Carlton");
+      // The suburb picker is a state-scoped dropdown fed by the seeded
+      // catalogue, so take whichever option the active centre's state offers
+      // rather than naming one.
+      const suburb = page.getByLabel("Select a suburb");
+      await expect(suburb).toBeEnabled();
+      const firstSuburb = await suburb
+        .locator('option:not([value=""])')
+        .first()
+        .getAttribute("value");
+      expect(firstSuburb).toBeTruthy();
+      await suburb.selectOption(firstSuburb as string);
       await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
     },
   );
