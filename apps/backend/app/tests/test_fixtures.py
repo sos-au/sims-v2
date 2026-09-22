@@ -27,6 +27,7 @@ from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Language, Sevadar, SevadarLanguage
 from app.models.sevadar_document import SevadarDocumentType
+from app.models.suburb import Suburb
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.models.waitlist import WaitlistContactAttempt, WaitlistEntry, WaitlistType
@@ -120,7 +121,7 @@ def test_reference_seed_uses_canonical_language_codes(session: Session):
 
     rows = session.exec(select(Language).order_by(Language.code)).all()
 
-    assert first == second == {"centres": 6, "languages": 35}
+    assert first == second == {"centres": 6, "languages": 35, "suburbs": 34}
     assert len(rows) == 35
     assert {row.code for row in rows} == EXPECTED_LANGUAGE_CODES
     assert {row.name for row in rows} == EXPECTED_LANGUAGE_NAMES
@@ -134,6 +135,32 @@ def test_reference_seed_uses_canonical_language_codes(session: Session):
         ("bengali", "Bengali"),
         ("bhojpuri", "Bhojpuri"),
     ]
+
+
+def test_reference_seed_populates_the_suburb_catalogue(session: Session):
+    """The suburb dropdown is required to save a new family, so a seeded
+    environment must offer suburbs for every state its centres sit in."""
+    fixture = json.loads(
+        (fixtures.FIXTURE_ROOT / "reference" / "suburbs.json").read_text(encoding="utf-8")
+    )
+    expected = {(row["name"], row["state"]) for row in fixture["suburbs"]}
+
+    first = seed_reference_data(session)
+    second = seed_reference_data(session)
+
+    rows = session.exec(select(Suburb).order_by(Suburb.state, Suburb.name)).all()
+    seeded = {(row.name, row.state.value) for row in rows}
+
+    assert first["suburbs"] == second["suburbs"] == len(fixture["suburbs"])
+    assert expected <= seeded
+    centre_states = {centre.state.value for centre in session.exec(select(Centre)).all()}
+    assert centre_states <= {state for _, state in expected}
+    assert all(
+        len(row["postcode"]) == 4 and row["postcode"].isdigit() for row in fixture["suburbs"]
+    )
+    # Reseeding must reconcile onto existing rows rather than duplicate them;
+    # the table carries no unique constraint to catch it.
+    assert len(seeded) == len(rows)
 
 
 def test_reference_seed_reconciles_legacy_language_rows(session: Session):
@@ -176,7 +203,7 @@ def test_reference_seed_is_idempotent(session: Session):
     second = seed_reference_data(session)
 
     centres = session.exec(select(Centre).order_by(Centre.code)).all()
-    assert first == second == {"centres": 6, "languages": 35}
+    assert first == second == {"centres": 6, "languages": 35, "suburbs": 34}
     assert [centre.code for centre in centres] == ["ADL", "DRW", "HBA", "LST", "MEL", "SYD"]
     assert [centre.id for centre in centres] == [
         fixture_id("centre", "adelaide"),

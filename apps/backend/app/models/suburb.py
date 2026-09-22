@@ -1,6 +1,8 @@
 """Suburb reference data — powers the state-scoped suburb dropdown on sangat forms.
 
-Seeded from the legacy ``configmgmt_address`` list (see scripts/seed_suburbs.py).
+A migrated deployment builds this from the legacy ``configmgmt_address`` list in
+``app/legacy_migration/stages/reference.py``. Development and demo environments
+seed ``fixtures/reference/suburbs.json`` instead.
 """
 
 from typing import Optional
