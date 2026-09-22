@@ -13,7 +13,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
@@ -34,12 +34,6 @@ import { retainSelectableSelection } from "@/lib/id-card-print";
 
 const PAGE_SIZE = 50;
 const NEEDS_PRINT_STATUSES = new Set(["DRAFT", "READY", "PRINT_FAILED"]);
-
-function errorDetail(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail;
-  return typeof detail === "string" && detail.trim() ? detail : fallback;
-}
 
 function notSelectableReason(
   status: string,
@@ -247,7 +241,7 @@ export default function IdCardPaperPrintPage() {
           )
         : "Not eligible";
     if (blocked) {
-      toast.error(blocked);
+      feedback.error(blocked);
       return;
     }
     setBadgyPassword(null);
@@ -287,7 +281,7 @@ export default function IdCardPaperPrintPage() {
     if (!centreId || effectiveSelected.size === 0) return;
     const eligibleSelected = Array.from(effectiveSelected);
     if (eligibleSelected.length === 0) {
-      toast.error(
+      feedback.error(
         "No selectable DRAFT cards. READY cards were already downloaded — use Download again on a batch, or mark Printed on the card detail.",
       );
       setSelected(new Set());
@@ -308,7 +302,7 @@ export default function IdCardPaperPrintPage() {
         format === "paper"
           ? { ...(await downloadPaperPrintPdf(body)), packagePassword: "" }
           : await downloadBadgyPackage(body);
-      toast.success(
+      feedback.success(
         `Downloaded ${meta.filename} (${meta.itemCount} card${meta.itemCount === 1 ? "" : "s"})` +
           (meta.skippedMissingPhoto
             ? ` · skipped ${meta.skippedMissingPhoto} without photo`
@@ -325,15 +319,11 @@ export default function IdCardPaperPrintPage() {
       }
       void refetch();
       void refetchBatches();
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : errorDetail(
-              error,
-              `${format === "paper" ? "Paper" : "Badgy"} print failed.`,
-            ),
-      );
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: `${format === "paper" ? "Paper" : "Badgy"} print failed`,
+        description: "Try again.",
+      });
     } finally {
       setPrinting(null);
     }
@@ -360,16 +350,15 @@ export default function IdCardPaperPrintPage() {
         const meta = await downloadBadgyPackage(body);
         setBadgyPassword(meta.packagePassword || null);
       }
-      toast.success(
+      feedback.success(
         `Downloaded ${format === "paper" ? "PDF" : "Badgy ZIP"} from ${batch.batch_number} using current template`,
       );
       void refetchBatches();
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : errorDetail(error, "Could not regenerate this batch."),
-      );
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not regenerate this batch",
+        description: "Try again.",
+      });
     } finally {
       setPrinting(null);
     }
