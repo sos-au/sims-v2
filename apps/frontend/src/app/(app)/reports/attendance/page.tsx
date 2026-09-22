@@ -9,7 +9,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Avatar, Field, GenderTag, inputStyle } from "@/components/primitives";
@@ -78,9 +78,12 @@ export default function SevadarAttendanceReportPage() {
     setExporting(true);
     try {
       await downloadSevadarAttendanceCsv(filters);
-      toast.success("Attendance report CSV downloaded");
-    } catch {
-      toast.error("Export failed — check export permission / MFA");
+      feedback.success("Attendance report CSV downloaded");
+    } catch (error: unknown) {
+      feedback.errorFrom(error, {
+        title: "Could not export attendance report",
+        description: "Check export permission or MFA, then try again.",
+      });
     } finally {
       setExporting(false);
     }
