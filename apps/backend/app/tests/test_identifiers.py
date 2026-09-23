@@ -671,3 +671,41 @@ def test_identifier_search_rate_limit_is_no_store(authz_client, session, monkeyp
     assert first.status_code == 200
     assert limited.status_code == 429
     assert limited.headers["cache-control"] == "no-store"
+
+
+def test_unconfigured_database_centre_reports_a_service_error(authz_client, session: Session):
+    """An unconfigured database centre is an operator problem, not a client one.
+
+    Migration 0130 creates database_centre empty and nothing backfills it, so a
+    deployment upgraded through it reaches this state. The request is valid;
+    the server cannot serve it until someone configures the owning centre.
+    """
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
+    session.add(centre)
+    session.flush()
+    user = User(username="unconfigured-admin", email="unconfigured-admin@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    authz_client.set_user(user)
+    # set_user configures the owning centre for convenience, which is why no
+    # route test has ever covered the unconfigured state. Clear it.
+    for row in session.exec(select(DatabaseCentre)).all():
+        session.delete(row)
+    session.commit()
+
+    response = authz_client.post(
+        "/api/v1/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Unconfigured",
+            "last_name": "Person",
+            "gender": "FEMALE",
+            "family": {"suburb": "Carlton"},
+        },
+    )
+
+    assert response.status_code == 503, response.text
+    assert "database centre" in response.json()["detail"].lower()

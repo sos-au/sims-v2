@@ -8,7 +8,7 @@ Mounts:
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.paths import FROZEN
 from app.fixtures import assert_no_demo_dataset_in_production
+from app.services.identifiers import DatabaseCentreNotConfigured
 
 
 @asynccontextmanager
@@ -36,6 +37,31 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(DatabaseCentreNotConfigured)
+async def database_centre_not_configured(
+    _request: Request, exc: DatabaseCentreNotConfigured
+) -> JSONResponse:
+    """Report an unconfigured owning centre as a server state, not a crash.
+
+    Migration 0130 creates ``database_centre`` empty and nothing backfills it,
+    so any deployment upgraded through it reaches this state. The request is
+    well formed and retrying it cannot help, so the caller needs the reason and
+    the operator needs the remedy rather than a stack trace.
+    """
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": (
+                "This database has no owning centre configured, so identifiers "
+                "cannot be allocated. An administrator must set it with "
+                "'python -m app.cli backfill-identifiers --database-centre <CODE>'. "
+                f"({exc})"
+            )
+        },
+    )
+
 
 MAX_SEVADAR_JSON_BYTES = 5 * 1024 * 1024
 
