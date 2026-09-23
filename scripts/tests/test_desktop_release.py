@@ -244,6 +244,19 @@ class DesktopReleaseTests(unittest.TestCase):
                 "0109_test_head",
             )
 
+    def test_windows_stop_forces_termination_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            write_launchers(package, "windows-x86_64")
+            stop = (package / "stop-sims.cmd").read_text(encoding="utf-8")
+            # The packaged backend runs with no console window, so taskkill
+            # without /F has nothing to close: it always fails and prints an
+            # error the operator cannot act on. Only the forced kill remains.
+            self.assertIn("taskkill /PID $_ /T /F", stop)
+            self.assertEqual(stop.count("taskkill"), 1)
+            self.assertIn("--checkpoint", stop)
+
+
     def test_launchers_start_both_processes_and_checkpoint_on_stop(self):
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary)
