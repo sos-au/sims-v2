@@ -3,10 +3,16 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+try:
+    import fcntl
+except ImportError:  # Windows: setup-host.sh does not run there either.
+    fcntl = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parents[3]
 COMPOSE = ROOT / "deploy" / "compose.yml"
@@ -176,9 +182,16 @@ def test_uid_mismatch_is_rejected_before_host_access(tmp_path: Path) -> None:
 
 def test_lock_contention_is_reported(tmp_path: Path) -> None:
     deploy, lock, journal = make_deploy(tmp_path)
-    lock_dir = Path(f"{lock}.d")
-    lock_dir.mkdir()
-    result = run_host(deploy, lock, journal, "init")
+    # setup-host.sh takes an exclusive flock where the tool exists and only
+    # falls back to a .d directory where it does not. Contend for whichever
+    # lock this host will actually make the script use.
+    if shutil.which("flock") and fcntl is not None:
+        with lock.open("w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = run_host(deploy, lock, journal, "init")
+    else:
+        Path(f"{lock}.d").mkdir()
+        result = run_host(deploy, lock, journal, "init")
     assert result.returncode != 0
     assert "another operation" in result.stderr
 
