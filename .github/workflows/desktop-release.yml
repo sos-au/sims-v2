@@ -163,6 +163,18 @@ jobs:
           ARCHIVE=$(find "dist/${{ matrix.target }}" -maxdepth 1 -name '*.zip' -print -quit)
           xcrun notarytool submit "$ARCHIVE" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
 
+      # Signing, finalisation and notarisation are all done with the archive by
+      # this point. Keeping the staged tree would ship an unsigned duplicate of
+      # the signed bytes, and upload-artifact drops hidden files, so that copy
+      # would arrive without frontend/.next.
+      - name: Remove staged package tree
+        shell: bash
+        run: |
+          staged=$(find "dist/${{ matrix.target }}" -mindepth 1 -maxdepth 1 -type d -name 'SIMS-*')
+          test -n "$staged"
+          rm -rf $staged
+          ls -1 "dist/${{ matrix.target }}"
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: sims-desktop-${{ matrix.target }}-rc
