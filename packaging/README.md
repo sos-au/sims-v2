@@ -24,10 +24,13 @@ continues to use `apps/backend/.local` and `apps/backend/uploads`.
 ## Development package
 
 Build on the target operating system. PyInstaller and Node do not cross-compile in this
-workflow. The builder requires Python SQLite `3.53.4` for macOS, Node `24.18.0` and npm
-`12.0.1`; it resolves relative `--output` and `--node-cache` paths from the calling
-directory before invoking tools. Windows Python with SQLite `3.50.4` to `3.51.2` uses
-rollback journal mode. Windows SQLite `3.51.3+` uses WAL.
+workflow. The builder requires Node `24.18.0` and npm `12.0.1`; it resolves relative
+`--output` and `--node-cache` paths from the calling directory before invoking tools.
+
+One SQLite band applies to every target: below `3.50.4` the build is refused, `3.50.4`
+to `3.51.2` uses rollback journal mode, and `3.51.3+` uses WAL. Windows CI rebuilds the
+interpreter's bundled SQLite to the pinned `3.53.4` and so ships WAL; macOS runners
+carry `3.50.4` and ship the rollback journal until their interpreter is rebuilt.
 
 ```sh
 uv run --project apps/backend --group package --locked python scripts/build_desktop.py \
@@ -45,7 +48,8 @@ nominated internal testers only. They are not stable release inputs.
 
 The build checks host SQLite before PyInstaller, passes same interpreter to PyInstaller,
 then checks SQLite version and journal mode inside packaged backend before migration
-validation. Custom CPython with SQLite `3.53.4` remains optional for Windows.
+validation. Windows CI installs the pinned SQLite over the interpreter's bundled copy;
+macOS cannot, because its interpreter links SQLite statically.
 
 Development packages do not include operator documentation by default. Add
 `--include-docs` only for packages intended for operators. RC packaging enables this
