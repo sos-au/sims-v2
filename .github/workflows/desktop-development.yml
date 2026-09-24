@@ -18,7 +18,7 @@ on:
         required: false
         default: 0.1.0
   push:
-    branches: [release]
+    branches: [release, fix/windows-sqlite-3534]
 
 permissions:
   contents: read
