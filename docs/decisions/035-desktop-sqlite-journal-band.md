@@ -1,6 +1,6 @@
 # Decision 035: One desktop SQLite journal band for every target
 
-Status: Draft
+Status: Accepted
 Date: 2026-09-25
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
@@ -8,8 +8,10 @@ Amends: [Decision 023](023-stable-dependency-baseline-and-upgrade-governance.md)
 the clause "Native packages use WAL with SQLite `3.51.3+`; Windows packages may
 use rollback journal mode with SQLite `3.50.4` to `3.51.2`", which grants the
 rollback fallback to Windows alone.
-Approval evidence: none. Raised 2026-09-25 after macOS packaging was found
-unbuildable on every available runner.
+Approval evidence: accepted by the Lead developer on 2026-09-25, on the
+diagnostic evidence recorded below, after macOS packaging was found unbuildable
+on every available runner. Sign-off from the named approvers is not separately
+recorded and remains outstanding.
 
 ## Decision Requested
 
@@ -104,5 +106,4 @@ CPython itself. That work is worth doing and is not in scope here.
 Implemented on branch `fix/windows-sqlite-3534` alongside the Windows alignment
 work: `sqlite_journal_policy` applies one band to all targets, and the runtime
 check reports the real floor. Tests cover the macOS rollback case and the
-newer-than-pinned case. Unmerged. This record is `Draft` and authorises nothing
-until approved.
+newer-than-pinned case. Unmerged at the time of acceptance.

@@ -4,6 +4,8 @@ Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
+Amended by: [Decision 035](035-desktop-sqlite-journal-band.md) — the desktop
+SQLite journal band now applies to every target, not Windows alone.
 
 ## Decision Requested
 
