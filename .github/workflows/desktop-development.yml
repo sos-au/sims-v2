@@ -30,18 +30,44 @@ env:
   NPM_VERSION: "12.0.1"
 
 jobs:
+  # A job-level `if` cannot see the matrix context, so a chosen target has to be
+  # selected before the matrix exists. Filtering inside the steps instead still
+  # started every runner and paid for its setup before skipping the build.
+  plan:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Select the requested targets
+        id: select
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.target }}
+        run: |
+          matrix=$(python3 -c '
+          import json, sys
+          targets = [
+              {"target": "windows-x86_64", "os": "windows-2022"},
+              {"target": "macos-arm64", "os": "macos-14"},
+              {"target": "macos-x86_64", "os": "macos-13"},
+          ]
+          want = sys.argv[1]
+          picked = targets if want in ("", "all") else [t for t in targets if t["target"] == want]
+          if not picked:
+              raise SystemExit("unknown target: " + want)
+          print(json.dumps(picked))
+          ' "$REQUESTED")
+          echo "building: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: plan
     if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: windows-x86_64
-            os: windows-2022
-          - target: macos-arm64
-            os: macos-14
-          - target: macos-x86_64
-            os: macos-13
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -161,7 +187,6 @@ jobs:
         run: PYTHONPATH=. uv run --project apps/backend --locked pytest -c apps/backend/pyproject.toml scripts/tests/test_desktop_release.py
 
       - name: Build unsigned package
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         shell: bash
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
@@ -175,7 +200,6 @@ jobs:
             --output "dist/${{ matrix.target }}"
 
       - name: Verify package manifest
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         shell: bash
         run: |
           uv run --project apps/backend --locked python scripts/verify_release_manifest.py \
@@ -186,7 +210,6 @@ jobs:
       # files, so the loose tree arrives without frontend/.next while the archive
       # keeps it. Drop the tree once the manifest has verified against it.
       - name: Remove staged package tree
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         shell: bash
         run: |
           staged=$(find "dist/${{ matrix.target }}" -mindepth 1 -maxdepth 1 -type d -name 'SIMS-*')
@@ -195,7 +218,6 @@ jobs:
           ls -1 "dist/${{ matrix.target }}"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         with:
           name: sims-desktop-${{ matrix.target }}-unsigned-test
           path: dist/${{ matrix.target }}
