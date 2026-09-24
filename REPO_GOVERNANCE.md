@@ -2,6 +2,16 @@
 
 Truth source for agent/dev branch, commit, push, PR and cleanup flow. Read before code work. Local `AGENTS.md`, when present, adds project rules.
 
+## Branch roles
+
+`develop` is where work lands. `main` and `release` are promoted to, never
+worked on. Agents operate between a feature branch and `develop` and go no
+further; a human promotes.
+
+```text
+feature branch -> pull request -> develop -> [human] -> main -> [human] -> release
+```
+
 ## Non-negotiable flow
 
 1. Inspect before edit:
@@ -10,8 +20,8 @@ Truth source for agent/dev branch, commit, push, PR and cleanup flow. Read befor
    - `git fetch --prune origin`
    - `git branch -vv --all`, open PRs, remote heads
 2. Keep unrelated user changes. Never reset, checkout, delete, overwrite, stage files not owned by current task. Stop on direct conflict.
-3. Never dev or commit on `main`. Make feature branch: `feat/<slug>`, `fix/<slug>`, `chore/<slug>` or `docs/<slug>`.
-4. Base branch on current `origin/main`. Reconcile remote changes before code edits. No force-push. No rewrite of published history.
+3. Never dev or commit on `main` or `develop`. Make feature branch: `feat/<slug>`, `fix/<slug>`, `chore/<slug>` or `docs/<slug>`.
+4. Base branch on current `origin/develop`. Reconcile remote changes before code edits. No force-push. No rewrite of published history.
 5. Commits atomic. Stage one coherent change only. Use Conventional Commits. Never add secrets, AI trailers, unrelated files.
 6. Plan, implement, verify. Read callers and shared code first. Add focused regression tests for defects and migrations.
 
@@ -28,23 +38,27 @@ Focused checks help iteration. Never replace final gate. Push once after gate. I
 ## PR and merge
 
 1. Push feature branch with `git push -u origin <branch>`.
-2. Make PR to `main` with summary, validation commands/results, migration notes, residual risks. Use `gh`.
-3. Review whole diff and every commit from `origin/main`, not only latest commit. Get independent review.
+2. Make PR to `develop` with summary, validation commands/results, migration notes, residual risks. Use `gh`. Never open a PR against `main`.
+3. Review whole diff and every commit from `origin/develop`, not only latest commit. Get independent review.
 4. Merge only when required hosted checks pass, review has no unresolved findings, branch up to date, no hidden skips remain. Use merge commit. Do not bypass checks.
 5. If other feature branches exist, inventory their unique commits before deletion. Merge or explicitly keep every useful change. Never delete unmerged work.
 
 ## Post-merge cleanup
 
 1. `git fetch --prune origin`.
-2. Switch local `main`; update with `git pull --ff-only`.
-3. Verify local `main` equals `origin/main`, tests/CI result recorded, no open duplicate PRs, no stale remote feature branches.
+2. Switch local `develop`; update with `git pull --ff-only`.
+3. Verify local `develop` equals `origin/develop`, tests/CI result recorded, no open duplicate PRs, no stale remote feature branches.
 4. Delete merged local branches with `git branch -d <branch>` and merged remote branches with `git push origin --delete <branch>` when PR tooling did not.
 5. Remove merged worktrees only after confirming clean, merged state. Keep unrelated untracked user files. Report them.
 
 ## Safety rules
 
-- No direct push or commit to `main`.
+- `main` is off limits to agents: no commit, no push, no PR against it, no merge into it.
+  Promotion from `develop` to `main`, and from `main` to `release`, is a human act.
+- No direct push or commit to `develop` either. It receives work only through a
+  reviewed PR from a feature branch.
 - No force-push, `git reset --hard`, destructive checkout, skipped hooks, bypassed CI.
 - Never test against dev DB, generated `db.sqlite3` or production data.
 - Build-system changes must keep `pyproject.toml`, `uv.lock`, `Dockerfile` and CI aligned.
 - Migration IDs already pushed or merged are immutable. Add compatibility/merge migrations. Never renumber published revisions.
+- never push CLAUDE.MD and .gitattributes file into the repo
