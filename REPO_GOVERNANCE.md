@@ -4,13 +4,16 @@ Truth source for agent/dev branch, commit, push, PR and cleanup flow. Read befor
 
 ## Branch roles
 
-`develop` is where work lands. `main` and `release` are promoted to, never
-worked on. Agents operate between a feature branch and `develop` and go no
-further; a human promotes.
+`develop` is where work lands. `release` is what packages are built from. `main`
+holds production code only and receives `release` at go-live. Agents operate
+between a feature branch and `develop` and go no further; a human promotes.
 
 ```text
-feature branch -> pull request -> develop -> [human] -> main -> [human] -> release
+feature branch -> pull request -> develop -> [human] -> release -> [human, go-live] -> main
 ```
+
+A hotfix branches from `main` at the release tag it must repair. That path is a
+human act as well; agents do not open it.
 
 ## Non-negotiable flow
 
