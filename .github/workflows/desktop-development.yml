@@ -50,6 +50,58 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Desktop packages ship whatever SQLite the build interpreter carries, and
+      # CPython 3.14.7 on Windows bundles 3.50.4 — under the 3.51.3 WAL floor, so
+      # packages fell back to the rollback journal. Rebuild the bundled DLL from
+      # the same pinned source the backend image uses, so image and package run
+      # one engine. Version and checksum must stay in step with
+      # apps/backend/Dockerfile and Decision 023.
+      - name: Align bundled SQLite with the pinned runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SQLITE_VERSION: "3530400"
+          SQLITE_SHA256: "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "sqlite-build"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $archive = Join-Path $work "sqlite.tar.gz"
+          Invoke-WebRequest -Uri "https://www.sqlite.org/2026/sqlite-autoconf-$env:SQLITE_VERSION.tar.gz" -OutFile $archive -MaximumRedirection 5 -TimeoutSec 180
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLower()
+          if ($actual -ne $env:SQLITE_SHA256) { throw "sqlite checksum mismatch: got $actual" }
+          tar -xzf $archive -C $work
+          $src = Join-Path $work "sqlite-autoconf-$env:SQLITE_VERSION"
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no MSVC toolchain on this runner" }
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
+
+          # Written to a file rather than nested inside cmd /c: the compiler flags
+          # carry quotes and parentheses that do not survive another quoting layer.
+          $script = @"
+          @echo off
+          call "$vcvars" >nul || exit /b 1
+          cd /d "$src" || exit /b 1
+          cl /nologo /O2 /MD /LD "/DSQLITE_API=__declspec(dllexport)" /DSQLITE_THREADSAFE=1 /DSQLITE_ENABLE_FTS5 /DSQLITE_ENABLE_RTREE /DSQLITE_ENABLE_MATH_FUNCTIONS /DSQLITE_ENABLE_COLUMN_METADATA /DSQLITE_ENABLE_DBSTAT_VTAB sqlite3.c /Fe:sqlite3.dll || exit /b 1
+          "@
+          $batch = Join-Path $work "build-sqlite.bat"
+          Set-Content -Path $batch -Value $script -Encoding ascii
+          cmd /c $batch
+          if ($LASTEXITCODE -ne 0) { throw "sqlite build failed with exit $LASTEXITCODE" }
+
+          $base = & python -c "import sys; print(sys.base_prefix)"
+          $target = Join-Path $base "DLLs\sqlite3.dll"
+          if (-not (Test-Path $target)) { throw "no bundled sqlite3.dll at $target" }
+          $before = & python -c "import sqlite3; print(sqlite3.sqlite_version)"
+          Copy-Item (Join-Path $src "sqlite3.dll") $target -Force
+          $after = & python -c "import sqlite3; print(sqlite3.sqlite_version)"
+          Write-Host "bundled SQLite: $before -> $after"
+          if ($after -ne "3.53.4") { throw "bundled SQLite is $after, expected 3.53.4" }
+          # Recorded so a capability change is visible in the log, not inferred.
+          python -c "import sqlite3; print('compile options: ' + ', '.join(r[0] for r in sqlite3.connect(':memory:').execute('pragma compile_options')))"
+
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: ${{ env.NODE_VERSION }}
