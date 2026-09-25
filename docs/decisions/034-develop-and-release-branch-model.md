@@ -1,6 +1,6 @@
 # Decision 034: Develop and release branch model
 
-Status: Draft
+Status: Accepted
 Date: 2026-09-21
 Owner: Lead developer
 Approvers: Platform, Product, Security, QA
@@ -10,9 +10,11 @@ that long-lived `dev`/`test` branches are not required, the treatment of `releas
 as optional, the clauses binding continuous integration and packaging triggers to
 `main`, and the signing reference instruction to build from protected `main`.
 Related: [Decision 009](009-repository-topology.md)
-Approval evidence: none. Raised 2026-09-21 from an instruction to stop developing on
-`main` and build packages from a dedicated release branch. Branch roles and the
-hotfix path were settled by the owner on 2026-09-25.
+Approval evidence: accepted by the Lead developer on 2026-09-25. Raised 2026-09-21
+from an instruction to stop developing on `main` and build packages from a dedicated
+release branch; branch roles and the hotfix path were settled by the owner on
+2026-09-25. Sign-off from the named approvers is not separately recorded and remains
+outstanding.
 
 ## Decision Requested
 
@@ -122,5 +124,6 @@ The workflow changes were made before this record existed, on branch
 - `.github/workflows/desktop-stable-promotion.yml` — unchanged; it holds no branch
   reference.
 
-Those changes are unmerged. This record is `Draft` and authorises nothing until
-approved.
+Those changes merged on 2026-09-21, four days before this record was accepted, so
+the model ran unauthorised in the interim. `packaging/README.md` and
+`REPO_GOVERNANCE.md` have since been amended to match.
