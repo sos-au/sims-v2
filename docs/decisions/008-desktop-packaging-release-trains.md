@@ -4,6 +4,9 @@ Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product, Platform, Security, QA
+Amended by: [Decision 034](034-develop-and-release-branch-model.md) — integration,
+packaging and production now sit on `develop`, `release` and `main` rather than a
+single trunk.
 Approval evidence: Initial-release unsigned testing exception approved 2026-07-29;
 signed packages remain mandatory before external or production release.
 

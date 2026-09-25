@@ -128,8 +128,33 @@ class DesktopReleaseTests(unittest.TestCase):
         import scripts.build_desktop as build_desktop
 
         with patch.object(build_desktop.sqlite3, "sqlite_version_info", (3, 49, 4)):
-            with self.assertRaisesRegex(RuntimeError, "requires SQLite 3.53.4"):
+            with self.assertRaisesRegex(RuntimeError, "requires SQLite 3.50.4 or newer"):
                 build_desktop.validate_sqlite_runtime("macos-arm64")
+
+    def test_desktop_build_accepts_macos_rollback_sqlite(self):
+        """macOS gets the same fallback Windows has.
+
+        Decision 023 held native packages to WAL with no fallback, which no
+        macOS runner can satisfy. Amendment 035 extends the rollback band.
+        """
+        import scripts.build_desktop as build_desktop
+
+        with patch.object(build_desktop.sqlite3, "sqlite_version_info", (3, 50, 4)):
+            self.assertEqual(
+                build_desktop.validate_sqlite_runtime("macos-arm64"), "rollback"
+            )
+
+    def test_desktop_build_accepts_sqlite_newer_than_the_pinned_build(self):
+        """A runner upgrade must not break packaging.
+
+        The previous rule matched the pinned version exactly, so any SQLite
+        newer than it was refused outright on non-Windows targets.
+        """
+        import scripts.build_desktop as build_desktop
+
+        for target in ("macos-arm64", "windows-x86_64"):
+            with patch.object(build_desktop.sqlite3, "sqlite_version_info", (3, 54, 0)):
+                self.assertEqual(build_desktop.validate_sqlite_runtime(target), "wal")
 
     def test_desktop_build_accepts_windows_rollback_sqlite(self):
         import scripts.build_desktop as build_desktop

@@ -55,8 +55,7 @@ except ModuleNotFoundError:
     )
 
 NODE_BASE_URL = f"https://nodejs.org/dist/v{NODE_VERSION}/"
-REQUIRED_SQLITE_VERSION = (3, 53, 4)
-MINIMUM_WINDOWS_SQLITE_VERSION = (3, 50, 4)
+MINIMUM_SQLITE_VERSION = (3, 50, 4)
 WAL_SQLITE_VERSION = (3, 51, 3)
 
 
@@ -107,29 +106,29 @@ def validate_host(target: str) -> None:
         raise RuntimeError(f"target {target} requires {expected}, found {machine}")
 
 
-def sqlite_journal_policy(target: str, version: tuple[int, ...]) -> str | None:
-    if TARGETS[target]["os"] == "windows":
-        if MINIMUM_WINDOWS_SQLITE_VERSION <= version < WAL_SQLITE_VERSION:
-            return "rollback"
-        if version >= WAL_SQLITE_VERSION:
-            return "wal"
-    if version == REQUIRED_SQLITE_VERSION:
+def sqlite_journal_policy(version: tuple[int, ...]) -> str | None:
+    """Journal mode for a packaged SQLite build, or None to refuse the build.
+
+    The band is the same for every target. It previously applied to Windows
+    only, while other targets had to match the pinned version exactly: that
+    refused macOS on every available runner, and would have refused any SQLite
+    newer than the pin.
+    """
+    if MINIMUM_SQLITE_VERSION <= version < WAL_SQLITE_VERSION:
+        return "rollback"
+    if version >= WAL_SQLITE_VERSION:
         return "wal"
     return None
 
 
 def validate_sqlite_runtime(target: str) -> str:
-    actual = sqlite3.sqlite_version_info
-    policy = sqlite_journal_policy(target, actual)
+    policy = sqlite_journal_policy(sqlite3.sqlite_version_info)
     if policy is not None:
         return policy
-    if TARGETS[target]["os"] == "windows":
-        accepted = "3.53.4 or Windows SQLite 3.50.4 to 3.51.2 with rollback journal"
-    else:
-        accepted = "3.53.4"
+    minimum = ".".join(str(part) for part in MINIMUM_SQLITE_VERSION)
     raise RuntimeError(
-        f"desktop build requires SQLite {accepted}; current interpreter reports "
-        f"{sqlite3.sqlite_version}. Use a compatible Python runtime."
+        f"desktop build requires SQLite {minimum} or newer for {target}; current "
+        f"interpreter reports {sqlite3.sqlite_version}. Use a compatible Python runtime."
     )
 
 
@@ -345,7 +344,7 @@ def validate_packaged_migrations(
             raise RuntimeError(
                 f"packaged backend reported invalid SQLite version: {version_text}"
             ) from error
-        policy = sqlite_journal_policy(target, reported_version)
+        policy = sqlite_journal_policy(reported_version)
         if policy is None:
             raise RuntimeError(
                 "packaged backend uses SQLite "

@@ -1,6 +1,6 @@
 # Decision 034: Develop and release branch model
 
-Status: Draft
+Status: Accepted
 Date: 2026-09-21
 Owner: Lead developer
 Approvers: Platform, Product, Security, QA
@@ -10,8 +10,11 @@ that long-lived `dev`/`test` branches are not required, the treatment of `releas
 as optional, the clauses binding continuous integration and packaging triggers to
 `main`, and the signing reference instruction to build from protected `main`.
 Related: [Decision 009](009-repository-topology.md)
-Approval evidence: none. Raised 2026-09-21 from an instruction to stop using `main`
-and build packages from a dedicated release branch.
+Approval evidence: accepted by the Lead developer on 2026-09-25. Raised 2026-09-21
+from an instruction to stop developing on `main` and build packages from a dedicated
+release branch; branch roles and the hotfix path were settled by the owner on
+2026-09-25. Sign-off from the named approvers is not separately recorded and remains
+outstanding.
 
 ## Decision Requested
 
@@ -24,15 +27,26 @@ separating integration from release.
 - `develop` is the integration branch. Feature branches open pull requests into it.
 - `release` is the sole packaging source. Desktop packages and release-candidate
   tags come from `release` and nowhere else.
-- `main` ceases to be the trunk. Nothing builds from it and nothing merges to it.
+- `main` holds production code only. `release` merges into it at go-live, so
+  `main` records what is live rather than what is in progress. Nothing is
+  developed on it and nothing builds from it.
+- A hotfix branches from `main` at the release tag it repairs, never from
+  `develop` or `release`, and merges into neither. Merging one into `release`
+  would drag whatever unreleased work sits there into an urgent fix.
+- A hotfix is therefore not packaged by CI. `desktop-release.yml` only accepts a
+  tag descending from `release`, and a hotfix by definition does not. Hotfix
+  packages are built outside CI when needed.
+- Returning a hotfix to `develop` is manual, at the developer's discretion and
+  timing. Nothing automates it.
 - Application CI runs on push to `develop` and on every pull request regardless of
   target branch, so work entering `release` through a pull request is still gated.
 - Desktop development packages build on push to `release`.
 - Release-candidate tags must name a commit that is an ancestor of `release`.
 - Stable promotion is unchanged. It reads a completed release-candidate run and
   republishes those exact bytes, and never referenced a branch.
-- Both `develop` and `release` are protected and require pull requests. A direct
-  push to `release` would otherwise build a package from code no gate has seen.
+- `develop` and `release` should require pull requests. They cannot: this
+  account's plan refuses branch protection and rulesets on a private repository,
+  so the rule is enforced by convention in `REPO_GOVERNANCE.md` alone.
 - SemVer, tag format, signing obligations, channel labels and the prohibition on
   rebuilding for stable promotion all carry over from Decision 008 unchanged.
 
@@ -57,11 +71,13 @@ separating integration from release.
   feature branch to a package that skips integration.
 - `git fetch origin release` runs inside the release workflow's source check, so the
   branch must exist on the remote before any release-candidate tag is pushed.
-- Branch protection is load-bearing, not advisory. Without a pull-request requirement
-  on `release`, a direct push produces a signed package from ungated code.
-- Two protected branches must be configured, watched and kept from drifting apart.
-- `packaging/README.md` and `REPO_GOVERNANCE.md` describe the `main` trunk and need
-  amending to match. Neither is amended by this record.
+- Branch protection would be load-bearing, and is unavailable. A direct push to
+  `release` produces a signed package from code no gate has seen, and nothing
+  server-side prevents it. This is the model's weakest point until the account
+  plan changes.
+- Three long-lived branches must be watched and kept from drifting apart.
+- `packaging/README.md` and `REPO_GOVERNANCE.md` described the `main` trunk. Both
+  have since been amended to match this model.
 
 ## Migration Impact
 
@@ -79,12 +95,19 @@ separating integration from release.
 
 ## Open Questions
 
-- What becomes of `main`: retired in place, archived, or deleted? This record does
-  not decide it.
-- Does `release` merge back into `develop` after a release, or does `develop` always
-  lead? Unresolved, and it determines how hotfixes behave.
-- What is the hotfix path for a defect found in a shipped package while `develop`
-  carries unreleased work?
+- **An off-CI hotfix package cannot currently be legitimate.** `build_desktop.py`
+  refuses an `rc` or `stable` package that is not signed, so a manual build can
+  only use the `development` channel, which is labelled `UNSIGNED-TEST` and
+  expires after seven days. [Decision 008](008-desktop-packaging-release-trains.md)
+  says such a package "is not a stable tag, public release asset, production
+  deployment or approved input for production data". A hotfix is by definition a
+  production deployment. Either Decision 008 gains a hotfix channel, or hotfix
+  packages are signed through some path, or hotfixes cannot ship as packages.
+- A hotfix package built outside CI has no SBOM, provenance, checksum manifest or
+  packaged-migration verification. The build that repairs production would carry
+  less evidence than a routine development build.
+- A hotfix left unmerged is invisible to integration. Until a developer merges it,
+  `develop` can ship a release that silently reverts the fix. Nothing detects this.
 - Should the pull-request trigger in application CI be narrowed to `develop` and
   `release`, rather than running on every pull request regardless of target?
 
@@ -101,5 +124,6 @@ The workflow changes were made before this record existed, on branch
 - `.github/workflows/desktop-stable-promotion.yml` — unchanged; it holds no branch
   reference.
 
-Those changes are unmerged. This record is `Draft` and authorises nothing until
-approved.
+Those changes merged on 2026-09-21, four days before this record was accepted, so
+the model ran unauthorised in the interim. `packaging/README.md` and
+`REPO_GOVERNANCE.md` have since been amended to match.
