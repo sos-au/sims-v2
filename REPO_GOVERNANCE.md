@@ -12,8 +12,14 @@ between a feature branch and `develop` and go no further; a human promotes.
 feature branch -> pull request -> develop -> [human] -> release -> [human, go-live] -> main
 ```
 
-A hotfix branches from `main` at the release tag it must repair. That path is a
-human act as well; agents do not open it.
+A hotfix branches from `main` at the release tag it must repair, merges into
+`release` before it is tagged, and must also reach `develop` so integration does
+not carry on without the fix. That path is a human act as well; agents do not
+open it.
+
+```text
+main@<release tag> -> hotfix/<slug> -> release -> tag -> main, and back to develop
+```
 
 ## Non-negotiable flow
 

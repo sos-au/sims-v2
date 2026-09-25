@@ -12,7 +12,7 @@ as optional, the clauses binding continuous integration and packaging triggers t
 Related: [Decision 009](009-repository-topology.md)
 Approval evidence: none. Raised 2026-09-21 from an instruction to stop developing on
 `main` and build packages from a dedicated release branch. Branch roles and the
-hotfix origin were settled by the owner on 2026-09-25.
+hotfix path were settled by the owner on 2026-09-25.
 
 ## Decision Requested
 
@@ -29,7 +29,10 @@ separating integration from release.
   `main` records what is live rather than what is in progress. Nothing is
   developed on it and nothing builds from it.
 - A hotfix branches from `main` at the release tag it repairs, never from
-  `develop` or `release`.
+  `develop` or `release`. It merges into `release` before being tagged, so a
+  release-candidate tag still descends from `release` and the packaging source
+  stays single. It must also reach `develop`, or integration carries on without
+  the fix and reintroduces the defect.
 - Application CI runs on push to `develop` and on every pull request regardless of
   target branch, so work entering `release` through a pull request is still gated.
 - Desktop development packages build on push to `release`.
@@ -87,14 +90,10 @@ separating integration from release.
 
 ## Open Questions
 
-- **A hotfix cannot currently be released.** `desktop-release.yml` requires a
-  release-candidate tag to be an ancestor of `origin/release`, but a hotfix
-  branches from `main`. Either the hotfix merges into `release` before being
-  tagged, or the ancestry check must also accept `main`. Unresolved, and it
-  blocks the hotfix path in practice.
-- Where does a hotfix merge back to once shipped? It has to reach `develop` or
-  the fix is lost at the next release; whether it also returns through `release`
-  is undecided.
+- A hotfix merged into `release` carries whatever else `release` already holds,
+  so an urgent fix cannot ship ahead of unreleased work sitting there. Accepted
+  for now; if it bites, the alternative is a short-lived release line per
+  version, which Decision 008 already permits.
 - Should the pull-request trigger in application CI be narrowed to `develop` and
   `release`, rather than running on every pull request regardless of target?
 
