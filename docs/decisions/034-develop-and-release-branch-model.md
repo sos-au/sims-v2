@@ -29,10 +29,13 @@ separating integration from release.
   `main` records what is live rather than what is in progress. Nothing is
   developed on it and nothing builds from it.
 - A hotfix branches from `main` at the release tag it repairs, never from
-  `develop` or `release`. It merges into `release` before being tagged, so a
-  release-candidate tag still descends from `release` and the packaging source
-  stays single. It must also reach `develop`, or integration carries on without
-  the fix and reintroduces the defect.
+  `develop` or `release`, and merges into neither. Merging one into `release`
+  would drag whatever unreleased work sits there into an urgent fix.
+- A hotfix is therefore not packaged by CI. `desktop-release.yml` only accepts a
+  tag descending from `release`, and a hotfix by definition does not. Hotfix
+  packages are built outside CI when needed.
+- Returning a hotfix to `develop` is manual, at the developer's discretion and
+  timing. Nothing automates it.
 - Application CI runs on push to `develop` and on every pull request regardless of
   target branch, so work entering `release` through a pull request is still gated.
 - Desktop development packages build on push to `release`.
@@ -90,10 +93,19 @@ separating integration from release.
 
 ## Open Questions
 
-- A hotfix merged into `release` carries whatever else `release` already holds,
-  so an urgent fix cannot ship ahead of unreleased work sitting there. Accepted
-  for now; if it bites, the alternative is a short-lived release line per
-  version, which Decision 008 already permits.
+- **An off-CI hotfix package cannot currently be legitimate.** `build_desktop.py`
+  refuses an `rc` or `stable` package that is not signed, so a manual build can
+  only use the `development` channel, which is labelled `UNSIGNED-TEST` and
+  expires after seven days. [Decision 008](008-desktop-packaging-release-trains.md)
+  says such a package "is not a stable tag, public release asset, production
+  deployment or approved input for production data". A hotfix is by definition a
+  production deployment. Either Decision 008 gains a hotfix channel, or hotfix
+  packages are signed through some path, or hotfixes cannot ship as packages.
+- A hotfix package built outside CI has no SBOM, provenance, checksum manifest or
+  packaged-migration verification. The build that repairs production would carry
+  less evidence than a routine development build.
+- A hotfix left unmerged is invisible to integration. Until a developer merges it,
+  `develop` can ship a release that silently reverts the fix. Nothing detects this.
 - Should the pull-request trigger in application CI be narrowed to `develop` and
   `release`, rather than running on every pull request regardless of target?
 
