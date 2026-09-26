@@ -861,23 +861,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/id-cards/batches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Print Batches */
-        get: operations["list_print_batches_api_v1_id_cards_batches_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/id-cards/bulk-transition": {
         parameters: {
             query?: never;
@@ -929,58 +912,6 @@ export interface paths {
          * @description Stream Paper Print (PDF) for new or unprinted register cards.
          */
         post: operations["paper_print_api_v1_id_cards_paper_print_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/id-cards/print-candidates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Print Candidates */
-        get: operations["list_print_candidates_api_v1_id_cards_print_candidates_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/id-cards/templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Id Card Templates */
-        get: operations["list_id_card_templates_api_v1_id_cards_templates_get"];
-        put?: never;
-        /** Create Id Card Template */
-        post: operations["create_id_card_template_api_v1_id_cards_templates_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/id-cards/templates/{template_id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Approve Id Card Template */
-        post: operations["approve_id_card_template_api_v1_id_cards_templates__template_id__approve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2319,23 +2250,6 @@ export interface paths {
         put?: never;
         /** Export Selected Sevadar Csv */
         post: operations["export_selected_sevadar_csv_api_v1_sevadars_bulk_export_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sevadars/bulk/id-card-preflight": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Preflight Selected Id Cards */
-        post: operations["preflight_selected_id_cards_api_v1_sevadars_bulk_id_card_preflight_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3949,13 +3863,6 @@ export interface components {
              */
             y: number;
         };
-        /** BulkExclusion */
-        BulkExclusion: {
-            /** Id */
-            id: string;
-            /** Reason */
-            reason: string;
-        };
         /** BulkOperationError */
         BulkOperationError: {
             /** Detail */
@@ -3978,28 +3885,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-        };
-        /** CardPreflightResponse */
-        CardPreflightResponse: {
-            /** Centre Id */
-            centre_id: string;
-            /** Eligible Ids */
-            eligible_ids: string[];
-            /** Excluded */
-            excluded: components["schemas"]["BulkExclusion"][];
-            /**
-             * Handoff Url
-             * @default /id-cards/print
-             */
-            handoff_url: string;
-            /** Requested Count */
-            requested_count: number;
-            /** Selection Revision */
-            selection_revision: string;
-            /** Warnings */
-            warnings: {
-                [key: string]: string[];
-            };
         };
         /** CatalogItem */
         CatalogItem: {
@@ -5153,45 +5038,11 @@ export interface components {
             /** Last Name */
             last_name?: string | null;
         };
-        /** IdCardBatchRead */
-        IdCardBatchRead: {
-            /** Batch Number */
-            batch_number: string;
-            /** Centre Id */
-            centre_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Id */
-            id: string;
-            /** Item Count */
-            item_count: number;
-            /** Output Checksum */
-            output_checksum?: string | null;
-            output_format: components["schemas"]["IdCardOutputFormat"];
-            /** Placeholder Reason */
-            placeholder_reason?: string | null;
-            /** Placeholder Sevadar Ids */
-            placeholder_sevadar_ids?: string[];
-            /** Selected Sevadar Ids */
-            selected_sevadar_ids?: string[];
-            status: components["schemas"]["IdCardBatchStatus"];
-            /** Template Version */
-            template_version?: string | null;
-            /** Warning Count */
-            warning_count: number;
-        };
-        /**
-         * IdCardBatchStatus
-         * @enum {string}
-         */
-        IdCardBatchStatus: "DRAFT" | "OUTPUT_GENERATED" | "OUTPUT_FAILED";
         /** IdCardBulkTransition */
         IdCardBulkTransition: {
             /** Card Ids */
             card_ids: string[];
+            handover?: components["schemas"]["IdCardHandoverBody"] | null;
             /** Reason */
             reason: string;
             to_status: components["schemas"]["IdCardStatus"];
@@ -5205,8 +5056,6 @@ export interface components {
         IdCardCreate: {
             /** Comments */
             comments?: string | null;
-            /** @default DRAFT */
-            initial_status: components["schemas"]["IdCardStatus"];
             /** Qr Credential Id */
             qr_credential_id?: string | null;
             /** Sevadar Id */
@@ -5288,7 +5137,7 @@ export interface components {
          * IdCardEventType
          * @enum {string}
          */
-        IdCardEventType: "ISSUED" | "MARKED_READY" | "MARKED_PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_STARTED" | "HANDED_OVER" | "EXPIRED" | "REVOKED" | "VOIDED" | "RETURNED" | "DAMAGED" | "REPLACED" | "COMMENT";
+        IdCardEventType: "ISSUED" | "MARKED_PRINTED" | "HANDED_OVER" | "REVOKED" | "RETURNED" | "DAMAGED" | "COMMENT";
         /** IdCardHandoverBody */
         IdCardHandoverBody: {
             handed_to: components["schemas"]["IdCardHandoverTo"];
@@ -5307,11 +5156,6 @@ export interface components {
             /** Total */
             total: number;
         };
-        /**
-         * IdCardOutputFormat
-         * @enum {string}
-         */
-        IdCardOutputFormat: "PAPER_PDF" | "BADGY_XLSX";
         /** IdCardRead */
         IdCardRead: {
             /** Card Code */
@@ -5363,59 +5207,7 @@ export interface components {
          * IdCardStatus
          * @enum {string}
          */
-        IdCardStatus: "DRAFT" | "READY" | "PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_PENDING" | "ACTIVE" | "DAMAGED" | "REVOKED" | "REPLACED" | "RETURNED" | "VOID";
-        /** IdCardTemplateCreate */
-        IdCardTemplateCreate: {
-            /** Badgy Barcode Template */
-            badgy_barcode_template: string;
-            /** Badgy Local Root */
-            badgy_local_root: string;
-            /**
-             * Card Id Column
-             * @default Text5
-             * @enum {string}
-             */
-            card_id_column: "Text4" | "Text5";
-            /** Centre Id */
-            centre_id: string;
-            /** Return Address Label */
-            return_address_label: string;
-            /** Sos Label */
-            sos_label: string;
-            /** Version */
-            version: string;
-        };
-        /** IdCardTemplateRead */
-        IdCardTemplateRead: {
-            /** Approved At */
-            approved_at?: string | null;
-            /** Approved By */
-            approved_by?: string | null;
-            /** Badgy Barcode Template */
-            badgy_barcode_template: string;
-            /** Badgy Local Root */
-            badgy_local_root: string;
-            /** Card Id Column */
-            card_id_column: string;
-            /** Centre Id */
-            centre_id: string;
-            /** Id */
-            id: string;
-            /** Is Active */
-            is_active: boolean;
-            /** Is Approved */
-            is_approved: boolean;
-            /** Owner User Id */
-            owner_user_id?: string | null;
-            /** Return Address Label */
-            return_address_label: string;
-            /** Sos Label */
-            sos_label: string;
-            /** Template Key */
-            template_key: string;
-            /** Version */
-            version: string;
-        };
+        IdCardStatus: "DRAFT" | "PRINTED" | "ACTIVE" | "DAMAGED" | "REVOKED" | "RETURNED";
         /** IdCardTransition */
         IdCardTransition: {
             /** Comments */
@@ -5759,46 +5551,8 @@ export interface components {
             /** Sessions */
             sessions: number;
         };
-        /** PaperPrintCandidate */
-        PaperPrintCandidate: {
-            /** First Name */
-            first_name?: string | null;
-            /** Gender */
-            gender?: string | null;
-            /**
-             * Has Active Qr
-             * @default false
-             */
-            has_active_qr: boolean;
-            /**
-             * Has Photo
-             * @default false
-             */
-            has_photo: boolean;
-            /** Last Name */
-            last_name?: string | null;
-            /** Photo Url */
-            photo_url?: string | null;
-            /** Sevadar Human Ref */
-            sevadar_human_ref?: string | null;
-            /** Sevadar Id */
-            sevadar_id: string;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
-            /** Simsv1 Sevadar Id */
-            simsv1_sevadar_id?: number | null;
-        };
-        /** PaperPrintCandidateList */
-        PaperPrintCandidateList: {
-            /** Items */
-            items: components["schemas"]["PaperPrintCandidate"][];
-            /** Total */
-            total: number;
-        };
         /** PaperPrintRequest */
         PaperPrintRequest: {
-            /** Batch Id */
-            batch_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** Placeholder Reason */
@@ -5811,8 +5565,6 @@ export interface components {
              * @constant
              */
             require_photo: true;
-            /** Selection Revision */
-            selection_revision?: string | null;
             /** Sevadar Ids */
             sevadar_ids: string[];
         };
@@ -10126,38 +9878,6 @@ export interface operations {
             };
         };
     };
-    list_print_batches_api_v1_id_cards_batches_get: {
-        parameters: {
-            query: {
-                centre_id: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCardBatchRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     bulk_transition_cards_api_v1_id_cards_bulk_transition_post: {
         parameters: {
             query?: never;
@@ -10247,135 +9967,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_print_candidates_api_v1_id_cards_print_candidates_get: {
-        parameters: {
-            query: {
-                centre_id: string;
-                q?: string | null;
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaperPrintCandidateList"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_id_card_templates_api_v1_id_cards_templates_get: {
-        parameters: {
-            query: {
-                centre_id: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCardTemplateRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_id_card_template_api_v1_id_cards_templates_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdCardTemplateCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCardTemplateRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    approve_id_card_template_api_v1_id_cards_templates__template_id__approve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                template_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCardTemplateRead"];
                 };
             };
             /** @description Validation Error */
@@ -13535,48 +13126,6 @@ export interface operations {
             };
             /** @description Selected records changed during export */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkOperationError"];
-                };
-            };
-            /** @description Invalid bulk selection */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkOperationError"];
-                };
-            };
-        };
-    };
-    preflight_selected_id_cards_api_v1_sevadars_bulk_id_card_preflight_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkSelectionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardPreflightResponse"];
-                };
-            };
-            /** @description ID-card read permission denied */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
