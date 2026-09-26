@@ -12,7 +12,9 @@ import { Avatar, Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import {
+  downloadBadgyPackage,
   downloadIdCardListCsv,
+  downloadPaperPrintPdf,
   useBulkTransitionIdCards,
   useIdCards,
 } from "@/lib/id-cards-api";
@@ -27,30 +29,26 @@ const PAGE_SIZE = 50;
 const STATUS_OPTS = [
   "",
   "DRAFT",
-  "READY",
   "PRINTED",
-  "PRINT_FAILED",
-  "DISTRIBUTION_PENDING",
   "ACTIVE",
   "DAMAGED",
   "REVOKED",
-  "REPLACED",
   "RETURNED",
-  "VOID",
 ] as const;
+const BULK_SELECTABLE_STATUS: Record<string, true> = {
+  DRAFT: true,
+  PRINTED: true,
+  ACTIVE: true,
+  DAMAGED: true,
+};
 
 function statusKind(
   status: string,
 ): "ok" | "warn" | "danger" | "gray" | "indigo" {
   if (status === "ACTIVE") return "ok";
-  if (
-    status === "DISTRIBUTION_PENDING" ||
-    status === "READY" ||
-    status === "PRINTED"
-  )
-    return "indigo";
-  if (status === "DAMAGED" || status === "PRINT_FAILED") return "warn";
-  if (status === "REVOKED" || status === "VOID") return "danger";
+  if (status === "PRINTED") return "indigo";
+  if (status === "DAMAGED") return "warn";
+  if (status === "REVOKED") return "danger";
   return "gray";
 }
 
@@ -58,16 +56,24 @@ export default function IdCardsPage() {
   const { centre, centreId } = useCentre();
   const { canInCentre, isLoading: meLoading } = useCurrentUser();
   const canRead = canInCentre("id_cards.read", centreId);
+  const canRevoke = canInCentre("id_cards.revoke", centreId);
 
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [page, setPage] = React.useState(0);
   const [downloading, setDownloading] = React.useState(false);
-  const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [voidReason, setVoidReason] = React.useState(
-    "Generated output was not physically printed",
+  const [printing, setPrinting] = React.useState<null | "paper" | "badgy">(
+    null,
   );
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const sevadarMap = React.useRef<Map<string, string>>(new Map());
+  const [bulkStatus, setBulkStatus] = React.useState<
+    "" | "PRINTED" | "ACTIVE" | "REVOKED"
+  >("");
+  const [bulkReason, setBulkReason] = React.useState("");
+  const [handedTo, setHandedTo] = React.useState<"SELF" | "OTHER">("SELF");
+  const [handoverDetails, setHandoverDetails] = React.useState("");
   const bulkTransition = useBulkTransitionIdCards();
 
   React.useEffect(() => {
@@ -88,7 +94,6 @@ export default function IdCardsPage() {
   if (filterKey !== prevKey) {
     setPrevKey(filterKey);
     setPage(0);
-    setSelected(new Set());
   }
 
   const { data, isLoading, isError, refetch } = useIdCards(
@@ -101,6 +106,61 @@ export default function IdCardsPage() {
     },
     canRead && !!centreId,
   );
+
+  const loadedItems = data?.items ?? [];
+  React.useEffect(() => {
+    for (const item of loadedItems) {
+      sevadarMap.current.set(item.id, item.sevadar_id);
+    }
+  }, [loadedItems]);
+
+  async function handlePrint(format: "paper" | "badgy") {
+    if (selected.size === 0 || !centreId) return;
+    setPrinting(format);
+    try {
+      const sevadarIds = Array.from(selected)
+        .map((cardId) => sevadarMap.current.get(cardId))
+        .filter((id): id is string => !!id);
+      if (sevadarIds.length === 0) {
+        feedback.error("No printable cards selected");
+        return;
+      }
+      const body = {
+        centre_id: centreId,
+        sevadar_ids: sevadarIds,
+        require_photo: true as const,
+      };
+      if (format === "paper") {
+        const result = await withTotpStepUp(() =>
+          downloadPaperPrintPdf(body),
+        );
+        feedback.success(
+          `Paper print PDF downloaded — ${result.itemCount} card(s)`,
+        );
+      } else {
+        const result = await withTotpStepUp(() =>
+          downloadBadgyPackage(body),
+        );
+        let msg = `Badgy package downloaded — ${result.itemCount} card(s)`;
+        if (result.packagePassword) {
+          msg += `. Password: ${result.packagePassword}`;
+        }
+        feedback.success(msg);
+      }
+    } catch (error: unknown) {
+      const detail =
+        error instanceof Error && error.message ? error.message : undefined;
+      feedback.errorFrom(error, {
+        title:
+          format === "paper"
+            ? "Could not download paper print PDF"
+            : "Could not download Badgy package",
+        description: detail || "Try again.",
+      });
+    } finally {
+      setPrinting(null);
+    }
+  }
 
   async function handleDownloadCsv() {
     setDownloading(true);
@@ -124,7 +184,9 @@ export default function IdCardsPage() {
   }
 
   function togglePage() {
-    const ids = items.map((item) => item.id);
+    const ids = items
+      .filter((item) => BULK_SELECTABLE_STATUS[item.status])
+      .map((item) => item.id);
     const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
     setSelected((previous) => {
       const next = new Set(previous);
@@ -134,23 +196,46 @@ export default function IdCardsPage() {
     });
   }
 
-  async function handleBulkVoid() {
-    if (!voidReason.trim()) {
-      feedback.error("Enter a reason before voiding");
+  async function handleBulkTransition(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!bulkStatus) return;
+    if (!bulkReason.trim()) {
+      feedback.error("Enter a reason before updating selected cards");
+      return;
+    }
+    if (
+      bulkStatus === "ACTIVE" &&
+      handedTo === "OTHER" &&
+      !handoverDetails.trim()
+    ) {
+      feedback.error("Enter who collected the card");
       return;
     }
     try {
       await bulkTransition.mutateAsync({
         card_ids: Array.from(selected),
-        to_status: "VOID",
-        reason: voidReason.trim(),
+        to_status: bulkStatus,
+        reason: bulkReason.trim(),
+        ...(bulkStatus === "ACTIVE"
+          ? {
+              handover: {
+                handed_to: handedTo,
+                handover_details:
+                  handedTo === "OTHER" ? handoverDetails.trim() : null,
+              },
+            }
+          : {}),
       });
       setSelected(new Set());
-      feedback.success("Selected cards marked VOID");
+      setBulkStatus("");
+      setBulkReason("");
+      setHandoverDetails("");
+      feedback.success(`Selected cards marked ${bulkStatus}`);
     } catch (error: unknown) {
       feedback.errorFrom(error, {
-        title: "Could not void selected cards",
-        description: "Try again.",
+        title: "Could not update selected cards",
+        description:
+          "Check that every selected card can use the chosen transition, then try again.",
       });
     }
   }
@@ -169,6 +254,9 @@ export default function IdCardsPage() {
   }
 
   const items = data?.items ?? [];
+  const selectableItems = items.filter(
+    (item) => BULK_SELECTABLE_STATUS[item.status],
+  );
   const total = data?.total ?? 0;
 
   return (
@@ -195,12 +283,24 @@ export default function IdCardsPage() {
             </button>
           </Can>
           <Can permission="id_cards.write" centreId={centreId}>
-            <Link className="btn btn-primary" href="/id-cards/print">
-              Paper Print (PDF)
-            </Link>
-            <Link className="btn btn-ghost" href="/id-cards/print">
-              Badgy Print (XLSX)
-            </Link>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => handlePrint("paper")}
+              disabled={selected.size === 0 || printing !== null}
+            >
+              <Icon name="download" style={{ width: 14, height: 14 }} />
+              {printing === "paper" ? "Downloading…" : "Paper Print (PDF)"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => handlePrint("badgy")}
+              disabled={selected.size === 0 || printing !== null}
+            >
+              <Icon name="download" style={{ width: 14, height: 14 }} />
+              {printing === "badgy" ? "Downloading…" : "Badgy Print (XLSX)"}
+            </button>
           </Can>
         </div>
       </div>
@@ -245,39 +345,103 @@ export default function IdCardsPage() {
       </div>
 
       {selected.size > 0 && (
-        <Can permission="id_cards.revoke" centreId={centreId}>
-          <div
+        <Can permission="id_cards.write" centreId={centreId}>
+          <form
             className="card card-pad"
+            onSubmit={handleBulkTransition}
             style={{
               display: "flex",
               gap: 10,
-              alignItems: "center",
+              alignItems: "flex-end",
               flexWrap: "wrap",
               marginBottom: 16,
-              background: "oklch(0.97 0.03 25)",
-              border: "1px solid oklch(0.85 0.05 25)",
             }}
           >
             <span style={{ fontSize: 12.5, fontWeight: 600 }}>
               {selected.size} selected
             </span>
-            <input
-              className="toolbar-select"
-              style={{ flex: "1 1 260px" }}
-              value={voidReason}
-              onChange={(e) => setVoidReason(e.target.value)}
-              placeholder="Reason (e.g. Generated output was not physically printed)"
-            />
+            <label style={{ display: "grid", gap: 4 }}>
+              <span className="muted">Action</span>
+              <select
+                className="toolbar-select"
+                value={bulkStatus}
+                onChange={(e) =>
+                  setBulkStatus(
+                    e.target.value as "" | "PRINTED" | "ACTIVE" | "REVOKED",
+                  )
+                }
+                required
+              >
+                <option value="">Choose…</option>
+                <option value="PRINTED">Mark printed</option>
+                <option value="ACTIVE">Activate (handover)</option>
+                {canRevoke && <option value="REVOKED">Revoke</option>}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: 4, flex: "1 1 220px" }}>
+              <span className="muted">Reason / audit note</span>
+              <input
+                className="toolbar-select"
+                value={bulkReason}
+                onChange={(e) => setBulkReason(e.target.value)}
+                maxLength={500}
+                required
+              />
+            </label>
+            {bulkStatus === "ACTIVE" && (
+              <>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="muted">Handed to</span>
+                  <select
+                    className="toolbar-select"
+                    value={handedTo}
+                    onChange={(e) =>
+                      setHandedTo(e.target.value as "SELF" | "OTHER")
+                    }
+                  >
+                    <option value="SELF">SELF</option>
+                    <option value="OTHER">OTHER</option>
+                  </select>
+                </label>
+                {handedTo === "OTHER" && (
+                  <label style={{ display: "grid", gap: 4, flex: "1 1 220px" }}>
+                    <span className="muted">Handover details</span>
+                    <input
+                      className="toolbar-select"
+                      value={handoverDetails}
+                      onChange={(e) => setHandoverDetails(e.target.value)}
+                      maxLength={255}
+                      required
+                    />
+                  </label>
+                )}
+              </>
+            )}
+            <button
+              type="submit"
+              className={
+                bulkStatus === "REVOKED"
+                  ? "btn btn-sm"
+                  : "btn btn-primary btn-sm"
+              }
+              style={
+                bulkStatus === "REVOKED"
+                  ? { background: "oklch(0.5 0.15 25)", color: "white" }
+                  : undefined
+              }
+              disabled={bulkTransition.isPending || !bulkStatus}
+            >
+              {bulkTransition.isPending ? "Saving…" : "Apply action"}
+            </button>
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ background: "oklch(0.5 0.15 25)", color: "white" }}
-              onClick={() => void handleBulkVoid()}
+              className="btn btn-ghost btn-sm"
+              onClick={() => setSelected(new Set())}
               disabled={bulkTransition.isPending}
             >
-              {bulkTransition.isPending ? "Voiding…" : "Void selected"}
+              Clear selection
             </button>
-          </div>
+          </form>
         </Can>
       )}
 
@@ -303,11 +467,12 @@ export default function IdCardsPage() {
                 <th style={{ width: 40 }}>
                   <input
                     type="checkbox"
-                    aria-label="Select page"
+                    aria-label="Select eligible cards on this page"
                     checked={
-                      items.length > 0 &&
-                      items.every((item) => selected.has(item.id))
+                      selectableItems.length > 0 &&
+                      selectableItems.every((item) => selected.has(item.id))
                     }
+                    disabled={selectableItems.length === 0}
                     onChange={togglePage}
                   />
                 </th>
@@ -328,7 +493,7 @@ export default function IdCardsPage() {
                     <td onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
-                        aria-label={`Select ${name}`}
+                        disabled={!BULK_SELECTABLE_STATUS[c.status]}
                         checked={selected.has(c.id)}
                         onChange={() =>
                           setSelected((previous) => {

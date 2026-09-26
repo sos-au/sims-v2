@@ -127,15 +127,6 @@ export const queryKeys = {
     detail: (cardId: string | null) => ["id-card", cardId] as const,
     qrImage: (cardId: string | null) => ["id-card-qr-image", cardId] as const,
     detailAll: ["id-card"] as const,
-    templates: (centreId: string) => ["id-card-templates", centreId] as const,
-    batches: (centreId: string) => ["id-card-batches", centreId] as const,
-    printCandidatesAll: ["id-card-print-candidates"] as const,
-    printCandidates: (
-      centreId: string,
-      q: string,
-      limit: number,
-      offset: number,
-    ) => ["id-card-print-candidates", centreId, q, limit, offset] as const,
   },
 
   attendance: {

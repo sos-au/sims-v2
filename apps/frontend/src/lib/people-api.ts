@@ -67,7 +67,6 @@ function invalidateSevadarPhotoCaches(
   qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
   qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
   qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll });
-  qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
 }
 
 function mergeSevadarPhotoResponse(
@@ -89,7 +88,6 @@ export function useRegisterSevadar() {
       qc.invalidateQueries({ queryKey: queryKeys.sangat(data.sangat_id) });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -115,7 +113,7 @@ export function useUpdateSevadar(sevadarId: string) {
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
     },
   });
 }
@@ -142,7 +140,7 @@ export function useRegenerateQrCode(sevadarId: string) {
       }
       qc.setQueryData(queryKeys.sevadar(sevadarId), data);
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
     },
   });
 }
@@ -166,7 +164,7 @@ export function useRevertQrCode(sevadarId: string) {
         restoredToken ? { ...data, qr_code: restoredToken } : data,
       );
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
     },
   });
 }
@@ -622,28 +620,6 @@ export async function downloadSelectedProfileArchive(
     },
     "sevadar_profiles.zip",
   );
-}
-
-export type IdCardPreflight = {
-  centre_id: string;
-  requested_count: number;
-  eligible_ids: string[];
-  excluded: Array<{ id: string; reason: string }>;
-  warnings: Record<string, string[]>;
-  selection_revision: string;
-  handoff_url: string;
-};
-
-/** Run server-side ID-card eligibility before opening existing print workflow. */
-export async function preflightSelectedIdCards(
-  centreId: string,
-  ids: string[],
-): Promise<IdCardPreflight> {
-  const { data } = await api.post<IdCardPreflight>(
-    "/api/v1/sevadars/bulk/id-card-preflight",
-    { centre_id: centreId, ids },
-  );
-  return data;
 }
 
 /** Download server-generated sevadar profile PDF (Spec 10 RPT-07). */
