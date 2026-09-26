@@ -1,11 +1,9 @@
-"""Issue, resolve and revoke digest-backed QR credentials."""
+"""Issue, resolve and revoke QR credentials stored as raw tokens."""
 
 from __future__ import annotations
 
 import base64
 import binascii
-import hashlib
-import hmac
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -13,7 +11,6 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, text
 from sqlmodel import Session, select
 
-from app.core.config import settings
 from app.models.centre import Centre
 from app.models.qr_credential import (
     QrCredential,
@@ -55,12 +52,8 @@ def _aware(value: datetime) -> datetime:
 
 
 def digest_token(token: str) -> str:
-    """Return a keyed digest so database compromise does not expose tokens."""
-    return hmac.new(
-        settings.SECRET_KEY.encode("utf-8"),
-        token.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
+    """Return the token value unchanged for historical callers."""
+    return token
 
 
 def legacy_card_number(token: str) -> str | None:
@@ -238,7 +231,7 @@ def issue_qr_credential(
     credential = QrCredential(
         sevadar_id=sevadar_id,
         centre_id=centre_id,
-        token_digest=digest_token(token),
+        token_digest=token,
         kind=QrCredentialKind.OPAQUE,
         status=QrCredentialStatus.ACTIVE,
         active_key=sevadar_id,
@@ -403,13 +396,10 @@ def resolve_qr_credential(
 ) -> QrCredential | None:
     """Resolve one active credential for check-in at ``centre_id``.
 
-    Credential is matched by token digest (home-issued). Request centre may be
-    home or an active operational placement centre.
+    Tokens are stored and matched exactly. The request centre may be home or an active placement.
     """
     current = _aware(now or utc_now())
-    statement = select(QrCredential).where(
-        QrCredential.token_digest == digest_token(token),
-    )
+    statement = select(QrCredential).where(QrCredential.token_digest == token)
     if lock:
         statement = statement.with_for_update()
     credential = db.exec(statement).first()

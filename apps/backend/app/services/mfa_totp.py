@@ -19,7 +19,6 @@ from urllib.parse import quote
 from sqlalchemy import case, or_, update
 from sqlmodel import Session, select
 
-from app.core.config import settings
 from app.core.time import utc_now
 from app.models.mfa import MfaFactor, MfaRecoveryCode
 from app.models.user import AuthSession, User
@@ -70,11 +69,7 @@ def totp_code(secret_b32: str, *, for_time: float | None = None, counter: int | 
 
 
 def _hash_recovery_code(code: str) -> str:
-    return hmac.new(
-        settings.SECRET_KEY.encode("utf-8"),
-        code.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
 def generate_secret() -> str:

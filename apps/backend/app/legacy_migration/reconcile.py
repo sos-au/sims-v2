@@ -625,8 +625,6 @@ def create_candidate_manifest(
         "reconciliation_payload": payload,
         "reconciliation_digest": semantic_digest,
         "database_sha256": artefacts[target_database_name]["sha256"],
-        "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
-        "qr_digest_key_fingerprint": str(payload.get("qr_digest_key_fingerprint", "0" * 64)),
         "media_manifest_sha256": digest_for("media-manifest.jsonl"),
         "archive_sha256": digest_for("retired-archive.zip"),
         "mappings_sha256": mappings_sha256,

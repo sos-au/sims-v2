@@ -15,7 +15,6 @@ from app.legacy_migration.context import source_to_target_id
 from app.legacy_migration.runner import reconciliation_digest, run_migration
 from app.legacy_migration.types import RunStatus
 from app.services.id_cards import get_id_card_detail
-from app.services.qr_credentials import digest_token
 from tests.helpers.legacy_database import build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
@@ -111,7 +110,7 @@ def test_failed_report_counts_include_terminal_runner_stage(
     )
 
 
-def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path) -> None:
+def test_card_events_keep_order_and_hide_card_number_references(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute("UPDATE sevamgmt_sevadar_idcard SET card_number = '' WHERE id = 1001")
@@ -129,8 +128,9 @@ def test_card_events_keep_order_and_digest_only_number_reference(tmp_path: Path)
         "SELECT event_type, occurred_at, evidence_ref, reason "
         "FROM id_card_event ORDER BY occurred_at, id",
     )
-    assert [row[0] for row in events] == ["DISTRIBUTION_STARTED", "HANDED_OVER"]
-    assert events[0][2] == f"legacy-card:1000:keyed-sha256:{digest_token('CARD-600-OLD')}"
+    assert [row[0] for row in events] == ["MARKED_PRINTED", "HANDED_OVER"]
+    assert events[0][2].startswith("legacy-card:1000:sha256:")
+    assert "CARD-600-OLD" not in events[0][2]
     assert events[1][2] == "legacy-card:1001:blank"
     assert "CARD-600-CURRENT" not in str(events[1])
     assert "legacy-card:1001:blank" in str(events[1][3])
@@ -259,7 +259,7 @@ def test_other_handover_requires_details(tmp_path: Path) -> None:
     assert card_stage.status is RunStatus.BLOCKED
 
 
-def test_pending_latest_card_clears_previous_handover_fields(tmp_path: Path) -> None:
+def test_unhanded_latest_card_clears_previous_handover_fields(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with closing(sqlite3.connect(fixture.database_path)) as connection, connection:
         connection.execute(
@@ -277,4 +277,4 @@ def test_pending_latest_card_clears_previous_handover_fields(tmp_path: Path) -> 
     assert _rows(
         result.target_db,
         "SELECT status, handed_over_at, handed_to, handover_details FROM id_card",
-    ) == [("DISTRIBUTION_PENDING", None, None, None)]
+    ) == [("PRINTED", None, None, None)]

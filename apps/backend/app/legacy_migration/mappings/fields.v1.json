@@ -727,7 +727,7 @@
           "source_column": "qr_code",
           "action": "transform",
           "target_column": "token_digest",
-          "transform": "qr_digest",
+          "transform": "qr_token",
           "target_table": "qr_credential"
         },
         {

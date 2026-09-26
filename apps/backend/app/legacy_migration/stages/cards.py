@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from collections.abc import Iterator, Mapping
@@ -31,7 +32,6 @@ from app.models.id_card import (
 from app.models.qr_credential import QrCredential
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
-from app.services.qr_credentials import digest_token
 
 _CARD_TABLE = "sevamgmt_sevadar_idcard"
 _MAX_SOURCE_ROWS = 100_000
@@ -167,8 +167,8 @@ def _card_number_state(value: Any, *, occurrences: int = 1) -> str:
 def _card_number_reference(value: Any, source_id: Any) -> str:
     if value is None or not str(value).strip():
         return f"legacy-card:{source_id}:blank"
-    digest = digest_token(str(value))
-    return f"legacy-card:{source_id}:keyed-sha256:{digest}"
+    digest = hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+    return f"legacy-card:{source_id}:sha256:{digest}"
 
 
 def _event_reason(
@@ -384,9 +384,7 @@ def migrate_cards(
                     centre_id=sangat.centre_id,
                     sevadar_id=target_sevadar_id,
                     card_code=str(card_code),
-                    status=IdCardStatus.ACTIVE
-                    if latest["_distribution"]
-                    else IdCardStatus.DISTRIBUTION_PENDING,
+                    status=IdCardStatus.ACTIVE if latest["_distribution"] else IdCardStatus.PRINTED,
                     issued_at=earliest["_created_at"]
                     if earliest["_issue_date"] is None
                     else datetime.combine(
@@ -424,7 +422,7 @@ def migrate_cards(
                         centre_id=sangat.centre_id,
                         event_type=IdCardEventType.HANDED_OVER
                         if row["_distribution"]
-                        else IdCardEventType.DISTRIBUTION_STARTED,
+                        else IdCardEventType.MARKED_PRINTED,
                         source=IdCardEventSource.MIGRATION,
                         reason=_event_reason(
                             row,

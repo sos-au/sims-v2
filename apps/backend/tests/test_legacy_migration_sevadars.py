@@ -24,7 +24,6 @@ from app.legacy_migration.stages.sevadars import (
     sevadars_decision_issues,
 )
 from app.legacy_migration.types import RunStatus
-from app.services.qr_credentials import digest_token
 from tests.helpers.legacy_database import build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
@@ -197,16 +196,10 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
             "SELECT token_digest, kind, status FROM qr_credential ORDER BY token_digest"
         ).fetchall()
         assert {row[0] for row in qr_rows} == {
-            digest_token("synthetic-card-600"),
-            digest_token("synthetic-card-601"),
+            "synthetic-card-600",
+            "synthetic-card-601",
         }
         assert {(row[1], row[2]) for row in qr_rows} == {("LEGACY", "ACTIVE")}
-        assert (
-            connection.execute(
-                "SELECT COUNT(*) FROM qr_credential WHERE token_digest LIKE '%synthetic-card%'"
-            ).fetchone()[0]
-            == 0
-        )
 
         assert (
             connection.execute("SELECT COUNT(*) FROM language WHERE code = 'hindi'").fetchone()[0]
@@ -243,7 +236,9 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
     assert sum(record["source_kind"] == "unreferenced" for record in media_records) == 1
 
 
-def test_sevadar_projection_ids_and_qr_digests_are_deterministic(tmp_path: Path) -> None:
+def test_sevadar_projection_ids_and_raw_qr_tokens_are_deterministic(
+    tmp_path: Path,
+) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     first = run_migration(
         fixture.database_path,
@@ -260,21 +255,35 @@ def test_sevadar_projection_ids_and_qr_digests_are_deterministic(tmp_path: Path)
 
     assert first.status is RunStatus.BLOCKED
     assert second.status is RunStatus.BLOCKED
+    with _connection(fixture.database_path) as source:
+        source_tokens = {
+            row[0]: row[1]
+            for row in source.execute(
+                "SELECT id, qr_code FROM sevamgmt_sevadar "
+                "WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> '' ORDER BY id"
+            )
+        }
     with _connection(first.target_db) as left, _connection(second.target_db) as right:
         left_rows = left.execute(
-            "SELECT sevadar.id, simsv1_card_id, token_digest "
+            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, simsv1_card_id, token_digest "
             "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
             "ORDER BY simsv1_card_id"
         ).fetchall()
         right_rows = right.execute(
-            "SELECT sevadar.id, simsv1_card_id, token_digest "
+            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, simsv1_card_id, token_digest "
             "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
             "ORDER BY simsv1_card_id"
         ).fetchall()
         assert [tuple(row) for row in left_rows] == [tuple(row) for row in right_rows]
+        target_tokens = {row[1]: row[3] for row in left_rows}
+        assert target_tokens == {
+            source_id: token
+            for source_id, token in source_tokens.items()
+            if source_id in target_tokens
+        }
 
 
-def test_qr_digest_collision_is_quarantined_before_import(tmp_path: Path) -> None:
+def test_qr_token_collision_is_quarantined_before_import(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     with _connection(fixture.database_path) as connection:
         connection.execute(

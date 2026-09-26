@@ -43,7 +43,7 @@ class QrCredentialRevokeReason(str, Enum):
 
 
 class QrCredential(AuditBase, table=True):
-    """Digest-only QR credential with append-only lifecycle history."""
+    """QR credential with raw token storage."""
 
     __tablename__ = "qr_credential"
     __table_args__ = (

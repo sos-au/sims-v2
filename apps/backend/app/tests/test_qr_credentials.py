@@ -12,6 +12,7 @@ from app.models.qr_credential import (
     QrCredential,
     QrCredentialKind,
     QrCredentialRevocationReason,
+    QrCredentialStatus,
 )
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
@@ -20,10 +21,12 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.qr_credentials import (
     QrCredentialNotFound,
+    digest_token,
     issue_qr_credential,
     resolve_qr_credential,
     restore_previous_qr_credential,
     revoke_qr_credentials,
+    utc_now,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.security]
@@ -73,7 +76,7 @@ def _make_user(session: Session, username: str, centre_id: str) -> User:
     return user
 
 
-def test_qr_tokens_are_digest_backed_and_centre_scoped(session: Session) -> None:
+def test_new_opaque_qr_tokens_are_stored_raw_and_centre_scoped(session: Session) -> None:
     melbourne = _make_centre(session, "MEL")
     sydney = _make_centre(session, "SYD")
     sevadar = _make_sevadar(session, melbourne.id)
@@ -88,8 +91,7 @@ def test_qr_tokens_are_digest_backed_and_centre_scoped(session: Session) -> None
 
     stored = session.exec(select(QrCredential)).one()
     assert stored.kind == QrCredentialKind.OPAQUE
-    assert stored.token_digest != issued.token
-    assert len(stored.token_digest) == 64
+    assert stored.token_digest == issued.token
     assert (
         resolve_qr_credential(
             session,
@@ -106,6 +108,31 @@ def test_qr_tokens_are_digest_backed_and_centre_scoped(session: Session) -> None
         )
         is None
     )
+
+
+@pytest.mark.parametrize("kind", [QrCredentialKind.OPAQUE, QrCredentialKind.LEGACY])
+def test_raw_historical_qr_tokens_still_resolve(session: Session, kind: QrCredentialKind) -> None:
+    centre = _make_centre(session, "LEGACY-QR")
+    sevadar = _make_sevadar(session, centre.id)
+    token = "historical-qr-token"
+    credential = QrCredential(
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        token_digest=digest_token(token),
+        kind=kind,
+        status=QrCredentialStatus.ACTIVE,
+        issued_at=utc_now(),
+        active_key=sevadar.id if kind == QrCredentialKind.OPAQUE else None,
+    )
+    session.add(credential)
+    session.commit()
+    session.refresh(credential)
+    assert credential.token_digest == token
+
+    resolved = resolve_qr_credential(session, token=token, centre_id=centre.id)
+
+    assert resolved is not None
+    assert resolved.id == credential.id
 
 
 def test_qr_replacement_restore_and_revoke_are_audited(session: Session) -> None:

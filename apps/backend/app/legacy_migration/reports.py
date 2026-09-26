@@ -377,7 +377,6 @@ def publish_check(
     approve: str,
     destination: Path,
     receipt: Path | None = None,
-    destination_qr_digest_key_fingerprint: str | None = None,
     passphrase_file: Path | None = None,
 ) -> dict[str, Any]:
     """Validate a sealed candidate without promoting or changing its target."""
@@ -429,10 +428,6 @@ def publish_check(
     destination_path = safe_path(destination)
     if destination_path == root or root in destination_path.parents:
         raise ValueError("destination database must be outside run directory")
-    fingerprint = str(candidate.get("qr_digest_key_fingerprint", ""))
-    destination_fingerprint = destination_qr_digest_key_fingerprint or os.getenv(
-        "DESTINATION_QR_DIGEST_KEY_FINGERPRINT", ""
-    )
     stages_ok = _stages_publishable(report)
     ledger_ok = report.get("reconciliation", {}).get("ledger", {}).get("publishable") is True
     database_digest = str(candidate.get("database_sha256", ""))
@@ -481,13 +476,6 @@ def publish_check(
         "approval": constant_time_equal(str(approve), digest),
         "fresh_target": _fresh_destination(destination_path)
         and not (root / "published-target").exists(),
-        "qr_contract": candidate.get("qr_digest_key_contract") == "hmac-sha256:settings.SECRET_KEY"
-        and len(fingerprint) == 64
-        and fingerprint != "0" * 64
-        and len(destination_fingerprint) == 64
-        and constant_time_equal(fingerprint, destination_fingerprint)
-        and all(character in "0123456789abcdef" for character in fingerprint)
-        and all(character in "0123456789abcdef" for character in destination_fingerprint),
         "reconciliation_binding": reconciliation_binding,
         "target_integrity": target_integrity_ok,
     }

@@ -1605,9 +1605,6 @@ restore_prepare_failure() {
     if [[ -n "${restore_bundle_tmp:-}" ]]; then
         rm -rf -- "$restore_bundle_tmp" || true
     fi
-    if [[ -n "${restore_env_dir:-}" ]]; then
-        rm -rf -- "$restore_env_dir" || true
-    fi
     if recover_interrupted >/dev/null; then
         fail "$message; previous state restored"
     fi
@@ -1708,7 +1705,7 @@ PY
     rm -rf -- "$restore_bundle"
     write_journal_state restore "$restore_current" "" "$backend_running" "$backend_image" "" "$ENV_FILE" "$restore_had_current" "$restore_had_media" "$restore_had_evidence"
     compose stop backend || fail "unable to stop backend writer"
-    local restore_bundle_tmp="" restore_env_dir=""
+    local restore_bundle_tmp=""
     if [[ "$restore_had_current" = 1 ]] && ! compose run --rm backend python -c "import sqlite3; db=sqlite3.connect('/data/database.sqlite', timeout=2); assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0; db.close()"; then
         restore_prepare_failure "current database checkpoint failed"
     fi
@@ -1746,15 +1743,8 @@ PY
     local configured_image
     configured_image=$(docker image inspect --format '{{.Id}}' "$SIMS_BACKEND_IMAGE" 2>/dev/null) || restore_prepare_failure "configured backend image is missing"
     [[ "$configured_image" = sha256:* ]] || restore_prepare_failure "configured backend image digest is invalid"
-    restore_env_dir=$(mktemp -d "$SIMS_DATA_DIR/.restore-env.XXXXXX") || restore_prepare_failure "unable to prepare environment restore"
-    chmod 0700 "$restore_env_dir" || restore_prepare_failure "unable to prepare environment restore"
-    if [[ $(id -u) -eq 0 ]]; then chown "$SERVICE_UID:$SERVICE_GID" "$restore_env_dir" || restore_prepare_failure "unable to secure environment restore"; fi
-    cp -- "$ENV_FILE" "$restore_env_dir/sims.env" || restore_prepare_failure "unable to prepare environment restore"
-    chmod 0600 "$restore_env_dir/sims.env" || restore_prepare_failure "unable to secure environment restore"
-    if [[ $(id -u) -eq 0 ]]; then chown "$SERVICE_UID:$SERVICE_GID" "$restore_env_dir/sims.env" || restore_prepare_failure "unable to secure environment restore"; fi
-    if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$configured_image" SIMS_BACKUP_IMAGE="$configured_image" compose --profile backup run --rm --entrypoint python -v "$restore_env_dir:/run/config:rw" backup -c \
-        "import os,sys; from pathlib import Path; from app.server_backup import restore_server_backup; restore_server_backup(Path('/backups') / sys.argv[1], Path('/data/database.sqlite'), Path('/data/media'), Path('/evidence'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), env_file=Path('/run/config/sims.env'), expected_image=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_database_bytes=int(os.environ['SIMS_MAX_SOURCE_BYTES']), max_media_bytes=int(os.environ['SIMS_MAX_MEDIA_BYTES']), max_media_files=int(os.environ['SIMS_MAX_MEDIA_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']))" "$archive"; then
-        rm -rf -- "$restore_env_dir"
+    if ! COMPOSE_BACKEND_IMAGE_OVERRIDE="$configured_image" SIMS_BACKUP_IMAGE="$configured_image" compose --profile backup run --rm --entrypoint python backup -c \
+        "import os,sys; from pathlib import Path; from app.server_backup import restore_server_backup; restore_server_backup(Path('/backups') / sys.argv[1], Path('/data/database.sqlite'), Path('/data/media'), Path('/evidence'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), expected_image=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_database_bytes=int(os.environ['SIMS_MAX_SOURCE_BYTES']), max_media_bytes=int(os.environ['SIMS_MAX_MEDIA_BYTES']), max_media_files=int(os.environ['SIMS_MAX_MEDIA_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']))" "$archive"; then
         if ! recover_interrupted >/dev/null; then
             fail "restore failed and state recovery failed; operation remains pending"
         fi
@@ -1767,19 +1757,6 @@ PY
         fi
         fail "restore failed; previous state restored"
     fi
-    [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || restore_prepare_failure "application environment file is unsafe"
-    local env_promote_tmp env_uid env_gid
-    env_uid=$(stat_uid "$ENV_FILE")
-    env_gid=$(stat_gid "$ENV_FILE")
-    env_promote_tmp=$(mktemp "$(dirname -- "$ENV_FILE")/.env.restore.XXXXXX") || restore_prepare_failure "unable to prepare environment replacement"
-    if ! install -m 0600 "$restore_env_dir/sims.env" "$env_promote_tmp" || ! chown "$env_uid:$env_gid" "$env_promote_tmp" || ! fsync_path "$env_promote_tmp"; then
-        rm -f -- "$env_promote_tmp"
-        restore_prepare_failure "unable to prepare environment replacement"
-    fi
-    mv -f -- "$env_promote_tmp" "$ENV_FILE" || restore_prepare_failure "unable to promote environment replacement"
-    fsync_path "$ENV_FILE" || restore_prepare_failure "unable to sync environment replacement"
-    rm -rf -- "$restore_env_dir"
-    restore_env_dir=""
     if [[ "$backend_running" = 1 ]]; then
         compose_backend_image "$configured_image" up -d --force-recreate backend || restore_prepare_failure "unable to recreate backend after restore"
         if ! wait_backend_healthy; then
