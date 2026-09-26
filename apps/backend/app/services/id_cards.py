@@ -48,59 +48,29 @@ from app.services.qr_credentials import (
 )
 
 ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
-    IdCardStatus.DRAFT: frozenset({IdCardStatus.READY, IdCardStatus.VOID}),
-    IdCardStatus.READY: frozenset({IdCardStatus.PRINTED, IdCardStatus.DRAFT, IdCardStatus.VOID}),
+    IdCardStatus.DRAFT: frozenset({IdCardStatus.PRINTED, IdCardStatus.REVOKED}),
     IdCardStatus.PRINTED: frozenset(
-        {
-            IdCardStatus.DISTRIBUTION_PENDING,
-            IdCardStatus.PRINT_FAILED,
-            IdCardStatus.VOID,
-        }
-    ),
-    IdCardStatus.PRINT_FAILED: frozenset(
-        {IdCardStatus.READY, IdCardStatus.PRINTED, IdCardStatus.VOID}
-    ),
-    IdCardStatus.DISTRIBUTION_PENDING: frozenset(
-        {IdCardStatus.ACTIVE, IdCardStatus.RETURNED, IdCardStatus.VOID}
+        {IdCardStatus.ACTIVE, IdCardStatus.DAMAGED, IdCardStatus.REVOKED}
     ),
     IdCardStatus.ACTIVE: frozenset(
-        {
-            IdCardStatus.REVOKED,
-            IdCardStatus.DAMAGED,
-            IdCardStatus.RETURNED,
-        }
+        {IdCardStatus.DAMAGED, IdCardStatus.RETURNED, IdCardStatus.REVOKED}
     ),
-    IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED, IdCardStatus.VOID}),
-    IdCardStatus.RETURNED: frozenset({IdCardStatus.VOID, IdCardStatus.REVOKED}),
+    IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED}),
+    IdCardStatus.RETURNED: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.REVOKED: frozenset(),
-    IdCardStatus.REPLACED: frozenset(),
-    IdCardStatus.VOID: frozenset(),
 }
 _LEGACY_UUID_CARD_CODE = re.compile(r"^IDC-[0-9a-f]{12}(?:-[0-9a-f]{12})?$", re.IGNORECASE)
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
-    IdCardStatus.READY: IdCardEventType.MARKED_READY,
     IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
-    IdCardStatus.PRINT_FAILED: IdCardEventType.PRINT_FAILED,
-    IdCardStatus.DISTRIBUTION_PENDING: IdCardEventType.DISTRIBUTION_STARTED,
     IdCardStatus.ACTIVE: IdCardEventType.HANDED_OVER,
     IdCardStatus.REVOKED: IdCardEventType.REVOKED,
-    IdCardStatus.VOID: IdCardEventType.VOIDED,
     IdCardStatus.RETURNED: IdCardEventType.RETURNED,
     IdCardStatus.DAMAGED: IdCardEventType.DAMAGED,
-    IdCardStatus.REPLACED: IdCardEventType.REPLACED,
 }
 
-REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED, IdCardStatus.VOID, IdCardStatus.REPLACED})
-QR_RETIRE_STATUSES = frozenset(
-    {
-        IdCardStatus.REVOKED,
-        IdCardStatus.VOID,
-        IdCardStatus.REPLACED,
-        IdCardStatus.RETURNED,
-        IdCardStatus.PRINT_FAILED,
-    }
-)
+REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED})
+QR_RETIRE_STATUSES = frozenset({IdCardStatus.REVOKED, IdCardStatus.RETURNED})
 
 
 def _status(value: IdCardStatus | str) -> IdCardStatus:
@@ -297,11 +267,6 @@ def issue_id_card(
     source: IdCardEventSource = IdCardEventSource.API,
     commit: bool = True,
 ) -> IdCardDetail:
-    if body.initial_status not in {IdCardStatus.DRAFT, IdCardStatus.READY}:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="initial_status must be DRAFT or READY.",
-        )
     sevadar = db.get(Sevadar, body.sevadar_id)
     if sevadar is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
@@ -380,7 +345,7 @@ def issue_id_card(
         centre_id=centre_id,
         sevadar_id=sevadar.id,
         card_code=card_code,
-        status=body.initial_status,
+        status=IdCardStatus.DRAFT,
         issued_at=now,
         qr_credential_id=qr_credential_id,
         comments=body.comments,
@@ -405,14 +370,6 @@ def issue_id_card(
         source=source,
         reason=None,
     )
-    if body.initial_status == IdCardStatus.READY:
-        _append_event(
-            db,
-            card=card,
-            event_type=IdCardEventType.MARKED_READY,
-            actor_id=actor_id,
-            source=source,
-        )
     audit_service.record_registered(
         db,
         action="id_card.issue",
@@ -460,14 +417,7 @@ def transition_id_card(
             detail="id_cards.revoke is required for this transition.",
         )
     if (
-        to_status
-        in {
-            IdCardStatus.REVOKED,
-            IdCardStatus.VOID,
-            IdCardStatus.DAMAGED,
-            IdCardStatus.RETURNED,
-            IdCardStatus.PRINT_FAILED,
-        }
+        to_status in {IdCardStatus.REVOKED, IdCardStatus.DAMAGED, IdCardStatus.RETURNED}
         and not (body.reason or "").strip()
     ):
         raise HTTPException(
@@ -584,7 +534,7 @@ def replace_id_card(
     comments: str | None = None,
     source: IdCardEventSource = IdCardEventSource.API,
 ) -> IdCardDetail:
-    """Retire the live card as REPLACED and issue a successor."""
+    """Revoke the current card and issue a successor."""
     old = db.exec(select(IdCard).where(IdCard.id == card_id).with_for_update()).first()
     if old is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
@@ -600,16 +550,16 @@ def replace_id_card(
     _require_available_card_code(db, centre_id=old.centre_id, card_code=card_code)
     # Clear live key so issue can proceed.
     old.active_key = None
-    old.status = IdCardStatus.REPLACED
+    old.status = IdCardStatus.REVOKED
     old.updated_by = actor_id
     db.add(old)
     _append_event(
         db,
         card=old,
-        event_type=IdCardEventType.REPLACED,
+        event_type=IdCardEventType.REVOKED,
         actor_id=actor_id,
         source=source,
-        reason="replaced",
+        reason="Replaced by a new card",
     )
     db.flush()
     issued_qr = issue_qr_credential(
@@ -624,7 +574,6 @@ def replace_id_card(
             sevadar_id=old.sevadar_id,
             comments=comments,
             qr_credential_id=issued_qr.credential.id,
-            initial_status=IdCardStatus.DRAFT,
         ),
         actor_id=actor_id,
         source=source,

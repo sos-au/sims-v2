@@ -22,7 +22,7 @@ from app.models.centre import (
     CentreRead,
     CentreUpdate,
 )
-from app.services import audit_service, id_card_paper_print
+from app.services import audit_service
 from app.services.catalogue_scope import (
     clone_parent_catalogue,
     validate_centre_topology,
@@ -115,7 +115,6 @@ def create_centre(
         ) from exc
     if source_id:
         clone_parent_catalogue(db, source_id, centre.id, current_user.id)
-    id_card_paper_print.create_default_template(db, centre_id=centre.id, actor_id=current_user.id)
     audit_service.record_registered(
         db,
         action="centre.create",

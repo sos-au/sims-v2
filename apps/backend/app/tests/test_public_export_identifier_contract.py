@@ -24,7 +24,7 @@ from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
-from app.models.id_card import IdCard, IdCardTemplate
+from app.models.id_card import IdCard
 from app.models.rotation import (
     CycleStatus,
     ProposalAction,
@@ -371,25 +371,10 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
             new_value="Active",
         )
     )
-    session.add(
-        IdCardTemplate(
-            centre_id=centre.id,
-            template_key="PERMANENT",
-            version="v1",
-            sos_label="SOS",
-            return_address_label="If lost/found, please return to:",
-            badgy_barcode_template="{token}",
-            badgy_local_root=r"C:\SIMS-CardPrint",
-            card_id_column="Text5",
-            is_approved=True,
-            is_active=True,
-        )
-    )
-    session.commit()
     authz_client.set_user(user)
     card_response = authz_client.post(
         f"{API}/id-cards",
-        json={"sevadar_id": sevadar.id, "initial_status": "READY"},
+        json={"sevadar_id": sevadar.id},
     )
     assert card_response.status_code == 201, card_response.text
     card = session.get(IdCard, card_response.json()["id"])
@@ -590,7 +575,6 @@ DOWNLOAD_MEDIA_TYPES = frozenset(
 NON_DOWNLOAD_OPENAPI_PATHS = frozenset(
     {
         f"{API}/files/{{file_id}}",
-        f"{API}/id-cards/print-candidates",
         f"{API}/rotation/cycles/{{cycle_id}}/feedback/upload",
         f"{API}/sevadars/{{sevadar_id}}/photo",
         f"{API}/sevadars/{{sevadar_id}}/certificates/{{certificate_id}}/evidence",

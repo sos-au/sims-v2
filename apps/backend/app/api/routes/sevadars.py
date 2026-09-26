@@ -13,7 +13,6 @@ POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held befor
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 from datetime import date, datetime
 from decimal import Decimal
@@ -175,11 +174,6 @@ _SEVADAR_RESOURCE_SPECS = (
 _RESOURCE_DIGEST_BATCH_SIZE = 500
 _RESOURCE_DIGEST_MAX_ROWS = 10_000
 _RESOURCE_DIGEST_TOTAL_MAX_ROWS = 10_000
-_RESOURCE_DIGEST_KEY = hmac.new(
-    settings.SECRET_KEY.encode("utf-8"),
-    b"sims-audit-resource-digest-v1",
-    hashlib.sha256,
-).digest()
 
 
 def _resource_digest(
@@ -194,7 +188,7 @@ def _resource_digest(
         raise ValueError("resource collection exceeds audit digest limit")
     selected = ", ".join(columns)
     ordering = ", ".join(columns)
-    digest = hmac.new(_RESOURCE_DIGEST_KEY, digestmod=hashlib.sha256)
+    digest = hashlib.sha256()
     offset = 0
     while offset < min(row_count, _RESOURCE_DIGEST_MAX_ROWS):
         rows = db.execute(

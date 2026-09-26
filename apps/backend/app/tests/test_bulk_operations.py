@@ -1,4 +1,4 @@
-"""Plan 30 selected exports, profile archives and card preflight."""
+"""Plan 30 bounded selected-record export behaviour."""
 
 from __future__ import annotations
 
@@ -18,14 +18,12 @@ from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.file import File
-from app.models.id_card import IdCardTemplate
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
-from app.services import id_card_paper_print, privileged_assurance
+from app.services import privileged_assurance
 from app.services.bulk_operations import archive_entry_name
 from app.services.mfa_totp import ASSURANCE_PASSWORD
 from app.tests.export_assertions import UUID_RE, assert_no_uuid_in_download
@@ -46,21 +44,6 @@ def _centre(session: Session, code: str) -> Centre:
     session.add(centre)
     session.commit()
     session.refresh(centre)
-    session.add(
-        IdCardTemplate(
-            centre_id=centre.id,
-            template_key="PERMANENT",
-            version="v1",
-            sos_label="Emergency",
-            return_address_label="Return to",
-            badgy_barcode_template="SIMS-{token}",
-            badgy_local_root="C:/SIMS",
-            card_id_column="Text5",
-            is_approved=True,
-            is_active=True,
-        )
-    )
-    session.commit()
     return centre
 
 
@@ -260,58 +243,6 @@ def test_selected_profile_archive_contains_manifest(authz_client, session: Sessi
     ).all()
 
 
-def test_card_preflight_reports_missing_photo_without_writing(
-    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    centre = _centre(session, "CARD")
-    user = _admin(session, centre.id, "bulk-card-admin")
-    sevadar = _sevadar(session, centre.id, "NoPhoto")
-    authz_client.set_user(user)
-    preflight_calls: list[list[str]] = []
-    original_preflight = id_card_paper_print.preflight_paper_print_selection
-
-    def track_preflight(
-        db: Session, *, centre_id: str, sevadar_ids: list[str]
-    ) -> list[dict[str, object]]:
-        preflight_calls.append(sevadar_ids)
-        return original_preflight(db, centre_id=centre_id, sevadar_ids=sevadar_ids)
-
-    monkeypatch.setattr(id_card_paper_print, "preflight_paper_print_selection", track_preflight)
-
-    response = authz_client.post(
-        f"{API}/sevadars/bulk/id-card-preflight",
-        json={"centre_id": centre.id, "ids": [sevadar.id]},
-    )
-
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    assert payload["eligible_ids"] == []
-    assert payload["excluded"] == [{"id": sevadar.id, "reason": "missing_photo"}]
-    assert session.exec(select(AuditLog).where(AuditLog.action == "id_card.preflight")).all()
-    assert preflight_calls == [[sevadar.id]]
-
-    photo = File(
-        entity_type="sevadar",
-        entity_id=sevadar.id,
-        document_type="profile_photo",
-        storage_key="missing-file",
-        content_type="image/jpeg",
-    )
-    session.add(photo)
-    session.commit()
-    session.refresh(photo)
-    sevadar.photo_file_id = photo.id
-    session.add(sevadar)
-    session.commit()
-    stale_photo = authz_client.post(
-        f"{API}/sevadars/bulk/id-card-preflight",
-        json={"centre_id": centre.id, "ids": [sevadar.id]},
-    )
-    assert stale_photo.status_code == 200
-    assert stale_photo.json()["excluded"] == [{"id": sevadar.id, "reason": "missing_photo"}]
-    assert preflight_calls == [[sevadar.id], [sevadar.id]]
-
-
 def test_profile_archive_overflow_is_reported_and_audited(
     authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -383,44 +314,3 @@ def test_profile_archive_entry_names_cannot_escape_archive_root() -> None:
     name = archive_entry_name("../../profile.pdf")
     assert "/" not in name
     assert "\\" not in name
-
-
-def test_card_preflight_requires_approved_template(authz_client, session: Session) -> None:
-    centre = _centre(session, "NO-TEMPLATE")
-    user = _admin(session, centre.id, "bulk-template-admin")
-    sevadar = _sevadar(session, centre.id, "NoTemplate")
-    template = session.exec(
-        select(IdCardTemplate).where(IdCardTemplate.centre_id == centre.id)
-    ).one()
-    session.delete(template)
-    session.commit()
-    authz_client.set_user(user)
-
-    response = authz_client.post(
-        f"{API}/sevadars/bulk/id-card-preflight",
-        json={"centre_id": centre.id, "ids": [sevadar.id]},
-    )
-
-    assert response.status_code == 422
-    assert session.exec(select(AuditLog).where(AuditLog.action == "id_card.preflight.failed")).all()
-
-
-def test_card_preflight_rejects_invalid_badgy_fields(authz_client, session: Session) -> None:
-    centre = _centre(session, "BADGY-INVALID")
-    user = _admin(session, centre.id, "bulk-badgy-invalid-admin")
-    sevadar = _sevadar(session, centre.id, "BadgyInvalid")
-    template = session.exec(
-        select(IdCardTemplate).where(IdCardTemplate.centre_id == centre.id)
-    ).one()
-    template.badgy_barcode_template = "invalid"
-    session.add(template)
-    session.commit()
-    authz_client.set_user(user)
-
-    response = authz_client.post(
-        f"{API}/sevadars/bulk/id-card-preflight",
-        json={"centre_id": centre.id, "ids": [sevadar.id]},
-    )
-
-    assert response.status_code == 422
-    assert session.exec(select(AuditLog).where(AuditLog.action == "id_card.preflight.failed")).all()

@@ -54,5 +54,5 @@ DATA_DIR = resolve_data_dir(
 )
 ENV_FILE = DATA_DIR / ".env" if FROZEN else APP_DIR / ".env"
 LOCAL_DIR = DATA_DIR
-MEDIA_DIR = DATA_DIR / "media" if FROZEN else APP_DIR / "uploads"
+MEDIA_DIR = DATA_DIR / "media"
 UPLOADS_DIR = MEDIA_DIR
