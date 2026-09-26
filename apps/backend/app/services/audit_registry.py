@@ -1542,11 +1542,6 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("id_card.qr_image.read",),
     ),
     CoverageEntry(
-        site="app.api.routes.bulk_operations:preflight_selected_id_cards",
-        status=CoverageStatus.COVERED,
-        action_codes=("id_card.preflight", "id_card.preflight.denied", "id_card.preflight.failed"),
-    ),
-    CoverageEntry(
         site="app.api.routes.bulk_operations:export_selected_sevadar_profiles",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.profile.export.failed",),
@@ -1560,16 +1555,6 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.bulk_operations:export_selected_sevadar_csv",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.export.failed",),
-    ),
-    CoverageEntry(
-        site="app.api.routes.id_cards:create_id_card_template",
-        status=CoverageStatus.COVERED,
-        action_codes=("id_card.template.create",),
-    ),
-    CoverageEntry(
-        site="app.api.routes.id_cards:approve_id_card_template",
-        status=CoverageStatus.COVERED,
-        action_codes=("id_card.template.approve",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:export_attendance_csv",
