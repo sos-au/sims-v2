@@ -100,3 +100,9 @@ docs/_build/
 .vscode/
 .DS_Store
 .worktrees/
+
+# Legacy migration data (production databases, keys, media)
+legacy_data/
+
+# Pre-migration upload backups
+apps/backend/uploads.before-legacy-v43/
