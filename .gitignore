@@ -95,14 +95,6 @@ docs/_build/
 /.opencode/skills/impeccable/
 
 .superpowers/
-
-# Legacy migration data (production databases, keys, media)
-legacy_data/
-!legacy_data/test-folder/fix_qr_token_digest.py
-
-# Pre-migration upload backups
-apps/backend/uploads.before-legacy-v43/
-
 # Editor and local project metadata
 .idea/
 .vscode/

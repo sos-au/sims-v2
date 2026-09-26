@@ -1,1 +1,0 @@
-Project-specific rules and guardrails live in @AGENTS.md.
