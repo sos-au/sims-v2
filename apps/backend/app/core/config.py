@@ -9,15 +9,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.paths import ENV_FILE, FROZEN, LOCAL_DIR, MEDIA_DIR
 
 
-def _has_repeated_block(value: str) -> bool:
-    for block_length in range(1, len(value) // 2 + 1):
-        if len(value) % block_length == 0:
-            repetitions = len(value) // block_length
-            if value == value[:block_length] * repetitions:
-                return True
-    return False
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE),
@@ -28,7 +19,6 @@ class Settings(BaseSettings):
 
     # App. Default to production so an unset env var never enables dev-only behaviour.
     APP_ENV: str = "production"
-    SECRET_KEY: str = "change-me"
     ALLOWED_ORIGINS: str = ""
     PUBLIC_APP_ORIGIN: str = "http://localhost:3000"
     TRUSTED_PROXY_IPS: str = ""
@@ -39,7 +29,7 @@ class Settings(BaseSettings):
     BADGY_PACKAGE_PASSWORD_ENABLED: bool = False
 
     @model_validator(mode="after")
-    def validate_production_secret(self) -> "Settings":
+    def validate_production_settings(self) -> "Settings":
         self.APP_ENV = self.APP_ENV.strip().lower()
         if self.APP_ENV in {"prod", "staging"}:
             self.APP_ENV = "production"
@@ -62,17 +52,7 @@ class Settings(BaseSettings):
             or public_origin.fragment
         ):
             raise ValueError("PUBLIC_APP_ORIGIN must be a valid absolute origin")
-        secret = self.SECRET_KEY.strip()
-        production_environment = self.APP_ENV == "production"
-        if production_environment and (
-            secret != self.SECRET_KEY
-            or len(secret) < 32
-            or len(set(secret)) < 16
-            or _has_repeated_block(secret)
-            or secret in {"", "change-me", "test-only"}
-        ):
-            raise ValueError("SECRET_KEY must be a unique 32-character production secret")
-        if production_environment and public_origin.scheme != "https":
+        if self.APP_ENV == "production" and public_origin.scheme != "https":
             raise ValueError("PUBLIC_APP_ORIGIN must use HTTPS in production")
         if FROZEN and self.DB_URL.startswith("sqlite:///"):
             database = self.DB_URL.removeprefix("sqlite:///").split("?", 1)[0]

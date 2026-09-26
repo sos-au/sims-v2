@@ -21,7 +21,6 @@ from app.models.id_card import (
     IdCardBatch,
     IdCardBatchItem,
     IdCardStatus,
-    IdCardTemplate,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.role_enum import Role
@@ -49,7 +48,6 @@ from app.services.id_card_paper_pdf import (
     _square_photo_bytes,
     generate_paper_print_pdf_bytes,
 )
-from app.services.id_card_paper_print import _decrypt_qr_token
 from app.services.id_card_placeholders import PLACEHOLDER_FEMALE
 from app.services.pdf_fonts import bundled_pdf_font_paths
 from app.services.qr_credentials import issue_qr_credential
@@ -73,21 +71,6 @@ def _make_centre(session: Session, code: str = "MEL") -> Centre:
     session.add(centre)
     session.commit()
     session.refresh(centre)
-    session.add(
-        IdCardTemplate(
-            centre_id=centre.id,
-            template_key="PERMANENT",
-            version="v1",
-            sos_label="SOS",
-            return_address_label="If lost/found, please return to:",
-            badgy_barcode_template="{token}",
-            badgy_local_root=r"C:\SIMS-CardPrint",
-            card_id_column="Text5",
-            is_approved=True,
-            is_active=True,
-        )
-    )
-    session.commit()
     return centre
 
 
@@ -259,7 +242,7 @@ def test_paper_pdf_encodes_canonical_check_in_url(monkeypatch) -> None:
     assert payloads == [check_in_url("opaque-token-example")]
 
 
-def test_print_candidates_and_paper_print(authz_client, session: Session) -> None:
+def test_paper_print_reuses_draft_card_qr(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session)
     _assign(session, user, centre.id)
@@ -267,124 +250,51 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     with_photo = _make_sevadar_with_photo(session, centre.id, "Ready")
     no_photo = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
 
-    candidates = authz_client.get(
-        f"{API}/print-candidates",
-        params={"centre_id": centre.id},
-    )
-    assert candidates.status_code == 200, candidates.text
-    body = candidates.json()
-    ids = {c["sevadar_id"] for c in body["items"]}
-    assert with_photo.id in ids
-    assert no_photo.id in ids
-
-    rendered = authz_client.post(
-        f"{API}/paper-print",
-        json={
-            "centre_id": centre.id,
-            "sevadar_ids": [with_photo.id, no_photo.id],
-            "require_photo": True,
-        },
-    )
+    body = {
+        "centre_id": centre.id,
+        "sevadar_ids": [with_photo.id, no_photo.id],
+        "require_photo": True,
+    }
+    rendered = authz_client.post(f"{API}/paper-print", json=body)
     assert rendered.status_code == 200, rendered.text
     assert rendered.headers["content-type"].startswith("application/pdf")
     assert rendered.content.startswith(b"%PDF")
-    assert rendered.headers.get("x-id-card-item-count") == "1"
-    assert rendered.headers.get("x-id-card-skipped-missing-photo") == "1"
-    assert rendered.headers["x-id-card-batch-number"]
+    assert rendered.headers["x-id-card-item-count"] == "1"
+    assert rendered.headers["x-id-card-skipped-missing-photo"] == "1"
     assert "x-id-card-batch-id" not in rendered.headers
     assert_no_uuid_in_download(rendered)
-    rendered_batch = session.exec(
+
+    first_batch = session.exec(
         select(IdCardBatch).where(
             IdCardBatch.batch_number == rendered.headers["x-id-card-batch-number"]
         )
     ).one()
+    assert first_batch.template_id is None
+    assert first_batch.template_version == "v1"
+    assert first_batch.template_hash
 
-    reused_badgy = authz_client.post(
-        f"{API}/badgy-print",
-        json={
-            "centre_id": centre.id,
-            "sevadar_ids": [with_photo.id, no_photo.id],
-            "batch_id": rendered_batch.id,
-        },
-    )
-    assert reused_badgy.status_code == 200, reused_badgy.text
-    assert reused_badgy.headers["x-id-card-skipped-missing-photo"] == "1"
-    assert reused_badgy.headers["x-id-card-batch-number"]
-    assert "x-id-card-batch-id" not in reused_badgy.headers
-    assert_no_uuid_in_download(reused_badgy)
-    reused_batch = session.exec(
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == with_photo.id)).one()
+    assert card.status == IdCardStatus.DRAFT
+    assert card.active_key == with_photo.id
+
+    repeated = authz_client.post(f"{API}/paper-print", json=body)
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.headers["x-id-card-item-count"] == "1"
+    assert "x-id-card-batch-id" not in repeated.headers
+    assert_no_uuid_in_download(repeated)
+    second_batch = session.exec(
         select(IdCardBatch).where(
-            IdCardBatch.batch_number == reused_badgy.headers["x-id-card-batch-number"]
+            IdCardBatch.batch_number == repeated.headers["x-id-card-batch-number"]
         )
     ).one()
-    assert reused_batch.warning_count == 1
-
-    cards = session.exec(select(IdCard).where(IdCard.sevadar_id == with_photo.id)).all()
-    assert len(cards) == 1
-    assert cards[0].status == IdCardStatus.READY
-    assert cards[0].active_key == with_photo.id
+    assert second_batch.id != first_batch.id
+    assert second_batch.output_checksum
 
     batches = session.exec(select(IdCardBatch)).all()
     assert len(batches) == 2
-    assert all(batch.output_checksum for batch in batches)
-    assert all(batch.template_hash for batch in batches)
-    assert all(batch.item_count == 1 for batch in batches)
-
-    history = authz_client.get(
-        f"{API}/batches",
-        params={"centre_id": centre.id},
-    )
-    assert history.status_code == 200, history.text
-    rendered_history = next(item for item in history.json() if item["id"] == rendered_batch.id)
-    assert rendered_history["selected_sevadar_ids"] == [with_photo.id, no_photo.id]
-
-    # Completed output removes sevadar from candidates / blocks a new batch.
-    again = authz_client.post(
-        f"{API}/paper-print",
-        json={"centre_id": centre.id, "sevadar_ids": [with_photo.id]},
-    )
-    assert again.status_code == 409, again.text
-
-    listed = authz_client.get(
-        f"{API}/print-candidates",
-        params={"centre_id": centre.id},
-    )
-    remaining = {c["sevadar_id"] for c in listed.json()["items"]}
-    assert with_photo.id not in remaining
-    assert no_photo.id in remaining
-
-    session.add(
-        IdCardTemplate(
-            centre_id=centre.id,
-            template_key="PERMANENT",
-            version="v2",
-            sos_label="Updated SOS",
-            return_address_label="Return this card to:",
-            badgy_barcode_template="{token}",
-            badgy_local_root=r"C:\SIMS-CardPrint",
-            card_id_column="Text5",
-            is_approved=True,
-            is_active=True,
-        )
-    )
-    session.commit()
-    regenerated = authz_client.post(
-        f"{API}/paper-print",
-        json={
-            "centre_id": centre.id,
-            "sevadar_ids": [with_photo.id, no_photo.id],
-            "batch_id": rendered_batch.id,
-        },
-    )
-    assert regenerated.status_code == 200, regenerated.text
-    assert regenerated.headers["x-id-card-batch-number"]
-    assert "x-id-card-batch-id" not in regenerated.headers
-    regenerated_batch = session.exec(
-        select(IdCardBatch).where(
-            IdCardBatch.batch_number == regenerated.headers["x-id-card-batch-number"]
-        )
-    ).one()
-    assert regenerated_batch.template_version == "v2"
+    items = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.card_id == card.id)).all()
+    assert len(items) == 2
+    assert len({item.qr_token_ciphertext for item in items}) == 1
 
 
 def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> None:
@@ -403,28 +313,6 @@ def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> N
     assert rendered.json()["detail"] == "PDF output supports Latin characters only."
 
 
-def test_ready_card_can_be_printed_once(authz_client, session: Session) -> None:
-    centre = _make_centre(session, "READY")
-    user = _make_user(session, "ready-card-admin")
-    _assign(session, user, centre.id)
-    authz_client.set_user(user)
-    sevadar = _make_sevadar_with_photo(session, centre.id, "ReadyCard")
-
-    candidates = authz_client.get(f"{API}/print-candidates", params={"centre_id": centre.id})
-    assert sevadar.id in {item["sevadar_id"] for item in candidates.json()["items"]}
-
-    rendered = authz_client.post(
-        f"{API}/paper-print",
-        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
-    )
-    assert rendered.status_code == 200, rendered.text
-    again = authz_client.post(
-        f"{API}/paper-print",
-        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
-    )
-    assert again.status_code == 409, again.text
-
-
 def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Session) -> None:
     centre = _make_centre(session, "BOUND")
     user = _make_user(session, "bound-card-admin")
@@ -434,7 +322,7 @@ def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Se
 
     issued = authz_client.post(
         API,
-        json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
+        json={"sevadar_id": sevadar.id},
     )
     assert issued.status_code == 201, issued.text
     before = session.exec(select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)).all()
@@ -494,14 +382,6 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
     session.add(sangat)
     session.commit()
 
-    candidates = authz_client.get(f"{API}/print-candidates", params={"centre_id": centre.id})
-    assert candidates.status_code == 200, candidates.text
-    candidate = next(
-        item for item in candidates.json()["items"] if item["sevadar_id"] == sevadar.id
-    )
-    assert candidate["gender"] == "FEMALE"
-    assert candidate["has_photo"] is False
-
     missing_reason = authz_client.post(
         f"{API}/paper-print",
         json={
@@ -545,7 +425,8 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
         json={
             "centre_id": centre.id,
             "sevadar_ids": [sevadar.id],
-            "batch_id": batch.id,
+            "placeholder_sevadar_ids": [sevadar.id],
+            "placeholder_reason": "urgent batch before photo appointment",
         },
     )
     assert badgy.status_code == 200, badgy.text
@@ -563,15 +444,16 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
     coordinator = _make_user(session, "placeholder-coordinator")
     _assign(session, coordinator, centre.id, Role.COORDINATOR)
     authz_client.set_user(coordinator)
-    denied_replay = authz_client.post(
+    denied_placeholder = authz_client.post(
         f"{API}/paper-print",
         json={
             "centre_id": centre.id,
             "sevadar_ids": [sevadar.id],
-            "batch_id": batch.id,
+            "placeholder_sevadar_ids": [sevadar.id],
+            "placeholder_reason": "urgent batch before photo appointment",
         },
     )
-    assert denied_replay.status_code == 403, denied_replay.text
+    assert denied_placeholder.status_code == 403, denied_placeholder.text
 
 
 def test_paper_print_cannot_bypass_photo_requirement(authz_client, session: Session) -> None:
@@ -588,16 +470,8 @@ def test_paper_print_cannot_bypass_photo_requirement(authz_client, session: Sess
     assert response.status_code == 422, response.text
 
 
-def test_badgy_package_contains_template_rows_and_photos(authz_client, session: Session) -> None:
+def test_badgy_package_uses_code_template_and_photos(authz_client, session: Session) -> None:
     centre = _make_centre(session, "BADGY")
-    template = session.exec(
-        select(IdCardTemplate).where(IdCardTemplate.centre_id == centre.id)
-    ).one()
-    template.sos_label = "Configured SOS"
-    template.return_address_label = "Return this card to:"
-    template.badgy_barcode_template = "https://cards.example/qr/{token}"
-    session.add(template)
-    session.commit()
     user = _make_user(session, "badgy-admin")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
@@ -624,7 +498,7 @@ def test_badgy_package_contains_template_rows_and_photos(authz_client, session: 
         row = list(workbook.active.iter_rows(values_only=True))
 
     assert row[0] == ("Text1", "Text2", "Image1", "Barcode1", "Text3", "Text5", "Text4")
-    assert row[1][0] == "Configured SOS"
+    assert row[1][0] == "SOS"
     assert row[1][1] == "Melbourne"
     assert row[1][2].startswith(r"C:\SIMS-CardPrint")
     assert f"{batch_number}-R01" in row[1][2]
@@ -633,11 +507,11 @@ def test_badgy_package_contains_template_rows_and_photos(authz_client, session: 
         select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)
     ).first()
     assert batch_item is not None
-    raw_token = _decrypt_qr_token(batch_item.qr_token_ciphertext or "")
+    raw_token = batch_item.qr_token_ciphertext or ""
     assert row[1][3] == check_in_url(raw_token)
     assert row[1][4] == "'=Badgy Print"
     assert row[1][5] == "39001"
-    assert row[1][6] == "Return this card to:\n2 Boundary Road\nCarrum Downs VIC 3201"
+    assert row[1][6] == "If lost/found, please return to:\n2 Boundary Road\nCarrum Downs VIC 3201"
     assert image_name.endswith("0001_39001.jpg")
     assert all(name.endswith("badgy-import.xlsx") or "/images/" in name for name in names)
 
@@ -667,84 +541,32 @@ def test_badgy_package_password_flag_enables_aes_zip(
     assert all(name.endswith("badgy-import.xlsx") or "/images/" in name for name in names)
 
 
-def test_template_versions_are_centre_scoped_and_configurable(
-    authz_client, session: Session
-) -> None:
-    centre = _make_centre(session, "TPL")
-    user = _make_user(session, "template-admin")
-    _assign(session, user, centre.id)
-    authz_client.set_user(user)
-
-    invalid = authz_client.post(
-        f"{API}/templates",
-        json={
-            "centre_id": centre.id,
-            "version": "v2",
-            "sos_label": "Configured SOS",
-            "return_address_label": "Return this card to:",
-            "badgy_barcode_template": "https://cards.example/qr/{token}/{other}",
-            "badgy_local_root": r"C:\SIMS-CardPrint",
-            "card_id_column": "Text5",
-        },
-    )
-    assert invalid.status_code == 422, invalid.text
-
-    response = authz_client.post(
-        f"{API}/templates",
-        json={
-            "centre_id": centre.id,
-            "version": "v2",
-            "sos_label": "Configured SOS",
-            "return_address_label": "Return this card to:",
-            "badgy_barcode_template": "{token}",
-            "badgy_local_root": r"C:\SIMS-CardPrint",
-            "card_id_column": "Text4",
-        },
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["card_id_column"] == "Text4"
-    assert response.json()["is_approved"] is False
-    viewer = _make_user(session, "template-viewer")
-    _assign(session, viewer, centre.id, Role.VIEWER)
-    authz_client.set_user(viewer)
-    denied = authz_client.post(f"{API}/templates/{response.json()['id']}/approve")
-    assert denied.status_code == 403, denied.text
-    authz_client.set_user(user)
-    approved = authz_client.post(f"{API}/templates/{response.json()['id']}/approve")
-    assert approved.status_code == 200, approved.text
-    assert approved.json()["is_approved"] is True
-
-    listed = authz_client.get(f"{API}/templates", params={"centre_id": centre.id})
-    assert listed.status_code == 200, listed.text
-    assert {item["version"] for item in listed.json()} == {"v1", "v2"}
-
-
-def test_paper_and_badgy_outputs_reuse_one_batch_snapshot(authz_client, session: Session) -> None:
+def test_paper_and_badgy_print_create_independent_batches(authz_client, session: Session) -> None:
     centre = _make_centre(session, "DUAL")
     user = _make_user(session, "dual-output-admin")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
     sevadar = _make_sevadar_with_photo(session, centre.id, "Dual")
     body = {"centre_id": centre.id, "sevadar_ids": [sevadar.id], "require_photo": True}
+
     paper = authz_client.post(f"{API}/paper-print", json=body)
     assert paper.status_code == 200, paper.text
-    assert "x-id-card-batch-id" not in paper.headers
     assert_no_uuid_in_download(paper)
-    paper_batch = session.exec(
-        select(IdCardBatch).where(
-            IdCardBatch.batch_number == paper.headers["x-id-card-batch-number"]
-        )
-    ).one()
-    badgy = authz_client.post(
-        f"{API}/badgy-print",
-        json={**body, "batch_id": paper_batch.id},
-    )
+    badgy = authz_client.post(f"{API}/badgy-print", json=body)
     assert badgy.status_code == 200, badgy.text
-    assert "x-id-card-batch-id" not in badgy.headers
     assert_no_uuid_in_download(badgy)
 
+    batches = session.exec(select(IdCardBatch).order_by(IdCardBatch.created_at)).all()
+    assert len(batches) == 2
+    assert batches[0].id != batches[1].id
+    items = session.exec(
+        select(IdCardBatchItem).where(IdCardBatchItem.sevadar_id == sevadar.id)
+    ).all()
+    assert len(items) == 2
+    assert len({item.qr_token_ciphertext for item in items}) == 1
 
-def test_reuse_rejects_changed_source_print_data(authz_client, session: Session) -> None:
+
+def test_new_print_uses_current_person_data(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SNAP")
     user = _make_user(session, "snapshot-admin")
     _assign(session, user, centre.id)
@@ -756,28 +578,27 @@ def test_reuse_rejects_changed_source_print_data(authz_client, session: Session)
         json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
     )
     assert paper.status_code == 200, paper.text
-    assert "x-id-card-batch-id" not in paper.headers
     assert_no_uuid_in_download(paper)
-    paper_batch = session.exec(
-        select(IdCardBatch).where(
-            IdCardBatch.batch_number == paper.headers["x-id-card-batch-number"]
-        )
-    ).one()
+
     sangat = session.get(Sangat, sevadar.sangat_id)
     assert sangat is not None
     sangat.first_name = "After"
     session.add(sangat)
     session.commit()
 
-    reused = authz_client.post(
+    badgy = authz_client.post(
         f"{API}/badgy-print",
-        json={
-            "centre_id": centre.id,
-            "sevadar_ids": [sevadar.id],
-            "batch_id": paper_batch.id,
-        },
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
     )
-    assert reused.status_code == 409, reused.text
+    assert badgy.status_code == 200, badgy.text
+    assert_no_uuid_in_download(badgy)
+    with zipfile.ZipFile(BytesIO(badgy.content)) as archive:
+        workbook_name = next(
+            name for name in archive.namelist() if name.endswith("/badgy-import.xlsx")
+        )
+        workbook = load_workbook(BytesIO(archive.read(workbook_name)), data_only=True)
+        rows = list(workbook.active.iter_rows(values_only=True))
+    assert rows[1][4] == "After Print"
 
 
 def test_centre_scoped_write_permission_cannot_cross_centres(
@@ -818,7 +639,7 @@ def test_id_card_qr_image_uses_batch_snapshot_and_audits(
     ).one()
     card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
     item = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)).one()
-    expected_payload = check_in_url(_decrypt_qr_token(item.qr_token_ciphertext or ""))
+    expected_payload = check_in_url(item.qr_token_ciphertext or "")
     expected_path = tmp_path / "expected-qr.png"
     _generate_qr_image(expected_payload, expected_path)
 
@@ -850,7 +671,7 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
     sevadar = _make_sevadar_with_photo(session, centre.id, "QrErrors")
     issued = authz_client.post(
         API,
-        json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
+        json={"sevadar_id": sevadar.id},
     )
     assert issued.status_code == 201, issued.text
     card_id = issued.json()["id"]

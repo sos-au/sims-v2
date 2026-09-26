@@ -55,7 +55,6 @@ def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):
     schema_migrations = []
     monkeypatch.setattr(run_backend.sys, "frozen", True, raising=False)
     monkeypatch.setattr(run_backend, "configure_logging", lambda _: None)
-    monkeypatch.setattr(run_backend, "prepare_secret", lambda _: None)
     monkeypatch.setattr(run_backend, "maintenance_command", lambda: False)
     monkeypatch.setattr(run_backend, "run_migrations", lambda: schema_migrations.append(True))
     monkeypatch.setattr(run_backend, "start_frontend", lambda: None)

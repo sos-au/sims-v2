@@ -76,13 +76,12 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
         API,
         json={
             "sevadar_id": sd.id,
-            "initial_status": "READY",
             "comments": "first issue",
         },
     )
     assert created.status_code == 201, created.text
     body = created.json()
-    assert body["status"] == "READY"
+    assert body["status"] == "DRAFT"
     assert body["card_code"] == "34242"
     assert body["qr_credential_id"]
     qr = session.get(QrCredential, body["qr_credential_id"])
@@ -91,12 +90,11 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     assert qr.kind == QrCredentialKind.OPAQUE
     assert body["sevadar_first_name"] == "Card"
     assert any(e["event_type"] == "ISSUED" for e in body["events"])
-    assert any(e["event_type"] == "MARKED_READY" for e in body["events"])
     listed = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": sd.id})
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 1
 
-    conflict = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "DRAFT"})
+    conflict = authz_client.post(API, json={"sevadar_id": sd.id})
     assert conflict.status_code == 409, conflict.text
 
     collision_sd = _make_sevadar(session, centre.id, "Collision")
@@ -163,14 +161,12 @@ def test_distribution_handover_and_replace(authz_client, session: Session) -> No
     authz_client.set_user(user)
     sd = _make_sevadar(session, centre.id, "Handover")
 
-    issued = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "DRAFT"})
+    issued = authz_client.post(API, json={"sevadar_id": sd.id})
     assert issued.status_code == 201, issued.text
     card_id = issued.json()["id"]
 
     for to_status, payload in [
-        ("READY", {}),
         ("PRINTED", {}),
-        ("DISTRIBUTION_PENDING", {}),
         (
             "ACTIVE",
             {
@@ -210,9 +206,9 @@ def test_revoke_requires_permission(authz_client, session: Session) -> None:
     sd = _make_sevadar(session, centre.id, "Revoke")
 
     authz_client.set_user(admin)
-    issued = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "READY"})
+    issued = authz_client.post(API, json={"sevadar_id": sd.id})
     card_id = issued.json()["id"]
-    for to_status in ("PRINTED", "DISTRIBUTION_PENDING"):
+    for to_status in ("PRINTED",):
         authz_client.post(f"{API}/{card_id}/transition", json={"to_status": to_status})
     authz_client.post(
         f"{API}/{card_id}/transition",
@@ -243,16 +239,16 @@ def test_exceptional_transition_requires_reason(authz_client, session: Session) 
     authz_client.set_user(user)
     sd = _make_sevadar(session, centre.id, "Reason")
 
-    issued = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "DRAFT"})
+    issued = authz_client.post(API, json={"sevadar_id": sd.id})
     assert issued.status_code == 201, issued.text
     denied = authz_client.post(
         f"{API}/{issued.json()['id']}/transition",
-        json={"to_status": "VOID"},
+        json={"to_status": "REVOKED"},
     )
     assert denied.status_code == 422, denied.text
 
 
-def test_bulk_void_updates_register_rows(authz_client, session: Session) -> None:
+def test_bulk_revoke_updates_register_rows(authz_client, session: Session) -> None:
     centre = _make_centre(session, "BULK")
     user = _make_user(session, "idcard-bulk")
     _assign(session, user, centre.id)
@@ -268,14 +264,75 @@ def test_bulk_void_updates_register_rows(authz_client, session: Session) -> None
         f"{API}/bulk-transition",
         json={
             "card_ids": cards,
-            "to_status": "VOID",
-            "reason": "Generated output was not physically printed",
+            "to_status": "REVOKED",
+            "reason": "Cards were not issued.",
         },
     )
     assert changed.status_code == 200, changed.text
-    assert {item["status"] for item in changed.json()["items"]} == {"VOID"}
+    assert {item["status"] for item in changed.json()["items"]} == {"REVOKED"}
 
-    listed = authz_client.get(API, params={"centre_id": centre.id, "status": "VOID"})
+    listed = authz_client.get(API, params={"centre_id": centre.id, "status": "REVOKED"})
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 2
-    assert {item["status"] for item in listed.json()["items"]} == {"VOID"}
+    assert {item["status"] for item in listed.json()["items"]} == {"REVOKED"}
+
+
+def test_bulk_print_and_handover_require_write_without_revoke(
+    authz_client,
+    session: Session,
+) -> None:
+    centre = _make_centre(session, "BULK-WRITE")
+    admin = _make_user(session, "idcard-bulk-admin")
+    coordinator = _make_user(session, "idcard-bulk-coordinator")
+    _assign(session, admin, centre.id, Role.CENTRE_ADMIN)
+    _assign(session, coordinator, centre.id, Role.COORDINATOR)
+    sevadar = _make_sevadar(session, centre.id, "Bulk handover")
+
+    authz_client.set_user(admin)
+    issued = authz_client.post(API, json={"sevadar_id": sevadar.id})
+    assert issued.status_code == 201, issued.text
+    card_id = issued.json()["id"]
+
+    authz_client.set_user(coordinator)
+    printed = authz_client.post(
+        f"{API}/bulk-transition",
+        json={
+            "card_ids": [card_id],
+            "to_status": "PRINTED",
+            "reason": "Print completed.",
+        },
+    )
+    assert printed.status_code == 200, printed.text
+    assert printed.json()["items"][0]["status"] == "PRINTED"
+
+    activated = authz_client.post(
+        f"{API}/bulk-transition",
+        json={
+            "card_ids": [card_id],
+            "to_status": "ACTIVE",
+            "reason": "Handed to the sevadar.",
+            "handover": {
+                "handed_to": "OTHER",
+                "handover_details": "Collected by family member",
+            },
+        },
+    )
+    assert activated.status_code == 200, activated.text
+    active_card = activated.json()["items"][0]
+    assert active_card["status"] == "ACTIVE"
+    assert active_card["handed_to"] == "OTHER"
+    assert active_card["handover_details"] == "Collected by family member"
+    assert active_card["handed_over_at"] is not None
+
+    revoke = authz_client.post(
+        f"{API}/bulk-transition",
+        json={
+            "card_ids": [card_id],
+            "to_status": "REVOKED",
+            "reason": "Card lost.",
+        },
+    )
+    assert revoke.status_code == 403, revoke.text
+    unchanged = authz_client.get(f"{API}/{card_id}")
+    assert unchanged.status_code == 200, unchanged.text
+    assert unchanged.json()["status"] == "ACTIVE"

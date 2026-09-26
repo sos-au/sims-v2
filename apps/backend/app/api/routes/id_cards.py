@@ -10,8 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
@@ -22,13 +21,11 @@ from app.api.deps import (
     require_permission,
     require_totp_assurance,
 )
-from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.id_card import (
     IdCard,
     IdCardBatch,
     IdCardBatchItem,
-    IdCardBatchRead,
     IdCardBulkTransition,
     IdCardBulkTransitionResponse,
     IdCardCreate,
@@ -36,11 +33,7 @@ from app.models.id_card import (
     IdCardEventSource,
     IdCardListResponse,
     IdCardStatus,
-    IdCardTemplate,
-    IdCardTemplateCreate,
-    IdCardTemplateRead,
     IdCardTransition,
-    PaperPrintCandidateList,
     PaperPrintRequest,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
@@ -79,236 +72,6 @@ class IdCardExportFilters(BaseModel):
     limit: int = Field(default=10000, ge=1, le=10000)
 
 
-class PaperPrintCandidateFilters(BaseModel):
-    centre_id: str = Field(min_length=1, max_length=36)
-    q: str | None = Field(default=None, max_length=100)
-    limit: int = Field(default=100, ge=1, le=500)
-    offset: int = Field(default=0, ge=0)
-
-
-def _validate_selection_revision(db: Session, body: PaperPrintRequest) -> None:
-    if not body.selection_revision:
-        return
-    try:
-        revision = id_card_paper_print.paper_print_selection_revision(
-            db,
-            centre_id=body.centre_id,
-            sevadar_ids=body.sevadar_ids,
-        )
-    except (HTTPException, ValueError) as exc:
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
-    if revision != body.selection_revision:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Selected card inputs changed. Run preflight again.",
-        )
-
-
-class IdCardBatchFilters(BaseModel):
-    centre_id: str = Field(min_length=1, max_length=36)
-    limit: int = Field(default=20, ge=1, le=100)
-
-
-class IdCardTemplateFilters(BaseModel):
-    centre_id: str = Field(min_length=1, max_length=36)
-
-
-@router.get(
-    "/templates",
-    response_model=list[IdCardTemplateRead],
-    dependencies=[Depends(require_permission("id_cards.read"))],
-)
-def list_id_card_templates(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    filters: Annotated[IdCardTemplateFilters, Depends()],
-) -> list[IdCardTemplateRead]:
-    allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
-    templates = db.exec(
-        select(IdCardTemplate)
-        .where(IdCardTemplate.centre_id == filters.centre_id)
-        .order_by(IdCardTemplate.version)
-    ).all()
-    return [
-        IdCardTemplateRead.model_validate(template, from_attributes=True) for template in templates
-    ]
-
-
-@router.post(
-    "/templates",
-    response_model=IdCardTemplateRead,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("id_cards.template.write"))],
-)
-def create_id_card_template(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    body: IdCardTemplateCreate,
-) -> IdCardTemplateRead:
-    allowed_centre_ids_for_permission(access, "id_cards.template.write", body.centre_id)
-    if db.get(Centre, body.centre_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
-    try:
-        id_card_badgy.validate_local_root(body.badgy_local_root)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
-    existing = db.exec(
-        select(IdCardTemplate).where(
-            IdCardTemplate.centre_id == body.centre_id,
-            IdCardTemplate.template_key == "PERMANENT",
-            IdCardTemplate.version == body.version,
-        )
-    ).first()
-    if existing is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="ID-card template version already exists for this centre.",
-        )
-    template = IdCardTemplate(
-        centre_id=body.centre_id,
-        template_key="PERMANENT",
-        version=body.version,
-        sos_label=body.sos_label,
-        return_address_label=body.return_address_label,
-        badgy_barcode_template=body.badgy_barcode_template,
-        badgy_local_root=body.badgy_local_root,
-        card_id_column=body.card_id_column,
-        is_approved=False,
-        is_active=True,
-        owner_user_id=current_user.id,
-        created_by=current_user.id,
-        updated_by=current_user.id,
-    )
-    db.add(template)
-    try:
-        db.flush()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="ID-card template version already exists for this centre.",
-        ) from exc
-    audit_service.record_registered(
-        db,
-        action="id_card.template.create",
-        entity_type="id_card_template",
-        entity_id=template.id,
-        actor_id=current_user.id,
-        centre_id=body.centre_id,
-        field="version",
-        old_value=None,
-        new_value={
-            "version": template.version,
-            "template_hash": id_card_paper_print.template_snapshot_hash(template),
-        },
-    )
-    db.commit()
-    db.refresh(template)
-    return IdCardTemplateRead.model_validate(template, from_attributes=True)
-
-
-@router.post(
-    "/templates/{template_id}/approve",
-    response_model=IdCardTemplateRead,
-    dependencies=[Depends(require_permission("id_cards.template.approve"))],
-)
-def approve_id_card_template(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    template_id: str,
-) -> IdCardTemplateRead:
-    template = db.get(IdCardTemplate, template_id)
-    if template is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
-    allowed_centre_ids_for_permission(access, "id_cards.template.approve", template.centre_id)
-    if template.is_approved:
-        return IdCardTemplateRead.model_validate(template, from_attributes=True)
-    if not template.sos_label.strip() or not template.return_address_label.strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Template labels must not be blank.",
-        )
-    try:
-        id_card_badgy.validate_local_root(template.badgy_local_root)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
-    template.is_approved = True
-    template.approved_by = current_user.id
-    template.approved_at = utc_now()
-    template.updated_by = current_user.id
-    db.add(template)
-    audit_service.record_registered(
-        db,
-        action="id_card.template.approve",
-        entity_type="id_card_template",
-        entity_id=template.id,
-        actor_id=current_user.id,
-        centre_id=template.centre_id,
-        field="is_approved",
-        old_value=False,
-        new_value=True,
-    )
-    db.commit()
-    db.refresh(template)
-    return IdCardTemplateRead.model_validate(template, from_attributes=True)
-
-
-@router.get(
-    "/batches",
-    response_model=list[IdCardBatchRead],
-    dependencies=[Depends(require_permission("id_cards.read"))],
-)
-def list_print_batches(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    filters: Annotated[IdCardBatchFilters, Depends()],
-) -> list[IdCardBatchRead]:
-    allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
-    return id_card_paper_print.list_print_batches(
-        db,
-        centre_id=filters.centre_id,
-        limit=filters.limit,
-    )
-
-
-@router.get(
-    "/print-candidates",
-    response_model=PaperPrintCandidateList,
-    dependencies=[Depends(require_permission("id_cards.read"))],
-)
-def list_print_candidates(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    filters: Annotated[PaperPrintCandidateFilters, Depends()],
-) -> PaperPrintCandidateList:
-    allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
-    return id_card_paper_print.list_paper_print_candidates(
-        db,
-        centre_id=filters.centre_id,
-        q=filters.q,
-        limit=filters.limit,
-        offset=filters.offset,
-    )
-
-
 @router.post(
     "/paper-print",
     response_class=StreamingResponse,
@@ -329,7 +92,6 @@ def paper_print(
 ) -> StreamingResponse:
     """Stream Paper Print (PDF) for new or unprinted register cards."""
     allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
-    _validate_selection_revision(db, body)
     try:
         result = id_card_paper_print.render_paper_print(
             db,
@@ -337,10 +99,8 @@ def paper_print(
             sevadar_ids=body.sevadar_ids,
             actor_id=current_user.id,
             require_photo=True,
-            batch_id=body.batch_id,
             placeholder_sevadar_ids=body.placeholder_sevadar_ids,
             placeholder_reason=body.placeholder_reason,
-            expected_selection_revision=body.selection_revision,
             allow_placeholder=(
                 "id_cards.placeholder_photo.approve" in access.permissions_for(body.centre_id)
             ),
@@ -399,7 +159,6 @@ def badgy_print(
 ) -> Response:
     """Download a Badgy workstation package without marking cards printed."""
     allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
-    _validate_selection_revision(db, body)
     try:
         result = id_card_badgy.render_badgy_print(
             db,
@@ -407,10 +166,8 @@ def badgy_print(
             sevadar_ids=body.sevadar_ids,
             actor_id=current_user.id,
             require_photo=True,
-            batch_id=body.batch_id,
             placeholder_sevadar_ids=body.placeholder_sevadar_ids,
             placeholder_reason=body.placeholder_reason,
-            expected_selection_revision=body.selection_revision,
             allow_placeholder=(
                 "id_cards.placeholder_photo.approve" in access.permissions_for(body.centre_id)
             ),
@@ -608,9 +365,10 @@ def bulk_transition_cards(
     if any(card is None for card in cards):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
     valid_cards = [card for card in cards if card is not None]
+    can_revoke = body.to_status == IdCardStatus.REVOKED
     for card in valid_cards:
         allowed_centre_ids_for_permission(access, "id_cards.write", card.centre_id)
-        if "id_cards.revoke" not in access.permissions_for(card.centre_id):
+        if can_revoke and "id_cards.revoke" not in access.permissions_for(card.centre_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="id_cards.revoke is required for this transition.",
@@ -618,9 +376,13 @@ def bulk_transition_cards(
     details = id_card_service.bulk_transition_id_cards(
         db,
         card_ids=unique_ids,
-        body=IdCardTransition(to_status=body.to_status, reason=body.reason),
+        body=IdCardTransition(
+            to_status=body.to_status,
+            reason=body.reason,
+            handover=body.handover,
+        ),
         actor_id=current_user.id,
-        allow_revoke=True,
+        allow_revoke=can_revoke,
         source=IdCardEventSource.UI,
     )
     return IdCardBulkTransitionResponse(items=details)

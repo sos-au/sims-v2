@@ -11,17 +11,16 @@ from io import BytesIO
 from pathlib import PureWindowsPath
 
 import pyzipper
-from fastapi import HTTPException, status
 from PIL import Image, ImageOps
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.models.id_card import IdCardOutputFormat, IdCardTemplate
+from app.models.id_card import IdCardOutputFormat
 from app.services.id_card_paper_pdf import return_address_for_centre
 from app.services.id_card_paper_print import (
+    ApprovedTemplate,
     PreparedPrintBatch,
     _next_batch_number,
-    paper_print_selection_revision,
     persist_print_batch,
     prepare_print_batch,
 )
@@ -82,7 +81,7 @@ def _barcode_value(template: str, token: str) -> str:
     return token
 
 
-def validate_template_fields(template: IdCardTemplate) -> None:
+def validate_template_fields(template: ApprovedTemplate) -> None:
     validate_local_root(template.badgy_local_root)
     _barcode_value(template.badgy_barcode_template, "token")
     if template.card_id_column not in {"Text4", "Text5"}:
@@ -201,30 +200,16 @@ def render_badgy_print(
     sevadar_ids: list[str],
     actor_id: str,
     require_photo: bool = True,
-    batch_id: str | None = None,
     placeholder_sevadar_ids: list[str] | None = None,
     placeholder_reason: str | None = None,
     allow_placeholder: bool = False,
-    expected_selection_revision: str | None = None,
 ) -> BadgyPrintResult:
-    if expected_selection_revision is not None:
-        current_revision = paper_print_selection_revision(
-            db,
-            centre_id=centre_id,
-            sevadar_ids=sevadar_ids,
-        )
-        if current_revision != expected_selection_revision:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Selected card inputs changed. Run preflight again.",
-            )
     prepared = prepare_print_batch(
         db,
         centre_id=centre_id,
         sevadar_ids=sevadar_ids,
         actor_id=actor_id,
         require_photo=require_photo,
-        batch_id=batch_id,
         placeholder_sevadar_ids=placeholder_sevadar_ids,
         placeholder_reason=placeholder_reason,
         allow_placeholder=allow_placeholder,

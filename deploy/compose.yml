@@ -252,7 +252,7 @@ services:
         import os;
         from pathlib import Path;
         from app.server_backup import create_server_backup;
-        archive = create_server_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), evidence_dir=Path('/evidence'), app_secret=os.environ['SIMS_SECRET_KEY'], app_revision=os.environ['SIMS_APP_REVISION'], image_revision=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), retention_count=os.environ.get('SIMS_BACKUP_RETENTION_COUNT'));
+        archive = create_server_backup(Path('/data/database.sqlite'), Path('/data/media'), Path('/backups'), Path('/run/secrets/backup-passphrase').read_bytes().strip(), evidence_dir=Path('/evidence'), app_revision=os.environ['SIMS_APP_REVISION'], image_revision=os.environ['SIMS_BACKUP_IMAGE'], max_backup_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_backup_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), max_evidence_bytes=int(os.environ['SIMS_MAX_BACKUP_BYTES']), max_evidence_files=int(os.environ['SIMS_MAX_BACKUP_FILES']), retention_count=os.environ.get('SIMS_BACKUP_RETENTION_COUNT'));
         raise SystemExit(0 if archive else 1)
 
 networks:

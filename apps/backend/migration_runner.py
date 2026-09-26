@@ -42,7 +42,6 @@ def run_migrations() -> None:
                 Path(database).expanduser(),
                 settings.local_storage_root,
                 DATA_DIR / "backups",
-                DATA_DIR / ".secret-key",
             )
             if backup:
                 logger.info("Verified pre-migration backup: %s", backup)
@@ -59,7 +58,6 @@ def run_migrations() -> None:
                     backup,
                     Path(database),
                     settings.local_storage_root,
-                    DATA_DIR / ".secret-key",
                 )
             except Exception as restore_error:
                 logger.exception("Migration rollback failed: %s", backup)

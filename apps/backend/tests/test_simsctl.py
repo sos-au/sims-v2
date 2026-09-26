@@ -97,7 +97,6 @@ def test_init_is_non_destructive_and_keeps_secrets_private(tmp_path: Path) -> No
     assert before == after
     assert env_file.stat().st_mode & 0o077 == 0
     assert passphrase.stat().st_mode & 0o077 == 0
-    assert "SIMS_SECRET_KEY=" not in first.stdout
     assert "backup-passphrase" not in first.stdout
 
 
@@ -106,7 +105,7 @@ def test_parser_rejects_unknown_duplicate_and_shell_values(tmp_path: Path) -> No
     assert run_host(deploy, lock, journal, "init").returncode == 0
     env_file = deploy / ".env"
     original = env_file.read_text(encoding="utf-8")
-    for suffix in ("\nSIMS_UNKNOWN=1\n", "\nSIMS_UID=10001\n", "\nSIMS_SECRET_KEY=$(id)\n"):
+    for suffix in ("\nSIMS_UNKNOWN=1\n", "\nSIMS_UID=10001\n", "\nSIMS_UNSAFE=$(id)\n"):
         env_file.write_text(original + suffix, encoding="utf-8")
         env_file.chmod(0o600)
         result = run_ctl(deploy, lock, journal, "status")

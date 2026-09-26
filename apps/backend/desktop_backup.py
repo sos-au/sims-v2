@@ -202,7 +202,6 @@ def create_verified_backup(
     database: Path,
     media_dir: Path,
     backup_dir: Path,
-    secret_file: Path | None = None,
 ) -> Path | None:
     ensure_supported_sqlite()
     if not database.exists():
@@ -225,10 +224,6 @@ def create_verified_backup(
         if media_dir.exists():
             _check_tree_limits(media_dir)
             shutil.copytree(media_dir, temp_root / "media")
-        if secret_file and secret_file.is_file():
-            runtime = temp_root / "runtime"
-            runtime.mkdir()
-            shutil.copy2(secret_file, runtime / "secret-key")
         manifest = {
             "schema_version": 1,
             "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -259,7 +254,6 @@ def restore_verified_backup(
     archive: Path,
     database: Path,
     media_dir: Path,
-    secret_file: Path | None = None,
 ) -> None:
     ensure_supported_sqlite()
     with tempfile.TemporaryDirectory(prefix="sims-backup-restore-") as temporary:
@@ -279,10 +273,6 @@ def restore_verified_backup(
         staging_root = None
         previous_media = None
         restored_media = root / "media"
-        restored_secret = root / "runtime/secret-key"
-        previous_secret = None
-        staged_secret = None
-        secret_replaced = False
         staged_sidecars: list[tuple[Path, Path]] = []
         try:
             with (
@@ -306,22 +296,6 @@ def restore_verified_backup(
             elif media_dir.exists():
                 previous_media = media_dir.with_name(f".{media_dir.name}.previous-{uuid4().hex}")
                 media_dir.replace(previous_media)
-            if secret_file and restored_secret.is_file():
-                secret_file.parent.mkdir(parents=True, exist_ok=True)
-                staged_secret = secret_file.with_name(f".{secret_file.name}.restore-{uuid4().hex}")
-                shutil.copy2(restored_secret, staged_secret)
-                if secret_file.exists():
-                    previous_secret = secret_file.with_name(
-                        f".{secret_file.name}.previous-{uuid4().hex}"
-                    )
-                    secret_file.replace(previous_secret)
-                staged_secret.replace(secret_file)
-                staged_secret = None
-                secret_replaced = True
-                try:
-                    secret_file.chmod(0o600)
-                except OSError:
-                    pass
             for suffix in ("-wal", "-shm", "-journal"):
                 sidecar = Path(f"{database}{suffix}")
                 if sidecar.exists():
@@ -336,10 +310,6 @@ def restore_verified_backup(
             for staged, original in reversed(staged_sidecars):
                 if staged.exists() and not original.exists():
                     staged.replace(original)
-            if secret_replaced and secret_file:
-                _remove_path(secret_file)
-                if previous_secret and previous_secret.exists():
-                    previous_secret.replace(secret_file)
             if previous_media and previous_media.exists():
                 _remove_path(media_dir)
                 previous_media.replace(media_dir)
@@ -348,9 +318,5 @@ def restore_verified_backup(
             temporary_database.unlink(missing_ok=True)
             if previous_media:
                 _remove_path(previous_media)
-            if previous_secret:
-                previous_secret.unlink(missing_ok=True)
-            if staged_secret:
-                staged_secret.unlink(missing_ok=True)
             if staging_root:
                 shutil.rmtree(staging_root, ignore_errors=True)

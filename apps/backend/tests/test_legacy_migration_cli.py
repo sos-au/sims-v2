@@ -553,7 +553,6 @@ def test_target_checks_and_candidate_publish_check(
     reconciliation = {
         "source_comparison": {"ok": True},
         "ledger": {"publishable": True},
-        "qr_digest_key_fingerprint": "a" * 64,
     }
     write_final_report(
         run,
@@ -575,7 +574,6 @@ def test_target_checks_and_candidate_publish_check(
             approve=manifest["candidate_digest"],
             destination=tmp_path / "bounded.sqlite",
             receipt=tmp_path / "bounded-receipt.json",
-            destination_qr_digest_key_fingerprint="a" * 64,
         )
     monkeypatch.setattr(reports_module, "MAX_EXPORT_TOTAL_BYTES", 512 * 1024 * 1024)
     monkeypatch.setattr(reconcile_module, "MAX_EXPORT_MEMBER_BYTES", 1)
@@ -592,7 +590,6 @@ def test_target_checks_and_candidate_publish_check(
         approve=manifest["candidate_digest"],
         destination=tmp_path / "fresh.sqlite",
         receipt=receipt,
-        destination_qr_digest_key_fingerprint="a" * 64,
     )
     assert result["status"] == "SUCCESS"
     with pytest.raises(ValueError, match="outside run"):
@@ -601,7 +598,6 @@ def test_target_checks_and_candidate_publish_check(
             approve=manifest["candidate_digest"],
             destination=run / "inside.sqlite",
             receipt=tmp_path / "inside-receipt.json",
-            destination_qr_digest_key_fingerprint="a" * 64,
         )
     for item in run.rglob("*"):
         item.chmod(0o600 if item.is_file() else 0o700)
@@ -626,7 +622,6 @@ def test_target_checks_and_candidate_publish_check(
         approve=wrong_manifest["candidate_digest"],
         destination=tmp_path / "wrong-head.sqlite",
         receipt=tmp_path / "wrong-head-receipt.json",
-        destination_qr_digest_key_fingerprint="a" * 64,
     )
     assert wrong_result["status"] == "BLOCKED"
     assert wrong_result["checks"]["target_integrity"] is False
@@ -643,7 +638,6 @@ def test_target_checks_and_candidate_publish_check(
             approve=manifest["candidate_digest"],
             destination=tmp_path / "unlisted-target.sqlite",
             receipt=tmp_path / "unlisted-receipt.json",
-            destination_qr_digest_key_fingerprint="a" * 64,
         )
     (run / "unlisted.json").unlink()
     default_receipt = tmp_path / "run.publish-receipt.json"
@@ -652,7 +646,6 @@ def test_target_checks_and_candidate_publish_check(
             run,
             approve=manifest["candidate_digest"],
             destination=default_receipt,
-            destination_qr_digest_key_fingerprint="a" * 64,
         )
     with pytest.raises(ValueError, match="must not equal destination"):
         publish_check(
@@ -660,7 +653,6 @@ def test_target_checks_and_candidate_publish_check(
             approve=manifest["candidate_digest"],
             destination=tmp_path / "collision.sqlite",
             receipt=tmp_path / "collision.sqlite",
-            destination_qr_digest_key_fingerprint="a" * 64,
         )
     sentinel = tmp_path / "sentinel"
     (sentinel / "target").mkdir(parents=True)
@@ -670,7 +662,6 @@ def test_target_checks_and_candidate_publish_check(
         "source_comparison": {"ok": False},
         "source_comparison_ok": True,
         "ledger": {"publishable": True},
-        "qr_digest_key_fingerprint": "a" * 64,
     }
     write_final_report(
         sentinel,
@@ -685,7 +676,7 @@ def test_target_checks_and_candidate_publish_check(
     sentinel_candidate = create_candidate_manifest(
         sentinel,
         run_id="sentinel",
-        reconciliation={"rows": 1, "qr_digest_key_fingerprint": "a" * 64},
+        reconciliation={"rows": 1},
     )
     for item in sorted(sentinel.rglob("*"), key=lambda path: len(path.parts), reverse=True):
         item.chmod(0o400 if item.is_file() else 0o500)
@@ -694,7 +685,6 @@ def test_target_checks_and_candidate_publish_check(
         approve=json.loads(sentinel_candidate.read_text())["candidate_digest"],
         destination=tmp_path / "other.sqlite",
         receipt=tmp_path / "sentinel-receipt.json",
-        destination_qr_digest_key_fingerprint="a" * 64,
     )
     alias = tmp_path / "run-alias"
     alias.symlink_to(run, target_is_directory=True)
@@ -720,7 +710,6 @@ def test_publish_rechecks_target_digest(tmp_path: Path, monkeypatch: pytest.Monk
     reconciliation = {
         "source_comparison": {"ok": True},
         "ledger": {"publishable": True},
-        "qr_digest_key_fingerprint": "a" * 64,
     }
     write_final_report(
         run,
@@ -751,7 +740,6 @@ def test_publish_rechecks_target_digest(tmp_path: Path, monkeypatch: pytest.Monk
         approve=manifest["candidate_digest"],
         destination=tmp_path / "fresh.sqlite",
         receipt=tmp_path / "receipt.json",
-        destination_qr_digest_key_fingerprint="a" * 64,
     )
     assert result["status"] == "BLOCKED"
     assert result["checks"]["target_integrity"] is False
@@ -771,7 +759,6 @@ def test_publish_rejects_malformed_retired_archive(tmp_path: Path) -> None:
     reconciliation = {
         "source_comparison": {"ok": True},
         "ledger": {"publishable": True},
-        "qr_digest_key_fingerprint": "a" * 64,
     }
     write_final_report(
         run,
@@ -798,7 +785,6 @@ def test_publish_rejects_malformed_retired_archive(tmp_path: Path) -> None:
             approve=manifest["candidate_digest"],
             destination=tmp_path / "fresh.sqlite",
             receipt=tmp_path / "receipt.json",
-            destination_qr_digest_key_fingerprint="a" * 64,
             passphrase_file=passphrase,
         )
 
@@ -818,7 +804,6 @@ def test_publish_blocks_nonempty_issue_evidence(tmp_path: Path) -> None:
     reconciliation = {
         "source_comparison": {"ok": True},
         "ledger": {"publishable": True},
-        "qr_digest_key_fingerprint": "a" * 64,
     }
     write_final_report(
         run,
@@ -840,7 +825,6 @@ def test_publish_blocks_nonempty_issue_evidence(tmp_path: Path) -> None:
         approve=manifest["candidate_digest"],
         destination=tmp_path / "fresh.sqlite",
         receipt=tmp_path / "receipt.json",
-        destination_qr_digest_key_fingerprint="a" * 64,
     )
     assert result["status"] == "BLOCKED"
     assert result["checks"]["issue_evidence"] is False

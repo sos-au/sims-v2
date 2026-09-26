@@ -93,7 +93,6 @@ def build_parser() -> argparse.ArgumentParser:
     _required(publish, "--destination-db", help="fresh destination database path")
     publish.add_argument("--receipt", type=_path, required=True, help="external receipt path")
     publish.add_argument("--passphrase-file", type=_path)
-    publish.add_argument("--qr-key-fingerprint", help="destination SECRET_KEY fingerprint")
     return parser
 
 
@@ -456,7 +455,6 @@ def main(argv: list[str] | None = None) -> int:
                 approve=args.approve,
                 destination=args.destination_db,
                 receipt=args.receipt,
-                destination_qr_digest_key_fingerprint=args.qr_fingerprint,
                 passphrase_file=args.passphrase_file,
             )
             _summary(

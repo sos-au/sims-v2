@@ -3,8 +3,8 @@
 /**
  * Sevadar profile — FULL PAGE (not a drawer), faithful port of the prototype's
  * Profile. Fetches enriched sevadar detail by id, including emergency contacts,
- * certificates and languages. The ID & QR tab renders ID-card status and QR
- * credential controls. Printed card images are available from the register entry.
+ * certificates and languages. The ID Card tab shows card status, event history
+ * and QR credential controls. Printed card images remain available in the register.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -35,7 +35,7 @@ import {
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
-import { useIssueIdCard, useLiveIdCard } from "@/lib/id-cards-api";
+import { useAllIdCards, useIdCard, useIssueIdCard } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
   useDeleteSevadarDocument,
@@ -91,7 +91,7 @@ const TABS = [
   "Placements",
   "Attendance",
   "Documents",
-  "ID & QR",
+  "ID Card",
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -507,8 +507,8 @@ export default function SevadarProfilePage() {
             missingRequired={s.missing_required_documents ?? []}
           />
         )}
-        {tab === "ID & QR" && (
-          <IdQr s={s} name={name} centreName={centreName} />
+        {tab === "ID Card" && (
+          <IdCardPanel s={s} name={name} centreName={centreName} />
         )}
       </div>
       <PersonDeleteDialog
@@ -2013,7 +2013,7 @@ function AttendanceRow({
 
 /**
  * Attendance tab — summary roll-up + recent history, with a one-tap "Check in
- * now". The sevadar QR (ID & QR tab) deep-links here, so scanning lands on the
+ * now". The sevadar QR (ID Card tab) deep-links here, so scanning lands on the
  * profile where this button records a session.
  */
 function Attendance({
@@ -2355,7 +2355,7 @@ function Documents({
   );
 }
 
-function IdQr({
+function IdCardPanel({
   s,
   name,
   centreName,
@@ -2369,7 +2369,27 @@ function IdQr({
   const { can } = useCurrentUser();
   const canReadCards = can("id_cards.read");
   const canWriteCards = can("id_cards.write");
-  const { live, isLoading: cardLoading } = useLiveIdCard(s.id, canReadCards);
+  const {
+    data: historyCards,
+    isLoading: cardLoading,
+    isError: cardError,
+  } = useAllIdCards({ sevadarId: s.id }, canReadCards);
+  const cards = historyCards ?? [];
+  const live =
+    cards.find((card) =>
+      ["DRAFT", "PRINTED", "ACTIVE", "DAMAGED"].includes(card.status),
+    ) ?? null;
+  const [expandedHistoryId, setExpandedHistoryId] = React.useState<
+    string | null
+  >(null);
+  const selectedHistoryId = cards.some((card) => card.id === expandedHistoryId)
+    ? expandedHistoryId
+    : null;
+  const {
+    data: selectedCardDetail,
+    isLoading: historyEventsLoading,
+    isError: historyEventsError,
+  } = useIdCard(selectedHistoryId, canReadCards);
   const issue = useIssueIdCard();
   const [regenerateConfirmOpen, setRegenerateConfirmOpen] =
     React.useState(false);
@@ -2401,7 +2421,7 @@ function IdQr({
 
   function handleIssue() {
     issue.mutate(
-      { sevadar_id: s.id, initial_status: "DRAFT" },
+      { sevadar_id: s.id },
       {
         onSuccess: () => feedback.success("ID card issued into the register"),
         onError: () =>
@@ -2417,7 +2437,9 @@ function IdQr({
     : canReadCards
       ? cardLoading
         ? "…"
-        : "No card"
+        : cardError
+          ? "Unavailable"
+          : "No card"
       : "—";
   const badgeKind = live?.status === "ACTIVE" ? "ok" : live ? "indigo" : "gray";
 
@@ -2499,7 +2521,7 @@ function IdQr({
               className="btn btn-primary btn-sm"
               type="button"
               onClick={handleIssue}
-              disabled={issue.isPending || cardLoading}
+              disabled={issue.isPending || cardLoading || cardError}
             >
               {issue.isPending ? "Issuing…" : "Issue ID card"}
             </button>
@@ -2533,6 +2555,143 @@ function IdQr({
           )}
         </div>
       </Section>
+      {canReadCards && (
+        <Section title="Card history">
+          {cardLoading && <p className="faint">Loading ID-card history…</p>}
+          {cardError && (
+            <p style={{ color: "var(--discont)" }}>
+              Could not load ID-card history.
+            </p>
+          )}
+          {!cardLoading && !cardError && cards.length === 0 && (
+            <p className="faint">No ID-card history recorded.</p>
+          )}
+          {cards.length > 0 && (
+            <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {cards.map((card, index) => {
+                const showEvents = selectedHistoryId === card.id;
+                const events =
+                  selectedCardDetail?.id === card.id
+                    ? selectedCardDetail.events
+                    : [];
+                return (
+                  <li
+                    key={card.id}
+                    style={{
+                      padding: "10px 0",
+                      borderBottom:
+                        index === cards.length - 1
+                          ? "none"
+                          : "1px solid var(--line-soft)",
+                    }}
+                  >
+                    <div
+                      className="row"
+                      style={{
+                        justifyContent: "space-between",
+                        gap: 10,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <strong>{card.card_code}</strong>
+                        <span className="faint" style={{ fontSize: 12 }}>
+                          {" "}
+                          · {card.status} · Issued{" "}
+                          {formatDisplayDate(card.issued_at.slice(0, 10)) ??
+                            "—"}
+                        </span>
+                      </div>
+                      <div className="row" style={{ gap: 6 }}>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          type="button"
+                          aria-expanded={showEvents}
+                          aria-controls={`id-card-events-${card.id}`}
+                          onClick={() =>
+                            setExpandedHistoryId((previous) =>
+                              previous === card.id ? null : card.id,
+                            )
+                          }
+                        >
+                          {showEvents ? "Hide events" : "Show events"}
+                        </button>
+                        <Link
+                          className="btn btn-ghost btn-sm"
+                          href={`/id-cards/${card.id}`}
+                        >
+                          Register entry
+                        </Link>
+                      </div>
+                    </div>
+                    {showEvents && (
+                      <div
+                        id={`id-card-events-${card.id}`}
+                        style={{ marginTop: 8 }}
+                      >
+                        {historyEventsLoading && (
+                          <p className="faint">Loading card events…</p>
+                        )}
+                        {historyEventsError && (
+                          <p style={{ color: "var(--discont)" }}>
+                            Could not load card events.
+                          </p>
+                        )}
+                        {!historyEventsLoading &&
+                          !historyEventsError &&
+                          events.length === 0 && (
+                            <p className="faint">No events recorded.</p>
+                          )}
+                        {events.length > 0 && (
+                          <ul
+                            style={{
+                              listStyle: "none",
+                              padding: 0,
+                              margin: 0,
+                            }}
+                          >
+                            {events.map((event, eventIndex) => (
+                              <li
+                                key={event.id}
+                                style={{
+                                  padding: "8px 0",
+                                  borderBottom:
+                                    eventIndex === events.length - 1
+                                      ? "none"
+                                      : "1px solid var(--line-soft)",
+                                  fontSize: 13,
+                                }}
+                              >
+                                <strong>{event.event_type}</strong>
+                                <span className="faint">
+                                  {" "}
+                                  ·{" "}
+                                  {formatDisplayDate(
+                                    event.occurred_at.slice(0, 10),
+                                  ) ?? "—"}{" "}
+                                  · {event.source}
+                                </span>
+                                {event.reason && (
+                                  <div
+                                    className="faint"
+                                    style={{ fontSize: 11.5, marginTop: 2 }}
+                                  >
+                                    {event.reason}
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+      )}
       <ConfirmDialog
         open={regenerateConfirmOpen}
         onOpenChange={setRegenerateConfirmOpen}

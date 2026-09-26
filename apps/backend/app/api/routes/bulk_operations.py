@@ -1,10 +1,9 @@
-"""Plan 30 bounded selected-record exports and ID-card preflight."""
+"""Plan 30 bounded selected-record export operations."""
 
 from __future__ import annotations
 
 import hashlib
 import logging
-from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
@@ -31,7 +30,7 @@ from app.core.time import centre_timezone, centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import Sevadar
-from app.services import audit_service, id_card_paper_print
+from app.services import audit_service
 from app.services.bulk_operations import (
     MAX_PROFILE_ARCHIVE_BYTES,
     MAX_SELECTION,
@@ -84,23 +83,8 @@ class BulkSelectionRequest(BaseModel):
         return value
 
 
-class BulkExclusion(BaseModel):
-    id: str
-    reason: str
-
-
 class BulkOperationError(BaseModel):
     detail: str | dict[str, Any] | list[dict[str, Any]]
-
-
-class CardPreflightResponse(BaseModel):
-    centre_id: str
-    requested_count: int
-    eligible_ids: list[str]
-    excluded: list[BulkExclusion]
-    warnings: dict[str, list[str]]
-    selection_revision: str
-    handoff_url: str = "/id-cards/print"
 
 
 class ProfileArchiveLimitError(ValueError):
@@ -713,103 +697,4 @@ def export_selected_sevadar_profiles(
             "X-Selection-Excluded": str(len(excluded)),
             "Cache-Control": "no-store",
         },
-    )
-
-
-@router.post(
-    "/sevadars/bulk/id-card-preflight",
-    response_model=CardPreflightResponse,
-    responses={
-        403: {"model": BulkOperationError, "description": "ID-card read permission denied"},
-        422: {"model": BulkOperationError, "description": "Invalid bulk selection"},
-    },
-)
-def preflight_selected_id_cards(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    body: BulkSelectionRequest,
-) -> CardPreflightResponse:
-    try:
-        allowed_centre_ids_for_permission(access, "id_cards.read", body.centre_id)
-    except HTTPException as exc:
-        audit_service.record_audit(
-            db,
-            entity_type="id_card_preflight",
-            entity_id=new_uuid(),
-            action="id_card.preflight.denied",
-            actor_id=current_user.id,
-            centre_id=None,
-            field="selection",
-            old_value={"centre_id": "<redacted>", "selection_count": len(body.ids)},
-            new_value=str(exc.detail),
-        )
-        db.commit()
-        raise
-    _validate_centre(db, body.centre_id)
-    try:
-        id_card_paper_print.validate_paper_print_preflight(db, centre_id=body.centre_id)
-    except HTTPException:
-        _record_failed_operation(
-            db,
-            action="id_card.preflight.failed",
-            actor_id=current_user.id,
-            centre_id=body.centre_id,
-            old_value={"selection_count": len(body.ids)},
-            reason="template_validation_failed",
-        )
-        raise
-    resolution = resolve_sevadar_selection(
-        db,
-        centre_id=body.centre_id,
-        ids=body.ids,
-        require_active=True,
-    )
-    preflight = id_card_paper_print.preflight_paper_print_selection(
-        db,
-        centre_id=body.centre_id,
-        sevadar_ids=resolution.included_ids,
-    )
-    excluded = [BulkExclusion(**public_exclusion(item)) for item in resolution.exclusions]
-    eligible_ids: list[str] = []
-    warnings: dict[str, list[str]] = {"missing_qr": []}
-    for item in preflight:
-        if item["eligible"]:
-            eligible_ids.append(item["sevadar_id"])
-            if not item["has_active_qr"]:
-                warnings["missing_qr"].append(item["sevadar_id"])
-        else:
-            excluded.append(BulkExclusion(id=item["sevadar_id"], reason=item["reason"]))
-    selection_revision = id_card_paper_print.paper_print_selection_revision(
-        db,
-        centre_id=body.centre_id,
-        sevadar_ids=eligible_ids,
-        preflight=[item for item in preflight if item["eligible"]],
-    )
-    exclusion_reasons = Counter(item.reason for item in excluded)
-    audit_service.record_audit(
-        db,
-        entity_type="id_card_preflight",
-        entity_id=new_uuid(),
-        action="id_card.preflight",
-        actor_id=current_user.id,
-        centre_id=body.centre_id,
-        field="selection",
-        old_value=compact_selection_manifest(resolution.manifest()),
-        new_value={
-            "eligible_count": len(eligible_ids),
-            "excluded_count": len(excluded),
-            "excluded_reasons": dict(exclusion_reasons),
-            "selection_revision": selection_revision,
-        },
-    )
-    db.commit()
-    return CardPreflightResponse(
-        centre_id=body.centre_id,
-        requested_count=len(body.ids),
-        eligible_ids=eligible_ids,
-        excluded=excluded,
-        warnings={key: value for key, value in warnings.items() if value},
-        selection_revision=selection_revision,
     )

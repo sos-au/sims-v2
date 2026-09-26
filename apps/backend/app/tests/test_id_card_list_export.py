@@ -83,7 +83,6 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         "/api/v1/id-cards",
         json={
             "sevadar_id": alpha.id,
-            "initial_status": "READY",
             "comments": "+note",
         },
     )
@@ -91,7 +90,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
 
     created_b = authz_client.post(
         "/api/v1/id-cards",
-        json={"sevadar_id": beta.id, "initial_status": "DRAFT", "comments": "permanent card"},
+        json={"sevadar_id": beta.id, "comments": "permanent card"},
     )
     assert created_b.status_code == 201, created_b.text
 
@@ -101,7 +100,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     authz_client.set_user(other_admin)
     created_o = authz_client.post(
         "/api/v1/id-cards",
-        json={"sevadar_id": other_sd.id, "initial_status": "DRAFT"},
+        json={"sevadar_id": other_sd.id},
     )
     assert created_o.status_code == 201, created_o.text
 
@@ -152,7 +151,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     by_name = {r[4]: r for r in rows}
     assert by_name["'=Asha"][0] == "IDC-SVD-IDC-000001"
     assert by_name["'=Asha"][6] == centre.name
-    assert by_name["'=Asha"][7] == "READY"
+    assert by_name["'=Asha"][7] == "DRAFT"
     assert by_name["'=Asha"][12] == "IDC-SVD-IDC-000001"
     assert by_name["'=Asha"][14] == "'+note"
     assert by_name["Beta"][0] == "IDC-SVD-IDC-000002"

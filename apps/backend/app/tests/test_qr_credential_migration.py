@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,14 +14,26 @@ from alembic.config import Config
 from sqlalchemy import event, text
 from sqlmodel import Session, create_engine
 
+from app.core.config import Settings
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
-from app.services.qr_credentials import digest_token
 from app.tests.conftest import _run_migrations
 
 pytestmark = [pytest.mark.integration, pytest.mark.migration]
 
+_LEGACY_MIGRATION_SECRET = "legacy-migration-test-secret"
 
-def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
+
+def _legacy_migration_digest(token: str) -> str:
+    return hmac.new(
+        _LEGACY_MIGRATION_SECRET.encode("utf-8"),
+        token.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def test_qr_migration_hashes_current_and_legacy_tokens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db_url = f"sqlite:///{tmp_path / 'qr-credentials.db'}"
     _run_migrations(db_url, "0053_utc_datetime_authority")
     previous_db_url = os.environ.get("DB_URL")
@@ -70,6 +84,8 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
 
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
+        # Revision 0054 is frozen and needs its historical secret for populated data.
+        monkeypatch.setattr(Settings, "SECRET_KEY", _LEGACY_MIGRATION_SECRET, raising=False)
         command.upgrade(config, "head")
 
         engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
@@ -99,8 +115,8 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
             os.environ["DB_URL"] = previous_db_url
 
     by_digest = {row[2]: row for row in rows}
-    previous = by_digest[digest_token("previous-token")]
-    current = by_digest[digest_token("current-token")]
+    previous = by_digest[_legacy_migration_digest("previous-token")]
+    current = by_digest[_legacy_migration_digest("current-token")]
     assert {row[0] for row in rows} == {"OPAQUE", "LEGACY"}
     assert previous[1] == "REPLACED"
     assert current[0] == "LEGACY"
@@ -110,7 +126,7 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
     assert "previous_qr_code" not in columns
     assert aliases == [
         ("CARD_CODE", "current-token"),
-        ("CARD_CODE_DIGEST", digest_token("current-token")),
+        ("CARD_CODE_DIGEST", _legacy_migration_digest("current-token")),
     ]
     assert {
         "trg_sevadar_updated_at",
@@ -119,7 +135,9 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
     } <= triggers
 
 
-def test_qr_migration_rejects_cross_owner_digest(tmp_path: Path) -> None:
+def test_qr_migration_rejects_cross_owner_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db_url = f"sqlite:///{tmp_path / 'qr-collision.db'}"
     _run_migrations(db_url, "0053_utc_datetime_authority")
     previous_db_url = os.environ.get("DB_URL")
@@ -171,6 +189,7 @@ def test_qr_migration_rejects_cross_owner_digest(tmp_path: Path) -> None:
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
         with pytest.raises(RuntimeError, match="belongs to another sevadar"):
+            monkeypatch.setattr(Settings, "SECRET_KEY", _LEGACY_MIGRATION_SECRET, raising=False)
             command.upgrade(config, "head")
     finally:
         if previous_db_url is None:

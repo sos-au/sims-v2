@@ -1673,24 +1673,6 @@
         "title": "Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post",
         "type": "object"
       },
-      "BulkExclusion": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "reason"
-        ],
-        "title": "BulkExclusion",
-        "type": "object"
-      },
       "BulkOperationError": {
         "properties": {
           "detail": {
@@ -1764,61 +1746,6 @@
           "name"
         ],
         "title": "CallerRef",
-        "type": "object"
-      },
-      "CardPreflightResponse": {
-        "properties": {
-          "centre_id": {
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "eligible_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Eligible Ids",
-            "type": "array"
-          },
-          "excluded": {
-            "items": {
-              "$ref": "#/components/schemas/BulkExclusion"
-            },
-            "title": "Excluded",
-            "type": "array"
-          },
-          "handoff_url": {
-            "default": "/id-cards/print",
-            "title": "Handoff Url",
-            "type": "string"
-          },
-          "requested_count": {
-            "title": "Requested Count",
-            "type": "integer"
-          },
-          "selection_revision": {
-            "title": "Selection Revision",
-            "type": "string"
-          },
-          "warnings": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "title": "Warnings",
-            "type": "object"
-          }
-        },
-        "required": [
-          "centre_id",
-          "requested_count",
-          "eligible_ids",
-          "excluded",
-          "warnings",
-          "selection_revision"
-        ],
-        "title": "CardPreflightResponse",
         "type": "object"
       },
       "CatalogItem": {
@@ -5729,109 +5656,6 @@
         "title": "HouseholdSangat",
         "type": "object"
       },
-      "IdCardBatchRead": {
-        "properties": {
-          "batch_number": {
-            "title": "Batch Number",
-            "type": "string"
-          },
-          "centre_id": {
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "item_count": {
-            "title": "Item Count",
-            "type": "integer"
-          },
-          "output_checksum": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Checksum"
-          },
-          "output_format": {
-            "$ref": "#/components/schemas/IdCardOutputFormat"
-          },
-          "placeholder_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Placeholder Reason"
-          },
-          "placeholder_sevadar_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Placeholder Sevadar Ids",
-            "type": "array"
-          },
-          "selected_sevadar_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Selected Sevadar Ids",
-            "type": "array"
-          },
-          "status": {
-            "$ref": "#/components/schemas/IdCardBatchStatus"
-          },
-          "template_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Template Version"
-          },
-          "warning_count": {
-            "title": "Warning Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "centre_id",
-          "batch_number",
-          "status",
-          "output_format",
-          "item_count",
-          "warning_count",
-          "created_at"
-        ],
-        "title": "IdCardBatchRead",
-        "type": "object"
-      },
-      "IdCardBatchStatus": {
-        "enum": [
-          "DRAFT",
-          "OUTPUT_GENERATED",
-          "OUTPUT_FAILED"
-        ],
-        "title": "IdCardBatchStatus",
-        "type": "string"
-      },
       "IdCardBulkTransition": {
         "properties": {
           "card_ids": {
@@ -5844,6 +5668,16 @@
             "minItems": 1,
             "title": "Card Ids",
             "type": "array"
+          },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdCardHandoverBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "maxLength": 500,
@@ -5892,10 +5726,6 @@
               }
             ],
             "title": "Comments"
-          },
-          "initial_status": {
-            "$ref": "#/components/schemas/IdCardStatus",
-            "default": "DRAFT"
           },
           "qr_credential_id": {
             "anyOf": [
@@ -6189,17 +6019,11 @@
       "IdCardEventType": {
         "enum": [
           "ISSUED",
-          "MARKED_READY",
           "MARKED_PRINTED",
-          "PRINT_FAILED",
-          "DISTRIBUTION_STARTED",
           "HANDED_OVER",
-          "EXPIRED",
           "REVOKED",
-          "VOIDED",
           "RETURNED",
           "DAMAGED",
-          "REPLACED",
           "COMMENT"
         ],
         "title": "IdCardEventType",
@@ -6257,14 +6081,6 @@
         ],
         "title": "IdCardListResponse",
         "type": "object"
-      },
-      "IdCardOutputFormat": {
-        "enum": [
-          "PAPER_PDF",
-          "BADGY_XLSX"
-        ],
-        "title": "IdCardOutputFormat",
-        "type": "string"
       },
       "IdCardRead": {
         "properties": {
@@ -6468,175 +6284,14 @@
       "IdCardStatus": {
         "enum": [
           "DRAFT",
-          "READY",
           "PRINTED",
-          "PRINT_FAILED",
-          "DISTRIBUTION_PENDING",
           "ACTIVE",
           "DAMAGED",
           "REVOKED",
-          "REPLACED",
-          "RETURNED",
-          "VOID"
+          "RETURNED"
         ],
         "title": "IdCardStatus",
         "type": "string"
-      },
-      "IdCardTemplateCreate": {
-        "properties": {
-          "badgy_barcode_template": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Badgy Barcode Template",
-            "type": "string"
-          },
-          "badgy_local_root": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Badgy Local Root",
-            "type": "string"
-          },
-          "card_id_column": {
-            "default": "Text5",
-            "enum": [
-              "Text4",
-              "Text5"
-            ],
-            "title": "Card Id Column",
-            "type": "string"
-          },
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "return_address_label": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Return Address Label",
-            "type": "string"
-          },
-          "sos_label": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Sos Label",
-            "type": "string"
-          },
-          "version": {
-            "maxLength": 32,
-            "minLength": 2,
-            "title": "Version",
-            "type": "string"
-          }
-        },
-        "required": [
-          "centre_id",
-          "version",
-          "sos_label",
-          "return_address_label",
-          "badgy_barcode_template",
-          "badgy_local_root"
-        ],
-        "title": "IdCardTemplateCreate",
-        "type": "object"
-      },
-      "IdCardTemplateRead": {
-        "properties": {
-          "approved_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved At"
-          },
-          "approved_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved By"
-          },
-          "badgy_barcode_template": {
-            "title": "Badgy Barcode Template",
-            "type": "string"
-          },
-          "badgy_local_root": {
-            "title": "Badgy Local Root",
-            "type": "string"
-          },
-          "card_id_column": {
-            "title": "Card Id Column",
-            "type": "string"
-          },
-          "centre_id": {
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "is_approved": {
-            "title": "Is Approved",
-            "type": "boolean"
-          },
-          "owner_user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner User Id"
-          },
-          "return_address_label": {
-            "title": "Return Address Label",
-            "type": "string"
-          },
-          "sos_label": {
-            "title": "Sos Label",
-            "type": "string"
-          },
-          "template_key": {
-            "title": "Template Key",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "centre_id",
-          "template_key",
-          "version",
-          "sos_label",
-          "return_address_label",
-          "badgy_barcode_template",
-          "badgy_local_root",
-          "card_id_column",
-          "is_approved",
-          "is_active"
-        ],
-        "title": "IdCardTemplateRead",
-        "type": "object"
       },
       "IdCardTransition": {
         "properties": {
@@ -7711,141 +7366,8 @@
         "title": "MonthCount",
         "type": "object"
       },
-      "PaperPrintCandidate": {
-        "properties": {
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
-          "gender": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gender"
-          },
-          "has_active_qr": {
-            "default": false,
-            "title": "Has Active Qr",
-            "type": "boolean"
-          },
-          "has_photo": {
-            "default": false,
-            "title": "Has Photo",
-            "type": "boolean"
-          },
-          "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
-          },
-          "photo_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Photo Url"
-          },
-          "sevadar_human_ref": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sevadar Human Ref"
-          },
-          "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
-          },
-          "simsv1_sevadar_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Sevadar Id"
-          }
-        },
-        "required": [
-          "sevadar_id"
-        ],
-        "title": "PaperPrintCandidate",
-        "type": "object"
-      },
-      "PaperPrintCandidateList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PaperPrintCandidate"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total",
-          "items"
-        ],
-        "title": "PaperPrintCandidateList",
-        "type": "object"
-      },
       "PaperPrintRequest": {
         "properties": {
-          "batch_id": {
-            "anyOf": [
-              {
-                "maxLength": 36,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Batch Id"
-          },
           "centre_id": {
             "maxLength": 36,
             "minLength": 1,
@@ -7877,19 +7399,6 @@
             "default": true,
             "title": "Require Photo",
             "type": "boolean"
-          },
-          "selection_revision": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Selection Revision"
           },
           "sevadar_ids": {
             "items": {
@@ -20112,66 +19621,6 @@
         ]
       }
     },
-    "/api/v1/id-cards/batches": {
-      "get": {
-        "operationId": "list_print_batches_api_v1_id_cards_batches_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/IdCardBatchRead"
-                  },
-                  "title": "Response List Print Batches Api V1 Id Cards Batches Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Print Batches",
-        "tags": [
-          "id-cards"
-        ]
-      }
-    },
     "/api/v1/id-cards/bulk-transition": {
       "post": {
         "operationId": "bulk_transition_cards_api_v1_id_cards_bulk_transition_post",
@@ -20368,219 +19817,6 @@
           }
         },
         "summary": "Paper Print",
-        "tags": [
-          "id-cards"
-        ]
-      }
-    },
-    "/api/v1/id-cards/print-candidates": {
-      "get": {
-        "operationId": "list_print_candidates_api_v1_id_cards_print_candidates_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 100,
-              "maximum": 500,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaperPrintCandidateList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Print Candidates",
-        "tags": [
-          "id-cards"
-        ]
-      }
-    },
-    "/api/v1/id-cards/templates": {
-      "get": {
-        "operationId": "list_id_card_templates_api_v1_id_cards_templates_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/IdCardTemplateRead"
-                  },
-                  "title": "Response List Id Card Templates Api V1 Id Cards Templates Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Id Card Templates",
-        "tags": [
-          "id-cards"
-        ]
-      },
-      "post": {
-        "operationId": "create_id_card_template_api_v1_id_cards_templates_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdCardTemplateCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdCardTemplateRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Id Card Template",
-        "tags": [
-          "id-cards"
-        ]
-      }
-    },
-    "/api/v1/id-cards/templates/{template_id}/approve": {
-      "post": {
-        "operationId": "approve_id_card_template_api_v1_id_cards_templates__template_id__approve_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "template_id",
-            "required": true,
-            "schema": {
-              "title": "Template Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdCardTemplateRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Approve Id Card Template",
         "tags": [
           "id-cards"
         ]
@@ -26881,54 +26117,6 @@
           }
         },
         "summary": "Export Selected Sevadar Csv"
-      }
-    },
-    "/api/v1/sevadars/bulk/id-card-preflight": {
-      "post": {
-        "operationId": "preflight_selected_id_cards_api_v1_sevadars_bulk_id_card_preflight_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BulkSelectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CardPreflightResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkOperationError"
-                }
-              }
-            },
-            "description": "ID-card read permission denied"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkOperationError"
-                }
-              }
-            },
-            "description": "Invalid bulk selection"
-          }
-        },
-        "summary": "Preflight Selected Id Cards"
       }
     },
     "/api/v1/sevadars/bulk/profile-export": {

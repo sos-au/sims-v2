@@ -23,7 +23,6 @@ MAX_BACKUP_FILES = 100_000
 MAX_BACKUP_MEMBERS = MAX_BACKUP_FILES * 4
 MAX_BACKUP_BYTES = 100 * 1024 * 1024 * 1024
 MAX_ARCHIVE_BYTES = MAX_BACKUP_BYTES
-_SECRET_MEMBER = "runtime/application-secret"
 _MANIFEST_MEMBER = "backup-manifest.json"
 
 
@@ -360,18 +359,8 @@ def _verify_root(root: Path, expected_schema_revision: str | None = None) -> dic
         directory = root / required_directory
         if directory.is_symlink() or not directory.is_dir():
             raise BackupError("backup payload is missing required state")
-    if actual != expected or "database.sqlite" not in expected or _SECRET_MEMBER not in expected:
+    if actual != expected or "database.sqlite" not in expected:
         raise BackupError("backup manifest does not describe complete contents")
-    secret_path = root / _SECRET_MEMBER
-    try:
-        secret = secret_path.read_bytes()
-        if not secret:
-            raise BackupError("backup application secret is empty")
-        if b"\n" in secret or b"\r" in secret:
-            raise BackupError("backup application secret contains a newline")
-        secret.decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise BackupError("backup application secret is not valid UTF-8") from error
     database = root / "database.sqlite"
     try:
         ensure_supported_sqlite()
@@ -432,7 +421,6 @@ def create_server_backup(
     passphrase: str | bytes | Path,
     *,
     evidence_dir: Path,
-    app_secret: str | bytes | Path,
     app_revision: str = "unknown",
     schema_revision: str | None = None,
     image_revision: str | None = None,
@@ -461,14 +449,6 @@ def create_server_backup(
     except (OSError, RuntimeError, sqlite3.Error) as error:
         raise BackupError("current database could not be checkpointed") from error
     schema_revision = _check_schema(database, schema_revision)
-    if isinstance(app_secret, Path):
-        secret = app_secret.read_bytes()
-    elif isinstance(app_secret, str):
-        secret = app_secret.encode("utf-8")
-    else:
-        secret = app_secret
-    if not secret:
-        raise BackupError("application secret is empty")
     password = _password(passphrase)
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -493,12 +473,6 @@ def create_server_backup(
                 os.fsync(stream.fileno())
             _copy_tree(Path(media_dir), root / "media", "media", required=True)
             _copy_tree(evidence_dir, root / "evidence", "retained evidence", required=True)
-            secret_path = root / _SECRET_MEMBER
-            secret_path.parent.mkdir(parents=True, exist_ok=True)
-            secret_path.write_bytes(secret)
-            secret_path.chmod(0o600)
-            with secret_path.open("rb") as stream:
-                os.fsync(stream.fileno())
             records = _records(root)
             _validate_manifest_limits(
                 {"files": records},
@@ -673,41 +647,6 @@ def _fsync_tree(root: Path) -> None:
             os.close(fd)
 
 
-def _replace_secret(env_file: Path, secret: bytes, temporary: Path) -> None:
-    if env_file.is_symlink() or not env_file.is_file():
-        raise BackupError("application environment file is unsafe")
-    lines = env_file.read_text(encoding="utf-8").splitlines(keepends=True)
-    replaced = False
-    output: list[str] = []
-    try:
-        value = secret.decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise BackupError("application secret is not valid UTF-8") from error
-    if "\n" in value or "\r" in value:
-        raise BackupError("application secret contains a newline")
-    for line in lines:
-        if line.startswith("SIMS_SECRET_KEY="):
-            newline = "\n" if line.endswith("\n") else ""
-            output.append(f"SIMS_SECRET_KEY={value}{newline}")
-            replaced = True
-        else:
-            output.append(line)
-    if not replaced:
-        raise BackupError("application environment has no SIMS_SECRET_KEY")
-    if temporary.is_symlink() or (temporary.exists() and not temporary.is_file()):
-        raise BackupError("temporary environment file is unsafe")
-    temporary.write_text("".join(output), encoding="utf-8")
-    temporary.chmod(0o600)
-    with temporary.open("rb") as stream:
-        os.fsync(stream.fileno())
-    os.replace(temporary, env_file)
-    fd = os.open(env_file.parent, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def restore_server_backup(
     archive: Path,
     database: Path,
@@ -715,7 +654,6 @@ def restore_server_backup(
     evidence_dir: Path,
     passphrase: str | bytes | Path,
     *,
-    env_file: Path | None = None,
     expected_schema_revision: str | None = None,
     expected_image: str | None = None,
     max_backup_bytes: int | None = None,
@@ -728,27 +666,22 @@ def restore_server_backup(
     health_check: Callable[[], bool] | None = None,
     restart_services: Callable[[], None] | None = None,
 ) -> None:
-    """Atomically promote verified database, media, evidence and secret state."""
+    """Atomically promote verified database, media and evidence state."""
     archive = Path(archive)
     database = Path(database)
     media_dir = Path(media_dir)
     if evidence_dir is None:
         raise BackupError("evidence directory is required")
     evidence_dir = Path(evidence_dir)
-    env_file = Path(env_file) if env_file is not None else None
     _validate_path(archive, "backup archive")
     _validate_path(archive.parent, "backup archive parent", directory=True)
     _validate_path(database, "database")
     _validate_path(media_dir, "media directory", directory=True)
     if evidence_dir is not None:
         _validate_path(evidence_dir, "evidence directory", directory=True)
-    if env_file is not None:
-        _validate_path(env_file, "environment file")
     targets = [archive, database, media_dir]
     if evidence_dir is not None:
         targets.append(evidence_dir)
-    if env_file is not None:
-        targets.append(env_file)
     for index, left in enumerate(targets):
         for right in targets[index + 1 :]:
             if left == right or left in right.parents or right in left.parents:
@@ -849,8 +782,6 @@ def restore_server_backup(
         if evidence_dir is not None and staged_evidence is None:
             raise BackupError("evidence restore staging was not created")
         previous: list[tuple[Path | None, Path]] = []
-        secret_previous: bytes | None = None
-        secret_temporary: Path | None = None
         try:
             if database.is_symlink() or (database.exists() and not database.is_file()):
                 raise BackupError("current database is unsafe")
@@ -894,42 +825,11 @@ def restore_server_backup(
                     assert staged_evidence is not None
                     staged_evidence.replace(evidence_dir)
                     _fsync_parent(evidence_dir)
-            if env_file is not None:
-                if env_file.is_symlink() or not env_file.is_file():
-                    raise BackupError("application environment file is unsafe")
-                secret_previous = env_file.read_bytes()
-                descriptor, temporary_name = tempfile.mkstemp(
-                    prefix=f".{env_file.name}.restore-", dir=env_file.parent
-                )
-                os.close(descriptor)
-                secret_temporary = Path(temporary_name)
-                _replace_secret(
-                    env_file, (root / "root" / _SECRET_MEMBER).read_bytes(), secret_temporary
-                )
-                secret_temporary = None
             if restart_services is not None:
                 restart_services()
             if health_check is not None and not health_check():
                 raise BackupError("post-restore health check failed")
         except Exception as error:
-            if secret_temporary is not None:
-                secret_temporary.unlink(missing_ok=True)
-            if env_file is not None and secret_previous is not None:
-                descriptor, rollback_name = tempfile.mkstemp(
-                    prefix=f".{env_file.name}.rollback-", dir=env_file.parent
-                )
-                os.close(descriptor)
-                rollback_env = Path(rollback_name)
-                rollback_env.write_bytes(secret_previous)
-                rollback_env.chmod(0o600)
-                with rollback_env.open("rb") as stream:
-                    os.fsync(stream.fileno())
-                os.replace(rollback_env, env_file)
-                fd = os.open(env_file.parent, os.O_RDONLY)
-                try:
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
             service_rollback_error: Exception | None = None
             if restart_services is not None:
                 try:

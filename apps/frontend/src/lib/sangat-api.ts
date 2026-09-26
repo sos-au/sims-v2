@@ -83,7 +83,7 @@ export function useUpdateSangat(sangatId: string) {
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
     },
   });
 }
@@ -266,7 +266,6 @@ export function useAssignFamily(sangatId: string) {
       qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
       qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
       qc.invalidateQueries({ queryKey: queryKeys.familySuburbsAll });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }

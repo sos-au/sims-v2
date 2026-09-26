@@ -11,15 +11,15 @@ services:
       PUBLIC_APP_ORIGIN: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
       APP_ENV: development
       DB_URL: sqlite:////app/.local/${SIMS_E2E_SQLITE_DB_NAME:-sims-dev.db}
-      SECRET_KEY: local-development-only
+      SIMS_SKIP_SEED: ${SIMS_SKIP_SEED:-}
     volumes:
       - ./apps/backend:/app
-      - sqlite_data:/app/.local
+      - ./apps/backend/.local:/app/.local
     command: >
       sh -c "set -e;
       case \"$$DB_URL\" in sqlite*://*) uv run --locked python -m app.cli db dispose-retired-skills ;; esac;
       uv run --locked alembic upgrade head;
-      case \"$$DB_URL\" in sqlite:*) uv run --locked python -m app.cli seed demo ;; esac;
+      if [ -z \"$$SIMS_SKIP_SEED\" ]; then case \"$$DB_URL\" in sqlite:*) uv run --locked python -m app.cli seed demo ;; esac; fi;
       exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     healthcheck:
       test:
@@ -60,4 +60,3 @@ services:
 volumes:
   frontend_next:
   frontend_node_modules:
-  sqlite_data:
