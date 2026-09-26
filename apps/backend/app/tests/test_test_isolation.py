@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.cli import CliError, assert_disposable_sqlite, assert_test_database, main
-from app.core.config import Settings, settings
+from app.core.config import settings
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args, sqlite_journal_mode
 from app.tests.conftest import TEST_MEDIA_ROOT, _run_migrations, pytest_sessionfinish
 
@@ -111,12 +111,6 @@ def test_test_database_guard_accepts_runner_temp_path(tmp_path: Path, monkeypatc
     monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
 
     assert assert_test_database(f"sqlite:///{database_path}") == database_path
-
-
-@pytest.mark.runtime
-def test_production_secret_requires_diverse_characters():
-    with pytest.raises(ValueError, match="unique 32-character production secret"):
-        Settings(APP_ENV="production", SECRET_KEY="abcdefghijklmnop" * 2)
 
 
 @pytest.mark.integration

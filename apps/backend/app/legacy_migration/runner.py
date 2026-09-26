@@ -95,7 +95,6 @@ from app.models.database_centre import DatabaseCentre
 from app.models.migration_provenance import MigrationProvenance
 from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
 from app.services.identifiers import SIMSV1_STATE_PREFIXES
-from app.services.qr_credentials import digest_token
 
 
 class TargetError(ValueError):
@@ -659,26 +658,6 @@ def reconciliation_digest(session: Session) -> str:
     return digest.hexdigest()
 
 
-def _qr_digest_key_fingerprint() -> str:
-    return hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).hexdigest()
-
-
-def _verify_destination_qr_digest_key(expected: str | None) -> str:
-    expected = expected or os.getenv("DESTINATION_QR_DIGEST_KEY_FINGERPRINT")
-    if (
-        expected is None
-        or len(expected) != 64
-        or any(character not in "0123456789abcdef" for character in expected)
-    ):
-        raise RuntimeError(
-            "destination QR digest key fingerprint is required as 64 lowercase hex characters"
-        )
-    actual = _qr_digest_key_fingerprint()
-    if expected != actual:
-        raise RuntimeError("destination QR digest key fingerprint does not match migration key")
-    return expected
-
-
 def _verify_sevadar_reconciliation(
     source: sqlite3.Connection, session: Session, source_system: str
 ) -> None:
@@ -702,14 +681,14 @@ def _verify_sevadar_reconciliation(
         raise RuntimeError(
             f"sevadar QR source/target count mismatch: {source_qr_total} != {target_qr_total}"
         )
-    duplicate_digests = connection.execute(
+    duplicate_tokens = connection.execute(
         sa.text(
             'SELECT "token_digest" FROM "qr_credential" '
             'GROUP BY "token_digest" HAVING COUNT(*) <> 1'
         )
     ).fetchall()
-    if duplicate_digests:
-        raise RuntimeError("global QR digest must have exactly one target owner")
+    if duplicate_tokens:
+        raise RuntimeError("global QR token must have exactly one target owner")
     for source_id, token in source.execute(
         'SELECT "id", "qr_code" FROM "sevamgmt_sevadar" '
         'WHERE "qr_code" IS NOT NULL AND TRIM("qr_code") <> "" ORDER BY "id"'
@@ -740,7 +719,7 @@ def _verify_sevadar_reconciliation(
             or target_source_id != source_id
             or qr_sevadar_id != target_id
             or qr_centre_id != centre_id
-            or digest != digest_token(token)
+            or digest != token
         ):
             raise RuntimeError(f"source QR ownership reconciliation failed: {source_id}")
 
@@ -1098,7 +1077,7 @@ def _verify_cards_reconciliation(
             sa.text(
                 'SELECT COUNT(*) FROM "id_card" card '
                 'LEFT JOIN "qr_credential" qr ON qr.id = card.qr_credential_id '
-                "WHERE card.status NOT IN ('ACTIVE', 'DISTRIBUTION_PENDING') "
+                "WHERE card.status NOT IN ('ACTIVE', 'PRINTED') "
                 "OR card.active_key IS NULL OR card.active_key <> card.sevadar_id "
                 "OR qr.id IS NULL OR qr.sevadar_id <> card.sevadar_id "
                 "OR qr.centre_id <> card.centre_id"
@@ -1215,7 +1194,6 @@ def _candidate_manifest(
     root: Path,
     run_id: str,
     reconciliation: Mapping[str, Any],
-    qr_digest_key_fingerprint: str,
 ) -> Path:
     manifest = root / "candidate-manifest.json"
     database_digest = _checkpoint_and_digest(path)
@@ -1277,8 +1255,6 @@ def _candidate_manifest(
         "reconciliation_payload": semantic_payload,
         "media_sha256": media_digest,
         "media_file_count": media_count,
-        "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
-        "qr_digest_key_fingerprint": qr_digest_key_fingerprint,
         "artefacts": artefacts,
     }
     payload["candidate_digest"] = hashlib.sha256(
@@ -1508,7 +1484,6 @@ def _write_final_report(
     semantic_reconciliation = dict(reconciliation or {})
     payload: dict[str, object] = {
         "format": "legacy-final-report-v2",
-        "qr_digest_key_contract": "hmac-sha256:settings.SECRET_KEY",
         "status": "SUCCESS" if status in {RunStatus.SUCCEEDED, RunStatus.SEALED} else status.value,
         "stages": [
             {
@@ -1642,7 +1617,6 @@ def run_migration(
     source_config: SourceConfig | None = None,
     application_revision: str | None = None,
     decisions: tuple[dict[str, Any], ...] = (),
-    destination_qr_digest_key_fingerprint: str | None = None,
     archive_destination: Path | None = None,
     passphrase_file: Path | None = None,
     publish: bool = True,
@@ -1736,7 +1710,6 @@ def run_migration(
         stopped: StageResult | None = None
         blocked = False
         digest: str | None = None
-        qr_digest_key_fingerprint: str | None = None
         with open_source(source_db, config=config) as source:
             current_manifest, current_media_digest, _ = _source_manifest(
                 source_db, source_media, config
@@ -2037,12 +2010,6 @@ def run_migration(
                             "assignment_disposition_total": assignment_disposition_total,
                         }
                     else:
-                        if publish:
-                            qr_digest_key_fingerprint = _verify_destination_qr_digest_key(
-                                destination_qr_digest_key_fingerprint
-                            )
-                        else:
-                            qr_digest_key_fingerprint = "rehearsal-no-publication"
                         _verify_sevadar_reconciliation(source, session, source_system)
                         if not _verify_operations_reconciliation(source, session, ledger):
                             blocked = True
@@ -2230,9 +2197,7 @@ def run_migration(
             reconciliation=final_reconciliation,
             counts=report_counts,
         )
-        candidate = _candidate_manifest(
-            target, run_root, run_id, final_reconciliation, qr_digest_key_fingerprint
-        )
+        candidate = _candidate_manifest(target, run_root, run_id, final_reconciliation)
         published_media = False
         published_target = False
         try:

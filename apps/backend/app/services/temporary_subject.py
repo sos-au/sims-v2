@@ -3,20 +3,16 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import secrets
-from base64 import urlsafe_b64encode
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from cryptography.fernet import Fernet
 from fastapi import HTTPException, status
 from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.core.config import settings
 from app.core.time import as_utc, centre_timezone, utc_now
 from app.models.attendance import (
     AttendanceCaptureMethod,
@@ -53,27 +49,8 @@ def _display_code() -> str:
     return f"T{secrets.token_hex(3).upper()}"
 
 
-def _bearer_digest(token: str) -> str:
-    return hmac.new(
-        settings.SECRET_KEY.encode("utf-8"), token.encode("utf-8"), hashlib.sha256
-    ).hexdigest()
-
-
-def _legacy_bearer_digest(token: str) -> str:
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def _operation_cipher() -> Fernet:
-    key = urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest())
-    return Fernet(key)
-
-
-def _encrypt_operation_token(token: str) -> str:
-    return _operation_cipher().encrypt(token.encode("utf-8")).decode("ascii")
-
-
-def _decrypt_operation_token(ciphertext: str) -> str:
-    return _operation_cipher().decrypt(ciphertext.encode("ascii")).decode("utf-8")
+def _sha256_digest(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _replay_issue_operation(
@@ -108,7 +85,7 @@ def _replay_issue_operation(
     return TemporaryCardIssueResponse(
         subject=_to_record(db, subject, active_card=assignment),
         display_code=result["display_code"],
-        bearer_token=_decrypt_operation_token(result["bearer_token_ciphertext"]),
+        bearer_token=result["bearer_token_ciphertext"],
         attendance_id=result.get("attendance_id"),
         assignment_id=assignment.id,
         replayed=True,
@@ -247,8 +224,7 @@ def issue_temporary_card(
     actor_id: str,
 ) -> TemporaryCardIssueResponse:
     operation_key = body.idempotency_key
-    operation_digest = _bearer_digest(operation_key) if operation_key else None
-    operation_legacy_digest = _legacy_bearer_digest(operation_key) if operation_key else None
+    operation_digest = _sha256_digest(operation_key) if operation_key else None
     payload = json.dumps(
         {
             "subject_id": subject_id,
@@ -259,8 +235,7 @@ def issue_temporary_card(
         },
         sort_keys=True,
     )
-    payload_hash = _bearer_digest(payload)
-    legacy_payload_hash = _legacy_bearer_digest(payload)
+    payload_hash = _sha256_digest(payload)
     legacy_payload = json.dumps(
         {
             "subject_id": subject_id,
@@ -269,10 +244,7 @@ def issue_temporary_card(
         },
         sort_keys=True,
     )
-    legacy_shape_payload_hashes = {
-        _bearer_digest(legacy_payload),
-        _legacy_bearer_digest(legacy_payload),
-    }
+    legacy_shape_payload_hashes = {_sha256_digest(legacy_payload)}
     subject = db.exec(
         select(TemporaryAttendanceSubject)
         .where(TemporaryAttendanceSubject.id == subject_id)
@@ -290,9 +262,7 @@ def issue_temporary_card(
             .where(
                 TemporaryCardOperation.centre_id == body.centre_id,
                 TemporaryCardOperation.operation_kind == "ISSUE",
-                TemporaryCardOperation.idempotency_key_digest.in_(
-                    (operation_digest, operation_legacy_digest)
-                ),
+                TemporaryCardOperation.idempotency_key_digest == operation_digest,
             )
             .with_for_update()
         ).first()
@@ -305,7 +275,6 @@ def issue_temporary_card(
                 actor_id=actor_id,
                 payload_hashes={
                     payload_hash,
-                    legacy_payload_hash,
                     *legacy_shape_payload_hashes,
                 },
             )
@@ -364,12 +333,12 @@ def issue_temporary_card(
         centre_id=body.centre_id,
         temporary_subject_id=subject_id,
         display_code=display,
-        bearer_digest=_bearer_digest(bearer),
+        bearer_digest=bearer,
         status=TemporaryCardStatus.ASSIGNED.value,
         assigned_from=now,
         event_id=body.event_id,
         session_key=body.session_key,
-        bearer_nonce_digest=_bearer_digest(bearer),
+        bearer_nonce_digest=bearer,
         expires_at=now + TEMPORARY_CARD_TTL,
         created_by=actor_id,
         updated_by=actor_id,
@@ -384,9 +353,7 @@ def issue_temporary_card(
                 select(TemporaryCardOperation).where(
                     TemporaryCardOperation.centre_id == body.centre_id,
                     TemporaryCardOperation.operation_kind == "ISSUE",
-                    TemporaryCardOperation.idempotency_key_digest.in_(
-                        (operation_digest, operation_legacy_digest)
-                    ),
+                    TemporaryCardOperation.idempotency_key_digest == operation_digest,
                 )
             ).first()
             if replay is not None:
@@ -400,7 +367,6 @@ def issue_temporary_card(
                         actor_id=actor_id,
                         payload_hashes={
                             payload_hash,
-                            legacy_payload_hash,
                             *legacy_shape_payload_hashes,
                         },
                     )
@@ -463,7 +429,7 @@ def issue_temporary_card(
                     {
                         "assignment_id": assignment.id,
                         "display_code": display,
-                        "bearer_token_ciphertext": _encrypt_operation_token(bearer),
+                        "bearer_token_ciphertext": bearer,
                         "attendance_id": attendance_id,
                     },
                     sort_keys=True,
@@ -482,9 +448,7 @@ def issue_temporary_card(
                 select(TemporaryCardOperation).where(
                     TemporaryCardOperation.centre_id == body.centre_id,
                     TemporaryCardOperation.operation_kind == "ISSUE",
-                    TemporaryCardOperation.idempotency_key_digest.in_(
-                        (operation_digest, operation_legacy_digest)
-                    ),
+                    TemporaryCardOperation.idempotency_key_digest == operation_digest,
                 )
             ).first()
             if replay is not None:
@@ -496,7 +460,6 @@ def issue_temporary_card(
                     actor_id=actor_id,
                     payload_hashes={
                         payload_hash,
-                        legacy_payload_hash,
                         *legacy_shape_payload_hashes,
                     },
                 )
@@ -524,11 +487,9 @@ def resolve_temporary_bearer(
     include_sensitive: bool = True,
 ) -> TemporarySubjectRecord:
     _validate_event_scope(db, centre_id=centre_id, event_id=event_id, not_found=True)
-    digest = _bearer_digest(bearer_token)
-    legacy_digest = _legacy_bearer_digest(bearer_token)
     row = db.exec(
         select(TemporaryCardAssignment).where(
-            TemporaryCardAssignment.bearer_digest.in_((digest, legacy_digest)),
+            TemporaryCardAssignment.bearer_digest == bearer_token,
             TemporaryCardAssignment.centre_id == centre_id,
             TemporaryCardAssignment.event_id == event_id,
             TemporaryCardAssignment.session_key == session_key,
@@ -575,15 +536,13 @@ def check_in_temporary_subject(
                 detail="Bearer check-in requires event_id and session_key",
             )
         _validate_event_scope(db, centre_id=centre_id, event_id=event_id)
-        digest = _bearer_digest(bearer_token)
-        legacy_digest = _legacy_bearer_digest(bearer_token)
         bearer_assignment = db.exec(
             select(TemporaryCardAssignment).where(
                 TemporaryCardAssignment.temporary_subject_id == subject_id,
                 TemporaryCardAssignment.centre_id == centre_id,
                 TemporaryCardAssignment.event_id == event_id,
                 TemporaryCardAssignment.session_key == session_key,
-                TemporaryCardAssignment.bearer_digest.in_((digest, legacy_digest)),
+                TemporaryCardAssignment.bearer_digest == bearer_token,
                 TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
                 TemporaryCardAssignment.expires_at > utc_now(),
             )
@@ -651,7 +610,7 @@ def check_in_temporary_subject(
             update(TemporaryCardAssignment)
             .where(
                 TemporaryCardAssignment.id == bearer_assignment.id,
-                TemporaryCardAssignment.bearer_nonce_digest.in_((digest, legacy_digest)),
+                TemporaryCardAssignment.bearer_nonce_digest == bearer_token,
                 TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
                 TemporaryCardAssignment.expires_at > utc_now(),
             )

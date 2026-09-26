@@ -47,7 +47,6 @@ from app.models.sevadar import (
 )
 from app.services.headshots import HEADSHOT_VARIANTS, headshot_variant_bytes
 from app.services.identifiers import format_simsv1_card_id
-from app.services.qr_credentials import digest_token
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
 _LANGUAGE_TABLE = "sevamgmt_sevadar_languages"
@@ -622,7 +621,7 @@ def _preflight(
 ) -> tuple[dict[Any, tuple[str, ...]], dict[Any, SourceRef]]:
     issues: dict[Any, list[str]] = {}
     card_ids: dict[str, Any] = {}
-    digests: dict[str, Any] = {}
+    tokens: dict[str, Any] = {}
     row_count = 0
 
     def mark(source_id: Any, reason: str) -> None:
@@ -660,18 +659,17 @@ def _preflight(
                 mark(source_id, "legacy displayed identifier already exists")
             token = _token(values)
             if token is not None:
-                digest = digest_token(token)
-                previous = digests.setdefault(digest, source_id)
+                previous = tokens.setdefault(token, source_id)
                 if previous != source_id:
-                    mark(source_id, "global QR digest collides")
-                    mark(previous, "global QR digest collides")
+                    mark(source_id, "global QR token collides")
+                    mark(previous, "global QR token collides")
                 if (
                     session.exec(
-                        select(QrCredential).where(QrCredential.token_digest == digest)
+                        select(QrCredential).where(QrCredential.token_digest == token)
                     ).first()
                     is not None
                 ):
-                    mark(source_id, "global QR digest already exists")
+                    mark(source_id, "global QR token already exists")
             person_id = values.get("person_id")
             if person_id is None:
                 mark(source_id, "source person ID is missing")
@@ -1066,7 +1064,7 @@ def migrate_sevadars(
                                 id=str(context.target_id("qr_credential", source_id)),
                                 sevadar_id=target_id,
                                 centre_id=sangat.centre_id,
-                                token_digest=digest_token(token),
+                                token_digest=token,
                                 kind=QrCredentialKind.LEGACY,
                                 status=QrCredentialStatus.ACTIVE,
                                 issued_at=created_at,

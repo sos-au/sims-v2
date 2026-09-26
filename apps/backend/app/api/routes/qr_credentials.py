@@ -52,7 +52,6 @@ from app.services.qr_credentials import (
     QrCredentialNotFound,
     check_actor_resolution_rate_limit,
     check_resolution_rate_limit,
-    digest_token,
     resolve_qr_credential,
     revoke_qr_credentials,
 )
@@ -66,9 +65,7 @@ def _preview_credential(
     """Resolve a token for preview at home or an accessible placement centre."""
     from app.services.sevadar_centre import has_active_placement, sevadar_home_centre_id
 
-    candidates = db.exec(
-        select(QrCredential).where(QrCredential.token_digest == digest_token(token))
-    ).all()
+    candidates = db.exec(select(QrCredential).where(QrCredential.token_digest == token)).all()
     for candidate in candidates:
         home = sevadar_home_centre_id(db, candidate.sevadar_id) or candidate.centre_id
         centres: list[str] = [home]

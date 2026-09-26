@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import difflib
 import hashlib
-import hmac
 import io
 import json
 from datetime import UTC, datetime, timedelta
@@ -17,7 +16,6 @@ from sqlalchemy import and_, exists, or_, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.core.config import settings
 from app.core.time import as_utc, centre_timezone, utc_now
 from app.models.attendance import (
     AttendanceCaptureMethod,
@@ -94,7 +92,7 @@ def _hash(value: Any) -> str:
 
 def _purged_digest(scope: str, value: str) -> str:
     message = f"{scope}:{value}".encode("utf-8")
-    return hmac.new(settings.SECRET_KEY.encode("utf-8"), message, hashlib.sha256).hexdigest()
+    return hashlib.sha256(message).hexdigest()
 
 
 def _normalise_text(value: str | None) -> str:

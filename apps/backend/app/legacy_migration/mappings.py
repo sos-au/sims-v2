@@ -319,7 +319,7 @@ def _approved_role_rows() -> dict[str, tuple[str, str, tuple[str, ...]]]:
 
 _ALLOWED_TRANSFORMS = frozenset(
     {
-        "qr_digest",
+        "qr_token",
         "language_lookup",
         "code_lookup:Gender",
         "code_lookup:Title",
@@ -427,7 +427,7 @@ _REVIEWED_HANDLERS = {
         "phone",
     ),
     ("sevamgmt_sevadar", "status_id"): ("code_lookup:Status", "sevadar", "status"),
-    ("sevamgmt_sevadar", "qr_code"): ("qr_digest", "qr_credential", "token_digest"),
+    ("sevamgmt_sevadar", "qr_code"): ("qr_token", "qr_credential", "token_digest"),
     ("sevamgmt_sevadar_languages", "codes_id"): (
         "language_lookup",
         "sevadar_language",

@@ -20,6 +20,7 @@ from app.models.attendance_intake import (
     TemporarySubjectAttendance,
     TemporarySubjectCreate,
 )
+from app.models.attendance_reconciliation import TemporaryCardOperation
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import (
@@ -475,7 +476,7 @@ def test_temporary_subject_and_card_persist_source_and_session_scope(
         centre_id=centre.id,
         event_id="event-7",
         session_key="session-7",
-        idempotency_key="temporary-card-scope-1",
+        idempotency_key="k" * 128,
     )
     issued = temp_service.issue_temporary_card(
         migrated_session, subject_id=subject.id, body=request, actor_id=actor
@@ -483,6 +484,14 @@ def test_temporary_subject_and_card_persist_source_and_session_scope(
     assignment = migrated_session.get(TemporaryCardAssignment, issued.assignment_id)
     assert assignment.event_id == "event-7"
     assert assignment.session_key == "session-7"
+    operation = migrated_session.exec(
+        select(TemporaryCardOperation).where(
+            TemporaryCardOperation.centre_id == centre.id,
+            TemporaryCardOperation.operation_kind == "ISSUE",
+        )
+    ).one()
+    assert len(operation.idempotency_key_digest) == 64
+    assert len(operation.payload_hash) == 64
 
     replay = temp_service.issue_temporary_card(
         migrated_session, subject_id=subject.id, body=request, actor_id=actor

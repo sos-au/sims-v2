@@ -3,7 +3,6 @@
 import argparse
 import logging
 import os
-import secrets
 import sqlite3
 import subprocess
 import sys
@@ -57,10 +56,6 @@ def configure_logging(data_dir: Path) -> Path:
     return log_path
 
 
-def _is_strong_secret(value: str) -> bool:
-    return len(value) >= 32 and len(set(value)) >= 16 and value not in {"change-me", "test-only"}
-
-
 @contextmanager
 def instance_lock(data_dir: Path) -> Iterator[None]:
     lock_path = data_dir / ".instance.lock"
@@ -110,22 +105,6 @@ def prepare_frozen_startup() -> AbstractContextManager[None]:
     frontend_port = os.environ.get("SIMS_FRONTEND_PORT", "3000")
     os.environ.setdefault("PUBLIC_APP_ORIGIN", f"http://localhost:{frontend_port}")
     os.environ.setdefault("ALLOWED_ORIGINS", f"http://localhost:{frontend_port}")
-    secret_file = DATA_DIR / ".secret-key"
-    if not os.environ.get("SECRET_KEY"):
-        if secret_file.is_file():
-            secret = secret_file.read_text(encoding="utf-8").strip()
-        else:
-            secret = secrets.token_urlsafe(48)
-            secret_file.write_text(secret + "\n", encoding="utf-8")
-            try:
-                secret_file.chmod(0o600)
-            except OSError:
-                pass
-        os.environ["SECRET_KEY"] = secret
-    if not _is_strong_secret(os.environ["SECRET_KEY"].strip()):
-        raise RuntimeError(
-            "SIMS secret key is missing or too weak; replace .secret-key before starting"
-        )
     return lock
 
 
@@ -199,26 +178,6 @@ def packaged_frontend() -> tuple[Path, Path] | None:
     node = package_dir / "node" / node_relative
     server = package_dir / "frontend" / "server.js"
     return (node, server) if node.is_file() and server.is_file() else None
-
-
-def prepare_secret(data_dir: Path) -> None:
-    secret_file = data_dir / ".secret-key"
-    secret = os.environ.get("SECRET_KEY", "").strip()
-    if not secret:
-        if not secret_file.is_file():
-            secret = secrets.token_urlsafe(48)
-            secret_file.write_text(secret + "\n", encoding="utf-8")
-            try:
-                secret_file.chmod(0o600)
-            except OSError:
-                pass
-        else:
-            secret = secret_file.read_text(encoding="utf-8").strip()
-    if not _is_strong_secret(secret):
-        raise RuntimeError(
-            "SIMS secret key is missing or too weak; replace .secret-key before starting"
-        )
-    os.environ["SECRET_KEY"] = secret
 
 
 def open_frontend_when_ready(url: str) -> None:
@@ -329,22 +288,18 @@ def maintenance_command() -> bool:
     database = local_database_path()
     media_dir = settings.local_storage_root
     if args.backup:
-        backup = create_verified_backup(
-            database, media_dir, DATA_DIR / "backups", DATA_DIR / ".secret-key"
-        )
+        backup = create_verified_backup(database, media_dir, DATA_DIR / "backups")
         if backup is None:
             raise RuntimeError("no local SQLite database exists to back up")
         logger.info("Verified backup: %s", backup)
         return True
-    restore_verified_backup(args.restore.resolve(), database, media_dir, DATA_DIR / ".secret-key")
+    restore_verified_backup(args.restore.resolve(), database, media_dir)
     logger.info("Restored verified backup: %s", args.restore)
     return True
 
 
 def start_runtime() -> None:
     configure_logging(DATA_DIR)
-    if getattr(sys, "frozen", False):
-        prepare_secret(DATA_DIR)
     if maintenance_command():
         raise SystemExit(0)
     if settings.APP_ENV == "development":

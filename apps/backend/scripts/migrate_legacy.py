@@ -61,7 +61,7 @@ from app.services.identifiers import (
     ensure_human_references,
     format_simsv1_card_id,
 )
-from app.services.qr_credentials import digest_token, legacy_card_number
+from app.services.qr_credentials import legacy_card_number
 from app.services.seva_area_taxonomy import generate_event_type_code, generate_seva_area_code
 from app.services.seva_service import EXCLUDED_AREA_NAMES
 
@@ -730,7 +730,7 @@ def main():
                         id=new_id(),
                         sevadar_id=sid,
                         centre_id=centre_id,
-                        token_digest=digest_token(qr),
+                        token_digest=qr,
                         kind=QrCredentialKind.LEGACY,
                         status=QrCredentialStatus.ACTIVE,
                         active_key=sid,
@@ -763,7 +763,7 @@ def main():
                         else IdentifierType.CARD_CODE_DIGEST
                     ),
                     entity_type="sevadar",
-                    external_id=card_number or digest_token(qr),
+                    external_id=card_number or qr,
                     site_scope=centre_id,
                     entity_uuid=sid,
                     valid_from=issued_at,

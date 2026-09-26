@@ -67,7 +67,6 @@ def test_encrypted_round_trip_has_generic_outer_name_and_restores_all_state(tmp_
         evidence_dir=evidence,
         backup_dir=backups,
         passphrase=b"correct horse battery staple",
-        app_secret="secret-before",
         app_revision="sha256:image-before",
         schema_revision="0127_restricted_auth_sessions",
     )
@@ -85,15 +84,12 @@ def test_encrypted_round_trip_has_generic_outer_name_and_restores_all_state(tmp_
     result = verify_server_backup(archive, b"correct horse battery staple")
     assert result["app_revision"] == "sha256:image-before"
 
-    env = tmp_path / ".env"
-    env.write_text("SIMS_SECRET_KEY=secret-after\nOTHER=value\n", encoding="utf-8")
     restore_server_backup(
         archive,
         database=database,
         media_dir=media,
         evidence_dir=evidence,
         passphrase=b"correct horse battery staple",
-        env_file=env,
         expected_schema_revision="0127_restricted_auth_sessions",
         expected_image="sha256:image-before",
     )
@@ -101,7 +97,6 @@ def test_encrypted_round_trip_has_generic_outer_name_and_restores_all_state(tmp_
         assert connection.execute("SELECT value FROM child").fetchone() == ("before",)
     assert (media / "photo.txt").read_text(encoding="utf-8") == "before"
     assert (evidence / "issue" / "record.json").read_text(encoding="utf-8") == "issue"
-    assert "SIMS_SECRET_KEY=secret-before" in env.read_text(encoding="utf-8")
 
 
 def test_previous_schema_backup_records_actual_revision_without_current_head(
@@ -116,7 +111,6 @@ def test_previous_schema_backup_records_actual_revision_without_current_head(
         backups,
         b"right",
         evidence_dir=evidence,
-        app_secret="secret",
     )
 
     manifest = verify_server_backup(archive, b"right")
@@ -133,11 +127,8 @@ def test_manifest_schema_revision_must_match_database(
     (root / "evidence").mkdir()
     database = root / "database.sqlite"
     make_db(database, schema_revision="0126_migration_provenance")
-    secret = root / "runtime" / "application-secret"
-    secret.parent.mkdir()
-    secret.write_text("secret", encoding="utf-8")
     records = []
-    for path in (database, secret):
+    for path in (database,):
         data = path.read_bytes()
         records.append(
             {
@@ -168,15 +159,12 @@ def test_schema_verification_rejects_multiple_version_rows(tmp_path: Path) -> No
             backups,
             b"right",
             evidence_dir=evidence,
-            app_secret="secret",
         )
 
 
 def test_wrong_passphrase_tamper_and_unsafe_payload_are_rejected(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(
-        database, media, backups, b"right", evidence_dir=evidence, app_secret="secret"
-    )
+    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence)
     with pytest.raises(BackupError, match="passphrase"):
         verify_server_backup(archive, b"wrong")
     tampered = tmp_path / "tampered.zip"
@@ -196,32 +184,15 @@ def test_wrong_passphrase_tamper_and_unsafe_payload_are_rejected(tmp_path: Path)
         verify_server_backup(unsafe, b"right")
 
 
-def test_application_secret_newline_is_rejected(tmp_path: Path) -> None:
-    database, media, evidence, backups = make_fixture(tmp_path)
-    with pytest.raises(BackupError, match="newline"):
-        create_server_backup(
-            database,
-            media,
-            backups,
-            b"right",
-            evidence_dir=evidence,
-            app_secret="secret\n",
-        )
-
-
-def test_restore_health_failure_rolls_back_database_media_evidence_and_secret(
+def test_restore_health_failure_rolls_back_database_media_and_evidence(
     tmp_path: Path,
 ) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(
-        database, media, backups, b"right", evidence_dir=evidence, app_secret="old"
-    )
+    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence)
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("UPDATE child SET value = 'current'")
         connection.commit()
     (media / "photo.txt").write_text("current", encoding="utf-8")
-    env = tmp_path / ".env"
-    env.write_text("SIMS_SECRET_KEY=current\n", encoding="utf-8")
     with pytest.raises(BackupError, match="health"):
         restore_server_backup(
             archive,
@@ -229,20 +200,16 @@ def test_restore_health_failure_rolls_back_database_media_evidence_and_secret(
             media_dir=media,
             evidence_dir=evidence,
             passphrase=b"right",
-            env_file=env,
             health_check=lambda: False,
         )
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT value FROM child").fetchone() == ("current",)
     assert (media / "photo.txt").read_text(encoding="utf-8") == "current"
-    assert "SIMS_SECRET_KEY=current" in env.read_text(encoding="utf-8")
 
 
 def test_restore_supports_empty_current_database(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(
-        database, media, backups, b"right", evidence_dir=evidence, app_secret="secret"
-    )
+    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence)
     database.unlink()
     restore_server_backup(
         archive,
@@ -256,9 +223,7 @@ def test_restore_supports_empty_current_database(tmp_path: Path) -> None:
 
 def test_restore_separate_mount_parents_and_absent_targets_roll_back(tmp_path: Path) -> None:
     database, media, evidence, backups = make_fixture(tmp_path)
-    archive = create_server_backup(
-        database, media, backups, b"right", evidence_dir=evidence, app_secret="old"
-    )
+    archive = create_server_backup(database, media, backups, b"right", evidence_dir=evidence)
     media_target = tmp_path / "mounted-media" / "media"
     evidence_target = tmp_path / "mounted-evidence" / "evidence"
     media_target.parent.mkdir()

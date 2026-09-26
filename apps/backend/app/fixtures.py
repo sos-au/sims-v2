@@ -23,7 +23,6 @@ from app.models.centre import AustralianState, Centre, CentreClassification, Cen
 from app.models.database_centre import DatabaseCentre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
-from app.models.id_card import IdCardTemplate
 from app.models.identifier_alias import IdentifierType
 from app.models.qr_credential import (
     QrCredential,
@@ -74,7 +73,6 @@ from app.services.catalogue_codes import (
     generate_certificate_type_code,
     generate_document_type_code,
 )
-from app.services.id_card_paper_print import create_default_template
 from app.services.identifiers import (
     create_external_alias,
     ensure_human_references,
@@ -87,7 +85,7 @@ from app.services.local_auth import (
     canonical_username,
     validate_password_policy,
 )
-from app.services.qr_credentials import digest_token, legacy_card_number
+from app.services.qr_credentials import legacy_card_number
 from app.services.seva_area_taxonomy import (
     generate_event_type_code,
     generate_seva_area_code,
@@ -981,17 +979,6 @@ def seed_reference_data(session: Session) -> dict[str, int]:
         centre.created_at = FIXTURE_CREATED_AT
         centre.updated_at = FIXTURE_CREATED_AT
         session.add(centre)
-        if (
-            session.exec(
-                select(IdCardTemplate).where(
-                    IdCardTemplate.centre_id == centre_id,
-                    IdCardTemplate.template_key == "PERMANENT",
-                    IdCardTemplate.version == "v1",
-                )
-            ).first()
-            is None
-        ):
-            create_default_template(session, centre_id=centre_id, actor_id=FIXTURE_MARKER)
         count += 1
     fixture_centre_ids = {
         str(row["code"]): fixture_id("centre", str(row["key"])) for row in payload["centres"]
@@ -1470,7 +1457,7 @@ def _seed_sevadars(
             )
             credential.sevadar_id = sevadar.id
             credential.centre_id = centre_id
-            credential.token_digest = digest_token(raw_qr_code)
+            credential.token_digest = raw_qr_code
             credential.kind = QrCredentialKind.LEGACY
             credential.status = QrCredentialStatus.ACTIVE
             credential.active_key = None
@@ -1493,7 +1480,7 @@ def _seed_sevadars(
                     else IdentifierType.CARD_CODE_DIGEST
                 ),
                 entity_type="sevadar",
-                external_id=card_number or digest_token(raw_qr_code),
+                external_id=card_number or raw_qr_code,
                 site_scope=centre_id,
                 entity_uuid=sevadar.id,
                 valid_from=FIXTURE_CREATED_AT.replace(tzinfo=UTC),
