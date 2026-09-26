@@ -10,25 +10,19 @@ import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 import type {
   IdCardDetail,
-  IdCardBatchRead,
   IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
-  IdCardTemplateRead,
-  PaperPrintCandidateList,
   PaperPrintRequest,
 } from "@/lib/api-types";
 
 export type {
   IdCardDetail,
-  IdCardBatchRead,
   IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
-  IdCardTemplateRead,
-  PaperPrintCandidateList,
   PaperPrintRequest,
 };
 
@@ -75,15 +69,17 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
 }
 
 /**
- * All ID cards in a centre (optionally filtered to one status), for callers
- * that need the complete set rather than one page — e.g. Paper Print's row
- * set. /api/v1/id-cards caps `limit` at 500 per page, so this loops pages
- * until exhausted instead of requesting one oversized page: a request above
- * 500 is rejected outright (422), and even a same-size request would
- * silently miss cards past the cap for a centre with more than 500.
+ * All ID cards matching a centre or Sevadar filter, optionally narrowed to one
+ * status. Callers needing the complete set rather than one page — e.g. Paper
+ * Print or a profile's card history — use this hook. The list endpoint caps
+ * `limit` at 500 per page, so this loops pages until exhausted.
  */
 export function useAllIdCards(
-  p: { centreId: string | null; status?: string | null },
+  p: {
+    centreId?: string | null;
+    sevadarId?: string | null;
+    status?: string | null;
+  },
   enabled = true,
 ) {
   const PAGE = 500;
@@ -92,9 +88,10 @@ export function useAllIdCards(
       ...queryKeys.idCards.all,
       "full",
       p.centreId ?? "",
+      p.sevadarId ?? "",
       p.status ?? "",
     ],
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && (!!p.centreId || !!p.sevadarId),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const items: IdCardListResponse["items"] = [];
@@ -102,7 +99,8 @@ export function useAllIdCards(
       for (;;) {
         const { data } = await api.get<IdCardListResponse>("/api/v1/id-cards", {
           params: {
-            centre_id: p.centreId,
+            ...(p.centreId ? { centre_id: p.centreId } : {}),
+            ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
             ...(p.status ? { status: p.status } : {}),
             limit: PAGE,
             offset,
@@ -163,93 +161,18 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
   });
 }
 
-export function useLiveIdCard(sevadarId: string | null, enabled = true) {
-  const q = useIdCards({ sevadarId, limit: 20 }, enabled && !!sevadarId);
-  const live = (q.data?.items ?? []).find((c) =>
-    [
-      "DRAFT",
-      "READY",
-      "PRINTED",
-      "PRINT_FAILED",
-      "DISTRIBUTION_PENDING",
-      "ACTIVE",
-      "DAMAGED",
-    ].includes(c.status),
-  );
-  return { ...q, live: live ?? null };
-}
-
-export function useIdCardTemplates(centreId: string | null, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.idCards.templates(centreId ?? ""),
-    enabled: enabled && !!centreId,
-    staleTime: CACHE_POLICY.reference,
-    queryFn: async () => {
-      const { data } = await api.get<IdCardTemplateRead[]>(
-        "/api/v1/id-cards/templates",
-        { params: { centre_id: centreId } },
-      );
-      return data;
-    },
-  });
-}
-
-export function useIdCardBatches(centreId: string | null, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.idCards.batches(centreId ?? ""),
-    enabled: enabled && !!centreId,
-    staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
-      const { data } = await api.get<IdCardBatchRead[]>(
-        "/api/v1/id-cards/batches",
-        { params: { centre_id: centreId, limit: 20 } },
-      );
-      return data;
-    },
-  });
-}
-
-export function downloadBadgyTemplate(template: IdCardTemplateRead): void {
-  const body = JSON.stringify(
-    {
-      schema_version: 1,
-      template_key: template.template_key,
-      version: template.version,
-      sos_label: template.sos_label,
-      return_address_label: template.return_address_label,
-      badgy_barcode_template: template.badgy_barcode_template,
-      badgy_local_root: template.badgy_local_root,
-      card_id_column: template.card_id_column,
-    },
-    null,
-    2,
-  );
-  const url = URL.createObjectURL(
-    new Blob([body], { type: "application/json;charset=utf-8" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `badgy-template-${template.version}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export function useIssueIdCard() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: {
       sevadar_id: string;
       comments?: string | null;
-      initial_status?: "DRAFT" | "READY";
     }) => {
       const { data } = await api.post<IdCardDetail>("/api/v1/id-cards", body);
       return data;
     },
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-      void qc.invalidateQueries({
-        queryKey: queryKeys.idCards.printCandidatesAll,
-      });
       qc.setQueryData(queryKeys.idCards.detail(data.id), data);
     },
   });
@@ -278,10 +201,6 @@ export function useTransitionIdCard(cardId: string) {
         queryKey: queryKeys.idCards.all,
         refetchType: "all",
       });
-      await qc.invalidateQueries({
-        queryKey: queryKeys.idCards.printCandidatesAll,
-        refetchType: "all",
-      });
       qc.setQueryData(queryKeys.idCards.detail(data.id), data);
     },
   });
@@ -297,10 +216,6 @@ export function useBulkTransitionIdCards() {
     onSuccess: async () => {
       await qc.invalidateQueries({
         queryKey: queryKeys.idCards.all,
-        refetchType: "all",
-      });
-      await qc.invalidateQueries({
-        queryKey: queryKeys.idCards.printCandidatesAll,
         refetchType: "all",
       });
     },
@@ -319,45 +234,7 @@ export function useReplaceIdCard(cardId: string) {
     },
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-      void qc.invalidateQueries({
-        queryKey: queryKeys.idCards.printCandidatesAll,
-      });
       qc.setQueryData(queryKeys.idCards.detail(data.id), data);
-    },
-  });
-}
-
-export function usePaperPrintCandidates(
-  p: {
-    centreId: string | null;
-    q?: string | null;
-    limit?: number;
-    offset?: number;
-  },
-  enabled = true,
-) {
-  return useQuery({
-    queryKey: queryKeys.idCards.printCandidates(
-      p.centreId ?? "",
-      p.q ?? "",
-      p.limit ?? 100,
-      p.offset ?? 0,
-    ),
-    enabled: enabled && !!p.centreId,
-    staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
-      const { data } = await api.get<PaperPrintCandidateList>(
-        "/api/v1/id-cards/print-candidates",
-        {
-          params: {
-            centre_id: p.centreId,
-            ...(p.q ? { q: p.q } : {}),
-            limit: p.limit ?? 100,
-            offset: p.offset ?? 0,
-          },
-        },
-      );
-      return data;
     },
   });
 }

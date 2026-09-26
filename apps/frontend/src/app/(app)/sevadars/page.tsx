@@ -31,7 +31,6 @@ import {
   downloadSevaAssignmentListCsv,
   downloadSelectedProfileArchive,
   downloadSelectedSevadarCsv,
-  preflightSelectedIdCards,
   useSevadars,
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
@@ -325,57 +324,6 @@ export default function SevadarsPage() {
     }
   }
 
-  async function handleCardPreflight() {
-    if (!centreId || selected.size === 0) return;
-    setDownloading(true);
-    try {
-      const result = await preflightSelectedIdCards(
-        centreId,
-        Array.from(selected),
-      );
-      if (result.eligible_ids.length === 0) {
-        sessionStorage.removeItem("sims.card.handoff");
-        const reasons = Array.from(
-          new Set(result.excluded.map((item) => item.reason)),
-        ).join(", ");
-        feedback.error(
-          `No selected cards are eligible${reasons ? `: ${reasons}` : "."}`,
-        );
-        return;
-      }
-      const warnings = Object.entries(result.warnings)
-        .map(([reason, ids]) => `${reason.replaceAll("_", " ")}: ${ids.length}`)
-        .join(", ");
-      sessionStorage.setItem(
-        "sims.card.handoff",
-        JSON.stringify({
-          centreId,
-          ids: result.eligible_ids,
-          revision: result.selection_revision,
-        }),
-      );
-      if (result.excluded.length > 0) {
-        const reasons = Array.from(
-          new Set(result.excluded.map((item) => item.reason)),
-        ).join(", ");
-        feedback.warning(
-          `${result.excluded.length} selected records need attention${reasons ? `: ${reasons}` : ""}${warnings ? `; ${warnings}` : ""}`,
-        );
-      } else if (warnings) {
-        feedback.warning(`Card preflight warnings: ${warnings}`);
-      } else {
-        feedback.success(
-          `${result.eligible_ids.length} cards ready for preflight`,
-        );
-      }
-      router.push(result.handoff_url);
-    } catch {
-      feedback.error("Could not preflight selected cards");
-    } finally {
-      setDownloading(false);
-    }
-  }
-
   return (
     <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
@@ -438,16 +386,6 @@ export default function SevadarsPage() {
               onClick={handleSelectedProfiles}
             >
               Profile archive
-            </button>
-          </Can>
-          <Can permission="id_cards.read" centreId={centreId}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={downloading}
-              onClick={handleCardPreflight}
-            >
-              ID-card preflight
             </button>
           </Can>
         </SelectionActionBar>

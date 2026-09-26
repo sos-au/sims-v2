@@ -24,30 +24,22 @@ import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
 
 const NEXT: Record<string, string[]> = {
-  DRAFT: ["READY", "VOID"],
-  READY: ["PRINTED", "DRAFT", "VOID"],
-  PRINTED: ["DISTRIBUTION_PENDING", "PRINT_FAILED", "VOID"],
-  PRINT_FAILED: ["READY", "PRINTED", "VOID"],
-  DISTRIBUTION_PENDING: ["ACTIVE", "RETURNED", "VOID"],
-  ACTIVE: ["REVOKED", "DAMAGED", "RETURNED"],
-  DAMAGED: ["REVOKED", "VOID"],
-  RETURNED: ["VOID", "REVOKED"],
+  DRAFT: ["PRINTED", "REVOKED"],
+  PRINTED: ["ACTIVE", "DAMAGED", "REVOKED"],
+  ACTIVE: ["DAMAGED", "RETURNED", "REVOKED"],
+  DAMAGED: ["REVOKED"],
+  RETURNED: ["REVOKED"],
 };
 
-const REVOKE = new Set(["REVOKED", "VOID", "REPLACED"]);
+const REVOKE: Record<string, true> = { REVOKED: true };
 
 function statusKind(
   status: string,
 ): "ok" | "warn" | "danger" | "gray" | "indigo" {
   if (status === "ACTIVE") return "ok";
-  if (
-    status === "DISTRIBUTION_PENDING" ||
-    status === "READY" ||
-    status === "PRINTED"
-  )
-    return "indigo";
-  if (status === "DAMAGED" || status === "PRINT_FAILED") return "warn";
-  if (status === "REVOKED" || status === "VOID") return "danger";
+  if (status === "PRINTED") return "indigo";
+  if (status === "DAMAGED") return "warn";
+  if (status === "REVOKED") return "danger";
   return "gray";
 }
 
@@ -121,7 +113,7 @@ export default function IdCardDetailPage() {
       .filter(Boolean)
       .join(" ") || "—";
   const nextStatuses = (NEXT[card.status] ?? []).filter(
-    (s) => !REVOKE.has(s) || canRevoke,
+    (s) => !REVOKE[s] || canRevoke,
   );
 
   async function onTransition(e: React.FormEvent) {
@@ -363,20 +355,12 @@ export default function IdCardDetailPage() {
 
       <Can permission="id_cards.revoke">
         {canRevoke &&
-          [
-            "DRAFT",
-            "READY",
-            "PRINTED",
-            "PRINT_FAILED",
-            "DISTRIBUTION_PENDING",
-            "ACTIVE",
-            "DAMAGED",
-          ].includes(card.status) && (
+          ["DRAFT", "PRINTED", "ACTIVE", "DAMAGED"].includes(card.status) && (
             <div className="card card-pad" style={{ marginBottom: 20 }}>
               <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>Replace card</h2>
               <p className="faint" style={{ margin: "0 0 12px", fontSize: 13 }}>
-                Retires this card as REPLACED and issues a new DRAFT successor
-                (one live card per sevadar).
+                Revoke this card and issue a new DRAFT successor (one live card
+                per sevadar).
               </p>
               <button
                 className="btn btn-ghost"
@@ -431,9 +415,9 @@ export default function IdCardDetailPage() {
         open={replaceConfirmOpen}
         onOpenChange={setReplaceConfirmOpen}
         title="Replace this card?"
-        description="The current card becomes REPLACED and a new DRAFT card is issued."
+        description="The current card becomes REVOKED and a new DRAFT card is issued."
         consequences={[
-          "The current card is retired as REPLACED.",
+          "The current card is revoked as part of reissue.",
           "A new DRAFT card is issued for this sevadar.",
         ]}
         confirmLabel="Replace card"
