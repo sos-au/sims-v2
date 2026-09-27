@@ -17,8 +17,6 @@ on:
         description: SemVer development version
         required: false
         default: 0.1.0
-  push:
-    branches: [release]
 
 permissions:
   contents: read
@@ -49,8 +47,8 @@ jobs:
           import json, sys
           targets = [
               {"target": "windows-x86_64", "os": "windows-2022"},
-              {"target": "macos-arm64", "os": "macos-14"},
-              {"target": "macos-x86_64", "os": "macos-13"},
+              {"target": "macos-arm64", "os": "macos-15"},
+              {"target": "macos-x86_64", "os": "macos-15-intel"},
           ]
           want = sys.argv[1]
           picked = targets if want in ("", "all") else [t for t in targets if t["target"] == want]

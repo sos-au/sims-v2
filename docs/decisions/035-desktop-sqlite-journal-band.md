@@ -29,6 +29,11 @@ PyInstaller bundles the interpreter's own copy. What the runners actually offer:
 | `windows-2022` | 3.50.4 | builds, rollback journal |
 | `macos-14`, `macos-13` | 3.50.4 | refused |
 
+Those macOS labels were retired by GitHub shortly afterwards and replaced with
+`macos-15` and `macos-15-intel`. The versions above are what was measured at the
+time; the replacements have not been measured, and if either carries `3.51.3` or
+newer that target gains WAL on its own.
+
 Two diagnostic runs established why macOS cannot simply be raised to the WAL
 floor:
 
