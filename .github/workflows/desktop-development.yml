@@ -17,8 +17,6 @@ on:
         description: SemVer development version
         required: false
         default: 0.1.0
-  push:
-    branches: [release]
 
 permissions:
   contents: read
