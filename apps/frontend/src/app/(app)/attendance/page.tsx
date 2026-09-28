@@ -30,58 +30,15 @@ import { useAllSevadars } from "@/lib/people-api";
 import { queryKeys } from "@/lib/query-keys";
 import type { SevadarCount } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
+import {
+  dateInputStyle,
+  PRESETS,
+  presetRange,
+  type Preset,
+} from "@/lib/attendance-range";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
-type Preset = "week" | "month" | "year" | "all" | "custom";
-
-const PRESETS: { key: Preset; label: string }[] = [
-  { key: "week", label: "This week" },
-  { key: "month", label: "This month" },
-  { key: "year", label: "This year" },
-  { key: "all", label: "All time" },
-  { key: "custom", label: "Date range" },
-];
-
 const PAGE_SIZE = 20;
-
-const dateInputStyle: React.CSSProperties = {
-  height: 34,
-  padding: "0 10px",
-  borderRadius: 9,
-  border: "1px solid var(--line)",
-  background: "var(--surface)",
-  fontSize: 13,
-  color: "var(--ink)",
-};
-
-const ymdUtc = (d: Date) =>
-  `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-
-function presetRange(
-  p: Preset,
-  from: string,
-  to: string,
-  timeZone?: string,
-): { from: string | null; to: string | null } {
-  const today = getTodayIsoDate(timeZone);
-  const now = new Date(`${today}T00:00:00Z`);
-  if (p === "custom") return { from: from || null, to: to || null };
-  if (p === "all") return { from: null, to: null };
-  if (p === "week") {
-    const daysSinceMonday = (now.getUTCDay() + 6) % 7;
-    const monday = new Date(now);
-    monday.setUTCDate(now.getUTCDate() - daysSinceMonday);
-    return { from: ymdUtc(monday), to: today };
-  }
-  if (p === "month")
-    return {
-      from: ymdUtc(
-        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
-      ),
-      to: today,
-    };
-  return { from: `${now.getUTCFullYear()}-01-01`, to: today }; // year
-}
 
 const MONTHS = [
   "Jan",

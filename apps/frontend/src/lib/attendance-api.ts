@@ -26,17 +26,30 @@ import { queryKeys } from "@/lib/query-keys";
 
 export function useAttendance(
   sevadarId: string | undefined,
-  params?: { limit?: number; offset?: number },
+  params?: {
+    limit?: number;
+    offset?: number;
+    from?: string | null;
+    to?: string | null;
+    enabled?: boolean;
+  },
 ) {
-  const { limit = 100, offset = 0 } = params ?? {};
+  const { limit = 100, offset = 0, from = null, to = null } = params ?? {};
   return useQuery({
-    queryKey: queryKeys.attendance.history(sevadarId, limit, offset),
-    enabled: !!sevadarId,
+    queryKey: queryKeys.attendance.history(
+      sevadarId,
+      limit,
+      offset,
+      from ?? "",
+      to ?? "",
+    ),
+    enabled: !!sevadarId && params?.enabled !== false,
     staleTime: CACHE_POLICY.operational,
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<AttendanceListResponse>(
         `/api/v1/sevadars/${sevadarId}/attendance`,
-        { params: { limit, offset } },
+        { params: { limit, offset, ...(from ? { from } : {}), ...(to ? { to } : {}) } },
       );
       return data;
     },

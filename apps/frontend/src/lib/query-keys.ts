@@ -133,8 +133,13 @@ export const queryKeys = {
     all: ["attendance"] as const,
     todayAll: ["attendance-today"] as const,
     dashboardAll: ["attendance-dashboard"] as const,
-    history: (sevadarId: string | undefined, limit: number, offset: number) =>
-      ["attendance", sevadarId, limit, offset] as const,
+    history: (
+      sevadarId: string | undefined,
+      limit: number,
+      offset: number,
+      from: string,
+      to: string,
+    ) => ["attendance", sevadarId, limit, offset, from, to] as const,
     today: (sevadarId: string | undefined) =>
       ["attendance-today", sevadarId] as const,
     dashboard: (
