@@ -2391,6 +2391,10 @@ export interface paths {
         /**
          * List Attendance
          * @description Paginated attendance history + a summary roll-up for one sevadar.
+         *
+         *     ``from`` and ``to`` narrow the listed rows and ``total`` by business day,
+         *     inclusive at both ends. The summary stays lifetime: those tiles report
+         *     profile facts, so a range filter must not rewrite them.
          */
         get: operations["list_attendance_api_v1_sevadars__sevadar_id__attendance_get"];
         put?: never;
@@ -13407,6 +13411,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                from?: string | null;
+                to?: string | null;
             };
             header?: never;
             path: {

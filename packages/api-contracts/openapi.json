@@ -26610,7 +26610,7 @@
     },
     "/api/v1/sevadars/{sevadar_id}/attendance": {
       "get": {
-        "description": "Paginated attendance history + a summary roll-up for one sevadar.",
+        "description": "Paginated attendance history + a summary roll-up for one sevadar.\n\n``from`` and ``to`` narrow the listed rows and ``total`` by business day,\ninclusive at both ends. The summary stays lifetime: those tiles report\nprofile facts, so a range filter must not rewrite them.",
         "operationId": "list_attendance_api_v1_sevadars__sevadar_id__attendance_get",
         "parameters": [
           {
@@ -26641,6 +26641,40 @@
               "default": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
             }
           }
         ],

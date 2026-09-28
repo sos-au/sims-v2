@@ -11,7 +11,6 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
-import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
@@ -37,6 +36,13 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
 import { useAllIdCards, useIdCard, useIssueIdCard } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { Can } from "@/components/can";
+import {
+  dateInputStyle,
+  PRESETS,
+  presetRange,
+  type Preset,
+} from "@/lib/attendance-range";
 import {
   useDeleteSevadarDocument,
   useDocumentTypes,
@@ -1569,165 +1575,6 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** Record a past attendance from an explicit check-in and optional check-out.
- *
- * Date and time are separate inputs on purpose. A combined `datetime-local`
- * opens a browser-owned panel that only closes by clicking away from it, and
- * nothing can be rendered inside that panel to confirm the choice. A date input
- * closes as soon as a day is picked, and a time input has no panel at all.
- */
-function AddManualAttendance({
-  sevadarId,
-  timeZone,
-}: {
-  sevadarId: string;
-  timeZone?: string;
-}) {
-  const record = useRecordAttendance(sevadarId);
-  const [inDate, setInDate] = React.useState("");
-  const [inTime, setInTime] = React.useState("");
-  const [outDate, setOutDate] = React.useState("");
-  const [outTime, setOutTime] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
-  const today = getTodayIsoDate(timeZone);
-
-  const checkIn = inDate && inTime ? `${inDate}T${inTime}` : "";
-  const checkOut = outDate && outTime ? `${outDate}T${outTime}` : "";
-  const hasPartialOut = Boolean(outDate) !== Boolean(outTime);
-
-  /** The first reason the chosen pair cannot be recorded, or null. */
-  const validate = (): string | null => {
-    if (!inDate) return "Choose a check-in date.";
-    if (!inTime) return "Choose a check-in time.";
-    if (inDate > today)
-      return `Check-in is after ${today}. Attendance cannot be recorded in the future.`;
-    if (hasPartialOut)
-      return outDate
-        ? "Choose a check-out time, or clear the check-out date."
-        : "Choose a check-out date, or clear the check-out time.";
-    if (!checkOut) return null;
-    if (outDate > today)
-      return `Check-out is after ${today}. Attendance cannot be recorded in the future.`;
-    if (checkOut === checkIn)
-      return "Check-out is the same as check-in. Choose a later check-out.";
-    if (checkOut < checkIn)
-      return "Check-out is before check-in. Choose a later check-out.";
-    return null;
-  };
-
-  const change =
-    (setter: (value: string) => void) =>
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      setter(event.target.value);
-      setError(null);
-    };
-
-  const add = () => {
-    const reason = validate();
-    if (reason) {
-      setError(reason);
-      feedback.error(reason);
-      return;
-    }
-    record.mutate(
-      {
-        start_time: `${checkIn}:00`,
-        ...(checkOut ? { end_time: `${checkOut}:00` } : {}),
-      },
-      {
-        onSuccess: () => {
-          feedback.success("Attendance added");
-          setInDate("");
-          setInTime("");
-          setOutDate("");
-          setOutTime("");
-          setError(null);
-        },
-        onError: (e: unknown) => {
-          const normalized = feedback.errorFrom(e, {
-            title: "Could not add attendance",
-            description: "Try again.",
-          });
-          setError(normalized.description);
-        },
-      },
-    );
-  };
-
-  const control: React.CSSProperties = {
-    height: 40,
-    padding: "0 8px",
-    borderRadius: 8,
-    border: `1px solid ${error ? "var(--danger)" : "var(--line)"}`,
-    background: "var(--surface)",
-    fontSize: 14,
-    color: "var(--ink)",
-  };
-  const caption: React.CSSProperties = {
-    fontSize: 13,
-    fontWeight: 700,
-    color: "var(--ink-soft)",
-  };
-
-  return (
-    <div
-      className="row"
-      style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
-    >
-      <span style={caption}>Check-In Datetime</span>
-      <input
-        type="date"
-        aria-label="Check-in date"
-        value={inDate}
-        max={today}
-        onChange={change(setInDate)}
-        style={control}
-      />
-      <input
-        type="time"
-        aria-label="Check-in time"
-        value={inTime}
-        onChange={change(setInTime)}
-        style={{ ...control, width: 100 }}
-      />
-      <span style={caption}>Check-Out Datetime</span>
-      <input
-        type="date"
-        aria-label="Check-out date"
-        value={outDate}
-        min={inDate || undefined}
-        max={today}
-        onChange={change(setOutDate)}
-        style={control}
-      />
-      <input
-        type="time"
-        aria-label="Check-out time"
-        value={outTime}
-        onChange={change(setOutTime)}
-        style={{ ...control, width: 100 }}
-      />
-      <button
-        className="btn btn-ghost btn-sm"
-        onClick={add}
-        disabled={!inDate || !inTime || record.isPending}
-        style={{ height: 40 }}
-      >
-        <Icon name="plus" style={{ width: 14, height: 14 }} /> Add Manual
-        Attendance
-      </button>
-      {error && (
-        <p
-          role="alert"
-          style={{ color: "var(--danger)", fontSize: 13, margin: "10px 0 0" }}
-        >
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function toAttendanceInputParts(
   value: string | null | undefined,
   timeZone?: string,
@@ -2026,7 +1873,20 @@ function Attendance({
   timeZone?: string;
 }) {
   const { canInCentre } = useCurrentUser();
-  const { data, isLoading } = useAttendance(sevadarId, { limit: 100 });
+  const [preset, setPreset] = React.useState<Preset>("all");
+  const [customFrom, setCustomFrom] = React.useState("");
+  const [customTo, setCustomTo] = React.useState("");
+  const { from, to } = presetRange(preset, customFrom, customTo, timeZone);
+  // A backwards custom range would ask the API for an empty window; hold the
+  // last result instead of flashing "no attendance" while the operator types.
+  const invalidRange =
+    preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
+  const { data, isLoading } = useAttendance(sevadarId, {
+    limit: 100,
+    from,
+    to,
+    enabled: !invalidRange,
+  });
   const summary = data?.summary;
   const items = data?.items ?? [];
   const canVoid = canInCentre("attendance.delete", centreId);
@@ -2036,17 +1896,54 @@ function Attendance({
     <Section
       title="Attendance"
       action={
-        <div
-          className="row"
-          style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
-        >
-          <Can permission="attendance.write" centreId={centreId}>
-            <AddManualAttendance sevadarId={sevadarId} timeZone={timeZone} />
-            <CheckInButton sevadarId={sevadarId} />
-          </Can>
+        <div className="seg">
+          {PRESETS.map((p) => (
+            <button
+              key={p.key}
+              className={preset === p.key ? "on" : ""}
+              onClick={() => setPreset(p.key)}
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
       }
     >
+      {preset === "custom" && (
+        <div
+          className="row"
+          style={{
+            gap: 10,
+            flexWrap: "wrap",
+            alignItems: "center",
+            marginBottom: 18,
+          }}
+        >
+          <span className="faint" style={{ fontSize: 13 }}>
+            From
+          </span>
+          <input
+            type="date"
+            value={customFrom}
+            onChange={(e) => setCustomFrom(e.target.value)}
+            style={dateInputStyle}
+          />
+          <span className="faint" style={{ fontSize: 13 }}>
+            To
+          </span>
+          <input
+            type="date"
+            value={customTo}
+            onChange={(e) => setCustomTo(e.target.value)}
+            style={dateInputStyle}
+          />
+          {invalidRange && (
+            <span className="faint" style={{ fontSize: 13 }}>
+              From is after To.
+            </span>
+          )}
+        </div>
+      )}
       <div
         className="row"
         style={{ gap: 12, flexWrap: "wrap", marginBottom: 18 }}
@@ -2075,8 +1972,8 @@ function Attendance({
       ) : items.length === 0 ? (
         <div className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No attendance recorded for this sevadar yet. Use “Check in now” to
-            record a session.
+            No attendance recorded for this sevadar yet. Use “Add manual
+            attendance” to record a session.
           </p>
         </div>
       ) : (

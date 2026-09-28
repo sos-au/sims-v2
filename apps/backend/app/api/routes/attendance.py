@@ -223,8 +223,15 @@ def list_attendance(
     sevadar_id: str,
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
 ) -> AttendanceListResponse:
-    """Paginated attendance history + a summary roll-up for one sevadar."""
+    """Paginated attendance history + a summary roll-up for one sevadar.
+
+    ``from`` and ``to`` narrow the listed rows and ``total`` by business day,
+    inclusive at both ends. The summary stays lifetime: those tiles report
+    profile facts, so a range filter must not rewrite them.
+    """
     centre = _sevadar_centre_id(db, sevadar_id)
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
@@ -252,14 +259,37 @@ def list_attendance(
         ),
         {"sid": sevadar_id, "year_start": year_start, "next_year": next_year},
     ).first()
-    total = int(srow.n or 0)
+    lifetime_sessions = int(srow.n or 0)
     summary = AttendanceSummary(
-        total_sessions=total,
+        total_sessions=lifetime_sessions,
         total_hours=round(float(srow.mins or 0) / 60, 1),
         last_attended=_api_utc(srow.last_at),
         first_attended=_api_utc(srow.first_at),
         sessions_this_year=int(srow.this_year or 0),
     )
+
+    range_clause = ""
+    range_params: dict[str, object] = {}
+    if date_from is not None:
+        range_clause += " AND business_day >= :date_from"
+        range_params["date_from"] = date_from
+    if date_to is not None:
+        range_clause += " AND business_day <= :date_to"
+        range_params["date_to"] = date_to
+
+    if range_params:
+        total = int(
+            db.execute(
+                text(
+                    "SELECT COUNT(DISTINCT business_day) FROM sevadar_attendance "
+                    f"WHERE sevadar_id = :sid AND deleted_at IS NULL{range_clause}"
+                ),
+                {"sid": sevadar_id, **range_params},
+            ).scalar()
+            or 0
+        )
+    else:
+        total = lifetime_sessions
 
     rows = db.execute(
         text(
@@ -273,11 +303,12 @@ def list_attendance(
             FROM sevadar_attendance a
             LEFT JOIN seva_area area ON area.id = a.seva_area_id
             WHERE a.sevadar_id = :sid AND a.deleted_at IS NULL
+            {range_clause.replace("business_day", "a.business_day")}
             ORDER BY a.event_time DESC
             LIMIT :lim OFFSET :off
             """
         ),
-        {"sid": sevadar_id, "lim": limit, "off": offset},
+        {"sid": sevadar_id, "lim": limit, "off": offset, **range_params},
     ).all()
     return AttendanceListResponse(total=total, summary=summary, items=[_record(r) for r in rows])
 
