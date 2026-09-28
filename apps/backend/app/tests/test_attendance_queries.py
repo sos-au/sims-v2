@@ -107,6 +107,8 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
         sevadar_id=sevadar.id,
         limit=50,
         offset=0,
+        date_from=None,
+        date_to=None,
     )
     dashboard = attendance_dashboard(
         db=session,
@@ -144,3 +146,79 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     assert filtered.total_sessions == 1
     assert filtered.distinct_sevadars == 1
     assert filtered.by_sevadar[0].sessions == 1
+
+
+def test_attendance_history_filters_by_date_range(migrated_session: Session) -> None:
+    """The profile history narrows to a range while the summary stays lifetime.
+
+    The summary tiles report profile facts — total sessions, this year, last
+    attended — so a range filter must not rewrite them. ``total`` does follow
+    the filter, because the list renders "showing N most recent of total".
+    """
+    session = migrated_session
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Ranged",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, birth_year=1990)
+    session.add(sevadar)
+    session.flush()
+
+    days = [date(2026, 1, 5), date(2026, 6, 10), date(2026, 7, 20)]
+    for day in days:
+        start = datetime.combine(day, time(9))
+        session.add(
+            SevadarAttendance(
+                sevadar_id=sevadar.id,
+                centre_id=centre.id,
+                start_time=start,
+                event_time=start,
+                business_day=day,
+                end_time=start + timedelta(hours=2),
+                event_end_time=start + timedelta(hours=2),
+                source=AttendanceSource.MANUAL,
+            )
+        )
+    session.commit()
+    access = _attendance_access(centre.id)
+
+    def history(date_from: date | None, date_to: date | None):
+        return list_attendance(
+            db=session,
+            current_user=None,
+            access=access,
+            sevadar_id=sevadar.id,
+            limit=50,
+            offset=0,
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+    everything = history(None, None)
+    assert everything.total == 3
+    assert len(everything.items) == 3
+
+    mid = history(date(2026, 6, 1), date(2026, 6, 30))
+    assert [item.business_day for item in mid.items] == [date(2026, 6, 10)]
+    assert mid.total == 1
+    # Lifetime figures are unchanged by the filter.
+    assert mid.summary.total_sessions == 3
+
+    open_ended = history(date(2026, 6, 1), None)
+    assert [item.business_day for item in open_ended.items] == [
+        date(2026, 7, 20),
+        date(2026, 6, 10),
+    ]
+    assert open_ended.total == 2
+
+    none_in_range = history(date(2020, 1, 1), date(2020, 12, 31))
+    assert none_in_range.items == []
+    assert none_in_range.total == 0
+    assert none_in_range.summary.total_sessions == 3
