@@ -131,16 +131,12 @@ export default function IdCardsPage() {
         require_photo: true as const,
       };
       if (format === "paper") {
-        const result = await withTotpStepUp(() =>
-          downloadPaperPrintPdf(body),
-        );
+        const result = await withTotpStepUp(() => downloadPaperPrintPdf(body));
         feedback.success(
           `Paper print PDF downloaded — ${result.itemCount} card(s)`,
         );
       } else {
-        const result = await withTotpStepUp(() =>
-          downloadBadgyPackage(body),
-        );
+        const result = await withTotpStepUp(() => downloadBadgyPackage(body));
         let msg = `Badgy package downloaded — ${result.itemCount} card(s)`;
         if (result.packagePassword) {
           msg += `. Password: ${result.packagePassword}`;

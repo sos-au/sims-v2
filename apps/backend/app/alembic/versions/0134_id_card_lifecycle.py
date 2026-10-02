@@ -37,9 +37,7 @@ def upgrade() -> None:
     )
     # Temporarily drop the append-only trigger so we can archive removed
     # event labels into COMMENT rows. Recreate it immediately after.
-    conn.execute(
-        sa.text('DROP TRIGGER IF EXISTS "trg_id_card_event_no_update"')
-    )
+    conn.execute(sa.text('DROP TRIGGER IF EXISTS "trg_id_card_event_no_update"'))
     conn.execute(
         sa.text(
             """

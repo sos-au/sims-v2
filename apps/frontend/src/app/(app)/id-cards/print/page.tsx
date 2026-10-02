@@ -43,7 +43,8 @@ function notSelectableReason(
 
 export default function IdCardPrintPage() {
   const searchParams = useSearchParams();
-  const initialFormat = searchParams.get("format") === "badgy" ? "badgy" : "paper";
+  const initialFormat =
+    searchParams.get("format") === "badgy" ? "badgy" : "paper";
   const { centre, centreId } = useCentre();
   const { canInCentre, isLoading: meLoading } = useCurrentUser();
   const canRead = canInCentre("id_cards.read", centreId);
@@ -213,11 +214,7 @@ export default function IdCardPrintPage() {
 
   function togglePlaceholder(card: (typeof items)[number]) {
     const id = card.sevadar_id;
-    if (
-      !canPlaceholder ||
-      card.photo_url ||
-      !activeSevadarIds.has(id)
-    ) {
+    if (!canPlaceholder || card.photo_url || !activeSevadarIds.has(id)) {
       return;
     }
     const usePlaceholder = !placeholderIds.has(id);
@@ -352,7 +349,9 @@ export default function IdCardPrintPage() {
       >
         <div>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 750 }}>
-            {initialFormat === "badgy" ? "Badgy Print (XLSX)" : "Paper Print (PDF)"}
+            {initialFormat === "badgy"
+              ? "Badgy Print (XLSX)"
+              : "Paper Print (PDF)"}
           </h1>
           <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
             All cards at {centre?.name ?? "this centre"} are listed. Select
@@ -369,7 +368,8 @@ export default function IdCardPrintPage() {
                   !canWrite ||
                   printing !== null ||
                   effectiveSelected.size === 0 ||
-                  (printablePlaceholderIds.length > 0 && !placeholderReason.trim())
+                  (printablePlaceholderIds.length > 0 &&
+                    !placeholderReason.trim())
                 }
                 onClick={() => onPrint("badgy")}
               >
@@ -384,7 +384,8 @@ export default function IdCardPrintPage() {
                   !canWrite ||
                   printing !== null ||
                   effectiveSelected.size === 0 ||
-                  (printablePlaceholderIds.length > 0 && !placeholderReason.trim())
+                  (printablePlaceholderIds.length > 0 &&
+                    !placeholderReason.trim())
                 }
                 onClick={() => onPrint("paper")}
               >
@@ -402,7 +403,8 @@ export default function IdCardPrintPage() {
                   !canWrite ||
                   printing !== null ||
                   effectiveSelected.size === 0 ||
-                  (printablePlaceholderIds.length > 0 && !placeholderReason.trim())
+                  (printablePlaceholderIds.length > 0 &&
+                    !placeholderReason.trim())
                 }
                 onClick={() => onPrint("paper")}
               >
@@ -417,7 +419,8 @@ export default function IdCardPrintPage() {
                   !canWrite ||
                   printing !== null ||
                   effectiveSelected.size === 0 ||
-                  (printablePlaceholderIds.length > 0 && !placeholderReason.trim())
+                  (printablePlaceholderIds.length > 0 &&
+                    !placeholderReason.trim())
                 }
                 onClick={() => onPrint("badgy")}
               >
@@ -540,9 +543,7 @@ export default function IdCardPrintPage() {
                   placeholderIds.has(c.sevadar_id),
                 );
                 const canChoosePlaceholder =
-                  canPlaceholder &&
-                  !hasPhoto &&
-                  sevadarActive;
+                  canPlaceholder && !hasPhoto && sevadarActive;
                 return (
                   <tr key={c.id} style={{ cursor: "default" }}>
                     <td>
