@@ -151,6 +151,34 @@ def test_national_admin_can_catalogue_create_update_clone_and_archive_role(
     assert archived.json()["is_active"] is False
 
 
+def test_oversized_role_snapshot_is_rejected_before_audit_truncation(
+    migrated_client, migrated_session
+):
+    admin = _make_user(migrated_session, "large.role.snapshot.admin")
+    _assign(migrated_session, admin, Role.NATIONAL_ADMIN)
+    csrf = _login_elevated(migrated_client, migrated_session, admin.username)
+    catalogue = migrated_client.get(f"{API}/roles/catalogue")
+    assert catalogue.status_code == 200, catalogue.text
+    permission_codes = sorted(
+        {permission["code"] for permission in catalogue.json()["permissions"]}
+    )[:100]
+    assert sum(map(len, permission_codes)) > 300
+
+    response = migrated_client.post(
+        f"{API}/roles",
+        headers={"x-csrf-token": csrf},
+        json={
+            "label": "Large national audit snapshot role",
+            "description": "Exercise a role snapshot that exceeds its audit value limit.",
+            "is_national": True,
+            "permission_codes": permission_codes,
+            "reason": "Keep long role snapshots valid in the audit log.",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Role definition is too large for audit history."
+
+
 def test_centre_admin_cannot_create_national_custom_role(migrated_client, migrated_session):
     centre = Centre(name="Role Centre", code="ROLE-CENTRE")
     migrated_session.add(centre)

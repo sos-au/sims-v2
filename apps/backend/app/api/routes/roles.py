@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import zlib
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -559,7 +561,21 @@ def _role_snapshot(db: SessionDep, role: Role) -> str:
         "permission_count": len(permission_codes),
         "version": role.version,
     }
-    return json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+    encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+    if len(encoded) > 500:
+        compressed = base64.urlsafe_b64encode(zlib.compress(encoded.encode("utf-8"), level=9))
+        snapshot = {
+            "permission_snapshot_version": 1,
+            "permission_snapshot_encoding": "zlib+base64-json",
+            "permission_snapshot": compressed.decode("ascii"),
+        }
+        encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+    if len(encoded) > 500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Role definition is too large for audit history.",
+        )
+    return encoded
 
 
 def _flush_role(db: SessionDep) -> None:
