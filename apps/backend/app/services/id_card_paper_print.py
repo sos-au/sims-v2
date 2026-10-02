@@ -351,7 +351,10 @@ def prepare_print_batch(
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Revoked or returned cards cannot be printed (current status: {live.status.value}).",
+                detail=(
+                    "Revoked or returned cards cannot be printed "
+                    f"(current status: {live.status.value})."
+                ),
             )
 
         real_photo_bytes, real_photo_suffix = _load_card_print_bytes(db, centre_row[5])
@@ -416,9 +419,13 @@ def prepare_print_batch(
                             ),
                         )
                 else:
-                    # No batch history (e.g. SIMS v1 migrated card) — reuse
-                    # the credential token directly for reprinting.
-                    reusable_qr_token = active_credential.token_digest
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            "Active QR credential is bound to a card "
+                            "that has no printable QR snapshot."
+                        ),
+                    )
 
         if reusable_qr_token is None:
             issued_qr = issue_qr_credential(
