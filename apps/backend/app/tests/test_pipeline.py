@@ -198,6 +198,9 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
     assert detail_body["sevadar"]["status"] == "Pipeline"
     assert detail_body["is_sevadar"] is False
     assert detail_body["sevadar_id"] == stored.id
+    assert detail_body["on_waitlist"] is True
+    assert detail_body["sevadar"]["birth_year"] == 1990
+    assert detail_body["sevadar"]["current_occupation"] == "Engineer"
 
     listed = authz_client.get("/api/v1/sangat", params={"centre_id": centre.id})
     assert listed.status_code == 200, listed.text

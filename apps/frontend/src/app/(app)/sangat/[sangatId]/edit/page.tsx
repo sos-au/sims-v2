@@ -122,8 +122,8 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     comments: sangat.comments ?? "",
     waitlist: {
       on_waitlist: sangat.on_waitlist,
-      birth_year: undefined,
-      current_occupation: undefined,
+      birth_year: sangat.sevadar?.birth_year ?? undefined,
+      current_occupation: sangat.sevadar?.current_occupation ?? undefined,
     },
   };
 }

@@ -333,9 +333,37 @@ describe("Sangat edit form", () => {
       expect(updateMutate).toHaveBeenCalledWith(
         expect.objectContaining({
           first_name: "Aditi updated",
-          waitlist: { on_waitlist: true },
+          waitlist: {
+            on_waitlist: true,
+            birth_year: 1985,
+            current_occupation: "Existing occupation",
+          },
         }),
       );
     });
+  });
+
+  it("shows retained waitlist checkbox and Pipeline fields on edit", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        on_waitlist: true,
+        sevadar: {
+          id: "sevadar-1",
+          status: "Pipeline",
+          birth_year: 1985,
+          current_occupation: "Existing occupation",
+          has_active_seva: false,
+        },
+      },
+    });
+    render(<EditSangatPage />);
+
+    expect(
+      screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
+    ).toBeChecked();
+    expect(screen.getByDisplayValue("1985")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Existing occupation")).toBeInTheDocument();
   });
 });
