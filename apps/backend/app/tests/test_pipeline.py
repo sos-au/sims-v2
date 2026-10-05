@@ -12,9 +12,16 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.services.pipeline import create_pipeline_for_sangat
+from app.services.pipeline import counts_as_sevadar, create_pipeline_for_sangat
 
 pytestmark = pytest.mark.unit
+
+
+def test_counts_as_sevadar_excludes_pipeline_status() -> None:
+    assert counts_as_sevadar(SevadarStatus.ACTIVE) is True
+    assert counts_as_sevadar(SevadarStatus.PIPELINE) is False
+    assert counts_as_sevadar("Pipeline") is False
+    assert counts_as_sevadar(None) is False
 
 
 def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session):
@@ -180,9 +187,22 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
     )
 
     assert response.status_code == 201, response.text
-    assert response.json()["sevadar"]["status"] == "Pipeline"
-    stored = session.exec(select(Sevadar).where(Sevadar.sangat_id == response.json()["id"])).one()
+    body = response.json()
+    assert body["sevadar"]["status"] == "Pipeline"
+    stored = session.exec(select(Sevadar).where(Sevadar.sangat_id == body["id"])).one()
     assert stored.email is None
+
+    detail = authz_client.get(f"/api/v1/sangat/{body['id']}")
+    assert detail.status_code == 200, detail.text
+    detail_body = detail.json()
+    assert detail_body["sevadar"]["status"] == "Pipeline"
+    assert detail_body["is_sevadar"] is False
+    assert detail_body["sevadar_id"] == stored.id
+
+    listed = authz_client.get("/api/v1/sangat", params={"centre_id": centre.id})
+    assert listed.status_code == 200, listed.text
+    list_item = next(item for item in listed.json()["items"] if item["id"] == body["id"])
+    assert list_item["is_sevadar"] is False
 
     legacy_response = authz_client.post(
         "/api/v1/sangat",

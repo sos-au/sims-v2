@@ -23,6 +23,7 @@ from app.models.centre import Centre
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
+from app.services.pipeline import counts_as_sevadar, effective_sevadar_status_sql
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -254,11 +255,15 @@ def build_sangat_export_rows(
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
+    effective_sv = effective_sevadar_status_sql("sv")
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = f"JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = (
+            "LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
+            f"AND {effective_sv}"
+        )
         where_parts.append("sv.id IS NULL")
     else:
         join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
@@ -276,7 +281,8 @@ def build_sangat_export_rows(
             m.centre_id,
             sv.birth_year,
             sv.id AS sevadar_id,
-            sv.simsv1_sevadar_id
+            sv.simsv1_sevadar_id,
+            sv.status AS sevadar_status
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -342,9 +348,10 @@ def build_sangat_export_rows(
             birth_year,
             sevadar_id,
             simsv1_sevadar_id,
+            sevadar_status,
         ) = row
         fam = sangat_family.get(sid)
-        is_sevadar = sevadar_id is not None
+        is_sevadar = counts_as_sevadar(sevadar_status)
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids) if is_sevadar else None
         rows.append(
             SangatExportRow(

@@ -28,6 +28,22 @@ class MissingPipelineFieldsError(PipelineError):
     """A waitlist conversion does not contain its required two fields."""
 
 
+PIPELINE_STATUS_VALUE = SevadarStatus.PIPELINE.value
+
+
+def counts_as_sevadar(status: str | SevadarStatus | None) -> bool:
+    """True when a linked sevadar row should appear as sevadar in sangat UI."""
+    if status is None:
+        return False
+    normalised = status.value if isinstance(status, SevadarStatus) else status
+    return normalised != PIPELINE_STATUS_VALUE
+
+
+def effective_sevadar_status_sql(alias: str = "sv") -> str:
+    """SQL predicate: sevadar row counts for sangat is_sevadar (excludes Pipeline)."""
+    return f"{alias}.status != '{PIPELINE_STATUS_VALUE}'"
+
+
 @dataclass(frozen=True)
 class WaitlistResult:
     """Result of applying the default SATSANG waitlist checkbox."""
