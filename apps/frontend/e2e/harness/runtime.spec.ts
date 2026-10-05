@@ -663,8 +663,12 @@ harness.describe("generic browser runtime harness", () => {
         page.getByRole("button", { name: "Profile archive" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "ID-card preflight" }),
+        page.getByRole("button", { name: "Export selected CSV" }),
       ).toBeVisible();
+      await page.getByRole("button", { name: "Clear selection" }).click();
+      await expect(
+        page.getByRole("region", { name: "Selected record actions" }),
+      ).toHaveCount(0);
     },
   );
 });

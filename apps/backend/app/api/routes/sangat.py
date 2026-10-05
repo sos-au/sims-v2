@@ -754,10 +754,7 @@ def list_sangats(
     if filter_val == "sevadars":
         join_clause = f"JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
     elif filter_val == "non_sevadars":
-        join_clause = (
-            "LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
-            f"AND {effective_sv}"
-        )
+        join_clause = f"LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
         where_parts.append("sv.id IS NULL")
     else:
         join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
@@ -835,7 +832,16 @@ def list_sangats(
 
     items: list[SangatListItem] = []
     for row in sangat_rows:
-        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id, sevadar_status = row
+        (
+            sid,
+            first_name,
+            last_name,
+            gender_raw,
+            mobile,
+            sangat_status,
+            sevadar_id,
+            sevadar_status,
+        ) = row
 
         is_sevadar = counts_as_sevadar(sevadar_status)
         # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
@@ -2223,7 +2229,16 @@ def list_families(
         sangat_list: list[FamilySangatItem] = []
         sevadar_count = 0
         for mr in sangats_data:
-            _, sangat_id, relationship, first_name, last_name, mobile, sevadar_id, sevadar_status = mr
+            (
+                _,
+                sangat_id,
+                relationship,
+                first_name,
+                last_name,
+                mobile,
+                sevadar_id,
+                sevadar_status,
+            ) = mr
             is_sv_bool = counts_as_sevadar(sevadar_status)
             if is_sv_bool:
                 sevadar_count += 1

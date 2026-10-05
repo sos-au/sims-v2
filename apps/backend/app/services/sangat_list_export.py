@@ -23,7 +23,6 @@ from app.models.centre import Centre
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
-from app.services.pipeline import counts_as_sevadar, effective_sevadar_status_sql
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -33,6 +32,7 @@ from app.services.export_presentation import (
 from app.services.family_household import suburb_contains_param, suburb_contains_sql
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
+from app.services.pipeline import counts_as_sevadar, effective_sevadar_status_sql
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
@@ -260,10 +260,7 @@ def build_sangat_export_rows(
     if filter_val == "sevadars":
         join_clause = f"JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
     elif filter_val == "non_sevadars":
-        join_clause = (
-            "LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
-            f"AND {effective_sv}"
-        )
+        join_clause = f"LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
         where_parts.append("sv.id IS NULL")
     else:
         join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
