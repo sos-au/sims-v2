@@ -203,7 +203,9 @@ class SangatDetail(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     status: str
+    # Household address fields are owned by the linked family (Decision 031).
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
     is_sevadar: bool
@@ -1115,10 +1117,11 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         if is_sevadar:
             seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
-    # Family membership + household suburb (Decision 031)
+    # Family membership + household address (Decision 031)
     fam_row = db.execute(
         text(
-            "SELECT fm.family_id, f.suburb AS f_suburb, f.phone_tree_file_id "
+            "SELECT fm.family_id, f.suburb AS f_suburb, f.postcode AS f_postcode, "
+            "f.phone_tree_file_id "
             "FROM family_sangat fm JOIN family f ON f.id = fm.family_id "
             "WHERE fm.sangat_id = :sid LIMIT 1"
         ),
@@ -1127,6 +1130,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     phone_tree_file_id: Optional[str] = None
     household: list[HouseholdSangat] = []
 
@@ -1138,7 +1142,8 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             entity_uuids=[family_id],
         ).get(family_id)
         suburb = fam_row[1]
-        phone_tree_file_id = fam_row[2]
+        postcode = fam_row[2]
+        phone_tree_file_id = fam_row[3]
 
         # Household = other sangat people in same family
         hh_rows = db.execute(
@@ -1196,6 +1201,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         alt_phone=alt_phone,
         status=m_status,
         suburb=suburb,
+        postcode=postcode,
         contact_preference=contact_pref,
         comments=comments,
         is_sevadar=is_sevadar,

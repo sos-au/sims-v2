@@ -22,6 +22,9 @@ export function SuburbInput({
   style,
   placeholder,
   required = false,
+  inline = false,
+  showPostcodeLabel = !inline,
+  postcodePlaceholder = "Postcode",
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -29,6 +32,10 @@ export function SuburbInput({
   style?: React.CSSProperties;
   placeholder?: string;
   required?: boolean;
+  /** Place suburb and postcode side by side. */
+  inline?: boolean;
+  showPostcodeLabel?: boolean;
+  postcodePlaceholder?: string;
 }) {
   const { data: suburbs = [], isLoading, isError } = useSuburbs(state);
   const selected = suburbs.find(
@@ -38,48 +45,98 @@ export function SuburbInput({
   const selectValue = selected?.name ?? "";
   const unavailableValue = value.trim() && !selected;
 
-  return (
-    <div style={{ display: "grid", gap: 6, width: "100%" }}>
-      <select
-        aria-label={placeholder ?? "Suburb"}
-        required={required}
-        style={style}
-        value={selectValue}
-        disabled={!state || isLoading || isError}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">
-          {isLoading
-            ? "Loading suburbs…"
-            : !state
-              ? "Select a centre first"
-              : "Select a suburb"}
+  const select = (
+    <select
+      aria-label={placeholder ?? "Suburb"}
+      required={required}
+      style={{
+        ...style,
+        ...(inline ? { flex: 1, minWidth: 0 } : null),
+      }}
+      value={selectValue}
+      disabled={!state || isLoading || isError}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">
+        {isLoading
+          ? "Loading suburbs…"
+          : !state
+            ? "Select a centre first"
+            : "Select a suburb"}
+      </option>
+      {suburbs.map((suburb) => (
+        <option
+          key={`${suburb.name}-${suburb.postcode ?? ""}`}
+          value={suburb.name}
+        >
+          {suburb.name}
         </option>
-        {suburbs.map((suburb) => (
-          <option
-            key={`${suburb.name}-${suburb.postcode ?? ""}`}
-            value={suburb.name}
-          >
-            {suburb.name}
-          </option>
-        ))}
-      </select>
-      <label style={{ display: "grid", gap: 4 }}>
-        <span className="label">Postcode</span>
-        <input
-          aria-label="Postcode (derived from suburb)"
-          readOnly
-          tabIndex={-1}
-          style={{
-            ...postcodeStyle,
-            ...(style ? { fontSize: style.fontSize } : {}),
-          }}
-          value={selected?.postcode ?? ""}
-          placeholder="Auto-filled"
-        />
-      </label>
+      ))}
+    </select>
+  );
+
+  const postcodeInput = (
+    <input
+      className="input-readonly"
+      aria-label="Postcode (derived from suburb)"
+      readOnly
+      tabIndex={-1}
+      style={{
+        ...postcodeStyle,
+        ...(style
+          ? {
+              fontSize: style.fontSize,
+              height: undefined,
+              padding: style.padding,
+            }
+          : {}),
+        ...(inline
+          ? {
+              flex: "0 0 120px",
+              width: 120,
+              height: undefined,
+              padding: style?.padding ?? postcodeStyle.padding,
+            }
+          : null),
+      }}
+      value={selected?.postcode ?? ""}
+      placeholder={postcodePlaceholder}
+    />
+  );
+
+  const postcode = showPostcodeLabel ? (
+    <label
+      style={{
+        display: "grid",
+        gap: 4,
+        ...(inline ? { flex: "0 0 120px" } : null),
+      }}
+    >
+      <span className="label">Postcode</span>
+      {postcodeInput}
+    </label>
+  ) : (
+    postcodeInput
+  );
+
+  return (
+    <div
+      style={{
+        display: inline ? "flex" : "grid",
+        gap: 6,
+        width: "100%",
+        alignItems: inline ? "center" : undefined,
+        flexWrap: inline ? "wrap" : undefined,
+      }}
+    >
+      {select}
+      {postcode}
       {isError && (
-        <span role="alert" className="faint" style={{ fontSize: 12 }}>
+        <span
+          role="alert"
+          className="faint"
+          style={{ fontSize: 12, ...(inline ? { flexBasis: "100%" } : null) }}
+        >
           Could not load suburbs. Try again.
         </span>
       )}
@@ -87,7 +144,11 @@ export function SuburbInput({
         <span
           role="status"
           className="faint"
-          style={{ fontSize: 12, color: "var(--danger)" }}
+          style={{
+            fontSize: 12,
+            color: "var(--danger)",
+            ...(inline ? { flexBasis: "100%" } : null),
+          }}
         >
           This suburb is not in the canonical list. Choose a suburb from the
           list.

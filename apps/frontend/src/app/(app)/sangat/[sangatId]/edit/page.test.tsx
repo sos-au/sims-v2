@@ -202,21 +202,61 @@ describe("Sangat edit form", () => {
     });
   });
 
-  it("submits household suburb updates with the edit form", async () => {
-    updateMutate.mockResolvedValue({});
+  it("shows household suburb and postcode as read-only family fields", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        family_id: "family-1",
+        suburb: "Glenroy",
+        postcode: "3046",
+      },
+    });
     renderEditPage();
 
-    fireEvent.change(screen.getByPlaceholderText("Household suburb"), {
-      target: { value: "Reservoir" },
+    const suburb = screen.getByRole("textbox", { name: "Household suburb" });
+    const postcode = screen.getByRole("textbox", { name: "Postcode" });
+    expect(suburb).toHaveAttribute("readonly");
+    expect(postcode).toHaveAttribute("readonly");
+    expect(suburb).toHaveValue("Glenroy");
+    expect(postcode).toHaveValue("3046");
+  });
+
+  it("shows empty suburb and postcode when no family is assigned", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: { ...baseSangat, family_id: null, suburb: null, postcode: null },
     });
+    renderEditPage();
+
+    expect(screen.getByRole("textbox", { name: "Household suburb" })).toHaveValue(
+      "",
+    );
+    expect(screen.getByRole("textbox", { name: "Postcode" })).toHaveValue("");
+  });
+
+  it("does not submit suburb with the edit form", async () => {
+    updateMutate.mockResolvedValue({});
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        family_id: "family-1",
+        suburb: "Glenroy",
+        postcode: "3046",
+      },
+    });
+    renderEditPage();
+
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
     await vi.waitFor(() => {
       expect(updateMutate).toHaveBeenCalledWith(
-        expect.objectContaining({ suburb: "Reservoir" }),
+        expect.not.objectContaining({ suburb: expect.anything() }),
       );
     });
-    expect(assignMutate).not.toHaveBeenCalled();
+    const payload = updateMutate.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.suburb).toBeUndefined();
   });
 
   it("does not upload phone-tree form until save changes", async () => {

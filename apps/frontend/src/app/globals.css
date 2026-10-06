@@ -2153,6 +2153,20 @@ h2.sec,
 .field-sheet textarea {
   color: var(--field-ink);
 }
+.field-sheet input.input-readonly,
+.field-sheet input[readonly] {
+  background: var(--field-teal-wash) !important;
+  color: var(--field-ink-soft) !important;
+  border-color: var(--field-rule) !important;
+  caret-color: transparent;
+  cursor: default;
+  box-shadow: none !important;
+}
+.field-sheet input.input-readonly:focus,
+.field-sheet input[readonly]:focus {
+  border-color: var(--field-rule) !important;
+  box-shadow: none !important;
+}
 .field-sheet .attendance-count-group input:focus,
 .field-sheet .attendance-date-input:focus,
 .field-sheet .attendance-tool-input:focus,

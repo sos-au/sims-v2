@@ -55,6 +55,15 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
 };
 
+const readOnlyInputStyle: React.CSSProperties = {
+  ...inputStyle,
+  background: "var(--paper-2)",
+  color: "var(--ink-faint)",
+  border: "1px solid var(--line)",
+  cursor: "default",
+  opacity: 0.9,
+};
+
 function Field({
   label,
   children,
@@ -107,7 +116,13 @@ export default function EditSangatPage() {
 }
 
 type PendingFamilyChange =
-  | { kind: "existing"; family_id: string; label: string }
+  | {
+      kind: "existing";
+      family_id: string;
+      label: string;
+      suburb: string | null;
+      postcode: string | null;
+    }
   | { kind: "new"; suburb: string };
 
 function sangatToForm(sangat: SangatDetail): SangatUpdate {
@@ -119,7 +134,6 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     gender: (sangat.gender as Gender) ?? null,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
-    suburb: sangat.suburb ?? "",
     status: sangat.status,
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
@@ -192,6 +206,17 @@ function EditSangatForm({
     return pendingFamily.label;
   }, [pendingFamily]);
 
+  // Household suburb/postcode are family-owned (Decision 031), not Sangat fields.
+  const householdSuburb = pendingFamily
+    ? pendingFamily.suburb
+    : (sangat.suburb ?? "");
+  const householdPostcode =
+    pendingFamily?.kind === "existing"
+      ? (pendingFamily.postcode ?? "")
+      : pendingFamily?.kind === "new"
+        ? ""
+        : (sangat.postcode ?? "");
+
   const pinnedFamilies = React.useMemo(() => {
     const current = familyItemFromSangat(sangat);
     return current ? [current] : [];
@@ -237,7 +262,10 @@ function EditSangatForm({
       );
     }
     try {
-      const data = await update.mutateAsync(form);
+      const data = await update.mutateAsync({
+        ...form,
+        suburb: undefined,
+      });
       let familyIdForPhoneTree = sangat.family_id ?? null;
       if (phoneTreeChangePending || familyChangeNeeded)
         setIsSavingPhoneTree(true);
@@ -384,14 +412,34 @@ function EditSangatForm({
               <option value="FEMALE">Female</option>
             </select>
           </Field>
-          <Field label="Household suburb" required>
-            <SuburbInput
-              value={form.suburb ?? ""}
-              onChange={(value) => set("suburb", value)}
-              state={centre?.state}
-              required
-              style={inputStyle}
-              placeholder="Household suburb"
+          <Field label="Household suburb">
+            <input
+              className="input-readonly"
+              style={readOnlyInputStyle}
+              value={householdSuburb || ""}
+              readOnly
+              tabIndex={-1}
+              aria-label="Household suburb"
+              placeholder={
+                pendingFamily || sangat.family_id
+                  ? undefined
+                  : "No family assigned"
+              }
+            />
+          </Field>
+          <Field label="Postcode">
+            <input
+              className="input-readonly"
+              style={readOnlyInputStyle}
+              value={householdPostcode || ""}
+              readOnly
+              tabIndex={-1}
+              aria-label="Postcode"
+              placeholder={
+                pendingFamily || sangat.family_id
+                  ? undefined
+                  : "No family assigned"
+              }
             />
           </Field>
           <Field label="Mobile">
@@ -506,10 +554,10 @@ function EditSangatForm({
           Family
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Every sangat person belongs to a household. Update the household
-          suburb above for everyone in this family, join another family, or
-          create a new one-person household below. Family membership changes
-          apply when you save.
+          Every sangat person belongs to a household. Suburb and postcode come
+          from the assigned family. Join another family or create a new
+          one-person household below. Family membership changes apply when you
+          save.
         </p>
         {householdMembers.length > 0 ? (
           <p className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
@@ -564,8 +612,12 @@ function EditSangatForm({
           )}
         </div>
         <div
-          className="row"
-          style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto",
+            gap: 10,
+            alignItems: "center",
+          }}
         >
           <FamilySearchCombobox
             centreId={centreId}
@@ -575,7 +627,7 @@ function EditSangatForm({
               setSelectedFamily(family);
             }}
             pinnedFamilies={pinnedFamilies}
-            style={{ flex: 1, minWidth: 280 }}
+            style={{ width: "100%", minWidth: 0 }}
           />
           <button
             className="btn btn-primary"
@@ -587,6 +639,8 @@ function EditSangatForm({
                 label: selectedFamily
                   ? familyOptionLabel(selectedFamily)
                   : "Selected family",
+                suburb: selectedFamily?.suburb ?? null,
+                postcode: selectedFamily?.postcode ?? null,
               });
               setNewSuburb("");
               setFamChoice("");
@@ -596,26 +650,15 @@ function EditSangatForm({
           >
             Assign
           </button>
-        </div>
-        <div
-          className="row"
-          style={{
-            gap: 10,
-            alignItems: "center",
-            flexWrap: "wrap",
-            marginTop: 12,
-          }}
-        >
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <SuburbInput
-              value={newSuburb}
-              onChange={setNewSuburb}
-              required
-              state={centre?.state}
-              style={inputStyle}
-              placeholder="Suburb for new one-person household"
-            />
-          </div>
+          <SuburbInput
+            value={newSuburb}
+            onChange={setNewSuburb}
+            required
+            inline
+            state={centre?.state}
+            style={inputStyle}
+            placeholder="Suburb for new one-person household"
+          />
           <button
             className="btn btn-ghost"
             disabled={!newSuburb.trim()}

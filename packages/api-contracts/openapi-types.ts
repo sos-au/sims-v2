@@ -6314,6 +6314,8 @@ export interface components {
             phone_tree?: components["schemas"]["PhoneTreeFileRead"] | null;
             /** Photo Url */
             photo_url?: string | null;
+            /** Postcode */
+            postcode?: string | null;
             /** Seva Area */
             seva_area?: string | null;
             sevadar?: components["schemas"]["SangatSevadarSummary"] | null;
