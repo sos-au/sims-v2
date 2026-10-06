@@ -308,7 +308,7 @@ export default function SangatProfilePage() {
                     style={{ flex: 1, minWidth: 200 }}
                   />
                   <button
-                    className="btn btn-sm"
+                    className="btn btn-primary btn-sm"
                     disabled={!famChoice || assignFamily.isPending}
                     onClick={() =>
                       assignFamily.mutate(

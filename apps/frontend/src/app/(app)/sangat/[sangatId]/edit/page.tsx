@@ -578,7 +578,7 @@ function EditSangatForm({
             style={{ flex: 1, minWidth: 280 }}
           />
           <button
-            className="btn"
+            className="btn btn-primary"
             disabled={!famChoice}
             onClick={() => {
               setPendingFamily({
