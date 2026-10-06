@@ -284,6 +284,15 @@ export async function uploadFamilyPhoneTree(
   return data;
 }
 
+export async function deleteFamilyPhoneTree(
+  familyId: string,
+): Promise<{ deleted: boolean }> {
+  const { data } = await api.delete<{ deleted: boolean }>(
+    `/api/v1/families/${familyId}/phone-tree`,
+  );
+  return data;
+}
+
 export function useUploadFamilyPhoneTree(
   familyId: string | null,
   sangatId?: string,
@@ -318,10 +327,7 @@ export function useDeleteFamilyPhoneTree(
   return useMutation({
     mutationFn: async () => {
       if (!familyId) throw new Error("No family is assigned.");
-      const { data } = await api.delete<{ deleted: boolean }>(
-        `/api/v1/families/${familyId}/phone-tree`,
-      );
-      return data;
+      return deleteFamilyPhoneTree(familyId);
     },
     onSuccess: () => {
       if (sangatId)

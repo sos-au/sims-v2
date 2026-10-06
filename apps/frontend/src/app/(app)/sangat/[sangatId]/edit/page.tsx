@@ -18,13 +18,17 @@ import { SuburbInput } from "@/components/suburb-input";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { displayReference } from "@/lib/id-display";
 import type { UserFeedbackError } from "@/lib/api-error";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useSangat,
   useUpdateSangat,
   useAssignFamily,
+  uploadFamilyPhoneTree,
+  deleteFamilyPhoneTree,
   SANGAT_STATUS_OPTIONS,
   type SangatUpdate,
 } from "@/lib/sangat-api";
+import { queryKeys } from "@/lib/query-keys";
 import type {
   ContactPreference,
   FamilyItem,
@@ -136,11 +140,18 @@ function EditSangatForm({
   sangatId: string;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const update = useUpdateSangat(sangatId);
   const [submitError, setSubmitError] =
     React.useState<UserFeedbackError | null>(null);
   const { centre, centreId } = useCentre();
   const assignFamily = useAssignFamily(sangatId);
+  const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
+    null,
+  );
+  const [pendingPhoneTreeRemoval, setPendingPhoneTreeRemoval] =
+    React.useState(false);
+  const [isSavingPhoneTree, setIsSavingPhoneTree] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
   const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
     null,
@@ -218,19 +229,57 @@ function EditSangatForm({
 
     const wasOnWaitlist = sangat.on_waitlist;
     const nowOnWaitlist = !!waitlist?.on_waitlist;
+    const phoneTreeChangePending =
+      pendingPhoneTree !== null || pendingPhoneTreeRemoval;
+    if (phoneTreeChangePending && !sangat.family_id && !familyChangeNeeded) {
+      return feedback.error(
+        "Assign a family before changing the phone-tree form",
+      );
+    }
     try {
       const data = await update.mutateAsync(form);
-      if (familyChangeNeeded && pendingFamily) {
-        if (pendingFamily.kind === "existing") {
-          await assignFamily.mutateAsync({
-            family_id: pendingFamily.family_id,
-          });
-        } else {
-          await assignFamily.mutateAsync({
-            suburb: pendingFamily.suburb,
-            ...(centre?.state ? { state: centre.state } : {}),
+      let familyIdForPhoneTree = sangat.family_id ?? null;
+      if (phoneTreeChangePending || familyChangeNeeded)
+        setIsSavingPhoneTree(true);
+      try {
+        if (pendingPhoneTreeRemoval && sangat.family_id) {
+          await deleteFamilyPhoneTree(sangat.family_id);
+        }
+        if (familyChangeNeeded && pendingFamily) {
+          const assigned =
+            pendingFamily.kind === "existing"
+              ? await assignFamily.mutateAsync({
+                  family_id: pendingFamily.family_id,
+                })
+              : await assignFamily.mutateAsync({
+                  suburb: pendingFamily.suburb,
+                  ...(centre?.state ? { state: centre.state } : {}),
+                });
+          familyIdForPhoneTree = assigned.family_id ?? familyIdForPhoneTree;
+        }
+        if (pendingPhoneTree) {
+          if (!familyIdForPhoneTree) {
+            throw new Error("No family available for phone-tree upload");
+          }
+          await uploadFamilyPhoneTree(familyIdForPhoneTree, pendingPhoneTree);
+        }
+        if (phoneTreeChangePending) {
+          queryClient.invalidateQueries({ queryKey: queryKeys.familiesAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.sangatAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.sangats.all });
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.sangat(sangatId),
           });
         }
+      } catch {
+        feedback.error(
+          "Person updated, but family or phone-tree changes could not be saved",
+        );
+        router.push(`/sangat/${sangatId}`);
+        return;
+      } finally {
+        if (phoneTreeChangePending || familyChangeNeeded)
+          setIsSavingPhoneTree(false);
       }
       if (wasOnWaitlist && !nowOnWaitlist) {
         feedback.success("Removed from seva waitlist");
@@ -587,13 +636,19 @@ function EditSangatForm({
           Phone-tree form
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Keep current household phone-tree form with this family record.
+          Upload or replace the household phone-tree form. Changes apply when
+          you save.
         </p>
         <PhoneTreeUpload
           familyId={sangat.family_id ?? null}
           sangatId={sangatId}
           centreId={sangat.centre_id}
           current={sangat.phone_tree}
+          deferSave
+          pendingFile={pendingPhoneTree}
+          pendingRemoval={pendingPhoneTreeRemoval}
+          onPendingFileChange={setPendingPhoneTree}
+          onPendingRemovalChange={setPendingPhoneTreeRemoval}
         />
       </div>
 
@@ -615,11 +670,13 @@ function EditSangatForm({
         </Link>
         <button
           className="btn btn-primary"
-          disabled={update.isPending || assignFamily.isPending}
+          disabled={
+            update.isPending || assignFamily.isPending || isSavingPhoneTree
+          }
           onClick={() => void onSave()}
         >
           <Icon name="check" />{" "}
-          {update.isPending || assignFamily.isPending
+          {update.isPending || assignFamily.isPending || isSavingPhoneTree
             ? "Saving…"
             : "Save changes"}
         </button>
