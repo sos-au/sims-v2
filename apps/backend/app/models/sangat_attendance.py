@@ -117,9 +117,8 @@ class SangatAttendanceRecord(SQLModel):
     children_story_time: int = PydanticField(ge=0)
     children_life_talk: int = PydanticField(ge=0)
     sangat_in_buses: int = PydanticField(ge=0)
-    # Kept as separate fields rather than derived client-side: preserves the
-    # legacy quirk (carried over verbatim from Sangat_Attendance.total_adults())
-    # where life-talk children are counted in the adult total, not the child one.
+    # Computed server-side so list/export stay consistent. Life-talk counts
+    # belong with children (not adults).
     total_adults: int = PydanticField(ge=0)
     total_children: int = PydanticField(ge=0)
     comments: Optional[str] = None

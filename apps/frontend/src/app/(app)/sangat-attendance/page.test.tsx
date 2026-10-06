@@ -70,8 +70,8 @@ function record(
     children_story_time: 8,
     children_life_talk: 6,
     sangat_in_buses: 30,
-    total_adults: 246,
-    total_children: 23,
+    total_adults: 240,
+    total_children: 29,
     comments: "Steady turnout",
     ...overrides,
   };
@@ -253,8 +253,8 @@ describe("Sangat attendance entries", () => {
     render(<SangatAttendancePage />);
 
     expect(screen.getByText("Steady turnout")).toBeInTheDocument();
-    expect(screen.getByText("246")).toBeInTheDocument();
-    expect(screen.getByText("23")).toBeInTheDocument();
+    expect(screen.getByText("240")).toBeInTheDocument();
+    expect(screen.getByText("29")).toBeInTheDocument();
     expect(screen.queryByText("Event")).not.toBeInTheDocument();
   });
 
