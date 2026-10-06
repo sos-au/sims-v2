@@ -143,15 +143,11 @@ export function PhoneTreeUpload({
             onClick={() => inputRef.current?.click()}
           >
             <Icon name="upload" style={{ width: 14, height: 14 }} />
-            {deferSave
-              ? pendingFile
+            {upload.isPending
+              ? "Uploading…"
+              : (deferSave ? pendingFile : displayedCurrent)
                 ? "Replace form"
-                : "Choose form"
-              : upload.isPending
-                ? "Uploading…"
-                : displayedCurrent
-                  ? "Replace form"
-                  : "Upload form"}
+                : "Choose form"}
           </button>
           {hasRemovableContent && (
             <button

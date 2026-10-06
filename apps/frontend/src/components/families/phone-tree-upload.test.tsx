@@ -51,11 +51,15 @@ describe("PhoneTreeUpload", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Upload form" }));
-    const input = document.querySelector('input[type="file"]');
-    expect(input).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Choose form" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove" }),
+    ).not.toBeInTheDocument();
+
     await user.upload(
-      input as HTMLInputElement,
+      screen.getByLabelText("Upload household phone-tree form"),
       new File(["phone tree"], "phone-tree.pdf", { type: "application/pdf" }),
     );
 
@@ -96,7 +100,7 @@ describe("PhoneTreeUpload", () => {
     expect(onPendingFileChange).toHaveBeenCalledWith(file);
   });
 
-  it("removes current file after confirmation", async () => {
+  it("shows Replace form and Remove when a form is present", async () => {
     const user = userEvent.setup();
     render(
       <PhoneTreeUpload
@@ -113,6 +117,9 @@ describe("PhoneTreeUpload", () => {
       />,
     );
 
+    expect(
+      screen.getByRole("button", { name: "Replace form" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await user.click(screen.getByRole("button", { name: "Remove form" }));
 
