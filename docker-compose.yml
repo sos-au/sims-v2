@@ -41,6 +41,8 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${SIMS_E2E_BACKEND_PORT:-8000}
       NEXT_PUBLIC_APP_ORIGIN: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
+      NEXT_PUBLIC_APP_VERSION: ${SIMS_APP_VERSION:-dev}
+      NEXT_PUBLIC_BUILD_ID: ${SIMS_BUILD_ID:-local}
       SIMS_E2E_FRONTEND_MODE: ${SIMS_E2E_FRONTEND_MODE:-development}
     volumes:
       - ./apps/frontend:/app
