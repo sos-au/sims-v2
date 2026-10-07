@@ -95,8 +95,7 @@ export default function AddSangatPage() {
     null,
   );
   const centreId = (changeCentre ? centreOverride : null) ?? activeCentreId;
-  const centre =
-    centres.find((item) => item.id === centreId) ?? activeCentre;
+  const centre = centres.find((item) => item.id === centreId) ?? activeCentre;
   const queryClient = useQueryClient();
   const [duplicateCandidate, setDuplicateCandidate] =
     React.useState<DuplicateCandidate | null>(null);
