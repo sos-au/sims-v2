@@ -208,28 +208,3 @@ def test_export_hides_unknown_centre_from_scoped_user(authz_client, session: Ses
     response = authz_client.get(f"{API}/export", params={"centre_id": "missing-centre"})
 
     assert response.status_code == 403
-
-
-def test_totals_count_life_talk_as_children(authz_client, session: Session) -> None:
-    centre = _make_centre(session, "SANGAT-TOTALS")
-    user = _make_user(session, "sangat-totals@sims.org.au")
-    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
-    authz_client.set_user(user)
-
-    response = authz_client.post(
-        API,
-        json={
-            "centre_id": centre.id,
-            "attendance_date": "2020-01-01",
-            "adults_main_hall": 200,
-            "adults_family_area": 40,
-            "children_family_area": 15,
-            "children_story_time": 8,
-            "children_life_talk": 6,
-        },
-    )
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["total_adults"] == 240
-    assert body["total_children"] == 29

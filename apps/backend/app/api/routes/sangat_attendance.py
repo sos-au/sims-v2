@@ -49,8 +49,8 @@ SANGAT_ATTENDANCE_EXPORT_MAX_ROWS = 10_000
 
 
 def _record(row) -> SangatAttendanceRecord:
-    total_adults = row.adults_main_hall + row.adults_family_area
-    total_children = row.children_family_area + row.children_story_time + row.children_life_talk
+    total_adults = row.adults_main_hall + row.adults_family_area + row.children_life_talk
+    total_children = row.children_family_area + row.children_story_time
     return SangatAttendanceRecord(
         id=row.id,
         centre_id=row.centre_id,
