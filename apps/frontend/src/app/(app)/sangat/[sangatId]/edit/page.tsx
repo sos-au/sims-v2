@@ -397,11 +397,24 @@ function EditSangatForm({
               checked={changeCentre}
               onChange={(e) => {
                 setChangeCentre(e.target.checked);
-                set("centre_id", e.target.checked ? sangat.centre_id : undefined);
+                set(
+                  "centre_id",
+                  e.target.checked ? sangat.centre_id : undefined,
+                );
               }}
             />
             <span className="faint">Change centre</span>
           </label>
+          {changeCentre && householdMembers.length > 1 && (
+            <p
+              className="faint"
+              style={{ fontSize: 12.5, marginTop: 8, marginBottom: 0 }}
+            >
+              Changing centre takes them out of this household and gives them
+              their own at the same address. The other members stay here.
+              Applies when you save.
+            </p>
+          )}
         </div>
       </div>
 
