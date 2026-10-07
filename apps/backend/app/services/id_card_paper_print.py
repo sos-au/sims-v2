@@ -351,7 +351,10 @@ def prepare_print_batch(
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Revoked or returned cards cannot be printed (current status: {live.status.value}).",
+                detail=(
+                    "Revoked or returned cards cannot be printed "
+                    f"(current status: {live.status.value})."
+                ),
             )
 
         real_photo_bytes, real_photo_suffix = _load_card_print_bytes(db, centre_row[5])

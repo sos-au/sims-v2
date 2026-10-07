@@ -572,7 +572,7 @@ def _role_snapshot(db: SessionDep, role: Role) -> str:
         encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
     if len(encoded) > 500:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Role definition is too large for audit history.",
         )
     return encoded

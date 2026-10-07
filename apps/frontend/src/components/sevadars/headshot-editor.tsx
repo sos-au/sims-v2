@@ -431,7 +431,6 @@ export function HeadshotEditor({
               }}
             >
               {/* Blob preview — native img so crop placement updates reliably. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={source.url}
                 alt="Headshot preview"

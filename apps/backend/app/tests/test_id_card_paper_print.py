@@ -313,7 +313,7 @@ def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> N
     assert rendered.json()["detail"] == "PDF output supports Latin characters only."
 
 
-def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Session) -> None:
+def test_print_reuses_active_card_without_qr_snapshot(authz_client, session: Session) -> None:
     centre = _make_centre(session, "BOUND")
     user = _make_user(session, "bound-card-admin")
     _assign(session, user, centre.id)
@@ -334,10 +334,9 @@ def test_print_rejects_active_card_without_qr_snapshot(authz_client, session: Se
         json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
     )
 
-    assert rendered.status_code == 409
-    assert rendered.json()["detail"] == (
-        "Active QR credential is bound to a card that has no printable QR snapshot."
-    )
+    assert rendered.status_code == 200, rendered.text
+    assert rendered.headers["x-id-card-item-count"] == "1"
+    assert_no_uuid_in_download(rendered)
     after = session.exec(select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)).all()
     assert [(item.id, item.status) for item in after] == [(item.id, item.status) for item in before]
 
