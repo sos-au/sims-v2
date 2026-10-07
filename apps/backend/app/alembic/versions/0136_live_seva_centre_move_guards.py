@@ -12,8 +12,8 @@ as the live set. These guards now agree with it. The two seva write guards
 row they touch regardless of status, so an invalid assignment still cannot be
 written.
 
-Revision ID: 0135_live_seva_centre_move_guards
-Revises: 0134_id_card_lifecycle
+Revision ID: 0136_live_seva_centre_move_guards
+Revises: 0135_widen_audit_value_columns
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from importlib import import_module
 
 from alembic import op
 
-revision = "0135_live_seva_centre_move_guards"
-down_revision = "0134_id_card_lifecycle"
+revision = "0136_live_seva_centre_move_guards"
+down_revision = "0135_widen_audit_value_columns"
 branch_labels = None
 depends_on = None
 

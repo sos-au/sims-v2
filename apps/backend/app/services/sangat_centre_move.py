@@ -31,7 +31,7 @@ from app.services.family_household import create_family, link_sangat_to_family
 from app.services.identifiers import allocate_human_reference_for_request
 from app.services.sangat_identity import find_duplicate_sangat_id
 
-# Raised by trg_sangat_seva_scope_update (migrations 0092, 0135).
+# Raised by trg_sangat_seva_scope_update (migrations 0092, 0136).
 _SEVA_SCOPE_ABORT = "centre change would invalidate"
 
 
