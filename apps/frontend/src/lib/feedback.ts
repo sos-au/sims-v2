@@ -77,7 +77,6 @@ function defaultAction(
       label: "Sign in",
       onClick: () => {
         // This adapter runs outside React component scope and must navigate when invoked.
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         globalThis.location.href = `/sign-in?redirect_url=${encodeURIComponent(globalThis.location.pathname)}`;
       },
     };
