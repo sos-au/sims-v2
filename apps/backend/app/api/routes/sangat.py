@@ -92,6 +92,7 @@ from app.services.pipeline import (
     PipelineError,
     apply_waitlist_checkbox,
 )
+from app.services.sangat_centre_move import move_sangat_centre
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     find_duplicate_candidates,
@@ -189,6 +190,7 @@ class SangatWaitlistPayload(SQLModel):
 class SangatDetail(SQLModel):
     id: str
     centre_id: Optional[str] = None
+    centre_name: Optional[str] = None
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -220,6 +222,11 @@ class SangatUpdate(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # Moving a person between centres this database holds. The human reference
+    # is namespaced by the database's owning centre, not the person's, so it is
+    # deliberately left alone: reissuing one in another centre's namespace would
+    # collide with that centre's own database.
+    centre_id: Optional[str] = Field(default=None, max_length=36)
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=255)
     title: Optional[TitleEnum] = None
@@ -1032,10 +1039,11 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     row = db.execute(
         text(
-            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, "
+            "SELECT m.id, m.centre_id, c.name, m.first_name, m.last_name, m.gender, m.mobile, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
             "m.title, m.middle_name, sv.photo_file_id "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
+            "LEFT JOIN centre c ON c.id = m.centre_id "
             "WHERE m.id = :sid"
         ),
         {"sid": sangat_id},
@@ -1047,6 +1055,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     (
         mid,
         centre_id,
+        centre_name,
         first_name,
         last_name,
         gender_raw,
@@ -1165,6 +1174,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     return SangatDetail(
         id=mid,
         centre_id=centre_id,
+        centre_name=centre_name,
         human_ref=sangat_ref,
         first_name=first_name,
         last_name=last_name,
@@ -1542,6 +1552,8 @@ def update_sangat(
 
     data = body.model_dump(exclude_unset=True)
 
+    requested_centre_id = data.pop("centre_id", None)
+
     before_row = db.execute(
         text(
             "SELECT first_name, last_name, gender, mobile, alt_phone, title, "
@@ -1553,6 +1565,7 @@ def update_sangat(
     if before_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     audit_before = {
+        "centre_id": sangat_centre_id,
         "first_name": before_row[0],
         "last_name": before_row[1],
         "gender": before_row[2],
@@ -1607,7 +1620,7 @@ def update_sangat(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
                     "A sangat person with the same first name, last name and mobile "
-                    f"already exists in this centre (id={duplicate_id})."
+                    f"already exists in that centre (id={duplicate_id})."
                 ),
             )
 
@@ -1621,12 +1634,29 @@ def update_sangat(
             params,
         )
 
+    # After the column writes, so the move's duplicate check compares the names
+    # the person ends up with.
+    destination_centre_id = move_sangat_centre(
+        db,
+        sangat_id=sangat_id,
+        destination_centre_id=requested_centre_id,
+        access=access,
+        actor_id=current_user.id,
+    )
+    if destination_centre_id is not None:
+        audit_after["centre_id"] = destination_centre_id
+
+    # Everything below acts on the person as they now are. A move has already
+    # rewritten their centre_id, and these helpers check it or write rows
+    # against it, so the centre just left would make them reject the save.
+    current_centre_id = destination_centre_id or sangat_centre_id
+
     if body.waitlist is not None:
         waitlist = body.waitlist.model_dump(exclude_unset=True)
         _apply_waitlist_request(
             db,
             sangat_id=sangat_id,
-            centre_id=sangat_centre_id,
+            centre_id=current_centre_id,
             on_waitlist=bool(waitlist["on_waitlist"]),
             fields={
                 key: waitlist[key]
@@ -1639,7 +1669,7 @@ def update_sangat(
         set_family_suburb_for_sangat(
             db,
             sangat_id=sangat_id,
-            centre_id=sangat_centre_id,
+            centre_id=current_centre_id,
             suburb=data["suburb"],
             actor_id=current_user.id,
         )

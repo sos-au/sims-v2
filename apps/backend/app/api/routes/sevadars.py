@@ -116,6 +116,7 @@ from app.services.qr_credentials import (
     issue_qr_credential,
     restore_previous_qr_credential,
 )
+from app.services.sangat_centre_move import move_sangat_centre
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     emergency_contact_decision,
@@ -463,6 +464,9 @@ class SevadarUpdate(SQLModel):
 
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=255)
+    # The sevadar's centre is the linked sangat person's centre; this screen
+    # edits that same field rather than one of its own.
+    centre_id: Optional[str] = Field(default=None, max_length=36)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
@@ -2082,6 +2086,25 @@ def update_sevadar(
         params["sid"] = sd.sangat_id
         db.execute(text(f"UPDATE sangat SET {sets} WHERE id = :sid"), params)
 
+    # After the column writes, so the move's duplicate check compares the names
+    # the person ends up with.
+    destination_centre_id = move_sangat_centre(
+        db,
+        sangat_id=sd.sangat_id,
+        destination_centre_id=data.get("centre_id"),
+        access=access,
+        actor_id=current_user.id,
+    )
+    # The audit trail stays with the centre that held the record when the edit
+    # was made, matching PATCH /sangat/{id}.
+    audit_centre_id = centre_id
+    if destination_centre_id is not None:
+        audit_before["centre_id"] = centre_id
+        audit_after["centre_id"] = destination_centre_id
+        # Everything below acts on the person as they now are; the centre just
+        # left would make the helpers that check it reject the save.
+        centre_id = destination_centre_id
+
     # Suburb -> family household address (Decision 031)
     if "suburb" in data and data["suburb"] is not None and str(data["suburb"]).strip():
         set_family_suburb_for_sangat(
@@ -2294,7 +2317,7 @@ def update_sevadar(
         entity_type="sevadar",
         entity_id=sd.id,
         actor_id=current_user.id,
-        centre_id=centre_id,
+        centre_id=audit_centre_id,
         before=audit_before,
         after=audit_after,
         action="sevadar.update",

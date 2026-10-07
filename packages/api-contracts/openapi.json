@@ -9808,6 +9808,17 @@
             ],
             "title": "Centre Id"
           },
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
+          },
           "comments": {
             "anyOf": [
               {
@@ -10251,6 +10262,18 @@
               }
             ],
             "title": "Alt Phone"
+          },
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
           },
           "comments": {
             "anyOf": [
@@ -13120,6 +13143,18 @@
               }
             ],
             "title": "Birth Year"
+          },
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
           },
           "certificates": {
             "anyOf": [
