@@ -264,7 +264,20 @@ function AddSevadarForm({
   prefill: SangatDetail | null;
 }) {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const {
+    centre: activeCentre,
+    centreId: activeCentreId,
+    centres = [],
+  } = useCentre();
+  const [changeCentre, setChangeCentre] = React.useState(false);
+  const [centreOverride, setCentreOverride] = React.useState<string | null>(
+    null,
+  );
+  // Launched from a sangat profile, the centre is that person's and the
+  // backend ignores any centre sent with the request, so no choice is offered.
+  const centreId =
+    (sangatId ? null : changeCentre ? centreOverride : null) ?? activeCentreId;
+  const centre = centres.find((item) => item.id === centreId) ?? activeCentre;
   const register = useRegisterSevadar();
   const {
     data: languageCatalog = [],
@@ -652,6 +665,51 @@ function AddSevadarForm({
               onChange={(e) => set("email", e.target.value)}
             />
           </Field>
+          <div>
+            <Field label="Centre">
+              {changeCentre && !sangatId ? (
+                <select
+                  style={inputStyle}
+                  value={centreId ?? ""}
+                  onChange={(e) => setCentreOverride(e.target.value)}
+                >
+                  {centres.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  readOnly
+                  tabIndex={-1}
+                  style={{ ...inputStyle, background: "var(--paper-2)" }}
+                  value={centre?.name ?? ""}
+                />
+              )}
+            </Field>
+            {!sangatId && (
+              <label
+                className="row"
+                style={{
+                  gap: 6,
+                  alignItems: "center",
+                  marginTop: 6,
+                  fontSize: 12.5,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={changeCentre}
+                  onChange={(e) => {
+                    setChangeCentre(e.target.checked);
+                    setCentreOverride(e.target.checked ? activeCentreId : null);
+                  }}
+                />
+                <span className="faint">Change centre</span>
+              </label>
+            )}
+          </div>
         </div>
       </div>
       {!sangatId ? (

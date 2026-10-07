@@ -81,7 +81,22 @@ const PHONE_TREE_ACCEPT = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
 export default function AddSangatPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const {
+    centre: activeCentre,
+    centreId: activeCentreId,
+    centres = [],
+  } = useCentre();
+  // The record is created at the centre selected in the header unless the
+  // operator deliberately overrides it. Shadowing the context values here
+  // means the family lookup, duplicate check and suburb list all follow the
+  // chosen centre rather than the header one.
+  const [changeCentre, setChangeCentre] = React.useState(false);
+  const [centreOverride, setCentreOverride] = React.useState<string | null>(
+    null,
+  );
+  const centreId = (changeCentre ? centreOverride : null) ?? activeCentreId;
+  const centre =
+    centres.find((item) => item.id === centreId) ?? activeCentre;
   const queryClient = useQueryClient();
   const [duplicateCandidate, setDuplicateCandidate] =
     React.useState<DuplicateCandidate | null>(null);
@@ -505,6 +520,52 @@ export default function AddSangatPage() {
                 onChange={(e) => set("alt_phone", e.target.value)}
               />
             </Field>
+          </div>
+        </div>
+
+        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 200px" }}>
+            <Field label="Centre">
+              {changeCentre ? (
+                <select
+                  style={inputStyle}
+                  value={centreId ?? ""}
+                  onChange={(e) => setCentreOverride(e.target.value)}
+                >
+                  {centres.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  readOnly
+                  tabIndex={-1}
+                  style={{ ...inputStyle, background: "var(--paper-2)" }}
+                  value={centre?.name ?? ""}
+                />
+              )}
+            </Field>
+            <label
+              className="row"
+              style={{
+                gap: 6,
+                alignItems: "center",
+                marginTop: 6,
+                fontSize: 12.5,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={changeCentre}
+                onChange={(e) => {
+                  setChangeCentre(e.target.checked);
+                  setCentreOverride(e.target.checked ? activeCentreId : null);
+                }}
+              />
+              <span className="faint">Change centre</span>
+            </label>
           </div>
         </div>
 
