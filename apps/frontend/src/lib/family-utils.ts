@@ -48,6 +48,7 @@ export function familyItemFromSangat(sangat: {
   family_id?: string | null;
   family_label?: string | null;
   suburb?: string | null;
+  postcode?: string | null;
   centre_id?: string | null;
   first_name?: string | null;
   last_name?: string | null;
@@ -91,6 +92,7 @@ export function familyItemFromSangat(sangat: {
     centre_id: sangat.centre_id,
     human_ref: sangat.family_label,
     suburb: sangat.suburb,
+    postcode: sangat.postcode ?? null,
     sangat_count: members.length,
     sevadar_count: members.filter((member) => member.is_sevadar).length,
     sangats: members,

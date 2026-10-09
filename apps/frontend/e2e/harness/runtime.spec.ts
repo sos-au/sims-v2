@@ -665,6 +665,9 @@ harness.describe("generic browser runtime harness", () => {
       await expect(
         page.getByRole("region", { name: "Selected record actions" }),
       ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Export selected CSV" }),
+      ).toBeVisible();
       await page.getByRole("button", { name: "Clear selection" }).click();
       await expect(
         page.getByRole("region", { name: "Selected record actions" }),

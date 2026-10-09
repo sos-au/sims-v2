@@ -6314,6 +6314,8 @@ export interface components {
             phone_tree?: components["schemas"]["PhoneTreeFileRead"] | null;
             /** Photo Url */
             photo_url?: string | null;
+            /** Postcode */
+            postcode?: string | null;
             /** Seva Area */
             seva_area?: string | null;
             sevadar?: components["schemas"]["SangatSevadarSummary"] | null;
@@ -6370,6 +6372,10 @@ export interface components {
         };
         /** SangatSevadarSummary */
         SangatSevadarSummary: {
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
             /**
              * Has Active Seva
              * @default false

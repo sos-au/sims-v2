@@ -91,6 +91,8 @@ from app.services.pipeline import (
     MissingPipelineFieldsError,
     PipelineError,
     apply_waitlist_checkbox,
+    counts_as_sevadar,
+    effective_sevadar_status_sql,
 )
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
@@ -174,6 +176,9 @@ class SangatSevadarSummary(SQLModel):
     id: str
     status: str
     has_active_seva: bool = False
+    # Sevadar-owned waitlist / Pipeline fields (shown on the Sangat waitlist form).
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
 
 
 class SangatWaitlistPayload(SQLModel):
@@ -198,7 +203,9 @@ class SangatDetail(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     status: str
+    # Household address fields are owned by the linked family (Decision 031).
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
     is_sevadar: bool
@@ -743,12 +750,13 @@ def list_sangats(
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
-    # Sevadar filter join clause
+    # Sevadar filter join clause — Pipeline rows are waitlist placeholders, not sevadars.
+    effective_sv = effective_sevadar_status_sql("sv")
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = f"JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = f"LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
         where_parts.append("sv.id IS NULL")
     else:
         join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
@@ -774,7 +782,8 @@ def list_sangats(
             m.gender,
             m.mobile,
             m.status,
-            sv.id AS sevadar_id
+            sv.id AS sevadar_id,
+            sv.status AS sevadar_status
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -825,9 +834,18 @@ def list_sangats(
 
     items: list[SangatListItem] = []
     for row in sangat_rows:
-        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id = row
+        (
+            sid,
+            first_name,
+            last_name,
+            gender_raw,
+            mobile,
+            sangat_status,
+            sevadar_id,
+            sevadar_status,
+        ) = row
 
-        is_sevadar = sevadar_id is not None
+        is_sevadar = counts_as_sevadar(sevadar_status)
         # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
         seva_area: Optional[str] = None
         if is_sevadar:
@@ -1077,28 +1095,33 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         text(
             "SELECT id, status, "
             "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
-            "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
+            "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva, "
+            "birth_year, current_occupation "
             "FROM sevadar WHERE sangat_id = :sid LIMIT 1"
         ),
         {"sid": mid},
     ).first()
-    is_sevadar = sv_row is not None
+    is_sevadar = sv_row is not None and counts_as_sevadar(sv_row[1])
     sevadar_id: Optional[str] = None
     sevadar_summary: Optional[SangatSevadarSummary] = None
     seva_area: Optional[str] = None
-    if is_sevadar:
+    if sv_row is not None:
         sevadar_id = sv_row[0]
         sevadar_summary = SangatSevadarSummary(
             id=sv_row[0],
             status=sv_row[1],
             has_active_seva=bool(sv_row[2]),
+            birth_year=sv_row[3],
+            current_occupation=sv_row[4],
         )
-        seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
+        if is_sevadar:
+            seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
-    # Family membership + household suburb (Decision 031)
+    # Family membership + household address (Decision 031)
     fam_row = db.execute(
         text(
-            "SELECT fm.family_id, f.suburb AS f_suburb, f.phone_tree_file_id "
+            "SELECT fm.family_id, f.suburb AS f_suburb, f.postcode AS f_postcode, "
+            "f.phone_tree_file_id "
             "FROM family_sangat fm JOIN family f ON f.id = fm.family_id "
             "WHERE fm.sangat_id = :sid LIMIT 1"
         ),
@@ -1107,6 +1130,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     phone_tree_file_id: Optional[str] = None
     household: list[HouseholdSangat] = []
 
@@ -1118,12 +1142,14 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             entity_uuids=[family_id],
         ).get(family_id)
         suburb = fam_row[1]
-        phone_tree_file_id = fam_row[2]
+        postcode = fam_row[2]
+        phone_tree_file_id = fam_row[3]
 
         # Household = other sangat people in same family
         hh_rows = db.execute(
             text(
-                "SELECT fm2.sangat_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
+                "SELECT fm2.sangat_id, m2.first_name, m2.last_name, "
+                f"(sv2.id IS NOT NULL AND {effective_sevadar_status_sql('sv2')}) AS is_sv "
                 "FROM family_sangat fm2 "
                 "JOIN sangat m2 ON m2.id = fm2.sangat_id "
                 "LEFT JOIN sevadar sv2 ON sv2.sangat_id = fm2.sangat_id "
@@ -1175,6 +1201,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         alt_phone=alt_phone,
         status=m_status,
         suburb=suburb,
+        postcode=postcode,
         contact_preference=contact_pref,
         comments=comments,
         is_sevadar=is_sevadar,
@@ -2171,7 +2198,7 @@ def list_families(
         text(
             f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
             f"m.first_name, m.last_name, m.mobile, "
-            f"sv.id AS sevadar_id "
+            f"sv.id AS sevadar_id, sv.status AS sevadar_status "
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
@@ -2208,8 +2235,17 @@ def list_families(
         sangat_list: list[FamilySangatItem] = []
         sevadar_count = 0
         for mr in sangats_data:
-            _, sangat_id, relationship, first_name, last_name, mobile, sevadar_id = mr
-            is_sv_bool = sevadar_id is not None
+            (
+                _,
+                sangat_id,
+                relationship,
+                first_name,
+                last_name,
+                mobile,
+                sevadar_id,
+                sevadar_status,
+            ) = mr
+            is_sv_bool = counts_as_sevadar(sevadar_status)
             if is_sv_bool:
                 sevadar_count += 1
             sangat_list.append(

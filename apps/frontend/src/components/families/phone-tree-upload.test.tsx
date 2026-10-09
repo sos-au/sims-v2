@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +37,7 @@ describe("PhoneTreeUpload", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
   });
 
@@ -50,11 +51,15 @@ describe("PhoneTreeUpload", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Upload form" }));
-    const input = document.querySelector('input[type="file"]');
-    expect(input).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Choose form" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove" }),
+    ).not.toBeInTheDocument();
+
     await user.upload(
-      input as HTMLInputElement,
+      screen.getByLabelText("Upload household phone-tree form"),
       new File(["phone tree"], "phone-tree.pdf", { type: "application/pdf" }),
     );
 
@@ -70,7 +75,32 @@ describe("PhoneTreeUpload", () => {
     uploadOptions.onError();
   });
 
-  it("removes current file after confirmation", async () => {
+  it("stages selected file when deferSave is enabled", async () => {
+    const user = userEvent.setup();
+    const onPendingFileChange = vi.fn();
+    render(
+      <PhoneTreeUpload
+        familyId={null}
+        sangatId="sangat-1"
+        centreId="centre-1"
+        deferSave
+        onPendingFileChange={onPendingFileChange}
+      />,
+    );
+
+    const file = new File(["phone tree"], "phone-tree.pdf", {
+      type: "application/pdf",
+    });
+    await user.upload(
+      screen.getByLabelText("Upload household phone-tree form"),
+      file,
+    );
+
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(onPendingFileChange).toHaveBeenCalledWith(file);
+  });
+
+  it("shows Replace form and Remove when a form is present", async () => {
     const user = userEvent.setup();
     render(
       <PhoneTreeUpload
@@ -87,6 +117,9 @@ describe("PhoneTreeUpload", () => {
       />,
     );
 
+    expect(
+      screen.getByRole("button", { name: "Replace form" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await user.click(screen.getByRole("button", { name: "Remove form" }));
 
