@@ -189,7 +189,7 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
 
     await waitForPreviewResolution();
-    const photo = screen.getByRole("img", { name: "Sevadar photo" });
+    const photo = await screen.findByRole("img", { name: "Sevadar photo" });
     expect(photo).toHaveClass("qr-check-in-person-photo-image");
     expect(photo).toHaveAttribute(
       "src",

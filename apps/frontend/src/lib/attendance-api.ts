@@ -49,7 +49,14 @@ export function useAttendance(
     queryFn: async () => {
       const { data } = await api.get<AttendanceListResponse>(
         `/api/v1/sevadars/${sevadarId}/attendance`,
-        { params: { limit, offset, ...(from ? { from } : {}), ...(to ? { to } : {}) } },
+        {
+          params: {
+            limit,
+            offset,
+            ...(from ? { from } : {}),
+            ...(to ? { to } : {}),
+          },
+        },
       );
       return data;
     },

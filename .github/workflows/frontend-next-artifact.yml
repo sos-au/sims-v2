@@ -45,6 +45,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
+          # git describe needs tags, and the default checkout is shallow.
+          fetch-depth: 0
 
       - name: Record build identity
         id: meta
@@ -52,9 +54,13 @@ jobs:
         run: |
           sha="$(git rev-parse HEAD)"
           short="$(git rev-parse --short HEAD)"
+          # The sidebar shows this. Fall back to the short sha rather than
+          # inventing a version when the ref has no tag behind it.
+          version="$(git describe --tags --always --dirty 2>/dev/null || echo "${short}")"
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "short=${short}" >> "$GITHUB_OUTPUT"
-          echo "Building frontend at ${short} (${sha})"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Building frontend ${version} at ${short} (${sha})"
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -80,6 +86,8 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: ${{ inputs.api_url }}
           NEXT_PUBLIC_APP_ORIGIN: ${{ inputs.app_origin }}
+          NEXT_PUBLIC_APP_VERSION: ${{ steps.meta.outputs.version }}
+          NEXT_PUBLIC_BUILD_ID: ${{ steps.meta.outputs.short }}
         run: npm run build
 
       - name: Verify build output

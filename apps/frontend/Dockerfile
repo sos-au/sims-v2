@@ -11,9 +11,15 @@ FROM frontend-base AS production-build
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_APP_ORIGIN
 ARG NEXT_PUBLIC_LEGACY_HOST
+# The sidebar version label reads these during `next build`, so they have to be
+# present here rather than at run time. Unset, the label reads "vdev / local".
+ARG NEXT_PUBLIC_APP_VERSION
+ARG NEXT_PUBLIC_BUILD_ID
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN} \
     NEXT_PUBLIC_LEGACY_HOST=${NEXT_PUBLIC_LEGACY_HOST} \
+    NEXT_PUBLIC_APP_VERSION=${NEXT_PUBLIC_APP_VERSION} \
+    NEXT_PUBLIC_BUILD_ID=${NEXT_PUBLIC_BUILD_ID} \
     NODE_ENV=production
 
 COPY package.json package-lock.json ./
