@@ -571,10 +571,22 @@ def _role_snapshot(db: SessionDep, role: Role) -> str:
         }
         encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
     if len(encoded) > 500:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Role definition is too large for audit history.",
-        )
+       # Still too large for audit_log old/new_value (500) — store digests only.
+        codes_blob = json.dumps(permission_codes, separators=(",", ":"), sort_keys=True)
+        snapshot = {
+            "permission_snapshot_version": 1,
+            "permission_snapshot_encoding": "sha256-codes",
+            "role_name": role.name,
+            "permission_codes_sha256": hashlib.sha256(codes_blob.encode("utf-8")).hexdigest(),
+            "permission_count": len(permission_codes),
+            "label": role_label(role),
+            "description_digest": hashlib.sha256((role.description or "").encode("utf-8")).hexdigest(),
+            "is_active": role.is_active,
+            "is_national": role.is_national,
+            "owner_centre_id": role.owner_centre_id,
+            "version": role.version,
+        }
+        encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
     return encoded
 
 

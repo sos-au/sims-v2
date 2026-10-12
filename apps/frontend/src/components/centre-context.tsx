@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Centre context — fetches centres from the API, defaults to this
- * installation's database centre (from GET /users/me), holds the selection in
- * React state, and exposes it to every screen as a scoping filter. Persisted
- * to localStorage. "All" omits the centre filter so list APIs return every
- * centre the caller can access.
+ * Centre context — fetches centres from the API and defaults to this
+ * installation's database centre (GET /users/me). A mid-session switch is
+ * kept in React state; only "All" is restored from localStorage on reload so
+ * the site centre stays the default. "All" omits the centre filter so list
+ * APIs return every centre the caller can access.
  */
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -43,6 +43,14 @@ async function fetchCentres(): Promise<Centre[]> {
   return data;
 }
 
+function readInitialSelection(): string | null {
+  if (typeof window === "undefined") return null;
+  const stored = localStorage.getItem(STORAGE_KEY);
+  // Only restore "All". Specific centre ids are ignored so each load defaults
+  // to database_centre_id rather than the last switched centre.
+  return stored === ALL_CENTRES_STORAGE_VALUE ? stored : null;
+}
+
 export function CentreProvider({ children }: { children: React.ReactNode }) {
   const { user } = useCurrentUser();
   const {
@@ -56,10 +64,7 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     staleTime: CACHE_POLICY.reference,
   });
   const [selectedCentreId, setSelectedCentreId] = React.useState<string | null>(
-    () => {
-      if (typeof window === "undefined") return null;
-      return localStorage.getItem(STORAGE_KEY);
-    },
+    readInitialSelection,
   );
 
   const persistSelection = React.useCallback((value: string) => {
@@ -80,6 +85,7 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
 
   const isAllCentres = selectedCentreId === ALL_CENTRES_STORAGE_VALUE;
   const databaseCentreId = user?.database_centre_id ?? null;
+  // Session pick (after switch) → database centre → first centre in the list.
   const centre = isAllCentres
     ? null
     : (centres.find((c) => c.id === selectedCentreId) ??
