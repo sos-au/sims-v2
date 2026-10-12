@@ -34,7 +34,7 @@ function statusBadgeKind(status: string): BadgeKind {
 }
 
 export default function AllocationReportPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.allocation.read");
 
@@ -45,7 +45,7 @@ export default function AllocationReportPage() {
   const [subAreaId, setSubAreaId] = React.useState("");
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
-  const { data: events = [] } = useReportEvents(centreId);
+  const { data: events = [] } = useReportEvents(centreId, isAllCentres);
   const { data: tree = [] } = useSevaAreaFullTree();
   const eventTypeId = React.useMemo(
     () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
@@ -61,6 +61,7 @@ export default function AllocationReportPage() {
 
   const filters = {
     centreId,
+    allCentres: isAllCentres,
     eventId: eventId || null,
     categoryId: categoryId || null,
     areaId: areaId || null,

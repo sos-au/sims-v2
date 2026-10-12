@@ -43,7 +43,7 @@ function statusBadgeKind(status: string): BadgeKind {
 
 export default function CertificateReportPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.certificate.read");
 
@@ -53,7 +53,11 @@ export default function CertificateReportPage() {
   const [leadDays, setLeadDays] = React.useState(30);
   const [exporting, setExporting] = React.useState(false);
 
-  const { data: certTypes = [] } = useCertificateTypes(centreId);
+  const { data: certTypes = [] } = useCertificateTypes(
+    centreId,
+    false,
+    isAllCentres,
+  );
   const activeCertTypes = React.useMemo(
     () => certTypes.filter((t) => t.is_active),
     [certTypes],
@@ -71,6 +75,7 @@ export default function CertificateReportPage() {
 
   const filters = {
     centreId,
+    allCentres: isAllCentres,
     certificateTypeId: resolvedCertificateTypeId,
     leadDays,
     certificateStatus: certificateStatus || null,

@@ -73,7 +73,7 @@ function urlParam(key: string, fallback: string): string {
 export default function AttendancePage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { centreId, centre } = useCentre();
+  const { centreId, centre, isAllCentres } = useCentre();
   const [preset, setPreset] = React.useState<Preset>(
     () => urlParam("preset", "year") as Preset,
   );
@@ -118,6 +118,7 @@ export default function AttendancePage() {
 
   const { data, isLoading } = useAttendanceDashboard({
     centreId,
+    allCentres: isAllCentres,
     enabled: !invalidRange,
     from: invalidRange ? customFrom : from,
     to: invalidRange ? customTo : to,
@@ -127,6 +128,7 @@ export default function AttendancePage() {
   const todayIso = getTodayIsoDate(centre?.timezone);
   const { data: todayData } = useAttendanceDashboard({
     centreId,
+    allCentres: isAllCentres,
     from: todayIso,
     to: todayIso,
   });

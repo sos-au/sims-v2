@@ -4,7 +4,8 @@
  * Centre context — fetches centres from the API, defaults to this
  * installation's database centre (from GET /users/me), holds the selection in
  * React state, and exposes it to every screen as a scoping filter. Persisted
- * to localStorage.
+ * to localStorage. "All" omits the centre filter so list APIs return every
+ * centre the caller can access.
  */
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -14,11 +15,20 @@ import { CACHE_POLICY } from "@/lib/cache-policy";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { queryKeys } from "@/lib/query-keys";
 
+/** Persisted when the user picks "All" in the centre switcher. */
+export const ALL_CENTRES_STORAGE_VALUE = "__all__";
+
 interface CentreContextValue {
   centres: Centre[];
+  /** Selected centre, or null when "All" is selected / none resolved yet. */
   centre: Centre | null;
   centreId: string | null;
+  /** True when the switcher is on "All" (cross-centre lists). */
+  isAllCentres: boolean;
+  /** True when list queries may run (a specific centre or All). */
+  listEnabled: boolean;
   setCentre: (c: Centre) => void;
+  setAllCentres: () => void;
   isLoading: boolean;
   isError: boolean;
   refetch: () => Promise<unknown>;
@@ -52,24 +62,41 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     },
   );
 
-  const setCentre = React.useCallback((c: Centre) => {
-    setSelectedCentreId(c.id);
-    if (typeof window !== "undefined") localStorage.setItem(STORAGE_KEY, c.id);
+  const persistSelection = React.useCallback((value: string) => {
+    setSelectedCentreId(value);
+    if (typeof window !== "undefined") localStorage.setItem(STORAGE_KEY, value);
   }, []);
 
+  const setCentre = React.useCallback(
+    (c: Centre) => {
+      persistSelection(c.id);
+    },
+    [persistSelection],
+  );
+
+  const setAllCentres = React.useCallback(() => {
+    persistSelection(ALL_CENTRES_STORAGE_VALUE);
+  }, [persistSelection]);
+
+  const isAllCentres = selectedCentreId === ALL_CENTRES_STORAGE_VALUE;
   const databaseCentreId = user?.database_centre_id ?? null;
-  const centre =
-    centres.find((c) => c.id === selectedCentreId) ??
-    centres.find((c) => c.id === databaseCentreId) ??
-    centres[0] ??
-    null;
+  const centre = isAllCentres
+    ? null
+    : (centres.find((c) => c.id === selectedCentreId) ??
+      centres.find((c) => c.id === databaseCentreId) ??
+      centres[0] ??
+      null);
   const centreId = centre?.id ?? null;
+  const listEnabled = !isLoading && (isAllCentres || !!centreId);
 
   const value: CentreContextValue = {
     centres,
     centre,
     centreId,
+    isAllCentres,
+    listEnabled,
     setCentre,
+    setAllCentres,
     isLoading,
     isError,
     refetch,

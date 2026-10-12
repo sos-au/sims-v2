@@ -44,7 +44,7 @@ function todayIso(): string {
 
 export default function SevadarAttendanceReportPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.attendance.read");
 
@@ -60,6 +60,7 @@ export default function SevadarAttendanceReportPage() {
 
   const filters = {
     centreId,
+    allCentres: isAllCentres,
     search: search.trim() || null,
     dateFrom: dateFrom || null,
     dateTo: dateTo || null,

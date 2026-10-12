@@ -31,9 +31,12 @@ function statusLabel(s: string) {
 }
 
 export default function RotationIndexPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const router = useRouter();
-  const { data: cycles = [], isLoading } = useRotationCycles(centreId);
+  const { data: cycles = [], isLoading } = useRotationCycles(
+    centreId,
+    isAllCentres,
+  );
   const deleteCycle = useDeleteCycle();
   const [deleteTarget, setDeleteTarget] = React.useState<{
     id: string;

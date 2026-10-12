@@ -26,7 +26,9 @@ vi.mock("@/components/centre-context", () => ({
       { id: "centre-2", name: "Adelaide", state: "SA", code: "L12" },
     ],
     centre: { id: "centre-1", name: "Melbourne", state: "VIC", code: "L8" },
+    isAllCentres: false,
     setCentre: vi.fn(),
+    setAllCentres: vi.fn(),
   }),
 }));
 
@@ -90,6 +92,11 @@ describe("Topbar search", () => {
 
     await user.click(screen.getByRole("button", { name: "Melbourne" }));
 
+    expect(
+      screen.getByRole("menuitem", {
+        name: /All.*every centre you can access/i,
+      }),
+    ).toBeVisible();
     expect(screen.getByRole("menuitem", { name: /Melbourne/ })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: /Adelaide/ })).toBeVisible();
     expect(screen.queryByText("VIC")).not.toBeInTheDocument();

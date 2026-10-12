@@ -17,6 +17,7 @@ import type {
   PhoneTreeFile,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type { SangatCreate, SangatStatus, SangatUpdate } from "@/lib/api-types";
@@ -104,6 +105,7 @@ export function useSangat(sangatId: string | undefined) {
 
 export function useSangats(params: {
   centreId: string | null;
+  allCentres?: boolean;
   search?: string;
   filter?: SangatFilter;
   gender?: string;
@@ -115,6 +117,7 @@ export function useSangats(params: {
 }) {
   const {
     centreId,
+    allCentres = false,
     search,
     filter = "all",
     gender,
@@ -136,13 +139,13 @@ export function useSangats(params: {
       offset,
       limit,
     ),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<SangatListResponse>("/api/v1/sangat", {
         params: {
-          centre_id: centreId,
+          ...centreScopeParams(centreId),
           ...(search ? { search } : {}),
           ...(filter !== "all" ? { filter } : {}),
           ...(gender ? { gender } : {}),
@@ -339,14 +342,17 @@ export function useDeleteFamilyPhoneTree(
 }
 
 /** Distinct household suburbs for the centre (Sangat list suburb filter). */
-export function useFamilySuburbs(centreId: string | null) {
+export function useFamilySuburbs(
+  centreId: string | null,
+  allCentres = false,
+) {
   return useQuery({
     queryKey: queryKeys.familySuburbs(centreId),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<string[]>("/api/v1/families/suburbs", {
-        params: { centre_id: centreId },
+        params: centreScopeParams(centreId),
       });
       if (!Array.isArray(data))
         throw new Error("Invalid family suburbs response");
@@ -357,19 +363,20 @@ export function useFamilySuburbs(centreId: string | null) {
 
 export function useFamilies(params: {
   centreId: string | null;
+  allCentres?: boolean;
   search?: string;
   limit?: number;
 }) {
-  const { centreId, search, limit } = params;
+  const { centreId, allCentres = false, search, limit } = params;
   return useQuery({
     queryKey: queryKeys.families(centreId, search ?? "", limit ?? ""),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     placeholderData: (previous) => previous,
     queryFn: async () => {
       const { data } = await api.get<unknown>("/api/v1/families", {
         params: {
-          centre_id: centreId,
+          ...centreScopeParams(centreId),
           ...(search ? { search } : {}),
           ...(limit ? { limit } : {}),
         },

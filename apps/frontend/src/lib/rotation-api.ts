@@ -14,6 +14,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type {
   FeedbackBody,
@@ -30,16 +31,19 @@ import { queryKeys } from "@/lib/query-keys";
 
 export const rotationKeys = queryKeys.rotation;
 
-export function useRotationCycles(centreId: string | null) {
+export function useRotationCycles(
+  centreId: string | null,
+  allCentres = false,
+) {
   return useQuery({
     queryKey: rotationKeys.cycles(centreId ?? ""),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<RotationCycle[]>(
         "/api/v1/rotation/cycles",
         {
-          params: { centre_id: centreId },
+          params: centreScopeParams(centreId),
         },
       );
       return data;

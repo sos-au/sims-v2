@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface SevadarAttendanceReportRow {
@@ -48,6 +49,7 @@ export interface SevadarAttendanceReportResponse {
 
 export interface AttendanceReportFilters {
   centreId: string | null;
+  allCentres?: boolean;
   search?: string | null;
   dateFrom?: string | null;
   dateTo?: string | null;
@@ -91,7 +93,7 @@ export function useSevadarAttendanceReport(
       p.sevaAreaId ?? "",
       p.limit ?? 2000,
     ),
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevadarAttendanceReportResponse>(

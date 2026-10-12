@@ -11,12 +11,14 @@ import type {
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type { ComplianceReportResponse, ComplianceReportSummary };
 
 export interface ComplianceFilters {
   centreId: string | null;
+  allCentres?: boolean;
   certificateTypeId?: string;
   leadDays?: number;
   inductionStatus?: string | null;
@@ -44,7 +46,7 @@ export function useComplianceReport(p: ComplianceFilters, enabled = true) {
       p.inductionStatus ?? "",
       p.certificateStatus ?? "",
     ),
-    enabled: enabled && !!p.centreId && !!p.certificateTypeId,
+    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false) && !!p.certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ComplianceReportResponse>(
@@ -59,17 +61,21 @@ export function useComplianceSummary(
   centreId: string | null,
   certificateTypeId: string | null,
   enabled = true,
+  allCentres = false,
 ) {
   return useQuery({
     queryKey: queryKeys.complianceSummary(centreId, certificateTypeId ?? ""),
-    enabled: enabled && !!centreId && !!certificateTypeId,
+    enabled:
+      enabled &&
+      centreScopeEnabled(centreId, allCentres) &&
+      !!certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ComplianceReportSummary>(
         "/api/v1/reports/compliance/summary",
         {
           params: {
-            centre_id: centreId,
+            ...(centreId ? { centre_id: centreId } : {}),
             certificate_type_id: certificateTypeId,
           },
         },

@@ -58,7 +58,7 @@ const WAITLIST_OPTS = [
 ];
 
 export default function SangatPage() {
-  const { centreId, centre } = useCentre();
+  const { centreId, centre, isAllCentres } = useCentre();
   const router = useRouter();
   const [view, setView] = React.useState<View>("sangats");
   const [search, setSearch] = React.useState("");
@@ -87,7 +87,10 @@ export default function SangatPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const { data: centreSuburbsData } = useFamilySuburbs(centreId);
+  const { data: centreSuburbsData } = useFamilySuburbs(
+    centreId,
+    isAllCentres,
+  );
   const suburbOptions = React.useMemo(
     () =>
       (centreSuburbsData ?? []).map((name) => ({ value: name, label: name })),
@@ -154,6 +157,7 @@ export default function SangatPage() {
     isFetching: sangatsFetching,
   } = useSangats({
     centreId,
+    allCentres: isAllCentres,
     search: debounced,
     filter,
     gender: gender || undefined,
@@ -171,6 +175,7 @@ export default function SangatPage() {
     refetch: refetchFamilies,
   } = useFamilies({
     centreId,
+    allCentres: isAllCentres,
     search: view === "households" ? familySearch : undefined,
     limit:
       view === "households" && familySearch ? FAMILY_SEARCH_LIMIT : undefined,
