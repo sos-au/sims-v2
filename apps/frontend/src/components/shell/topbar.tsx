@@ -46,7 +46,8 @@ function subscribeToPlatform() {
 }
 
 export function Topbar({ onMenu }: { onMenu?: () => void }) {
-  const { centres, centre, setCentre } = useCentre();
+  const { centres, centre, isAllCentres, setCentre, setAllCentres } =
+    useCentre();
   const router = useRouter();
   const { canInCentre } = useCurrentUser();
   const [open, setOpen] = React.useState(false);
@@ -73,6 +74,10 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
       ),
     [canInCentre, centre?.id],
   );
+  const centreLabel = isAllCentres ? "All" : (centre?.name ?? "Select centre");
+  const searchPlaceholder = isAllCentres
+    ? "Select a centre to search…"
+    : `Search people or references in ${centre?.name ?? "…"}…`;
   const searchQuery = searchOpen ? debouncedSearch : "";
   const {
     items,
@@ -218,7 +223,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         >
           <span className="centre-dot" />
           <span className="city">
-            <span>{centre?.name ?? "Select centre"}</span>
+            <span>{centreLabel}</span>
           </span>
           <Icon name="chevDown" />
         </button>
@@ -250,8 +255,73 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
               >
                 Switch centre
               </div>
+              <button
+                className="row"
+                type="button"
+                role="menuitem"
+                style={{
+                  width: "100%",
+                  gap: 11,
+                  padding: "9px 10px",
+                  borderRadius: 9,
+                  border: "none",
+                  background: isAllCentres
+                    ? "var(--indigo-tint2)"
+                    : "transparent",
+                  textAlign: "left",
+                  cursor: "pointer",
+                }}
+                onClick={() => {
+                  setAllCentres();
+                  setOpen(false);
+                }}
+              >
+                <span
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
+                    background: isAllCentres
+                      ? "var(--indigo)"
+                      : "var(--paper-2)",
+                    color: isAllCentres ? "white" : "var(--ink-soft)",
+                    display: "grid",
+                    placeItems: "center",
+                    fontWeight: 800,
+                    fontSize: 13,
+                  }}
+                >
+                  *
+                </span>
+                <span className="grow" style={{ flex: 1, minWidth: 0 }}>
+                  <span
+                    style={{
+                      display: "block",
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: "var(--ink)",
+                    }}
+                  >
+                    All
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      fontSize: 12,
+                      color: "var(--ink-mute)",
+                    }}
+                  >
+                    Data from every centre you can access
+                  </span>
+                </span>
+                {isAllCentres && (
+                  <span style={{ color: "var(--indigo)" }}>
+                    <Icon name="check" style={{ width: 17, height: 17 }} />
+                  </span>
+                )}
+              </button>
               {centres.map((c) => {
-                const selected = centre?.id === c.id;
+                const selected = !isAllCentres && centre?.id === c.id;
                 return (
                   <button
                     key={c.id}
@@ -336,7 +406,8 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                 ? `topbar-search-result-${selectedSearchIndex}`
                 : undefined
             }
-            placeholder={`Search people or references in ${centre?.name ?? "…"}…`}
+            placeholder={searchPlaceholder}
+            disabled={isAllCentres}
             onChange={(event) => {
               setSearch(event.target.value);
               setHighlightedIndex(0);

@@ -22,6 +22,7 @@ import type {
   QrCredentialResolveResponse,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export function useAttendance(
@@ -113,6 +114,8 @@ export function useCheckoutAttendance(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
       qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll });
     },
   });
 }
@@ -227,12 +230,14 @@ export function useQrCheckOut() {
 
 export interface DashboardParams {
   centreId: string | null;
+  allCentres?: boolean;
   enabled?: boolean;
   from?: string | null;
   to?: string | null;
   sevaAreaId?: string | null;
   sevadarId?: string | null;
   category?: string | null;
+  eventTypeId?: string | null;
 }
 
 export function useAttendanceDashboard(p: DashboardParams) {
@@ -244,8 +249,11 @@ export function useAttendanceDashboard(p: DashboardParams) {
       p.sevaAreaId ?? "",
       p.sevadarId ?? "",
       p.category ?? "",
+      p.eventTypeId ?? "",
     ),
-    enabled: !!p.centreId && p.enabled !== false,
+    enabled:
+      centreScopeEnabled(p.centreId, p.allCentres ?? false) &&
+      p.enabled !== false,
     staleTime: CACHE_POLICY.operational,
     placeholderData: p.enabled === false ? undefined : (prev) => prev,
     queryFn: async () => {
@@ -253,13 +261,14 @@ export function useAttendanceDashboard(p: DashboardParams) {
         "/api/v1/attendance/dashboard",
         {
           params: {
-            centre_id: p.centreId,
+            ...centreScopeParams(p.centreId),
             top: 2000,
             ...(p.from ? { from: p.from } : {}),
             ...(p.to ? { to: p.to } : {}),
             ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
             ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
             ...(p.category ? { category: p.category } : {}),
+            ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
           },
         },
       );
@@ -279,6 +288,7 @@ export async function downloadAttendanceCsv(p: DashboardParams): Promise<void> {
       ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
       ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
       ...(p.category ? { category: p.category } : {}),
+      ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
     },
     responseType: "blob",
   });
@@ -308,6 +318,7 @@ export async function downloadAttendanceRegisterCsv(
       ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
       ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
       ...(p.category ? { category: p.category } : {}),
+      ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
     },
     responseType: "blob",
   });

@@ -22,6 +22,7 @@ import type {
   WaitlistListResponse,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { registerSevadar } from "@/lib/sevadar-registration-api";
 
@@ -254,6 +255,8 @@ export function useDeleteSevadarPhoto(sevadarId: string) {
 
 export function useSevadars(params: {
   centreId: string | null;
+  /** When true, null centreId means every accessible centre. */
+  allCentres?: boolean;
   category?: string;
   search?: string;
   status?: string;
@@ -267,6 +270,7 @@ export function useSevadars(params: {
 }) {
   const {
     centreId,
+    allCentres = false,
     category,
     search,
     status,
@@ -292,13 +296,13 @@ export function useSevadars(params: {
       offset,
       limit,
     ),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev, // keep prior page visible while the next loads
     queryFn: async () => {
       const { data } = await api.get<SevadarListResponse>("/api/v1/sevadars", {
         params: {
-          centre_id: centreId,
+          ...centreScopeParams(centreId),
           ...(category && category !== "All" ? { category } : {}),
           ...(search ? { search } : {}),
           ...(status && status !== "All" ? { status } : {}),
@@ -403,6 +407,7 @@ export function useCertTypeCatalog(centreId: string | null | undefined) {
 
 export function useWaitlist(params: {
   centreId: string | null;
+  allCentres?: boolean;
   search?: string;
   status?: string;
   wednesdayAvailable?: boolean | null;
@@ -416,6 +421,7 @@ export function useWaitlist(params: {
 }) {
   const {
     centreId,
+    allCentres = false,
     search,
     status,
     wednesdayAvailable,
@@ -441,13 +447,13 @@ export function useWaitlist(params: {
       offset,
       limit,
     ),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<WaitlistListResponse>("/api/v1/waitlist", {
         params: {
-          centre_id: centreId,
+          ...centreScopeParams(centreId),
           ...(search ? { search } : {}),
           ...(status && status !== "All" ? { status } : {}),
           ...(wednesdayAvailable != null
@@ -469,8 +475,12 @@ export function useWaitlist(params: {
 
 /** Lightweight total for the sidebar badge — scoped to the current centre. */
 export function useWaitlistCount(): number {
-  const { centreId } = useCentre();
-  const { data } = useWaitlist({ centreId, limit: 1 });
+  const { centreId, isAllCentres } = useCentre();
+  const { data } = useWaitlist({
+    centreId,
+    allCentres: isAllCentres,
+    limit: 1,
+  });
   return data?.total ?? 0;
 }
 

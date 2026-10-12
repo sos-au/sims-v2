@@ -13,12 +13,14 @@ import type {
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type { InductionReportResponse, InductionReportSummary };
 
 export interface InductionReportFilters {
   centreId: string | null;
+  allCentres?: boolean;
   inductionStatus?: string | null;
 }
 
@@ -32,7 +34,7 @@ function filterParams(p: InductionReportFilters) {
 export function useInductionReport(p: InductionReportFilters, enabled = true) {
   return useQuery({
     queryKey: queryKeys.inductionReport(p.centreId, p.inductionStatus ?? ""),
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<InductionReportResponse>(

@@ -117,24 +117,25 @@ async function exportErrorDetail(error: unknown): Promise<string | undefined> {
 }
 
 export default function SangatAttendancePage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
+  const scopeKey = isAllCentres ? "all" : centreId;
   const [centreState, setCentreState] = React.useState({
-    centreId,
+    centreId: scopeKey,
     version: 0,
   });
   const currentCentreState =
-    centreState.centreId === centreId
+    centreState.centreId === scopeKey
       ? centreState
-      : { centreId, version: centreState.version + 1 };
+      : { centreId: scopeKey, version: centreState.version + 1 };
   const currentCentreVersion = currentCentreState.version;
   const [pageState, setPageState] = React.useState({
-    centreId,
+    centreId: scopeKey,
     centreVersion: currentCentreVersion,
     page: 0,
   });
   const formRevisionRef = React.useRef(0);
   const page =
-    pageState.centreId === centreId &&
+    pageState.centreId === scopeKey &&
     pageState.centreVersion === currentCentreVersion
       ? pageState.page
       : 0;
@@ -144,6 +145,7 @@ export default function SangatAttendancePage() {
     undefined,
     page * PAGE_SIZE,
     PAGE_SIZE,
+    isAllCentres,
   );
   const create = useCreateSangatAttendance();
   const [exportFrom, setExportFrom] = React.useState("");

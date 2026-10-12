@@ -61,7 +61,6 @@ export default function EventsPage() {
   const { data: eventTypes = [] } = useEventTypes(
     canInCentre("event.read", centreId),
   );
-  const [includeInactive, setIncludeInactive] = React.useState(false);
   const [pagination, setPagination] = React.useState<{
     centreId: string | null;
     page: number;
@@ -85,7 +84,7 @@ export default function EventsPage() {
   const canWrite = canInCentre("event.write", centreId);
   const eventsQuery = useEvents(
     centreId,
-    includeInactive,
+    true,
     canRead,
     page * PAGE_SIZE,
     PAGE_SIZE,
@@ -175,7 +174,7 @@ export default function EventsPage() {
         body: { is_active: !event.is_active },
       });
       feedback.success(
-        event.is_active ? "Event deactivated" : "Event reactivated",
+        event.is_active ? "Event deactivated" : "Event activated",
       );
     } catch (error: unknown) {
       feedback.errorFrom(error, {
@@ -225,18 +224,6 @@ export default function EventsPage() {
             events feed attendance and seva planning.
           </p>
         </div>
-        <label className="row" style={{ gap: 8, fontSize: 13, paddingTop: 5 }}>
-          <input
-            type="checkbox"
-            checked={includeInactive}
-            onChange={(event) => {
-              setIncludeInactive(event.target.checked);
-              setPagination({ centreId, page: 0 });
-              resetEditor();
-            }}
-          />
-          Show inactive
-        </label>
       </div>
       {canManageEventTypes && (
         <section className="card card-pad" style={{ marginBottom: 18 }}>
@@ -291,7 +278,7 @@ export default function EventsPage() {
                   })
                 }
               >
-                {eventType.is_active ? "Deactivate" : "Reactivate"}
+                {eventType.is_active ? "Deactivate" : "Activate"}
               </button>
             </div>
           ))}
@@ -412,9 +399,7 @@ export default function EventsPage() {
         !eventsQuery.isError &&
         events.length === 0 && (
           <div className="card card-pad" style={{ textAlign: "center" }}>
-            <p style={{ fontWeight: 700 }}>
-              No {includeInactive ? "" : "active "}events
-            </p>
+            <p style={{ fontWeight: 700 }}>No events</p>
             <p className="faint" style={{ marginTop: 4 }}>
               {canWrite
                 ? "Schedule the first event above."
@@ -476,7 +461,7 @@ export default function EventsPage() {
                           onClick={() => toggleActive(event)}
                           disabled={updateEvent.isPending}
                         >
-                          {event.is_active ? "Deactivate" : "Reactivate"}
+                          {event.is_active ? "Deactivate" : "Activate"}
                         </button>
                       </div>
                     </td>

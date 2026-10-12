@@ -35,6 +35,7 @@ const currentCentre = {
     timezone: "Australia/Melbourne",
   },
   centreId: "centre-1",
+  isAllCentres: false,
   centres: [
     {
       id: "centre-1",
@@ -163,6 +164,7 @@ describe("Sangat attendance form", () => {
         undefined,
         0,
         100,
+        false,
       ),
     );
   });
@@ -377,6 +379,7 @@ describe("Sangat attendance entries", () => {
         undefined,
         100,
         100,
+        false,
       ),
     );
     expect(screen.getByText("Older entries")).toBeInTheDocument();

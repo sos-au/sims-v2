@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -766,6 +767,7 @@ def _attendance_where(
     seva_area_id: str | None,
     sevadar_id: str | None,
     category: str | None,
+    event_type_id: str | None = None,
     permission: str | None = None,
 ) -> tuple[list[str], dict] | None:
     """Shared filter-building for the dashboard + CSV export — same params,
@@ -792,22 +794,48 @@ def _attendance_where(
         where.append("att.business_day < :dto")
         params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
     if seva_area_id:
-        where.append("att.seva_area_id = :area")
+        # Match attendance stamped with this area, OR sevadars with an ACTIVE
+        # seva at this node / under it. Many migrated attendance rows have a
+        # null seva_area_id even when the sevadar is assigned to the area.
+        where.append(
+            "(att.seva_area_id = :area OR EXISTS ("
+            "SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
+            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
+            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
+            "AND (leaf.id = :area OR p1.id = :area OR p2.id = :area)))"
+        )
         params["area"] = seva_area_id
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
         params["sid"] = sevadar_id
+    if isinstance(event_type_id, str) and event_type_id:
+        # Sevadars with an ACTIVE seva under this event type's area tree.
+        where.append(
+            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
+            "AND leaf.event_type_id = :event_type_id)"
+        )
+        params["event_type_id"] = event_type_id
     if category:
         # Sevadars with an ACTIVE seva under this category. Walk the area tree
         # (leaf -> area -> category) so it works whether the seva sits at depth
         # 2, 1 or 0, and matches every depth-0 node sharing the category name.
+        # When event_type_id is also set, the EXISTS above already scoped the
+        # event type; category name matching stays as before.
         where.append(
             "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
             "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
             "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
             "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
             "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
-            "OR (leaf.depth = 0 AND leaf.name = :cat)))"
+            "OR (leaf.depth = 0 AND leaf.name = :cat))"
+            + (
+                " AND leaf.event_type_id = :event_type_id"
+                if isinstance(event_type_id, str) and event_type_id
+                else ""
+            )
+            + ")"
         )
         params["cat"] = category
     return where, params
@@ -828,13 +856,25 @@ def attendance_dashboard(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+    # Annotated so direct callers get None (not a Query() sentinel) when omitted.
+    event_type_id: Annotated[
+        str | None,
+        Query(description="Event type id from the selected Event filter"),
+    ] = None,
     top: int = Query(default=20, le=2000),
 ) -> AttendanceDashboard:
     """Aggregated attendance over a period: totals, monthly breakdown, by seva
     area, and top sevadars. All filters optional; ``from``/``to`` are inclusive.
     """
     filters = _attendance_where(
-        access, centre_id, date_from, date_to, seva_area_id, sevadar_id, category
+        access,
+        centre_id,
+        date_from,
+        date_to,
+        seva_area_id,
+        sevadar_id,
+        category,
+        event_type_id=event_type_id,
     )
     if filters is None:
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
@@ -960,6 +1000,10 @@ def export_attendance_csv(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+    event_type_id: Annotated[
+        str | None,
+        Query(description="Event type id from the selected Event filter"),
+    ] = None,
 ) -> StreamingResponse:
     """CSV of attendance for the dashboard's filters — one row per sevadar
     with total sessions and a per-month breakdown, newest month last."""
@@ -974,6 +1018,7 @@ def export_attendance_csv(
         seva_area_id,
         sevadar_id,
         category,
+        event_type_id=event_type_id,
         permission="attendance.export",
     )
     buf = io.StringIO()
@@ -1049,6 +1094,7 @@ def export_attendance_csv(
             "seva_area_id": seva_area_id,
             "sevadar_id": sevadar_id,
             "category": category,
+            "event_type_id": event_type_id,
         },
         new_value=f"rows:{export_row_count}",
     )
@@ -1081,6 +1127,10 @@ def export_attendance_register_csv(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+    event_type_id: Annotated[
+        str | None,
+        Query(description="Event type id from the selected Event filter"),
+    ] = None,
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
     """Export one CSV row per attendance check-in/out (Spec 10 RPT-08).
@@ -1094,6 +1144,7 @@ def export_attendance_register_csv(
         "seva_area_id": seva_area_id,
         "sevadar_id": sevadar_id,
         "category": category,
+        "event_type_id": event_type_id,
         "limit": limit,
     }
     freeze_kwargs = {
@@ -1103,6 +1154,7 @@ def export_attendance_register_csv(
         "seva_area_id": seva_area_id,
         "sevadar_id": sevadar_id,
         "category": category,
+        "event_type_id": event_type_id,
         "limit": limit,
     }
     try:

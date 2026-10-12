@@ -149,6 +149,7 @@ export const queryKeys = {
       sevaAreaId: string,
       sevadarId: string,
       category: string,
+      eventTypeId = "",
     ) =>
       [
         "attendance-dashboard",
@@ -158,6 +159,7 @@ export const queryKeys = {
         sevaAreaId,
         sevadarId,
         category,
+        eventTypeId,
       ] as const,
   },
   attendanceReport: (

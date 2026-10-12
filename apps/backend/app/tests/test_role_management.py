@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.core.time import utc_now
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
@@ -151,9 +152,7 @@ def test_national_admin_can_catalogue_create_update_clone_and_archive_role(
     assert archived.json()["is_active"] is False
 
 
-def test_oversized_role_snapshot_is_rejected_before_audit_truncation(
-    migrated_client, migrated_session
-):
+def test_oversized_role_snapshot_falls_back_to_digest_encoding(migrated_client, migrated_session):
     admin = _make_user(migrated_session, "large.role.snapshot.admin")
     _assign(migrated_session, admin, Role.NATIONAL_ADMIN)
     csrf = _login_elevated(migrated_client, migrated_session, admin.username)
@@ -175,8 +174,22 @@ def test_oversized_role_snapshot_is_rejected_before_audit_truncation(
             "reason": "Keep long role snapshots valid in the audit log.",
         },
     )
-    assert response.status_code == 422
-    assert response.json()["detail"] == "Role definition is too large for audit history."
+    assert response.status_code == 201, response.text
+    role_id = response.json()["id"]
+    audits = migrated_session.exec(
+        select(AuditLog).where(
+            AuditLog.entity_id == role_id,
+            AuditLog.action == "role.create",
+        )
+    ).all()
+    assert audits
+    snapshot = audits[0].new_value or ""
+    assert len(snapshot) <= 500
+    assert (
+        "sha256-codes" in snapshot
+        or "zlib+base64-json" in snapshot
+        or "permission_codes" in snapshot
+    )
 
 
 def test_centre_admin_cannot_create_national_custom_role(migrated_client, migrated_session):

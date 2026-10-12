@@ -7126,6 +7126,17 @@
             "title": "Centre Ids",
             "type": "array"
           },
+          "database_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Centre Id"
+          },
           "email": {
             "anyOf": [
               {
@@ -16838,6 +16849,24 @@
             }
           },
           {
+            "description": "Event type id from the selected Event filter",
+            "in": "query",
+            "name": "event_type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Event type id from the selected Event filter",
+              "title": "Event Type Id"
+            }
+          },
+          {
             "in": "query",
             "name": "top",
             "required": false,
@@ -16981,6 +17010,24 @@
               "description": "Seva category, e.g. 'Property'",
               "title": "Category"
             }
+          },
+          {
+            "description": "Event type id from the selected Event filter",
+            "in": "query",
+            "name": "event_type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Event type id from the selected Event filter",
+              "title": "Event Type Id"
+            }
           }
         ],
         "responses": {
@@ -17112,6 +17159,24 @@
               ],
               "description": "Seva category, e.g. 'Property'",
               "title": "Category"
+            }
+          },
+          {
+            "description": "Event type id from the selected Event filter",
+            "in": "query",
+            "name": "event_type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Event type id from the selected Event filter",
+              "title": "Event Type Id"
             }
           },
           {

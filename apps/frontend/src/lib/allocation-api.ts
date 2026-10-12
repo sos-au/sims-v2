@@ -16,6 +16,7 @@ import type {
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type {
@@ -30,6 +31,7 @@ export type {
 
 export interface AllocationFilters {
   centreId: string | null;
+  allCentres?: boolean;
   eventId?: string | null;
   categoryId?: string | null;
   areaId?: string | null;
@@ -58,7 +60,7 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
       p.subAreaId ?? "",
       p.limit ?? 1000,
     ),
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<AllocationReportResponse>(
@@ -93,28 +95,28 @@ export async function downloadAllocationCsv(
   });
 }
 
-export function useReportEvents(centreId: string | null) {
+export function useReportEvents(centreId: string | null, allCentres = false) {
   return useQuery({
     queryKey: queryKeys.allocation.reportEvents(centreId),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ReportEvent[]>("/api/v1/events", {
-        params: { centre_id: centreId, limit: 500 },
+        params: { ...centreScopeParams(centreId), limit: 500 },
       });
       return data;
     },
   });
 }
 
-export function useSevaDemandList(centreId: string | null) {
+export function useSevaDemandList(centreId: string | null, allCentres = false) {
   return useQuery({
     queryKey: queryKeys.allocation.demand(centreId),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaDemandRow[]>("/api/v1/seva-demand", {
-        params: { centre_id: centreId, limit: 500 },
+        params: { ...centreScopeParams(centreId), limit: 500 },
       });
       return data;
     },

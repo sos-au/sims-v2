@@ -229,9 +229,9 @@ describe("Sangat edit form", () => {
     });
     renderEditPage();
 
-    expect(screen.getByRole("textbox", { name: "Household suburb" })).toHaveValue(
-      "",
-    );
+    expect(
+      screen.getByRole("textbox", { name: "Household suburb" }),
+    ).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Postcode" })).toHaveValue("");
   });
 
