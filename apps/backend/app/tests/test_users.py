@@ -103,8 +103,9 @@ def _login(client, session, username: str, password: str = PASSWORD) -> str:
     return resp.json()["csrf_token"]
 
 
-def test_me_returns_roles_permissions_and_centres(client, session):
+def test_me_returns_roles_permissions_and_centres(client, session, configure_database_centre):
     centre = _make_centre(session, "ME")
+    configure_database_centre(session, centre.id)
     user = _make_user(session, "me.user", email="me@sims.org.au")
     _assign(session, user, Role.COORDINATOR, centre_id=centre.id)
     _login(client, session, user.username)
@@ -117,6 +118,7 @@ def test_me_returns_roles_permissions_and_centres(client, session):
     assert data["roles"] == ["COORDINATOR"]
     assert data["centre_ids"] == [centre.id]
     assert data["is_national"] is False
+    assert data["database_centre_id"] == centre.id
     assert "sevadar.write" in data["permissions"]
 
 

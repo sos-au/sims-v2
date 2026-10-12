@@ -1,15 +1,17 @@
 "use client";
 
 /**
- * Centre context — fetches centres from the API, defaults to Melbourne
- * (where the seeded data lives), holds the selection in React state, and
- * exposes it to every screen as a scoping filter. Persisted to localStorage.
+ * Centre context — fetches centres from the API, defaults to this
+ * installation's database centre (from GET /users/me), holds the selection in
+ * React state, and exposes it to every screen as a scoping filter. Persisted
+ * to localStorage.
  */
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type { Centre } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { queryKeys } from "@/lib/query-keys";
 
 interface CentreContextValue {
@@ -32,6 +34,7 @@ async function fetchCentres(): Promise<Centre[]> {
 }
 
 export function CentreProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useCurrentUser();
   const {
     data: centres = [],
     isLoading,
@@ -54,9 +57,10 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== "undefined") localStorage.setItem(STORAGE_KEY, c.id);
   }, []);
 
+  const databaseCentreId = user?.database_centre_id ?? null;
   const centre =
     centres.find((c) => c.id === selectedCentreId) ??
-    centres.find((c) => c.name === "Melbourne") ??
+    centres.find((c) => c.id === databaseCentreId) ??
     centres[0] ??
     null;
   const centreId = centre?.id ?? null;

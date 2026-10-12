@@ -7126,6 +7126,17 @@
             "title": "Centre Ids",
             "type": "array"
           },
+          "database_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Centre Id"
+          },
           "email": {
             "anyOf": [
               {

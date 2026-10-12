@@ -5458,6 +5458,8 @@ export interface components {
              * @default []
              */
             centre_ids: string[];
+            /** Database Centre Id */
+            database_centre_id?: string | null;
             /** Email */
             email?: string | null;
             /** First Name */
