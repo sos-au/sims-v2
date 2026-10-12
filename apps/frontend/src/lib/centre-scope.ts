@@ -11,8 +11,8 @@ export function centreScopeEnabled(
 }
 
 /** Axios/query params: include centre_id only for a specific centre. */
-export function centreScopeParams(
-  centreId: string | null | undefined,
-): { centre_id?: string } {
+export function centreScopeParams(centreId: string | null | undefined): {
+  centre_id?: string;
+} {
   return centreId ? { centre_id: centreId } : {};
 }

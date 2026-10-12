@@ -342,10 +342,7 @@ export function useDeleteFamilyPhoneTree(
 }
 
 /** Distinct household suburbs for the centre (Sangat list suburb filter). */
-export function useFamilySuburbs(
-  centreId: string | null,
-  allCentres = false,
-) {
+export function useFamilySuburbs(centreId: string | null, allCentres = false) {
   return useQuery({
     queryKey: queryKeys.familySuburbs(centreId),
     enabled: centreScopeEnabled(centreId, allCentres),

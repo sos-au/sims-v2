@@ -56,10 +56,7 @@ export default function AllocationDemandPage() {
   const { data: tree = [] } = useSevaAreaFullTree();
   const leaves = React.useMemo(() => flattenLeaves(tree), [tree]);
 
-  const demandList = useSevaDemandList(
-    canRead ? centreId : null,
-    isAllCentres,
-  );
+  const demandList = useSevaDemandList(canRead ? centreId : null, isAllCentres);
   const createDemand = useCreateSevaDemand(centreId);
   const updateDemand = useUpdateSevaDemand(centreId);
   const deleteDemand = useSoftDeleteSevaDemand(centreId);

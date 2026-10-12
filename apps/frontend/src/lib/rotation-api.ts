@@ -31,10 +31,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 export const rotationKeys = queryKeys.rotation;
 
-export function useRotationCycles(
-  centreId: string | null,
-  allCentres = false,
-) {
+export function useRotationCycles(centreId: string | null, allCentres = false) {
   return useQuery({
     queryKey: rotationKeys.cycles(centreId ?? ""),
     enabled: centreScopeEnabled(centreId, allCentres),

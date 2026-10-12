@@ -60,8 +60,7 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
       p.subAreaId ?? "",
       p.limit ?? 1000,
     ),
-    enabled:
-      enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
+    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<AllocationReportResponse>(
@@ -96,10 +95,7 @@ export async function downloadAllocationCsv(
   });
 }
 
-export function useReportEvents(
-  centreId: string | null,
-  allCentres = false,
-) {
+export function useReportEvents(centreId: string | null, allCentres = false) {
   return useQuery({
     queryKey: queryKeys.allocation.reportEvents(centreId),
     enabled: centreScopeEnabled(centreId, allCentres),
@@ -113,10 +109,7 @@ export function useReportEvents(
   });
 }
 
-export function useSevaDemandList(
-  centreId: string | null,
-  allCentres = false,
-) {
+export function useSevaDemandList(centreId: string | null, allCentres = false) {
   return useQuery({
     queryKey: queryKeys.allocation.demand(centreId),
     enabled: centreScopeEnabled(centreId, allCentres),

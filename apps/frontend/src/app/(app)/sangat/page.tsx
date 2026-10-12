@@ -87,10 +87,7 @@ export default function SangatPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const { data: centreSuburbsData } = useFamilySuburbs(
-    centreId,
-    isAllCentres,
-  );
+  const { data: centreSuburbsData } = useFamilySuburbs(centreId, isAllCentres);
   const suburbOptions = React.useMemo(
     () =>
       (centreSuburbsData ?? []).map((name) => ({ value: name, label: name })),

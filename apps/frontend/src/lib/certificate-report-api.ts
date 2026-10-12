@@ -46,7 +46,10 @@ export function useCertificateReport(
       p.leadDays ?? 30,
       p.certificateStatus ?? "",
     ),
-    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false) && !!p.certificateTypeId,
+    enabled:
+      enabled &&
+      centreScopeEnabled(p.centreId, p.allCentres ?? false) &&
+      !!p.certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<CertificateReportResponse>(

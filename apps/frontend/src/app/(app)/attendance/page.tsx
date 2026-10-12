@@ -152,34 +152,29 @@ export default function AttendancePage() {
       )?.name;
       return {
         value: c.id,
-        label:
-          ambiguous && eventHint ? `${c.name} · ${eventHint}` : c.name,
+        label: ambiguous && eventHint ? `${c.name} · ${eventHint}` : c.name,
       };
     });
   }, [eventTree, eventTypeId, events]);
+  // Derive valid selections from the current option lists instead of clearing
+  // stale ids in effects (avoids set-state-in-effect cascading renders).
   const selectedCategory = React.useMemo(
     () => eventTree.find((c) => c.id === categoryId) ?? null,
     [eventTree, categoryId],
   );
+  const validCategoryId = selectedCategory?.id ?? "";
   const sevaAreaOptions = React.useMemo(() => {
     const nodes = selectedCategory
       ? (selectedCategory.children ?? [])
       : eventTree.flatMap((c) => c.children ?? []);
     return leafOptions(nodes).sort((a, b) => a.name.localeCompare(b.name));
   }, [eventTree, selectedCategory]);
+  const validSevaAreaId = sevaAreaOptions.some(
+    (option) => option.id === sevaAreaId,
+  )
+    ? sevaAreaId
+    : "";
   const categoryName = selectedCategory?.name ?? null;
-
-  React.useEffect(() => {
-    if (categoryId && !selectedCategory) setCategoryId("");
-  }, [categoryId, selectedCategory]);
-  React.useEffect(() => {
-    if (
-      sevaAreaId &&
-      !sevaAreaOptions.some((option) => option.id === sevaAreaId)
-    ) {
-      setSevaAreaId("");
-    }
-  }, [sevaAreaId, sevaAreaOptions]);
 
   const dashboardFilters = {
     centreId,
@@ -188,7 +183,7 @@ export default function AttendancePage() {
     to: invalidRange ? customTo : to,
     eventTypeId: eventTypeId || null,
     category: categoryName,
-    sevaAreaId: sevaAreaId || null,
+    sevaAreaId: validSevaAreaId || null,
   };
 
   const { data, isLoading } = useAttendanceDashboard({
@@ -215,11 +210,12 @@ export default function AttendancePage() {
   // current_seva picks one that may not be the filter match).
   const { data: sevadarDirectory } = useAllSevadars(centreId);
   const filteredAreaLabel = React.useMemo(() => {
-    if (!sevaAreaId) return null;
+    if (!validSevaAreaId) return null;
     return (
-      sevaAreaOptions.find((option) => option.id === sevaAreaId)?.name ?? null
+      sevaAreaOptions.find((option) => option.id === validSevaAreaId)?.name ??
+      null
     );
-  }, [sevaAreaId, sevaAreaOptions]);
+  }, [validSevaAreaId, sevaAreaOptions]);
   const areaById = React.useMemo(() => {
     const m = new Map<string, string>();
     for (const s of sevadarDirectory ?? []) {
@@ -244,8 +240,8 @@ export default function AttendancePage() {
     customFrom,
     customTo,
     eventId,
-    categoryId,
-    sevaAreaId,
+    validCategoryId,
+    validSevaAreaId,
     search,
     centreId,
     isAllCentres,
@@ -273,7 +269,7 @@ export default function AttendancePage() {
           to,
           eventTypeId: eventTypeId || null,
           category: categoryName,
-          sevaAreaId: sevaAreaId || null,
+          sevaAreaId: validSevaAreaId || null,
         }),
       );
     } catch (error: unknown) {
@@ -300,7 +296,7 @@ export default function AttendancePage() {
           to,
           eventTypeId: eventTypeId || null,
           category: categoryName,
-          sevaAreaId: sevaAreaId || null,
+          sevaAreaId: validSevaAreaId || null,
         }),
       );
     } catch (error: unknown) {
@@ -419,7 +415,7 @@ export default function AttendancePage() {
           </select>
           <select
             className="toolbar-select"
-            value={categoryId}
+            value={validCategoryId}
             onChange={(e) => {
               setCategoryId(e.target.value);
               setSevaAreaId("");
@@ -435,7 +431,7 @@ export default function AttendancePage() {
           </select>
           <select
             className="toolbar-select"
-            value={sevaAreaId}
+            value={validSevaAreaId}
             onChange={(e) => setSevaAreaId(e.target.value)}
             aria-label="Seva area"
           >
@@ -534,9 +530,7 @@ export default function AttendancePage() {
               <SevadarRow
                 key={s.sevadar_id}
                 row={s}
-                area={
-                  filteredAreaLabel ?? areaById.get(s.sevadar_id) ?? "—"
-                }
+                area={filteredAreaLabel ?? areaById.get(s.sevadar_id) ?? "—"}
                 checkedInToday={checkedInTodayIds.has(s.sevadar_id)}
                 onChecked={() => {
                   qc.invalidateQueries({

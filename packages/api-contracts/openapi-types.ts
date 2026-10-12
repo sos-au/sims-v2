@@ -8310,6 +8310,8 @@ export interface operations {
                 sevadar_id?: string | null;
                 /** @description Seva category, e.g. 'Property' */
                 category?: string | null;
+                /** @description Event type id from the selected Event filter */
+                event_type_id?: string | null;
                 top?: number;
             };
             header?: never;
@@ -8348,6 +8350,8 @@ export interface operations {
                 sevadar_id?: string | null;
                 /** @description Seva category, e.g. 'Property' */
                 category?: string | null;
+                /** @description Event type id from the selected Event filter */
+                event_type_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -8385,6 +8389,8 @@ export interface operations {
                 sevadar_id?: string | null;
                 /** @description Seva category, e.g. 'Property' */
                 category?: string | null;
+                /** @description Event type id from the selected Event filter */
+                event_type_id?: string | null;
                 limit?: number;
             };
             header?: never;

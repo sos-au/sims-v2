@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -808,7 +809,7 @@ def _attendance_where(
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
         params["sid"] = sevadar_id
-    if event_type_id:
+    if isinstance(event_type_id, str) and event_type_id:
         # Sevadars with an ACTIVE seva under this event type's area tree.
         where.append(
             "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
@@ -829,7 +830,11 @@ def _attendance_where(
             "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
             "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
             "OR (leaf.depth = 0 AND leaf.name = :cat))"
-            + (" AND leaf.event_type_id = :event_type_id" if event_type_id else "")
+            + (
+                " AND leaf.event_type_id = :event_type_id"
+                if isinstance(event_type_id, str) and event_type_id
+                else ""
+            )
             + ")"
         )
         params["cat"] = category
@@ -851,9 +856,11 @@ def attendance_dashboard(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
-    event_type_id: str | None = Query(
-        default=None, description="Event type id from the selected Event filter"
-    ),
+    # Annotated so direct callers get None (not a Query() sentinel) when omitted.
+    event_type_id: Annotated[
+        str | None,
+        Query(description="Event type id from the selected Event filter"),
+    ] = None,
     top: int = Query(default=20, le=2000),
 ) -> AttendanceDashboard:
     """Aggregated attendance over a period: totals, monthly breakdown, by seva
@@ -993,9 +1000,10 @@ def export_attendance_csv(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
-    event_type_id: str | None = Query(
-        default=None, description="Event type id from the selected Event filter"
-    ),
+    event_type_id: Annotated[
+        str | None,
+        Query(description="Event type id from the selected Event filter"),
+    ] = None,
 ) -> StreamingResponse:
     """CSV of attendance for the dashboard's filters — one row per sevadar
     with total sessions and a per-month breakdown, newest month last."""
@@ -1119,9 +1127,10 @@ def export_attendance_register_csv(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
-    event_type_id: str | None = Query(
-        default=None, description="Event type id from the selected Event filter"
-    ),
+    event_type_id: Annotated[
+        str | None,
+        Query(description="Event type id from the selected Event filter"),
+    ] = None,
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
     """Export one CSV row per attendance check-in/out (Spec 10 RPT-08).

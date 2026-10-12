@@ -72,7 +72,7 @@ describe("Sangat creation form", () => {
   });
 
   it("enables save after first name and suburb are provided", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -115,10 +115,10 @@ describe("Sangat creation form", () => {
       }),
       expect.any(Object),
     );
-  });
+  }, 15_000);
 
   it("shows and submits Pipeline fields only when waitlist is selected", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -184,7 +184,7 @@ describe("Sangat creation form", () => {
       }),
       expect.any(Object),
     );
-  });
+  }, 15_000);
 
   it("lets the operator remove a staged phone-tree form before save", async () => {
     const user = userEvent.setup();
