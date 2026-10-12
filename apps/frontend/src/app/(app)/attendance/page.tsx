@@ -208,8 +208,16 @@ export default function AttendancePage() {
 
   // Current seva-area assignment per sevadar for the table column — one bulk
   // fetch rather than a per-row query. Fully paginated so large centres don't
-  // silently drop rows.
+  // silently drop rows. When a Seva area filter is active, show that area
+  // instead of current_seva (sevadars often have multiple active sevas, and
+  // current_seva picks one that may not be the filter match).
   const { data: sevadarDirectory } = useAllSevadars(centreId);
+  const filteredAreaLabel = React.useMemo(() => {
+    if (!sevaAreaId) return null;
+    return (
+      sevaAreaOptions.find((option) => option.id === sevaAreaId)?.name ?? null
+    );
+  }, [sevaAreaId, sevaAreaOptions]);
   const areaById = React.useMemo(() => {
     const m = new Map<string, string>();
     for (const s of sevadarDirectory ?? []) {
@@ -524,7 +532,9 @@ export default function AttendancePage() {
               <SevadarRow
                 key={s.sevadar_id}
                 row={s}
-                area={areaById.get(s.sevadar_id) ?? "—"}
+                area={
+                  filteredAreaLabel ?? areaById.get(s.sevadar_id) ?? "—"
+                }
                 checkedInToday={checkedInTodayIds.has(s.sevadar_id)}
                 onChecked={() => {
                   qc.invalidateQueries({

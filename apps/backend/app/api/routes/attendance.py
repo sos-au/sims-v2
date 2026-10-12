@@ -793,7 +793,17 @@ def _attendance_where(
         where.append("att.business_day < :dto")
         params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
     if seva_area_id:
-        where.append("att.seva_area_id = :area")
+        # Match attendance stamped with this area, OR sevadars with an ACTIVE
+        # seva at this node / under it. Many migrated attendance rows have a
+        # null seva_area_id even when the sevadar is assigned to the area.
+        where.append(
+            "(att.seva_area_id = :area OR EXISTS ("
+            "SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
+            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
+            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
+            "AND (leaf.id = :area OR p1.id = :area OR p2.id = :area)))"
+        )
         params["area"] = seva_area_id
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
