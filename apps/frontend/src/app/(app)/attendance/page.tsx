@@ -24,6 +24,8 @@ import {
   downloadAttendanceCsv,
   downloadAttendanceRegisterCsv,
   useAttendanceDashboard,
+  useAttendanceToday,
+  useCheckoutAttendance,
   useRecordAttendance,
 } from "@/lib/attendance-api";
 import { leafOptions, useSevaAreaFullTree } from "@/lib/areas-api";
@@ -591,10 +593,28 @@ function SevadarRow({
   checkedInToday: boolean;
   onChecked: () => void;
 }) {
+  const { data: today } = useAttendanceToday(row.sevadar_id);
   const checkIn = useRecordAttendance(row.sevadar_id);
+  const checkout = useCheckoutAttendance(row.sevadar_id);
+  const openSession = today?.status === "CHECKED_IN";
+  const busy = checkIn.isPending || checkout.isPending;
   const lastSeen = lastSeenMonth(row.months);
 
   const act = () => {
+    if (openSession) {
+      checkout.mutate(undefined, {
+        onSuccess: () => {
+          feedback.success(`${row.name} checked out`);
+          onChecked();
+        },
+        onError: (e: unknown) =>
+          feedback.errorFrom(e, {
+            title: "Could not check out",
+            description: "Try again.",
+          }),
+      });
+      return;
+    }
     checkIn.mutate(
       {},
       {
@@ -610,7 +630,7 @@ function SevadarRow({
           feedback.error({
             title:
               normalized.status === 409
-                ? "Already checked in today"
+                ? "Already checked in"
                 : normalized.title,
             description: normalized.description,
           });
@@ -640,7 +660,7 @@ function SevadarRow({
         {row.sessions}
       </td>
       <td>
-        {checkedInToday ? (
+        {checkedInToday || openSession ? (
           <Badge kind="ok">Today</Badge>
         ) : (
           <span style={{ color: "var(--ink-soft)", fontSize: 13 }}>
@@ -649,24 +669,14 @@ function SevadarRow({
         )}
       </td>
       <td style={{ textAlign: "right" }}>
-        {checkedInToday ? (
-          <span className="faint" style={{ fontSize: 12.5 }}>
-            <Icon
-              name="check"
-              style={{ width: 13, height: 13, verticalAlign: "-2px" }}
-            />{" "}
-            Marked
-          </span>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={act}
-            disabled={checkIn.isPending}
-          >
-            {checkIn.isPending ? "Checking in…" : "Check in"}
-          </button>
-        )}
+        <button
+          type="button"
+          className={`btn btn-sm ${openSession ? "btn-ghost" : "btn-primary"}`}
+          onClick={act}
+          disabled={busy}
+        >
+          {busy ? "Saving…" : openSession ? "Check out" : "Check in"}
+        </button>
       </td>
     </tr>
   );

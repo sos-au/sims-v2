@@ -114,6 +114,8 @@ export function useCheckoutAttendance(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
       qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll });
     },
   });
 }
