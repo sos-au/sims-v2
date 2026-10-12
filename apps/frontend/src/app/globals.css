@@ -1221,30 +1221,38 @@ h2.sec,
   color: var(--ink);
 }
 .list-toolbar {
-  display: grid;
-  grid-template-columns: minmax(200px, 480px) repeat(5, max-content);
+  /* Flex + wrap so dense filter rows (e.g. attendance Event/Category/Area
+     plus presets) stay inside the card on mid-width desktops / LAN viewports
+     instead of overflowing a fixed 6-column grid. */
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 .list-toolbar-search {
+  flex: 1 1 300px;
   width: 100%;
   max-width: 480px;
   min-width: 0;
 }
 .list-toolbar > .seg {
   min-height: 40px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .list-toolbar > .btn-sm {
   min-height: 40px;
   padding: 8px 14px;
   font-size: 13px;
+  flex: 0 0 auto;
 }
 .list-toolbar > .toolbar-select {
+  flex: 0 1 200px;
   width: 200px;
+  max-width: 100%;
 }
 .list-toolbar-results {
   margin-left: auto;
-  justify-self: end;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -1260,20 +1268,7 @@ h2.sec,
 .id-card-print-head > .btn {
   flex: 0 1 auto;
 }
-@media (min-width: 861px) and (max-width: 1360px) {
-  .list-toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .list-toolbar-search {
-    flex: 1 1 300px;
-    max-width: 480px;
-  }
-  .list-toolbar > .toolbar-select {
-    flex: 0 1 200px;
-  }
-}
+/* Desktop list-toolbar wrapping is the default (see .list-toolbar above). */
 .filter-count {
   display: inline-grid;
   min-width: 20px;
