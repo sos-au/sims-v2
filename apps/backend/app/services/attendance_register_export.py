@@ -139,6 +139,7 @@ def freeze_filter_scope(
     sevadar_id: str | None,
     category: str | None,
     limit: int,
+    event_type_id: str | None = None,
 ) -> dict[str, Any]:
     return {
         "centres": centre_scope(db, allowed_centres),
@@ -148,6 +149,7 @@ def freeze_filter_scope(
         "seva_area": seva_area_path(db, seva_area_id),
         "sevadar": sevadar_reference(db, sevadar_id),
         "category": category,
+        "event_type_id": event_type_id,
         "limit": limit,
     }
 
@@ -162,6 +164,7 @@ def build_attendance_register_export_rows(
     seva_area_id: str | None = None,
     sevadar_id: str | None = None,
     category: str | None = None,
+    event_type_id: str | None = None,
     limit: int = 10000,
 ) -> list[AttendanceRegisterExportRow]:
     if limit < 1 or limit > 10000:
@@ -194,6 +197,13 @@ def build_attendance_register_export_rows(
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
         params["sid"] = sevadar_id
+    if event_type_id:
+        where.append(
+            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
+            "AND leaf.event_type_id = :event_type_id)"
+        )
+        params["event_type_id"] = event_type_id
     if category:
         where.append(
             "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
@@ -201,7 +211,9 @@ def build_attendance_register_export_rows(
             "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
             "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
             "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
-            "OR (leaf.depth = 0 AND leaf.name = :cat)))"
+            "OR (leaf.depth = 0 AND leaf.name = :cat))"
+            + (" AND leaf.event_type_id = :event_type_id" if event_type_id else "")
+            + ")"
         )
         params["cat"] = category
     duration = duration_minutes_expr("att.event_time", "att.event_end_time", db)
@@ -335,6 +347,7 @@ def build_attendance_register_export(
     seva_area_id: str | None = None,
     sevadar_id: str | None = None,
     category: str | None = None,
+    event_type_id: str | None = None,
     limit: int = 10000,
     centre_id_for_audit: str | None = None,
 ) -> AttendanceRegisterExportResult:
@@ -347,6 +360,7 @@ def build_attendance_register_export(
         seva_area_id=seva_area_id,
         sevadar_id=sevadar_id,
         category=category,
+        event_type_id=event_type_id,
         limit=limit,
     )
     rows = build_attendance_register_export_rows(
@@ -358,6 +372,7 @@ def build_attendance_register_export(
         seva_area_id=seva_area_id,
         sevadar_id=sevadar_id,
         category=category,
+        event_type_id=event_type_id,
         limit=limit,
     )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)

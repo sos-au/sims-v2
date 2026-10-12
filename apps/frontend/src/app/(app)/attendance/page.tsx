@@ -26,6 +26,8 @@ import {
   useAttendanceDashboard,
   useRecordAttendance,
 } from "@/lib/attendance-api";
+import { leafOptions, useSevaAreaFullTree } from "@/lib/areas-api";
+import { useReportEvents } from "@/lib/allocation-api";
 import { useAllSevadars } from "@/lib/people-api";
 import { queryKeys } from "@/lib/query-keys";
 import type { SevadarCount } from "@/lib/api-types";
@@ -81,12 +83,16 @@ export default function AttendancePage() {
     urlParam("from", ""),
   );
   const [customTo, setCustomTo] = React.useState(() => urlParam("to", ""));
+  const [eventId, setEventId] = React.useState("");
+  const [categoryId, setCategoryId] = React.useState("");
   const [sevaAreaId, setSevaAreaId] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(0);
 
   function clearAllFilters() {
     setSearch("");
+    setEventId("");
+    setCategoryId("");
     setSevaAreaId("");
     setPreset("year");
     setCustomFrom("");
@@ -116,13 +122,76 @@ export default function AttendancePage() {
   const invalidRange =
     preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
 
-  const { data, isLoading } = useAttendanceDashboard({
+  const { data: events = [] } = useReportEvents(centreId, isAllCentres);
+  const { data: tree = [] } = useSevaAreaFullTree(
+    undefined,
+    isAllCentres ? undefined : centreId,
+  );
+  const eventTypeId = React.useMemo(
+    () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
+    [events, eventId],
+  );
+  const eventTree = React.useMemo(
+    () =>
+      eventTypeId
+        ? tree.filter((category) => category.event_type_id === eventTypeId)
+        : tree,
+    [eventTypeId, tree],
+  );
+  const categoryOptions = React.useMemo(() => {
+    const nameCounts = new Map<string, number>();
+    for (const c of eventTree) {
+      nameCounts.set(c.name, (nameCounts.get(c.name) ?? 0) + 1);
+    }
+    return eventTree.map((c) => {
+      const ambiguous = !eventTypeId && (nameCounts.get(c.name) ?? 0) > 1;
+      const eventHint = events.find(
+        (ev) => ev.event_type_id === c.event_type_id,
+      )?.name;
+      return {
+        value: c.id,
+        label:
+          ambiguous && eventHint ? `${c.name} · ${eventHint}` : c.name,
+      };
+    });
+  }, [eventTree, eventTypeId, events]);
+  const selectedCategory = React.useMemo(
+    () => eventTree.find((c) => c.id === categoryId) ?? null,
+    [eventTree, categoryId],
+  );
+  const sevaAreaOptions = React.useMemo(() => {
+    const nodes = selectedCategory
+      ? (selectedCategory.children ?? [])
+      : eventTree.flatMap((c) => c.children ?? []);
+    return leafOptions(nodes).sort((a, b) => a.name.localeCompare(b.name));
+  }, [eventTree, selectedCategory]);
+  const categoryName = selectedCategory?.name ?? null;
+
+  React.useEffect(() => {
+    if (categoryId && !selectedCategory) setCategoryId("");
+  }, [categoryId, selectedCategory]);
+  React.useEffect(() => {
+    if (
+      sevaAreaId &&
+      !sevaAreaOptions.some((option) => option.id === sevaAreaId)
+    ) {
+      setSevaAreaId("");
+    }
+  }, [sevaAreaId, sevaAreaOptions]);
+
+  const dashboardFilters = {
     centreId,
     allCentres: isAllCentres,
-    enabled: !invalidRange,
     from: invalidRange ? customFrom : from,
     to: invalidRange ? customTo : to,
+    eventTypeId: eventTypeId || null,
+    category: categoryName,
     sevaAreaId: sevaAreaId || null,
+  };
+
+  const { data, isLoading } = useAttendanceDashboard({
+    ...dashboardFilters,
+    enabled: !invalidRange,
   });
 
   const todayIso = getTodayIsoDate(centre?.timezone);
@@ -137,25 +206,10 @@ export default function AttendancePage() {
     [todayData],
   );
 
-  // Current seva-area assignment per sevadar (for both the "Seva area" column
-  // and the area picker) — one bulk fetch rather than a per-row query. Sourced
-  // from the sevadar directory, not the attendance rollup's by_area: not every
-  // attendance row carries a linked seva_area_id, so that list is unreliably
-  // sparse — the directory's current assignment always has one. Fully
-  // paginated (not a single capped fetch) so a centre with more than one
-  // page of sevadars doesn't silently lose rows off the end.
+  // Current seva-area assignment per sevadar for the table column — one bulk
+  // fetch rather than a per-row query. Fully paginated so large centres don't
+  // silently drop rows.
   const { data: sevadarDirectory } = useAllSevadars(centreId);
-  const areaOptions = React.useMemo(() => {
-    const byId = new Map<string, string>();
-    for (const s of sevadarDirectory ?? []) {
-      const id = s.current_seva?.seva_area_id;
-      const area = s.current_seva?.area;
-      if (id && area) byId.set(id, area);
-    }
-    return Array.from(byId, ([value, label]) => ({ value, label })).sort(
-      (a, b) => a.label.localeCompare(b.label),
-    );
-  }, [sevadarDirectory]);
   const areaById = React.useMemo(() => {
     const m = new Map<string, string>();
     for (const s of sevadarDirectory ?? []) {
@@ -179,9 +233,12 @@ export default function AttendancePage() {
     preset,
     customFrom,
     customTo,
+    eventId,
+    categoryId,
     sevaAreaId,
     search,
     centreId,
+    isAllCentres,
   ].join("|");
   const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
   if (filterKey !== prevFilterKey) {
@@ -204,6 +261,8 @@ export default function AttendancePage() {
           centreId,
           from,
           to,
+          eventTypeId: eventTypeId || null,
+          category: categoryName,
           sevaAreaId: sevaAreaId || null,
         }),
       );
@@ -229,6 +288,8 @@ export default function AttendancePage() {
           centreId,
           from,
           to,
+          eventTypeId: eventTypeId || null,
+          category: categoryName,
           sevaAreaId: sevaAreaId || null,
         }),
       );
@@ -331,13 +392,47 @@ export default function AttendancePage() {
           </div>
           <select
             className="toolbar-select"
-            value={sevaAreaId}
-            onChange={(e) => setSevaAreaId(e.target.value)}
+            value={eventId}
+            onChange={(e) => {
+              setEventId(e.target.value);
+              setCategoryId("");
+              setSevaAreaId("");
+            }}
+            aria-label="Event"
           >
-            <option value="">All areas</option>
-            {areaOptions.map((o) => (
+            <option value="">All events</option>
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="toolbar-select"
+            value={categoryId}
+            onChange={(e) => {
+              setCategoryId(e.target.value);
+              setSevaAreaId("");
+            }}
+            aria-label="Category"
+          >
+            <option value="">All categories</option>
+            {categoryOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
+              </option>
+            ))}
+          </select>
+          <select
+            className="toolbar-select"
+            value={sevaAreaId}
+            onChange={(e) => setSevaAreaId(e.target.value)}
+            aria-label="Seva area"
+          >
+            <option value="">All seva areas</option>
+            {sevaAreaOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
               </option>
             ))}
           </select>

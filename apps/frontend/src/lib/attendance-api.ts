@@ -235,6 +235,7 @@ export interface DashboardParams {
   sevaAreaId?: string | null;
   sevadarId?: string | null;
   category?: string | null;
+  eventTypeId?: string | null;
 }
 
 export function useAttendanceDashboard(p: DashboardParams) {
@@ -246,6 +247,7 @@ export function useAttendanceDashboard(p: DashboardParams) {
       p.sevaAreaId ?? "",
       p.sevadarId ?? "",
       p.category ?? "",
+      p.eventTypeId ?? "",
     ),
     enabled:
       centreScopeEnabled(p.centreId, p.allCentres ?? false) &&
@@ -264,6 +266,7 @@ export function useAttendanceDashboard(p: DashboardParams) {
             ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
             ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
             ...(p.category ? { category: p.category } : {}),
+            ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
           },
         },
       );
@@ -283,6 +286,7 @@ export async function downloadAttendanceCsv(p: DashboardParams): Promise<void> {
       ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
       ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
       ...(p.category ? { category: p.category } : {}),
+      ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
     },
     responseType: "blob",
   });
@@ -312,6 +316,7 @@ export async function downloadAttendanceRegisterCsv(
       ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
       ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
       ...(p.category ? { category: p.category } : {}),
+      ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
     },
     responseType: "blob",
   });
