@@ -85,6 +85,33 @@ def _certificate_gate(db: Session, sevadar_id: str, row: Any, today: date) -> Ch
 
 
 def _tour_gate(db: Session, sevadar_id: str, centre_id: str, today: date) -> CheckInGateRead:
+    # The rule only bites while a Tour is actually on. Demanding an assignment
+    # on a day with no Tour would stop every check-in at the centre, which is
+    # what an operator gets the moment the policy is ticked outside a window.
+    tour = db.execute(
+        text(
+            "SELECT e.name FROM event e "
+            "JOIN event_type et ON et.id = e.event_type_id "
+            "WHERE e.centre_id = :cid AND e.is_active = 1 "
+            "AND et.code = :tour_event_type_code AND et.is_active = 1 "
+            "AND (e.start_date IS NULL OR e.start_date <= :today) "
+            "AND (e.end_date IS NULL OR e.end_date >= :today) "
+            "LIMIT 1"
+        ),
+        {
+            "cid": centre_id,
+            "today": today,
+            "tour_event_type_code": MASTER_TOUR_EVENT_TYPE_CODE,
+        },
+    ).first()
+    if tour is None:
+        return CheckInGateRead(
+            code="TOUR_ASSIGNMENT",
+            label="Tour assignment",
+            status=CheckInGateStatus.PASS,
+            detail="No Tour running today",
+        )
+
     assignment = db.execute(
         text(
             "SELECT e.name FROM seva s "
@@ -117,7 +144,7 @@ def _tour_gate(db: Session, sevadar_id: str, centre_id: str, today: date) -> Che
         code="TOUR_ASSIGNMENT",
         label="Tour assignment",
         status=CheckInGateStatus.BLOCKED,
-        detail="No active Tour assignment for today",
+        detail=f"No active Tour assignment for {tour.name}",
         blocks_check_in=True,
     )
 
