@@ -15,6 +15,7 @@ import type {
   SangatAttendanceUpdate,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type {
@@ -29,6 +30,7 @@ export function useSangatAttendance(
   to?: string,
   offset = 0,
   limit = 100,
+  allCentres = false,
 ) {
   return useQuery({
     queryKey: queryKeys.sangatAttendance.list(
@@ -38,14 +40,14 @@ export function useSangatAttendance(
       offset,
       limit,
     ),
-    enabled: !!centreId,
+    enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SangatAttendanceListResponse>(
         "/api/v1/sangat-attendance",
         {
           params: {
-            centre_id: centreId,
+            ...centreScopeParams(centreId),
             ...(from ? { from } : {}),
             ...(to ? { to } : {}),
             offset,

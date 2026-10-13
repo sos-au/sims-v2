@@ -91,7 +91,10 @@ from app.services.pipeline import (
     MissingPipelineFieldsError,
     PipelineError,
     apply_waitlist_checkbox,
+    counts_as_sevadar,
+    effective_sevadar_status_sql,
 )
+from app.services.sangat_centre_move import move_sangat_centre
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     find_duplicate_candidates,
@@ -174,6 +177,9 @@ class SangatSevadarSummary(SQLModel):
     id: str
     status: str
     has_active_seva: bool = False
+    # Sevadar-owned waitlist / Pipeline fields (shown on the Sangat waitlist form).
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
 
 
 class SangatWaitlistPayload(SQLModel):
@@ -189,6 +195,7 @@ class SangatWaitlistPayload(SQLModel):
 class SangatDetail(SQLModel):
     id: str
     centre_id: Optional[str] = None
+    centre_name: Optional[str] = None
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -198,7 +205,9 @@ class SangatDetail(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     status: str
+    # Household address fields are owned by the linked family (Decision 031).
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
     is_sevadar: bool
@@ -220,6 +229,11 @@ class SangatUpdate(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # Moving a person between centres this database holds. The human reference
+    # is namespaced by the database's owning centre, not the person's, so it is
+    # deliberately left alone: reissuing one in another centre's namespace would
+    # collide with that centre's own database.
+    centre_id: Optional[str] = Field(default=None, max_length=36)
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=255)
     title: Optional[TitleEnum] = None
@@ -743,12 +757,13 @@ def list_sangats(
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
-    # Sevadar filter join clause
+    # Sevadar filter join clause — Pipeline rows are waitlist placeholders, not sevadars.
+    effective_sv = effective_sevadar_status_sql("sv")
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = f"JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = f"LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND {effective_sv}"
         where_parts.append("sv.id IS NULL")
     else:
         join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
@@ -774,7 +789,8 @@ def list_sangats(
             m.gender,
             m.mobile,
             m.status,
-            sv.id AS sevadar_id
+            sv.id AS sevadar_id,
+            sv.status AS sevadar_status
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -825,9 +841,18 @@ def list_sangats(
 
     items: list[SangatListItem] = []
     for row in sangat_rows:
-        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id = row
+        (
+            sid,
+            first_name,
+            last_name,
+            gender_raw,
+            mobile,
+            sangat_status,
+            sevadar_id,
+            sevadar_status,
+        ) = row
 
-        is_sevadar = sevadar_id is not None
+        is_sevadar = counts_as_sevadar(sevadar_status)
         # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
         seva_area: Optional[str] = None
         if is_sevadar:
@@ -1032,10 +1057,11 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     row = db.execute(
         text(
-            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, "
+            "SELECT m.id, m.centre_id, c.name, m.first_name, m.last_name, m.gender, m.mobile, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
             "m.title, m.middle_name, sv.photo_file_id "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
+            "LEFT JOIN centre c ON c.id = m.centre_id "
             "WHERE m.id = :sid"
         ),
         {"sid": sangat_id},
@@ -1047,6 +1073,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     (
         mid,
         centre_id,
+        centre_name,
         first_name,
         last_name,
         gender_raw,
@@ -1077,28 +1104,33 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         text(
             "SELECT id, status, "
             "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
-            "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
+            "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva, "
+            "birth_year, current_occupation "
             "FROM sevadar WHERE sangat_id = :sid LIMIT 1"
         ),
         {"sid": mid},
     ).first()
-    is_sevadar = sv_row is not None
+    is_sevadar = sv_row is not None and counts_as_sevadar(sv_row[1])
     sevadar_id: Optional[str] = None
     sevadar_summary: Optional[SangatSevadarSummary] = None
     seva_area: Optional[str] = None
-    if is_sevadar:
+    if sv_row is not None:
         sevadar_id = sv_row[0]
         sevadar_summary = SangatSevadarSummary(
             id=sv_row[0],
             status=sv_row[1],
             has_active_seva=bool(sv_row[2]),
+            birth_year=sv_row[3],
+            current_occupation=sv_row[4],
         )
-        seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
+        if is_sevadar:
+            seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
-    # Family membership + household suburb (Decision 031)
+    # Family membership + household address (Decision 031)
     fam_row = db.execute(
         text(
-            "SELECT fm.family_id, f.suburb AS f_suburb, f.phone_tree_file_id "
+            "SELECT fm.family_id, f.suburb AS f_suburb, f.postcode AS f_postcode, "
+            "f.phone_tree_file_id "
             "FROM family_sangat fm JOIN family f ON f.id = fm.family_id "
             "WHERE fm.sangat_id = :sid LIMIT 1"
         ),
@@ -1107,6 +1139,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     phone_tree_file_id: Optional[str] = None
     household: list[HouseholdSangat] = []
 
@@ -1118,12 +1151,14 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             entity_uuids=[family_id],
         ).get(family_id)
         suburb = fam_row[1]
-        phone_tree_file_id = fam_row[2]
+        postcode = fam_row[2]
+        phone_tree_file_id = fam_row[3]
 
         # Household = other sangat people in same family
         hh_rows = db.execute(
             text(
-                "SELECT fm2.sangat_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
+                "SELECT fm2.sangat_id, m2.first_name, m2.last_name, "
+                f"(sv2.id IS NOT NULL AND {effective_sevadar_status_sql('sv2')}) AS is_sv "
                 "FROM family_sangat fm2 "
                 "JOIN sangat m2 ON m2.id = fm2.sangat_id "
                 "LEFT JOIN sevadar sv2 ON sv2.sangat_id = fm2.sangat_id "
@@ -1165,6 +1200,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     return SangatDetail(
         id=mid,
         centre_id=centre_id,
+        centre_name=centre_name,
         human_ref=sangat_ref,
         first_name=first_name,
         last_name=last_name,
@@ -1175,6 +1211,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         alt_phone=alt_phone,
         status=m_status,
         suburb=suburb,
+        postcode=postcode,
         contact_preference=contact_pref,
         comments=comments,
         is_sevadar=is_sevadar,
@@ -1542,6 +1579,8 @@ def update_sangat(
 
     data = body.model_dump(exclude_unset=True)
 
+    requested_centre_id = data.pop("centre_id", None)
+
     before_row = db.execute(
         text(
             "SELECT first_name, last_name, gender, mobile, alt_phone, title, "
@@ -1553,6 +1592,7 @@ def update_sangat(
     if before_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     audit_before = {
+        "centre_id": sangat_centre_id,
         "first_name": before_row[0],
         "last_name": before_row[1],
         "gender": before_row[2],
@@ -1607,7 +1647,7 @@ def update_sangat(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
                     "A sangat person with the same first name, last name and mobile "
-                    f"already exists in this centre (id={duplicate_id})."
+                    f"already exists in that centre (id={duplicate_id})."
                 ),
             )
 
@@ -1621,12 +1661,29 @@ def update_sangat(
             params,
         )
 
+    # After the column writes, so the move's duplicate check compares the names
+    # the person ends up with.
+    destination_centre_id = move_sangat_centre(
+        db,
+        sangat_id=sangat_id,
+        destination_centre_id=requested_centre_id,
+        access=access,
+        actor_id=current_user.id,
+    )
+    if destination_centre_id is not None:
+        audit_after["centre_id"] = destination_centre_id
+
+    # Everything below acts on the person as they now are. A move has already
+    # rewritten their centre_id, and these helpers check it or write rows
+    # against it, so the centre just left would make them reject the save.
+    current_centre_id = destination_centre_id or sangat_centre_id
+
     if body.waitlist is not None:
         waitlist = body.waitlist.model_dump(exclude_unset=True)
         _apply_waitlist_request(
             db,
             sangat_id=sangat_id,
-            centre_id=sangat_centre_id,
+            centre_id=current_centre_id,
             on_waitlist=bool(waitlist["on_waitlist"]),
             fields={
                 key: waitlist[key]
@@ -1639,7 +1696,7 @@ def update_sangat(
         set_family_suburb_for_sangat(
             db,
             sangat_id=sangat_id,
-            centre_id=sangat_centre_id,
+            centre_id=current_centre_id,
             suburb=data["suburb"],
             actor_id=current_user.id,
         )
@@ -2171,7 +2228,7 @@ def list_families(
         text(
             f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
             f"m.first_name, m.last_name, m.mobile, "
-            f"sv.id AS sevadar_id "
+            f"sv.id AS sevadar_id, sv.status AS sevadar_status "
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
@@ -2208,8 +2265,17 @@ def list_families(
         sangat_list: list[FamilySangatItem] = []
         sevadar_count = 0
         for mr in sangats_data:
-            _, sangat_id, relationship, first_name, last_name, mobile, sevadar_id = mr
-            is_sv_bool = sevadar_id is not None
+            (
+                _,
+                sangat_id,
+                relationship,
+                first_name,
+                last_name,
+                mobile,
+                sevadar_id,
+                sevadar_status,
+            ) = mr
+            is_sv_bool = counts_as_sevadar(sevadar_status)
             if is_sv_bool:
                 sevadar_count += 1
             sangat_list.append(

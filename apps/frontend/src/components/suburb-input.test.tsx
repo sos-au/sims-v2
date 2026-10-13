@@ -47,6 +47,24 @@ describe("SuburbInput", () => {
     });
     expect(postcode).toHaveValue("3053");
     expect(postcode).toHaveAttribute("readonly");
+    expect(postcode).toHaveAttribute("placeholder", "Postcode");
+  });
+
+  it("lays out suburb and postcode inline without a postcode label", () => {
+    render(
+      <SuburbInput
+        value="Carlton"
+        onChange={vi.fn()}
+        state="VIC"
+        inline
+        placeholder="Suburb for new one-person household"
+      />,
+    );
+
+    expect(screen.queryByText("Postcode", { selector: ".label" })).toBeNull();
+    expect(
+      screen.getByRole("textbox", { name: "Postcode (derived from suburb)" }),
+    ).toHaveAttribute("placeholder", "Postcode");
   });
 
   it("shows a legacy value as unavailable instead of allowing free text", () => {

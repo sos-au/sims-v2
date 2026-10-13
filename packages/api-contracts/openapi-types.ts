@@ -5458,6 +5458,8 @@ export interface components {
              * @default []
              */
             centre_ids: string[];
+            /** Database Centre Id */
+            database_centre_id?: string | null;
             /** Email */
             email?: string | null;
             /** First Name */
@@ -6277,6 +6279,8 @@ export interface components {
             alt_phone?: string | null;
             /** Centre Id */
             centre_id?: string | null;
+            /** Centre Name */
+            centre_name?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
@@ -6314,6 +6318,8 @@ export interface components {
             phone_tree?: components["schemas"]["PhoneTreeFileRead"] | null;
             /** Photo Url */
             photo_url?: string | null;
+            /** Postcode */
+            postcode?: string | null;
             /** Seva Area */
             seva_area?: string | null;
             sevadar?: components["schemas"]["SangatSevadarSummary"] | null;
@@ -6370,6 +6376,10 @@ export interface components {
         };
         /** SangatSevadarSummary */
         SangatSevadarSummary: {
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
             /**
              * Has Active Seva
              * @default false
@@ -6387,6 +6397,8 @@ export interface components {
         SangatUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Centre Id */
+            centre_id?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
@@ -7125,6 +7137,8 @@ export interface components {
             alt_phone?: string | null;
             /** Birth Year */
             birth_year?: number | null;
+            /** Centre Id */
+            centre_id?: string | null;
             /** Certificates */
             certificates?: components["schemas"]["CertEdit"][] | null;
             /** Comments */
@@ -8302,6 +8316,8 @@ export interface operations {
                 sevadar_id?: string | null;
                 /** @description Seva category, e.g. 'Property' */
                 category?: string | null;
+                /** @description Event type id from the selected Event filter */
+                event_type_id?: string | null;
                 top?: number;
             };
             header?: never;
@@ -8340,6 +8356,8 @@ export interface operations {
                 sevadar_id?: string | null;
                 /** @description Seva category, e.g. 'Property' */
                 category?: string | null;
+                /** @description Event type id from the selected Event filter */
+                event_type_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -8377,6 +8395,8 @@ export interface operations {
                 sevadar_id?: string | null;
                 /** @description Seva category, e.g. 'Property' */
                 category?: string | null;
+                /** @description Event type id from the selected Event filter */
+                event_type_id?: string | null;
                 limit?: number;
             };
             header?: never;

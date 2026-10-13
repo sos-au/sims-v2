@@ -353,9 +353,11 @@ def test_sangat_detail_does_not_expose_sevadar_owned_fields(authz_client, sessio
     body = response.json()
     assert body["seva_area"] == "Seva category · Seva area"
     summary = body["sevadar"]
+    # Email stays sevadar-profile-only; Pipeline fields are intentionally on the
+    # Sangat detail summary so the waitlist form can hydrate them.
     assert "email" not in summary
-    assert "birth_year" not in summary
-    assert "current_occupation" not in summary
+    assert summary["birth_year"] == 1990
+    assert "current_occupation" in summary
 
 
 def test_sangat_detail_skips_deleted_active_seva_for_area_label(

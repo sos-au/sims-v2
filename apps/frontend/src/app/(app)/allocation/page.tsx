@@ -39,13 +39,16 @@ function statusBadgeKind(status: string): BadgeKind {
 }
 
 export default function AllocationDemandPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("seva_demand.read");
   const canWrite = can("seva_demand.write");
   const canReadReport = can("reports.allocation.read");
 
-  const { data: events = [] } = useReportEvents(centreId);
+  const { data: events = [] } = useReportEvents(
+    canRead ? centreId : null,
+    isAllCentres,
+  );
   const eventNameById = React.useMemo(
     () => new Map(events.map((ev) => [ev.id, ev.name])),
     [events],
@@ -53,14 +56,17 @@ export default function AllocationDemandPage() {
   const { data: tree = [] } = useSevaAreaFullTree();
   const leaves = React.useMemo(() => flattenLeaves(tree), [tree]);
 
-  const demandList = useSevaDemandList(canRead ? centreId : null);
+  const demandList = useSevaDemandList(canRead ? centreId : null, isAllCentres);
   const createDemand = useCreateSevaDemand(centreId);
   const updateDemand = useUpdateSevaDemand(centreId);
   const deleteDemand = useSoftDeleteSevaDemand(centreId);
 
   // Live Allocated/Variance/Status per (event, seva area) — same source as
   // /reports/allocation, joined onto each demand row below.
-  const { data: reportData } = useAllocationReport({ centreId }, canReadReport);
+  const { data: reportData } = useAllocationReport(
+    { centreId, allCentres: isAllCentres },
+    canReadReport,
+  );
   const gapByKey = React.useMemo(() => {
     const m = new Map<
       string,
@@ -78,6 +84,18 @@ export default function AllocationDemandPage() {
 
   const [showAddDemand, setShowAddDemand] = React.useState(false);
   const [demandEventId, setDemandEventId] = React.useState("");
+
+  // The picker needs the catalogue of the event being planned, which for a
+  // satellite centre is its parent's. The backend resolves that, so the
+  // event's own centre is what gets sent.
+  const demandEvent = React.useMemo(
+    () => events.find((ev) => ev.id === demandEventId) ?? null,
+    [events, demandEventId],
+  );
+  const { data: demandTree = [] } = useSevaAreaFullTree(
+    undefined,
+    demandEvent?.centre_id ?? null,
+  );
   const [demandLeafId, setDemandLeafId] = React.useState("");
   const [demandCount, setDemandCount] = React.useState("0");
   const [demandNotes, setDemandNotes] = React.useState("");
@@ -99,14 +117,15 @@ export default function AllocationDemandPage() {
     setAreaFilter("");
   }
 
-  const demandEventTypeId = React.useMemo(
-    () => events.find((ev) => ev.id === demandEventId)?.event_type_id ?? null,
-    [events, demandEventId],
-  );
+  const demandEventTypeId = demandEvent?.event_type_id ?? null;
+  // Empty until an event is chosen: an area is only valid against a specific
+  // event's type and catalogue, so there is nothing truthful to offer before.
   const demandLeaves = React.useMemo(() => {
-    if (!demandEventTypeId) return leaves;
-    return leaves.filter((l) => l.eventTypeId === demandEventTypeId);
-  }, [leaves, demandEventTypeId]);
+    if (!demandEventTypeId) return [];
+    return flattenLeaves(demandTree).filter(
+      (l) => l.eventTypeId === demandEventTypeId,
+    );
+  }, [demandTree, demandEventTypeId]);
 
   function startEdit(d: SevaDemandRow) {
     setEditingId(d.id);

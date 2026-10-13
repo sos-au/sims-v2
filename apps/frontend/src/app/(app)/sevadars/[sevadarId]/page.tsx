@@ -2138,7 +2138,7 @@ function Documents({
                   ))}
                 </select>
               </Field>
-              <Field label="Date">
+              <Field label="Document Date">
                 <input
                   type="date"
                   style={inputStyle}

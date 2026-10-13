@@ -39,7 +39,7 @@ const ROLES: { value: "" | SevaRole; label: string }[] = [
 
 export default function SevaReportPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.seva.read");
 
@@ -51,7 +51,7 @@ export default function SevaReportPage() {
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
 
-  const { data: events = [] } = useReportEvents(centreId);
+  const { data: events = [] } = useReportEvents(centreId, isAllCentres);
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const eventTypeId = React.useMemo(
     () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
@@ -77,6 +77,7 @@ export default function SevaReportPage() {
 
   const filters = {
     centreId,
+    allCentres: isAllCentres,
     eventId: eventId || null,
     categoryId: categoryId || null,
     areaId: areaId || null,

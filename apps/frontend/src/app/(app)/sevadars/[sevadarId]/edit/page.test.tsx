@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SevadarDetail } from "@/lib/api-types";
 import EditSevadarPage from "./page";
@@ -34,8 +35,15 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
-    centre: { id: "centre-1", timezone: "Australia/Melbourne" },
-    centres: [{ id: "centre-1", timezone: "Australia/Melbourne" }],
+    centre: {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    },
+    centres: [
+      { id: "centre-1", name: "Melbourne", timezone: "Australia/Melbourne" },
+      { id: "centre-2", name: "Sydney", timezone: "Australia/Sydney" },
+    ],
   }),
 }));
 
@@ -170,5 +178,71 @@ describe("Sevadar edit status errors", () => {
       "This sevadar is checked in. Check the sevadar out before you change the status.",
     );
     expect(mocks.updateMutate).toHaveBeenCalled();
+  });
+});
+
+describe("Sevadar edit centre change", () => {
+  beforeEach(() => {
+    // The default fixture fails the language catalogue and is an Active record
+    // missing the fields activation demands, so neither would reach a save.
+    // An empty catalogue also counts as unavailable and disables Save.
+    mocks.useLanguageCatalog.mockReturnValue({
+      data: [{ id: "lang-1", name: "Gujarati" }],
+      isLoading: false,
+      isError: false,
+    });
+    mocks.useSevadar.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSevadar,
+        title: "Mrs",
+        birth_year: 1980,
+        mobile: "+61400000000",
+        email: "harpreet@example.org",
+        current_occupation: "Teacher",
+      } as SevadarDetail,
+    });
+  });
+
+  const centreField = () =>
+    screen.getByText("Centre").closest("label") as HTMLLabelElement;
+
+  it("shows the current centre read-only until a change is requested", async () => {
+    const user = userEvent.setup();
+    render(<EditSevadarPage />);
+
+    expect(centreField().querySelector("input")).toHaveValue("Melbourne");
+    expect(centreField().querySelector("select")).toBeNull();
+
+    await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(centreField().querySelector("select")).toHaveValue("centre-1");
+  });
+
+  it("sends the chosen centre so the move reaches the shared service", async () => {
+    const user = userEvent.setup();
+    render(<EditSevadarPage />);
+
+    await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    await user.selectOptions(
+      centreField().querySelector("select")!,
+      "centre-2",
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(mocks.updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ centre_id: "centre-2" }),
+    );
+  });
+
+  it("sends no centre while the tick-box is clear", async () => {
+    const user = userEvent.setup();
+    render(<EditSevadarPage />);
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    // Absent rather than null, so the backend never treats an ordinary edit as
+    // a move.
+    expect(mocks.updateMutate).toHaveBeenCalledTimes(1);
+    expect(mocks.updateMutate.mock.calls[0][0]).not.toHaveProperty("centre_id");
   });
 });

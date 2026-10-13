@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import Optional
 
@@ -551,7 +550,6 @@ def _role_snapshot(db: SessionDep, role: Role) -> str:
         "role_name": role.name,
         "permission_codes": permission_codes,
         "label": role_label(role),
-        "description_digest": hashlib.sha256((role.description or "").encode("utf-8")).hexdigest(),
         "description_length": len(role.description or ""),
         "is_active": role.is_active,
         "is_national": role.is_national,

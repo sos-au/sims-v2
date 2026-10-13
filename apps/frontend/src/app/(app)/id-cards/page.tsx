@@ -53,7 +53,7 @@ function statusKind(
 }
 
 export default function IdCardsPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { canInCentre, isLoading: meLoading } = useCurrentUser();
   const canRead = canInCentre("id_cards.read", centreId);
   const canRevoke = canInCentre("id_cards.revoke", centreId);
@@ -89,7 +89,7 @@ export default function IdCardsPage() {
     setSelected(new Set());
   }
 
-  const filterKey = `${centreId}|${debounced}|${status}`;
+  const filterKey = `${isAllCentres ? "all" : centreId}|${debounced}|${status}`;
   const [prevKey, setPrevKey] = React.useState(filterKey);
   if (filterKey !== prevKey) {
     setPrevKey(filterKey);
@@ -104,7 +104,7 @@ export default function IdCardsPage() {
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     },
-    canRead && !!centreId,
+    canRead && (isAllCentres || !!centreId),
   );
 
   const loadedItems = data?.items ?? [];

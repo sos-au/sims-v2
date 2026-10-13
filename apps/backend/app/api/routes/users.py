@@ -36,6 +36,7 @@ from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
+from app.services.identifiers import DatabaseCentreNotConfigured, database_centre_id
 from app.services.role_management import (
     lock_national_admin_guard,
     role_label,
@@ -117,6 +118,7 @@ class MeResponse(SQLModel):
     permissions_by_centre: dict[str, list[str]] = {}
     centre_ids: list[str] = []
     is_national: bool = False
+    database_centre_id: Optional[str] = None
 
 
 class UserRoleAssignment(SQLModel):
@@ -918,6 +920,10 @@ def update_user_status(
 @router.get("/me", response_model=MeResponse)
 def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) -> MeResponse:
     """The current user with their roles, effective permissions and centre scope."""
+    try:
+        site_centre_id: str | None = database_centre_id(db)
+    except DatabaseCentreNotConfigured:
+        site_centre_id = None
     return MeResponse(
         id=current_user.id,
         username=current_user.username,
@@ -937,6 +943,7 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
         },
         centre_ids=sorted(access.centre_ids),
         is_national=access.is_national,
+        database_centre_id=site_centre_id,
     )
 
 

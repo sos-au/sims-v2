@@ -847,3 +847,205 @@ def test_patch_sangat_updates_linked_family_suburb(authz_client, session: Sessio
     detail_b = authz_client.get(f"{API}/sangat/{member_b.id}")
     assert detail_b.status_code == 200, detail_b.text
     assert detail_b.json()["suburb"] == "Reservoir"
+
+
+def test_patch_sangat_moves_centre_and_keeps_the_reference(authz_client, session: Session) -> None:
+    """A sangat person can be moved to another centre in this database.
+
+    The human reference is namespaced by the database's owning centre, not by
+    the person's, so it must not change: every reference this deployment issues
+    belongs to its own namespace, and reissuing one in another centre's
+    namespace would collide with that centre's own database.
+    """
+    origin = _make_centre(session, "MVFR")
+    destination = _make_centre(session, "MVTO")
+    user = _make_user(session, "sangat-centre-move")
+    _assign(session, user, origin.id)
+    _assign(session, user, destination.id)
+    authz_client.set_user(user)
+
+    member = _make_sangat(session, origin.id, "Mover")
+    member.last_name = "Singh"
+    session.commit()
+
+    before = session.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_uuid == member.id,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_to.is_(None),
+        )
+    ).all()
+
+    response = authz_client.patch(
+        f"{API}/sangat/{member.id}",
+        json={"centre_id": destination.id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["centre_id"] == destination.id
+
+    moved = session.execute(
+        text("SELECT centre_id FROM sangat WHERE id = :sid"), {"sid": member.id}
+    ).first()
+    assert moved is not None and moved[0] == destination.id
+
+    after = session.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_uuid == member.id,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_to.is_(None),
+        )
+    ).all()
+    assert [a.external_id for a in after] == [a.external_id for a in before]
+
+
+def test_patch_sangat_rejects_a_centre_the_user_cannot_reach(
+    authz_client, session: Session
+) -> None:
+    """Moving a person must not become a way to push records out of reach."""
+    origin = _make_centre(session, "MVOK")
+    forbidden = _make_centre(session, "MVNO")
+    user = _make_user(session, "sangat-centre-denied")
+    _assign(session, user, origin.id)
+    authz_client.set_user(user)
+
+    member = _make_sangat(session, origin.id, "Stay")
+    member.last_name = "Singh"
+    session.commit()
+
+    response = authz_client.patch(
+        f"{API}/sangat/{member.id}",
+        json={"centre_id": forbidden.id},
+    )
+
+    assert response.status_code == 403, response.text
+    moved = session.execute(
+        text("SELECT centre_id FROM sangat WHERE id = :sid"), {"sid": member.id}
+    ).first()
+    assert moved is not None and moved[0] == origin.id
+
+
+def test_patch_sangat_rejects_a_move_that_duplicates_someone(
+    authz_client, session: Session
+) -> None:
+    """A move must be checked against the destination, not the origin.
+
+    The duplicate guard previously ran only when a name or mobile changed, and
+    compared against the centre the person was leaving, so moving someone into
+    a centre that already held them created a duplicate silently.
+    """
+    origin = _make_centre(session, "DPFR")
+    destination = _make_centre(session, "DPTO")
+    user = _make_user(session, "sangat-centre-dupe")
+    _assign(session, user, origin.id)
+    _assign(session, user, destination.id)
+    authz_client.set_user(user)
+
+    mover = _make_sangat(session, origin.id, "Twin")
+    mover.last_name = "Singh"
+    mover.mobile = "0400111222"
+    twin = _make_sangat(session, destination.id, "Twin")
+    twin.last_name = "Singh"
+    twin.mobile = "0400111222"
+    session.commit()
+
+    response = authz_client.patch(
+        f"{API}/sangat/{mover.id}",
+        json={"centre_id": destination.id},
+    )
+
+    assert response.status_code == 409, response.text
+    stayed = session.execute(
+        text("SELECT centre_id FROM sangat WHERE id = :sid"), {"sid": mover.id}
+    ).first()
+    assert stayed is not None and stayed[0] == origin.id
+
+
+def _family_of(session: Session, sangat_id: str) -> Family | None:
+    link = session.exec(select(FamilySangat).where(FamilySangat.sangat_id == sangat_id)).first()
+    return session.get(Family, link.family_id) if link else None
+
+
+def test_centre_move_takes_the_family_when_the_person_is_its_only_member(
+    authz_client, session: Session
+) -> None:
+    """A lone household moves with its member.
+
+    Spec 03 requires family and member centre consistency at each membership
+    write, so a move must not leave the pair straddling two centres.
+    """
+    origin = _make_centre(session, "FMV1")
+    destination = _make_centre(session, "FMV2")
+    user = _make_user(session, "family-move-sole")
+    _assign(session, user, origin.id)
+    _assign(session, user, destination.id)
+    authz_client.set_user(user)
+
+    member = _make_sangat(session, origin.id, "Solo")
+    family = Family(centre_id=origin.id, suburb="Carlton", state="VIC")
+    session.add(family)
+    session.commit()
+    session.add(FamilySangat(family_id=family.id, sangat_id=member.id))
+    session.commit()
+    family_id = family.id
+
+    response = authz_client.patch(
+        f"{API}/sangat/{member.id}",
+        json={"centre_id": destination.id},
+    )
+    assert response.status_code == 200, response.text
+
+    session.expire_all()
+    moved_family = _family_of(session, member.id)
+    assert moved_family is not None, "the sole member must keep their household"
+    assert moved_family.id == family_id
+    assert moved_family.centre_id == destination.id
+
+
+def test_centre_move_rehouses_a_person_who_shares_their_family(
+    authz_client, session: Session
+) -> None:
+    """A shared household stays put and the mover gets one of their own.
+
+    The household belongs to the people left behind, so it cannot follow one
+    member. Decision 031 forbids leaving anyone with no family, so the mover is
+    minted a one-person household carrying the same address.
+    """
+    origin = _make_centre(session, "FMV3")
+    destination = _make_centre(session, "FMV4")
+    user = _make_user(session, "family-move-shared")
+    _assign(session, user, origin.id)
+    _assign(session, user, destination.id)
+    authz_client.set_user(user)
+
+    mover = _make_sangat(session, origin.id, "Mover")
+    stayer = _make_sangat(session, origin.id, "Stayer")
+    family = Family(centre_id=origin.id, suburb="Carlton", state="VIC")
+    session.add(family)
+    session.commit()
+    session.add_all(
+        [
+            FamilySangat(family_id=family.id, sangat_id=mover.id),
+            FamilySangat(family_id=family.id, sangat_id=stayer.id),
+        ]
+    )
+    session.commit()
+    family_id = family.id
+
+    response = authz_client.patch(
+        f"{API}/sangat/{mover.id}",
+        json={"centre_id": destination.id},
+    )
+    assert response.status_code == 200, response.text
+
+    session.expire_all()
+    rehoused = _family_of(session, mover.id)
+    assert rehoused is not None, "Decision 031 forbids leaving a person with no family"
+    assert rehoused.id != family_id, "the shared household must not follow one member"
+    assert rehoused.centre_id == destination.id
+    assert rehoused.suburb == "Carlton"
+
+    remaining = session.get(Family, family_id)
+    assert remaining is not None and remaining.centre_id == origin.id
+    still_linked = _family_of(session, stayer.id)
+    assert still_linked is not None and still_linked.id == family_id

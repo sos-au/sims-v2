@@ -260,6 +260,7 @@ export default function SangatProfilePage() {
             }
           />
           {m.comments && <Row label="Comments" value={m.comments} />}
+          <Row label="Centre" value={m.centre_name || "—"} icon="mapPin" />
         </div>
 
         <div>
@@ -308,7 +309,7 @@ export default function SangatProfilePage() {
                     style={{ flex: 1, minWidth: 200 }}
                   />
                   <button
-                    className="btn btn-sm"
+                    className="btn btn-primary btn-sm"
                     disabled={!famChoice || assignFamily.isPending}
                     onClick={() =>
                       assignFamily.mutate(

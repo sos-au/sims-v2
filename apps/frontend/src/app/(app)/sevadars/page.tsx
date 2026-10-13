@@ -107,7 +107,7 @@ function statusBadge(s: string) {
 
 export default function SevadarsPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [cat, setCat] = React.useState("All");
@@ -143,6 +143,7 @@ export default function SevadarsPage() {
 
   const { data, isLoading, isFetching } = useSevadars({
     centreId,
+    allCentres: isAllCentres,
     category: cat,
     search: debounced,
     status,
@@ -163,7 +164,7 @@ export default function SevadarsPage() {
   const items: Sevadar[] = data?.items ?? [];
   const total = data?.total ?? 0;
   const selectionKey = [
-    centreId,
+    isAllCentres ? "all" : centreId,
     q,
     cat,
     status,
@@ -328,7 +329,9 @@ export default function SevadarsPage() {
     <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name ?? "…"}</div>
+          <div className="eyebrow">
+            {isAllCentres ? "All centres" : (centre?.name ?? "…")}
+          </div>
           <h1 className="title">Sevadars</h1>
           <p className="subtitle">
             {data?.total ?? 0} sevadars on active records. Every sevadar is a

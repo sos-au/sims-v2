@@ -37,7 +37,7 @@ function statusBadgeKind(status: string): BadgeKind {
 
 export default function InductionReportPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.induction.read");
 
@@ -45,7 +45,11 @@ export default function InductionReportPage() {
   const [inductionStatus, setInductionStatus] = React.useState("");
   const [exporting, setExporting] = React.useState(false);
 
-  const filters = { centreId, inductionStatus: inductionStatus || null };
+  const filters = {
+    centreId,
+    allCentres: isAllCentres,
+    inductionStatus: inductionStatus || null,
+  };
   const { data, isLoading, isError, refetch } = useInductionReport(
     filters,
     canRead,

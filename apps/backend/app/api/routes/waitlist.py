@@ -50,6 +50,7 @@ from app.services.export_presentation import public_export_headers
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import current_human_references
 from app.services.people_search import apply_search
+from app.services.pipeline import counts_as_sevadar, effective_sevadar_status_sql
 from app.services.waitlist_list_export import (
     build_waitlist_list_export,
     freeze_filter_scope,
@@ -311,10 +312,11 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     suburb = sub_row[0] if sub_row else None
 
     sev_row = db.execute(
-        text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
+        text("SELECT id, status FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
         {"sid": entry.sangat_id},
     ).first()
     sevadar_id = sev_row[0] if sev_row else None
+    is_sevadar = counts_as_sevadar(sev_row[1] if sev_row else None)
 
     # Assigned caller
     assigned_caller: Optional[CallerRef] = None
@@ -391,8 +393,8 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         suburb=suburb,
         birth_year=birth_year,
         contact_preference=contact_preference,
-        photo_url=_photo_url(photo_file_id if sevadar_id else None, "profile"),
-        is_sevadar=sevadar_id is not None,
+        photo_url=_photo_url(photo_file_id if is_sevadar else None, "profile"),
+        is_sevadar=is_sevadar,
         sevadar_id=sevadar_id,
         assigned_caller=assigned_caller,
         contact_attempts=attempt_items,
@@ -525,7 +527,7 @@ def list_waitlist(
                 f"SELECT m.id, m.first_name, m.last_name, m.gender, sd.birth_year, "
                 f"sd.photo_file_id, "
                 f"EXISTS (SELECT 1 FROM sevadar sv WHERE sv.sangat_id = m.id "
-                f") AS is_sevadar, "
+                f"AND {effective_sevadar_status_sql('sv')}) AS is_sevadar, "
                 f"m.contact_preference "
                 f"FROM sangat m LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
                 f"WHERE m.id IN ({placeholders})"

@@ -18,13 +18,17 @@ import { SuburbInput } from "@/components/suburb-input";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { displayReference } from "@/lib/id-display";
 import type { UserFeedbackError } from "@/lib/api-error";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useSangat,
   useUpdateSangat,
   useAssignFamily,
+  uploadFamilyPhoneTree,
+  deleteFamilyPhoneTree,
   SANGAT_STATUS_OPTIONS,
   type SangatUpdate,
 } from "@/lib/sangat-api";
+import { queryKeys } from "@/lib/query-keys";
 import type {
   ContactPreference,
   FamilyItem,
@@ -49,6 +53,15 @@ const inputStyle: React.CSSProperties = {
   background: "var(--surface)",
   outline: "none",
   width: "100%",
+};
+
+const readOnlyInputStyle: React.CSSProperties = {
+  ...inputStyle,
+  background: "var(--paper-2)",
+  color: "var(--ink-faint)",
+  border: "1px solid var(--line)",
+  cursor: "default",
+  opacity: 0.9,
 };
 
 function Field({
@@ -103,7 +116,13 @@ export default function EditSangatPage() {
 }
 
 type PendingFamilyChange =
-  | { kind: "existing"; family_id: string; label: string }
+  | {
+      kind: "existing";
+      family_id: string;
+      label: string;
+      suburb: string | null;
+      postcode: string | null;
+    }
   | { kind: "new"; suburb: string };
 
 function sangatToForm(sangat: SangatDetail): SangatUpdate {
@@ -115,15 +134,14 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     gender: (sangat.gender as Gender) ?? null,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
-    suburb: sangat.suburb ?? "",
     status: sangat.status,
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
     comments: sangat.comments ?? "",
     waitlist: {
       on_waitlist: sangat.on_waitlist,
-      birth_year: undefined,
-      current_occupation: undefined,
+      birth_year: sangat.sevadar?.birth_year ?? undefined,
+      current_occupation: sangat.sevadar?.current_occupation ?? undefined,
     },
   };
 }
@@ -136,11 +154,22 @@ function EditSangatForm({
   sangatId: string;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const update = useUpdateSangat(sangatId);
   const [submitError, setSubmitError] =
     React.useState<UserFeedbackError | null>(null);
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, centres = [] } = useCentre();
+  // The person's centre is shown as it stands and only becomes editable when
+  // the operator asks. form.centre_id stays unset until then, so an ordinary
+  // edit never moves anybody.
+  const [changeCentre, setChangeCentre] = React.useState(false);
   const assignFamily = useAssignFamily(sangatId);
+  const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
+    null,
+  );
+  const [pendingPhoneTreeRemoval, setPendingPhoneTreeRemoval] =
+    React.useState(false);
+  const [isSavingPhoneTree, setIsSavingPhoneTree] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
   const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
     null,
@@ -181,6 +210,17 @@ function EditSangatForm({
     return pendingFamily.label;
   }, [pendingFamily]);
 
+  // Household suburb/postcode are family-owned (Decision 031), not Sangat fields.
+  const householdSuburb = pendingFamily
+    ? pendingFamily.suburb
+    : (sangat.suburb ?? "");
+  const householdPostcode =
+    pendingFamily?.kind === "existing"
+      ? (pendingFamily.postcode ?? "")
+      : pendingFamily?.kind === "new"
+        ? ""
+        : (sangat.postcode ?? "");
+
   const pinnedFamilies = React.useMemo(() => {
     const current = familyItemFromSangat(sangat);
     return current ? [current] : [];
@@ -218,19 +258,60 @@ function EditSangatForm({
 
     const wasOnWaitlist = sangat.on_waitlist;
     const nowOnWaitlist = !!waitlist?.on_waitlist;
+    const phoneTreeChangePending =
+      pendingPhoneTree !== null || pendingPhoneTreeRemoval;
+    if (phoneTreeChangePending && !sangat.family_id && !familyChangeNeeded) {
+      return feedback.error(
+        "Assign a family before changing the phone-tree form",
+      );
+    }
     try {
-      const data = await update.mutateAsync(form);
-      if (familyChangeNeeded && pendingFamily) {
-        if (pendingFamily.kind === "existing") {
-          await assignFamily.mutateAsync({
-            family_id: pendingFamily.family_id,
-          });
-        } else {
-          await assignFamily.mutateAsync({
-            suburb: pendingFamily.suburb,
-            ...(centre?.state ? { state: centre.state } : {}),
+      const data = await update.mutateAsync({
+        ...form,
+        suburb: undefined,
+      });
+      let familyIdForPhoneTree = sangat.family_id ?? null;
+      if (phoneTreeChangePending || familyChangeNeeded)
+        setIsSavingPhoneTree(true);
+      try {
+        if (pendingPhoneTreeRemoval && sangat.family_id) {
+          await deleteFamilyPhoneTree(sangat.family_id);
+        }
+        if (familyChangeNeeded && pendingFamily) {
+          const assigned =
+            pendingFamily.kind === "existing"
+              ? await assignFamily.mutateAsync({
+                  family_id: pendingFamily.family_id,
+                })
+              : await assignFamily.mutateAsync({
+                  suburb: pendingFamily.suburb,
+                  ...(centre?.state ? { state: centre.state } : {}),
+                });
+          familyIdForPhoneTree = assigned.family_id ?? familyIdForPhoneTree;
+        }
+        if (pendingPhoneTree) {
+          if (!familyIdForPhoneTree) {
+            throw new Error("No family available for phone-tree upload");
+          }
+          await uploadFamilyPhoneTree(familyIdForPhoneTree, pendingPhoneTree);
+        }
+        if (phoneTreeChangePending) {
+          queryClient.invalidateQueries({ queryKey: queryKeys.familiesAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.sangatAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.sangats.all });
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.sangat(sangatId),
           });
         }
+      } catch {
+        feedback.error(
+          "Person updated, but family or phone-tree changes could not be saved",
+        );
+        router.push(`/sangat/${sangatId}`);
+        return;
+      } finally {
+        if (phoneTreeChangePending || familyChangeNeeded)
+          setIsSavingPhoneTree(false);
       }
       if (wasOnWaitlist && !nowOnWaitlist) {
         feedback.success("Removed from seva waitlist");
@@ -335,14 +416,34 @@ function EditSangatForm({
               <option value="FEMALE">Female</option>
             </select>
           </Field>
-          <Field label="Household suburb" required>
-            <SuburbInput
-              value={form.suburb ?? ""}
-              onChange={(value) => set("suburb", value)}
-              state={centre?.state}
-              required
-              style={inputStyle}
-              placeholder="Household suburb"
+          <Field label="Household suburb">
+            <input
+              className="input-readonly"
+              style={readOnlyInputStyle}
+              value={householdSuburb || ""}
+              readOnly
+              tabIndex={-1}
+              aria-label="Household suburb"
+              placeholder={
+                pendingFamily || sangat.family_id
+                  ? undefined
+                  : "No family assigned"
+              }
+            />
+          </Field>
+          <Field label="Postcode">
+            <input
+              className="input-readonly"
+              style={readOnlyInputStyle}
+              value={householdPostcode || ""}
+              readOnly
+              tabIndex={-1}
+              aria-label="Postcode"
+              placeholder={
+                pendingFamily || sangat.family_id
+                  ? undefined
+                  : "No family assigned"
+              }
             />
           </Field>
           <Field label="Mobile">
@@ -359,6 +460,58 @@ function EditSangatForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
+          <Field label="Centre">
+            {changeCentre ? (
+              <select
+                style={inputStyle}
+                value={form.centre_id ?? sangat.centre_id ?? ""}
+                onChange={(e) => set("centre_id", e.target.value)}
+              >
+                {centres.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                readOnly
+                tabIndex={-1}
+                style={{ ...inputStyle, background: "var(--paper-2)" }}
+                value={
+                  centres.find((item) => item.id === sangat.centre_id)?.name ??
+                  ""
+                }
+              />
+            )}
+          </Field>
+          <label
+            className="row"
+            style={{ gap: 6, alignItems: "center", fontSize: 12.5 }}
+          >
+            <input
+              type="checkbox"
+              checked={changeCentre}
+              onChange={(e) => {
+                setChangeCentre(e.target.checked);
+                set(
+                  "centre_id",
+                  e.target.checked ? sangat.centre_id : undefined,
+                );
+              }}
+            />
+            <span className="faint">Change centre</span>
+          </label>
+          {changeCentre && householdMembers.length > 1 && (
+            <p
+              className="faint"
+              style={{ fontSize: 12.5, marginTop: 8, marginBottom: 0 }}
+            >
+              Changing centre takes them out of this household and gives them
+              their own at the same address. The other members stay here.
+              Applies when you save.
+            </p>
+          )}
         </div>
       </div>
 
@@ -457,10 +610,10 @@ function EditSangatForm({
           Family
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Every sangat person belongs to a household. Update the household
-          suburb above for everyone in this family, join another family, or
-          create a new one-person household below. Family membership changes
-          apply when you save.
+          Every sangat person belongs to a household. Suburb and postcode come
+          from the assigned family. Join another family or create a new
+          one-person household below. Family membership changes apply when you
+          save.
         </p>
         {householdMembers.length > 0 ? (
           <p className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
@@ -515,8 +668,12 @@ function EditSangatForm({
           )}
         </div>
         <div
-          className="row"
-          style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto",
+            gap: 10,
+            alignItems: "center",
+          }}
         >
           <FamilySearchCombobox
             centreId={centreId}
@@ -526,10 +683,10 @@ function EditSangatForm({
               setSelectedFamily(family);
             }}
             pinnedFamilies={pinnedFamilies}
-            style={{ flex: 1, minWidth: 280 }}
+            style={{ width: "100%", minWidth: 0 }}
           />
           <button
-            className="btn"
+            className="btn btn-primary"
             disabled={!famChoice}
             onClick={() => {
               setPendingFamily({
@@ -538,6 +695,8 @@ function EditSangatForm({
                 label: selectedFamily
                   ? familyOptionLabel(selectedFamily)
                   : "Selected family",
+                suburb: selectedFamily?.suburb ?? null,
+                postcode: selectedFamily?.postcode ?? null,
               });
               setNewSuburb("");
               setFamChoice("");
@@ -547,26 +706,15 @@ function EditSangatForm({
           >
             Assign
           </button>
-        </div>
-        <div
-          className="row"
-          style={{
-            gap: 10,
-            alignItems: "center",
-            flexWrap: "wrap",
-            marginTop: 12,
-          }}
-        >
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <SuburbInput
-              value={newSuburb}
-              onChange={setNewSuburb}
-              required
-              state={centre?.state}
-              style={inputStyle}
-              placeholder="Suburb for new one-person household"
-            />
-          </div>
+          <SuburbInput
+            value={newSuburb}
+            onChange={setNewSuburb}
+            required
+            inline
+            state={centre?.state}
+            style={inputStyle}
+            placeholder="Suburb for new one-person household"
+          />
           <button
             className="btn btn-ghost"
             disabled={!newSuburb.trim()}
@@ -587,13 +735,19 @@ function EditSangatForm({
           Phone-tree form
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Keep current household phone-tree form with this family record.
+          Upload or replace the household phone-tree form. Changes apply when
+          you save.
         </p>
         <PhoneTreeUpload
           familyId={sangat.family_id ?? null}
           sangatId={sangatId}
           centreId={sangat.centre_id}
           current={sangat.phone_tree}
+          deferSave
+          pendingFile={pendingPhoneTree}
+          pendingRemoval={pendingPhoneTreeRemoval}
+          onPendingFileChange={setPendingPhoneTree}
+          onPendingRemovalChange={setPendingPhoneTreeRemoval}
         />
       </div>
 
@@ -615,11 +769,13 @@ function EditSangatForm({
         </Link>
         <button
           className="btn btn-primary"
-          disabled={update.isPending || assignFamily.isPending}
+          disabled={
+            update.isPending || assignFamily.isPending || isSavingPhoneTree
+          }
           onClick={() => void onSave()}
         >
           <Icon name="check" />{" "}
-          {update.isPending || assignFamily.isPending
+          {update.isPending || assignFamily.isPending || isSavingPhoneTree
             ? "Saving…"
             : "Save changes"}
         </button>

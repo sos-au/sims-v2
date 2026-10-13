@@ -24,8 +24,12 @@ import {
   downloadAttendanceCsv,
   downloadAttendanceRegisterCsv,
   useAttendanceDashboard,
+  useAttendanceToday,
+  useCheckoutAttendance,
   useRecordAttendance,
 } from "@/lib/attendance-api";
+import { leafOptions, useSevaAreaFullTree } from "@/lib/areas-api";
+import { useReportEvents } from "@/lib/allocation-api";
 import { useAllSevadars } from "@/lib/people-api";
 import { queryKeys } from "@/lib/query-keys";
 import type { SevadarCount } from "@/lib/api-types";
@@ -73,7 +77,7 @@ function urlParam(key: string, fallback: string): string {
 export default function AttendancePage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { centreId, centre } = useCentre();
+  const { centreId, centre, isAllCentres } = useCentre();
   const [preset, setPreset] = React.useState<Preset>(
     () => urlParam("preset", "year") as Preset,
   );
@@ -81,12 +85,16 @@ export default function AttendancePage() {
     urlParam("from", ""),
   );
   const [customTo, setCustomTo] = React.useState(() => urlParam("to", ""));
+  const [eventId, setEventId] = React.useState("");
+  const [categoryId, setCategoryId] = React.useState("");
   const [sevaAreaId, setSevaAreaId] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(0);
 
   function clearAllFilters() {
     setSearch("");
+    setEventId("");
+    setCategoryId("");
     setSevaAreaId("");
     setPreset("year");
     setCustomFrom("");
@@ -116,17 +124,77 @@ export default function AttendancePage() {
   const invalidRange =
     preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
 
-  const { data, isLoading } = useAttendanceDashboard({
+  const { data: events = [] } = useReportEvents(centreId, isAllCentres);
+  const { data: tree = [] } = useSevaAreaFullTree(
+    undefined,
+    isAllCentres ? undefined : centreId,
+  );
+  const eventTypeId = React.useMemo(
+    () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
+    [events, eventId],
+  );
+  const eventTree = React.useMemo(
+    () =>
+      eventTypeId
+        ? tree.filter((category) => category.event_type_id === eventTypeId)
+        : tree,
+    [eventTypeId, tree],
+  );
+  const categoryOptions = React.useMemo(() => {
+    const nameCounts = new Map<string, number>();
+    for (const c of eventTree) {
+      nameCounts.set(c.name, (nameCounts.get(c.name) ?? 0) + 1);
+    }
+    return eventTree.map((c) => {
+      const ambiguous = !eventTypeId && (nameCounts.get(c.name) ?? 0) > 1;
+      const eventHint = events.find(
+        (ev) => ev.event_type_id === c.event_type_id,
+      )?.name;
+      return {
+        value: c.id,
+        label: ambiguous && eventHint ? `${c.name} · ${eventHint}` : c.name,
+      };
+    });
+  }, [eventTree, eventTypeId, events]);
+  // Derive valid selections from the current option lists instead of clearing
+  // stale ids in effects (avoids set-state-in-effect cascading renders).
+  const selectedCategory = React.useMemo(
+    () => eventTree.find((c) => c.id === categoryId) ?? null,
+    [eventTree, categoryId],
+  );
+  const validCategoryId = selectedCategory?.id ?? "";
+  const sevaAreaOptions = React.useMemo(() => {
+    const nodes = selectedCategory
+      ? (selectedCategory.children ?? [])
+      : eventTree.flatMap((c) => c.children ?? []);
+    return leafOptions(nodes).sort((a, b) => a.name.localeCompare(b.name));
+  }, [eventTree, selectedCategory]);
+  const validSevaAreaId = sevaAreaOptions.some(
+    (option) => option.id === sevaAreaId,
+  )
+    ? sevaAreaId
+    : "";
+  const categoryName = selectedCategory?.name ?? null;
+
+  const dashboardFilters = {
     centreId,
-    enabled: !invalidRange,
+    allCentres: isAllCentres,
     from: invalidRange ? customFrom : from,
     to: invalidRange ? customTo : to,
-    sevaAreaId: sevaAreaId || null,
+    eventTypeId: eventTypeId || null,
+    category: categoryName,
+    sevaAreaId: validSevaAreaId || null,
+  };
+
+  const { data, isLoading } = useAttendanceDashboard({
+    ...dashboardFilters,
+    enabled: !invalidRange,
   });
 
   const todayIso = getTodayIsoDate(centre?.timezone);
   const { data: todayData } = useAttendanceDashboard({
     centreId,
+    allCentres: isAllCentres,
     from: todayIso,
     to: todayIso,
   });
@@ -135,25 +203,19 @@ export default function AttendancePage() {
     [todayData],
   );
 
-  // Current seva-area assignment per sevadar (for both the "Seva area" column
-  // and the area picker) — one bulk fetch rather than a per-row query. Sourced
-  // from the sevadar directory, not the attendance rollup's by_area: not every
-  // attendance row carries a linked seva_area_id, so that list is unreliably
-  // sparse — the directory's current assignment always has one. Fully
-  // paginated (not a single capped fetch) so a centre with more than one
-  // page of sevadars doesn't silently lose rows off the end.
+  // Current seva-area assignment per sevadar for the table column — one bulk
+  // fetch rather than a per-row query. Fully paginated so large centres don't
+  // silently drop rows. When a Seva area filter is active, show that area
+  // instead of current_seva (sevadars often have multiple active sevas, and
+  // current_seva picks one that may not be the filter match).
   const { data: sevadarDirectory } = useAllSevadars(centreId);
-  const areaOptions = React.useMemo(() => {
-    const byId = new Map<string, string>();
-    for (const s of sevadarDirectory ?? []) {
-      const id = s.current_seva?.seva_area_id;
-      const area = s.current_seva?.area;
-      if (id && area) byId.set(id, area);
-    }
-    return Array.from(byId, ([value, label]) => ({ value, label })).sort(
-      (a, b) => a.label.localeCompare(b.label),
+  const filteredAreaLabel = React.useMemo(() => {
+    if (!validSevaAreaId) return null;
+    return (
+      sevaAreaOptions.find((option) => option.id === validSevaAreaId)?.name ??
+      null
     );
-  }, [sevadarDirectory]);
+  }, [validSevaAreaId, sevaAreaOptions]);
   const areaById = React.useMemo(() => {
     const m = new Map<string, string>();
     for (const s of sevadarDirectory ?? []) {
@@ -177,9 +239,12 @@ export default function AttendancePage() {
     preset,
     customFrom,
     customTo,
-    sevaAreaId,
+    eventId,
+    validCategoryId,
+    validSevaAreaId,
     search,
     centreId,
+    isAllCentres,
   ].join("|");
   const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
   if (filterKey !== prevFilterKey) {
@@ -202,7 +267,9 @@ export default function AttendancePage() {
           centreId,
           from,
           to,
-          sevaAreaId: sevaAreaId || null,
+          eventTypeId: eventTypeId || null,
+          category: categoryName,
+          sevaAreaId: validSevaAreaId || null,
         }),
       );
     } catch (error: unknown) {
@@ -227,7 +294,9 @@ export default function AttendancePage() {
           centreId,
           from,
           to,
-          sevaAreaId: sevaAreaId || null,
+          eventTypeId: eventTypeId || null,
+          category: categoryName,
+          sevaAreaId: validSevaAreaId || null,
         }),
       );
     } catch (error: unknown) {
@@ -329,13 +398,47 @@ export default function AttendancePage() {
           </div>
           <select
             className="toolbar-select"
-            value={sevaAreaId}
-            onChange={(e) => setSevaAreaId(e.target.value)}
+            value={eventId}
+            onChange={(e) => {
+              setEventId(e.target.value);
+              setCategoryId("");
+              setSevaAreaId("");
+            }}
+            aria-label="Event"
           >
-            <option value="">All areas</option>
-            {areaOptions.map((o) => (
+            <option value="">All events</option>
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="toolbar-select"
+            value={validCategoryId}
+            onChange={(e) => {
+              setCategoryId(e.target.value);
+              setSevaAreaId("");
+            }}
+            aria-label="Category"
+          >
+            <option value="">All categories</option>
+            {categoryOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
+              </option>
+            ))}
+          </select>
+          <select
+            className="toolbar-select"
+            value={validSevaAreaId}
+            onChange={(e) => setSevaAreaId(e.target.value)}
+            aria-label="Seva area"
+          >
+            <option value="">All seva areas</option>
+            {sevaAreaOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
               </option>
             ))}
           </select>
@@ -427,7 +530,7 @@ export default function AttendancePage() {
               <SevadarRow
                 key={s.sevadar_id}
                 row={s}
-                area={areaById.get(s.sevadar_id) ?? "—"}
+                area={filteredAreaLabel ?? areaById.get(s.sevadar_id) ?? "—"}
                 checkedInToday={checkedInTodayIds.has(s.sevadar_id)}
                 onChecked={() => {
                   qc.invalidateQueries({
@@ -484,10 +587,28 @@ function SevadarRow({
   checkedInToday: boolean;
   onChecked: () => void;
 }) {
+  const { data: today } = useAttendanceToday(row.sevadar_id);
   const checkIn = useRecordAttendance(row.sevadar_id);
+  const checkout = useCheckoutAttendance(row.sevadar_id);
+  const openSession = today?.status === "CHECKED_IN";
+  const busy = checkIn.isPending || checkout.isPending;
   const lastSeen = lastSeenMonth(row.months);
 
   const act = () => {
+    if (openSession) {
+      checkout.mutate(undefined, {
+        onSuccess: () => {
+          feedback.success(`${row.name} checked out`);
+          onChecked();
+        },
+        onError: (e: unknown) =>
+          feedback.errorFrom(e, {
+            title: "Could not check out",
+            description: "Try again.",
+          }),
+      });
+      return;
+    }
     checkIn.mutate(
       {},
       {
@@ -503,7 +624,7 @@ function SevadarRow({
           feedback.error({
             title:
               normalized.status === 409
-                ? "Already checked in today"
+                ? "Already checked in"
                 : normalized.title,
             description: normalized.description,
           });
@@ -533,7 +654,7 @@ function SevadarRow({
         {row.sessions}
       </td>
       <td>
-        {checkedInToday ? (
+        {checkedInToday || openSession ? (
           <Badge kind="ok">Today</Badge>
         ) : (
           <span style={{ color: "var(--ink-soft)", fontSize: 13 }}>
@@ -542,24 +663,14 @@ function SevadarRow({
         )}
       </td>
       <td style={{ textAlign: "right" }}>
-        {checkedInToday ? (
-          <span className="faint" style={{ fontSize: 12.5 }}>
-            <Icon
-              name="check"
-              style={{ width: 13, height: 13, verticalAlign: "-2px" }}
-            />{" "}
-            Marked
-          </span>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={act}
-            disabled={checkIn.isPending}
-          >
-            {checkIn.isPending ? "Checking in…" : "Check in"}
-          </button>
-        )}
+        <button
+          type="button"
+          className={`btn btn-sm ${openSession ? "btn-ghost" : "btn-primary"}`}
+          onClick={act}
+          disabled={busy}
+        >
+          {busy ? "Saving…" : openSession ? "Check out" : "Check in"}
+        </button>
       </td>
     </tr>
   );

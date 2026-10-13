@@ -1,12 +1,32 @@
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EditSangatPage from "./page";
 
-const { updateMutate, assignMutate, useSangat } = vi.hoisted(() => ({
+function renderEditPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <EditSangatPage />
+    </QueryClientProvider>,
+  );
+}
+
+const {
+  updateMutate,
+  assignMutate,
+  uploadPhoneTree,
+  deletePhoneTree,
+  useSangat,
+} = vi.hoisted(() => ({
   updateMutate: vi.fn(),
   assignMutate: vi.fn(),
+  uploadPhoneTree: vi.fn(),
+  deletePhoneTree: vi.fn(),
   useSangat: vi.fn(),
 }));
 
@@ -52,6 +72,10 @@ vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
     centre: { id: "centre-1", state: "VIC" },
     centreId: "centre-1",
+    centres: [
+      { id: "centre-1", name: "Melbourne", state: "VIC" },
+      { id: "centre-2", name: "Sydney", state: "NSW" },
+    ],
   }),
 }));
 
@@ -90,6 +114,8 @@ vi.mock("@/lib/sangat-api", () => ({
     mutateAsync: assignMutate,
     isPending: false,
   }),
+  uploadFamilyPhoneTree: (...args: unknown[]) => uploadPhoneTree(...args),
+  deleteFamilyPhoneTree: (...args: unknown[]) => deletePhoneTree(...args),
   useUploadFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
   SANGAT_STATUS_OPTIONS: [
@@ -132,7 +158,7 @@ afterEach(() => {
 describe("Sangat edit form", () => {
   it("submits current member details from the edit form", async () => {
     updateMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
 
     expect(screen.queryByText("Profile photo")).not.toBeInTheDocument();
     expect(
@@ -155,7 +181,7 @@ describe("Sangat edit form", () => {
     const user = userEvent.setup();
     updateMutate.mockResolvedValue({});
     assignMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
 
     await user.click(
       screen.getByRole("combobox", { name: "Find existing family" }),
@@ -180,27 +206,131 @@ describe("Sangat edit form", () => {
     });
   });
 
-  it("submits household suburb updates with the edit form", async () => {
-    updateMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
-
-    fireEvent.change(screen.getByPlaceholderText("Household suburb"), {
-      target: { value: "Reservoir" },
+  it("shows household suburb and postcode as read-only family fields", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        family_id: "family-1",
+        suburb: "Glenroy",
+        postcode: "3046",
+      },
     });
+    renderEditPage();
+
+    const suburb = screen.getByRole("textbox", { name: "Household suburb" });
+    const postcode = screen.getByRole("textbox", { name: "Postcode" });
+    expect(suburb).toHaveAttribute("readonly");
+    expect(postcode).toHaveAttribute("readonly");
+    expect(suburb).toHaveValue("Glenroy");
+    expect(postcode).toHaveValue("3046");
+  });
+
+  it("shows empty suburb and postcode when no family is assigned", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: { ...baseSangat, family_id: null, suburb: null, postcode: null },
+    });
+    renderEditPage();
+
+    expect(
+      screen.getByRole("textbox", { name: "Household suburb" }),
+    ).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Postcode" })).toHaveValue("");
+  });
+
+  it("does not submit suburb with the edit form", async () => {
+    updateMutate.mockResolvedValue({});
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        family_id: "family-1",
+        suburb: "Glenroy",
+        postcode: "3046",
+      },
+    });
+    renderEditPage();
+
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
     await vi.waitFor(() => {
       expect(updateMutate).toHaveBeenCalledWith(
-        expect.objectContaining({ suburb: "Reservoir" }),
+        expect.not.objectContaining({ suburb: expect.anything() }),
       );
     });
-    expect(assignMutate).not.toHaveBeenCalled();
+    const payload = updateMutate.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.suburb).toBeUndefined();
+  });
+
+  it("does not upload phone-tree form until save changes", async () => {
+    const user = userEvent.setup();
+    updateMutate.mockResolvedValue({});
+    uploadPhoneTree.mockResolvedValue({});
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: { ...baseSangat, family_id: "family-1" },
+    });
+    renderEditPage();
+
+    await user.click(screen.getByRole("button", { name: "Choose form" }));
+    const input = screen.getByLabelText("Upload household phone-tree form");
+    await user.upload(
+      input,
+      new File(["phone tree"], "phone-tree.pdf", { type: "application/pdf" }),
+    );
+
+    expect(uploadPhoneTree).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/phone-tree\.pdf · uploaded when you save/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    await vi.waitFor(() => {
+      expect(uploadPhoneTree).toHaveBeenCalledWith(
+        "family-1",
+        expect.objectContaining({ name: "phone-tree.pdf" }),
+      );
+    });
+  });
+
+  it("stages phone-tree removal until save changes", async () => {
+    const user = userEvent.setup();
+    updateMutate.mockResolvedValue({});
+    deletePhoneTree.mockResolvedValue({ deleted: true });
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        family_id: "family-1",
+        phone_tree: {
+          file_id: "file-1",
+          original_filename: "phone-tree.pdf",
+          size_bytes: 1024,
+          uploaded_at: "2026-08-18T00:00:00Z",
+          url: "/api/v1/files/file-1",
+        },
+      },
+    });
+    renderEditPage();
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(deletePhoneTree).not.toHaveBeenCalled();
+    expect(screen.getByText(/pending removal/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    await vi.waitFor(() => {
+      expect(deletePhoneTree).toHaveBeenCalledWith("family-1");
+    });
+    expect(uploadPhoneTree).not.toHaveBeenCalled();
   });
 
   it("stages new family until save changes", async () => {
     updateMutate.mockResolvedValue({});
     assignMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
 
     fireEvent.change(
       screen.getByPlaceholderText("Suburb for new one-person household"),
@@ -232,7 +362,7 @@ describe("Sangat edit form", () => {
     ["UNREACHABLE_BY_PHONE", "Unreachable by phone"],
   ])("submits the approved %s Sangat status", async (value, label) => {
     updateMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
 
     const status = screen.getByLabelText(/^Status/);
     expect(
@@ -254,7 +384,7 @@ describe("Sangat edit form", () => {
 
   it("requires Pipeline fields when waitlist is selected", async () => {
     updateMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
 
     fireEvent.click(
       screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
@@ -295,7 +425,7 @@ describe("Sangat edit form", () => {
 
   it("allows Active-Seva people to activate the waitlist without Pipeline fields", async () => {
     updateMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
     fireEvent.click(
       screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
     );
@@ -322,7 +452,7 @@ describe("Sangat edit form", () => {
       },
     });
     updateMutate.mockResolvedValue({});
-    render(<EditSangatPage />);
+    renderEditPage();
 
     fireEvent.change(screen.getByDisplayValue("Aditi"), {
       target: { value: "Aditi updated" },
@@ -333,9 +463,82 @@ describe("Sangat edit form", () => {
       expect(updateMutate).toHaveBeenCalledWith(
         expect.objectContaining({
           first_name: "Aditi updated",
-          waitlist: { on_waitlist: true },
+          waitlist: {
+            on_waitlist: true,
+            birth_year: 1985,
+            current_occupation: "Existing occupation",
+          },
         }),
       );
     });
+  });
+
+  it("shows retained waitlist checkbox and Pipeline fields on edit", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        on_waitlist: true,
+        sevadar: {
+          id: "sevadar-1",
+          status: "Pipeline",
+          birth_year: 1985,
+          current_occupation: "Existing occupation",
+          has_active_seva: false,
+        },
+      },
+    });
+    renderEditPage();
+
+    expect(
+      screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
+    ).toBeChecked();
+    expect(screen.getByDisplayValue("1985")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Existing occupation")).toBeInTheDocument();
+  });
+});
+
+describe("Sangat edit centre change household warning", () => {
+  const WARNING = /takes them out of this household/i;
+
+  const shared = {
+    ...baseSangat,
+    centre_id: "centre-1",
+    family_id: "family-1",
+    family_label: "Shah",
+    // household lists the OTHER members; familyItemFromSangat prepends the
+    // person being edited.
+    household: [
+      {
+        id: "sangat-2",
+        first_name: "Rohan",
+        last_name: "Shah",
+        is_sevadar: false,
+      },
+    ],
+  };
+
+  it("warns only once a shared household is actually at stake", () => {
+    useSangat.mockReturnValue({ isLoading: false, data: shared });
+    render(<EditSangatPage />);
+
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+  });
+
+  it("stays quiet for a household the person has to themselves", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: { ...shared, household: [] },
+    });
+    render(<EditSangatPage />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
   });
 });

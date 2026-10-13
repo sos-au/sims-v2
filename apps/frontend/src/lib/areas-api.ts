@@ -72,7 +72,10 @@ export interface AreaOption {
 }
 
 /** Collect the leaf (no-children) nodes of a tree as flat {id, name} options. */
-function leafOptions(nodes: SevaAreaNode[], parentName?: string): AreaOption[] {
+export function leafOptions(
+  nodes: SevaAreaNode[],
+  parentName?: string,
+): AreaOption[] {
   const out: AreaOption[] = [];
   for (const n of nodes) {
     if (n.children && n.children.length > 0) {

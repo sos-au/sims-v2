@@ -478,7 +478,11 @@ def _publish_media_tree(source: Path, destination: Path) -> None:
         os.chmod(temporary, 0o500)
         for path in [*directory_paths, temporary]:
             _fsync_directory(path)
+        # Darwin refuses os.replace on a non-writable directory; restore write on
+        # the root only for the rename, then reseal the published tree.
+        os.chmod(temporary, 0o700)
         os.replace(temporary, destination)
+        os.chmod(destination, 0o500)
         installed = True
         _fsync_directory(destination.parent)
     except Exception as error:

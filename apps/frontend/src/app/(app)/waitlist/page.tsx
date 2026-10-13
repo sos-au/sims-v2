@@ -84,7 +84,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function WaitlistPage() {
   const router = useRouter();
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, isAllCentres } = useCentre();
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [status, setStatus] = React.useState("");
@@ -137,6 +137,7 @@ export default function WaitlistPage() {
 
   const { data, isLoading, isFetching } = useWaitlist({
     centreId,
+    allCentres: isAllCentres,
     search: debounced,
     status: status || undefined,
     wednesdayAvailable: wednesday === "" ? null : wednesday === "true",

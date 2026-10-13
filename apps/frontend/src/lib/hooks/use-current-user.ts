@@ -61,21 +61,21 @@ export function useCurrentUser() {
   const canInCentre = React.useCallback(
     (perm: string | string[], centreId: string | null | undefined) => {
       const perms = Array.isArray(perm) ? perm : [perm];
+      // No centre (e.g. "All") → same as global can(): any effective permission.
+      if (!centreId) {
+        return perms.some((p) => permissionSet.has(p));
+      }
       const scoped = new Set(
         me?.is_national
           ? [
               ...(me?.national_permissions ?? []),
-              ...(centreId
-                ? (me?.permissions_by_centre?.[centreId] ?? [])
-                : []),
+              ...(me?.permissions_by_centre?.[centreId] ?? []),
             ]
-          : centreId
-            ? (me?.permissions_by_centre?.[centreId] ?? [])
-            : [],
+          : (me?.permissions_by_centre?.[centreId] ?? []),
       );
       return perms.some((p) => scoped.has(p));
     },
-    [me],
+    [me, permissionSet],
   );
 
   const hasRole = React.useCallback(

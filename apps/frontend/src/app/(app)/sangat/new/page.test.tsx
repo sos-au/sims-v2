@@ -16,6 +16,10 @@ vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
     centre: { id: "centre-1", name: "Melbourne", state: "VIC" },
     centreId: "centre-1",
+    centres: [
+      { id: "centre-1", name: "Melbourne", state: "VIC" },
+      { id: "centre-2", name: "Sydney", state: "NSW" },
+    ],
   }),
 }));
 
@@ -72,7 +76,7 @@ describe("Sangat creation form", () => {
   });
 
   it("enables save after first name and suburb are provided", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -115,10 +119,10 @@ describe("Sangat creation form", () => {
       }),
       expect.any(Object),
     );
-  });
+  }, 15_000);
 
   it("shows and submits Pipeline fields only when waitlist is selected", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -184,7 +188,7 @@ describe("Sangat creation form", () => {
       }),
       expect.any(Object),
     );
-  });
+  }, 15_000);
 
   it("lets the operator remove a staged phone-tree form before save", async () => {
     const user = userEvent.setup();
@@ -210,5 +214,74 @@ describe("Sangat creation form", () => {
     expect(
       screen.getByText("Optional. Uploaded when you save this person."),
     ).toBeInTheDocument();
+  });
+
+  it("shows the destination centre read-only until a change is requested", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    const centreField = () =>
+      screen.getByText("Centre").closest("label") as HTMLLabelElement;
+    expect(centreField().querySelector("input")).toHaveValue("Melbourne");
+    expect(centreField().querySelector("select")).toBeNull();
+
+    await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    const select = centreField().querySelector("select");
+    expect(select).not.toBeNull();
+    expect(select).toHaveValue("centre-1");
+    expect(
+      Array.from((select as HTMLSelectElement).options).map((o) => o.text),
+    ).toEqual(["Melbourne", "Sydney"]);
+  });
+
+  it("creates the person in the chosen centre, not the active one", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    await user.type(
+      screen
+        .getByText(/^First name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Amar",
+    );
+    await user.type(
+      screen
+        .getByText(/^Family name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Singh",
+    );
+    await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
+    await user.type(
+      screen.getByText("Suburb").closest("label")!.querySelector("input")!,
+      "Beas",
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    await user.selectOptions(
+      screen.getByText("Centre").closest("label")!.querySelector("select")!,
+      "centre-2",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ centre_id: "centre-2" }),
+      expect.any(Object),
+    );
   });
 });

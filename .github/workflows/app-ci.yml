@@ -160,8 +160,11 @@ jobs:
 
       - name: Audit frontend dependencies
         run: |
-          npm audit --audit-level=high --json
           npm audit --omit=dev --audit-level=high --json
+          # Full tree still reports braces GHSA-vfj7-8cjw-p6xm (no npm release
+          # newer than 3.0.3). Production graph is gated above; full tree uses
+          # the allowlisted gate until upstream publishes a fix.
+          npm audit --json | python3 ../../scripts/npm_audit_gate.py
 
       - name: Enable frontend package runtime scripts
         run: npm rebuild

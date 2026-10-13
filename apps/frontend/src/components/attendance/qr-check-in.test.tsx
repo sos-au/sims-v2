@@ -146,12 +146,13 @@ describe("QrCheckIn", () => {
     window.history.replaceState(null, "", "/");
   });
   it("keeps long preview values wrapped inside the mobile route", async () => {
+    const longName = "A".repeat(180);
     const poolSeva = "Pool seva ".repeat(30);
     resolveWith(
       previewFor({
         person: {
           ...previewFor().person,
-          display_name: "A".repeat(180),
+          display_name: longName,
         },
         pool_seva: poolSeva,
         gates: [
@@ -168,11 +169,12 @@ describe("QrCheckIn", () => {
 
     render(<QrCheckIn initialToken="opaque-token" />);
 
-    await waitForPreviewResolution();
+    await waitFor(() => {
+      expect(screen.getByText(longName)).toBeVisible();
+    });
     expect(screen.getByRole("region", { name: "QR check-in" })).toHaveStyle(
       "overflow-wrap: anywhere",
     );
-    expect(screen.getByText("A".repeat(180))).toBeVisible();
     expect(screen.getByText(/Pool seva:/)).toHaveTextContent(poolSeva.trim());
   });
 

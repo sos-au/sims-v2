@@ -8,6 +8,7 @@ import api from "@/lib/api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type { SevaRole } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface SevaReportCertificateCell {
@@ -60,6 +61,7 @@ export interface SevaReportResponse {
 
 export interface SevaReportFilters {
   centreId: string | null;
+  allCentres?: boolean;
   categoryId?: string | null;
   areaId?: string | null;
   subAreaId?: string | null;
@@ -91,7 +93,7 @@ export function useSevaReport(p: SevaReportFilters, enabled = true) {
       p.eventId ?? "",
       p.limit ?? 2000,
     ),
-    enabled: enabled && !!p.centreId,
+    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaReportResponse>(

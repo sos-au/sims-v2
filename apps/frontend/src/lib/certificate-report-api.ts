@@ -13,12 +13,14 @@ import type {
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type { CertificateReportResponse, CertificateReportSummary };
 
 export interface CertificateReportFilters {
   centreId: string | null;
+  allCentres?: boolean;
   certificateTypeId: string;
   leadDays?: number;
   certificateStatus?: string | null;
@@ -44,7 +46,10 @@ export function useCertificateReport(
       p.leadDays ?? 30,
       p.certificateStatus ?? "",
     ),
-    enabled: enabled && !!p.centreId && !!p.certificateTypeId,
+    enabled:
+      enabled &&
+      centreScopeEnabled(p.centreId, p.allCentres ?? false) &&
+      !!p.certificateTypeId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<CertificateReportResponse>(
