@@ -84,6 +84,18 @@ export default function AllocationDemandPage() {
 
   const [showAddDemand, setShowAddDemand] = React.useState(false);
   const [demandEventId, setDemandEventId] = React.useState("");
+
+  // The picker needs the catalogue of the event being planned, which for a
+  // satellite centre is its parent's. The backend resolves that, so the
+  // event's own centre is what gets sent.
+  const demandEvent = React.useMemo(
+    () => events.find((ev) => ev.id === demandEventId) ?? null,
+    [events, demandEventId],
+  );
+  const { data: demandTree = [] } = useSevaAreaFullTree(
+    undefined,
+    demandEvent?.centre_id ?? null,
+  );
   const [demandLeafId, setDemandLeafId] = React.useState("");
   const [demandCount, setDemandCount] = React.useState("0");
   const [demandNotes, setDemandNotes] = React.useState("");
@@ -105,14 +117,15 @@ export default function AllocationDemandPage() {
     setAreaFilter("");
   }
 
-  const demandEventTypeId = React.useMemo(
-    () => events.find((ev) => ev.id === demandEventId)?.event_type_id ?? null,
-    [events, demandEventId],
-  );
+  const demandEventTypeId = demandEvent?.event_type_id ?? null;
+  // Empty until an event is chosen: an area is only valid against a specific
+  // event's type and catalogue, so there is nothing truthful to offer before.
   const demandLeaves = React.useMemo(() => {
-    if (!demandEventTypeId) return leaves;
-    return leaves.filter((l) => l.eventTypeId === demandEventTypeId);
-  }, [leaves, demandEventTypeId]);
+    if (!demandEventTypeId) return [];
+    return flattenLeaves(demandTree).filter(
+      (l) => l.eventTypeId === demandEventTypeId,
+    );
+  }, [demandTree, demandEventTypeId]);
 
   function startEdit(d: SevaDemandRow) {
     setEditingId(d.id);

@@ -23,10 +23,14 @@ import { getTodayIsoDate } from "@/lib/utils";
 
 /**
  * Admin-noise names — never offered in the picker, at either the category or
- * area level. "Attendance Register" is a depth-1 area under Administration;
- * "Master Tour" is a depth-0 category.
+ * area level. "Attendance Register" is a depth-1 area under Administration,
+ * written by check-in rather than assigned as seva.
+ *
+ * The "Master Tour" category is offered: seva is assigned under it for Master
+ * Tour events, and withholding it left demand raised there permanently
+ * unfillable, so its allocated count could never move off zero.
  */
-const EXCLUDED_NAMES = new Set(["Attendance Register", "Master Tour"]);
+const EXCLUDED_NAMES = new Set(["Attendance Register"]);
 
 /** Role options: ground label -> enum value. */
 const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
