@@ -312,3 +312,84 @@ describe("assignment roles", () => {
     ]);
   });
 });
+
+describe("Seva dialog Master Tour category", () => {
+  const masterTourTree: SevaAreaNode[] = [
+    areaNode({
+      id: "cat-mt",
+      name: "Master Tour",
+      depth: 0,
+      event_type_id: "et-2",
+      children: [
+        areaNode({
+          id: "area-mt",
+          name: "Langar",
+          depth: 1,
+          event_type_id: "et-2",
+          parent_id: "cat-mt",
+        }),
+      ],
+    }),
+    areaNode({
+      id: "cat-admin",
+      name: "Administration",
+      depth: 0,
+      event_type_id: "et-2",
+      children: [
+        areaNode({
+          id: "area-reg",
+          name: "Attendance Register",
+          depth: 1,
+          event_type_id: "et-2",
+          parent_id: "cat-admin",
+        }),
+      ],
+    }),
+  ];
+
+  const categoryNames = () =>
+    Array.from(
+      (
+        screen
+          .getByText("Category")
+          .closest("label")!
+          .querySelector("select") as HTMLSelectElement
+      ).options,
+    ).map((o) => o.text);
+
+  it("offers the Master Tour category for a Master Tour event", async () => {
+    const user = userEvent.setup();
+    useSevaAreaFullTree.mockReturnValue({ data: masterTourTree });
+    renderDialog();
+
+    await user.selectOptions(
+      screen.getByText("Event").closest("label")!.querySelector("select")!,
+      "event-2",
+    );
+
+    expect(categoryNames()).toContain("Master Tour");
+  });
+
+  it("still withholds the Attendance Register area", async () => {
+    const user = userEvent.setup();
+    useSevaAreaFullTree.mockReturnValue({ data: masterTourTree });
+    renderDialog();
+
+    await user.selectOptions(
+      screen.getByText("Event").closest("label")!.querySelector("select")!,
+      "event-2",
+    );
+    await user.selectOptions(
+      screen.getByText("Category").closest("label")!.querySelector("select")!,
+      "cat-admin",
+    );
+
+    const areaSelect = screen
+      .getByText("Area")
+      .closest("label")!
+      .querySelector("select") as HTMLSelectElement;
+    expect(Array.from(areaSelect.options).map((o) => o.text)).not.toContain(
+      "Attendance Register",
+    );
+  });
+});
