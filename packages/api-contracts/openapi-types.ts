@@ -6279,6 +6279,8 @@ export interface components {
             alt_phone?: string | null;
             /** Centre Id */
             centre_id?: string | null;
+            /** Centre Name */
+            centre_name?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
@@ -6395,6 +6397,8 @@ export interface components {
         SangatUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Centre Id */
+            centre_id?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
@@ -7133,6 +7137,8 @@ export interface components {
             alt_phone?: string | null;
             /** Birth Year */
             birth_year?: number | null;
+            /** Centre Id */
+            centre_id?: string | null;
             /** Certificates */
             certificates?: components["schemas"]["CertEdit"][] | null;
             /** Comments */

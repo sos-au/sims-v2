@@ -275,7 +275,8 @@ function EditSevadarForm({
   sevadarId: string;
 }) {
   const router = useRouter();
-  const { centre, centres } = useCentre();
+  const { centre, centres = [] } = useCentre();
+  const [changeCentre, setChangeCentre] = React.useState(false);
   const update = useUpdateSevadar(sevadarId);
   const uploadEvidence = useUploadCertificateEvidence(sevadarId);
   const scanInputRefs = React.useRef<Record<string, HTMLInputElement | null>>(
@@ -590,6 +591,58 @@ function EditSevadarForm({
               onChange={(e) => set("suburb", e.target.value)}
             />
           </Field>
+          <div>
+            <Field label="Centre">
+              {changeCentre ? (
+                <select
+                  style={inputStyle}
+                  value={form.centre_id ?? s.centre_id ?? ""}
+                  onChange={(e) => set("centre_id", e.target.value)}
+                >
+                  {centres.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  readOnly
+                  tabIndex={-1}
+                  style={{ ...inputStyle, background: "var(--paper-2)" }}
+                  value={
+                    centres.find((item) => item.id === s.centre_id)?.name ??
+                    centre?.name ??
+                    ""
+                  }
+                />
+              )}
+            </Field>
+            <label
+              className="row"
+              style={{
+                gap: 6,
+                alignItems: "center",
+                marginTop: 6,
+                fontSize: 12.5,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={changeCentre}
+                onChange={(e) => {
+                  setChangeCentre(e.target.checked);
+                  // Cleared rather than removed: the move service treats a
+                  // null destination as "no move".
+                  set(
+                    "centre_id",
+                    e.target.checked ? (s.centre_id ?? null) : null,
+                  );
+                }}
+              />
+              <span className="faint">Change centre</span>
+            </label>
+          </div>
           <Field label="Contact preference">
             <select
               style={inputStyle}

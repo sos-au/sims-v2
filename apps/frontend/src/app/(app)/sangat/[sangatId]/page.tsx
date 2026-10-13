@@ -260,6 +260,7 @@ export default function SangatProfilePage() {
             }
           />
           {m.comments && <Row label="Comments" value={m.comments} />}
+          <Row label="Centre" value={m.centre_name || "—"} icon="mapPin" />
         </div>
 
         <div>

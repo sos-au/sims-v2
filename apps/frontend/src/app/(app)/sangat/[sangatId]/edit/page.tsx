@@ -158,7 +158,11 @@ function EditSangatForm({
   const update = useUpdateSangat(sangatId);
   const [submitError, setSubmitError] =
     React.useState<UserFeedbackError | null>(null);
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, centres = [] } = useCentre();
+  // The person's centre is shown as it stands and only becomes editable when
+  // the operator asks. form.centre_id stays unset until then, so an ordinary
+  // edit never moves anybody.
+  const [changeCentre, setChangeCentre] = React.useState(false);
   const assignFamily = useAssignFamily(sangatId);
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
     null,
@@ -456,6 +460,58 @@ function EditSangatForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
+          <Field label="Centre">
+            {changeCentre ? (
+              <select
+                style={inputStyle}
+                value={form.centre_id ?? sangat.centre_id ?? ""}
+                onChange={(e) => set("centre_id", e.target.value)}
+              >
+                {centres.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                readOnly
+                tabIndex={-1}
+                style={{ ...inputStyle, background: "var(--paper-2)" }}
+                value={
+                  centres.find((item) => item.id === sangat.centre_id)?.name ??
+                  ""
+                }
+              />
+            )}
+          </Field>
+          <label
+            className="row"
+            style={{ gap: 6, alignItems: "center", fontSize: 12.5 }}
+          >
+            <input
+              type="checkbox"
+              checked={changeCentre}
+              onChange={(e) => {
+                setChangeCentre(e.target.checked);
+                set(
+                  "centre_id",
+                  e.target.checked ? sangat.centre_id : undefined,
+                );
+              }}
+            />
+            <span className="faint">Change centre</span>
+          </label>
+          {changeCentre && householdMembers.length > 1 && (
+            <p
+              className="faint"
+              style={{ fontSize: 12.5, marginTop: 8, marginBottom: 0 }}
+            >
+              Changing centre takes them out of this household and gives them
+              their own at the same address. The other members stay here.
+              Applies when you save.
+            </p>
+          )}
         </div>
       </div>
 

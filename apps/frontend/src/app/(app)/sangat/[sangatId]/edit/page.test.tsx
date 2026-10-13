@@ -72,6 +72,10 @@ vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
     centre: { id: "centre-1", state: "VIC" },
     centreId: "centre-1",
+    centres: [
+      { id: "centre-1", name: "Melbourne", state: "VIC" },
+      { id: "centre-2", name: "Sydney", state: "NSW" },
+    ],
   }),
 }));
 
@@ -491,5 +495,50 @@ describe("Sangat edit form", () => {
     ).toBeChecked();
     expect(screen.getByDisplayValue("1985")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Existing occupation")).toBeInTheDocument();
+  });
+});
+
+describe("Sangat edit centre change household warning", () => {
+  const WARNING = /takes them out of this household/i;
+
+  const shared = {
+    ...baseSangat,
+    centre_id: "centre-1",
+    family_id: "family-1",
+    family_label: "Shah",
+    // household lists the OTHER members; familyItemFromSangat prepends the
+    // person being edited.
+    household: [
+      {
+        id: "sangat-2",
+        first_name: "Rohan",
+        last_name: "Shah",
+        is_sevadar: false,
+      },
+    ],
+  };
+
+  it("warns only once a shared household is actually at stake", () => {
+    useSangat.mockReturnValue({ isLoading: false, data: shared });
+    render(<EditSangatPage />);
+
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+  });
+
+  it("stays quiet for a household the person has to themselves", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: { ...shared, household: [] },
+    });
+    render(<EditSangatPage />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
   });
 });
