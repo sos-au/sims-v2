@@ -520,7 +520,7 @@ describe("Sangat edit centre change household warning", () => {
 
   it("warns only once a shared household is actually at stake", () => {
     useSangat.mockReturnValue({ isLoading: false, data: shared });
-    render(<EditSangatPage />);
+    renderEditPage();
 
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
 
@@ -536,7 +536,7 @@ describe("Sangat edit centre change household warning", () => {
       isLoading: false,
       data: { ...shared, household: [] },
     });
-    render(<EditSangatPage />);
+    renderEditPage();
 
     fireEvent.click(screen.getByRole("checkbox", { name: /change centre/i }));
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
