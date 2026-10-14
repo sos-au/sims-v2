@@ -75,4 +75,17 @@ describe("CheckInSettingsPage", () => {
       }),
     ).not.toHaveAccessibleName(/WWCC/);
   });
+
+  it("explains that the Tour rule needs a dated Tour to apply", () => {
+    render(<CheckInSettingsPage />);
+
+    const help = screen
+      .getByText("Require active Tour assignment")
+      .closest(".settings-policy-copy")!
+      .querySelector(".settings-help")!.textContent!;
+
+    expect(help).toMatch(/only while a Master Tour is running at this centre/i);
+    expect(help).toMatch(/both a start and an end date/i);
+    expect(help).toMatch(/lets check-ins through/i);
+  });
 });
