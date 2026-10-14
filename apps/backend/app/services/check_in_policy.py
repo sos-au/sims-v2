@@ -88,14 +88,18 @@ def _tour_gate(db: Session, sevadar_id: str, centre_id: str, today: date) -> Che
     # The rule only bites while a Tour is actually on. Demanding an assignment
     # on a day with no Tour would stop every check-in at the centre, which is
     # what an operator gets the moment the policy is ticked outside a window.
+    #
+    # Both dates are required: a Tour missing either end has no window to be
+    # inside, so it would gate every check-in with no date at which the centre
+    # got them back.
     tour = db.execute(
         text(
             "SELECT e.name FROM event e "
             "JOIN event_type et ON et.id = e.event_type_id "
             "WHERE e.centre_id = :cid AND e.is_active = 1 "
             "AND et.code = :tour_event_type_code AND et.is_active = 1 "
-            "AND (e.start_date IS NULL OR e.start_date <= :today) "
-            "AND (e.end_date IS NULL OR e.end_date >= :today) "
+            "AND e.start_date IS NOT NULL AND e.end_date IS NOT NULL "
+            "AND e.start_date <= :today AND e.end_date >= :today "
             "LIMIT 1"
         ),
         {
@@ -120,8 +124,8 @@ def _tour_gate(db: Session, sevadar_id: str, centre_id: str, today: date) -> Che
             "WHERE s.sevadar_id = :sid AND e.centre_id = :cid "
             "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL AND e.is_active = 1 "
             "AND et.code = :tour_event_type_code AND et.is_active = 1 "
-            "AND (e.start_date IS NULL OR e.start_date <= :today) "
-            "AND (e.end_date IS NULL OR e.end_date >= :today) "
+            "AND e.start_date IS NOT NULL AND e.end_date IS NOT NULL "
+            "AND e.start_date <= :today AND e.end_date >= :today "
             "AND (s.start_date IS NULL OR s.start_date <= :today) "
             "AND (s.end_date IS NULL OR s.end_date >= :today) "
             "LIMIT 1"

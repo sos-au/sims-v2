@@ -148,8 +148,10 @@ export default function CheckInSettingsPage() {
           <span className="settings-policy-copy">
             <strong>Require active Tour assignment</strong>
             <span className="settings-help">
-              Sevadar must have an active assignment to an active TOUR event for
-              today.
+              Applies only while a Master Tour is running at this centre. The
+              Tour needs both a start and an end date, and today must fall
+              inside them, counting the first and last day, in this centre’s
+              timezone. On every other day this rule lets check-ins through.
             </span>
           </span>
         </label>

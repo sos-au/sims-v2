@@ -209,6 +209,85 @@ def test_tour_gate_blocks_on_the_last_day_of_a_tour(session: Session) -> None:
     assert gates[0].blocks_check_in is True
 
 
+@pytest.mark.parametrize(
+    ("code", "has_start", "has_end"),
+    [("NOSTART", False, True), ("NOEND", True, False), ("NEITHER", False, False)],
+)
+def test_tour_gate_ignores_a_tour_without_both_dates(
+    session: Session, code: str, has_start: bool, has_end: bool
+) -> None:
+    """A Tour without a closed window cannot gate anything.
+
+    An open-ended Tour would gate every check-in for good, with no date at
+    which the centre got its check-ins back.
+    """
+    centre, sevadar = _sevadar(session, f"GATE-{code}")
+    event_type = EventType(code=MASTER_TOUR_EVENT_TYPE_CODE, name="Tour")
+    session.add_all(
+        [
+            event_type,
+            Event(
+                centre_id=centre.id,
+                event_type=event_type,
+                name="Undated Tour",
+                start_date=date.today() if has_start else None,
+                end_date=date.today() if has_end else None,
+            ),
+        ]
+    )
+    session.add(
+        CheckInRule(
+            centre_id=centre.id,
+            rule_type=CheckInRuleType.REQUIRED_TOUR_ASSIGNMENT,
+        )
+    )
+    session.commit()
+
+    gates, _ = evaluate_check_in_gates(
+        session, centre_id=centre.id, sevadar_id=sevadar.id, today=date.today()
+    )
+    assert gates[0].status == CheckInGateStatus.PASS
+    assert gates[0].blocks_check_in is False
+
+
+def test_tour_gate_ignores_an_undated_tour_even_with_an_assignment(
+    session: Session,
+) -> None:
+    """The dated Tour decides the gate, not an undated one standing beside it."""
+    centre, sevadar = _sevadar(session, "GATE-OPEN-ASSIGNED")
+    event_type = EventType(code=MASTER_TOUR_EVENT_TYPE_CODE, name="Tour")
+    area = SevaArea(
+        parent_centre_id=centre.id,
+        event_type=event_type,
+        name="Tour seva",
+        code="GATE-OPEN-AREA",
+        depth=0,
+    )
+    undated = Event(
+        centre_id=centre.id,
+        event_type=event_type,
+        name="Undated Tour",
+        start_date=date.today(),
+        end_date=None,
+    )
+    session.add_all([event_type, area, undated])
+    session.add(
+        CheckInRule(
+            centre_id=centre.id,
+            rule_type=CheckInRuleType.REQUIRED_TOUR_ASSIGNMENT,
+        )
+    )
+    session.commit()
+    session.add(Seva(sevadar_id=sevadar.id, event_id=undated.id, seva_area_id=area.id))
+    session.commit()
+
+    gates, _ = evaluate_check_in_gates(
+        session, centre_id=centre.id, sevadar_id=sevadar.id, today=date.today()
+    )
+    assert gates[0].status == CheckInGateStatus.PASS
+    assert gates[0].detail == "No Tour running today"
+
+
 def test_tour_gate_ignores_a_tour_at_another_centre(session: Session) -> None:
     """A Tour elsewhere must not start gating this centre's check-ins."""
     centre, sevadar = _sevadar(session, "GATE-HERE")
