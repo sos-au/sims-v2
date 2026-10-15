@@ -19432,7 +19432,7 @@
         ]
       },
       "get": {
-        "description": "One household with its members, so a detail view need not filter a list.",
+        "description": "One household with its members, so a detail view need not filter a list.\n\nDeclared after the literal /export and /suburbs paths: FastAPI matches in\ndeclaration order, so a leading {family_id} would swallow both.",
         "operationId": "get_family_api_v1_families__family_id__get",
         "parameters": [
           {

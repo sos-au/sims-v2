@@ -727,6 +727,9 @@ export interface paths {
         /**
          * Get Family
          * @description One household with its members, so a detail view need not filter a list.
+         *
+         *     Declared after the literal /export and /suburbs paths: FastAPI matches in
+         *     declaration order, so a leading {family_id} would swallow both.
          */
         get: operations["get_family_api_v1_families__family_id__get"];
         put?: never;

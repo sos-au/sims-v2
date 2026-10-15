@@ -2049,39 +2049,6 @@ class FamilyAddressRead(SQLModel):
 
 
 # ---------------------------------------------------------------------------
-# GET /families/{id}
-# ---------------------------------------------------------------------------
-
-
-@families_router.get(
-    "/{family_id}",
-    response_model=FamilyItem,
-    dependencies=[Depends(require_permission("sangat.read"))],
-)
-def get_family(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    family_id: str,
-) -> FamilyItem:
-    """One household with its members, so a detail view need not filter a list."""
-    row = db.execute(
-        text(
-            "SELECT id, suburb, state, postcode, comments, centre_id, "
-            "phone_tree_file_id FROM family WHERE id = :fid"
-        ),
-        {"fid": family_id},
-    ).first()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
-    assert_centre_access(access, row[5])
-    items = _build_family_items(db, [tuple(row)])
-    if not items:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
-    return items[0]
-
-
-# ---------------------------------------------------------------------------
 # PATCH /families/{id}
 # ---------------------------------------------------------------------------
 
@@ -2513,6 +2480,43 @@ def _build_family_items(db, family_rows: list) -> list[FamilyItem]:
         )
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# GET /families/{id}
+# ---------------------------------------------------------------------------
+
+
+@families_router.get(
+    "/{family_id}",
+    response_model=FamilyItem,
+    dependencies=[Depends(require_permission("sangat.read"))],
+)
+def get_family(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    family_id: str,
+) -> FamilyItem:
+    """One household with its members, so a detail view need not filter a list.
+
+    Declared after the literal /export and /suburbs paths: FastAPI matches in
+    declaration order, so a leading {family_id} would swallow both.
+    """
+    row = db.execute(
+        text(
+            "SELECT id, suburb, state, postcode, comments, centre_id, "
+            "phone_tree_file_id FROM family WHERE id = :fid"
+        ),
+        {"fid": family_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    assert_centre_access(access, row[5])
+    items = _build_family_items(db, [tuple(row)])
+    if not items:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    return items[0]
 
 
 @families_router.get(
