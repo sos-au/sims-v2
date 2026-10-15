@@ -284,7 +284,7 @@ export default function InterstateSevadarsPage() {
                       <div style={{ minWidth: 0 }}>
                         <Link
                           href={`/sevadars/${row.local_sevadar_id}`}
-                          style={{ fontWeight: 700, color: "var(--ink)" }}
+                          style={{ fontWeight: 700 }}
                         >
                           {name}
                         </Link>

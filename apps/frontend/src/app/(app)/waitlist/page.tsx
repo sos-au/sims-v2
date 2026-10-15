@@ -980,9 +980,7 @@ function WaitlistEditModal({
                 href={`/waitlist/${entryId}`}
                 onClick={onClose}
                 style={{
-                  color: "var(--indigo)",
                   fontWeight: 600,
-                  textDecoration: "underline",
                 }}
               >
                 full profile

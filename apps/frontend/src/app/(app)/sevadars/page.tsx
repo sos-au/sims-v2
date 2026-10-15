@@ -719,10 +719,7 @@ export default function SevadarsPage() {
       />
 
       <div className="field-sheet-list-footer-link" style={{ marginTop: 18 }}>
-        <Link
-          href="/visitors"
-          style={{ fontSize: 12.5, fontWeight: 600, color: "var(--indigo)" }}
-        >
+        <Link href="/visitors" style={{ fontSize: 12.5, fontWeight: 600 }}>
           Interstate sevadars (cross-centre) →
         </Link>
       </div>

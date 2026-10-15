@@ -297,6 +297,24 @@
   max-width: 1620px;
 }
 
+/* Links read as links: the action colour plus an underline, so a reader can
+   tell text is clickable without hovering it. Anchors that are already
+   buttons, tabs or navigation carry their own affordance and opt out. */
+a {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: from-font;
+}
+a:hover {
+  color: var(--action-hover);
+}
+a:where(.btn, .icon-btn, .nav-item, .tab, .chip, .badge, .crumb),
+a:where(.btn, .icon-btn, .nav-item, .tab, .chip, .badge, .crumb):hover {
+  color: inherit;
+  text-decoration: none;
+}
+
 .eyebrow {
   font-size: 12px;
   font-weight: 700;

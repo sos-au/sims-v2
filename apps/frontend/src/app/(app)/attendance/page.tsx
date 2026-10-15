@@ -640,7 +640,7 @@ function SevadarRow({
           <Avatar name={row.name} size={30} />
           <Link
             href={`/sevadars/${row.sevadar_id}?tab=Attendance`}
-            style={{ fontWeight: 600, color: "var(--ink)" }}
+            style={{ fontWeight: 600 }}
           >
             {row.name}
           </Link>
