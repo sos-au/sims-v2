@@ -1,16 +1,58 @@
 import type { FamilyItem } from "@/lib/api-types";
 
-/** Friendly household title derived from a surname (Households tab style). */
-export function familyFriendlyName(surname: string | null | undefined): string {
-  const trimmed = (surname ?? "").trim();
-  return trimmed ? `${trimmed} family` : "Unnamed family";
+/** Join surnames the way a person would read them aloud.
+ *
+ * One stands alone, two take "&", and more take commas with "&" before the
+ * last: "Somal", "Somal & Singh", "Somal, Singh & Kaur".
+ */
+export function joinSurnames(surnames: ReadonlyArray<string>): string {
+  if (surnames.length <= 1) return surnames[0] ?? "";
+  const head = surnames.slice(0, -1);
+  const last = surnames[surnames.length - 1];
+  return `${head.join(", ")} & ${last}`;
 }
 
-/** First non-empty last name among members (same rule as Households cards). */
+/** Friendly household title derived from one or more surnames.
+ *
+ * A household can hold more than one surname, so every distinct name is
+ * named rather than whichever member happened to come back first.
+ */
+export function familyFriendlyName(
+  surname: string | ReadonlyArray<string> | null | undefined,
+): string {
+  const names = (typeof surname === "string" ? [surname] : (surname ?? []))
+    .map((name) => (name ?? "").trim())
+    .filter(Boolean);
+  const joined = joinSurnames(names);
+  return joined ? `${joined} family` : "Unnamed family";
+}
+
+/** Distinct last names among members, in the order they appear.
+ *
+ * Compared case-insensitively — the same family is often entered with
+ * inconsistent capitalisation — keeping the first spelling seen.
+ */
+export function surnamesFromMembers(
+  members: ReadonlyArray<{ last_name?: string | null }>,
+): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const member of members) {
+    const name = (member.last_name ?? "").trim();
+    if (!name) continue;
+    const key = name.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+}
+
+/** First non-empty last name among members. */
 export function surnameFromMembers(
   members: ReadonlyArray<{ last_name?: string | null }>,
 ): string | null {
-  return members.find((m) => (m.last_name ?? "").trim())?.last_name ?? null;
+  return surnamesFromMembers(members)[0] ?? null;
 }
 
 /**
@@ -18,14 +60,18 @@ export function surnameFromMembers(
  * human ref when available (e.g. "Rana family · FAM-HBA-000002").
  */
 export function householdDisplayLabel(opts: {
-  surname?: string | null;
+  surname?: string | ReadonlyArray<string> | null;
   humanRef?: string | null;
 }): string | null {
   const ref = (opts.humanRef ?? "").trim() || null;
-  const surname = (opts.surname ?? "").trim() || null;
-  if (!ref && !surname) return null;
-  if (!surname) return ref;
-  const friendly = familyFriendlyName(surname);
+  const names = (
+    typeof opts.surname === "string" ? [opts.surname] : (opts.surname ?? [])
+  )
+    .map((name) => (name ?? "").trim())
+    .filter(Boolean);
+  if (!ref && names.length === 0) return null;
+  if (names.length === 0) return ref;
+  const friendly = familyFriendlyName(names);
   return ref ? `${friendly} · ${ref}` : friendly;
 }
 
