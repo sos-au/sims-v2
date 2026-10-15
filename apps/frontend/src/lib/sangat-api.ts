@@ -314,6 +314,53 @@ export async function deleteFamily(
   return data;
 }
 
+/** One household with its members, for the household detail page. */
+export function useFamily(familyId: string | null) {
+  return useQuery({
+    queryKey: ["family", familyId],
+    enabled: !!familyId,
+    queryFn: async () => {
+      const { data } = await api.get<FamilyItem>(
+        `/api/v1/families/${familyId}`,
+      );
+      return data;
+    },
+  });
+}
+
+export type FamilyAddressUpdate = {
+  suburb: string;
+  state?: string | null;
+  comments?: string | null;
+};
+
+/** Correct a household's address. The postcode follows the suburb catalogue. */
+export async function updateFamilyAddress(
+  familyId: string,
+  body: FamilyAddressUpdate,
+) {
+  const { data } = await api.patch(`/api/v1/families/${familyId}`, body);
+  return data;
+}
+
+export function useUpdateFamilyAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      familyId,
+      body,
+    }: {
+      familyId: string;
+      body: FamilyAddressUpdate;
+    }) => updateFamilyAddress(familyId, body),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: ["family", variables.familyId] });
+      qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+    },
+  });
+}
+
 export function useDeleteFamily() {
   const qc = useQueryClient();
   return useMutation({

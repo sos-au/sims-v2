@@ -59,7 +59,7 @@ export function Sidebar({
       items: [
         {
           href: "/sangat",
-          label: "Sangat",
+          label: "Sangat and Households",
           icon: "sangat",
           perm: "sangat.read",
         },

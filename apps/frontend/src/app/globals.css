@@ -4273,3 +4273,50 @@ h2.sec,
   outline: 3px solid var(--field-ring);
   outline-offset: 2px;
 }
+
+/* A segmented control that chooses what the whole page shows, rather than
+   filtering within it, carries the same weight as the page's primary action:
+   .btn metrics, and the action colour on the selected side. Opt in with
+   .seg-lg so the seven other segmented controls keep their quieter look.
+
+   This sits at the end of the sheet deliberately: `.field-sheet-list .seg
+   button.on` above has the same specificity and would otherwise win on source
+   order, painting dark teal text onto the teal fill. */
+/* Each side is its own control rather than a strip, so the container's own
+   frame and wash are dropped: an unselected side would otherwise be plain
+   text inside a box and read as a label. */
+.seg.seg-lg,
+.field-sheet-list .seg.seg-lg {
+  background: none;
+  border: none;
+  padding: 0;
+  gap: 8px;
+  border-radius: 0;
+}
+.seg.seg-lg button,
+.field-sheet-list .seg.seg-lg button {
+  padding: 9px 15px;
+  font-size: 13.5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+}
+.seg.seg-lg button:hover,
+.field-sheet-list .seg.seg-lg button:hover {
+  border-color: var(--action);
+  color: var(--action);
+}
+.seg.seg-lg button.on,
+.field-sheet-list .seg.seg-lg button.on {
+  background: var(--action);
+  border-color: var(--action);
+  color: #fff;
+  box-shadow: none;
+}
+.seg.seg-lg button.on:hover,
+.field-sheet-list .seg.seg-lg button.on:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+  color: #fff;
+}

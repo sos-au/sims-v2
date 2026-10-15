@@ -4,6 +4,20 @@
 import * as React from "react";
 import { useSuburbs } from "@/lib/suburbs-api";
 
+/** The select carried no styling of its own, so a caller that passed none got
+ *  a borderless control that did not read as a dropdown. Callers may still
+ *  override by passing `style`. */
+const selectStyle: React.CSSProperties = {
+  border: "1px solid var(--line-strong)",
+  borderRadius: 9,
+  padding: "9px 12px",
+  fontSize: 14,
+  color: "var(--ink)",
+  background: "var(--surface)",
+  outline: "none",
+  width: "100%",
+};
+
 const postcodeStyle: React.CSSProperties = {
   height: 34,
   padding: "0 10px",
@@ -50,6 +64,7 @@ export function SuburbInput({
       aria-label={placeholder ?? "Suburb"}
       required={required}
       style={{
+        ...selectStyle,
         ...style,
         ...(inline ? { flex: 1, minWidth: 0 } : null),
       }}

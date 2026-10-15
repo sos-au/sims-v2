@@ -39,7 +39,6 @@ import {
   surnamesFromMembers,
 } from "@/lib/family-utils";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 function fmtPhone(p?: string | null) {
@@ -268,7 +267,7 @@ export default function SangatPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name}</div>
-          <h1 className="title">Sangat</h1>
+          <h1 className="title">Sangat and Households</h1>
           <p className="subtitle">
             The wider community. Sevadars are a subset; sangat people belong to
             households.
@@ -359,7 +358,7 @@ export default function SangatPage() {
               }}
             />
           </div>
-          <div className="seg">
+          <div className="seg seg-lg">
             <button
               className={view === "sangats" ? "on" : ""}
               onClick={() => setView("sangats")}
@@ -760,15 +759,15 @@ function Households({
           <div key={f.id} className="card card-pad">
             <div className="row" style={{ gap: 12, marginBottom: 12 }}>
               <div className="grow" style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  style={{
-                    fontWeight: 800,
-                    fontSize: 17,
-                    color: "var(--ink)",
-                  }}
+                {/* The title is the link, not the card: the card holds its own
+                    controls, and nesting them inside a link is invalid and
+                    fights the click. */}
+                <Link
+                  href={`/families/${f.id}`}
+                  style={{ fontWeight: 800, fontSize: 17 }}
                 >
                   {title}
-                </div>
+                </Link>
                 <div className="faint" style={{ fontSize: 12 }}>
                   {f.human_ref ? `${f.human_ref} · ` : ""}
                   {f.sangat_count} sangat person
@@ -859,21 +858,6 @@ function Households({
                   </div>
                 );
               })}
-            </div>
-            {/* The form belongs to the household, so it is managed here rather
-                than only from a member's profile. */}
-            <div
-              style={{
-                marginTop: 12,
-                paddingTop: 10,
-                borderTop: "1px solid var(--line-soft)",
-              }}
-            >
-              <PhoneTreeUpload
-                familyId={f.id}
-                centreId={f.centre_id}
-                current={f.phone_tree}
-              />
             </div>
           </div>
         );

@@ -41,6 +41,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`033-sevadar-attendance-corrections.md`](033-sevadar-attendance-corrections.md)
 - [`034-develop-and-release-branch-model.md`](034-develop-and-release-branch-model.md)
 - [`035-desktop-sqlite-journal-band.md`](035-desktop-sqlite-journal-band.md)
+- [`036-editable-household-address.md`](036-editable-household-address.md)
 
 ## Decision States
 

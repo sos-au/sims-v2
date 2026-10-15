@@ -6,6 +6,10 @@ Owner: Lead developer
 Approvers: Product
 Related: Spec 03; Plan 02; Decisions 003, 019
 Amends: none (clarifies Spec 03 address ownership for suburb/state/postcode)
+Amended by: [Decision 036](036-editable-household-address.md) — replaces the
+deferred family suburb edit with an in-place address edit. The rest of this
+record stands: the address stays family-owned and nobody may be left without a
+household.
 Approval evidence: User directed family-level address ownership on 2026-08-05:
 every sangat member must belong to a family; suburb (household address) is
 defined only at family level; person-level suburb is retired from write paths;
