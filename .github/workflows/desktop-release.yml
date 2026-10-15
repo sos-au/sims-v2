@@ -255,6 +255,32 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # setup-python links CPython against the runner's system libsqlite3, which
+      # is older than the floor app/core/sqlite.py enforces, so the fixture build
+      # errors the moment it opens the database. Build the same pinned SQLite the
+      # backend image builds and load it ahead of the system copy, so the fixture
+      # and the shipped image agree on the engine. Version and checksum must stay
+      # in step with apps/backend/Dockerfile and app-ci.yml.
+      - name: Build pinned SQLite runtime
+        working-directory: ${{ runner.temp }}
+        env:
+          SQLITE_VERSION: "3530400"
+          SQLITE_SHA256: "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c"
+        run: |
+          curl --fail --silent --show-error --location --max-time 120 --retry 3 \
+            "https://www.sqlite.org/2026/sqlite-autoconf-${SQLITE_VERSION}.tar.gz" \
+            --output sqlite.tar.gz
+          echo "${SQLITE_SHA256}  sqlite.tar.gz" | sha256sum --check
+          tar -xzf sqlite.tar.gz
+          cd "sqlite-autoconf-${SQLITE_VERSION}"
+          ./configure --prefix="${RUNNER_TEMP}/sqlite" --disable-static --enable-threadsafe
+          make -j"$(nproc)"
+          make install
+          echo "LD_LIBRARY_PATH=${RUNNER_TEMP}/sqlite/lib" >> "$GITHUB_ENV"
+
+      - name: Assert SQLite runtime
+        run: test "$(python -c 'import sqlite3; print(sqlite3.sqlite_version)')" = "3.53.4"
+
       - name: Install locked backend dependencies
         run: |
           python -m pip install "uv==${UV_VERSION}"
