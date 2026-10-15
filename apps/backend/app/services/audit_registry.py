@@ -937,6 +937,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Remove a household phone-tree form",
         ),
         _action(
+            "family.delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete an empty household",
+        ),
+        _action(
             "sevadar.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create sevadar from existing sangat",

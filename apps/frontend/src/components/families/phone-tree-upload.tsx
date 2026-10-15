@@ -16,7 +16,9 @@ const ACCEPTED = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
 type PhoneTreeUploadProps = {
   familyId: string | null;
-  sangatId: string;
+  /** Omitted on household-level surfaces, where no single person owns the
+   *  form; the hooks then skip the per-person cache update. */
+  sangatId?: string;
   centreId: string | null | undefined;
   current?: PhoneTreeFile | null;
   /** Stage file changes until the parent form saves. */

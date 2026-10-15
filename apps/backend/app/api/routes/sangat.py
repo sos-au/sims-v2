@@ -41,6 +41,7 @@ from app.api.deps import (
     assert_centre_access,
     assert_centre_permission,
     require_permission,
+    require_privileged_permission,
     require_totp_assurance,
 )
 from app.api.validation import reject_null, require_text
@@ -129,6 +130,9 @@ class SangatListItem(SQLModel):
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
     family_label: Optional[str] = None  # the family's canonical human reference
+    # Every distinct surname in the household, so a list row can name the
+    # household rather than repeating this person's own surname.
+    family_surnames: list[str] = []
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
 
@@ -359,9 +363,13 @@ class FamilySangatItem(SQLModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     mobile: Optional[str] = None
+    contact_preference: Optional[str] = None
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     relationship: Optional[str] = None
+    # Photos hang off the sevadar record, so only a member who is one has a
+    # picture; everyone else falls back to initials.
+    photo_url: Optional[str] = None
 
 
 class FamilyItem(SQLModel):
@@ -830,6 +838,31 @@ def list_sangats(
         entity_uuids=[value[0] for value in sangat_family.values()],
     )
 
+    # A household can hold more than one surname, and the row has to name the
+    # household rather than this person. Ordered by name so the title is stable
+    # between requests, and de-duplicated case-insensitively because the same
+    # family is often entered with inconsistent capitalisation.
+    family_ids = sorted({value[0] for value in sangat_family.values() if value[0]})
+    family_surnames: dict[str, list[str]] = {}
+    if family_ids:
+        keyed = {f"fid{index}": family_id for index, family_id in enumerate(family_ids)}
+        surname_rows = db.execute(
+            text(
+                "SELECT fm.family_id, m.last_name FROM family_sangat fm "
+                "JOIN sangat m ON m.id = fm.sangat_id "
+                f"WHERE fm.family_id IN ({','.join(f':{key}' for key in keyed)}) "
+                "ORDER BY fm.family_id, m.last_name"
+            ),
+            keyed,
+        ).all()
+        for row_family_id, row_last_name in surname_rows:
+            name = (row_last_name or "").strip()
+            if not name:
+                continue
+            names = family_surnames.setdefault(row_family_id, [])
+            if not any(existing.casefold() == name.casefold() for existing in names):
+                names.append(name)
+
     # Batch-load current Sevadar photo file id for all returned people
     photo_rows = db.execute(
         text(
@@ -878,6 +911,7 @@ def list_sangats(
                 seva_area=seva_area,
                 family_id=family_id,
                 family_label=family_label,
+                family_surnames=family_surnames.get(family_id, []) if family_id else [],
                 photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None, "thumbnail"),
             )
         )
@@ -1995,6 +2029,82 @@ def delete_family_phone_tree(
 
 
 # ---------------------------------------------------------------------------
+# DELETE /families/{id}
+# ---------------------------------------------------------------------------
+
+
+@families_router.delete(
+    "/{family_id}",
+    dependencies=[Depends(require_privileged_permission("person.delete"))],
+)
+def delete_family(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    family_id: str,
+    phone_tree_confirmed: bool = Query(
+        default=False,
+        description="Acknowledge that an attached phone-tree form will be removed",
+    ),
+) -> dict[str, bool]:
+    """Delete a household that holds nobody.
+
+    Decision 031 requires every sangat person to belong to a family, so a
+    household with members cannot be removed without orphaning them: the
+    members move or go first. Carries the same privileged permission as
+    deleting a person, because it destroys an issued FAM- reference.
+    """
+    row = db.execute(
+        text("SELECT centre_id, phone_tree_file_id FROM family WHERE id = :fid"),
+        {"fid": family_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    centre_id, phone_tree_file_id = row
+    assert_centre_permission(access, "person.delete", centre_id)
+
+    members = db.execute(
+        text("SELECT COUNT(*) FROM family_sangat WHERE family_id = :fid"),
+        {"fid": family_id},
+    ).scalar_one()
+    if members:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This household still has {members} member"
+                f"{'' if members == 1 else 's'}. Move or remove them before deleting it."
+            ),
+        )
+
+    # The form is the household's own record, not a member's, so deleting the
+    # household takes it with them. Deleting it silently would lose a document
+    # the operator may not know is attached.
+    if phone_tree_file_id is not None and not phone_tree_confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="PHONE_TREE_ATTACHED",
+        )
+
+    audit_service.record_registered(
+        db,
+        action="family.delete",
+        entity_type="family",
+        entity_id=family_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="id",
+        old_value=family_id,
+        new_value=None,
+    )
+    if phone_tree_file_id is not None:
+        soft_delete_file(db, phone_tree_file_id, current_user.id, commit=False)
+    db.execute(text("DELETE FROM family WHERE id = :fid"), {"fid": family_id})
+    db.commit()
+    return {"deleted": True}
+
+
+# ---------------------------------------------------------------------------
 # GET /families
 # ---------------------------------------------------------------------------
 
@@ -2227,8 +2337,9 @@ def list_families(
     sangat_rows = db.execute(
         text(
             f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
-            f"m.first_name, m.last_name, m.mobile, "
-            f"sv.id AS sevadar_id, sv.status AS sevadar_status "
+            f"m.first_name, m.last_name, m.mobile, m.contact_preference, "
+            f"sv.id AS sevadar_id, sv.status AS sevadar_status, "
+            f"sv.photo_file_id AS photo_file_id "
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
@@ -2272,8 +2383,10 @@ def list_families(
                 first_name,
                 last_name,
                 mobile,
+                contact_preference,
                 sevadar_id,
                 sevadar_status,
+                photo_file_id,
             ) = mr
             is_sv_bool = counts_as_sevadar(sevadar_status)
             if is_sv_bool:
@@ -2285,9 +2398,11 @@ def list_families(
                     first_name=first_name,
                     last_name=last_name,
                     mobile=mobile,
+                    contact_preference=contact_preference,
                     is_sevadar=is_sv_bool,
                     sevadar_id=sevadar_id,
                     relationship=relationship,
+                    photo_url=_photo_url(photo_file_id if is_sv_bool else None, "thumbnail"),
                 )
             )
 

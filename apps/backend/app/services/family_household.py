@@ -45,9 +45,10 @@ def family_search_where_parts(
 ) -> tuple[list[str], dict]:
     """SQL WHERE fragments for family list/export search.
 
-    A family matches when every token matches its suburb (case-insensitive, AND)
-    or when one active sangat member matches every token (name + phone semantics
-    from :mod:`app.services.people_search`, AND on the same row).
+    A family matches when every token matches its suburb (case-insensitive, AND),
+    when one active sangat member matches every token (name + phone semantics
+    from :mod:`app.services.people_search`, AND on the same row), or when the
+    search looks up the household's own FAM- reference.
     """
     fragments: list[str] = []
     params: dict = {}
@@ -74,8 +75,24 @@ def family_search_where_parts(
     member_clause = " AND ".join(member_frags) if member_frags else "1=0"
     params.update(member_params)
 
+    # The household's own reference lives in external_identifier_alias rather
+    # than on the family row, and it is the number printed on a card, so an
+    # operator reading one off paper expects it to find the household. Matched
+    # on the whole search term: a reference is one token, never several.
+    ref_key = f"{prefix}ref"
+    params[ref_key] = f"%{search_term.lower()}%"
+    reference_clause = (
+        "EXISTS (SELECT 1 FROM external_identifier_alias fa_search "
+        "WHERE fa_search.entity_type = 'family' "
+        f"AND fa_search.entity_uuid = {family_alias}.id "
+        # Stored as the enum name, which is how SQLAlchemy persists it.
+        "AND fa_search.identifier_type = 'HUMAN_REF' "
+        "AND fa_search.valid_to IS NULL "
+        f"AND LOWER(fa_search.external_id) LIKE :{ref_key})"
+    )
+
     fragments.append(
-        f"(({suburb_clause}) OR EXISTS ("
+        f"(({suburb_clause}) OR {reference_clause} OR EXISTS ("
         "SELECT 1 FROM family_sangat fm_search "
         f"JOIN sangat {member_alias} ON {member_alias}.id = fm_search.sangat_id "
         f"AND {member_alias}.status = 'ACTIVE' "

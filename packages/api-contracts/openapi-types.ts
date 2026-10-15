@@ -717,6 +717,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/families/{family_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Family
+         * @description Delete a household that holds nobody.
+         *
+         *     Decision 031 requires every sangat person to belong to a family, so a
+         *     household with members cannot be removed without orphaning them: the
+         *     members move or go first. Carries the same privileged permission as
+         *     deleting a person, because it destroys an issued FAM- reference.
+         */
+        delete: operations["delete_family_api_v1_families__family_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/families/{family_id}/phone-tree": {
         parameters: {
             query?: never;
@@ -4835,6 +4860,8 @@ export interface components {
         };
         /** FamilySangatItem */
         FamilySangatItem: {
+            /** Contact Preference */
+            contact_preference?: string | null;
             /** First Name */
             first_name?: string | null;
             /** Human Ref */
@@ -4847,6 +4874,8 @@ export interface components {
             last_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** Photo Url */
+            photo_url?: string | null;
             /** Relationship */
             relationship?: string | null;
             /** Sevadar Id */
@@ -6342,6 +6371,11 @@ export interface components {
             family_id?: string | null;
             /** Family Label */
             family_label?: string | null;
+            /**
+             * Family Surnames
+             * @default []
+             */
+            family_surnames: string[];
             /** First Name */
             first_name?: string | null;
             /** Gender */
@@ -9567,6 +9601,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_family_api_v1_families__family_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Acknowledge that an attached phone-tree form will be removed */
+                phone_tree_confirmed?: boolean;
+            };
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */

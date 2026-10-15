@@ -4967,6 +4967,17 @@
       },
       "FamilySangatItem": {
         "properties": {
+          "contact_preference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Preference"
+          },
           "first_name": {
             "anyOf": [
               {
@@ -5018,6 +5029,17 @@
               }
             ],
             "title": "Mobile"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           },
           "relationship": {
             "anyOf": [
@@ -10105,6 +10127,14 @@
               }
             ],
             "title": "Family Label"
+          },
+          "family_surnames": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Family Surnames",
+            "type": "array"
           },
           "first_name": {
             "anyOf": [
@@ -19231,6 +19261,65 @@
           }
         },
         "summary": "List Family Suburbs",
+        "tags": [
+          "families"
+        ]
+      }
+    },
+    "/api/v1/families/{family_id}": {
+      "delete": {
+        "description": "Delete a household that holds nobody.\n\nDecision 031 requires every sangat person to belong to a family, so a\nhousehold with members cannot be removed without orphaning them: the\nmembers move or go first. Carries the same privileged permission as\ndeleting a person, because it destroys an issued FAM- reference.",
+        "operationId": "delete_family_api_v1_families__family_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Acknowledge that an attached phone-tree form will be removed",
+            "in": "query",
+            "name": "phone_tree_confirmed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Acknowledge that an attached phone-tree form will be removed",
+              "title": "Phone Tree Confirmed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Family Api V1 Families  Family Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Family",
         "tags": [
           "families"
         ]

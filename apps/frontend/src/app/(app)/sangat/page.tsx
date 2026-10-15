@@ -13,6 +13,7 @@ import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
 import { fileUrl } from "@/lib/api";
+import { getApiErrorDetail } from "@/lib/api-error";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
@@ -22,7 +23,9 @@ import {
   downloadFamilyListCsv,
   downloadSelectedSangatCsv,
   downloadSangatListCsv,
+  useDeleteFamily,
   useFamilies,
+  FAMILY_PHONE_TREE_ATTACHED,
   useFamilySuburbs,
   useSangats,
   SANGAT_STATUS_LABELS,
@@ -30,7 +33,13 @@ import {
   type SangatFilter,
   type SangatStatus,
 } from "@/lib/sangat-api";
-import { familyFriendlyName, householdDisplayLabel } from "@/lib/family-utils";
+import {
+  familyFriendlyName,
+  householdDisplayLabel,
+  surnamesFromMembers,
+} from "@/lib/family-utils";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 function fmtPhone(p?: string | null) {
@@ -337,7 +346,11 @@ export default function SangatPage() {
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
-              placeholder="Search name or phone…"
+              placeholder={
+                view === "households"
+                  ? "Search name, phone, suburb or FAM ID…"
+                  : "Search name or phone…"
+              }
               maxLength={100}
               value={search}
               onChange={(e) => {
@@ -561,7 +574,8 @@ export default function SangatPage() {
                       <td>
                         {(() => {
                           const household = householdDisplayLabel({
-                            surname: m.last_name,
+                            // The household's own surnames, not this person's.
+                            surname: m.family_surnames,
                             humanRef: m.family_label,
                           });
                           return household ? (
@@ -655,6 +669,40 @@ function Households({
   isError: boolean;
   onRetry: () => void;
 }) {
+  const deleteFamily = useDeleteFamily();
+  // Two-step: the first attempt is refused when a phone-tree form is attached,
+  // so the operator is told what else goes before confirming.
+  const [pendingDelete, setPendingDelete] = React.useState<{
+    id: string;
+    title: string;
+    phoneTree: boolean;
+  } | null>(null);
+
+  const removeHousehold = async (
+    familyId: string,
+    title: string,
+    phoneTreeConfirmed: boolean,
+  ) => {
+    try {
+      await withTotpStepUp(() =>
+        deleteFamily.mutateAsync({ familyId, phoneTreeConfirmed }),
+      );
+      setPendingDelete(null);
+      feedback.success(`Deleted the ${title} household`);
+    } catch (error) {
+      const detail = getApiErrorDetail(error);
+      if (detail === FAMILY_PHONE_TREE_ATTACHED) {
+        setPendingDelete({ id: familyId, title, phoneTree: true });
+        return;
+      }
+      setPendingDelete(null);
+      feedback.errorFrom(error, {
+        title: "Could not delete the household",
+        description: "Refresh the list and try again.",
+      });
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
@@ -707,17 +755,15 @@ function Households({
         </p>
       )}
       {families.map((f) => {
-        const surname = f.sangats.find((m) => m.last_name)?.last_name ?? null;
-        const title = familyFriendlyName(surname);
+        const title = familyFriendlyName(surnamesFromMembers(f.sangats));
         return (
           <div key={f.id} className="card card-pad">
             <div className="row" style={{ gap: 12, marginBottom: 12 }}>
-              <Avatar name={title} size={40} square />
               <div className="grow" style={{ flex: 1, minWidth: 0 }}>
                 <div
                   style={{
                     fontWeight: 800,
-                    fontSize: 14.5,
+                    fontSize: 17,
                     color: "var(--ink)",
                   }}
                 >
@@ -727,13 +773,39 @@ function Households({
                   {f.human_ref ? `${f.human_ref} · ` : ""}
                   {f.sangat_count} sangat person
                   {f.sangat_count === 1 ? "" : "s"}
-                  {f.suburb ? ` · ${f.suburb}` : ""}
+                  {f.suburb
+                    ? ` · ${f.suburb}${f.postcode ? ` ${f.postcode}` : ""}`
+                    : ""}
                 </div>
               </div>
               {f.sevadar_count > 0 && (
                 <Badge kind="indigo">
                   {f.sevadar_count} sevadar{f.sevadar_count === 1 ? "" : "s"}
                 </Badge>
+              )}
+              {/* Deleting a household destroys an issued FAM- reference, so it
+                  carries the same permission as deleting a person. Offered only
+                  for an empty household: Decision 031 forbids leaving anyone
+                  without one. */}
+              {f.sangat_count === 0 && (
+                <Can permission="person.delete">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Delete the ${title} household`}
+                    title="Delete household"
+                    disabled={deleteFamily.isPending}
+                    onClick={() =>
+                      setPendingDelete({
+                        id: f.id,
+                        title,
+                        phoneTree: Boolean(f.phone_tree),
+                      })
+                    }
+                  >
+                    <Icon name="trash" style={{ width: 15, height: 15 }} />
+                  </button>
+                </Can>
               )}
             </div>
             <div className="col" style={{ gap: 6 }}>
@@ -747,27 +819,37 @@ function Households({
                       gap: 9,
                       padding: "6px 0",
                       borderTop: "1px solid var(--line-soft)",
-                      alignItems: "flex-start",
+                      alignItems: "center",
                     }}
                   >
-                    <Avatar name={name} size={24} />
+                    {/* Square like the household avatar, sized to the two
+                        lines beside it and kept under the household's 40 so
+                        the card still reads household-then-members. */}
+                    <Avatar
+                      name={name}
+                      size={36}
+                      square
+                      src={fileUrl(m.photo_url)}
+                    />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <Link
                         href={`/sangat/${m.id}`}
                         style={{
                           fontSize: 13,
-                          color: "var(--ink)",
                           fontWeight: 600,
-                          textDecoration: "none",
                         }}
                       >
                         {name}
                       </Link>
-                      {m.mobile ? (
+                      {(m.mobile || m.contact_preference) && (
                         <div className="faint" style={{ fontSize: 12 }}>
-                          {fmtPhone(m.mobile)}
+                          {m.mobile ? fmtPhone(m.mobile) : null}
+                          {m.mobile && m.contact_preference ? " · " : ""}
+                          {m.contact_preference
+                            ? `Contact: ${m.contact_preference === "YES" ? "Yes" : m.contact_preference === "NO" ? "No" : "—"}`
+                            : null}
                         </div>
-                      ) : null}
+                      )}
                     </div>
                     {m.is_sevadar && (
                       <span style={{ marginLeft: "auto" }}>
@@ -778,10 +860,77 @@ function Households({
                 );
               })}
             </div>
+            {/* The form belongs to the household, so it is managed here rather
+                than only from a member's profile. */}
+            <div
+              style={{
+                marginTop: 12,
+                paddingTop: 10,
+                borderTop: "1px solid var(--line-soft)",
+              }}
+            >
+              <PhoneTreeUpload
+                familyId={f.id}
+                centreId={f.centre_id}
+                current={f.phone_tree}
+              />
+            </div>
           </div>
         );
       })}
+      <HouseholdDeleteDialog
+        pending={pendingDelete}
+        busy={deleteFamily.isPending}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={(phoneTreeConfirmed) => {
+          if (!pendingDelete) return;
+          void removeHousehold(
+            pendingDelete.id,
+            pendingDelete.title,
+            phoneTreeConfirmed,
+          );
+        }}
+      />
     </div>
+  );
+}
+
+function HouseholdDeleteDialog({
+  pending,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  pending: { id: string; title: string; phoneTree: boolean } | null;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (phoneTreeConfirmed: boolean) => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={pending !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title="Delete this household?"
+      description={
+        pending
+          ? `The ${pending.title} household holds nobody. Its household record and FAM- reference are removed for good.`
+          : ""
+      }
+      consequences={
+        pending?.phoneTree
+          ? [
+              "The attached phone-tree form is deleted with the household.",
+              "This cannot be undone.",
+            ]
+          : ["This cannot be undone."]
+      }
+      confirmLabel="Delete household"
+      destructive
+      pending={busy}
+      onConfirm={() => onConfirm(Boolean(pending?.phoneTree))}
+    />
   );
 }
 
