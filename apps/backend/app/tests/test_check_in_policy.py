@@ -351,6 +351,11 @@ def test_centre_admin_can_configure_check_in_policy(authz_client, session: Sessi
     centre, sevadar = _sevadar(session, "GATE-API")
     # A Tour has to be running for the rule to bite, so the blocked check-in
     # below exercises the policy rather than the no-Tour shortcut.
+    #
+    # The window spans a day either side because this route resolves the date
+    # through the centre's timezone, not the runner's. A single-day Tour on
+    # date.today() passes in Australian daylight and fails from mid-afternoon
+    # UTC, when the centre is already on the following day.
     event_type = EventType(code=MASTER_TOUR_EVENT_TYPE_CODE, name="Tour")
     session.add_all(
         [
@@ -359,8 +364,8 @@ def test_centre_admin_can_configure_check_in_policy(authz_client, session: Sessi
                 centre_id=centre.id,
                 event_type=event_type,
                 name="Policy Tour",
-                start_date=date.today(),
-                end_date=date.today(),
+                start_date=date.today() - timedelta(days=1),
+                end_date=date.today() + timedelta(days=1),
             ),
         ]
     )

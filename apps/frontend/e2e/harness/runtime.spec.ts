@@ -291,7 +291,7 @@ harness.describe("generic browser runtime harness", () => {
     await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
     await page.getByRole("button", { name: "Households" }).click();
     await page
-      .getByPlaceholder("Search name or phone…")
+      .getByPlaceholder("Search name, phone, suburb or FAM ID…")
       .fill("NoSuchHouseholdMatch");
     await expect(
       page.getByText("No households match your search."),
@@ -319,7 +319,7 @@ harness.describe("generic browser runtime harness", () => {
       await route.continue();
     });
     await page
-      .getByPlaceholder("Search name or phone…")
+      .getByPlaceholder("Search name, phone, suburb or FAM ID…")
       .fill("LoadingHousehold");
     await expect(page.getByText("Loading households…")).toBeVisible();
   });
@@ -349,7 +349,7 @@ harness.describe("generic browser runtime harness", () => {
         response.url().includes("/api/v1/families") &&
         response.url().includes("search=LookupFailure"),
     );
-    await page.getByPlaceholder("Search name or phone…").fill("LookupFailure");
+    await page.getByPlaceholder("Search name, phone, suburb or FAM ID…").fill("LookupFailure");
     expect(await (await failedResponse).text()).toBe("not-json");
     await expect(page.getByText("Could not load households.")).toBeVisible();
   });
