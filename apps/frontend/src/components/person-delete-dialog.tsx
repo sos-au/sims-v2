@@ -15,9 +15,11 @@ import {
   PERSON_DELETION_REASONS,
   useDeletePerson,
   usePersonDeletionPreflight,
+  useResolveDeletionReview,
   useRetryPersonDeletion,
   type PersonDeletionRequest,
 } from "@/lib/person-deletion-api";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 type Props = {
   open: boolean;
@@ -46,7 +48,23 @@ function PersonDeleteDialogContent({
   const preflight = usePersonDeletionPreflight(type, personId, open, returned);
   const deletion = useDeletePerson();
   const retry = useRetryPersonDeletion();
+  const resolveReview = useResolveDeletionReview();
+  const { isNational } = useCurrentUser();
   const data = preflight.data;
+  // Only a national administrator can clear a cross-centre duplicate handoff,
+  // and the backend records who did it, so offering the control to anyone else
+  // would produce a refusal rather than a review.
+  // getApiErrorDetail is deliberately `unknown`; only a plain string is worth
+  // showing an operator.
+  const resolveReviewDetail = getApiErrorDetail(resolveReview.error);
+  const resolveReviewError =
+    typeof resolveReviewDetail === "string" && resolveReviewDetail.trim()
+      ? resolveReviewDetail
+      : "The review could not be cleared.";
+  const pendingReviewId =
+    data?.review_request_id && data.review_request_status !== "RESOLVED"
+      ? data.review_request_id
+      : null;
   const requiresCardReturn = Boolean(
     data?.required_confirmations.includes("ID_CARDS") ||
     data?.blockers.some((item) => item.code === "RECENT_CARD_ATTENDANCE"),
@@ -148,6 +166,41 @@ function PersonDeleteDialogContent({
                     ? ` (${data.review_request_action})`
                     : ""}
                 </p>
+              )}
+              {pendingReviewId && isNational && (
+                <InlineFeedback
+                  variant="warning"
+                  title="Cross-centre duplicate review"
+                  description="This person closely matches a record at another centre. Check that record before clearing the review: deleting the wrong side loses the history that other centre relies on."
+                  action={{
+                    label: resolveReview.isPending
+                      ? "Clearing review…"
+                      : "Mark review resolved",
+                    onClick: () => {
+                      if (resolveReview.isPending) return;
+                      resolveReview.mutate(
+                        {
+                          reviewId: pendingReviewId,
+                          action: "PERSON_DELETE_REVIEW_RESOLVED",
+                        },
+                        { onSuccess: () => void preflight.refetch() },
+                      );
+                    },
+                  }}
+                />
+              )}
+              {pendingReviewId && !isNational && (
+                <p className="task8-dialog-status" role="status">
+                  A national administrator has to clear this review before the
+                  deletion can go ahead.
+                </p>
+              )}
+              {resolveReview.isError && (
+                <InlineFeedback
+                  variant="error"
+                  title="Could not clear the review"
+                  description={resolveReviewError}
+                />
               )}
               {data.required_confirmations.map((confirmation) => (
                 <label className="task8-check-row" key={confirmation}>

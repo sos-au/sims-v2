@@ -144,7 +144,7 @@ export default function CertificateReportPage() {
           <Link
             href="/reports"
             className="row"
-            style={{ gap: 6, fontSize: 12.5, color: "var(--ink-mute)" }}
+            style={{ gap: 6, fontSize: 12.5 }}
           >
             <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
           </Link>

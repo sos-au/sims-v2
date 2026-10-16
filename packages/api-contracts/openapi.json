@@ -4714,6 +4714,102 @@
         "title": "EventUpdate",
         "type": "object"
       },
+      "FamilyAddressRead": {
+        "description": "The household's address after a write. The list carries everything else.",
+        "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "FamilyAddressRead",
+        "type": "object"
+      },
+      "FamilyAddressUpdate": {
+        "description": "Household address. Suburb and state are validated against the catalogue.",
+        "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AustralianState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suburb": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Suburb",
+            "type": "string"
+          }
+        },
+        "required": [
+          "suburb"
+        ],
+        "title": "FamilyAddressUpdate",
+        "type": "object"
+      },
       "FamilyAssign": {
         "description": "Assign a sangat person to a family.\n\nJoin an existing family with ``family_id``, or create a new household with\nrequired ``suburb`` (optional state/postcode/comments). A person always\nbelongs to exactly one family after this call (Decision 031).",
         "oneOf": [
@@ -4883,6 +4979,17 @@
             ],
             "title": "Centre Id"
           },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
           "human_ref": {
             "anyOf": [
               {
@@ -4967,6 +5074,17 @@
       },
       "FamilySangatItem": {
         "properties": {
+          "contact_preference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Preference"
+          },
           "first_name": {
             "anyOf": [
               {
@@ -5018,6 +5136,17 @@
               }
             ],
             "title": "Mobile"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           },
           "relationship": {
             "anyOf": [
@@ -10105,6 +10234,14 @@
               }
             ],
             "title": "Family Label"
+          },
+          "family_surnames": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Family Surnames",
+            "type": "array"
           },
           "first_name": {
             "anyOf": [
@@ -19231,6 +19368,157 @@
           }
         },
         "summary": "List Family Suburbs",
+        "tags": [
+          "families"
+        ]
+      }
+    },
+    "/api/v1/families/{family_id}": {
+      "delete": {
+        "description": "Delete a household that holds nobody.\n\nDecision 031 requires every sangat person to belong to a family, so a\nhousehold with members cannot be removed without orphaning them: the\nmembers move or go first. Carries the same privileged permission as\ndeleting a person, because it destroys an issued FAM- reference.",
+        "operationId": "delete_family_api_v1_families__family_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Acknowledge that an attached phone-tree form will be removed",
+            "in": "query",
+            "name": "phone_tree_confirmed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Acknowledge that an attached phone-tree form will be removed",
+              "title": "Phone Tree Confirmed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Family Api V1 Families  Family Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Family",
+        "tags": [
+          "families"
+        ]
+      },
+      "get": {
+        "description": "One household with its members, so a detail view need not filter a list.\n\nDeclared after the literal /export and /suburbs paths: FastAPI matches in\ndeclaration order, so a leading {family_id} would swallow both.",
+        "operationId": "get_family_api_v1_families__family_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Family",
+        "tags": [
+          "families"
+        ]
+      },
+      "patch": {
+        "description": "Correct a household's address in place.\n\nDecision 031 made the address family-owned and deferred this edit, leaving\noperators to mint a replacement household and move everyone across. That\nloses the household's own history and its FAM- reference for what is\nusually a typo, so the address is editable here. The postcode follows the\ncatalogue rather than being typed, so it cannot drift from the suburb.",
+        "operationId": "update_family_address_api_v1_families__family_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyAddressUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyAddressRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Family Address",
         "tags": [
           "families"
         ]

@@ -41,7 +41,7 @@ import {
   familyItemFromSangat,
   familyOptionLabel,
   householdDisplayLabel,
-  surnameFromMembers,
+  surnamesFromMembers,
 } from "@/lib/family-utils";
 
 const inputStyle: React.CSSProperties = {
@@ -189,7 +189,7 @@ function EditSangatForm({
     }));
 
   const householdLabel = householdDisplayLabel({
-    surname: surnameFromMembers([
+    surname: surnamesFromMembers([
       { last_name: form.last_name ?? sangat.last_name },
       ...sangat.household,
     ]),

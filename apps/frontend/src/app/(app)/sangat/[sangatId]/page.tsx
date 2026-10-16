@@ -20,7 +20,7 @@ import { SANGAT_STATUS_LABELS } from "@/lib/sangat-api";
 import {
   familyItemFromSangat,
   householdDisplayLabel,
-  surnameFromMembers,
+  surnamesFromMembers,
 } from "@/lib/family-utils";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import PersonDeleteDialog from "@/components/person-delete-dialog";
@@ -105,7 +105,7 @@ export default function SangatProfilePage() {
 
   const name = fullName(m.first_name, m.last_name, m.middle_name);
   const householdLabel = householdDisplayLabel({
-    surname: surnameFromMembers([{ last_name: m.last_name }, ...m.household]),
+    surname: surnamesFromMembers([{ last_name: m.last_name }, ...m.household]),
     humanRef: m.family_label,
   });
 

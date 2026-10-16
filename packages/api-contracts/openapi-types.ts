@@ -717,6 +717,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/families/{family_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Family
+         * @description One household with its members, so a detail view need not filter a list.
+         *
+         *     Declared after the literal /export and /suburbs paths: FastAPI matches in
+         *     declaration order, so a leading {family_id} would swallow both.
+         */
+        get: operations["get_family_api_v1_families__family_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Family
+         * @description Delete a household that holds nobody.
+         *
+         *     Decision 031 requires every sangat person to belong to a family, so a
+         *     household with members cannot be removed without orphaning them: the
+         *     members move or go first. Carries the same privileged permission as
+         *     deleting a person, because it destroys an issued FAM- reference.
+         */
+        delete: operations["delete_family_api_v1_families__family_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Family Address
+         * @description Correct a household's address in place.
+         *
+         *     Decision 031 made the address family-owned and deferred this edit, leaving
+         *     operators to mint a replacement household and move everyone across. That
+         *     loses the household's own history and its FAM- reference for what is
+         *     usually a typo, so the address is editable here. The postcode follows the
+         *     catalogue rather than being typed, so it cannot drift from the suburb.
+         */
+        patch: operations["update_family_address_api_v1_families__family_id__patch"];
+        trace?: never;
+    };
     "/api/v1/families/{family_id}/phone-tree": {
         parameters: {
             query?: never;
@@ -4764,6 +4806,33 @@ export interface components {
             start_date?: string | null;
         };
         /**
+         * FamilyAddressRead
+         * @description The household's address after a write. The list carries everything else.
+         */
+        FamilyAddressRead: {
+            /** Comments */
+            comments?: string | null;
+            /** Id */
+            id: string;
+            /** Postcode */
+            postcode?: string | null;
+            /** State */
+            state?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /**
+         * FamilyAddressUpdate
+         * @description Household address. Suburb and state are validated against the catalogue.
+         */
+        FamilyAddressUpdate: {
+            /** Comments */
+            comments?: string | null;
+            state?: components["schemas"]["AustralianState"] | null;
+            /** Suburb */
+            suburb: string;
+        };
+        /**
          * FamilyAssign
          * @description Assign a sangat person to a family.
          *
@@ -4813,6 +4882,8 @@ export interface components {
         FamilyItem: {
             /** Centre Id */
             centre_id?: string | null;
+            /** Comments */
+            comments?: string | null;
             /** Human Ref */
             human_ref?: string | null;
             /** Id */
@@ -4835,6 +4906,8 @@ export interface components {
         };
         /** FamilySangatItem */
         FamilySangatItem: {
+            /** Contact Preference */
+            contact_preference?: string | null;
             /** First Name */
             first_name?: string | null;
             /** Human Ref */
@@ -4847,6 +4920,8 @@ export interface components {
             last_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** Photo Url */
+            photo_url?: string | null;
             /** Relationship */
             relationship?: string | null;
             /** Sevadar Id */
@@ -6342,6 +6417,11 @@ export interface components {
             family_id?: string | null;
             /** Family Label */
             family_label?: string | null;
+            /**
+             * Family Surnames
+             * @default []
+             */
+            family_surnames: string[];
             /** First Name */
             first_name?: string | null;
             /** Gender */
@@ -9567,6 +9647,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_family_api_v1_families__family_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_family_api_v1_families__family_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Acknowledge that an attached phone-tree form will be removed */
+                phone_tree_confirmed?: boolean;
+            };
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_family_address_api_v1_families__family_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyAddressUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyAddressRead"];
                 };
             };
             /** @description Validation Error */

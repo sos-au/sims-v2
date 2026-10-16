@@ -6,7 +6,8 @@
  * the profile on save.
  *
  * Covers every editable part of the profile:
- *  - Personal details (incl. suburb)
+ *  - Personal details (household suburb is shown read-only: it belongs to
+ *    the family, not the person)
  *  - Sevadar details (occupations, status, initiation, induction, comments)
  *  - Parent and other emergency contacts (normalised to emergency contacts)
  *  - Languages       (multi-select controls, sent as language_ids)
@@ -58,6 +59,15 @@ const inputStyle: React.CSSProperties = {
   background: "var(--surface)",
   outline: "none",
   width: "100%",
+};
+
+const readOnlyInputStyle: React.CSSProperties = {
+  ...inputStyle,
+  background: "var(--paper-2)",
+  color: "var(--ink-faint)",
+  border: "1px solid var(--line)",
+  cursor: "default",
+  opacity: 0.9,
 };
 
 /** One editable certificate row in local form state. */
@@ -377,6 +387,10 @@ function EditSevadarForm({
     }
     const payload: SevadarUpdate = {
       ...form,
+      // The suburb belongs to the household, not this person (Decision 031),
+      // so it is shown read-only and never sent: writing it here would move
+      // the whole household's address from one member's form.
+      suburb: undefined,
       title: form.title || null,
       language_ids: langIds,
       certificates: certs
@@ -584,11 +598,14 @@ function EditSevadarForm({
               onChange={(e) => set("email", e.target.value)}
             />
           </Field>
-          <Field label="Suburb">
+          <Field label="Household suburb">
             <input
-              style={inputStyle}
+              className="input-readonly"
+              style={readOnlyInputStyle}
               value={form.suburb ?? ""}
-              onChange={(e) => set("suburb", e.target.value)}
+              readOnly
+              tabIndex={-1}
+              aria-label="Household suburb"
             />
           </Field>
           <div>

@@ -79,6 +79,21 @@ export async function retryPersonDeletion(operationId: string) {
   await api.post(`/api/v1/person-deletion/operations/${operationId}/retry`);
 }
 
+export const DELETION_REVIEW_ACTIONS = [
+  "PERSON_DELETE_REVIEW_RESOLVED",
+  "PERSON_DELETE_APPROVED",
+] as const;
+export type DeletionReviewAction = (typeof DELETION_REVIEW_ACTIONS)[number];
+
+export async function resolveDeletionReview(
+  reviewId: string,
+  action: DeletionReviewAction,
+) {
+  await api.post(`/api/v1/person-deletion/reviews/${reviewId}/resolve`, {
+    action,
+  });
+}
+
 export function usePersonDeletionPreflight(
   type: "SANGAT" | "SEVADAR",
   id: string,
@@ -103,6 +118,18 @@ export function useDeletePerson() {
       id: string;
       request: PersonDeletionRequest;
     }) => deletePerson(type, id, request),
+  });
+}
+
+export function useResolveDeletionReview() {
+  return useMutation({
+    mutationFn: ({
+      reviewId,
+      action,
+    }: {
+      reviewId: string;
+      action: DeletionReviewAction;
+    }) => resolveDeletionReview(reviewId, action),
   });
 }
 

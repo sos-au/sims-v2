@@ -60,6 +60,10 @@ vi.mock("@/lib/sangat-api", () => ({
   downloadFamilyListCsv: vi.fn(),
   downloadSelectedSangatCsv: vi.fn(),
   downloadSangatListCsv: vi.fn(),
+  FAMILY_PHONE_TREE_ATTACHED: "PHONE_TREE_ATTACHED",
+  useDeleteFamily: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUploadFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteFamilyPhoneTree: () => ({ mutate: vi.fn(), isPending: false }),
   SANGAT_STATUS_LABELS: { ACTIVE: "Active" },
   SANGAT_STATUS_OPTIONS: [{ value: "ACTIVE", label: "Active" }],
   useFamilies: () => ({

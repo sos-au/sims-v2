@@ -296,6 +296,87 @@ export async function deleteFamilyPhoneTree(
   return data;
 }
 
+export const FAMILY_PHONE_TREE_ATTACHED = "PHONE_TREE_ATTACHED";
+
+/** Delete an empty household. Members must be moved or removed first.
+ *
+ * Rejects with 409 and detail PHONE_TREE_ATTACHED when a phone-tree form is
+ * still attached, so the caller can warn before passing phoneTreeConfirmed.
+ */
+export async function deleteFamily(
+  familyId: string,
+  phoneTreeConfirmed = false,
+): Promise<{ deleted: boolean }> {
+  const { data } = await api.delete<{ deleted: boolean }>(
+    `/api/v1/families/${familyId}`,
+    phoneTreeConfirmed ? { params: { phone_tree_confirmed: true } } : undefined,
+  );
+  return data;
+}
+
+/** One household with its members, for the household detail page. */
+export function useFamily(familyId: string | null) {
+  return useQuery({
+    queryKey: ["family", familyId],
+    enabled: !!familyId,
+    queryFn: async () => {
+      const { data } = await api.get<FamilyItem>(
+        `/api/v1/families/${familyId}`,
+      );
+      return data;
+    },
+  });
+}
+
+export type FamilyAddressUpdate = {
+  suburb: string;
+  state?: string | null;
+  comments?: string | null;
+};
+
+/** Correct a household's address. The postcode follows the suburb catalogue. */
+export async function updateFamilyAddress(
+  familyId: string,
+  body: FamilyAddressUpdate,
+) {
+  const { data } = await api.patch(`/api/v1/families/${familyId}`, body);
+  return data;
+}
+
+export function useUpdateFamilyAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      familyId,
+      body,
+    }: {
+      familyId: string;
+      body: FamilyAddressUpdate;
+    }) => updateFamilyAddress(familyId, body),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: ["family", variables.familyId] });
+      qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+    },
+  });
+}
+
+export function useDeleteFamily() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      familyId,
+      phoneTreeConfirmed,
+    }: {
+      familyId: string;
+      phoneTreeConfirmed?: boolean;
+    }) => deleteFamily(familyId, phoneTreeConfirmed),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+    },
+  });
+}
+
 export function useUploadFamilyPhoneTree(
   familyId: string | null,
   sangatId?: string,

@@ -41,6 +41,7 @@ from app.api.deps import (
     assert_centre_access,
     assert_centre_permission,
     require_permission,
+    require_privileged_permission,
     require_totp_assurance,
 )
 from app.api.validation import reject_null, require_text
@@ -106,6 +107,7 @@ from app.services.sangat_list_export import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.suburb_validation import validate_suburb
 
 router = APIRouter(prefix="/sangat", tags=["sangat"])
 logger = logging.getLogger(__name__)
@@ -129,6 +131,9 @@ class SangatListItem(SQLModel):
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
     family_label: Optional[str] = None  # the family's canonical human reference
+    # Every distinct surname in the household, so a list row can name the
+    # household rather than repeating this person's own surname.
+    family_surnames: list[str] = []
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
 
@@ -359,9 +364,13 @@ class FamilySangatItem(SQLModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     mobile: Optional[str] = None
+    contact_preference: Optional[str] = None
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     relationship: Optional[str] = None
+    # Photos hang off the sevadar record, so only a member who is one has a
+    # picture; everyone else falls back to initials.
+    photo_url: Optional[str] = None
 
 
 class FamilyItem(SQLModel):
@@ -370,6 +379,7 @@ class FamilyItem(SQLModel):
     suburb: Optional[str] = None
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
+    comments: Optional[str] = None
     centre_id: Optional[str] = None
     sangat_count: int
     sevadar_count: int
@@ -830,6 +840,31 @@ def list_sangats(
         entity_uuids=[value[0] for value in sangat_family.values()],
     )
 
+    # A household can hold more than one surname, and the row has to name the
+    # household rather than this person. Ordered by name so the title is stable
+    # between requests, and de-duplicated case-insensitively because the same
+    # family is often entered with inconsistent capitalisation.
+    family_ids = sorted({value[0] for value in sangat_family.values() if value[0]})
+    family_surnames: dict[str, list[str]] = {}
+    if family_ids:
+        keyed = {f"fid{index}": family_id for index, family_id in enumerate(family_ids)}
+        surname_rows = db.execute(
+            text(
+                "SELECT fm.family_id, m.last_name FROM family_sangat fm "
+                "JOIN sangat m ON m.id = fm.sangat_id "
+                f"WHERE fm.family_id IN ({','.join(f':{key}' for key in keyed)}) "
+                "ORDER BY fm.family_id, m.last_name"
+            ),
+            keyed,
+        ).all()
+        for row_family_id, row_last_name in surname_rows:
+            name = (row_last_name or "").strip()
+            if not name:
+                continue
+            names = family_surnames.setdefault(row_family_id, [])
+            if not any(existing.casefold() == name.casefold() for existing in names):
+                names.append(name)
+
     # Batch-load current Sevadar photo file id for all returned people
     photo_rows = db.execute(
         text(
@@ -878,6 +913,7 @@ def list_sangats(
                 seva_area=seva_area,
                 family_id=family_id,
                 family_label=family_label,
+                family_surnames=family_surnames.get(family_id, []) if family_id else [],
                 photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None, "thumbnail"),
             )
         )
@@ -1994,6 +2030,185 @@ def delete_family_phone_tree(
     return {"deleted": True}
 
 
+class FamilyAddressUpdate(SQLModel):
+    """Household address. Suburb and state are validated against the catalogue."""
+
+    suburb: str = Field(min_length=1, max_length=100)
+    state: Optional[AustralianState] = None
+    comments: Optional[str] = Field(default=None, max_length=2000)
+
+
+class FamilyAddressRead(SQLModel):
+    """The household's address after a write. The list carries everything else."""
+
+    id: str
+    suburb: Optional[str] = None
+    state: Optional[str] = None
+    postcode: Optional[str] = None
+    comments: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# PATCH /families/{id}
+# ---------------------------------------------------------------------------
+
+
+@families_router.patch(
+    "/{family_id}",
+    response_model=FamilyAddressRead,
+    dependencies=[Depends(require_permission("sangat.write"))],
+)
+def update_family_address(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    family_id: str,
+    body: FamilyAddressUpdate,
+) -> FamilyAddressRead:
+    """Correct a household's address in place.
+
+    Decision 031 made the address family-owned and deferred this edit, leaving
+    operators to mint a replacement household and move everyone across. That
+    loses the household's own history and its FAM- reference for what is
+    usually a typo, so the address is editable here. The postcode follows the
+    catalogue rather than being typed, so it cannot drift from the suburb.
+    """
+    row = db.execute(
+        text("SELECT centre_id, suburb, state, postcode, comments FROM family WHERE id = :fid"),
+        {"fid": family_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    centre_id, old_suburb, old_state, old_postcode, old_comments = row
+    assert_centre_permission(access, "sangat.write", centre_id)
+
+    # An unspecified state keeps the household's own, so correcting a suburb
+    # spelling does not silently move the household interstate.
+    state_value = body.state.value if body.state else old_state
+    canonical = validate_suburb(db, suburb=body.suburb, state=state_value)
+
+    db.execute(
+        text(
+            "UPDATE family SET suburb = :suburb, state = :state, postcode = :postcode, "
+            "comments = :comments, updated_by = :actor, updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = :fid"
+        ),
+        {
+            "suburb": canonical.name,
+            "state": canonical.state,
+            "postcode": canonical.postcode,
+            "comments": body.comments if body.comments is not None else old_comments,
+            "actor": current_user.id,
+            "fid": family_id,
+        },
+    )
+    audit_service.record_field_changes(
+        db,
+        entity_type="family",
+        entity_id=family_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        before={
+            "suburb": old_suburb,
+            "state": old_state,
+            "postcode": old_postcode,
+            "comments": old_comments,
+        },
+        after={
+            "suburb": canonical.name,
+            "state": canonical.state,
+            "postcode": canonical.postcode,
+            "comments": body.comments if body.comments is not None else old_comments,
+        },
+        action="family.update",
+    )
+    db.commit()
+    return FamilyAddressRead(
+        id=family_id,
+        suburb=canonical.name,
+        state=canonical.state,
+        postcode=canonical.postcode,
+        comments=body.comments if body.comments is not None else old_comments,
+    )
+
+
+# ---------------------------------------------------------------------------
+# DELETE /families/{id}
+# ---------------------------------------------------------------------------
+
+
+@families_router.delete(
+    "/{family_id}",
+    dependencies=[Depends(require_privileged_permission("person.delete"))],
+)
+def delete_family(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    family_id: str,
+    phone_tree_confirmed: bool = Query(
+        default=False,
+        description="Acknowledge that an attached phone-tree form will be removed",
+    ),
+) -> dict[str, bool]:
+    """Delete a household that holds nobody.
+
+    Decision 031 requires every sangat person to belong to a family, so a
+    household with members cannot be removed without orphaning them: the
+    members move or go first. Carries the same privileged permission as
+    deleting a person, because it destroys an issued FAM- reference.
+    """
+    row = db.execute(
+        text("SELECT centre_id, phone_tree_file_id FROM family WHERE id = :fid"),
+        {"fid": family_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    centre_id, phone_tree_file_id = row
+    assert_centre_permission(access, "person.delete", centre_id)
+
+    members = db.execute(
+        text("SELECT COUNT(*) FROM family_sangat WHERE family_id = :fid"),
+        {"fid": family_id},
+    ).scalar_one()
+    if members:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This household still has {members} member"
+                f"{'' if members == 1 else 's'}. Move or remove them before deleting it."
+            ),
+        )
+
+    # The form is the household's own record, not a member's, so deleting the
+    # household takes it with them. Deleting it silently would lose a document
+    # the operator may not know is attached.
+    if phone_tree_file_id is not None and not phone_tree_confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="PHONE_TREE_ATTACHED",
+        )
+
+    audit_service.record_registered(
+        db,
+        action="family.delete",
+        entity_type="family",
+        entity_id=family_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="id",
+        old_value=family_id,
+        new_value=None,
+    )
+    if phone_tree_file_id is not None:
+        soft_delete_file(db, phone_tree_file_id, current_user.id, commit=False)
+    db.execute(text("DELETE FROM family WHERE id = :fid"), {"fid": family_id})
+    db.commit()
+    return {"deleted": True}
+
+
 # ---------------------------------------------------------------------------
 # GET /families
 # ---------------------------------------------------------------------------
@@ -2146,6 +2361,164 @@ def list_family_suburbs(
     return [str(row[0]) for row in rows if row[0]]
 
 
+def _build_family_items(db, family_rows: list) -> list[FamilyItem]:
+    """Assemble FamilyItem rows for a set of family records.
+
+    Shared by the list and the single-household read so both carry the same
+    members, references, counts and phone-tree form.
+    """
+    if not family_rows:
+        return []
+
+    family_ids = [r[0] for r in family_rows]
+    family_refs = current_human_references(
+        db,
+        entity_type="family",
+        entity_uuids=family_ids,
+    )
+    phone_tree_files = _phone_tree_reads(
+        db,
+        [row[6] for row in family_rows if row[6]],
+    )
+    placeholders = ",".join(f"'{fid}'" for fid in family_ids)
+
+    # Batch-load all family_sangat rows with name, phone, and sevadar link
+    sangat_rows = db.execute(
+        text(
+            f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
+            f"m.first_name, m.last_name, m.mobile, m.contact_preference, "
+            f"sv.id AS sevadar_id, sv.status AS sevadar_status, "
+            f"sv.photo_file_id AS photo_file_id "
+            f"FROM family_sangat fm "
+            f"JOIN family f ON f.id = fm.family_id "
+            f"JOIN sangat m ON m.id = fm.sangat_id "
+            f"AND m.centre_id = f.centre_id "
+            f"AND m.status = 'ACTIVE' "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
+            f"WHERE fm.family_id IN ({placeholders}) "
+            f"ORDER BY fm.family_id, m.last_name, m.first_name"
+        )
+    ).all()
+    sangat_refs = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=[row[1] for row in sangat_rows],
+    )
+
+    # Group by family_id
+    family_sangats_map: dict[str, list] = {fid: [] for fid in family_ids}
+    for mr in sangat_rows:
+        fid = mr[0]
+        if fid in family_sangats_map:
+            family_sangats_map[fid].append(mr)
+
+    result: list[FamilyItem] = []
+    for frow in family_rows:
+        (
+            fid,
+            suburb,
+            state_raw,
+            postcode,
+            comments,
+            f_centre_id,
+            phone_tree_file_id,
+        ) = frow
+        sangats_data = family_sangats_map.get(fid, [])
+
+        try:
+            state = AustralianState(state_raw) if state_raw else None
+        except ValueError:
+            state = None
+
+        sangat_list: list[FamilySangatItem] = []
+        sevadar_count = 0
+        for mr in sangats_data:
+            (
+                _,
+                sangat_id,
+                relationship,
+                first_name,
+                last_name,
+                mobile,
+                contact_preference,
+                sevadar_id,
+                sevadar_status,
+                photo_file_id,
+            ) = mr
+            is_sv_bool = counts_as_sevadar(sevadar_status)
+            if is_sv_bool:
+                sevadar_count += 1
+            sangat_list.append(
+                FamilySangatItem(
+                    id=sangat_id,
+                    human_ref=sangat_refs.get(sangat_id),
+                    first_name=first_name,
+                    last_name=last_name,
+                    mobile=mobile,
+                    contact_preference=contact_preference,
+                    is_sevadar=is_sv_bool,
+                    sevadar_id=sevadar_id,
+                    relationship=relationship,
+                    photo_url=_photo_url(photo_file_id if is_sv_bool else None, "thumbnail"),
+                )
+            )
+
+        result.append(
+            FamilyItem(
+                id=fid,
+                human_ref=family_refs.get(fid),
+                suburb=suburb,
+                state=state,
+                postcode=postcode,
+                comments=comments,
+                centre_id=f_centre_id,
+                sangat_count=len(sangat_list),
+                sevadar_count=sevadar_count,
+                sangats=sangat_list,
+                phone_tree=phone_tree_files.get(phone_tree_file_id),
+            )
+        )
+
+    return result
+
+
+# ---------------------------------------------------------------------------
+# GET /families/{id}
+# ---------------------------------------------------------------------------
+
+
+@families_router.get(
+    "/{family_id}",
+    response_model=FamilyItem,
+    dependencies=[Depends(require_permission("sangat.read"))],
+)
+def get_family(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    family_id: str,
+) -> FamilyItem:
+    """One household with its members, so a detail view need not filter a list.
+
+    Declared after the literal /export and /suburbs paths: FastAPI matches in
+    declaration order, so a leading {family_id} would swallow both.
+    """
+    row = db.execute(
+        text(
+            "SELECT id, suburb, state, postcode, comments, centre_id, "
+            "phone_tree_file_id FROM family WHERE id = :fid"
+        ),
+        {"fid": family_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    assert_centre_access(access, row[5])
+    items = _build_family_items(db, [tuple(row)])
+    if not items:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    return items[0]
+
+
 @families_router.get(
     "",
     response_model=list[FamilyItem],
@@ -2198,8 +2571,8 @@ def list_families(
 
     family_rows = db.execute(
         text(
-            f"SELECT f.id, f.suburb, f.state, f.postcode, f.centre_id, "
-            f"f.phone_tree_file_id "
+            f"SELECT f.id, f.suburb, f.state, f.postcode, f.comments, "
+            f"f.centre_id, f.phone_tree_file_id "
             f"FROM family f "
             f"{where_sql} "
             f"ORDER BY f.suburb, f.id"
@@ -2208,102 +2581,4 @@ def list_families(
         params,
     ).all()
 
-    if not family_rows:
-        return []
-
-    family_ids = [r[0] for r in family_rows]
-    family_refs = current_human_references(
-        db,
-        entity_type="family",
-        entity_uuids=family_ids,
-    )
-    phone_tree_files = _phone_tree_reads(
-        db,
-        [row[5] for row in family_rows if row[5]],
-    )
-    placeholders = ",".join(f"'{fid}'" for fid in family_ids)
-
-    # Batch-load all family_sangat rows with name, phone, and sevadar link
-    sangat_rows = db.execute(
-        text(
-            f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
-            f"m.first_name, m.last_name, m.mobile, "
-            f"sv.id AS sevadar_id, sv.status AS sevadar_status "
-            f"FROM family_sangat fm "
-            f"JOIN family f ON f.id = fm.family_id "
-            f"JOIN sangat m ON m.id = fm.sangat_id "
-            f"AND m.centre_id = f.centre_id "
-            f"AND m.status = 'ACTIVE' "
-            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
-            f"WHERE fm.family_id IN ({placeholders}) "
-            f"ORDER BY fm.family_id, m.last_name, m.first_name"
-        )
-    ).all()
-    sangat_refs = current_human_references(
-        db,
-        entity_type="sangat",
-        entity_uuids=[row[1] for row in sangat_rows],
-    )
-
-    # Group by family_id
-    family_sangats_map: dict[str, list] = {fid: [] for fid in family_ids}
-    for mr in sangat_rows:
-        fid = mr[0]
-        if fid in family_sangats_map:
-            family_sangats_map[fid].append(mr)
-
-    result: list[FamilyItem] = []
-    for frow in family_rows:
-        fid, suburb, state_raw, postcode, f_centre_id, phone_tree_file_id = frow
-        sangats_data = family_sangats_map.get(fid, [])
-
-        try:
-            state = AustralianState(state_raw) if state_raw else None
-        except ValueError:
-            state = None
-
-        sangat_list: list[FamilySangatItem] = []
-        sevadar_count = 0
-        for mr in sangats_data:
-            (
-                _,
-                sangat_id,
-                relationship,
-                first_name,
-                last_name,
-                mobile,
-                sevadar_id,
-                sevadar_status,
-            ) = mr
-            is_sv_bool = counts_as_sevadar(sevadar_status)
-            if is_sv_bool:
-                sevadar_count += 1
-            sangat_list.append(
-                FamilySangatItem(
-                    id=sangat_id,
-                    human_ref=sangat_refs.get(sangat_id),
-                    first_name=first_name,
-                    last_name=last_name,
-                    mobile=mobile,
-                    is_sevadar=is_sv_bool,
-                    sevadar_id=sevadar_id,
-                    relationship=relationship,
-                )
-            )
-
-        result.append(
-            FamilyItem(
-                id=fid,
-                human_ref=family_refs.get(fid),
-                suburb=suburb,
-                state=state,
-                postcode=postcode,
-                centre_id=f_centre_id,
-                sangat_count=len(sangat_list),
-                sevadar_count=sevadar_count,
-                sangats=sangat_list,
-                phone_tree=phone_tree_files.get(phone_tree_file_id),
-            )
-        )
-
-    return result
+    return _build_family_items(db, family_rows)
