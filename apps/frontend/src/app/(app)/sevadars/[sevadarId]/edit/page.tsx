@@ -153,6 +153,11 @@ function Toggle({
         cursor: "pointer",
         padding: "10px 12px",
         borderRadius: 10,
+        // Contains the visually hidden checkbox below. Without it the absolute
+        // input resolves against an ancestor, and focusing it on click makes
+        // the browser scroll that position into view — which jumped the page
+        // hundreds of pixels into empty space.
+        position: "relative",
         border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
         background: checked ? "var(--indigo-tint2)" : "var(--surface)",
         boxSizing: "border-box",
@@ -222,6 +227,7 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     first_name: sevadar.first_name ?? "",
     title: sevadar.title ? (sevadar.title as Title) : null,
     middle_name: sevadar.middle_name ?? "",
+    preferred_name: sevadar.preferred_name ?? "",
     last_name: sevadar.last_name ?? "",
     gender: (sevadar.gender ?? "") as Gender,
     mobile: sevadar.mobile ?? "",
@@ -236,6 +242,7 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     is_initiated: sevadar.is_initiated ?? false,
     induction_completed: sevadar.induction_completed ?? false,
     induction_completed_at: sevadar.induction_completed_at ?? null,
+    on_waitlist: sevadar.on_waitlist ?? false,
     current_occupation: sevadar.current_occupation ?? "",
     relevant_experience_yrs: sevadar.relevant_experience_yrs ?? null,
     general_comments: sevadar.general_comments ?? "",
@@ -319,6 +326,9 @@ function EditSevadarForm({
       ? Number(getTodayIsoDate(displayTimeZone).slice(0, 4)) - form.birth_year
       : null;
   const isUnder14 = age != null && age < 14;
+  // Joining the waitlist converts a sevadar with no active seva to Pipeline,
+  // so the status the form could otherwise submit would be discarded.
+  const waitlistForcesPipeline = !!form.on_waitlist && !s.current_seva;
   const parentRequired = isUnder14 && form.status === "Active";
   const showParentContacts =
     isUnder14 || parentContacts.some((row) => hasContactContent(row));
@@ -553,6 +563,15 @@ function EditSevadarForm({
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
+          <Field label="Preferred name">
+            <input
+              style={inputStyle}
+              value={form.preferred_name ?? ""}
+              maxLength={100}
+              placeholder="What they are called, if different"
+              onChange={(e) => set("preferred_name", e.target.value)}
+            />
+          </Field>
           <Field label="Gender" required>
             <select
               style={inputStyle}
@@ -563,19 +582,6 @@ function EditSevadarForm({
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
             </select>
-          </Field>
-          <Field label="Birth year" required>
-            <input
-              style={inputStyle}
-              type="number"
-              value={form.birth_year ?? ""}
-              onChange={(e) =>
-                set(
-                  "birth_year",
-                  e.target.value ? Number(e.target.value) : null,
-                )
-              }
-            />
           </Field>
           <Field label="Mobile" required>
             <input
@@ -596,6 +602,19 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.email ?? ""}
               onChange={(e) => set("email", e.target.value)}
+            />
+          </Field>
+          <Field label="Birth year" required>
+            <input
+              style={inputStyle}
+              type="number"
+              value={form.birth_year ?? ""}
+              onChange={(e) =>
+                set(
+                  "birth_year",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
             />
           </Field>
           <Field label="Household suburb">
@@ -714,6 +733,7 @@ function EditSevadarForm({
             <select
               style={inputStyle}
               value={form.status ?? "Pipeline"}
+              disabled={waitlistForcesPipeline}
               onChange={(e) => set("status", e.target.value)}
               aria-invalid={statusError ? true : undefined}
               aria-describedby={
@@ -727,6 +747,11 @@ function EditSevadarForm({
               <option value="Closed">Closed</option>
               <option value="Blocked">Blocked</option>
             </select>
+            {waitlistForcesPipeline && (
+              <p className="faint" style={{ fontSize: 12, marginTop: 4 }}>
+                Held at Pipeline while they are on the seva waitlist.
+              </p>
+            )}
             {statusError && (
               <p
                 id="sevadar-status-error"
@@ -774,16 +799,17 @@ function EditSevadarForm({
             marginTop: 16,
           }}
         >
-          <Toggle
-            label="Induction completed"
-            checked={!!form.induction_completed}
-            onChange={(v) => set("induction_completed", v)}
-            style={{ width: "100%" }}
-          />
-        </div>
-
-        {form.induction_completed && (
-          <div style={{ marginTop: 12, maxWidth: 220 }}>
+          {/* The toggle sits level with the date input beside it, which
+              carries a label above itself. */}
+          <div style={{ alignSelf: "end", width: "100%" }}>
+            <Toggle
+              label="Induction completed"
+              checked={!!form.induction_completed}
+              onChange={(v) => set("induction_completed", v)}
+              style={{ width: "100%" }}
+            />
+          </div>
+          {form.induction_completed && (
             <Field label="Induction completed on">
               <input
                 type="date"
@@ -794,8 +820,25 @@ function EditSevadarForm({
                 }
               />
             </Field>
-          </div>
-        )}
+          )}
+        </div>
+
+        <div style={{ marginTop: 16 }}>
+          <Toggle
+            label="On the seva waitlist"
+            checked={!!form.on_waitlist}
+            onChange={(v) => {
+              set("on_waitlist", v);
+              if (v && !s.current_seva) set("status", "Pipeline");
+            }}
+            style={{ width: "100%" }}
+          />
+          <p className="faint" style={{ fontSize: 12.5, marginTop: 6 }}>
+            Places them on the Satsang seva waitlist. Someone with no active
+            seva is held at Pipeline; someone with active seva keeps their
+            status.
+          </p>
+        </div>
 
         <div style={{ marginTop: 16 }}>
           <Field label="General comments">

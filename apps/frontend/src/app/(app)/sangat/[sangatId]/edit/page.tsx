@@ -403,6 +403,15 @@ function EditSangatForm({
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
+          <Field label="Preferred name">
+            <input
+              style={inputStyle}
+              value={form.preferred_name ?? ""}
+              maxLength={100}
+              placeholder="What they are called, if different"
+              onChange={(e) => set("preferred_name", e.target.value)}
+            />
+          </Field>
           <Field label="Gender" required>
             <select
               style={inputStyle}
@@ -415,6 +424,20 @@ function EditSangatForm({
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
             </select>
+          </Field>
+          <Field label="Mobile">
+            <input
+              style={inputStyle}
+              value={form.mobile ?? ""}
+              onChange={(e) => set("mobile", e.target.value)}
+            />
+          </Field>
+          <Field label="Alternative phone">
+            <input
+              style={inputStyle}
+              value={form.alt_phone ?? ""}
+              onChange={(e) => set("alt_phone", e.target.value)}
+            />
           </Field>
           <Field label="Household suburb">
             <input
@@ -444,20 +467,6 @@ function EditSangatForm({
                   ? undefined
                   : "No family assigned"
               }
-            />
-          </Field>
-          <Field label="Mobile">
-            <input
-              style={inputStyle}
-              value={form.mobile ?? ""}
-              onChange={(e) => set("mobile", e.target.value)}
-            />
-          </Field>
-          <Field label="Alternative phone">
-            <input
-              style={inputStyle}
-              value={form.alt_phone ?? ""}
-              onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
           <Field label="Centre">

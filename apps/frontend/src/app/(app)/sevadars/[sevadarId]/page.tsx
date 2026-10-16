@@ -609,13 +609,16 @@ function Overview({
     <div className="sevadar-profile-grid">
       <div>
         <Section title="Personal details">
+          <Row label="Title" value={s.title ?? "—"} />
           <Row
             label="Full name"
             value={fullName(s.first_name, s.last_name)}
             icon="user"
           />
-          <Row label="Title" value={s.title ?? "—"} />
           <Row label="Middle name" value={s.middle_name ?? "—"} />
+          {s.preferred_name && (
+            <Row label="Preferred name" value={s.preferred_name} />
+          )}
           <Row label="Gender" value={s.gender ?? "—"} />
           <Row
             label="Birth year"
@@ -632,10 +635,10 @@ function Overview({
             label="Contact preference"
             value={contactPreferenceLabel(s.contact_preference)}
           />
-          <Row label="Sangat comments" value={s.comments ?? "—"} />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
           <Row label="SIMS v1 card ID" value={s.simsv1_card_id ?? "—"} />
+          <Row label="Sangat comments" value={s.comments ?? "—"} />
         </Section>
 
         <div style={{ marginTop: 22 }}>

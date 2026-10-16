@@ -216,7 +216,7 @@ describe("Sangat creation form", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the destination centre read-only until a change is requested", async () => {
+  it("creates the person in the active centre, with no centre control", async () => {
     const user = userEvent.setup();
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -227,30 +227,10 @@ describe("Sangat creation form", () => {
       </QueryClientProvider>,
     );
 
-    const centreField = () =>
-      screen.getByText("Centre").closest("label") as HTMLLabelElement;
-    expect(centreField().querySelector("input")).toHaveValue("Melbourne");
-    expect(centreField().querySelector("select")).toBeNull();
-
-    await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
-    const select = centreField().querySelector("select");
-    expect(select).not.toBeNull();
-    expect(select).toHaveValue("centre-1");
+    expect(screen.queryByText("Centre")).toBeNull();
     expect(
-      Array.from((select as HTMLSelectElement).options).map((o) => o.text),
-    ).toEqual(["Melbourne", "Sydney"]);
-  });
-
-  it("creates the person in the chosen centre, not the active one", async () => {
-    const user = userEvent.setup();
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <AddSangatPage />
-      </QueryClientProvider>,
-    );
+      screen.queryByRole("checkbox", { name: /change centre/i }),
+    ).toBeNull();
 
     await user.type(
       screen
@@ -271,16 +251,10 @@ describe("Sangat creation form", () => {
       screen.getByText("Suburb").closest("label")!.querySelector("input")!,
       "Beas",
     );
-
-    await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
-    await user.selectOptions(
-      screen.getByText("Centre").closest("label")!.querySelector("select")!,
-      "centre-2",
-    );
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ centre_id: "centre-2" }),
+      expect.objectContaining({ centre_id: "centre-1" }),
       expect.any(Object),
     );
   });
