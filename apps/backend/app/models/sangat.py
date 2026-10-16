@@ -119,35 +119,3 @@ class SangatAddressRead(SQLModel):
     postcode: Optional[str]
     country: str
     is_primary: bool
-
-
-class SangatCreate(SQLModel):
-    centre_id: str
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    middle_name: Optional[str] = None
-    preferred_name: Optional[str] = None
-    gender: Optional[GenderEnum] = None
-    title: Optional[TitleEnum] = None
-    mobile: Optional[str] = None
-    alt_phone: Optional[str] = None
-    status: SangatStatus = SangatStatus.ACTIVE
-    contact_preference: ContactPreference = ContactPreference.UNSPECIFIED
-    comments: Optional[str] = None
-
-
-class SangatRead(SQLModel):
-    id: str
-    centre_id: str
-    first_name: Optional[str]
-    last_name: Optional[str]
-    middle_name: Optional[str]
-    preferred_name: Optional[str]
-    gender: Optional[GenderEnum]
-    title: Optional[TitleEnum]
-    mobile: Optional[str]
-    alt_phone: Optional[str]
-    status: SangatStatus
-    contact_preference: ContactPreference
-    comments: Optional[str]
-    addresses: list[SangatAddressRead] = []
