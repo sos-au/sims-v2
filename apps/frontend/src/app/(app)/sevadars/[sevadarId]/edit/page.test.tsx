@@ -84,6 +84,7 @@ const baseSevadar = {
   emergency_contacts: [],
   has_previous_qr_code: false,
   induction_completed: false,
+  on_waitlist: false,
   is_initiated: false,
   languages: ["Gujarati", "French"],
   missing_required_documents: [],

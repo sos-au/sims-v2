@@ -6337,6 +6337,8 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
             waitlist?: components["schemas"]["SangatWaitlistPayload"] | null;
         } & ({
@@ -6395,6 +6397,8 @@ export interface components {
             photo_url?: string | null;
             /** Postcode */
             postcode?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
             /** Seva Area */
             seva_area?: string | null;
             sevadar?: components["schemas"]["SangatSevadarSummary"] | null;
@@ -6492,6 +6496,8 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
             /** Status */
             status?: string | null;
             /** Suburb */
@@ -6953,8 +6959,15 @@ export interface components {
             missing_required_documents: string[];
             /** Mobile */
             mobile?: string | null;
+            /**
+             * On Waitlist
+             * @default false
+             */
+            on_waitlist: boolean;
             /** Photo Url */
             photo_url?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
             /**
@@ -7174,6 +7187,8 @@ export interface components {
              * @default false
              */
             induction_completed: boolean;
+            /** Induction Completed At */
+            induction_completed_at?: string | null;
             /**
              * Is Initiated
              * @default false
@@ -7187,6 +7202,13 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /**
+             * On Waitlist
+             * @default false
+             */
+            on_waitlist: boolean;
+            /** Preferred Name */
+            preferred_name?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
             /** Relevant Experience Yrs */
@@ -7249,6 +7271,10 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** On Waitlist */
+            on_waitlist?: boolean | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
             /** Relevant Experience Yrs */

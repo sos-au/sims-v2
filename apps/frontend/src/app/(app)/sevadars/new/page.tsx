@@ -172,6 +172,11 @@ function Toggle({
         cursor: "pointer",
         padding: "10px 12px",
         borderRadius: 10,
+        // Contains the visually hidden checkbox below. Without it the absolute
+        // input resolves against an ancestor, and focusing it on click makes
+        // the browser scroll that position into view — which jumped the page
+        // hundreds of pixels into empty space.
+        position: "relative",
         border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
         background: checked ? "var(--indigo-tint2)" : "var(--surface)",
         boxSizing: "border-box",
@@ -240,6 +245,7 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     first_name: prefill?.first_name ?? "",
     title: prefill?.title ? (prefill.title as Title) : null,
     middle_name: prefill?.middle_name ?? "",
+    preferred_name: prefill?.preferred_name ?? "",
     last_name: prefill?.last_name ?? "",
     gender: (prefill?.gender ?? "") as Gender,
     mobile: prefill?.mobile ?? "",
@@ -249,6 +255,8 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     birth_year: null,
     is_initiated: false,
     induction_completed: false,
+    induction_completed_at: null,
+    on_waitlist: false,
     current_occupation: "",
     relevant_experience_yrs: null,
     general_comments: "",
@@ -264,20 +272,13 @@ function AddSevadarForm({
   prefill: SangatDetail | null;
 }) {
   const router = useRouter();
-  const {
-    centre: activeCentre,
-    centreId: activeCentreId,
-    centres = [],
-  } = useCentre();
-  const [changeCentre, setChangeCentre] = React.useState(false);
-  const [centreOverride, setCentreOverride] = React.useState<string | null>(
-    null,
-  );
-  // Launched from a sangat profile, the centre is that person's and the
-  // backend ignores any centre sent with the request, so no choice is offered.
-  const centreId =
-    (sangatId ? null : changeCentre ? centreOverride : null) ?? activeCentreId;
-  const centre = centres.find((item) => item.id === centreId) ?? activeCentre;
+  const { centre: activeCentre, centreId: activeCentreId } = useCentre();
+
+  // A record is created at the centre selected in the header, or at the
+  // centre of the sangat person this was launched from. Moving someone
+  // afterwards is the edit screen's job, so no picker is offered here.
+  const centreId = activeCentreId;
+  const centre = activeCentre;
   const register = useRegisterSevadar();
   const {
     data: languageCatalog = [],
@@ -620,6 +621,15 @@ function AddSevadarForm({
               onChange={(e) => set("last_name", e.target.value)}
             />
           </Field>
+          <Field label="Preferred name">
+            <input
+              style={inputStyle}
+              value={form.preferred_name ?? ""}
+              maxLength={100}
+              placeholder="What they are called, if different"
+              onChange={(e) => set("preferred_name", e.target.value)}
+            />
+          </Field>
           <Field label="Gender" required>
             <select
               style={inputStyle}
@@ -630,19 +640,6 @@ function AddSevadarForm({
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
             </select>
-          </Field>
-          <Field label="Birth year" required>
-            <input
-              style={inputStyle}
-              type="number"
-              value={form.birth_year ?? ""}
-              onChange={(e) =>
-                set(
-                  "birth_year",
-                  e.target.value ? Number(e.target.value) : null,
-                )
-              }
-            />
           </Field>
           <Field label="Mobile" required>
             <input
@@ -665,182 +662,21 @@ function AddSevadarForm({
               onChange={(e) => set("email", e.target.value)}
             />
           </Field>
-          <div>
-            <Field label="Centre">
-              {changeCentre && !sangatId ? (
-                <select
-                  style={inputStyle}
-                  value={centreId ?? ""}
-                  onChange={(e) => setCentreOverride(e.target.value)}
-                >
-                  {centres.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  readOnly
-                  tabIndex={-1}
-                  style={{ ...inputStyle, background: "var(--paper-2)" }}
-                  value={centre?.name ?? ""}
-                />
-              )}
-            </Field>
-            {!sangatId && (
-              <label
-                className="row"
-                style={{
-                  gap: 6,
-                  alignItems: "center",
-                  marginTop: 6,
-                  fontSize: 12.5,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={changeCentre}
-                  onChange={(e) => {
-                    setChangeCentre(e.target.checked);
-                    setCentreOverride(e.target.checked ? activeCentreId : null);
-                  }}
-                />
-                <span className="faint">Change centre</span>
-              </label>
-            )}
-          </div>
+          <Field label="Birth year" required>
+            <input
+              style={inputStyle}
+              type="number"
+              value={form.birth_year ?? ""}
+              onChange={(e) =>
+                set(
+                  "birth_year",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
+            />
+          </Field>
         </div>
       </div>
-      {!sangatId ? (
-        <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
-            Household
-          </h2>
-          <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
-            Join an existing family or create a new one-person family.
-          </p>
-          <div className="task8-form-grid">
-            <Field label="Find existing family">
-              <input
-                style={inputStyle}
-                maxLength={100}
-                aria-label="Find existing family"
-                value={familySearchInput}
-                onChange={(e) => {
-                  setFamilySearchInput(e.target.value);
-                  if (currentFamilyMode === "existing") {
-                    setFamilyMode("new");
-                    setFamilyId("");
-                    setSelectedFamily(null);
-                  }
-                }}
-                placeholder="Search suburb or member name"
-              />
-            </Field>
-            <Field label="Family" required>
-              <select
-                style={inputStyle}
-                aria-label="Family selection"
-                disabled={familySelectDisabled}
-                value={
-                  currentFamilyMode === "new" ? "__new__" : currentFamilyId
-                }
-                onChange={(e) => {
-                  if (e.target.value === "__new__") {
-                    setFamilyMode("new");
-                    setFamilyId("");
-                    setSelectedFamily(null);
-                  } else {
-                    const family = familyOptions.find(
-                      (item) => item.id === e.target.value,
-                    );
-                    setFamilyMode("existing");
-                    setFamilyId(e.target.value);
-                    setSelectedFamily(family ?? null);
-                    setFamilySearchInput("");
-                    setFamilySearch("");
-                  }
-                }}
-              >
-                <option value="__new__">Create new one-person family…</option>
-                <option value="" disabled={currentFamilyMode === "existing"}>
-                  Select an existing family…
-                </option>
-                {familyOptions.map((family) => (
-                  <option key={family.id} value={family.id}>
-                    {familyOptionLabel(family)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          {!familyLookupError && familySearch ? (
-            <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
-              {familyLookupPending
-                ? "Searching families…"
-                : `${families.length} famil${families.length === 1 ? "y" : "ies"} match — pick one above`}
-            </p>
-          ) : null}
-          {familyLookupError ? (
-            <div
-              className="row"
-              style={{ gap: 10, alignItems: "center", marginTop: 10 }}
-            >
-              <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-                Existing family lookup unavailable. Retry before selecting an
-                existing family.
-              </p>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => void retryFamilyLookup()}
-              >
-                Retry lookup
-              </button>
-            </div>
-          ) : null}
-          {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
-            <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
-              Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
-              more.
-            </p>
-          ) : null}
-          {currentFamilyMode === "new" ? (
-            <div style={{ marginTop: 14 }}>
-              <Field label="Suburb" required>
-                <SuburbInput
-                  value={form.suburb ?? ""}
-                  onChange={(v) => set("suburb", v)}
-                  state={centre?.state}
-                  required
-                  placeholder="Select a suburb"
-                  style={inputStyle}
-                />
-              </Field>
-            </div>
-          ) : (
-            <div style={{ marginTop: 14 }}>
-              <div
-                className="faint"
-                style={{ fontSize: 12.5, marginBottom: 4 }}
-              >
-                Suburb
-              </div>
-              <div
-                style={{
-                  ...inputStyle,
-                  background: "var(--paper-2)",
-                  minHeight: 40,
-                }}
-                aria-label="Selected family suburb"
-              >
-                {selectedFamily?.suburb || "No suburb recorded"}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : null}
       {/* 2. Parent and other emergency contacts */}
 
       <SevadarContactFields
@@ -871,6 +707,7 @@ function AddSevadarForm({
             <select
               style={inputStyle}
               value={form.status ?? "Pipeline"}
+              disabled={!!form.on_waitlist}
               onChange={(e) => set("status", e.target.value)}
             >
               <option value="Active">Active</option>
@@ -880,6 +717,11 @@ function AddSevadarForm({
               <option value="Closed">Closed</option>
               <option value="Blocked">Blocked</option>
             </select>
+            {form.on_waitlist && (
+              <p className="faint" style={{ fontSize: 12, marginTop: 4 }}>
+                Held at Pipeline while they are on the seva waitlist.
+              </p>
+            )}
           </Field>
           <Field label="Current occupation" required>
             <input
@@ -905,13 +747,48 @@ function AddSevadarForm({
           </Field>
         </div>
 
-        <div className="task8-form-grid">
+        <div className="task8-form-grid" style={{ marginTop: 16 }}>
+          {/* The toggle sits level with the date input beside it, which
+              carries a label above itself. */}
+          <div style={{ alignSelf: "end", width: "100%" }}>
+            <Toggle
+              label="Induction completed"
+              checked={!!form.induction_completed}
+              onChange={(v) => set("induction_completed", v)}
+              style={{ width: "100%" }}
+            />
+          </div>
+          {form.induction_completed && (
+            <Field label="Induction completed on">
+              <input
+                type="date"
+                style={inputStyle}
+                value={form.induction_completed_at ?? ""}
+                onChange={(e) =>
+                  set("induction_completed_at", e.target.value || null)
+                }
+              />
+            </Field>
+          )}
+        </div>
+
+        <div style={{ marginTop: 16 }}>
           <Toggle
-            label="Induction completed"
-            checked={!!form.induction_completed}
-            onChange={(v) => set("induction_completed", v)}
+            label="On the seva waitlist"
+            checked={!!form.on_waitlist}
+            onChange={(v) => {
+              set("on_waitlist", v);
+              // A new sevadar has no seva yet, so the waitlist always lands
+              // them on Pipeline; show that rather than a status the save
+              // would discard.
+              if (v) set("status", "Pipeline");
+            }}
             style={{ width: "100%" }}
           />
+          <p className="faint" style={{ fontSize: 12.5, marginTop: 6 }}>
+            Places them on the Satsang seva waitlist, which creates them as
+            Pipeline.
+          </p>
         </div>
 
         <div style={{ marginTop: 16 }}>
@@ -1074,6 +951,138 @@ function AddSevadarForm({
         submitting={register.isPending}
         conflictMessage={duplicateConflict}
       />
+
+      {/* 6. Household */}
+      {!sangatId ? (
+        <div className="card card-pad" style={{ marginBottom: 16 }}>
+          <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
+            Household
+          </h2>
+          <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
+            Join an existing family or create a new one-person family.
+          </p>
+          <div className="task8-form-grid">
+            <Field label="Find existing family">
+              <input
+                style={inputStyle}
+                maxLength={100}
+                aria-label="Find existing family"
+                value={familySearchInput}
+                onChange={(e) => {
+                  setFamilySearchInput(e.target.value);
+                  if (currentFamilyMode === "existing") {
+                    setFamilyMode("new");
+                    setFamilyId("");
+                    setSelectedFamily(null);
+                  }
+                }}
+                placeholder="Search suburb or member name"
+              />
+            </Field>
+            <Field label="Family" required>
+              <select
+                style={inputStyle}
+                aria-label="Family selection"
+                disabled={familySelectDisabled}
+                value={
+                  currentFamilyMode === "new" ? "__new__" : currentFamilyId
+                }
+                onChange={(e) => {
+                  if (e.target.value === "__new__") {
+                    setFamilyMode("new");
+                    setFamilyId("");
+                    setSelectedFamily(null);
+                  } else {
+                    const family = familyOptions.find(
+                      (item) => item.id === e.target.value,
+                    );
+                    setFamilyMode("existing");
+                    setFamilyId(e.target.value);
+                    setSelectedFamily(family ?? null);
+                    setFamilySearchInput("");
+                    setFamilySearch("");
+                  }
+                }}
+              >
+                <option value="__new__">Create new one-person family…</option>
+                <option value="" disabled={currentFamilyMode === "existing"}>
+                  Select an existing family…
+                </option>
+                {familyOptions.map((family) => (
+                  <option key={family.id} value={family.id}>
+                    {familyOptionLabel(family)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {!familyLookupError && familySearch ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
+              {familyLookupPending
+                ? "Searching families…"
+                : `${families.length} famil${families.length === 1 ? "y" : "ies"} match — pick one above`}
+            </p>
+          ) : null}
+          {familyLookupError ? (
+            <div
+              className="row"
+              style={{ gap: 10, alignItems: "center", marginTop: 10 }}
+            >
+              <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+                Existing family lookup unavailable. Retry before selecting an
+                existing family.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void retryFamilyLookup()}
+              >
+                Retry lookup
+              </button>
+            </div>
+          ) : null}
+          {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
+              Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
+              more.
+            </p>
+          ) : null}
+          {currentFamilyMode === "new" ? (
+            <div style={{ marginTop: 14 }}>
+              <Field label="Suburb" required>
+                <SuburbInput
+                  value={form.suburb ?? ""}
+                  onChange={(v) => set("suburb", v)}
+                  state={centre?.state}
+                  required
+                  placeholder="Select a suburb"
+                  style={inputStyle}
+                  inline
+                />
+              </Field>
+            </div>
+          ) : (
+            <div style={{ marginTop: 14 }}>
+              <div
+                className="faint"
+                style={{ fontSize: 12.5, marginBottom: 4 }}
+              >
+                Suburb
+              </div>
+              <div
+                style={{
+                  ...inputStyle,
+                  background: "var(--paper-2)",
+                  minHeight: 40,
+                }}
+                aria-label="Selected family suburb"
+              >
+                {selectedFamily?.suburb || "No suburb recorded"}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {/* sticky footer */}
       <div

@@ -706,8 +706,14 @@ h2.sec,
   width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
+  /* .card sets overflow-wrap: anywhere, which inherits in and lets words
+     shatter mid-character. A column's min-content width then collapses to one
+     glyph, so auto layout starves it and a header reads as "SUBUR B". Size
+     columns to whole words and let the card scroll instead. */
+  overflow-wrap: normal;
 }
 .tbl thead th {
+  white-space: nowrap;
   text-align: left;
   font-size: 11.5px;
   font-weight: 700;
@@ -1087,6 +1093,12 @@ h2.sec,
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  /* The scroller has to be the containing block for its own absolutely
+     positioned descendants, or overflow cannot clip them. Tailwind's .sr-only
+     is position: absolute, so every required-field marker escaped to the
+     initial containing block and grew the document past 100vh — giving a
+     second scrollbar beside this one. */
+  position: relative;
 }
 .centre-switch {
   display: flex;

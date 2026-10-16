@@ -206,6 +206,7 @@ class SangatDetail(SQLModel):
     last_name: Optional[str] = None
     title: Optional[str] = None
     middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
     gender: Optional[str] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -243,6 +244,7 @@ class SangatUpdate(SQLModel):
     last_name: Optional[str] = Field(default=None, max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -290,6 +292,7 @@ class SangatCreate2(SQLModel):
     last_name: str = Field(max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
     gender: GenderEnum
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -1095,7 +1098,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         text(
             "SELECT m.id, m.centre_id, c.name, m.first_name, m.last_name, m.gender, m.mobile, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
-            "m.title, m.middle_name, sv.photo_file_id "
+            "m.title, m.middle_name, m.preferred_name, sv.photo_file_id "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
             "LEFT JOIN centre c ON c.id = m.centre_id "
             "WHERE m.id = :sid"
@@ -1120,6 +1123,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         comments,
         title,
         middle_name,
+        preferred_name,
         photo_file_id,
     ) = row
 
@@ -1242,6 +1246,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         last_name=last_name,
         title=title,
         middle_name=middle_name,
+        preferred_name=preferred_name,
         gender=gender_raw,
         mobile=mobile,
         alt_phone=alt_phone,
@@ -1490,6 +1495,7 @@ def create_sangat(
         mobile=body.mobile,
         alt_phone=body.alt_phone,
         middle_name=body.middle_name,
+        preferred_name=body.preferred_name,
         contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
         comments=body.comments,
         status=SangatStatus.ACTIVE,
@@ -1620,7 +1626,7 @@ def update_sangat(
     before_row = db.execute(
         text(
             "SELECT first_name, last_name, gender, mobile, alt_phone, title, "
-            "middle_name, status, comments, contact_preference "
+            "middle_name, preferred_name, status, comments, contact_preference "
             "FROM sangat WHERE id = :sid"
         ),
         {"sid": sangat_id},
@@ -1636,9 +1642,10 @@ def update_sangat(
         "alt_phone": before_row[4],
         "title": before_row[5],
         "middle_name": before_row[6],
-        "status": before_row[7],
-        "comments": before_row[8],
-        "contact_preference": before_row[9],
+        "preferred_name": before_row[7],
+        "status": before_row[8],
+        "comments": before_row[9],
+        "contact_preference": before_row[10],
     }
     audit_after = dict(audit_before)
 
@@ -1660,6 +1667,7 @@ def update_sangat(
         "alt_phone",
         "title",
         "middle_name",
+        "preferred_name",
         "status",
         "comments",
         "contact_preference",

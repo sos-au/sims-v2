@@ -245,6 +245,9 @@ export default function SangatProfilePage() {
           </h2>
           <Row label="Title" value={m.title || "—"} />
           <Row label="Full name" value={name} icon="user" />
+          {m.preferred_name && (
+            <Row label="Preferred name" value={m.preferred_name} />
+          )}
           <Row label="Gender" value={m.gender ?? "—"} />
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
