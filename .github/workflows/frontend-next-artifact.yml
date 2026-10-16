@@ -114,11 +114,16 @@ jobs:
           }
           EOF
 
+      # This build is ~90MB and the workflow is dispatch-only, so the artefact
+      # exists to be downloaded shortly after the run that made it. Fourteen
+      # days let repeated builds of one commit pile up until uploads across
+      # every workflow failed on the storage quota; three covers the download
+      # without holding the space for a fortnight.
       - name: Upload .next artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: frontend-next-${{ steps.meta.outputs.short }}
-          retention-days: 14
+          retention-days: 3
           path: apps/frontend/.next
           # .next is a dot-directory; upload-artifact excludes hidden paths by default
           include-hidden-files: true
