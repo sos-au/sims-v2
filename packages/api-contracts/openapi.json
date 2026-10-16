@@ -9894,6 +9894,17 @@
             ],
             "title": "Mobile"
           },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
+          },
           "title": {
             "anyOf": [
               {
@@ -10121,6 +10132,17 @@
               }
             ],
             "title": "Postcode"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
           },
           "seva_area": {
             "anyOf": [
@@ -10533,6 +10555,17 @@
               }
             ],
             "title": "Mobile"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
           },
           "status": {
             "anyOf": [
@@ -12286,6 +12319,11 @@
             ],
             "title": "Mobile"
           },
+          "on_waitlist": {
+            "default": false,
+            "title": "On Waitlist",
+            "type": "boolean"
+          },
           "photo_url": {
             "anyOf": [
               {
@@ -12296,6 +12334,17 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
           },
           "previous_occupation": {
             "anyOf": [
@@ -13167,6 +13216,18 @@
             "title": "Induction Completed",
             "type": "boolean"
           },
+          "induction_completed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Induction Completed At"
+          },
           "is_initiated": {
             "default": false,
             "title": "Is Initiated",
@@ -13212,6 +13273,22 @@
               }
             ],
             "title": "Mobile"
+          },
+          "on_waitlist": {
+            "default": false,
+            "title": "On Waitlist",
+            "type": "boolean"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
           },
           "previous_occupation": {
             "anyOf": [
@@ -13522,6 +13599,28 @@
               }
             ],
             "title": "Mobile"
+          },
+          "on_waitlist": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Waitlist"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
           },
           "previous_occupation": {
             "anyOf": [

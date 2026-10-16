@@ -106,6 +106,10 @@ from app.services.identifiers import (
 )
 from app.services.people_search import apply_search
 from app.services.pipeline import (
+    BlockedSevadarError,
+    MissingPipelineFieldsError,
+    PipelineError,
+    apply_waitlist_checkbox,
     missing_application_fields,
     promote_pipeline_if_complete,
 )
@@ -329,6 +333,7 @@ class SevadarDetail(SQLModel):
     last_name: Optional[str] = None
     title: Optional[str] = None
     middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -347,6 +352,7 @@ class SevadarDetail(SQLModel):
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
     induction_completed: bool = False
+    on_waitlist: bool = False
     induction_completed_at: Optional[str] = None
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
@@ -469,6 +475,7 @@ class SevadarUpdate(SQLModel):
     centre_id: Optional[str] = Field(default=None, max_length=36)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -482,6 +489,7 @@ class SevadarUpdate(SQLModel):
     is_initiated: Optional[bool] = None
     induction_completed: Optional[bool] = None
     induction_completed_at: Optional[date] = None
+    on_waitlist: Optional[bool] = None
     current_occupation: Optional[str] = None
     relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
@@ -558,6 +566,7 @@ class SevadarRegister(SQLModel):
     last_name: str = Field(max_length=255)
     title: Optional[TitleEnum] = None
     middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
     gender: GenderEnum
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -574,6 +583,14 @@ class SevadarRegister(SQLModel):
     birth_year: Optional[int] = None
     is_initiated: bool = False
     induction_completed: bool = False
+    # Registration is often back-entry, so the date is taken rather than
+    # assumed to be today. Today is stamped only when the flag arrives without
+    # one, matching PATCH /sevadars/{id}.
+    induction_completed_at: Optional[date] = None
+    # The Satsang seva waitlist is held against the sangat person, so this is a
+    # flag rather than a nested payload: birth year and occupation are already
+    # fields on this request.
+    on_waitlist: bool = False
     current_occupation: Optional[str] = None
     relevant_experience_yrs: Optional[Decimal] = Field(default=None, ge=0, le=999.9)
     previous_occupation: Optional[str] = None
@@ -1866,13 +1883,14 @@ def get_sevadar(
     # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
-            "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, "
-            "centre_id, contact_preference, comments "
+            "SELECT first_name, last_name, title, middle_name, preferred_name, "
+            "gender, mobile, alt_phone, centre_id, contact_preference, comments "
             "FROM sangat WHERE id = :sid"
         ),
         {"sid": sd.sangat_id},
     ).first()
     first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = None
+    preferred_name = None
     centre_id = contact_preference = comments = None
     photo_file_id = sd.photo_file_id
     if row is not None:
@@ -1881,6 +1899,7 @@ def get_sevadar(
             last_name,
             title,
             middle_name,
+            preferred_name,
             gender_raw,
             mobile,
             alt_phone,
@@ -1888,6 +1907,19 @@ def get_sevadar(
             contact_preference,
             comments,
         ) = row
+    # The Satsang seva waitlist is held against the sangat person.
+    on_waitlist = (
+        db.execute(
+            text(
+                "SELECT 1 FROM waitlist_entry we "
+                "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
+                "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
+                "AND we.deleted_at IS NULL LIMIT 1"
+            ),
+            {"sid": sd.sangat_id},
+        ).first()
+        is not None
+    )
     gender = gender_raw
     email = sd.email
     m_birth_year = sd.birth_year
@@ -1936,6 +1968,7 @@ def get_sevadar(
         last_name=last_name,
         title=title,
         middle_name=middle_name,
+        preferred_name=preferred_name,
         gender=gender,
         mobile=mobile,
         alt_phone=alt_phone,
@@ -1954,6 +1987,7 @@ def get_sevadar(
         contact_preference=contact_preference,
         comments=comments,
         induction_completed=sd.induction_completed,
+        on_waitlist=on_waitlist,
         induction_completed_at=(
             sd.induction_completed_at.isoformat() if sd.induction_completed_at else None
         ),
@@ -1974,6 +2008,31 @@ def get_sevadar(
             _missing_required_documents(db, sd.id, centre_id) if centre_id else []
         ),
     )
+
+
+def _apply_sevadar_waitlist(
+    db,
+    *,
+    sangat_id: str,
+    centre_id: str,
+    on_waitlist: bool,
+    actor_id: str,
+) -> None:
+    """Apply the Satsang seva waitlist for this sevadar's sangat person.
+
+    The waitlist belongs to the sangat record, and the service converts a
+    sevadar with no active seva to Pipeline, so this is not a cosmetic flag.
+    """
+    try:
+        apply_waitlist_checkbox(db, sangat_id, centre_id, on_waitlist, None, actor_id)
+    except BlockedSevadarError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except (MissingPipelineFieldsError, PipelineError) as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
 
 
 @router.patch(
@@ -2023,6 +2082,7 @@ def update_sevadar(
         "last_name",
         "title",
         "middle_name",
+        "preferred_name",
         "gender",
         "mobile",
         "alt_phone",
@@ -2071,6 +2131,7 @@ def update_sevadar(
         "last_name",
         "title",
         "middle_name",
+        "preferred_name",
         "gender",
         "mobile",
         "alt_phone",
@@ -2307,7 +2368,28 @@ def update_sevadar(
             )
         db.add(sd)
         db.flush()
-    promoted = promote_pipeline_if_complete(db, sd.id, current_user.id)
+    # Applied last, and after the centre move so the entry is written against
+    # the centre the person now belongs to. The edit form always submits its
+    # status dropdown, so applying the waitlist any earlier let that status
+    # overwrite the Pipeline conversion the tick had just made.
+    waitlist_requested = "on_waitlist" in data and data["on_waitlist"] is not None
+    waitlist_turned_on = waitlist_requested and bool(data["on_waitlist"])
+    if waitlist_requested:
+        status_before_waitlist = sd.status
+        _apply_sevadar_waitlist(
+            db,
+            sangat_id=sd.sangat_id,
+            centre_id=centre_id,
+            on_waitlist=bool(data["on_waitlist"]),
+            actor_id=current_user.id,
+        )
+        db.refresh(sd)
+        if sd.status is not status_before_waitlist:
+            audit_before.setdefault("status", status_before_waitlist.value)
+            audit_after["status"] = sd.status.value
+    # Joining the waitlist always keeps Pipeline, even when the application
+    # fields are complete, so promotion is skipped on a request that ticks it.
+    promoted = not waitlist_turned_on and promote_pipeline_if_complete(db, sd.id, current_user.id)
     if promoted:
         audit_before["status"] = SevadarStatus.PIPELINE.value
         audit_after["status"] = SevadarStatus.ACTIVE.value
@@ -2577,6 +2659,7 @@ def register_sevadar(
             "last_name",
             "title",
             "middle_name",
+            "preferred_name",
             "gender",
             "mobile",
             "alt_phone",
@@ -2645,6 +2728,7 @@ def register_sevadar(
             mobile=body.mobile,
             alt_phone=body.alt_phone,
             middle_name=body.middle_name,
+            preferred_name=body.preferred_name,
             contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
             comments=body.comments,
             status=SangatStatus.ACTIVE,
@@ -2709,6 +2793,9 @@ def register_sevadar(
         current_occupation=body.current_occupation,
         relevant_experience_yrs=body.relevant_experience_yrs,
         induction_completed=body.induction_completed,
+        induction_completed_at=(
+            (body.induction_completed_at or date.today()) if body.induction_completed else None
+        ),
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,
         created_by=current_user.id,
@@ -2716,6 +2803,14 @@ def register_sevadar(
     )
     db.add(sd)
     db.flush()
+    if body.on_waitlist:
+        _apply_sevadar_waitlist(
+            db,
+            sangat_id=sangat_id,
+            centre_id=sangat_centre_id,
+            on_waitlist=True,
+            actor_id=current_user.id,
+        )
     issued = issue_qr_credential(
         db,
         sevadar_id=sd.id,
