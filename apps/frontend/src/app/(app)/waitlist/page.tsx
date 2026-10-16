@@ -455,8 +455,12 @@ export default function WaitlistPage() {
         style={{ marginBottom: 12 }}
       />
 
-      <div className="card" style={{ overflow: "hidden" }}>
-        <table className="tbl">
+      {/* Eleven columns do not fit a narrower viewport, and the card was
+          clipping rather than scrolling, so the uppercase headers wrapped and
+          squashed. Scroll the table instead, as the allocation and report
+          tables do. */}
+      <div className="card" style={{ overflowX: "auto", overflowY: "hidden" }}>
+        <table className="tbl" style={{ minWidth: 1180 }}>
           <thead>
             <tr>
               <th style={{ width: 40, textAlign: "center" }}>
