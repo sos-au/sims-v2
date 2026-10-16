@@ -349,7 +349,9 @@ harness.describe("generic browser runtime harness", () => {
         response.url().includes("/api/v1/families") &&
         response.url().includes("search=LookupFailure"),
     );
-    await page.getByPlaceholder("Search name, phone, suburb or FAM ID…").fill("LookupFailure");
+    await page
+      .getByPlaceholder("Search name, phone, suburb or FAM ID…")
+      .fill("LookupFailure");
     expect(await (await failedResponse).text()).toBe("not-json");
     await expect(page.getByText("Could not load households.")).toBeVisible();
   });
