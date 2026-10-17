@@ -113,15 +113,22 @@ const backLinkStyle: React.CSSProperties = {
   textUnderlineOffset: 3,
 };
 
-function BackToSims({ className }: { className?: string } = {}) {
+function BackToSims({
+  className,
+  kioskMode,
+}: { className?: string; kioskMode?: boolean } = {}) {
   return (
-    <Link className={className} href="/" style={backLinkStyle}>
-      Back to SIMS
+    <Link
+      className={className}
+      href={kioskMode ? "/kiosk" : "/"}
+      style={backLinkStyle}
+    >
+      {kioskMode ? "Ready for next scan" : "Back to SIMS"}
     </Link>
   );
 }
 
-function EmptyState() {
+function EmptyState({ kioskMode }: { kioskMode?: boolean }) {
   return (
     <div
       style={{
@@ -139,7 +146,7 @@ function EmptyState() {
           Scan a sevadar card with your phone camera.
         </p>
       </div>
-      <BackToSims />
+      <BackToSims kioskMode={kioskMode} />
     </div>
   );
 }
@@ -165,7 +172,13 @@ function QrDetailsRegion({
   );
 }
 
-export function QrCheckIn({ initialToken }: { initialToken?: string }) {
+export function QrCheckIn({
+  initialToken,
+  kioskMode,
+}: {
+  initialToken?: string;
+  kioskMode?: boolean;
+}) {
   const [resolved, setResolved] =
     React.useState<QrCheckInPreviewResponse | null>(null);
   const [resolvedToken, setResolvedToken] = React.useState("");
@@ -353,6 +366,7 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
                 ? () => resolveToken()
                 : undefined
             }
+            kioskMode={kioskMode}
           />
         ) : displayedResolved ? (
           <PreviewCard
@@ -361,13 +375,14 @@ export function QrCheckIn({ initialToken }: { initialToken?: string }) {
             onCheckOut={confirmCheckOut}
             onCancel={cancel}
             pending={checkIn.isPending || checkOut.isPending}
+            kioskMode={kioskMode}
           />
         ) : previewPending && previewRequestToken ? (
           <div role="status" style={{ paddingTop: 10 }}>
             Loading preview…
           </div>
         ) : (
-          <EmptyState />
+          <EmptyState kioskMode={kioskMode} />
         )}
       </section>
     </main>
@@ -380,12 +395,14 @@ function PreviewCard({
   onCheckOut,
   onCancel,
   pending,
+  kioskMode,
 }: {
   preview: QrCheckInPreviewResponse;
   onCheckIn: () => void;
   onCheckOut: () => void;
   onCancel: () => void;
   pending: boolean;
+  kioskMode?: boolean;
 }) {
   const blockedGate = preview.gates.find(
     (gate) => gate.status === "BLOCKED" || gate.blocks_check_in,
@@ -528,7 +545,7 @@ function PreviewCard({
         </div>
       ) : (
         <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
-          <BackToSims />
+          <BackToSims kioskMode={kioskMode} />
         </div>
       )}
     </div>
@@ -573,10 +590,12 @@ function OutcomeCard({
   outcome,
   preview,
   onRetry,
+  kioskMode,
 }: {
   outcome: Outcome;
   preview: QrCheckInPreviewResponse | null;
   onRetry?: () => void;
+  kioskMode?: boolean;
 }) {
   const title =
     outcome.kind === "success"
@@ -659,7 +678,7 @@ function OutcomeCard({
           </div>
         )}
         <div className="qr-check-in-outcome-navigation">
-          <BackToSims className="qr-check-in-back-link" />
+          <BackToSims className="qr-check-in-back-link" kioskMode={kioskMode} />
         </div>
       </div>
     </div>
