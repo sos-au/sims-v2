@@ -80,6 +80,11 @@ from app.models.tour import (  # noqa: F401
     TourEoiBundle,
     TourEoiSource,
 )
+from app.models.tour_eoi import (  # noqa: F401
+    TourEoiQuestion,
+    TourEoiSubmission,
+    TourEoiSyncRun,
+)
 from app.models.user import (  # noqa: F401
     AuthSession,
     IdentityAccount,

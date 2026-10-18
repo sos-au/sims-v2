@@ -124,6 +124,22 @@ def use_project_test_media(monkeypatch: pytest.MonkeyPatch):
         get_storage.cache_clear()
 
 
+@pytest.fixture(scope="session")
+def _tour_eoi_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("tour-eoi-lock")
+
+
+@pytest.fixture(autouse=True)
+def isolate_tour_eoi_sync_lock(monkeypatch: pytest.MonkeyPatch, _tour_eoi_lock_dir: Path):
+    """Keep the cross-process tour EOI run lock in this run's temp dir: never
+    beside a real database or in a temp dir another test run may share."""
+    from app.services import tour_eoi_sync
+
+    monkeypatch.setattr(
+        tour_eoi_sync, "lock_path", lambda: _tour_eoi_lock_dir / tour_eoi_sync.LOCK_FILE_NAME
+    )
+
+
 def _reject_integration_marker(request: pytest.FixtureRequest, fixture_name: str) -> None:
     if request.node.get_closest_marker("integration"):
         raise pytest.UsageError(
