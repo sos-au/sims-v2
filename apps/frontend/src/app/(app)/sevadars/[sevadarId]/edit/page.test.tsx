@@ -190,6 +190,27 @@ describe("Sevadar edit status errors", () => {
   });
 });
 
+describe("Sevadar edit certificate scan", () => {
+  it("uses the standard upload action label for a new certificate", async () => {
+    const user = userEvent.setup();
+    mocks.useCertTypeCatalog.mockReturnValue({
+      data: [{ id: "cert-type-1", name: "First Aid" }],
+      isLoading: false,
+      isError: false,
+    });
+    render(<EditSevadarPage />);
+
+    await user.click(screen.getByRole("button", { name: "Add certificate" }));
+
+    expect(
+      screen.getByRole("button", { name: "Upload scan" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Choose" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("Sevadar edit centre change", () => {
   beforeEach(() => {
     // The default fixture fails the language catalogue and is an Active record
