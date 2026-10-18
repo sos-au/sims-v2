@@ -1,8 +1,14 @@
 # Home URL
 home_url = "https://sims-mel.sosau.org/reports/todays_count/"
 #home_url = "http://sims.sots.local/reports/todays_count/"
-#base_login_url = "http://sims.sots.local/login/?next=/"
-base_login_url = "https://sims-mel.sosau.org/sign-in"
+
+# API base URL for direct authentication
+api_base_url = "https://sims-mel.sosau.org"
+#api_base_url = "http://sims.sots.local"
+
+# Cookie domain (must match deployment URL)
+cookie_domain = "sims-mel.sosau.org"
+#cookie_domain = "sims.sots.local"
 
 # SIMS login
 username = ""

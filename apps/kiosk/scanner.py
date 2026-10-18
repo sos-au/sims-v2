@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 
+import requests
 import serial
 from serial.serialutil import SerialException
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service  # <-- ADDED
-from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 import time
@@ -13,7 +13,7 @@ import logging
 import logging.handlers
 import socket
 import glob
-from config import home_url, base_login_url, username, password, reload_interval, load_interval, zoom_level, shift, internal_ip, log_file_path
+from config import home_url, api_base_url, cookie_domain, username, password, reload_interval, load_interval, zoom_level, shift, internal_ip, log_file_path
 
 # Configure logging to both console and file with WatchedFileHandler
 log_handler = logging.handlers.WatchedFileHandler(log_file_path)
@@ -26,20 +26,49 @@ logging.getLogger().setLevel(logging.INFO)
 
 
 
-# Function to handle login
-def login(driver):
+SESSION_REFRESH_INTERVAL = 1800  # re-authenticate every 30 minutes
 
+_last_auth_time = 0
+
+
+def api_login(driver):
+    """Authenticate via API and inject session cookie into browser."""
+    global _last_auth_time
     try:
-        username_field = driver.find_element(By.NAME, "username")
-        password_field = driver.find_element(By.NAME, "password")
-        login_button = driver.find_element(By.XPATH, "//input[@type='submit']")
-
-        username_field.send_keys(username)
-        password_field.send_keys(password)
-        login_button.click()
-        logging.info("Logged in successfully.")
+        resp = requests.post(
+            f"{api_base_url}/api/v1/auth/login",
+            json={"username": username, "password": password},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        session_cookie = resp.cookies.get("sims_session")
+        if not session_cookie:
+            logging.error("No sims_session cookie in login response.")
+            return False
+        current = driver.current_url
+        if not current or current == "data:," or cookie_domain not in current:
+            driver.get(api_base_url)
+        driver.delete_cookie("sims_session")
+        driver.add_cookie({
+            "name": "sims_session",
+            "value": session_cookie,
+            "domain": cookie_domain,
+            "path": "/",
+            "httpOnly": True,
+            "secure": api_base_url.startswith("https"),
+        })
+        _last_auth_time = time.time()
+        logging.info("Authenticated via API, session cookie injected.")
+        return True
     except Exception as e:
-        logging.error("Failed to login: %s", e)
+        logging.error("API login failed: %s", e)
+        return False
+
+
+def ensure_session(driver):
+    """Re-authenticate if session is likely near expiry."""
+    if time.time() - _last_auth_time >= SESSION_REFRESH_INTERVAL:
+        api_login(driver)
 
 # Function to set zoom level
 def set_zoom(driver, level):
@@ -128,6 +157,8 @@ def capture_output_from_2d_scanner():
 
         driver = webdriver.Chrome(service=service, options=options)
 
+        api_login(driver)
+
         # Load the initial webpage
         while True:
             try:
@@ -179,6 +210,8 @@ def capture_output_from_2d_scanner():
                             logging.info("Network not ready. Retrying...")
                             time.sleep(10)
 
+                        ensure_session(driver)
+
                         try:
                             driver.execute_script(f"window.open('{data}', '_self');")
                             prevent_back_gesture(driver)  # Add CSS to prevent back navigation after opening new URL
@@ -187,16 +220,8 @@ def capture_output_from_2d_scanner():
                             # Wait for URL redirection
                             WebDriverWait(driver, 10).until(EC.url_changes(home_url))
 
-                            # Check the current URL
                             current_url = driver.current_url
                             logging.info("Current URL: %s", current_url)
-
-                            # Check if the base login URL is present
-                            if base_login_url in current_url:
-                                logging.info("Base login URL detected. Attempting login.")
-                                login(driver)
-                            else:
-                                logging.info("Base login URL not detected.")
 
                             set_zoom(driver, zoom_level)  # Set zoom level after each URL execution
                             shift_content_left(driver, shift)  # Shift content to the left by specified percent
@@ -210,7 +235,7 @@ def capture_output_from_2d_scanner():
 
                     # Check if it's been reload_interval seconds since the last page load
                     if time.time() - last_load_time >= reload_interval:
-                        # Reload the page after reload_interval seconds of inactivity
+                        ensure_session(driver)
                         driver.refresh()
                         set_zoom(driver, zoom_level)  # Set zoom level after page refresh
                         shift_content_left(driver, shift)  # Shift content to the left by specified percent
@@ -223,6 +248,7 @@ def capture_output_from_2d_scanner():
                     if time.time() - last_scan_time >= load_interval:
                         # Load home URL after load_interval seconds of inactivity
                         if driver.current_url != home_url:
+                            ensure_session(driver)
                             driver.get(home_url)
                             set_zoom(driver, zoom_level)  # Set zoom level after loading home URL
                             shift_content_left(driver, shift)  # Shift content to the left by specified percent
