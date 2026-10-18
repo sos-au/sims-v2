@@ -37,7 +37,9 @@ def _make_user(session: Session, username: str = "idcard-admin") -> User:
     return user
 
 
-def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENTRE_ADMIN) -> None:
+def _assign(
+    session: Session, user: User, centre_id: str | None, role: Role = Role.CENTRE_ADMIN
+) -> None:
     role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
     session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
     session.commit()
@@ -111,6 +113,33 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     )
     assert blank_qr.status_code == 201, blank_qr.text
     assert blank_qr.json()["qr_credential_id"]
+
+
+def test_national_scope_lists_all_centres_without_filters(authz_client, session: Session) -> None:
+    """Issue 278: "All" centres with no filters must not build an empty WHERE."""
+    mel = _make_centre(session, "MEL")
+    syd = Centre(name="Centre SYD", code="SYD", state="NSW")
+    session.add(syd)
+    session.commit()
+    issued: dict[str, str] = {}
+    for centre, v1_id in ((mel, 5101), (syd, 5102)):
+        admin = _make_user(session, f"idcard-admin-{centre.code.lower()}")
+        _assign(session, admin, centre.id)
+        authz_client.set_user(admin)
+        sd = _make_sevadar(session, centre.id, centre.code, simsv1_sevadar_id=v1_id)
+        created = authz_client.post(API, json={"sevadar_id": sd.id})
+        assert created.status_code == 201, created.text
+        issued[sd.id] = centre.id
+
+    national = _make_user(session, "idcard-national")
+    _assign(session, national, None, Role.NATIONAL_ADMIN)
+    authz_client.set_user(national)
+
+    listed = authz_client.get(API, params={"limit": 50, "offset": 0})
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    assert body["total"] == 2
+    assert {item["sevadar_id"]: item["centre_id"] for item in body["items"]} == issued
 
 
 def test_generated_card_code_collision_is_database_wide(authz_client, session: Session) -> None:
