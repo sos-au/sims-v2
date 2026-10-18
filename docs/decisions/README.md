@@ -42,6 +42,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`034-develop-and-release-branch-model.md`](034-develop-and-release-branch-model.md)
 - [`035-desktop-sqlite-journal-band.md`](035-desktop-sqlite-journal-band.md)
 - [`036-editable-household-address.md`](036-editable-household-address.md)
+- [`037-tour-eoi-pull-sync.md`](037-tour-eoi-pull-sync.md)
 
 ## Decision States
 
@@ -73,7 +74,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Identifiers, QR and cards | 005, 006, 015, 017, 020, 021, 022 |
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
 | Attendance and temporary subjects | 012, 015, 016, 017, 022, 024, 033 |
-| Tour EOI and allocation | 024 |
+| Tour EOI and allocation | 024, 037 |
 | Ordinary seva staffing and allocation | 025, 029, 030 |
 | Contact audience exports | 026 |
 | Physical card eligibility and paper printing | 021, 027 |
