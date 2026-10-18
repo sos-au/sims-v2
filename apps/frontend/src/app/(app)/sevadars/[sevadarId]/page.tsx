@@ -372,7 +372,7 @@ export default function SevadarProfilePage() {
                 </p>
               )}
             </div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row sevadar-profile-actions" style={{ gap: 8 }}>
               {canExportProfile && (
                 <button
                   className="btn btn-sm sevadar-profile-action"
@@ -532,15 +532,17 @@ function Section({
   title,
   children,
   action,
+  headingClassName,
 }: {
   title: string;
   children: React.ReactNode;
   action?: React.ReactNode;
+  headingClassName?: string;
 }) {
   return (
     <div className="sevadar-profile-section" style={{ marginBottom: 22 }}>
       <div
-        className="row sevadar-profile-section-heading"
+        className={`row sevadar-profile-section-heading ${headingClassName ?? ""}`}
         style={{ justifyContent: "space-between", marginBottom: 11 }}
       >
         <h2 className="sec" style={{ fontSize: 14 }}>
@@ -1709,7 +1711,7 @@ function AttendanceRow({
   return (
     <div className="card card-pad" style={{ padding: "10px 14px" }}>
       <div
-        className="row"
+        className="row sevadar-attendance-record-heading"
         style={{
           justifyContent: "space-between",
           gap: 10,
@@ -1729,7 +1731,10 @@ function AttendanceRow({
             {record.seva_area ? ` · ${record.seva_area}` : ""}
           </div>
         </div>
-        <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+        <div
+          className="row sevadar-attendance-record-actions"
+          style={{ gap: 6, flexShrink: 0 }}
+        >
           {canCorrect && mode === "none" && (
             <button
               type="button"
@@ -1787,12 +1792,21 @@ function AttendanceRow({
           </label>
 
           {mode === "correct" && (
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <label className="col" style={{ gap: 4, minWidth: 140 }}>
+            <div
+              className="row sevadar-attendance-correction-periods"
+              style={{ gap: 8, flexWrap: "wrap" }}
+            >
+              <label
+                className="col sevadar-attendance-correction-period"
+                style={{ gap: 4, minWidth: 140 }}
+              >
                 <span className="faint" style={{ fontSize: 12 }}>
                   Start
                 </span>
-                <div className="row" style={{ gap: 6 }}>
+                <div
+                  className="row sevadar-attendance-datetime-fields"
+                  style={{ gap: 6 }}
+                >
                   <input
                     type="date"
                     aria-label="Corrected start date"
@@ -1809,11 +1823,17 @@ function AttendanceRow({
                   />
                 </div>
               </label>
-              <label className="col" style={{ gap: 4, minWidth: 140 }}>
+              <label
+                className="col sevadar-attendance-correction-period"
+                style={{ gap: 4, minWidth: 140 }}
+              >
                 <span className="faint" style={{ fontSize: 12 }}>
                   End (optional)
                 </span>
-                <div className="row" style={{ gap: 6 }}>
+                <div
+                  className="row sevadar-attendance-datetime-fields"
+                  style={{ gap: 6 }}
+                >
                   <input
                     type="date"
                     aria-label="Corrected end date"
@@ -1833,7 +1853,10 @@ function AttendanceRow({
             </div>
           )}
 
-          <div className="row" style={{ gap: 8 }}>
+          <div
+            className="row sevadar-attendance-confirmation-actions"
+            style={{ gap: 8 }}
+          >
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -1898,8 +1921,9 @@ function Attendance({
   return (
     <Section
       title="Attendance"
+      headingClassName="sevadar-attendance-heading"
       action={
-        <div className="seg">
+        <div className="seg sevadar-attendance-range-controls">
           {PRESETS.map((p) => (
             <button
               key={p.key}
@@ -1914,7 +1938,7 @@ function Attendance({
     >
       {preset === "custom" && (
         <div
-          className="row"
+          className="row sevadar-attendance-custom-range"
           style={{
             gap: 10,
             flexWrap: "wrap",

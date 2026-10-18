@@ -3356,6 +3356,67 @@ h2.sec,
     justify-content: flex-end;
     padding-bottom: 16px;
   }
+  .field-sheet-profile .sevadar-profile-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start !important;
+  }
+  .field-sheet-profile .sevadar-attendance-heading {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .field-sheet-profile .sevadar-attendance-range-controls {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .field-sheet-profile .sevadar-attendance-range-controls button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .field-sheet-profile .sevadar-attendance-range-controls button:last-child {
+    grid-column: 1 / -1;
+  }
+  .field-sheet-profile .sevadar-attendance-custom-range {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center !important;
+  }
+  .field-sheet-profile .sevadar-attendance-custom-range input {
+    width: 100%;
+    min-width: 0;
+  }
+  .field-sheet-profile .sevadar-attendance-custom-range > span:last-child {
+    grid-column: 1 / -1;
+  }
+  .field-sheet-profile .sevadar-attendance-record-heading {
+    align-items: stretch !important;
+    flex-wrap: wrap;
+  }
+  .field-sheet-profile .sevadar-attendance-record-heading > div:first-child {
+    flex: 1 1 100%;
+  }
+  .field-sheet-profile .sevadar-attendance-record-actions,
+  .field-sheet-profile .sevadar-attendance-confirmation-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .field-sheet-profile .sevadar-attendance-correction-periods {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .field-sheet-profile .sevadar-attendance-correction-period {
+    width: 100%;
+    min-width: 0 !important;
+  }
+  .field-sheet-profile .sevadar-attendance-datetime-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.8fr);
+  }
+  .field-sheet-profile .sevadar-attendance-datetime-fields input {
+    min-width: 0;
+  }
   .field-sheet-profile .sevadar-profile-grid {
     grid-template-columns: 1fr;
     gap: 0;
