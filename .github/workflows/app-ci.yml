@@ -219,8 +219,11 @@ jobs:
       - name: Run browser runtime harness
         run: npm run test:e2e:harness
 
+      # Only a failed harness run has traces worth keeping, and this upload was
+      # 94% of the repository's artifact bytes — enough to exhaust the account
+      # storage quota and fail the job after its tests had already passed.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: always()
+        if: failure()
         with:
           name: browser-runtime-${{ github.sha }}
           retention-days: 7
