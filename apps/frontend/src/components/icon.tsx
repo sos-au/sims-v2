@@ -53,6 +53,8 @@ import {
   Eye,
   EyeOff,
   LogOut,
+  RefreshCw,
+  Route,
   type LucideIcon,
 } from "lucide-react";
 
@@ -108,6 +110,8 @@ const REGISTRY: Record<string, LucideIcon> = {
   eye: Eye,
   eyeOff: EyeOff,
   logout: LogOut,
+  refresh: RefreshCw,
+  tour: Route,
 };
 
 export type IconName = keyof typeof REGISTRY;

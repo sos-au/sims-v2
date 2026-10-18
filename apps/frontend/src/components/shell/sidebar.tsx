@@ -115,6 +115,12 @@ export function Sidebar({
           icon: "demand",
           perm: "seva_demand.read",
         },
+        {
+          href: "/tour-eoi",
+          label: "Tour EOIs",
+          icon: "tour",
+          perm: "tour_eoi.read",
+        },
       ],
     },
     {
