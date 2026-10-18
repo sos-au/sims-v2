@@ -164,10 +164,7 @@ describe("Sangat creation form", () => {
     ).toHaveTextContent("*");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
-    await user.type(
-      screen.getByText("Birth year").closest("label")!.querySelector("input")!,
-      "1990",
-    );
+    await user.selectOptions(screen.getByLabelText(/Birth year/), "1990");
     await user.type(
       screen
         .getByText("Current occupation")

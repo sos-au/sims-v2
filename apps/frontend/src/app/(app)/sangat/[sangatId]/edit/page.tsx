@@ -16,6 +16,7 @@ import { useCentre } from "@/components/centre-context";
 import { fullName } from "@/components/primitives";
 import { SuburbInput } from "@/components/suburb-input";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { BirthYearSelect } from "@/components/birth-year-select";
 import { displayReference } from "@/lib/id-display";
 import type { UserFeedbackError } from "@/lib/api-error";
 import { useQueryClient } from "@tanstack/react-query";
@@ -590,15 +591,11 @@ function EditSangatForm({
           <div className="task8-pipeline-details">
             <strong style={{ fontSize: 13 }}>Pipeline details</strong>
             <Field label="Birth year" required>
-              <input
+              <BirthYearSelect
                 style={inputStyle}
-                type="number"
-                value={form.waitlist.birth_year ?? ""}
-                onChange={(e) =>
-                  setWaitlist({
-                    birth_year: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
+                value={form.waitlist.birth_year}
+                onChange={(birthYear) => setWaitlist({ birth_year: birthYear })}
+                timeZone={centre?.timezone}
               />
             </Field>
             <Field label="Current occupation" required>

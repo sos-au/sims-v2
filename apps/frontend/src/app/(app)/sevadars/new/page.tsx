@@ -21,6 +21,7 @@ import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fiel
 import { LanguageSelector } from "@/components/sevadars/language-selector";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { BirthYearSelect } from "@/components/birth-year-select";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import {
@@ -663,16 +664,11 @@ function AddSevadarForm({
             />
           </Field>
           <Field label="Birth year" required>
-            <input
+            <BirthYearSelect
               style={inputStyle}
-              type="number"
-              value={form.birth_year ?? ""}
-              onChange={(e) =>
-                set(
-                  "birth_year",
-                  e.target.value ? Number(e.target.value) : null,
-                )
-              }
+              value={form.birth_year}
+              onChange={(birthYear) => set("birth_year", birthYear)}
+              timeZone={centre?.timezone}
             />
           </Field>
         </div>

@@ -14,6 +14,7 @@ import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { BirthYearSelect } from "@/components/birth-year-select";
 import {
   useCreateSangat,
   useFamilies,
@@ -712,15 +713,11 @@ export default function AddSangatPage() {
           <div className="task8-pipeline-details">
             <strong>Pipeline details</strong>
             <Field label="Birth year" required>
-              <input
+              <BirthYearSelect
                 style={inputStyle}
-                type="number"
-                value={form.waitlist.birth_year ?? ""}
-                onChange={(e) =>
-                  setWaitlist({
-                    birth_year: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
+                value={form.waitlist.birth_year}
+                onChange={(birthYear) => setWaitlist({ birth_year: birthYear })}
+                timeZone={centre?.timezone}
               />
             </Field>
             <Field label="Current occupation" required>
