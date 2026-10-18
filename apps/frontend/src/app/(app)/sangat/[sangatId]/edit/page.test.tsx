@@ -397,10 +397,9 @@ describe("Sangat edit form", () => {
     expect(
       screen.getByLabelText(/Current occupation/).closest("label"),
     ).toHaveTextContent("*");
-    fireEvent.change(
-      screen.getByText("Birth year").closest("label")!.querySelector("input")!,
-      { target: { value: "1990" } },
-    );
+    fireEvent.change(screen.getByLabelText(/Birth year/), {
+      target: { value: "1990" },
+    });
     fireEvent.change(
       screen
         .getByText("Current occupation")
