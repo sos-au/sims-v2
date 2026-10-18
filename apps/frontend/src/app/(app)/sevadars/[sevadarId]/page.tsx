@@ -1111,7 +1111,7 @@ function CertsLangs({
                   onClick={() => draftScanRef.current?.click()}
                   title={draft.file?.name}
                 >
-                  {draft.file ? "Replace scan" : "Choose"}
+                  {draft.file ? "Replace scan" : "Upload scan"}
                 </button>
                 {draft.file && (
                   <button

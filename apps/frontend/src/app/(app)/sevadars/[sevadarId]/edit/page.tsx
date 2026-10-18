@@ -1204,7 +1204,7 @@ function EditSevadarForm({
                     >
                       {row.existing_file_id || row.file
                         ? "Replace scan"
-                        : "Choose"}
+                        : "Upload scan"}
                     </button>
                     {row.file && (
                       <button
