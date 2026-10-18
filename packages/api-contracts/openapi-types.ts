@@ -6917,6 +6917,10 @@ export interface components {
              * @default []
              */
             emergency_contacts: components["schemas"]["EmergencyContactItem"][];
+            /** Family Id */
+            family_id?: string | null;
+            /** Family Label */
+            family_label?: string | null;
             /** First Name */
             first_name?: string | null;
             gender?: components["schemas"]["GenderEnum"] | null;
@@ -7252,6 +7256,8 @@ export interface components {
             email?: string | null;
             /** Emergency Contacts */
             emergency_contacts?: components["schemas"]["EmergencyContactEdit"][] | null;
+            /** Family Id */
+            family_id?: string | null;
             /** First Name */
             first_name?: string | null;
             gender?: components["schemas"]["GenderEnum"] | null;

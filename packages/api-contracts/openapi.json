@@ -12197,6 +12197,28 @@
             "title": "Emergency Contacts",
             "type": "array"
           },
+          "family_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Id"
+          },
+          "family_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Label"
+          },
           "first_name": {
             "anyOf": [
               {
@@ -13484,6 +13506,18 @@
               }
             ],
             "title": "Emergency Contacts"
+          },
+          "family_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Id"
           },
           "first_name": {
             "anyOf": [

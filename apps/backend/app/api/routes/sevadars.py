@@ -361,6 +361,8 @@ class SevadarDetail(SQLModel):
     certificates: list[CertItem] = []
     emergency_contacts: list[EmergencyContactItem] = []
     seva_history: list[SevaHistoryItem] = []
+    family_id: Optional[str] = None
+    family_label: Optional[str] = None
     photo_url: Optional[str] = None  # URL from sangat person's photo, else null
     qr_code: Optional[str] = None
     qr_credential_id: Optional[str] = None
@@ -480,6 +482,7 @@ class SevadarUpdate(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     suburb: Optional[str] = None
+    family_id: Optional[str] = Field(default=None, min_length=1)
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     # sevadar details
@@ -1935,6 +1938,19 @@ def get_sevadar(
     suburb = family_suburb_for_sangat(db, sd.sangat_id)
     state = family_state_for_sangat(db, sd.sangat_id)
 
+    person_family_row = db.execute(
+        text("SELECT family_id FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
+        {"sid": sd.sangat_id},
+    ).first()
+    person_family_id = person_family_row[0] if person_family_row else None
+    person_family_label = (
+        current_human_references(db, entity_type="family", entity_uuids=[person_family_id]).get(
+            person_family_id
+        )
+        if person_family_id
+        else None
+    )
+
     exclude_event_type_ids = {
         et.id
         for et in db.exec(
@@ -2000,6 +2016,8 @@ def get_sevadar(
         certificates=certificates,
         emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
+        family_id=person_family_id,
+        family_label=person_family_label,
         photo_url=_photo_url(photo_file_id, "profile"),
         qr_code=None,
         qr_credential_id=active_credential.id if active_credential is not None else None,
@@ -2175,6 +2193,29 @@ def update_sevadar(
             suburb=str(data["suburb"]),
             actor_id=current_user.id,
         )
+
+    if "family_id" in data and data["family_id"] is not None:
+        new_family_id = str(data["family_id"]).strip()
+        if new_family_id:
+            fam_check = db.execute(
+                text("SELECT id FROM family WHERE id = :fid AND centre_id = :cid"),
+                {"fid": new_family_id, "cid": centre_id},
+            ).first()
+            if fam_check is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="family_id must reference a family in the sevadar's centre.",
+                )
+            old_family_id = link_sangat_to_family(
+                db,
+                sangat_id=sd.sangat_id,
+                family_id=new_family_id,
+                actor_id=current_user.id,
+                centre_id=centre_id,
+            )
+            audit_before["family_id"] = old_family_id
+            audit_after["family_id"] = new_family_id
+
     resource_before: dict[str, tuple[int, str]] = {}
     for field, table, columns in _SEVADAR_RESOURCE_SPECS:
         if data.get(field) is not None:
