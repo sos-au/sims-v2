@@ -170,9 +170,15 @@ export default function SangatAttendancePage() {
     form: emptyForm(centre?.timezone),
     dateTouched: false,
   }));
-  if (centreState.centreId !== centreId) {
+  // Compare scopeKey, not centreId: centreId is null under "All", so the
+  // centreId check never settles and re-renders forever.
+  if (centreState.centreId !== scopeKey) {
     setCentreState(currentCentreState);
-    setPageState({ centreId, centreVersion: currentCentreVersion, page: 0 });
+    setPageState({
+      centreId: scopeKey,
+      centreVersion: currentCentreVersion,
+      page: 0,
+    });
     setEditingState({
       centreId,
       centreVersion: currentCentreVersion,
@@ -563,7 +569,7 @@ export default function SangatAttendancePage() {
         onPage={(nextPage) => {
           setEditingId(null);
           setPageState({
-            centreId,
+            centreId: scopeKey,
             centreVersion: currentCentreVersion,
             page: nextPage,
           });
