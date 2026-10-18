@@ -31,8 +31,11 @@ import {
   type LanguageCatalogItem,
   type SevadarUpdate,
 } from "@/lib/people-api";
+import { useFamilies } from "@/lib/sangat-api";
+import { familyOptionLabel } from "@/lib/family-utils";
 import type {
   ContactPreference,
+  FamilyItem,
   Gender,
   SevadarDetail,
   Title,
@@ -49,6 +52,8 @@ import { fileUrl } from "@/lib/api";
 import { useUploadCertificateEvidence } from "@/lib/certificate-evidence-api";
 import { getTodayIsoDate } from "@/lib/utils";
 import type { UserFeedbackError } from "@/lib/api-error";
+
+const FAMILY_OPTION_LIMIT = 50;
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -318,6 +323,44 @@ function EditSevadarForm({
   const [statusError, setStatusError] = React.useState<string | null>(null);
   const languageUnavailable = languageError || languageCatalog.length === 0;
 
+  const [changeFamily, setChangeFamily] = React.useState(false);
+  const [familySearchInput, setFamilySearchInput] = React.useState("");
+  const [familySearch, setFamilySearch] = React.useState("");
+  const [familyId, setFamilyId] = React.useState("");
+  const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
+    null,
+  );
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(
+      () => setFamilySearch(familySearchInput.trim()),
+      250,
+    );
+    return () => window.clearTimeout(timer);
+  }, [familySearchInput]);
+
+  const effectiveCentreId = (changeCentre ? form.centre_id : s.centre_id) ?? "";
+  const {
+    data: families = [],
+    isFetching: familyLookupFetching,
+    isError: familyLookupError,
+    refetch: retryFamilyLookup,
+  } = useFamilies({
+    centreId: changeFamily ? effectiveCentreId : null,
+    search: familySearch,
+    limit: FAMILY_OPTION_LIMIT,
+  });
+  const familyOptions =
+    selectedFamily &&
+    selectedFamily.centre_id === effectiveCentreId &&
+    !families.some((f) => f.id === selectedFamily.id)
+      ? [selectedFamily, ...families]
+      : families;
+  const familyLookupPending =
+    changeFamily &&
+    (familySearchInput.trim() !== familySearch || familyLookupFetching);
+  const familySelectDisabled = !!familyLookupError || familyLookupPending;
+
   const displayTimeZone =
     centres.find((item) => item.id === s.centre_id)?.timezone ??
     centre?.timezone;
@@ -397,10 +440,8 @@ function EditSevadarForm({
     }
     const payload: SevadarUpdate = {
       ...form,
-      // The suburb belongs to the household, not this person (Decision 031),
-      // so it is shown read-only and never sent: writing it here would move
-      // the whole household's address from one member's form.
       suburb: undefined,
+      family_id: changeFamily && familyId ? familyId : undefined,
       title: form.title || null,
       language_ids: langIds,
       certificates: certs
@@ -703,7 +744,165 @@ function EditSevadarForm({
           </Field>
         </div>
       </div>
-      {/* 2. Parent and other emergency contacts */}
+      {/* 2. Household */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
+          Household
+        </h2>
+        <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
+          The sevadar&apos;s family determines their suburb. Change family to
+          move them to a different household.
+        </p>
+        <div style={{ marginBottom: 10 }}>
+          <div
+            className="faint"
+            style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}
+          >
+            Current family
+          </div>
+          <div
+            style={{
+              ...inputStyle,
+              background: "var(--paper-2)",
+              minHeight: 40,
+              color: "var(--ink-faint)",
+              cursor: "default",
+            }}
+          >
+            {s.family_label
+              ? `${s.family_label} · ${s.suburb || "No suburb"}`
+              : s.suburb || "No family assigned"}
+          </div>
+        </div>
+        <label
+          className="row"
+          style={{
+            gap: 6,
+            alignItems: "center",
+            fontSize: 12.5,
+            marginBottom: changeFamily ? 14 : 0,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={changeFamily}
+            onChange={(e) => {
+              setChangeFamily(e.target.checked);
+              if (!e.target.checked) {
+                setFamilyId("");
+                setSelectedFamily(null);
+                setFamilySearchInput("");
+                setFamilySearch("");
+              }
+            }}
+          />
+          <span className="faint">Change family</span>
+        </label>
+        {changeFamily && (
+          <>
+            <div className="task8-form-grid">
+              <Field label="Find family">
+                <input
+                  style={inputStyle}
+                  maxLength={100}
+                  aria-label="Find family"
+                  value={familySearchInput}
+                  onChange={(e) => {
+                    setFamilySearchInput(e.target.value);
+                    if (familyId) {
+                      setFamilyId("");
+                      setSelectedFamily(null);
+                    }
+                  }}
+                  placeholder="Search suburb or member name"
+                />
+              </Field>
+              <Field label="Family" required>
+                <select
+                  style={inputStyle}
+                  aria-label="Family selection"
+                  disabled={familySelectDisabled}
+                  value={familyId}
+                  onChange={(e) => {
+                    const family = familyOptions.find(
+                      (item) => item.id === e.target.value,
+                    );
+                    setFamilyId(e.target.value);
+                    setSelectedFamily(family ?? null);
+                    setFamilySearchInput("");
+                    setFamilySearch("");
+                  }}
+                >
+                  <option value="">Select a family…</option>
+                  {familyOptions.map((family) => (
+                    <option key={family.id} value={family.id}>
+                      {familyOptionLabel(family)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {!familyLookupError && familySearch ? (
+              <p
+                className="faint"
+                style={{ fontSize: 12.5, margin: "10px 0 0" }}
+              >
+                {familyLookupPending
+                  ? "Searching families…"
+                  : `${families.length} famil${families.length === 1 ? "y" : "ies"} match`}
+              </p>
+            ) : null}
+            {familyLookupError ? (
+              <div
+                className="row"
+                style={{ gap: 10, alignItems: "center", marginTop: 10 }}
+              >
+                <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+                  Family lookup unavailable.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void retryFamilyLookup()}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+            {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
+              <p
+                className="faint"
+                style={{ fontSize: 12.5, margin: "10px 0 0" }}
+              >
+                Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
+                more.
+              </p>
+            ) : null}
+            {selectedFamily && (
+              <div style={{ marginTop: 14 }}>
+                <div
+                  className="faint"
+                  style={{ fontSize: 12.5, marginBottom: 4 }}
+                >
+                  New suburb
+                </div>
+                <div
+                  style={{
+                    ...inputStyle,
+                    background: "var(--paper-2)",
+                    minHeight: 40,
+                  }}
+                  aria-label="Selected family suburb"
+                >
+                  {selectedFamily.suburb || "No suburb recorded"}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* 3. Parent and other emergency contacts */}
 
       <SevadarContactFields
         parentContacts={parentContacts}
