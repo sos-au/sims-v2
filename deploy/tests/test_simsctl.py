@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -21,7 +22,14 @@ class SimsctlPublicBoundaryTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for command in ("update", "backup", "restore", "status", "logs"):
+        for command in (
+            "update",
+            "backup",
+            "restore",
+            "status",
+            "logs",
+            "tour-eoi-sync [--force]",
+        ):
             self.assertIn(command, result.stdout)
         for command in (
             "init",
@@ -316,15 +324,18 @@ update_stack
 source "$SIMSCTL_TEST_SCRIPT"
 export SIMS_SECRET_KEY=preloaded-secret
 export SIMS_CLOUDFLARE_API_TOKEN=preloaded-token
+export SIMS_TOUR_EOI_API_KEY=preloaded-key
 load_config() {
     SIMS_APP_REVISION='release declare -- keep'
     SIMS_SECRET_KEY='loaded-secret'
     SIMS_CLOUDFLARE_API_TOKEN='loaded-token'
+    SIMS_TOUR_EOI_API_KEY='loaded-key'
 }
 update_load_config
 assert_no_secrets() {
     [[ -z "${SIMS_SECRET_KEY+x}" ]]
     [[ -z "${SIMS_CLOUDFLARE_API_TOKEN+x}" ]]
+    [[ -z "${SIMS_TOUR_EOI_API_KEY+x}" ]]
 }
 update_command assert_no_secrets
 printf '%s\n' "$SIMS_APP_REVISION"
@@ -502,6 +513,395 @@ compose_backend_image \
             "image=simsctl-backend-recovery:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c args=up -d --force-recreate backend\n",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class SimsctlTourEoiSyncTests(unittest.TestCase):
+    @staticmethod
+    def _run(
+        *arguments: str, running: str = "caddy legacy-mdns frontend backend", exec_status: int = 0
+    ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+        with tempfile.TemporaryDirectory() as directory:
+            call_log = Path(directory) / "calls.log"
+            environment = os.environ | {
+                "SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT),
+                "SIMSCTL_CALL_LOG": str(call_log),
+                "RUNNING_SERVICES": running,
+                "EXEC_STATUS": str(exec_status),
+            }
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    r"""
+source "$SIMSCTL_TEST_SCRIPT"
+record() { printf '%s\n' "$*" >> "$SIMSCTL_CALL_LOG"; }
+acquire_lock() { record acquire_lock "$@"; }
+load_config() { record load_config; }
+compose() {
+    record "compose $*"
+    case "$*" in
+        "ps --status running --services") printf '%s\n' $RUNNING_SERVICES ;;
+        "exec -T backend "*)
+            printf 'Tour EOI sync output\n'
+            return "$EXEC_STATUS"
+            ;;
+    esac
+}
+simsctl_main "$@"
+""",
+                    "simsctl-test",
+                    *arguments,
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            calls = (
+                call_log.read_text(encoding="utf-8").splitlines()
+                if call_log.exists()
+                else []
+            )
+            return result, calls
+
+    def test_scheduled_sync_runs_cli_in_running_backend(self) -> None:
+        result, calls = self._run("tour-eoi-sync")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            calls,
+            [
+                "acquire_lock skip",
+                "load_config",
+                "compose ps --status running --services",
+                "compose exec -T backend python -m app.cli tour-eoi-sync",
+            ],
+        )
+        self.assertEqual(result.stdout, "Tour EOI sync output\n")
+        self.assertEqual(result.stderr, "")
+
+    def test_forced_sync_passes_force_to_cli(self) -> None:
+        result, calls = self._run("tour-eoi-sync", "--force")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # An operator's forced run takes the lock normally and fails if busy.
+        self.assertEqual(calls[0], "acquire_lock")
+        self.assertEqual(
+            calls[-1],
+            "compose exec -T backend python -m app.cli tour-eoi-sync --force",
+        )
+
+    def test_scheduled_sync_skips_when_backend_is_not_running(self) -> None:
+        result, calls = self._run("tour-eoi-sync", running="caddy frontend")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "Tour EOI sync skipped: the backend service is not running.\n",
+        )
+        self.assertFalse(any(call.startswith("compose exec") for call in calls))
+
+    def test_forced_sync_fails_when_backend_is_not_running(self) -> None:
+        result, calls = self._run("tour-eoi-sync", "--force", running="")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            result.stderr,
+            "Error: tour EOI sync requires the backend service to be running\n",
+        )
+        self.assertFalse(any(call.startswith("compose exec") for call in calls))
+
+    def test_cli_failure_is_reported_once(self) -> None:
+        result, _ = self._run("tour-eoi-sync", exec_status=3)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "Error: tour EOI sync failed\n")
+
+    def test_sync_rejects_unknown_arguments(self) -> None:
+        for arguments in (("tour-eoi-sync", "--now"), ("tour-eoi-sync", "--force", "x")):
+            with self.subTest(arguments=arguments):
+                result, calls = self._run(*arguments)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(
+                    result.stderr,
+                    "Error: use tour-eoi-sync or tour-eoi-sync --force\n",
+                )
+                self.assertEqual(calls, ["acquire_lock"])
+
+
+class SimsctlOperatorLockTests(unittest.TestCase):
+    """Exercise the real operator lock while a second process holds it."""
+
+    LOCK_BUSY = "Error: another operation is running\n"
+    SUBJECT = r"""
+source "$SIMSCTL_TEST_SCRIPT"
+load_config() { :; }
+compose() {
+    case "$*" in
+        "ps --status running --services") printf 'backend\n' ;;
+        *) printf 'compose %s\n' "$*" ;;
+    esac
+}
+backup() { printf 'backup ran\n'; }
+simsctl_main "$@"
+"""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        # The path guard rejects symlinked components such as macOS /var.
+        root = Path(directory.name).resolve()
+        # No .env in the deploy directory, so taking the lock loads no config.
+        self.environment = os.environ | {
+            "SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT),
+            "SIMSCTL_DEPLOY_DIR": str(root),
+            "SIMSCTL_LOCK_PATH": str(root / "lock" / "simsctl.lock"),
+            "SIMSCTL_JOURNAL_PATH": str(root / "journal" / "operation.json"),
+        }
+        self.environment.pop("SIMSCTL_LOCK_WAIT", None)
+
+    def _hold_lock(self) -> subprocess.Popen[str]:
+        # The holder keeps the lock until its stdin closes, then exits
+        # normally so either lock mechanism (flock or lock directory) releases.
+        holder = subprocess.Popen(
+            [
+                "bash",
+                "-c",
+                (
+                    'source "$SIMSCTL_TEST_SCRIPT"; acquire_lock; '
+                    "printf 'locked\\n'; read -r _ || true"
+                ),
+            ],
+            env=self.environment,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.addCleanup(self._release, holder)
+        assert holder.stdout is not None
+        if holder.stdout.readline() != "locked\n":
+            holder.kill()
+            _, error = holder.communicate(timeout=10)
+            self.fail(f"lock holder did not take the lock: {error}")
+        return holder
+
+    @staticmethod
+    def _release(holder: subprocess.Popen[str]) -> None:
+        if holder.returncode is None:
+            holder.communicate(timeout=10)
+
+    @staticmethod
+    def _stop(process: subprocess.Popen[str]) -> None:
+        if process.returncode is None:
+            process.kill()
+            process.communicate(timeout=10)
+
+    def _subject(
+        self, *arguments: str, lock_wait: str | None = None
+    ) -> subprocess.Popen[str]:
+        environment = dict(self.environment)
+        if lock_wait is not None:
+            environment["SIMSCTL_LOCK_WAIT"] = lock_wait
+        return subprocess.Popen(
+            ["bash", "-c", self.SUBJECT, "simsctl-test", *arguments],
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+    def _run(
+        self, *arguments: str, lock_wait: str | None = None
+    ) -> tuple[int, str, str]:
+        subject = self._subject(*arguments, lock_wait=lock_wait)
+        stdout, stderr = subject.communicate(timeout=30)
+        return subject.returncode, stdout, stderr
+
+    def test_scheduled_sync_skips_while_another_operation_holds_the_lock(
+        self,
+    ) -> None:
+        holder = self._hold_lock()
+
+        code, stdout, stderr = self._run("tour-eoi-sync")
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(
+            stdout, "Tour EOI sync skipped: another simsctl operation is running.\n"
+        )
+        self.assertEqual(stderr, "")
+
+        # Standing down must leave the holder's lock in place.
+        code, _, stderr = self._run("backup")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stderr, self.LOCK_BUSY)
+
+        self._release(holder)
+        code, stdout, stderr = self._run("tour-eoi-sync")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(
+            stdout, "compose exec -T backend python -m app.cli tour-eoi-sync\n"
+        )
+
+    def test_forced_sync_fails_while_another_operation_holds_the_lock(self) -> None:
+        self._hold_lock()
+
+        code, stdout, stderr = self._run("tour-eoi-sync", "--force")
+
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.LOCK_BUSY)
+
+    def test_other_commands_fail_fast_by_default(self) -> None:
+        self._hold_lock()
+        for lock_wait in (None, "0"):
+            with self.subTest(lock_wait=lock_wait):
+                code, stdout, stderr = self._run("backup", lock_wait=lock_wait)
+
+                self.assertNotEqual(code, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, self.LOCK_BUSY)
+
+    def test_lock_wait_runs_command_once_a_short_operation_finishes(self) -> None:
+        holder = self._hold_lock()
+        subject = self._subject("backup", lock_wait="20")
+        self.addCleanup(self._stop, subject)
+
+        time.sleep(1.5)
+        self.assertIsNone(subject.poll(), "backup did not wait for the lock")
+        self._release(holder)
+        stdout, stderr = subject.communicate(timeout=30)
+
+        self.assertEqual(subject.returncode, 0, stderr)
+        self.assertEqual(stdout, "backup ran\n")
+        self.assertEqual(stderr, "")
+
+    def test_lock_wait_is_bounded(self) -> None:
+        self._hold_lock()
+
+        started = time.monotonic()
+        code, stdout, stderr = self._run("backup", lock_wait="1")
+
+        self.assertGreaterEqual(time.monotonic() - started, 0.9)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.LOCK_BUSY)
+
+    def test_lock_wait_rejects_invalid_values(self) -> None:
+        for lock_wait in ("soon", "-1", "1.5", "010", "100000"):
+            with self.subTest(lock_wait=lock_wait):
+                code, stdout, stderr = self._run("backup", lock_wait=lock_wait)
+
+                self.assertNotEqual(code, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(
+                    stderr,
+                    "Error: SIMSCTL_LOCK_WAIT must be whole seconds from 0 to 99999\n",
+                )
+
+
+class SimsctlTourEoiHostTests(unittest.TestCase):
+    def test_example_environment_keys_are_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = (PUBLIC_SCRIPT.parent / ".env.example").read_text(
+                encoding="utf-8"
+            )
+            env_file = root / ".env"
+            env_file.write_text(
+                example.replace("SIMS_SECRET_KEY=replace-me", "SIMS_SECRET_KEY=" + "a" * 64),
+                encoding="utf-8",
+            )
+            env_file.chmod(0o600)
+            os_release = root / "os-release"
+            os_release.write_text("ID=debian\n", encoding="utf-8")
+            environment = os.environ | {
+                "SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT),
+                "SIMSCTL_DEPLOY_DIR": str(root),
+                "SIMSCTL_OS_RELEASE_PATH": str(os_release),
+            }
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    r"""
+source "$SIMSCTL_TEST_SCRIPT"
+load_config
+printf '%s|' "$SIMS_TOUR_EOI_API_URL" "$SIMS_TOUR_EOI_SYNC_ENABLED" \
+    "$SIMS_TOUR_EOI_INTERVAL_MINUTES" "$SIMS_TOUR_EOI_LOCATION" \
+    "$SIMS_TOUR_EOI_CENTRE_CODE"
+""",
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "|false|180|melbourne|MEL|")
+
+    @staticmethod
+    def _firewall_calls(tour_eoi_url: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            call_log = Path(directory) / "calls.log"
+            environment = os.environ | {
+                "SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT),
+                "SIMSCTL_CALL_LOG": str(call_log),
+                "TOUR_EOI_URL": tour_eoi_url,
+            }
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    r"""
+source "$SIMSCTL_TEST_SCRIPT"
+load_config() {
+    SIMS_LAN_CIDRS=192.0.2.0/24
+    SIMS_ADMIN_CIDR=192.0.2.0/28
+    SIMS_LAN_INTERFACE=eno1
+    SIMS_CADDY_IP=172.30.0.2
+    SIMS_BACKEND_IP=172.30.0.3
+    SIMS_TOUR_EOI_API_URL=$TOUR_EOI_URL
+}
+prepare_paths() { :; }
+validate_cidrs() { :; }
+check_network_and_limits() { :; }
+iptables() {
+    printf 'iptables %s\n' "$*" >> "$SIMSCTL_CALL_LOG"
+    [[ "$1" != -L ]]
+}
+iptables-save() { :; }
+iptables-restore() { :; }
+netfilter-persistent() { :; }
+firewall_install
+""",
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert result.returncode == 0, result.stderr
+            return [
+                line.replace(f"-NEW-{line.split('-NEW-', 1)[1].split()[0]}", "-NEW")
+                if "-NEW-" in line
+                else line
+                for line in call_log.read_text(encoding="utf-8").splitlines()
+            ]
+
+    def test_firewall_permits_backend_https_egress_only_when_configured(self) -> None:
+        egress = "iptables -A SIMSCTL-WEB-NEW -p tcp -s 172.30.0.3 --dport 443 -j ACCEPT"
+        drop = "iptables -A SIMSCTL-WEB-NEW -p tcp -m multiport --dports 80,443 -j DROP"
+
+        configured = self._firewall_calls("https://tour-eoi.example.test")
+        self.assertIn(egress, configured)
+        self.assertLess(configured.index(egress), configured.index(drop))
+
+        unconfigured = self._firewall_calls("")
+        self.assertIn(drop, unconfigured)
+        self.assertFalse(any("172.30.0.3" in call for call in unconfigured))
 
 
 class SimsctlLanAddressTests(unittest.TestCase):

@@ -20,6 +20,8 @@ production Compose project:
 - `simsctl backup`, `simsctl backup verify ARCHIVE`, `simsctl restore ARCHIVE`,
   `simsctl status` and `simsctl logs [service]` provide the supported runtime
   operations.
+- `simsctl tour-eoi-sync [--force]` runs the optional tour EOI pull sync inside
+  the running backend container (section 10).
 - `deploy/setup-host.sh` contains rare host bootstrap tasks such as `init`,
   `doctor`, firewall installation and ingress bootstrap. Those tasks are not part
   of the public runtime command surface.
@@ -52,7 +54,9 @@ checks that the expected IPv4 address is on `SIMS_LAN_INTERFACE`. Do not add IPv
 publishing or an Internet-facing firewall exception.
 
 The application is intended for LAN operation without a hosted application
-service. Caddy owns certificate issuance and renewal through Cloudflare DNS-01,
+service. Its only outbound runtime call is the optional, read-only tour EOI
+pull sync described in section 10 and
+[Decision 037](../docs/decisions/037-tour-eoi-pull-sync.md). Caddy owns certificate issuance and renewal through Cloudflare DNS-01,
 with persistent certificate data and configuration volumes. Use
 `deploy/setup-host.sh ingress bootstrap staging|production` for a controlled
 first issuance. Do not run that connected operation on a fully disconnected
@@ -151,7 +155,9 @@ Edit `/opt/sims/deploy/.env` and set every required key. In particular set the
 approved canonical and legacy host names, IPv4 topology, ACME email and CA,
 Cloudflare DNS-01 token, application revision, persistent paths, fixed service
 identity and bounded byte/file limits. No release-specific schema setting is
-accepted; Alembic records the actual database revision.
+accepted; Alembic records the actual database revision. The `SIMS_TOUR_EOI_*`
+keys are optional and leave the tour EOI integration off as shipped; see
+section 10.
 
 For an existing `.env` from before this cutover, remove any
 `SIMS_SCHEMA_REVISION=...` line before the first `simsctl update`. The key is no
@@ -358,10 +364,22 @@ approver, UTC time, command, archive, application revision, database revision,
 image revision and audit event. Never record tokens, passphrases or customer
 data.
 
-The systemd timer runs the same public `simsctl backup` command. Keep it disabled
+The backup systemd timer (`deploy/systemd/sims-backup.timer`) runs the same
+public `simsctl backup` command. Keep it disabled
 until the centre's external approval gate wraps unattended execution and its
 evidence is tested. The timer applies retention but does not create an off-VM
 copy.
+
+Every `simsctl` and `deploy/setup-host.sh` command takes the operator lock
+(`/run/lock/simsctl.lock`). By default a command fails at once with
+`another operation is running` while another command holds it. Set the
+`SIMSCTL_LOCK_WAIT` environment variable (not a `.env` key) to a whole number
+of seconds, up to 99999, to wait that long for the lock instead, for example
+`SIMSCTL_LOCK_WAIT=60 simsctl backup`. Unset or `0` keeps the fail-fast
+default. The backup service sets `SIMSCTL_LOCK_WAIT=600`, so a timer-run backup
+that starts during a tour EOI sync (section 10) waits for the sync to finish
+instead of failing. Ten minutes covers a whole sync run, which systemd stops
+after 10 minutes.
 
 Copy only the encrypted ZIP to an approved off-VM destination. Transfer the
 passphrase through a separate approved channel. Record the archive size,
@@ -375,7 +393,102 @@ stops it and health-checks the restored backend before returning to the prior
 state. If it was stopped, restore leaves it stopped. Preserve the archive and
 operation journal if recovery reports an error; do not delete rollback files by
 hand.
-## 10. Upgrade and rollback
+## 10. Tour EOI sync
+
+The Tour EOIs page mirrors one location's tour EOI submissions, answers and
+questions from the tour EOI system. Under
+[Decision 037](../docs/decisions/037-tour-eoi-pull-sync.md) the backend makes one
+read-only HTTPS `GET` to the tour EOI integration API for the configured
+location, authenticated with an API key. It makes no other Internet call. A
+failed or partial fetch changes nothing: the last mirror stays in place and the
+page shows the failed run.
+
+Configure it in `/opt/sims/deploy/.env`:
+
+```text
+SIMS_TOUR_EOI_API_URL=https://<tour EOI host>
+SIMS_TOUR_EOI_API_KEY=<teoi_ key from the tour EOI operator>
+SIMS_TOUR_EOI_SYNC_ENABLED=true
+SIMS_TOUR_EOI_INTERVAL_MINUTES=180
+SIMS_TOUR_EOI_LOCATION=melbourne
+SIMS_TOUR_EOI_CENTRE_CODE=MEL
+```
+
+- The URL must use `https`. A URL that is not HTTPS, a key that is not a
+  well-formed `teoi_` key, or a location that is not a lowercase slug reads as
+  not configured: no call is made and the page says so. With the URL or key
+  empty the integration is off.
+- The tour EOI operator issues the key for this location. Receive it through
+  the approved secret channel, keep `.env` at mode `0600`, and never commit it
+  or paste it into a ticket, shell transcript or chat. `simsctl logs` redacts
+  API-key fields, but review output before sharing it.
+- `SIMS_TOUR_EOI_SYNC_ENABLED` turns the scheduled sync on. A scheduled sync
+  is due once `SIMS_TOUR_EOI_INTERVAL_MINUTES` (held between 15 and 1,440) have
+  passed since the last successful sync. After a failure it is retried after
+  30 minutes, then 60, 120 and so on, never waiting longer than the interval.
+  While the URL and key are set, users with `tour_eoi.sync` can still use
+  **Refresh now** with scheduling off.
+- Submissions are matched to sevadars of the centre with code
+  `SIMS_TOUR_EOI_CENTRE_CODE`. If no centre has that code, every sync fails and
+  the page reports it.
+- The backend reads these settings when its container is created. Run
+  `simsctl update` after any change.
+
+The host needs outbound HTTPS (TCP 443) to the tour EOI host only, plus name
+resolution for it. With `SIMS_TOUR_EOI_API_URL` set, rerun
+`deploy/setup-host.sh firewall install`; it then permits the backend container
+to open TCP 443 connections. The host firewall cannot pin that rule to a host
+name, so restrict the destination to the tour EOI host at the centre's
+upstream firewall, for example with a PfSense host alias. With the URL empty,
+the firewall adds no backend egress rule.
+
+Run a sync from the host:
+
+```sh
+simsctl tour-eoi-sync          # syncs only when enabled, configured and due
+simsctl tour-eoi-sync --force  # syncs now if configured, regardless of schedule
+```
+
+The command runs `python -m app.cli tour-eoi-sync` in the running backend
+container. Without `--force`, the backend decides whether a sync is due; when it
+is not, the command prints one line saying why and exits 0. A sync that fails,
+for example because the tour EOI host is unreachable, is recorded as a failed
+run, shown on the page, and also exits 0. A scheduled check also prints one
+skip line and exits 0 when the backend is stopped or when another `simsctl`
+operation holds the operator lock; the next timer run tries again. The command
+exits non-zero only for an unexpected error, or when `--force` is used with the
+backend stopped or while another operation holds the lock.
+
+A sync holds the operator lock while it runs, usually for a few seconds. An
+operator command started during a sync fails with `another operation is
+running`; rerun it, or set `SIMSCTL_LOCK_WAIT` to wait for the lock (section
+9). A timer-run backup already waits up to 10 minutes.
+
+The systemd timer calls the scheduled form every 15 minutes, with up to 60
+seconds of random delay, and catches up after downtime. It can fire this often
+because the backend decides when a sync is due. Install and enable it as root
+from `/opt/sims`:
+
+```sh
+install -m 0644 deploy/systemd/sims-tour-eoi-sync.service /etc/systemd/system/
+install -m 0644 deploy/systemd/sims-tour-eoi-sync.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now sims-tour-eoi-sync.timer
+systemctl list-timers sims-tour-eoi-sync.timer
+journalctl -u sims-tour-eoi-sync.service -n 20
+```
+
+Enable the timer, not the service: the service has no `[Install]` section and
+runs only when the timer starts it. The backup units in `deploy/systemd/`
+install the same way, but keep the backup timer disabled as described in
+section 9.
+
+To stop scheduled syncs, run `systemctl disable --now sims-tour-eoi-sync.timer`
+or set `SIMS_TOUR_EOI_SYNC_ENABLED=false` and run `simsctl update`. To remove
+the integration, also clear the URL and key, run `simsctl update` and rerun
+`deploy/setup-host.sh firewall install`. The mirror keeps its last snapshot.
+
+## 11. Upgrade and rollback
 
 For a reviewed application image update:
 
@@ -408,7 +521,7 @@ To stop the stack deliberately, use the host-only command:
 ```sh
 deploy/setup-host.sh down
 ```
-## 11. Incident handling
+## 12. Incident handling
 
 Treat any of these as an incident: an unexpected listener or IPv6 endpoint, a
 canonical or mDNS address mismatch, a certificate or redirect failure, a failed
@@ -434,6 +547,8 @@ restore health failure.
    - Cloudflare API token: revoke it through the DNS owner, issue a least-
      privilege replacement, update `.env` with mode `0600` and run the host-only
      ingress checks.
+   - Tour EOI API key: ask the tour EOI operator to revoke it and issue a
+     replacement, update `.env` with mode `0600` and run `simsctl update`.
 6. Keep publication and service access closed until containment completes. Record
    the credential type, audit event, owner, UTC time and resulting revocation or
    rotation without recording the token value.
@@ -489,7 +604,7 @@ trap - EXIT HUP INT TERM
   `replace-me` values. Rotate any Cloudflare token that may have been exposed,
   and record which old archives are unusable after a passphrase or secret change.
 
-## 12. Operator acceptance record
+## 13. Operator acceptance record
 
 Acceptance is based on runtime evidence from the actual Debian host and LAN
 clients. Unit tests, Compose parsing and a macOS host check do not prove this
@@ -510,6 +625,9 @@ record. Capture evidence for:
       Caddy storage modes. Monitor renewal and record certificate expiry.
 - [ ] PfSense canonical DNS, client mDNS, legacy redirect and canonical HTTPS
       checks pass on macOS, iOS, Windows and Android.
+- [ ] If tour EOI sync is configured: `simsctl tour-eoi-sync --force` records a
+      successful run, the timer is active, and the upstream firewall limits
+      backend HTTPS egress to the tour EOI host.
 
 Record evidence outside Git in the centre's approved evidence store. Do not add
 customer data, raw databases, passphrases, tokens or extracted backup payloads to

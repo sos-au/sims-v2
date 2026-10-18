@@ -15,6 +15,7 @@ Commands:
   restore ARCHIVE
   status
   logs [service]
+  tour-eoi-sync [--force]
 EOF
 }
 
@@ -78,7 +79,7 @@ update_export_state() {
     local variable
     for variable in $(compgen -A variable SIMS_); do
         case "$variable" in
-            SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY) export -n "$variable" ;;
+            SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_TOUR_EOI_API_KEY) export -n "$variable" ;;
             *) export "$variable" ;;
         esac
     done
@@ -212,6 +213,32 @@ update_stack() {
     printf 'Keep the backup passphrase in the approved secret store.\n'
 }
 
+# Decision 037: the backend CLI decides whether a scheduled sync is enabled,
+# configured and due, so the timer may call this often. It runs inside the
+# running backend container, with that container's settings and network.
+tour_eoi_sync() {
+    local force=${1:-} running_services
+    local -a cli=(python -m app.cli tour-eoi-sync)
+    [[ -z "$force" ]] || cli+=(--force)
+    load_config
+    if ! running_services=$(compose ps --status running --services 2>/dev/null); then
+        fail "unable to determine backend service state"
+        return 1
+    fi
+    if [[ "$running_services" != *"backend"* ]]; then
+        if [[ -n "$force" ]]; then
+            fail "tour EOI sync requires the backend service to be running"
+            return 1
+        fi
+        printf 'Tour EOI sync skipped: the backend service is not running.\n'
+        return 0
+    fi
+    if ! compose exec -T backend "${cli[@]}"; then
+        fail "tour EOI sync failed"
+        return 1
+    fi
+}
+
 
 simsctl_main() {
     [[ $# -ge 1 ]] || { usage >&2; return 2; }
@@ -221,14 +248,24 @@ simsctl_main() {
         return 0
     fi
     case "$1" in
-        update|backup|restore|status|logs)
+        update|backup|restore|status|logs|tour-eoi-sync)
             ;;
         *)
             fail "unknown command: $1"
             return 1
             ;;
     esac
-    acquire_lock
+    if [[ "$1" = tour-eoi-sync && $# -eq 1 ]]; then
+        # A scheduled tick stands down quietly while another operation holds
+        # the lock; the next timer run tries again.
+        acquire_lock skip
+        if [[ "$LOCK_SKIPPED" = 1 ]]; then
+            printf 'Tour EOI sync skipped: another simsctl operation is running.\n'
+            return 0
+        fi
+    else
+        acquire_lock
+    fi
     case "$1" in
         update)
             [[ $# -eq 1 ]] || { fail "update takes no arguments"; return 1; }
@@ -254,6 +291,15 @@ simsctl_main() {
         logs)
             [[ $# -le 2 ]] || { fail "logs accepts one optional service"; return 1; }
             show_logs "${2:-}"
+            ;;
+        tour-eoi-sync)
+            if [[ $# -eq 1 ]]; then
+                tour_eoi_sync
+            elif [[ $# -eq 2 && "$2" = --force ]]; then
+                tour_eoi_sync force
+            else
+                fail "use tour-eoi-sync or tour-eoi-sync --force"
+            fi
             ;;
     esac
 }
