@@ -2999,6 +2999,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tour Eoi Coverage
+         * @description Active-sevadar EOI coverage grouped by logical Satsang area.
+         *
+         *     Equivalent taxonomy nodes across event types are combined by area name.
+         *     A sevadar assigned to multiple sub-areas under the same area is counted
+         *     once in that area; a sevadar assigned to two different areas is counted in
+         *     both. Property areas are returned as filter options but deliberately do not
+         *     appear in the Satsang-only breakdown.
+         */
+        get: operations["get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/sevadars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tour Eoi Sevadars
+         * @description Every active sevadar of the EOI centre, each with their EOI when one is on
+         *     record, plus every EOI not linked to one.
+         *
+         *     An EOI belongs to an eligible sevadar when it was matched to them or carries
+         *     their SIMS v1 ID (initials needing a check still count as submitted). SIMS
+         *     details are null for people outside the caller's scope, and filters on those
+         *     details never match them. ``counts`` applies every filter except ``eoi``.
+         */
+        get: operations["list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tour Eoi Status */
+        get: operations["get_tour_eoi_status_api_v1_tour_eoi_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Tour Eoi
+         * @description Refresh now. Runs in the request's worker thread; a FAILED run is still a
+         *     200 so the UI can show its error.
+         */
+        post: operations["sync_tour_eoi_api_v1_tour_eoi_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour/cycles": {
         parameters: {
             query?: never;
@@ -7613,6 +7703,27 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** TourEoiAnswerRead */
+        TourEoiAnswerRead: {
+            /** Question Id */
+            question_id: string;
+            /** Value */
+            value: unknown;
+        };
+        /**
+         * TourEoiAreaCoverageRead
+         * @description Submission coverage for one logical Satsang area.
+         */
+        TourEoiAreaCoverageRead: {
+            /** Area */
+            area: string;
+            /** Missing */
+            missing: number;
+            /** Submitted */
+            submitted: number;
+            /** Total */
+            total: number;
+        };
         /** TourEoiBundleCreate */
         TourEoiBundleCreate: {
             algorithm: components["schemas"]["TourSignatureAlgorithm"];
@@ -7671,6 +7782,71 @@ export interface components {
          * @enum {string}
          */
         TourEoiBundleStatus: "STAGED" | "QUARANTINED" | "SEQUENCE_GAP" | "CONFLICT";
+        /** TourEoiCentreRead */
+        TourEoiCentreRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TourEoiCoverageResponse */
+        TourEoiCoverageResponse: {
+            /** Areas */
+            areas: components["schemas"]["TourEoiSevaAreaOptionRead"][];
+            /** Categories */
+            categories: string[];
+            centre: components["schemas"]["TourEoiCentreRead"];
+            /** Satsang Areas */
+            satsang_areas: components["schemas"]["TourEoiAreaCoverageRead"][];
+            status: components["schemas"]["TourEoiStatusRead"];
+        };
+        /** TourEoiExistingSevaRead */
+        TourEoiExistingSevaRead: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Role */
+            role: string;
+            /** Sub Area */
+            sub_area?: string | null;
+        };
+        /**
+         * TourEoiLastTourSevaRead
+         * @description The sevadar's most recent master-tour seva.
+         */
+        TourEoiLastTourSevaRead: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Event */
+            event: string;
+            /** Role */
+            role: string;
+            /** Sub Area */
+            sub_area?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /**
+         * TourEoiQuestionRead
+         * @description A form question; ``id`` is the tour-eoi question id that answers refer to.
+         */
+        TourEoiQuestionRead: {
+            /** Active */
+            active: boolean;
+            /** Id */
+            id: string;
+            /** Options */
+            options: string[];
+            /** Position */
+            position: number;
+            /** Prompt */
+            prompt: string;
+            /** Question Type */
+            question_type: string;
+        };
         /** TourEoiResponse */
         TourEoiResponse: {
             /** Card Value */
@@ -7687,6 +7863,124 @@ export interface components {
             revision: number;
             /** Submitted At */
             submitted_at?: string | null;
+        };
+        /** TourEoiRowSubmissionRead */
+        TourEoiRowSubmissionRead: {
+            /** Access Active */
+            access_active: boolean;
+            /** Answers */
+            answers?: components["schemas"]["TourEoiAnswerRead"][] | null;
+            /** Availability */
+            availability?: string | null;
+            /** External Reference Id */
+            external_reference_id: string;
+            /** Id */
+            id: string;
+            /** Initials */
+            initials: string;
+            /** Match Status */
+            match_status: string;
+            /** Remote Submitted At */
+            remote_submitted_at: string;
+            /** Remote Updated At */
+            remote_updated_at: string;
+            /** Unavailable Dates */
+            unavailable_dates?: string[] | null;
+        };
+        /** TourEoiRunRead */
+        TourEoiRunRead: {
+            /** Created */
+            created: number;
+            /** Error */
+            error?: string | null;
+            /** Fetched */
+            fetched: number;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Id */
+            id: string;
+            /** Removed */
+            removed: number;
+            /** Started At */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Updated */
+            updated: number;
+            /** Warning */
+            warning?: string | null;
+        };
+        /**
+         * TourEoiSevaAreaOptionRead
+         * @description A logical operational area available to the Tour EOI filters.
+         */
+        TourEoiSevaAreaOptionRead: {
+            /** Area */
+            area: string;
+            /** Category */
+            category: string;
+        };
+        /**
+         * TourEoiSevadarCountsRead
+         * @description Row counts under every filter except the EOI submitted/not-submitted one.
+         */
+        TourEoiSevadarCountsRead: {
+            /** All */
+            all: number;
+            /** Not Submitted */
+            not_submitted: number;
+            /** Submitted */
+            submitted: number;
+        };
+        /** TourEoiSevadarListResponse */
+        TourEoiSevadarListResponse: {
+            /**
+             * Attendance Day
+             * @default all
+             */
+            attendance_day: string;
+            centre: components["schemas"]["TourEoiCentreRead"];
+            counts: components["schemas"]["TourEoiSevadarCountsRead"];
+            /** Items */
+            items: components["schemas"]["TourEoiSevadarRowRead"][];
+            /** Last Tour Areas */
+            last_tour_areas: string[];
+            /** Questions */
+            questions: components["schemas"]["TourEoiQuestionRead"][];
+            status: components["schemas"]["TourEoiStatusRead"];
+            /** Total */
+            total: number;
+        };
+        /**
+         * TourEoiSevadarRowRead
+         * @description One row of the combined list: an active sevadar of the EOI centre (with
+         *     their EOI if any), or an EOI that is not linked to one.
+         */
+        TourEoiSevadarRowRead: {
+            /** Age */
+            age?: number | null;
+            /** Attendance 12M */
+            attendance_12m?: number | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Eligible */
+            eligible: boolean;
+            /** Existing Seva */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][] | null;
+            /** Gender */
+            gender?: string | null;
+            /** Key */
+            key: string;
+            last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
+            /** Sevadar Status */
+            sevadar_status?: string | null;
+            submission?: components["schemas"]["TourEoiRowSubmissionRead"] | null;
         };
         /** TourEoiSourceCreate */
         TourEoiSourceCreate: {
@@ -7721,6 +8015,26 @@ export interface components {
             key_id: string;
             /** Last Staged Sequence */
             last_staged_sequence: number;
+        };
+        /** TourEoiStatusRead */
+        TourEoiStatusRead: {
+            /** Configured */
+            configured: boolean;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Minutes */
+            interval_minutes: number;
+            last_run?: components["schemas"]["TourEoiRunRead"] | null;
+            /** Last Success At */
+            last_success_at?: string | null;
+            /** Next Due At */
+            next_due_at?: string | null;
+            /** Running */
+            running: boolean;
+            /** Stale */
+            stale: boolean;
         };
         /** TourError */
         TourError: {
@@ -14896,6 +15210,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiCoverageResponse"];
+                };
+            };
+        };
+    };
+    list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                eoi?: "all" | "submitted" | "not_submitted";
+                match_status?: ("MATCHED" | "CHECK_INITIALS" | "NOT_FOUND" | "AMBIGUOUS" | "INVALID_REFERENCE") | null;
+                availability?: ("yes" | "partial" | "no" | "unknown") | null;
+                seva_category?: ("Satsang" | "Property") | null;
+                seva_area?: string | null;
+                attendance_day?: "all" | "saturday" | "sunday";
+                attendance_min?: number | null;
+                attendance_max?: number | null;
+                last_tour?: string | null;
+                age_band?: ("under_18" | "18_50" | "over_50") | null;
+                gender?: ("M" | "F") | null;
+                answer?: string[];
+                sort?: "name" | "attendance" | "submitted";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiSevadarListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tour_eoi_status_api_v1_tour_eoi_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiStatusRead"];
+                };
+            };
+        };
+    };
+    sync_tour_eoi_api_v1_tour_eoi_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiRunRead"];
                 };
             };
         };

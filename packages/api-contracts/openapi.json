@@ -14801,6 +14801,52 @@
         "title": "TourCycleTransitionRequest",
         "type": "object"
       },
+      "TourEoiAnswerRead": {
+        "properties": {
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "question_id",
+          "value"
+        ],
+        "title": "TourEoiAnswerRead",
+        "type": "object"
+      },
+      "TourEoiAreaCoverageRead": {
+        "description": "Submission coverage for one logical Satsang area.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "area",
+          "total",
+          "submitted",
+          "missing"
+        ],
+        "title": "TourEoiAreaCoverageRead",
+        "type": "object"
+      },
       "TourEoiBundleCreate": {
         "additionalProperties": false,
         "properties": {
@@ -14988,6 +15034,215 @@
         "title": "TourEoiBundleStatus",
         "type": "string"
       },
+      "TourEoiCentreRead": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TourEoiCentreRead",
+        "type": "object"
+      },
+      "TourEoiCoverageResponse": {
+        "properties": {
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiSevaAreaOptionRead"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "centre": {
+            "$ref": "#/components/schemas/TourEoiCentreRead"
+          },
+          "satsang_areas": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiAreaCoverageRead"
+            },
+            "title": "Satsang Areas",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourEoiStatusRead"
+          }
+        },
+        "required": [
+          "centre",
+          "status",
+          "categories",
+          "areas",
+          "satsang_areas"
+        ],
+        "title": "TourEoiCoverageResponse",
+        "type": "object"
+      },
+      "TourEoiExistingSevaRead": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "TourEoiExistingSevaRead",
+        "type": "object"
+      },
+      "TourEoiLastTourSevaRead": {
+        "description": "The sevadar's most recent master-tour seva.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "event",
+          "role"
+        ],
+        "title": "TourEoiLastTourSevaRead",
+        "type": "object"
+      },
+      "TourEoiQuestionRead": {
+        "description": "A form question; ``id`` is the tour-eoi question id that answers refer to.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "question_type": {
+            "title": "Question Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "question_type",
+          "options",
+          "position",
+          "active"
+        ],
+        "title": "TourEoiQuestionRead",
+        "type": "object"
+      },
       "TourEoiResponse": {
         "additionalProperties": false,
         "properties": {
@@ -15068,6 +15323,396 @@
           "revision"
         ],
         "title": "TourEoiResponse",
+        "type": "object"
+      },
+      "TourEoiRowSubmissionRead": {
+        "properties": {
+          "access_active": {
+            "title": "Access Active",
+            "type": "boolean"
+          },
+          "answers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiAnswerRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Availability"
+          },
+          "external_reference_id": {
+            "title": "External Reference Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "initials": {
+            "title": "Initials",
+            "type": "string"
+          },
+          "match_status": {
+            "title": "Match Status",
+            "type": "string"
+          },
+          "remote_submitted_at": {
+            "title": "Remote Submitted At",
+            "type": "string"
+          },
+          "remote_updated_at": {
+            "title": "Remote Updated At",
+            "type": "string"
+          },
+          "unavailable_dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Dates"
+          }
+        },
+        "required": [
+          "id",
+          "external_reference_id",
+          "initials",
+          "match_status",
+          "access_active",
+          "remote_submitted_at",
+          "remote_updated_at"
+        ],
+        "title": "TourEoiRowSubmissionRead",
+        "type": "object"
+      },
+      "TourEoiRunRead": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fetched": {
+            "title": "Fetched",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "started_at",
+          "fetched",
+          "created",
+          "updated",
+          "removed"
+        ],
+        "title": "TourEoiRunRead",
+        "type": "object"
+      },
+      "TourEoiSevaAreaOptionRead": {
+        "description": "A logical operational area available to the Tour EOI filters.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "area"
+        ],
+        "title": "TourEoiSevaAreaOptionRead",
+        "type": "object"
+      },
+      "TourEoiSevadarCountsRead": {
+        "description": "Row counts under every filter except the EOI submitted/not-submitted one.",
+        "properties": {
+          "all": {
+            "title": "All",
+            "type": "integer"
+          },
+          "not_submitted": {
+            "title": "Not Submitted",
+            "type": "integer"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "submitted",
+          "not_submitted"
+        ],
+        "title": "TourEoiSevadarCountsRead",
+        "type": "object"
+      },
+      "TourEoiSevadarListResponse": {
+        "properties": {
+          "attendance_day": {
+            "default": "all",
+            "title": "Attendance Day",
+            "type": "string"
+          },
+          "centre": {
+            "$ref": "#/components/schemas/TourEoiCentreRead"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TourEoiSevadarCountsRead"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiSevadarRowRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_tour_areas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Last Tour Areas",
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiQuestionRead"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourEoiStatusRead"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "centre",
+          "status",
+          "total",
+          "counts",
+          "questions",
+          "last_tour_areas",
+          "items"
+        ],
+        "title": "TourEoiSevadarListResponse",
+        "type": "object"
+      },
+      "TourEoiSevadarRowRead": {
+        "description": "One row of the combined list: an active sevadar of the EOI centre (with\ntheir EOI if any), or an EOI that is not linked to one.",
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "attendance_12m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance 12M"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "existing_seva": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Seva"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_tour_seva": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiLastTourSevaRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legacy_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Sevadar Id"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "sevadar_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Status"
+          },
+          "submission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiRowSubmissionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "eligible"
+        ],
+        "title": "TourEoiSevadarRowRead",
         "type": "object"
       },
       "TourEoiSourceCreate": {
@@ -15165,6 +15810,76 @@
           "last_staged_sequence"
         ],
         "title": "TourEoiSourceRead",
+        "type": "object"
+      },
+      "TourEoiStatusRead": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "next_due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due At"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured",
+          "enabled",
+          "interval_minutes",
+          "running",
+          "consecutive_failures",
+          "stale"
+        ],
+        "title": "TourEoiStatusRead",
         "type": "object"
       },
       "TourError": {
@@ -29103,6 +29818,380 @@
         "summary": "Issue Temporary Card",
         "tags": [
           "temporary-subjects"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/coverage": {
+      "get": {
+        "description": "Active-sevadar EOI coverage grouped by logical Satsang area.\n\nEquivalent taxonomy nodes across event types are combined by area name.\nA sevadar assigned to multiple sub-areas under the same area is counted\nonce in that area; a sevadar assigned to two different areas is counted in\nboth. Property areas are returned as filter options but deliberately do not\nappear in the Satsang-only breakdown.",
+        "operationId": "get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiCoverageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Tour Eoi Coverage",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/sevadars": {
+      "get": {
+        "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAn EOI belongs to an eligible sevadar when it was matched to them or carries\ntheir SIMS v1 ID (initials needing a check still count as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
+        "operationId": "list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eoi",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "submitted",
+                "not_submitted"
+              ],
+              "title": "Eoi",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "match_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "MATCHED",
+                    "CHECK_INITIALS",
+                    "NOT_FOUND",
+                    "AMBIGUOUS",
+                    "INVALID_REFERENCE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Match Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "yes",
+                    "partial",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availability"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Satsang",
+                    "Property"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_area",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Area"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_day",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "saturday",
+                "sunday"
+              ],
+              "title": "Attendance Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "last_tour",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Tour"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_band",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "under_18",
+                    "18_50",
+                    "over_50"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Band"
+            }
+          },
+          {
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "M",
+                    "F"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gender"
+            }
+          },
+          {
+            "in": "query",
+            "name": "answer",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "title": "Answer",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "attendance",
+                "submitted"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiSevadarListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tour Eoi Sevadars",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/status": {
+      "get": {
+        "operationId": "get_tour_eoi_status_api_v1_tour_eoi_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Tour Eoi Status",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/sync": {
+      "post": {
+        "description": "Refresh now. Runs in the request's worker thread; a FAILED run is still a\n200 so the UI can show its error.",
+        "operationId": "sync_tour_eoi_api_v1_tour_eoi_sync_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiRunRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sync Tour Eoi",
+        "tags": [
+          "tour-eoi"
         ]
       }
     },

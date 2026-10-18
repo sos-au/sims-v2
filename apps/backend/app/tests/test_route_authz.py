@@ -53,6 +53,16 @@ GROUP_ENDPOINTS = [
 ]
 
 
+# Tour EOI endpoints are scoped to the configured EOI centre (MEL by default),
+# so they are checked separately: without that centre a national admin gets 404.
+TOUR_EOI_ENDPOINTS = [
+    ("get", f"{API}/tour-eoi/sevadars"),
+    ("get", f"{API}/tour-eoi/coverage"),
+    ("get", f"{API}/tour-eoi/status"),
+    ("post", f"{API}/tour-eoi/sync"),
+]
+
+
 def _make_user(session: Session, email: str = "u@sims.org.au") -> User:
     user = User(username=email.split("@", 1)[0], email=email)
     session.add(user)
@@ -130,6 +140,27 @@ def test_unscoped_user_is_denied_every_group(authz_client, session):
     for url in GROUP_ENDPOINTS:
         resp = authz_client.get(url)
         assert resp.status_code == 403, f"{url} should be 403, got {resp.status_code}"
+
+
+def test_unscoped_user_is_denied_tour_eoi(authz_client, session):
+    _make_centre(session, "MEL", "Melbourne")
+    user = _make_user(session, "eoi-nobody@sims.org.au")
+    _assign(session, user, Role.VIEWER, centre_id=None)
+    authz_client.set_user(user)
+    for method, url in TOUR_EOI_ENDPOINTS:
+        resp = getattr(authz_client, method)(url)
+        assert resp.status_code == 403, f"{method} {url} should be 403, got {resp.status_code}"
+
+
+def test_national_admin_reads_tour_eoi(authz_client, session):
+    _make_centre(session, "MEL", "Melbourne")
+    user = _make_user(session, "eoi-admin@sims.org.au")
+    _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
+    authz_client.set_user(user)
+    for method, url in TOUR_EOI_ENDPOINTS:
+        if method == "get":
+            resp = authz_client.get(url)
+            assert resp.status_code == 200, f"{url} -> {resp.status_code}: {resp.text[:200]}"
 
 
 # ---------------------------------------------------------------------------
