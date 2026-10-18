@@ -63,6 +63,14 @@ vi.mock("@/lib/certificate-evidence-api", () => ({
   useUploadCertificateEvidence: () => ({ mutateAsync: vi.fn() }),
 }));
 
+vi.mock("@/lib/sangat-api", () => ({
+  useFamilies: () => ({ data: undefined, isLoading: false }),
+}));
+
+vi.mock("@/lib/family-utils", () => ({
+  familyOptionLabel: () => "",
+}));
+
 vi.mock("@/lib/people-api", () => ({
   useSevadar: mocks.useSevadar,
   useUpdateSevadar: () => ({
