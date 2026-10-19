@@ -194,7 +194,8 @@ def build_id_card_export_rows(
         )
         params["q"] = f"%{q.strip()}%"
 
-    wsql = " AND ".join(where)
+    # National scope with no filters leaves ``where`` empty; omit the clause.
+    wsql = ("WHERE " + " AND ".join(where)) if where else ""
     sql = f"""
         SELECT
             c.card_code AS card_code,
@@ -225,7 +226,7 @@ def build_id_card_export_rows(
         LEFT JOIN sevadar replaces_sd ON replaces_sd.id = replaces_card.sevadar_id
         LEFT JOIN id_card replaced_by_card ON replaced_by_card.id = c.replaced_by_id
         LEFT JOIN sevadar replaced_by_sd ON replaced_by_sd.id = replaced_by_card.sevadar_id
-        WHERE {wsql}
+        {wsql}
         ORDER BY c.issued_at DESC, c.id
         LIMIT :lim
     """

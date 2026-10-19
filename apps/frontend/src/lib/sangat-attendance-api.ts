@@ -5,6 +5,7 @@
  *  - GET   /sangat-attendance?centre_id=&from=&to=  -> { total, items }
  *  - POST  /sangat-attendance              -> record one day's headcount
  *  - PATCH /sangat-attendance/{id}         -> edit an entry
+ *  - DELETE /sangat-attendance/{id}        -> delete an entry
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -114,6 +115,18 @@ export function useUpdateSangatAttendance(entryId: string) {
         body,
       );
       return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAttendance.all });
+    },
+  });
+}
+
+export function useDeleteSangatAttendance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (entryId: string) => {
+      await api.delete(`/api/v1/sangat-attendance/${entryId}`);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.sangatAttendance.all });

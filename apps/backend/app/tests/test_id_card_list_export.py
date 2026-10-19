@@ -39,7 +39,9 @@ def _make_user(session: Session, username: str) -> User:
     return user
 
 
-def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENTRE_ADMIN) -> None:
+def _assign(
+    session: Session, user: User, centre_id: str | None, role: Role = Role.CENTRE_ADMIN
+) -> None:
     role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
     session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
     session.commit()
@@ -177,3 +179,31 @@ def test_export_denied_without_permission(authz_client, session: Session) -> Non
     assert resp.status_code == 403
     denied = session.exec(select(AuditLog).where(AuditLog.action == "id_cards.export.denied")).all()
     assert len(denied) >= 1
+
+
+def test_export_national_scope_without_filters(authz_client, session: Session) -> None:
+    """Issue 278: "All" centres with no filters must not build an empty WHERE."""
+    centres = [_make_centre(session, "NA1"), _make_centre(session, "NA2")]
+    for i, centre in enumerate(centres):
+        admin = _make_user(session, f"exp06-admin-{centre.code.lower()}")
+        _assign(session, admin, centre.id)
+        authz_client.set_user(admin)
+        sd = _make_sevadar(session, centre.id, centre.code, simsv1_sevadar_id=701 + i)
+        created = authz_client.post("/api/v1/id-cards", json={"sevadar_id": sd.id})
+        assert created.status_code == 201, created.text
+
+    national = _make_user(session, "exp06-national")
+    _assign(session, national, None, Role.NATIONAL_ADMIN)
+    authz_client.set_user(national)
+
+    resp = authz_client.get(API)
+    assert resp.status_code == 200, resp.text
+    assert_no_uuid_in_download(resp)
+    data_rows = [
+        r
+        for r in csv.reader(io.StringIO(resp.content.decode("utf-8")))
+        if r and not str(r[0]).startswith("#")
+    ]
+    header_idx = next(i for i, r in enumerate(data_rows) if r[0] == "Card Code")
+    rows = data_rows[header_idx + 1 :]
+    assert sorted(r[6] for r in rows) == sorted(c.name for c in centres)

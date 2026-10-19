@@ -664,13 +664,14 @@ def list_id_cards(
         )
         params["q"] = f"%{q.strip()}%"
 
-    where_sql = " AND ".join(where)
+    # National scope with no filters leaves ``where`` empty; omit the clause.
+    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
     total = db.execute(
         text(
             "SELECT COUNT(*) FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "
-            f"WHERE {where_sql}"
+            f"{where_sql}"
         ),
         params,
     ).scalar_one()
@@ -681,7 +682,7 @@ def list_id_cards(
             "FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "
-            f"WHERE {where_sql} "
+            f"{where_sql} "
             "ORDER BY c.issued_at DESC, c.id "
             "LIMIT :lim OFFSET :off"
         ),

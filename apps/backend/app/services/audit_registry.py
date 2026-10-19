@@ -987,6 +987,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Update congregation headcount row",
         ),
         _action(
+            "sangat_attendance.delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete congregation headcount row",
+        ),
+        _action(
             "waitlist.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create waitlist entry",
@@ -1779,6 +1784,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.sangat_attendance:update_sangat_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("sangat_attendance.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat_attendance:delete_sangat_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat_attendance.delete",),
     ),
     CoverageEntry(
         site="app.services.seva_service:create_seva_for_sevadar",

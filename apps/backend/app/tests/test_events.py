@@ -8,13 +8,14 @@ import pytest
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
+from app.api.routes.events import EVENT_LIST_PERMISSIONS
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.seva_area import Event, EventType, EventTypeUpdate, SevaArea
 from app.models.seva_demand import SevaDemand
+from app.models.user import Permission, RolePermission, User, UserCentreRole
 from app.models.user import Role as RoleModel
-from app.models.user import User, UserCentreRole
 
 API = "/api/v1/events"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -31,6 +32,31 @@ def _make_user(session: Session, email: str) -> User:
 def _assign(session: Session, user: User, role: Role, centre_id: str | None) -> None:
     role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
     session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
+def _assign_custom(
+    session: Session,
+    user: User,
+    permission_codes: tuple[str, ...],
+    centre_id: str | None,
+) -> None:
+    """Assign a custom role: national when *centre_id* is None, else owned by it."""
+    role = RoleModel(
+        name=f"CUSTOM_{user.username.upper()}",
+        label=f"Custom {user.username}",
+        label_key=f"custom {user.username}".casefold(),
+        description="Test custom role.",
+        is_system=False,
+        is_national=centre_id is None,
+        owner_centre_id=centre_id,
+    )
+    session.add(role)
+    session.flush()
+    for code in permission_codes:
+        permission = session.exec(select(Permission).where(Permission.code == code)).one()
+        session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre_id))
     session.commit()
 
 
@@ -275,6 +301,62 @@ def test_coordinator_can_read_events_for_seva_workflows(authz_client, session: S
 
     assert response.status_code == 200
     assert [row["name"] for row in response.json()] == ["Sangat-only event"]
+
+
+@pytest.mark.parametrize(
+    "page_permission", [p for p in EVENT_LIST_PERMISSIONS if p != "event.read"]
+)
+def test_national_page_permission_lists_events_without_event_read(
+    authz_client, session: Session, page_permission: str
+) -> None:
+    """Issue 279: Allocation/Sevadar Attendance under "All" got 403 on the event list."""
+    event_type = _make_event_type(session, "EVT-PAGE-NAT")
+    for code in ("EVT-PN-A", "EVT-PN-B"):
+        centre = _make_centre(session, code)
+        _make_event(session, centre.id, event_type.id, f"{code} event")
+    user = _make_user(session, "event-page-national@sims.org.au")
+    _assign_custom(session, user, ("sangat.read", page_permission), None)
+    authz_client.set_user(user)
+
+    response = authz_client.get(API, params={"limit": 500})
+
+    assert response.status_code == 200, response.text
+    assert sorted(row["name"] for row in response.json()) == [
+        "EVT-PN-A event",
+        "EVT-PN-B event",
+    ]
+
+
+def test_centre_page_permission_lists_only_its_centres_events(
+    authz_client, session: Session
+) -> None:
+    event_type = _make_event_type(session, "EVT-PAGE-CTR")
+    own = _make_centre(session, "EVT-PC-OWN")
+    other = _make_centre(session, "EVT-PC-OTHER")
+    _make_event(session, own.id, event_type.id, "Own event")
+    _make_event(session, other.id, event_type.id, "Other event")
+    user = _make_user(session, "event-page-centre@sims.org.au")
+    _assign_custom(session, user, ("seva_demand.read",), own.id)
+    authz_client.set_user(user)
+
+    response = authz_client.get(API, params={"limit": 500})
+
+    assert response.status_code == 200, response.text
+    assert [row["name"] for row in response.json()] == ["Own event"]
+    assert authz_client.get(API, params={"centre_id": other.id}).status_code == 403
+
+
+def test_event_list_forbidden_without_event_or_page_permission(
+    authz_client, session: Session
+) -> None:
+    user = _make_user(session, "event-no-page@sims.org.au")
+    _assign_custom(session, user, ("sangat.read",), None)
+    authz_client.set_user(user)
+
+    response = authz_client.get(API, params={"limit": 500})
+
+    assert response.status_code == 403
+    assert "event.read" in response.json()["detail"]
 
 
 def test_coordinator_cannot_write_events(authz_client, session: Session) -> None:
