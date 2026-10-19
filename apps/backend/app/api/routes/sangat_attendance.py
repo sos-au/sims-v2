@@ -47,6 +47,24 @@ from app.services.audit_explorer import csv_neutralise
 router = APIRouter(tags=["sangat-attendance"])
 SANGAT_ATTENDANCE_EXPORT_MAX_ROWS = 10_000
 
+_COUNT_FIELDS = (
+    "cars",
+    "adults_main_hall",
+    "adults_family_area",
+    "children_family_area",
+    "children_story_time",
+    "children_life_talk",
+    "sangat_in_buses",
+)
+
+
+def _assert_has_counts(**counts: int) -> None:
+    if all(int(counts.get(field, 0) or 0) == 0 for field in _COUNT_FIELDS):
+        raise HTTPException(
+            status_code=422,
+            detail="Enter at least one non-zero headcount before recording attendance",
+        )
+
 
 def _record(row) -> SangatAttendanceRecord:
     total_adults = row.adults_main_hall + row.adults_family_area + row.children_life_talk
@@ -282,6 +300,15 @@ def create_sangat_attendance(
     if not centre.is_active:
         raise HTTPException(status_code=422, detail="Centre is inactive")
     _validate_attendance_date(db, body.centre_id, body.attendance_date)
+    _assert_has_counts(
+        cars=body.cars,
+        adults_main_hall=body.adults_main_hall,
+        adults_family_area=body.adults_family_area,
+        children_family_area=body.children_family_area,
+        children_story_time=body.children_story_time,
+        children_life_talk=body.children_life_talk,
+        sangat_in_buses=body.sangat_in_buses,
+    )
 
     existing = db.execute(
         text("SELECT id FROM sangat_attendance WHERE centre_id = :cid AND attendance_date = :d"),
@@ -370,6 +397,15 @@ def update_sangat_attendance(
     }
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(entry, field, value)
+    _assert_has_counts(
+        cars=entry.cars,
+        adults_main_hall=entry.adults_main_hall,
+        adults_family_area=entry.adults_family_area,
+        children_family_area=entry.children_family_area,
+        children_story_time=entry.children_story_time,
+        children_life_talk=entry.children_life_talk,
+        sangat_in_buses=entry.sangat_in_buses,
+    )
     entry.updated_by = actor_id
     db.add(entry)
     after = {
@@ -406,3 +442,34 @@ def update_sangat_attendance(
         ) from exc
     row = db.execute(text(f"{_SELECT} WHERE sa.id = :id"), {"id": entry_id}).first()
     return _record(row)
+
+
+@router.delete(
+    "/sangat-attendance/{entry_id}",
+    status_code=204,
+    dependencies=[Depends(require_permission("sangat_attendance.delete"))],
+)
+def delete_sangat_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entry_id: str,
+) -> None:
+    entry = db.get(SangatAttendance, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    allowed_centre_ids_for_permission(access, "sangat_attendance.delete", entry.centre_id)
+    audit_service.record_registered(
+        db,
+        action="sangat_attendance.delete",
+        entity_type="sangat_attendance",
+        entity_id=entry.id,
+        actor_id=current_user.id,
+        centre_id=entry.centre_id,
+        field="attendance_date",
+        old_value=entry.attendance_date,
+        new_value=None,
+    )
+    db.delete(entry)
+    db.commit()
