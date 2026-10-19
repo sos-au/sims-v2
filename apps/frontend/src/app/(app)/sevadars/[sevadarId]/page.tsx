@@ -1131,19 +1131,19 @@ function CertsLangs({
                 <div style={{ flex: 1 }} />
                 <button
                   type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={addCertificate}
+                  disabled={update.isPending || uploadEvidence.isPending}
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setDraft(null)}
                   disabled={update.isPending || uploadEvidence.isPending}
                 >
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={addCertificate}
-                  disabled={update.isPending || uploadEvidence.isPending}
-                >
-                  Add
                 </button>
               </div>
             </div>
