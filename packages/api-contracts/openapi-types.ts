@@ -6874,6 +6874,8 @@ export interface components {
         SevadarCount: {
             /** Age */
             age?: number | null;
+            /** Mobile */
+            mobile?: string | null;
             /**
              * Months
              * @default {}
@@ -6883,6 +6885,8 @@ export interface components {
             };
             /** Name */
             name: string;
+            /** Photo Url */
+            photo_url?: string | null;
             /** Sessions */
             sessions: number;
             /** Sevadar Id */
