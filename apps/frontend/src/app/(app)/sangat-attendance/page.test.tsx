@@ -14,12 +14,18 @@ import type { SangatAttendanceRecord } from "@/lib/api-types";
 const useSangatAttendance = vi.fn();
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
+const deleteMutate = vi.fn();
 const downloadSangatAttendanceCsv = vi.fn();
 
 vi.mock("@/lib/sangat-attendance-api", () => ({
   useSangatAttendance: (...args: unknown[]) => useSangatAttendance(...args),
   useCreateSangatAttendance: () => ({ mutate: createMutate, isPending: false }),
   useUpdateSangatAttendance: () => ({ mutate: updateMutate, isPending: false }),
+  useDeleteSangatAttendance: () => ({
+    mutate: deleteMutate,
+    mutateAsync: (...args: unknown[]) => deleteMutate(...args),
+    isPending: false,
+  }),
   downloadSangatAttendanceCsv: (...args: unknown[]) =>
     downloadSangatAttendanceCsv(...args),
 }));
@@ -99,10 +105,21 @@ afterEach(() => {
 });
 
 describe("Sangat attendance form", () => {
-  it("does not render an event control and keeps recording available", () => {
+  it("does not render an event control and keeps recording disabled until a count is entered", () => {
     render(<SangatAttendancePage />);
 
     expect(screen.queryByLabelText("Event")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Record attendance/ }),
+    ).toBeDisabled();
+  });
+
+  it("enables recording once at least one headcount is non-zero", () => {
+    render(<SangatAttendancePage />);
+
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
+      target: { value: "1" },
+    });
     expect(
       screen.getByRole("button", { name: /Record attendance/ }),
     ).toBeEnabled();
