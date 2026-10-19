@@ -187,6 +187,8 @@ class SevadarCount(SQLModel):
     name: str
     sessions: int  # total over the period
     age: Optional[int] = None
+    mobile: Optional[str] = None
+    photo_url: Optional[str] = None
     months: dict[str, int] = {}  # 'YYYY-MM' -> sessions that month
 
 

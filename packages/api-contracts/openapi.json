@@ -12052,6 +12052,17 @@
             ],
             "title": "Age"
           },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
           "months": {
             "additionalProperties": {
               "type": "integer"
@@ -12063,6 +12074,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           },
           "sessions": {
             "title": "Sessions",
