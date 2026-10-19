@@ -131,8 +131,9 @@ function invalidateEventQueries(
   centreId: string | null,
 ) {
   queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+  // Prefix match covers active-only and include_inactive variants.
   queryClient.invalidateQueries({
-    queryKey: queryKeys.allocation.reportEvents(centreId),
+    queryKey: ["allocation-events", centreId],
   });
   queryClient.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
 }

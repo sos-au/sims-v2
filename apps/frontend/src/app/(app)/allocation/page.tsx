@@ -45,12 +45,23 @@ export default function AllocationDemandPage() {
   const canWrite = can("seva_demand.write");
   const canReadReport = can("reports.allocation.read");
 
+  // Include inactive so demand rows for closed events keep their names;
+  // new demand may only be added against active events (picker filters below).
   const { data: events = [] } = useReportEvents(
     canRead ? centreId : null,
     isAllCentres,
+    true,
+  );
+  const eventById = React.useMemo(
+    () => new Map(events.map((ev) => [ev.id, ev])),
+    [events],
   );
   const eventNameById = React.useMemo(
     () => new Map(events.map((ev) => [ev.id, ev.name])),
+    [events],
+  );
+  const activeEvents = React.useMemo(
+    () => events.filter((ev) => ev.is_active),
     [events],
   );
   const { data: tree = [] } = useSevaAreaFullTree();
@@ -127,7 +138,12 @@ export default function AllocationDemandPage() {
     );
   }, [demandTree, demandEventTypeId]);
 
+  function isEventClosed(eventId: string): boolean {
+    return eventById.get(eventId)?.is_active === false;
+  }
+
   function startEdit(d: SevaDemandRow) {
+    if (isEventClosed(d.event_id)) return;
     setEditingId(d.id);
     setEditCount(String(d.required_count));
     setEditNotes(d.notes ?? "");
@@ -208,11 +224,15 @@ export default function AllocationDemandPage() {
     const seen = new Map<string, string>();
     for (const d of allRows) {
       if (!seen.has(d.event_id)) {
-        seen.set(d.event_id, eventNameById.get(d.event_id) ?? "Unknown event");
+        const name = eventNameById.get(d.event_id) ?? "Unknown event";
+        seen.set(
+          d.event_id,
+          isEventClosed(d.event_id) ? `${name} (closed)` : name,
+        );
       }
     }
     return Array.from(seen, ([value, label]) => ({ value, label }));
-  }, [allRows, eventNameById]);
+  }, [allRows, eventNameById, eventById]);
   const areaOptions = React.useMemo(() => {
     const seen = new Set<string>();
     for (const d of allRows) {
@@ -301,7 +321,7 @@ export default function AllocationDemandPage() {
                 required
               >
                 <option value="">Select…</option>
-                {events.map((ev) => (
+                {activeEvents.map((ev) => (
                   <option key={ev.id} value={ev.id}>
                     {ev.name}
                   </option>
@@ -439,7 +459,8 @@ export default function AllocationDemandPage() {
             <tbody>
               {rows.map((d) => {
                 const leaf = leaves.find((l) => l.id === d.seva_area_id);
-                const editing = editingId === d.id;
+                const closed = isEventClosed(d.event_id);
+                const editing = editingId === d.id && !closed;
                 const gap = gapByKey.get(`${d.event_id}:${d.seva_area_id}`);
                 const allocated = gap?.allocated ?? 0;
                 const variance = gap?.variance ?? allocated - d.required_count;
@@ -448,10 +469,18 @@ export default function AllocationDemandPage() {
                   (d.required_count === 0
                     ? "Met"
                     : `Short (${d.required_count})`);
+                const eventName =
+                  eventNameById.get(d.event_id) ?? "Unknown event";
                 return (
                   <tr key={d.id} style={{ cursor: "default" }}>
                     <td style={{ fontWeight: 600 }}>
-                      {eventNameById.get(d.event_id) ?? "Unknown event"}
+                      <div
+                        className="row"
+                        style={{ gap: 8, alignItems: "center" }}
+                      >
+                        <span>{eventName}</span>
+                        {closed && <Badge kind="gray">Closed</Badge>}
+                      </div>
                     </td>
                     <td>
                       {d.sub_area_name ?? leaf?.leafName ?? d.area_name ?? "—"}
@@ -493,7 +522,11 @@ export default function AllocationDemandPage() {
                     </td>
                     {canWrite && (
                       <td style={{ whiteSpace: "nowrap" }}>
-                        {editing ? (
+                        {closed ? (
+                          <span className="faint" style={{ fontSize: 12 }}>
+                            Read only
+                          </span>
+                        ) : editing ? (
                           <div className="row" style={{ gap: 6 }}>
                             <button
                               type="button"
