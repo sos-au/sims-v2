@@ -225,10 +225,8 @@ export default function AllocationDemandPage() {
     for (const d of allRows) {
       if (!seen.has(d.event_id)) {
         const name = eventNameById.get(d.event_id) ?? "Unknown event";
-        seen.set(
-          d.event_id,
-          isEventClosed(d.event_id) ? `${name} (closed)` : name,
-        );
+        const closed = eventById.get(d.event_id)?.is_active === false;
+        seen.set(d.event_id, closed ? `${name} (closed)` : name);
       }
     }
     return Array.from(seen, ([value, label]) => ({ value, label }));

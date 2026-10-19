@@ -79,8 +79,7 @@ export default function EventsPage() {
   } | null>(null);
   const page = pagination.scopeKey === scopeKey ? pagination.page : 0;
   const isEditing =
-    editingEventId !== null &&
-    (isAllCentres || editingCentreId === centreId);
+    editingEventId !== null && (isAllCentres || editingCentreId === centreId);
   const formDraft = editingEventId !== null && !isEditing ? emptyDraft : draft;
 
   const canRead = canInCentre("event.read", centreId);
@@ -105,11 +104,15 @@ export default function EventsPage() {
   const updateEvent = useUpdateEvent(centreId);
   const events = eventsQuery.data ?? [];
 
-  React.useEffect(() => {
+  // Reset the editor when the centre switcher scope changes (render-time
+  // adjust — avoids cascading setState-in-effect lint).
+  const [editorScopeKey, setEditorScopeKey] = React.useState(scopeKey);
+  if (editorScopeKey !== scopeKey) {
+    setEditorScopeKey(scopeKey);
     setEditingEventId(null);
     setEditingCentreId(null);
     setDraft(emptyDraft);
-  }, [scopeKey]);
+  }
 
   if (meLoading) return null;
 
@@ -456,10 +459,7 @@ export default function EventsPage() {
             </thead>
             <tbody>
               {events.map((event) => {
-                const rowCanWrite = canInCentre(
-                  "event.write",
-                  event.centre_id,
-                );
+                const rowCanWrite = canInCentre("event.write", event.centre_id);
                 return (
                   <tr key={event.id}>
                     {isAllCentres && (
@@ -478,8 +478,9 @@ export default function EventsPage() {
                       )}
                     </td>
                     <td>
-                      {eventTypes.find((type) => type.id === event.event_type_id)
-                        ?.name ?? "Unknown type"}
+                      {eventTypes.find(
+                        (type) => type.id === event.event_type_id,
+                      )?.name ?? "Unknown type"}
                     </td>
                     <td className="tnum">{formatSchedule(event)}</td>
                     <td>
