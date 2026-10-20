@@ -12052,6 +12052,17 @@
             ],
             "title": "Age"
           },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
           "months": {
             "additionalProperties": {
               "type": "integer"
@@ -12063,6 +12074,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           },
           "sessions": {
             "title": "Sessions",
@@ -24971,6 +24993,39 @@
       }
     },
     "/api/v1/sangat-attendance/{entry_id}": {
+      "delete": {
+        "operationId": "delete_sangat_attendance_api_v1_sangat_attendance__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sangat Attendance",
+        "tags": [
+          "sangat-attendance"
+        ]
+      },
       "patch": {
         "operationId": "update_sangat_attendance_api_v1_sangat_attendance__entry_id__patch",
         "parameters": [

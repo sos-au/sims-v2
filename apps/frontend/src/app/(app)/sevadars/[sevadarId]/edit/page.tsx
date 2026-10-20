@@ -20,6 +20,7 @@ import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { SevadarContactFields } from "@/components/sevadars/sevadar-contact-fields";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { BirthYearSelect } from "@/components/birth-year-select";
 import { LanguageSelector } from "@/components/sevadars/language-selector";
 import { useCentre } from "@/components/centre-context";
 import {
@@ -646,16 +647,11 @@ function EditSevadarForm({
             />
           </Field>
           <Field label="Birth year" required>
-            <input
+            <BirthYearSelect
               style={inputStyle}
-              type="number"
-              value={form.birth_year ?? ""}
-              onChange={(e) =>
-                set(
-                  "birth_year",
-                  e.target.value ? Number(e.target.value) : null,
-                )
-              }
+              value={form.birth_year}
+              onChange={(birthYear) => set("birth_year", birthYear)}
+              timeZone={displayTimeZone}
             />
           </Field>
           <Field label="Household suburb">
@@ -1204,7 +1200,7 @@ function EditSevadarForm({
                     >
                       {row.existing_file_id || row.file
                         ? "Replace scan"
-                        : "Choose"}
+                        : "Upload scan"}
                     </button>
                     {row.file && (
                       <button

@@ -7,7 +7,7 @@ Provides:
 - verify_roles() — decorator factory that checks UserCentreRole permissions
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -253,32 +253,34 @@ def allowed_centre_ids_for_permission(
     requested_centre_id: str | None = None,
 ) -> list[str] | None:
     """Return centres where user has permission, or fail closed."""
+    return allowed_centre_ids_for_any_permission(access, (permission,), requested_centre_id)
+
+
+def allowed_centre_ids_for_any_permission(
+    access: EffectiveAccess,
+    permissions: Iterable[str],
+    requested_centre_id: str | None = None,
+) -> list[str] | None:
+    """Return centres where user holds any of *permissions*, or fail closed."""
+    required = frozenset(permissions)
+    detail = (
+        f"Requires permission: {next(iter(required))}"
+        if len(required) == 1
+        else f"Requires one of permissions: {', '.join(sorted(required))}"
+    )
     scoped = allowed_centre_ids(access, requested_centre_id)
     if scoped is None:
-        if permission not in access.permissions_for(None):
+        if not required & access.permissions_for(None):
             permitted = [
                 centre_id
                 for centre_id in access.centre_ids
-                if permission in access.permissions_for(centre_id)
+                if required & access.permissions_for(centre_id)
             ]
             if permitted:
                 return sorted(permitted)
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Requires permission: {permission}",
-            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
         return None
-    permitted = [
-        centre_id for centre_id in scoped if permission in access.permissions_for(centre_id)
-    ]
-    if requested_centre_id is not None and not permitted:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Requires permission: {permission}",
-        )
-    if requested_centre_id is None and not permitted:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Requires permission: {permission}",
-        )
+    permitted = [centre_id for centre_id in scoped if required & access.permissions_for(centre_id)]
+    if not permitted:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
     return permitted

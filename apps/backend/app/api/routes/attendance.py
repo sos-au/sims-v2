@@ -62,6 +62,7 @@ from app.services.attendance_register_export import (
 )
 from app.services.check_in_policy import assert_check_in_allowed
 from app.services.export_presentation import public_export_headers
+from app.services.files import photo_url as _photo_url
 from app.services.sevadar_centre import (
     assert_sevadar_may_operate_at,
     sevadar_home_centre_id,
@@ -923,11 +924,13 @@ def attendance_dashboard(
     ).all()
     sevadars = db.execute(
         text(
-            "SELECT day_rows.sid, day_rows.nm, day_rows.birth_year, COUNT(*) n "
+            "SELECT day_rows.sid, day_rows.nm, day_rows.birth_year, "
+            "day_rows.mobile, day_rows.photo_file_id, COUNT(*) n "
             "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
-            f"{sevadar_name} nm, sv.birth_year {base} "
+            f"{sevadar_name} nm, sv.birth_year, m.mobile, sv.photo_file_id {base} "
             "AND att.business_day IS NOT NULL) AS day_rows "
-            "GROUP BY day_rows.sid, day_rows.nm, day_rows.birth_year "
+            "GROUP BY day_rows.sid, day_rows.nm, day_rows.birth_year, "
+            "day_rows.mobile, day_rows.photo_file_id "
             "ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
@@ -977,6 +980,8 @@ def attendance_dashboard(
                 name=(r.nm or "—"),
                 sessions=int(r.n),
                 age=(as_of_year - int(r.birth_year)) if r.birth_year is not None else None,
+                mobile=r.mobile,
+                photo_url=_photo_url(r.photo_file_id, "thumbnail"),
                 months=months_by_sev.get(r.sid, {}),
             )
             for r in sevadars

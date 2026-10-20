@@ -1973,7 +1973,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Sangat Attendance */
+        delete: operations["delete_sangat_attendance_api_v1_sangat_attendance__entry_id__delete"];
         options?: never;
         head?: never;
         /** Update Sangat Attendance */
@@ -6874,6 +6875,8 @@ export interface components {
         SevadarCount: {
             /** Age */
             age?: number | null;
+            /** Mobile */
+            mobile?: string | null;
             /**
              * Months
              * @default {}
@@ -6883,6 +6886,8 @@ export interface components {
             };
             /** Name */
             name: string;
+            /** Photo Url */
+            photo_url?: string | null;
             /** Sessions */
             sessions: number;
             /** Sevadar Id */
@@ -12477,6 +12482,35 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sangat_attendance_api_v1_sangat_attendance__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

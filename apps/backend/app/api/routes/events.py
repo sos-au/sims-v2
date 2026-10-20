@@ -8,6 +8,7 @@ from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
+    allowed_centre_ids_for_any_permission,
     allowed_centre_ids_for_permission,
     require_permission,
 )
@@ -33,16 +34,16 @@ from app.services.seva_area_taxonomy import generate_event_type_code
 
 router = APIRouter(prefix="/events", tags=["events"])
 
-
-def _read_scope(
-    access: CurrentAccess,
-    centre_id: str | None,
-    include_inactive: bool,
-) -> list[str] | None:
-    if include_inactive:
-        return allowed_centre_ids_for_permission(access, "event.read", centre_id)
-
-    return allowed_centre_ids_for_permission(access, "event.read", centre_id)
+# Pages gated on these permissions label rows and filters with event names, so
+# any of them is enough to list events in the centres where the caller holds it.
+EVENT_LIST_PERMISSIONS: tuple[str, ...] = (
+    "event.read",
+    "seva_demand.read",  # Allocation
+    "attendance.read",  # Sevadar Attendance
+    "reports.allocation.read",
+    "reports.seva.read",
+    "sevadar.write",  # seva assignment dialog
+)
 
 
 def _event_type_or_404(db: SessionDep, event_type_id: str) -> EventType:
@@ -135,7 +136,7 @@ def update_event_type(
 @router.get(
     "",
     response_model=list[EventRead],
-    dependencies=[Depends(require_permission("event.read"))],
+    dependencies=[Depends(require_permission(*EVENT_LIST_PERMISSIONS))],
 )
 def list_events(
     *,
@@ -150,7 +151,7 @@ def list_events(
     offset: int = Query(default=0, ge=0, le=100_000),
 ) -> list[EventRead]:
     del current_user
-    centre_ids = _read_scope(access, centre_id, include_inactive)
+    centre_ids = allowed_centre_ids_for_any_permission(access, EVENT_LIST_PERMISSIONS, centre_id)
     if centre_ids is not None and not centre_ids:
         return []
 

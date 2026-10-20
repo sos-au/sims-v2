@@ -13,12 +13,14 @@ import { feedback } from "@/lib/feedback";
 import { normalizeApiError } from "@/lib/api-error";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import {
   downloadSangatAttendanceCsv,
   useCreateSangatAttendance,
+  useDeleteSangatAttendance,
   useSangatAttendance,
   useUpdateSangatAttendance,
   type SangatAttendanceRecord,
@@ -105,6 +107,14 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
   };
 }
 
+/** True when at least one headcount field is a positive number. */
+function hasAnyCount(form: FormState): boolean {
+  return NUMBER_FIELDS.some((field) => {
+    const n = Number(form[field.key]);
+    return Number.isFinite(n) && n > 0;
+  });
+}
+
 async function exportErrorDetail(error: unknown): Promise<string | undefined> {
   const data = (error as { response?: { data?: unknown } })?.response?.data;
   if (!(data instanceof Blob)) return undefined;
@@ -148,6 +158,7 @@ export default function SangatAttendancePage() {
     isAllCentres,
   );
   const create = useCreateSangatAttendance();
+  const remove = useDeleteSangatAttendance();
   const [exportFrom, setExportFrom] = React.useState("");
   const [exportTo, setExportTo] = React.useState("");
   const today = getTodayIsoDate(centre?.timezone);
@@ -163,6 +174,8 @@ export default function SangatAttendancePage() {
       : null;
   const setEditingId = (id: string | null) =>
     setEditingState({ centreId, centreVersion: currentCentreVersion, id });
+  const [removeTarget, setRemoveTarget] =
+    React.useState<SangatAttendanceRecord | null>(null);
 
   const [formState, setFormState] = React.useState(() => ({
     centreId,
@@ -170,8 +183,9 @@ export default function SangatAttendancePage() {
     form: emptyForm(centre?.timezone),
     dateTouched: false,
   }));
-  // Compare scopeKey, not centreId: centreId is null under "All", so the
-  // centreId check never settles and re-renders forever.
+  // Compare against scopeKey (not centreId): when All is selected, centreId is
+  // null while centreState tracks "all", and comparing those would reset every
+  // render and infinite-loop.
   if (centreState.centreId !== scopeKey) {
     setCentreState(currentCentreState);
     setPageState({
@@ -235,6 +249,8 @@ export default function SangatAttendancePage() {
     }));
   };
 
+  const canRecord = hasAnyCount(form);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!centreId) {
@@ -243,6 +259,12 @@ export default function SangatAttendancePage() {
     }
     if (attendanceDate > today) {
       feedback.error("Attendance date cannot be in the future");
+      return;
+    }
+    if (!hasAnyCount(form)) {
+      feedback.error(
+        "Enter at least one non-zero headcount before recording attendance",
+      );
       return;
     }
     const submittedCentreId = centreId;
@@ -468,11 +490,20 @@ export default function SangatAttendancePage() {
           </Field>
         </div>
         <div className="attendance-entry-foot">
-          <p>Saved against the selected centre and date.</p>
+          <p>
+            {canRecord
+              ? "Saved against the selected centre and date."
+              : "Enter at least one non-zero headcount to enable recording."}
+          </p>
           <button
             className="btn btn-primary"
             type="submit"
-            disabled={create.isPending}
+            disabled={create.isPending || !canRecord}
+            title={
+              canRecord
+                ? undefined
+                : "Enter at least one non-zero headcount first"
+            }
           >
             {create.isPending ? "Saving…" : "Record attendance"}
           </button>
@@ -547,12 +578,28 @@ export default function SangatAttendancePage() {
                     <td>{r.total_children}</td>
                     <td className="faint">{r.comments}</td>
                     <td>
-                      <button
-                        className="btn btn-ghost"
-                        onClick={() => setEditingId(r.id)}
-                      >
-                        Edit
-                      </button>
+                      <div className="row" style={{ gap: 6 }}>
+                        <button
+                          className="btn btn-ghost"
+                          type="button"
+                          onClick={() => setEditingId(r.id)}
+                        >
+                          Edit
+                        </button>
+                        <Can
+                          permission="sangat_attendance.delete"
+                          centreId={r.centre_id}
+                        >
+                          <button
+                            className="btn btn-ghost"
+                            type="button"
+                            onClick={() => setRemoveTarget(r)}
+                            disabled={remove.isPending}
+                          >
+                            Delete
+                          </button>
+                        </Can>
+                      </div>
                     </td>
                   </tr>
                 ),
@@ -583,6 +630,38 @@ export default function SangatAttendancePage() {
           range for older records.
         </p>
       )}
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        title="Delete this attendance record?"
+        description={
+          removeTarget
+            ? `Remove the headcount recorded for ${formatDisplayDate(removeTarget.attendance_date) ?? removeTarget.attendance_date}.`
+            : ""
+        }
+        consequences={[
+          "This permanently deletes the entry and cannot be undone.",
+        ]}
+        confirmLabel="Delete record"
+        destructive
+        pending={remove.isPending}
+        onConfirm={async () => {
+          if (!removeTarget) return;
+          try {
+            await remove.mutateAsync(removeTarget.id);
+            feedback.success("Attendance record deleted");
+            if (editingId === removeTarget.id) setEditingId(null);
+            setRemoveTarget(null);
+          } catch (error: unknown) {
+            throw normalizeApiError(error, {
+              title: "Could not delete attendance",
+              description: "Try again.",
+            });
+          }
+        }}
+      />
     </div>
   );
 }
@@ -611,6 +690,8 @@ function EditRow({
     setForm((f) => ({ ...f, [key]: value }));
   };
 
+  const canSave = hasAnyCount(form);
+
   const save = () => {
     if (!form.attendance_date) {
       feedback.error("Attendance date is required");
@@ -618,6 +699,10 @@ function EditRow({
     }
     if (form.attendance_date > maxDate) {
       feedback.error("Attendance date cannot be in the future");
+      return;
+    }
+    if (!canSave) {
+      feedback.error("Enter at least one non-zero headcount before saving");
       return;
     }
     const submittedFormRevision = formRevisionRef.current;
@@ -684,12 +769,16 @@ function EditRow({
       <td className="row" style={{ gap: 6 }}>
         <button
           className="btn btn-primary"
+          type="button"
           onClick={save}
-          disabled={update.isPending}
+          disabled={update.isPending || !canSave}
+          title={
+            canSave ? undefined : "Enter at least one non-zero headcount first"
+          }
         >
           Save
         </button>
-        <button className="btn btn-ghost" onClick={onDone}>
+        <button className="btn btn-ghost" type="button" onClick={onDone}>
           Cancel
         </button>
       </td>
