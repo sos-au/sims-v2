@@ -34,7 +34,14 @@ vi.mock("@/lib/feedback", () => ({
   feedback: { success: vi.fn(), error: vi.fn() },
 }));
 
-const currentCentre = {
+type TestCentre = { id: string; name: string; timezone: string };
+
+const currentCentre: {
+  centre: TestCentre | null;
+  centreId: string | null;
+  isAllCentres: boolean;
+  centres: TestCentre[];
+} = {
   centre: {
     id: "centre-1",
     name: "Melbourne",
@@ -91,6 +98,7 @@ beforeEach(() => {
     timezone: "Australia/Melbourne",
   };
   currentCentre.centreId = "centre-1";
+  currentCentre.isAllCentres = false;
   currentCentre.centres = [currentCentre.centre];
   useSangatAttendance.mockReturnValue({
     data: { total: 0, items: [] },
@@ -401,6 +409,76 @@ describe("Sangat attendance entries", () => {
     );
     expect(screen.getByText("Older entries")).toBeInTheDocument();
     expect(screen.queryByText(/Last entry/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Sangat attendance with All centres", () => {
+  function selectAllCentres() {
+    currentCentre.centre = null;
+    currentCentre.centreId = null;
+    currentCentre.isAllCentres = true;
+  }
+
+  // Issue 277: "All" restored from localStorage made the page re-render forever.
+  it("renders and pages history when All is selected", async () => {
+    const user = userEvent.setup();
+    selectAllCentres();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 101, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    render(<SangatAttendancePage />);
+
+    expect(
+      screen.getByRole("heading", { name: "Sangat Attendance" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    await waitFor(() =>
+      expect(useSangatAttendance).toHaveBeenLastCalledWith(
+        null,
+        undefined,
+        undefined,
+        100,
+        100,
+        true,
+      ),
+    );
+    expect(screen.getByText("Older entries")).toBeInTheDocument();
+  });
+
+  it("survives switching between a centre and All", () => {
+    const { rerender } = render(<SangatAttendancePage />);
+
+    selectAllCentres();
+    rerender(<SangatAttendancePage />);
+    expect(useSangatAttendance).toHaveBeenLastCalledWith(
+      null,
+      undefined,
+      undefined,
+      0,
+      100,
+      true,
+    );
+
+    currentCentre.centre = {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    };
+    currentCentre.centreId = "centre-1";
+    currentCentre.isAllCentres = false;
+    rerender(<SangatAttendancePage />);
+    expect(useSangatAttendance).toHaveBeenLastCalledWith(
+      "centre-1",
+      undefined,
+      undefined,
+      0,
+      100,
+      false,
+    );
+    expect(screen.getByText("Melbourne")).toBeInTheDocument();
   });
 });
 
