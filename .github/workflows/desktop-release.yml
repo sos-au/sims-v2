@@ -324,3 +324,29 @@ jobs:
             ${{ runner.temp }}/publication-envelope.json
           if-no-files-found: error
           retention-days: 90
+
+  # Only the newest RC is ever promoted, so earlier RC artefacts are dead weight
+  # against the Actions storage quota. Runs only after this RC uploaded every
+  # artefact, so a failed RC never removes the last good one. The 90-day
+  # retention above is the backstop when no newer RC follows.
+  prune-previous-rc:
+    needs: [release, qa-fixture]
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete artefacts from earlier RC runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name | test(\"^sims-desktop-.+-rc$\")) | select(.workflow_run.id != ${GITHUB_RUN_ID}) | .id" \
+            > "${RUNNER_TEMP}/stale-rc-artifacts.txt"
+          # Only a handful of RC runs ever exist; a long list means the filter is wrong.
+          test "$(wc -l < "${RUNNER_TEMP}/stale-rc-artifacts.txt")" -le 200
+          while read -r id; do
+            echo "Deleting artifact ${id}"
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"
+          done < "${RUNNER_TEMP}/stale-rc-artifacts.txt"
