@@ -408,6 +408,73 @@ def test_probe(migrated_engine):
     assert not list(base_temp.rglob("sims-integration.db*"))
 
 
+@pytest.mark.integration
+def test_migrated_fixture_migrates_once_and_isolates_each_test(tmp_path: Path):
+    backend_root = Path(__file__).resolve().parents[2]
+    probe = tmp_path / "test_migrated_fixture_template.py"
+    probe.write_text(
+        """
+import pytest
+from sqlalchemy import text
+
+import app.tests.conftest as harness
+
+pytestmark = pytest.mark.integration
+calls = []
+_original = harness._run_migrations
+
+
+def _counting(db_url, revision="head"):
+    calls.append(db_url)
+    _original(db_url, revision)
+
+
+harness._run_migrations = _counting
+
+
+def test_first(migrated_engine):
+    with migrated_engine.begin() as connection:
+        connection.execute(text("create table probe_marker (id integer)"))
+
+
+def test_second(migrated_engine):
+    with migrated_engine.connect() as connection:
+        marker = connection.execute(
+            text("select name from sqlite_master where name = 'probe_marker'")
+        ).all()
+        version = connection.execute(text("select version_num from alembic_version")).all()
+    assert marker == []
+    assert len(version) == 1
+    assert len(calls) == 1
+"""
+    )
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-c",
+            str(backend_root / "pyproject.toml"),
+            "-p",
+            "app.tests.conftest",
+            "--rootdir",
+            str(backend_root),
+            "--basetemp",
+            str(tmp_path / "pytest-tmp"),
+            str(probe),
+        ],
+        cwd=backend_root,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=180,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.runtime
 def test_pytest_runs_xfail_tests_instead_of_accepting_them(tmp_path: Path):
     backend_root = Path(__file__).resolve().parents[2]
