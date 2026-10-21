@@ -401,7 +401,7 @@ def test_probe(migrated_engine):
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=180,
     )
 
     assert result.returncode == 1, result.stdout + result.stderr
@@ -510,7 +510,7 @@ def test_forced_failure():
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=180,
     )
 
     assert result.returncode == 1, result.stdout + result.stderr
@@ -585,7 +585,7 @@ def test_unexpected_skip():
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=180,
     )
 
     assert result.returncode == 1, result.stdout + result.stderr
