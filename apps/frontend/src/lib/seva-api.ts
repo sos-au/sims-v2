@@ -44,6 +44,7 @@ export function useCreateSeva(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
       qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
+      qc.invalidateQueries({ queryKey: ["seva-assignments"] });
     },
   });
 }
@@ -68,6 +69,7 @@ export function useUpdateSeva(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
       qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
+      qc.invalidateQueries({ queryKey: ["seva-assignments"] });
     },
   });
 }

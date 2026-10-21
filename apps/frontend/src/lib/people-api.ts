@@ -662,6 +662,7 @@ export async function downloadSevaAssignmentListCsv(params: {
   sevaAreaId?: string;
   eventId?: string;
   search?: string;
+  ids?: string[];
 }): Promise<void> {
   const res = await api.get("/api/v1/seva/export", {
     params: {
@@ -676,6 +677,7 @@ export async function downloadSevaAssignmentListCsv(params: {
       seva_area_id: params.sevaAreaId || undefined,
       event_id: params.eventId || undefined,
       search: params.search || undefined,
+      ids: params.ids?.length ? params.ids.join(",") : undefined,
     },
     responseType: "blob",
   });

@@ -110,6 +110,12 @@ export function Sidebar({
       section: "Seva",
       items: [
         {
+          href: "/seva",
+          label: "Seva Assignments",
+          icon: "demand",
+          perm: "sevadar.read",
+        },
+        {
           href: "/allocation",
           label: "Allocation",
           icon: "demand",
