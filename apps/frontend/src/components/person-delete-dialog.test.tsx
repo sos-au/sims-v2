@@ -149,7 +149,7 @@ describe("PersonDeleteDialog", () => {
   });
 
   it("lets a national administrator clear a pending duplicate review", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     preflightState.data = {
       ...preflightState.data!,
       review_request_id: "review-1",

@@ -52,7 +52,7 @@ afterEach(() => {
 
 describe("ManualAttendance", () => {
   it("shows the selected sevadar and posts explicit check-in and check-out times", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     sevadarsHook = { data: { items: [sevadar] }, isFetching: false };
     recordMutate.mockImplementation((_body, options) => options.onSuccess());
 
@@ -97,7 +97,7 @@ describe("ManualAttendance", () => {
   });
 
   it("explains the missing sevadar before attempting a write", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <ManualAttendance centreId="centre-1" timeZone="Australia/Melbourne" />,
     );

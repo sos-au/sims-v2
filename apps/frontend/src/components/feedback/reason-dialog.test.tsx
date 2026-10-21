@@ -5,7 +5,7 @@ import { ReasonDialog } from "@/components/feedback/reason-dialog";
 
 describe("ReasonDialog", () => {
   it("requires a meaningful reason before invoking the action", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     const onOpenChange = vi.fn();
 

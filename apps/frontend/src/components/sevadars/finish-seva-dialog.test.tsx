@@ -46,7 +46,7 @@ afterEach(() => cleanup());
 
 describe("FinishSevaDialog comments", () => {
   it("seeds the existing note and sends a trimmed replacement", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <FinishSevaDialog
         open

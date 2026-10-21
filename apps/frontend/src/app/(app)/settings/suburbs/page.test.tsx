@@ -48,7 +48,7 @@ afterEach(() => cleanup());
 
 describe("SuburbsSettingsPage", () => {
   it("renders the canonical catalogue and creates a state-scoped suburb", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SuburbsSettingsPage />);
 
     expect(
@@ -70,7 +70,7 @@ describe("SuburbsSettingsPage", () => {
   });
 
   it("updates and confirms removal without using a modal", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockImplementation(
       (_body: unknown, options: { onSuccess?: () => void }) => {
         options.onSuccess?.();

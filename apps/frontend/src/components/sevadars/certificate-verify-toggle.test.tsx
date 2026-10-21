@@ -74,7 +74,7 @@ describe("CertificateVerifyToggle", () => {
   });
 
   it("clicking while Not Verified calls the verify mutation with the certificate id", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <CertificateVerifyToggle
         sevadarId="sd1"
@@ -93,7 +93,7 @@ describe("CertificateVerifyToggle", () => {
   });
 
   it("shows feedback from verify mutation callbacks", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <CertificateVerifyToggle
         sevadarId="sd1"
@@ -115,7 +115,7 @@ describe("CertificateVerifyToggle", () => {
   });
 
   it("clicking while Verified calls the unverify mutation with the certificate id", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <CertificateVerifyToggle
         sevadarId="sd1"
@@ -134,7 +134,7 @@ describe("CertificateVerifyToggle", () => {
   });
 
   it("shows feedback when unverify fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <CertificateVerifyToggle
         sevadarId="sd1"

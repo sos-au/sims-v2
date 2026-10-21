@@ -49,7 +49,7 @@ describe("authentication pages", () => {
     post.mockResolvedValue({
       data: { csrf_token: "csrf", password_change_required: true },
     } as never);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SignInPage />);
 
     await user.type(screen.getByLabelText("Username"), "operator");
@@ -66,7 +66,7 @@ describe("authentication pages", () => {
 
   it("rejects sign-in errors without exposing server details", async () => {
     post.mockRejectedValue(new Error("backend secret"));
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SignInPage />);
 
     await user.type(screen.getByLabelText("Username"), "operator");
@@ -82,7 +82,7 @@ describe("authentication pages", () => {
   it("submits password change, clears CSRF and returns to sign-in", async () => {
     searchParams.set("redirect_url", "/sangat");
     post.mockResolvedValue({ data: { status: "ok" } } as never);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<ChangePasswordPage />);
 
     await user.type(
@@ -119,7 +119,7 @@ describe("authentication pages", () => {
       },
     );
     post.mockRejectedValue(error);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<ChangePasswordPage />);
 
     await user.type(

@@ -145,7 +145,7 @@ describe("Sangat list", () => {
   });
 
   it("links every household member to their sangat profile and shows phones", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SangatPage />);
 
     await user.click(screen.getByRole("button", { name: "Households" }));

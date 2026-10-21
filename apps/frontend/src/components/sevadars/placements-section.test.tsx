@@ -94,7 +94,7 @@ describe("PlacementsSection", () => {
   });
 
   it("lists placements and can end an active one", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     endMutateAsync.mockResolvedValue(undefined);
     wrap(
       <PlacementsSection
@@ -115,7 +115,7 @@ describe("PlacementsSection", () => {
       data: { items: [] },
       isLoading: false,
     });
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     wrap(
       <PlacementsSection
         sevadarId="s1"
@@ -133,7 +133,7 @@ describe("PlacementsSection", () => {
   });
 
   it("shows summary actions and exports handoff", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onViewAll = vi.fn();
     exportHandoff.mockResolvedValue({ packet: {}, filename: "handoff.json" });
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:handoff");

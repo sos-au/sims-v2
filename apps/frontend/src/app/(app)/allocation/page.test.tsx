@@ -129,7 +129,7 @@ afterEach(() => cleanup());
 
 describe("Allocation demand seva area picker", () => {
   it("offers nothing until an event is chosen", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<AllocationDemandPage />);
     await openForm(user);
 
@@ -137,7 +137,7 @@ describe("Allocation demand seva area picker", () => {
   });
 
   it("offers only the catalogue of the chosen event's centre", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<AllocationDemandPage />);
     await openForm(user);
 
@@ -149,7 +149,7 @@ describe("Allocation demand seva area picker", () => {
   });
 
   it("asks for the event's own centre so a satellite gets its parent catalogue", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<AllocationDemandPage />);
     await openForm(user);
 
