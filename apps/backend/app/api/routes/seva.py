@@ -1,5 +1,6 @@
 """Seva (assignment) endpoints.
 
+GET    /seva         — paged assignment changelist (legacy Seva admin equivalent)
 GET    /seva/export  — assignment changelist CSV (Spec 10 EXP-05)
 GET    /seva/{id}    — get a single seva record (enriched)
 PATCH  /seva/{id}    — update a seva (serves both "edit" and "finish")
@@ -15,9 +16,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlmodel import SQLModel
 
 from app.api.deps import (
     CurrentAccess,
@@ -36,6 +38,7 @@ from app.services.export_presentation import public_export_headers
 from app.services.seva_assignment_list_export import (
     build_seva_assignment_list_export,
     freeze_filter_scope,
+    list_seva_assignment_rows,
     record_export_denied,
 )
 from app.services.seva_service import SevaRecord, SevaUpdateBody
@@ -51,7 +54,40 @@ class SevaExportFilters(BaseModel):
     seva_area_id: str | None = Field(default=None, max_length=36)
     event_id: str | None = Field(default=None, max_length=36)
     search: str | None = Field(default=None, max_length=100)
+    ids: str | None = Field(default=None, max_length=8000)
     limit: int = Field(default=10000, ge=1, le=10000)
+
+
+class SevaAssignmentRow(SQLModel):
+    """One row of the Seva Assignments changelist."""
+
+    id: str
+    sevadar_id: str
+    sevadar_ref: str | None = None
+    simsv1_sevadar_id: int | None = None
+    simsv1_card_id: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    mobile: str | None = None
+    photo_url: str | None = None
+    centre_id: str
+    centre_name: str
+    seva_area_id: str
+    category: str | None = None
+    area: str | None = None
+    sub_area: str | None = None
+    role: str
+    status: str
+    start_date: str | None = None
+    end_date: str | None = None
+    event_id: str
+    event_name: str | None = None
+    comments: str | None = None
+
+
+class SevaAssignmentListResponse(SQLModel):
+    total: int
+    items: list[SevaAssignmentRow]
 
 
 def _seva_centre_id(db, seva_id: str) -> str | None:
@@ -63,6 +99,72 @@ def _seva_centre_id(db, seva_id: str) -> str | None:
         {"sid": seva_id},
     ).first()
     return row[0] if row else None
+
+
+@router.get(
+    "",
+    response_model=SevaAssignmentListResponse,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_seva_assignments(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None, max_length=36),
+    category: str | None = Query(default=None, max_length=100),
+    status_filter: SevaStatus | None = Query(default=None, alias="status"),
+    role: SevaRole | None = None,
+    seva_area_id: str | None = Query(default=None, max_length=36),
+    event_id: str | None = Query(default=None, max_length=36),
+    search: str | None = Query(default=None, max_length=100),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> SevaAssignmentListResponse:
+    """Paged seva assignment changelist across sevadars (legacy Seva page)."""
+    scoped = allowed_centre_ids_for_permission(access, "sevadar.read", centre_id)
+    allowed = None if scoped is None else set(scoped)
+    total, rows = list_seva_assignment_rows(
+        db,
+        allowed_centres=allowed,
+        category=category,
+        status=status_filter.value if status_filter else None,
+        role=role.value if role else None,
+        seva_area_id=seva_area_id,
+        event_id=event_id,
+        search=search,
+        offset=offset,
+        limit=limit,
+    )
+    return SevaAssignmentListResponse(
+        total=total,
+        items=[
+            SevaAssignmentRow(
+                id=r.id,
+                sevadar_id=r.sevadar_id,
+                sevadar_ref=r.sevadar_ref,
+                simsv1_sevadar_id=r.simsv1_sevadar_id,
+                simsv1_card_id=r.simsv1_card_id,
+                first_name=r.first_name,
+                last_name=r.last_name,
+                mobile=r.mobile,
+                photo_url=r.photo_url,
+                centre_id=r.centre_id,
+                centre_name=r.centre_name,
+                seva_area_id=r.seva_area_id,
+                category=r.category,
+                area=r.area,
+                sub_area=r.sub_area,
+                role=r.role,
+                status=r.status,
+                start_date=r.start_date,
+                end_date=r.end_date,
+                event_id=r.event_id,
+                event_name=r.event_name,
+                comments=r.comments,
+            )
+            for r in rows
+        ],
+    )
 
 
 @router.get(
@@ -86,6 +188,9 @@ def export_seva_assignments_csv(
 
     Distinct from RPT-04: includes CLOSED/INACTIVE; no certificate columns.
     """
+    seva_ids = (
+        [part.strip() for part in filters.ids.split(",") if part.strip()] if filters.ids else None
+    )
     filter_kwargs = {
         "centre_id": filters.centre_id,
         "category": filters.category,
@@ -164,6 +269,7 @@ def export_seva_assignments_csv(
             actor_id=current_user.id,
             allowed_centres=allowed,
             centre_id_for_audit=filters.centre_id,
+            seva_ids=seva_ids,
             **filter_kwargs,
         )
     except ValueError as exc:
