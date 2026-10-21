@@ -215,10 +215,8 @@ describe("SevaAssignmentsPage", () => {
     await user.click(screen.getByLabelText("Select Asha Alpha"));
     await user.click(screen.getByLabelText("Select Beta Closed"));
 
-    // Selection bar offers assignment for the distinct sevadars ticked.
-    await user.click(
-      screen.getByRole("button", { name: /Assign seva \(2 sevadars\)/ }),
-    );
+    // The (single) Assign seva button assigns to the ticked sevadars.
+    await user.click(screen.getByRole("button", { name: "Assign seva" }));
     expect(screen.getByTestId("bulk-assign-dialog")).toHaveTextContent(
       "sevadar-1,sevadar-2",
     );
