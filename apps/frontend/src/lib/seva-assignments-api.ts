@@ -3,15 +3,18 @@
 /**
  * Seva Assignments changelist data layer (legacy Seva admin equivalent).
  *  - GET   /seva                 -> paged assignment rows across sevadars
- *  - POST  /sevadars/{id}/seva   -> create one assignment (bulk = loop)
- *  - PATCH /seva/{id}            -> edit / finish one assignment (bulk = loop)
+ *  - POST  /seva/bulk-assign     -> assign one seva to many sevadars (atomic)
+ *  - POST  /seva/bulk-finish     -> finish many assignments (atomic)
  */
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { getApiErrorDetail } from "@/lib/api-error";
 import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { CACHE_POLICY } from "@/lib/cache-policy";
-import type { SevaAssignmentListResponse, SevaCreate } from "@/lib/api-types";
+import type {
+  SevaAssignmentListResponse,
+  SevaCreate,
+  SevaRecord,
+} from "@/lib/api-types";
 
 export const SEVA_ASSIGNMENTS_KEY = "seva-assignments" as const;
 
@@ -76,52 +79,33 @@ export function useSevaAssignments(
   });
 }
 
-export type BulkOutcome = {
-  id: string;
-  ok: boolean;
-  error?: string;
-};
-
-async function runBulk(
-  ids: string[],
-  fn: (id: string) => Promise<unknown>,
-): Promise<BulkOutcome[]> {
-  const outcomes: BulkOutcome[] = [];
-  for (const id of ids) {
-    try {
-      await fn(id);
-      outcomes.push({ id, ok: true });
-    } catch (error) {
-      const detail = getApiErrorDetail(error);
-      outcomes.push({
-        id,
-        ok: false,
-        error: typeof detail === "string" ? detail : "Request failed",
-      });
-    }
-  }
-  return outcomes;
-}
-
-/** Assign the same seva (event + area + role) to many sevadars, one POST each. */
-export function bulkAssignSeva(
+/**
+ * Assign the same seva (event + area + role) to many sevadars in ONE atomic
+ * request — either every sevadar is assigned or none is (legacy semantics).
+ * Rejects with the API error (detail names the offending sevadar) on failure.
+ */
+export async function bulkAssignSeva(
   sevadarIds: string[],
   body: SevaCreate,
-): Promise<BulkOutcome[]> {
-  return runBulk(sevadarIds, (sevadarId) =>
-    api.post(`/api/v1/sevadars/${sevadarId}/seva`, body),
-  );
+): Promise<SevaRecord[]> {
+  const { data } = await api.post<SevaRecord[]>("/api/v1/seva/bulk-assign", {
+    sevadar_ids: sevadarIds,
+    ...body,
+  });
+  return data;
 }
 
-/** Finish (close) many active assignments with a shared end date. */
-export function bulkFinishSeva(
+/**
+ * Finish (close) many active assignments with a shared end date in ONE
+ * atomic request — all closed or none. Rejects on failure.
+ */
+export async function bulkFinishSeva(
   sevaIds: string[],
   endDate: string,
-): Promise<BulkOutcome[]> {
-  return runBulk(sevaIds, (sevaId) =>
-    api.patch(`/api/v1/seva/${sevaId}`, {
-      status: "CLOSED",
-      end_date: endDate,
-    }),
-  );
+): Promise<SevaRecord[]> {
+  const { data } = await api.post<SevaRecord[]>("/api/v1/seva/bulk-finish", {
+    seva_ids: sevaIds,
+    end_date: endDate,
+  });
+  return data;
 }

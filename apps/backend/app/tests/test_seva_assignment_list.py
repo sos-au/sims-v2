@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
@@ -42,7 +43,13 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
     session.commit()
 
 
-def _make_sevadar(session: Session, centre_id: str, first_name: str, last_name: str) -> Sevadar:
+def _make_sevadar(
+    session: Session,
+    centre_id: str,
+    first_name: str,
+    last_name: str,
+    status: SevadarStatus = SevadarStatus.ACTIVE,
+) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
         first_name=first_name,
@@ -53,7 +60,7 @@ def _make_sevadar(session: Session, centre_id: str, first_name: str, last_name: 
     )
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1985)
+    sd = Sevadar(sangat_id=sangat.id, status=status, birth_year=1985)
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -222,3 +229,134 @@ def test_list_denied_without_read_permission(authz_client, session: Session) -> 
 
     resp = authz_client.get(API, params={"centre_id": centre.id})
     assert resp.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Atomic bulk assign / finish (legacy all-or-nothing semantics)
+# ---------------------------------------------------------------------------
+
+
+def _bulk_seed(session: Session):
+    centre = _make_centre(session, "BLK")
+    user = _make_user(session, "seva-bulk-admin")
+    _assign(session, user, centre.id)
+    event, leaf, _register = _taxonomy(session, centre, "BLK")
+    good1 = _make_sevadar(session, centre.id, "Good", "One")
+    good2 = _make_sevadar(session, centre.id, "Good", "Two")
+    inactive = _make_sevadar(session, centre.id, "Ina", "Ctive", status=SevadarStatus.ON_BREAK)
+    return centre, user, event, leaf, good1, good2, inactive
+
+
+def _seva_count(session: Session) -> int:
+    return len(session.exec(select(Seva)).all())
+
+
+def _audit_count(session: Session, action: str) -> int:
+    return len(session.exec(select(AuditLog).where(AuditLog.action == action)).all())
+
+
+def test_bulk_assign_creates_all_in_one_commit(authz_client, session: Session) -> None:
+    _centre, user, event, leaf, good1, good2, _inactive = _bulk_seed(session)
+    authz_client.set_user(user)
+
+    resp = authz_client.post(
+        f"{API}/bulk-assign",
+        json={
+            "sevadar_ids": [good1.id, good2.id],
+            "event_id": event.id,
+            "seva_area_id": leaf.id,
+            "role": "SEVADAR",
+            "start_date": "2026-02-01",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    assert len(resp.json()) == 2
+    assert all(row["status"] == "ACTIVE" for row in resp.json())
+    assert _seva_count(session) == 2
+    assert _audit_count(session, "seva.create") == 2
+
+
+def test_bulk_assign_rolls_back_everything_when_one_ineligible(
+    authz_client, session: Session
+) -> None:
+    _centre, user, event, leaf, good1, good2, inactive = _bulk_seed(session)
+    authz_client.set_user(user)
+
+    resp = authz_client.post(
+        f"{API}/bulk-assign",
+        json={
+            "sevadar_ids": [good1.id, inactive.id, good2.id],
+            "event_id": event.id,
+            "seva_area_id": leaf.id,
+            "role": "SEVADAR",
+            "start_date": "2026-02-01",
+        },
+    )
+    assert resp.status_code == 422, resp.text
+    assert inactive.id in resp.json()["detail"]
+    # All-or-nothing: no seva rows and no audit rows survive.
+    assert _seva_count(session) == 0
+    assert _audit_count(session, "seva.create") == 0
+
+
+def test_bulk_assign_rejects_duplicate_sevadars(authz_client, session: Session) -> None:
+    _centre, user, event, leaf, good1, _good2, _inactive = _bulk_seed(session)
+    authz_client.set_user(user)
+
+    resp = authz_client.post(
+        f"{API}/bulk-assign",
+        json={
+            "sevadar_ids": [good1.id, good1.id],
+            "event_id": event.id,
+            "seva_area_id": leaf.id,
+        },
+    )
+    assert resp.status_code == 422, resp.text
+    assert _seva_count(session) == 0
+
+
+def _make_active_seva(session: Session, sevadar_id: str, event_id: str, leaf_id: str) -> Seva:
+    seva = Seva(
+        sevadar_id=sevadar_id,
+        event_id=event_id,
+        seva_area_id=leaf_id,
+        role=SevaRole.SEVADAR,
+        status=SevaStatus.ACTIVE,
+        start_date=date(2025, 1, 1),
+    )
+    session.add(seva)
+    session.commit()
+    session.refresh(seva)
+    return seva
+
+
+def test_bulk_finish_closes_all(authz_client, session: Session) -> None:
+    _centre, user, event, leaf, good1, good2, _inactive = _bulk_seed(session)
+    authz_client.set_user(user)
+    seva1 = _make_active_seva(session, good1.id, event.id, leaf.id)
+    seva2 = _make_active_seva(session, good2.id, event.id, leaf.id)
+
+    resp = authz_client.post(
+        f"{API}/bulk-finish",
+        json={"seva_ids": [seva1.id, seva2.id], "end_date": "2026-02-15"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert all(row["status"] == "CLOSED" and row["end_date"] == "2026-02-15" for row in resp.json())
+    assert _audit_count(session, "seva.update") >= 2
+
+
+def test_bulk_finish_rolls_back_when_one_missing(authz_client, session: Session) -> None:
+    _centre, user, event, leaf, good1, _good2, _inactive = _bulk_seed(session)
+    authz_client.set_user(user)
+    seva1 = _make_active_seva(session, good1.id, event.id, leaf.id)
+
+    resp = authz_client.post(
+        f"{API}/bulk-finish",
+        json={"seva_ids": [seva1.id, "missing-seva-id"], "end_date": "2026-02-15"},
+    )
+    assert resp.status_code == 404, resp.text
+    assert "missing-seva-id" in resp.json()["detail"]
+    session.refresh(seva1)
+    assert seva1.status is SevaStatus.ACTIVE
+    assert seva1.end_date is None
+    assert _audit_count(session, "seva.update") == 0

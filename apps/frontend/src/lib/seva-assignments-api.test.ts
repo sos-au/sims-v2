@@ -7,23 +7,16 @@ vi.mock("@/lib/api", () => ({
 }));
 
 const post = vi.mocked(api.post);
-const patch = vi.mocked(api.patch);
 
 beforeEach(() => {
   post.mockReset();
-  patch.mockReset();
 });
 
 describe("bulkAssignSeva", () => {
-  it("creates one assignment per sevadar and reports per-person failures", async () => {
-    post
-      .mockResolvedValueOnce({ data: {} })
-      .mockRejectedValueOnce({
-        response: { data: { detail: "Sevadar already has active seva" } },
-      })
-      .mockResolvedValueOnce({ data: {} });
+  it("assigns all sevadars in one atomic request", async () => {
+    post.mockResolvedValue({ data: [{ id: "seva-1" }, { id: "seva-2" }] });
 
-    const outcomes = await bulkAssignSeva(["s1", "s2", "s3"], {
+    const records = await bulkAssignSeva(["s1", "s2"], {
       event_id: "event-1",
       seva_area_id: "leaf-1",
       role: "SEVADAR",
@@ -31,36 +24,47 @@ describe("bulkAssignSeva", () => {
       comments: null,
     });
 
-    expect(post).toHaveBeenCalledTimes(3);
-    expect(post).toHaveBeenCalledWith("/api/v1/sevadars/s1/seva", {
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/api/v1/seva/bulk-assign", {
+      sevadar_ids: ["s1", "s2"],
       event_id: "event-1",
       seva_area_id: "leaf-1",
       role: "SEVADAR",
       start_date: "2026-10-21",
       comments: null,
     });
-    expect(outcomes).toEqual([
-      { id: "s1", ok: true },
-      { id: "s2", ok: false, error: "Sevadar already has active seva" },
-      { id: "s3", ok: true },
-    ]);
+    expect(records).toEqual([{ id: "seva-1" }, { id: "seva-2" }]);
+  });
+
+  it("propagates failure so the caller knows nothing was assigned", async () => {
+    post.mockRejectedValue({
+      response: { data: { detail: "Sevadar s2: Only Active Sevadars…" } },
+    });
+
+    await expect(
+      bulkAssignSeva(["s1", "s2"], {
+        event_id: "event-1",
+        seva_area_id: "leaf-1",
+        role: "SEVADAR",
+        start_date: null,
+        comments: null,
+      }),
+    ).rejects.toBeTruthy();
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("bulkFinishSeva", () => {
-  it("closes each assignment with the shared end date", async () => {
-    patch.mockResolvedValue({ data: {} });
+  it("closes all assignments in one atomic request", async () => {
+    post.mockResolvedValue({ data: [{ id: "seva-1" }, { id: "seva-2" }] });
 
-    const outcomes = await bulkFinishSeva(["seva-1", "seva-2"], "2026-10-21");
+    const records = await bulkFinishSeva(["seva-1", "seva-2"], "2026-10-21");
 
-    expect(patch).toHaveBeenCalledTimes(2);
-    expect(patch).toHaveBeenCalledWith("/api/v1/seva/seva-1", {
-      status: "CLOSED",
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/api/v1/seva/bulk-finish", {
+      seva_ids: ["seva-1", "seva-2"],
       end_date: "2026-10-21",
     });
-    expect(outcomes).toEqual([
-      { id: "seva-1", ok: true },
-      { id: "seva-2", ok: true },
-    ]);
+    expect(records).toHaveLength(2);
   });
 });

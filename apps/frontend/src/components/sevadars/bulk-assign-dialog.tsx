@@ -3,9 +3,8 @@
 /**
  * Bulk-assign seva — pick one Event + seva area (Category -> Area -> Sub-area
  * leaf) + role, then select many sevadars and create the same ACTIVE
- * assignment for each (legacy Seva page bulk workflow). Creates go through
- * the existing per-sevadar endpoint one by one; per-person failures are
- * reported, never silently swallowed.
+ * assignment for each (legacy Seva page bulk workflow). One atomic API
+ * request: either every selected sevadar is assigned or none is.
  */
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,8 +20,8 @@ import { useSevadars } from "@/lib/people-api";
 import {
   bulkAssignSeva,
   SEVA_ASSIGNMENTS_KEY,
-  type BulkOutcome,
 } from "@/lib/seva-assignments-api";
+import { getApiErrorDetail } from "@/lib/api-error";
 import type { SevaAreaNode, SevaRole } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
 
@@ -89,7 +88,8 @@ function BulkAssignBody({
     new Map(),
   );
   const [running, setRunning] = React.useState(false);
-  const [outcomes, setOutcomes] = React.useState<BulkOutcome[] | null>(null);
+  const [assignedCount, setAssignedCount] = React.useState<number | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     const t = setTimeout(() => setPickerDebounced(pickerSearch), 300);
@@ -137,37 +137,40 @@ function BulkAssignBody({
   };
 
   const canSubmit =
-    !!eventId && !!leafId && selected.size > 0 && !running && !outcomes;
+    !!eventId &&
+    !!leafId &&
+    selected.size > 0 &&
+    !running &&
+    assignedCount === null;
 
   const onSubmit = async () => {
     if (!canSubmit) return;
     setRunning(true);
+    setErrorMsg(null);
     try {
-      const results = await bulkAssignSeva(Array.from(selected.keys()), {
+      const records = await bulkAssignSeva(Array.from(selected.keys()), {
         event_id: eventId,
         seva_area_id: leafId,
         role,
         start_date: startDate || null,
         comments: comments.trim() || null,
       });
-      setOutcomes(results);
+      setAssignedCount(records.length);
       void qc.invalidateQueries({ queryKey: [SEVA_ASSIGNMENTS_KEY] });
-      const ok = results.filter((r) => r.ok).length;
-      if (ok === results.length)
-        feedback.success(
-          `Seva assigned to ${ok} sevadar${ok === 1 ? "" : "s"}`,
-        );
-      else
-        feedback.error(
-          `Assigned to ${ok} of ${results.length} sevadars — see details`,
-        );
+      feedback.success(
+        `Seva assigned to ${records.length} sevadar${records.length === 1 ? "" : "s"}`,
+      );
+    } catch (error) {
+      const detail = getApiErrorDetail(error);
+      let message =
+        typeof detail === "string" ? detail : "Bulk assignment failed";
+      // Present the offending sevadar by name where the API named them by id.
+      for (const [id, label] of selected) message = message.replace(id, label);
+      setErrorMsg(`Nothing was assigned. ${message}`);
     } finally {
       setRunning(false);
     }
   };
-
-  const failed = outcomes?.filter((r) => !r.ok) ?? [];
-  const succeeded = outcomes ? outcomes.length - failed.length : 0;
 
   return (
     <DialogContent
@@ -201,21 +204,12 @@ function BulkAssignBody({
         className="card-pad"
         style={{ maxHeight: "65vh", overflowY: "auto" }}
       >
-        {outcomes ? (
+        {assignedCount !== null ? (
           <div className="col" style={{ gap: 10 }}>
             <p style={{ fontSize: 14, margin: 0 }}>
-              Assigned to <strong>{succeeded}</strong> of {outcomes.length}{" "}
-              sevadars.
+              Assigned to <strong>{assignedCount}</strong> sevadar
+              {assignedCount === 1 ? "" : "s"}.
             </p>
-            {failed.length > 0 && (
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
-                {failed.map((f) => (
-                  <li key={f.id}>
-                    {selected.get(f.id) ?? f.id} — {f.error}
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
         ) : (
           <div className="col" style={{ gap: 14 }}>
@@ -413,6 +407,15 @@ function BulkAssignBody({
               </div>
             </Field>
 
+            {errorMsg && (
+              <p
+                role="alert"
+                style={{ color: "var(--danger)", fontSize: 13, margin: 0 }}
+              >
+                {errorMsg}
+              </p>
+            )}
+
             <Field label="Comments">
               <textarea
                 style={{ ...inputStyle, minHeight: 60, resize: "vertical" }}
@@ -433,9 +436,9 @@ function BulkAssignBody({
             onClick={() => onOpenChange(false)}
             disabled={running}
           >
-            {outcomes ? "Close" : "Cancel"}
+            {assignedCount !== null ? "Close" : "Cancel"}
           </button>
-          {!outcomes && (
+          {assignedCount === null && (
             <button
               className="btn btn-primary"
               onClick={() => void onSubmit()}

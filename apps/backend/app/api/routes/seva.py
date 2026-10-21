@@ -4,6 +4,8 @@ GET    /seva         — paged assignment changelist (legacy Seva admin equivale
 GET    /seva/export  — assignment changelist CSV (Spec 10 EXP-05)
 GET    /seva/{id}    — get a single seva record (enriched)
 PATCH  /seva/{id}    — update a seva (serves both "edit" and "finish")
+POST   /seva/bulk-assign — assign one seva to many sevadars (atomic)
+POST   /seva/bulk-finish — finish many seva with one end date (atomic)
 
 Seva are created and listed per-sevadar under
 ``/sevadars/{sevadar_id}/seva`` (see ``sevadars.py``); the nontrivial logic
@@ -33,6 +35,7 @@ from app.api.deps import (
 )
 from app.models.centre import Centre
 from app.models.seva import Seva, SevaRole, SevaStatus
+from app.models.seva_area import Event
 from app.services import seva_service
 from app.services.export_presentation import public_export_headers
 from app.services.seva_assignment_list_export import (
@@ -41,7 +44,13 @@ from app.services.seva_assignment_list_export import (
     list_seva_assignment_rows,
     record_export_denied,
 )
-from app.services.seva_service import SevaRecord, SevaUpdateBody
+from app.services.seva_service import (
+    BulkSevaAssignBody,
+    BulkSevaFinishBody,
+    SevaCreateBody,
+    SevaRecord,
+    SevaUpdateBody,
+)
 
 router = APIRouter(prefix="/seva", tags=["seva"])
 
@@ -283,6 +292,57 @@ def export_seva_assignments_csv(
         media_type="text/csv; charset=utf-8",
         headers=public_export_headers(result),
     )
+
+
+@router.post(
+    "/bulk-assign",
+    response_model=list[SevaRecord],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def bulk_assign_seva(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: BulkSevaAssignBody,
+) -> list[SevaRecord]:
+    """Assign the same seva to many sevadars — all-or-nothing.
+
+    Legacy admin semantics: every sevadar is validated before any row is
+    written, then one commit persists (or rolls back) the whole batch.
+    """
+    event = db.get(Event, body.event_id) if body.event_id else None
+    if event is not None:
+        assert_centre_access(access, event.centre_id)
+    assign_body = SevaCreateBody(
+        event_id=body.event_id,
+        seva_area_id=body.seva_area_id,
+        role=body.role,
+        start_date=body.start_date,
+        comments=body.comments,
+    )
+    return seva_service.bulk_create_seva(db, body.sevadar_ids, assign_body, current_user.id)
+
+
+@router.post(
+    "/bulk-finish",
+    response_model=list[SevaRecord],
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def bulk_finish_seva(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: BulkSevaFinishBody,
+) -> list[SevaRecord]:
+    """Finish (close) many seva with a shared end date — all-or-nothing."""
+    for seva_id in body.seva_ids:
+        centre_id = _seva_centre_id(db, seva_id)
+        if centre_id is not None:
+            assert_centre_access(access, centre_id)
+    return seva_service.bulk_finish_seva(db, body.seva_ids, body.end_date, current_user.id)
 
 
 @router.get(

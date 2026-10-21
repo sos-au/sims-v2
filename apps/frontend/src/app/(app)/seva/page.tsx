@@ -618,18 +618,22 @@ export default function SevaAssignmentsPage() {
         onOpenChange={setBulkFinishOpen}
         count={selectedActiveIds.length}
         onConfirm={async (endDate) => {
-          const outcomes = await bulkFinishSeva(selectedActiveIds, endDate);
-          const ok = outcomes.filter((o) => o.ok).length;
-          void qc.invalidateQueries({ queryKey: [SEVA_ASSIGNMENTS_KEY] });
-          setSelected(new Set());
-          if (ok === outcomes.length)
+          try {
+            const records = await bulkFinishSeva(selectedActiveIds, endDate);
+            void qc.invalidateQueries({ queryKey: [SEVA_ASSIGNMENTS_KEY] });
+            setSelected(new Set());
             feedback.success(
-              `Finished ${ok} seva assignment${ok === 1 ? "" : "s"}`,
+              `Finished ${records.length} seva assignment${records.length === 1 ? "" : "s"}`,
             );
-          else
-            feedback.error(
-              `Finished ${ok} of ${outcomes.length} assignments — the rest could not be closed`,
-            );
+            return true;
+          } catch (error) {
+            feedback.errorFrom(error, {
+              title: "Nothing was finished",
+              description:
+                "No assignments were closed — fix the problem and try again.",
+            });
+            return false;
+          }
         }}
       />
     </div>
@@ -645,7 +649,7 @@ function BulkFinishDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   count: number;
-  onConfirm: (endDate: string) => Promise<void>;
+  onConfirm: (endDate: string) => Promise<boolean>;
 }) {
   const { centre } = useCentre();
   const [endDate, setEndDate] = React.useState(() =>
@@ -705,8 +709,7 @@ function BulkFinishDialog({
                 onClick={async () => {
                   setRunning(true);
                   try {
-                    await onConfirm(endDate);
-                    onOpenChange(false);
+                    if (await onConfirm(endDate)) onOpenChange(false);
                   } finally {
                     setRunning(false);
                   }

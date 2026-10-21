@@ -2192,6 +2192,49 @@ export interface paths {
         patch: operations["update_seva_demand_api_v1_seva_demand__demand_id__patch"];
         trace?: never;
     };
+    "/api/v1/seva/bulk-assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Assign Seva
+         * @description Assign the same seva to many sevadars — all-or-nothing.
+         *
+         *     Legacy admin semantics: every sevadar is validated before any row is
+         *     written, then one commit persists (or rolls back) the whole batch.
+         */
+        post: operations["bulk_assign_seva_api_v1_seva_bulk_assign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seva/bulk-finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Finish Seva
+         * @description Finish (close) many seva with a shared end date — all-or-nothing.
+         */
+        post: operations["bulk_finish_seva_api_v1_seva_bulk_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/seva/export": {
         parameters: {
             query?: never;
@@ -3945,6 +3988,37 @@ export interface components {
             centre_id: string;
             /** Ids */
             ids: string[];
+        };
+        /**
+         * BulkSevaAssignBody
+         * @description Assign the same seva (event + area + role) to many sevadars, atomically.
+         */
+        BulkSevaAssignBody: {
+            /** Comments */
+            comments?: string | null;
+            /** Event Id */
+            event_id: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["SevaRole"];
+            /** Seva Area Id */
+            seva_area_id: string;
+            /** Sevadar Ids */
+            sevadar_ids: string[];
+            /** Start Date */
+            start_date?: string | null;
+        };
+        /**
+         * BulkSevaFinishBody
+         * @description Finish (close) many seva assignments with a shared end date, atomically.
+         */
+        BulkSevaFinishBody: {
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Seva Ids */
+            seva_ids: string[];
         };
         /** CallerRef */
         CallerRef: {
@@ -13182,6 +13256,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SevaDemandRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_assign_seva_api_v1_seva_bulk_assign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSevaAssignBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_finish_seva_api_v1_seva_bulk_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSevaFinishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaRecord"][];
                 };
             };
             /** @description Validation Error */
