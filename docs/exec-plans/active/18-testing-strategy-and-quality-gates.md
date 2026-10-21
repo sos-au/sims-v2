@@ -157,6 +157,9 @@ Unchecked items remain planned until linked evidence exists.
 | 2026-07-29 | Accept Plan 17 seed command/manifest handoff. | Browser harness needs reviewed migrated fixture data without inventing its own fixture authority. | Package 4 may activate next and consume Plan 17's seed command and manifest. |
 | 2026-07-29 | Complete Package 4 generic browser/runtime harness. | Browser evidence needs a reusable runner before owner-plan auth/domain scenarios are added. | Playwright boots seeded Compose on isolated ports, runs desktop/mobile generic probes and uploads artefacts; Plan 16 and domain plans still own auth, denial and workflow scenarios. |
 | 2026-08-01 | Accept historical direct-main governance exception as one-time. | Provider branch protection is unavailable, and subsequent work uses pull requests with green CI. | Record PR/CI evidence for future merges; Packages 5-6, supply-chain, generated-contract, current-SHA and other QA findings remain open. |
+| 2026-10-21 | Migrate one template SQLite per test session and give each integration test a backup-API copy. | 225 integration tests each ran 141 migrations; backend pytest took 19 min of a 35-min run. | Each test still gets its own file-backed database migrated from empty; per-test migration cost is removed. Migration tests that need a specific revision keep calling `_run_migrations` directly. |
+| 2026-10-21 | Run backend pytest under `pytest-xdist -n auto`; cancel superseded runs per PR or branch; cache the pinned SQLite build; run frontend tests once, with coverage. | Actions minutes exhausted the monthly allowance. | Parallel-unsafe tests fail the gate rather than retry. Develop push runs still execute, but a newer push cancels the older run. |
+| 2026-10-21 | Supersede the 2026-07-28 additive-gate entry: pull requests run only the core jobs whose input paths changed. Approved by the repository owner. | Minutes budget, with per-run timing evidence recorded in this log. | A `changes` job classifies paths; pushes and manual runs still run every job. A `ci-result` job fails when any job fails or classification fails. Misclassification risk is accepted; any change to `app-ci.yml` runs every job. |
 
 ## Non-goals
 
@@ -226,7 +229,7 @@ Unchecked items remain planned until linked evidence exists.
 |---|---|---|---|
 | Unit | Pure functions, validators and bounded service decisions | No network, filesystem, process or shared database; in-memory DB only when the unit is explicitly persistence-shaped | Developer loop and every pull request |
 | Component | React component, hook and interaction behaviour | Deterministic DOM, controlled clock, mocked transport at the API boundary | Developer loop and every frontend pull request |
-| Integration | Routes, services, adapters and transactions across real framework/database boundaries | Unique file-backed SQLite migrated from empty state; external APIs mocked only through approved wrappers | Every applicable pull request |
+| Integration | Routes, services, adapters and transactions across real framework/database boundaries | Unique file-backed SQLite copied from a per-session template migrated from empty state; external APIs mocked only through approved wrappers | Every applicable pull request |
 | Contract | OpenAPI validity, generated client/types and compatibility | Deterministic schema export and generation; clean-tree diff | Every API or frontend contract pull request, plus core CI |
 | Migration/runtime | Fresh/upgrade migration, rollback or restore, constraints, Compose health, crash recovery, SQLite lock/busy-timeout and supported-profile behaviour | Disposable volumes/databases; exact image, runner, database and migration identity | Applicable pull requests, scheduled suite and release candidate |
 | Browser/e2e | User-visible workflow through browser, frontend, API, cookie/session and database | Migrated and reviewed synthetic seed; no dependency overrides | Critical-path pull requests, scheduled suite and release candidate |
@@ -333,8 +336,8 @@ unknown marker fails collection.
 | Auth, authorisation, audit, protected data or centre scope | Negative decision matrix, real-cookie integration, targeted mutation where declared, owner-plan browser denial path, Security review and independent QA |
 | Release candidate | Full regression, declared mutation targets, browser matrix, runtime/profile evidence, fixture verification, installer/upgrade/rollback gates from Plan 14 and accepted residual risks |
 
-All current core jobs continue on every pull request until stable timing and impact
-evidence supports a narrower policy. Specialised jobs are additive. Push-to-main
+Pull requests run each core job only when its input paths change (Decision Log
+2026-10-21); pushes and manual runs run every job. Specialised jobs are additive. Push-to-main
 CI detects drift or governance bypass but is not a substitute for pre-merge gates.
 Until provider branch protection is available, the recorded governance exception
 requires a short-lived branch, pull request, green applicable checks and review
