@@ -109,6 +109,11 @@ export default function SevaAssignmentsPage() {
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  // Distinct sevadars behind the selected rows (a sevadar can hold several
+  // rows); counts track how many selected rows each sevadar came from.
+  const [selectedSevadars, setSelectedSevadars] = React.useState<
+    Map<string, { label: string; count: number }>
+  >(new Map());
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [editRow, setEditRow] = React.useState<SevaAssignmentRow | null>(null);
   const [finishRow, setFinishRow] = React.useState<SevaAssignmentRow | null>(
@@ -138,6 +143,7 @@ export default function SevaAssignmentsPage() {
       signatureRef.current = filterSignature;
       setPage(0);
       setSelected(new Set());
+      setSelectedSevadars(new Map());
     }
   }, [filterSignature]);
 
@@ -218,12 +224,43 @@ export default function SevaAssignmentsPage() {
     setMoreOpen(false);
   }
 
-  function toggleSelected(id: string) {
+  function trackSevadar(
+    map: Map<string, { label: string; count: number }>,
+    row: SevaAssignmentRow,
+    delta: 1 | -1,
+  ) {
+    const entry = map.get(row.sevadar_id);
+    const count = (entry?.count ?? 0) + delta;
+    if (count <= 0) map.delete(row.sevadar_id);
+    else
+      map.set(row.sevadar_id, {
+        label:
+          entry?.label ??
+          `${row.first_name ?? ""} ${row.last_name ?? ""}`.trim(),
+        count,
+      });
+  }
+
+  function clearSelection() {
+    setSelected(new Set());
+    setSelectedSevadars(new Map());
+  }
+
+  function toggleSelected(row: SevaAssignmentRow) {
+    const adding = !selected.has(row.id);
+    if (adding && selected.size >= MAX_SELECTION) {
+      feedback.error(`Select no more than ${MAX_SELECTION} records.`);
+      return;
+    }
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else if (next.size < MAX_SELECTION) next.add(id);
-      else feedback.error(`Select no more than ${MAX_SELECTION} records.`);
+      if (adding) next.add(row.id);
+      else next.delete(row.id);
+      return next;
+    });
+    setSelectedSevadars((current) => {
+      const next = new Map(current);
+      trackSevadar(next, row, adding ? 1 : -1);
       return next;
     });
   }
@@ -232,17 +269,40 @@ export default function SevaAssignmentsPage() {
   const allPageSelected =
     pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   function togglePageSelection() {
+    if (allPageSelected) {
+      const removed = rows.filter((r) => selected.has(r.id));
+      setSelected((current) => {
+        const next = new Set(current);
+        pageIds.forEach((id) => next.delete(id));
+        return next;
+      });
+      setSelectedSevadars((current) => {
+        const next = new Map(current);
+        for (const row of removed) trackSevadar(next, row, -1);
+        return next;
+      });
+      return;
+    }
+    const added = rows
+      .filter((r) => !selected.has(r.id))
+      .slice(0, Math.max(0, MAX_SELECTION - selected.size));
+    if (added.length === 0) return;
     setSelected((current) => {
       const next = new Set(current);
-      if (allPageSelected) pageIds.forEach((id) => next.delete(id));
-      else
-        for (const id of pageIds) {
-          if (next.size >= MAX_SELECTION) break;
-          next.add(id);
-        }
+      for (const row of added) next.add(row.id);
+      return next;
+    });
+    setSelectedSevadars((current) => {
+      const next = new Map(current);
+      for (const row of added) trackSevadar(next, row, 1);
       return next;
     });
   }
+
+  const selectedSevadarList = Array.from(selectedSevadars, ([id, v]) => ({
+    id,
+    label: v.label,
+  }));
 
   const selectedActiveIds = rows
     .filter((r) => selected.has(r.id) && r.status === "ACTIVE")
@@ -414,10 +474,18 @@ export default function SevaAssignmentsPage() {
       </div>
 
       {selected.size > 0 && (
-        <SelectionActionBar
-          count={selected.size}
-          onClear={() => setSelected(new Set())}
-        >
+        <SelectionActionBar count={selected.size} onClear={clearSelection}>
+          <Can permission="sevadar.write" centreId={centreId}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setAssignOpen(true)}
+            >
+              <Icon name="plus" style={{ width: 14, height: 14 }} /> Assign seva
+              ({selectedSevadarList.length} sevadar
+              {selectedSevadarList.length === 1 ? "" : "s"})
+            </button>
+          </Can>
           <Can permission="sevadar.write" centreId={centreId}>
             <button
               type="button"
@@ -492,7 +560,7 @@ export default function SevaAssignmentsPage() {
                         type="checkbox"
                         aria-label={`Select ${name}`}
                         checked={selected.has(row.id)}
-                        onChange={() => toggleSelected(row.id)}
+                        onChange={() => toggleSelected(row)}
                       />
                     </td>
                     <td>
@@ -584,7 +652,12 @@ export default function SevaAssignmentsPage() {
         style={{ marginTop: 14 }}
       />
 
-      <BulkAssignDialog open={assignOpen} onOpenChange={setAssignOpen} />
+      <BulkAssignDialog
+        open={assignOpen}
+        onOpenChange={setAssignOpen}
+        initialSevadars={selectedSevadarList}
+        onAssigned={clearSelection}
+      />
       {editRow && (
         <SevaDialog
           open={!!editRow}
@@ -609,7 +682,7 @@ export default function SevaAssignmentsPage() {
           try {
             const records = await bulkFinishSeva(selectedActiveIds, endDate);
             void qc.invalidateQueries({ queryKey: [SEVA_ASSIGNMENTS_KEY] });
-            setSelected(new Set());
+            clearSelection();
             feedback.success(
               `Finished ${records.length} seva assignment${records.length === 1 ? "" : "s"}`,
             );

@@ -4,7 +4,8 @@
  * Bulk-assign seva — pick one Event + seva area (Category -> Area -> Sub-area
  * leaf) + role, then select many sevadars and create the same ACTIVE
  * assignment for each (legacy Seva page bulk workflow). One atomic API
- * request: either every selected sevadar is assigned or none is.
+ * request: either every selected sevadar is assigned or none is. Sevadars
+ * ticked on the Seva Assignments page arrive pre-selected here.
  */
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,24 +44,42 @@ const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "THIRD_INCHARGE", label: "Third Incharge" },
 ];
 
+export type BulkAssignInitialSevadar = { id: string; label: string };
+
 export function BulkAssignDialog({
   open,
   onOpenChange,
+  initialSevadars = [],
+  onAssigned,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  /** Sevadars already ticked on the calling page; pre-selected on open. */
+  initialSevadars?: BulkAssignInitialSevadar[];
+  /** Called once after a successful (atomic) assignment. */
+  onAssigned?: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <BulkAssignBody onOpenChange={onOpenChange} />}
+      {open && (
+        <BulkAssignBody
+          onOpenChange={onOpenChange}
+          initialSevadars={initialSevadars}
+          onAssigned={onAssigned}
+        />
+      )}
     </Dialog>
   );
 }
 
 function BulkAssignBody({
   onOpenChange,
+  initialSevadars,
+  onAssigned,
 }: {
   onOpenChange: (v: boolean) => void;
+  initialSevadars: BulkAssignInitialSevadar[];
+  onAssigned?: () => void;
 }) {
   const qc = useQueryClient();
   const { centre, centreId, isAllCentres } = useCentre();
@@ -85,7 +104,8 @@ function BulkAssignBody({
   const [pickerSearch, setPickerSearch] = React.useState("");
   const [pickerDebounced, setPickerDebounced] = React.useState("");
   const [selected, setSelected] = React.useState<Map<string, string>>(
-    new Map(),
+    () =>
+      new Map(initialSevadars.slice(0, MAX_BULK).map((s) => [s.id, s.label])),
   );
   const [running, setRunning] = React.useState(false);
   const [assignedCount, setAssignedCount] = React.useState<number | null>(null);
@@ -156,6 +176,7 @@ function BulkAssignBody({
         comments: comments.trim() || null,
       });
       setAssignedCount(records.length);
+      onAssigned?.();
       void qc.invalidateQueries({ queryKey: [SEVA_ASSIGNMENTS_KEY] });
       feedback.success(
         `Seva assigned to ${records.length} sevadar${records.length === 1 ? "" : "s"}`,
@@ -341,6 +362,39 @@ function BulkAssignBody({
                     onChange={(e) => setPickerSearch(e.target.value)}
                   />
                 </div>
+                {selected.size > 0 && (
+                  <div
+                    className="row"
+                    style={{ flexWrap: "wrap", gap: 6 }}
+                    aria-label="Selected sevadars"
+                  >
+                    {Array.from(selected, ([id, label]) => (
+                      <span
+                        key={id}
+                        className="row"
+                        style={{
+                          gap: 6,
+                          padding: "3px 6px 3px 10px",
+                          border: "1px solid var(--line)",
+                          borderRadius: 999,
+                          fontSize: 12.5,
+                          alignItems: "center",
+                        }}
+                      >
+                        {label}
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 20, height: 20 }}
+                          aria-label={`Remove ${label}`}
+                          onClick={() => toggle(id, label)}
+                        >
+                          <Icon name="x" style={{ width: 12, height: 12 }} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div
                   style={{
                     maxHeight: 220,

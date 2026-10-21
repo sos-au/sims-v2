@@ -119,7 +119,18 @@ vi.mock("@/lib/with-totp-step-up", () => ({
 }));
 
 vi.mock("@/components/sevadars/bulk-assign-dialog", () => ({
-  BulkAssignDialog: () => null,
+  BulkAssignDialog: ({
+    open,
+    initialSevadars,
+  }: {
+    open: boolean;
+    initialSevadars?: { id: string; label: string }[];
+  }) =>
+    open ? (
+      <div data-testid="bulk-assign-dialog">
+        {(initialSevadars ?? []).map((s) => s.id).join(",")}
+      </div>
+    ) : null,
 }));
 vi.mock("@/components/sevadars/seva-dialog", () => ({
   SevaDialog: () => null,
@@ -195,6 +206,22 @@ describe("SevaAssignmentsPage", () => {
     expect(
       screen.getByRole("button", { name: /Finish selected \(1 active\)/ }),
     ).toBeEnabled();
+  });
+
+  it("hands the ticked rows' sevadars to the assign dialog", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByLabelText("Select Asha Alpha"));
+    await user.click(screen.getByLabelText("Select Beta Closed"));
+
+    // Selection bar offers assignment for the distinct sevadars ticked.
+    await user.click(
+      screen.getByRole("button", { name: /Assign seva \(2 sevadars\)/ }),
+    );
+    expect(screen.getByTestId("bulk-assign-dialog")).toHaveTextContent(
+      "sevadar-1,sevadar-2",
+    );
   });
 
   it("clears the selection from the action bar", async () => {
