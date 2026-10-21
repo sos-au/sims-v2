@@ -187,9 +187,10 @@ describe("SevaAssignmentsPage", () => {
     await user.click(screen.getByLabelText("Select Beta Closed"));
 
     expect(screen.getByText("2 selected")).toBeInTheDocument();
+    // Export is via the page-level Download CSV button, not the selection bar.
     expect(
-      screen.getByRole("button", { name: /Export selected CSV/ }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /Export selected CSV/ }),
+    ).not.toBeInTheDocument();
     // Only the ACTIVE row can be finished.
     expect(
       screen.getByRole("button", { name: /Finish selected \(1 active\)/ }),

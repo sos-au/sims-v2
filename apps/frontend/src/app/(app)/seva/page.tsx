@@ -190,14 +190,13 @@ export default function SevaAssignmentsPage() {
     search: debounced || undefined,
   };
 
-  async function runExport(ids?: string[]) {
+  async function runExport() {
     setExporting(true);
     try {
       await withTotpStepUp(() =>
-        downloadSevaAssignmentListCsv({ ...exportParams, ids }),
+        downloadSevaAssignmentListCsv({ ...exportParams }),
       );
       feedback.success("Seva assignment CSV downloaded");
-      if (ids) setSelected(new Set());
     } catch (error) {
       feedback.errorFrom(error, {
         title: "Could not export seva assignments",
@@ -419,17 +418,6 @@ export default function SevaAssignmentsPage() {
           count={selected.size}
           onClear={() => setSelected(new Set())}
         >
-          <Can permission="seva.export" centreId={centreId}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={exporting}
-              onClick={() => void runExport(Array.from(selected))}
-            >
-              <Icon name="download" style={{ width: 14, height: 14 }} /> Export
-              selected CSV
-            </button>
-          </Can>
           <Can permission="sevadar.write" centreId={centreId}>
             <button
               type="button"
