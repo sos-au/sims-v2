@@ -8,9 +8,10 @@ import type * as React from "react";
 
 import { getTodayIsoDate } from "@/lib/utils";
 
-export type Preset = "week" | "month" | "year" | "all" | "custom";
+export type Preset = "today" | "week" | "month" | "year" | "all" | "custom";
 
 export const PRESETS: { key: Preset; label: string }[] = [
+  { key: "today", label: "Today" },
   { key: "week", label: "This week" },
   { key: "month", label: "This month" },
   { key: "year", label: "This year" },
@@ -45,6 +46,7 @@ export function presetRange(
   const today = getTodayIsoDate(timeZone);
   const now = new Date(`${today}T00:00:00Z`);
   if (p === "custom") return { from: from || null, to: to || null };
+  if (p === "today") return { from: today, to: today };
   if (p === "all") return { from: null, to: null };
   if (p === "week") {
     const daysSinceMonday = (now.getUTCDay() + 6) % 7;

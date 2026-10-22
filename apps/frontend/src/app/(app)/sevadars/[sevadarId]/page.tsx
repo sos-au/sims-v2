@@ -1923,12 +1923,13 @@ function Attendance({
       title="Attendance"
       headingClassName="sevadar-attendance-heading"
       action={
-        <div className="seg sevadar-attendance-range-controls">
+        <div className="seg sevadar-attendance-range-controls" style={{ fontSize: 12.5 }}>
           {PRESETS.map((p) => (
             <button
               key={p.key}
               className={preset === p.key ? "on" : ""}
               onClick={() => setPreset(p.key)}
+              style={{ padding: "0 8px" }}
             >
               {p.label}
             </button>
