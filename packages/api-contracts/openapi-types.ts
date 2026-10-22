@@ -6011,6 +6011,8 @@ export interface components {
             name: string;
             /** Username */
             username: string;
+            /** Role Labels */
+            role_labels: string[];
         };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {

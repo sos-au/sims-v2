@@ -133,7 +133,7 @@ export default function SevadarAttendanceReportPage() {
             <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
           </Link>
           <h1 className="title" style={{ marginTop: 8 }}>
-            Sevadar attendance report
+            Sevadar Attendance Report
           </h1>
           <p className="subtitle">
             {centre?.name ?? "Centre"} — distinct attendance days per sevadar.

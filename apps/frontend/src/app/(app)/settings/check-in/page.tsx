@@ -31,7 +31,7 @@ export default function CheckInSettingsPage() {
         <div className="page-head">
           <div>
             <div className="eyebrow">Settings</div>
-            <h1 className="title">Check-in policy</h1>
+            <h1 className="title">Check-in Policy</h1>
             <p className="subtitle settings-detail-intro">
               Choose which checks operators must pass before attendance is
               recorded at {centre?.name ?? "this centre"}.
@@ -115,7 +115,7 @@ export default function CheckInSettingsPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>
-          <h1 className="title">Check-in policy</h1>
+          <h1 className="title">Check-in Policy</h1>
           <p className="subtitle settings-detail-intro">
             Choose which checks operators must pass before attendance is
             recorded at {centre?.name ?? "this centre"}.

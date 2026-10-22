@@ -113,7 +113,7 @@ export default function AllocationReportPage() {
   if (!canRead) {
     return (
       <div className="page fade-in">
-        <h1 className="title">Allocation report</h1>
+        <h1 className="title">Allocation Report</h1>
         <p className="subtitle">
           You need <code>reports.allocation.read</code> to view this report.
         </p>
@@ -139,7 +139,7 @@ export default function AllocationReportPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Reports</div>
-          <h1 className="title">Allocation report</h1>
+          <h1 className="title">Allocation Report</h1>
           <p className="subtitle">
             Demand versus distinct active sevadars.{" "}
             <Link href="/allocation">Edit demand</Link>

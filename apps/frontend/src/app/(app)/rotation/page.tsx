@@ -67,7 +67,7 @@ export default function RotationIndexPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Rotation</div>
-          <h1 className="title">Rotation planner</h1>
+          <h1 className="title">Rotation Planner</h1>
           <p className="subtitle">
             Yearly seva rotations for this centre. Open one to work the board,
             or start a new one.
