@@ -185,7 +185,7 @@ export default function RolesPage() {
     <div className="page field-sheet field-sheet-list settings-detail-page fade-in">
       <header className="page-head mb-6">
         <div>
-          <h1 className="title">Roles &amp; permissions</h1>
+          <h1 className="title">Roles &amp; Permissions</h1>
           <p className="subtitle settings-detail-intro max-w-2xl">
             Decide what people can do. Built-in roles are protected; custom
             roles make centre access easier to review.

@@ -260,7 +260,7 @@ export default function IdCardsPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · ID cards</div>
-          <h1 className="title">ID cards</h1>
+          <h1 className="title">ID Cards</h1>
           <p className="subtitle">
             Physical card register for {centre?.name ?? "this centre"} — issue,
             distribution and handover.

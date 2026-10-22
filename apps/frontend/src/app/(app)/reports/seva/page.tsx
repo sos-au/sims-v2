@@ -152,7 +152,7 @@ export default function SevaReportPage() {
             <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
           </Link>
           <h1 className="title" style={{ marginTop: 8 }}>
-            Seva report
+            Seva Report
           </h1>
           <p className="subtitle">
             {centre?.name ?? "Centre"} — active seva assignments by event,
