@@ -4,6 +4,8 @@ Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Security, QA, Product
+Amended by: [Decision 037](037-actions-artefact-retention.md) — one-day retention,
+failure-only Application CI upload and one-day envelope expiry.
 Approval evidence: User approved Decision 004 for completion on 2026-07-28.
 
 ## Decision Requested

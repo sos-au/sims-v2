@@ -44,6 +44,7 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 | 2026-07-27 | Release work removed from Plan 05.                                     | Fixture generation and release promotion have different authority/risk.                  | Plan 05 supplies verified fixture input only.                                                                                                                                                         |
 | 2026-07-29 | Windows/macOS packages must support existing local data upgrades.      | Centres may run SIMS from local laptops without Docker or hosted SSO.                    | Installer design keeps SQLite/media data outside replaceable app package and ships upgrade instructions.                                                                                              |
 | 2026-07-29 | Restricted unsigned packages are allowed for initial cross-OS testing. | Signing accounts and identities may not be ready before package install/upgrade testing. | Label `UNSIGNED-TEST`, restrict to nominated internal testers, retain immutable metadata, expire the exception at signed RC approval and never use unsigned packages for external/production release. |
+| 2026-10-21 | Development artefacts keep one day; RC artefacts keep only the latest RC. | Actions storage exhausted the monthly allowance and blocked every CI job. | [Decision 037](../../decisions/037-actions-artefact-retention.md). Stable promotion must use the latest RC run ID. |
 
 ## Review Note: Selective Development Builds
 
@@ -171,8 +172,8 @@ Proposed budget gates for Package 1 review:
 
 ### Package 1: Development Build
 
-Prerequisite: Plans 00/11. Allowed: root workflows, packaging config, version metadata, tests. No app behaviour. Red: unpinned action, stale SHA, shared untrusted cache, unsigned metadata, unsupported target. Package 1 may produce an `UNSIGNED-TEST` installer under the Decision 008 exception; Package 2/3 installers must be signed. Current Decision 008 still requires immutable per-merge artefacts with attestations and seven-day retention; the selective-build review note above must be approved before changing workflow triggers.
-API `created_at`/`expires_at` interval must equal seven days within platform timestamp precision; shorter or longer artefact removed, publication fails.
+Prerequisite: Plans 00/11. Allowed: root workflows, packaging config, version metadata, tests. No app behaviour. Red: unpinned action, stale SHA, shared untrusted cache, unsigned metadata, unsupported target. Package 1 may produce an `UNSIGNED-TEST` installer under the Decision 008 exception; Package 2/3 installers must be signed. Current Decision 008 still requires immutable per-merge artefacts with attestations; [Decision 037](../../decisions/037-actions-artefact-retention.md) sets one-day retention; the selective-build review note above must be approved before changing workflow triggers.
+API `created_at`/`expires_at` interval must equal one day within platform timestamp precision; shorter or longer artefact removed, publication fails.
 
 ### Package 2: Release Candidate
 

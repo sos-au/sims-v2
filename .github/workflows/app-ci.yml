@@ -88,6 +88,10 @@ jobs:
       - name: Test backend
         run: uv run --locked --env-file .env.test pytest --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
 
+      - name: Test QA fixture helpers
+        working-directory: ${{ github.workspace }}
+        run: PYTHONPATH=. uv run --project apps/backend --locked pytest -c apps/backend/pyproject.toml scripts/tests/test_qa_fixture.py
+
       - name: Build seeded QA database
         env:
           APP_ENV: development
@@ -119,10 +123,14 @@ jobs:
             "${RUNNER_TEMP}/publication-envelope.json" \
             --allow-trust-class "UNTRUSTED-UNMERGED"
 
+      # A passing run's fixture can be rebuilt locally from the same commit, so
+      # only a failed run keeps it, for diagnosis. Retention must equal
+      # PUBLICATION_RETENTION in scripts/build_qa_fixture.py.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
         with:
           name: sims-qa-sqlite-${{ github.sha }}
-          retention-days: 7
+          retention-days: 1
           path: |
             ${{ runner.temp }}/sims-qa-${{ github.sha }}.zip
             ${{ runner.temp }}/build-manifest.json
@@ -226,7 +234,7 @@ jobs:
         if: failure()
         with:
           name: browser-runtime-${{ github.sha }}
-          retention-days: 7
+          retention-days: 1
           path: apps/frontend/.cache/playwright
 
   repository:

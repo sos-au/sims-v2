@@ -15,6 +15,8 @@ from pathlib import Path
 
 MAX_COMPRESSED_BYTES = 20 * 1024 * 1024
 MAX_EXPANDED_BYTES = 50 * 1024 * 1024
+# Must equal upload-artifact retention-days in every workflow that publishes it.
+PUBLICATION_RETENTION = timedelta(days=1)
 RETIRED_TABLES = ("skill", "sevadar_skill")
 REMOVED_DEMO_CERTIFICATE_QUERY = (
     "LOWER(TRIM(name)) LIKE '%covid%' OR LOWER(TRIM(name)) = 'third booster'"
@@ -223,7 +225,7 @@ def write_envelope(args: argparse.Namespace, archive: Path, manifest_path: Path)
     if args.publication_envelope is None:
         return
     created_at = datetime.now(UTC).replace(microsecond=0)
-    expires_at = created_at + timedelta(days=7)
+    expires_at = created_at + PUBLICATION_RETENTION
     envelope = {
         "schema_version": 1,
         "trust_class": args.trust_class,

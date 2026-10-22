@@ -398,8 +398,8 @@ def validate_manifest(
     created = parse_time(manifest["created_at"])
     expires = manifest.get("expires_at")
     if manifest["channel"] == "development":
-        if not expires or parse_time(expires) - created != timedelta(days=7):
-            raise ValueError("development artefact expiry must be exactly seven days")
+        if not expires or parse_time(expires) - created != timedelta(days=1):
+            raise ValueError("development artefact expiry must be exactly one day")
         if not allow_expired and parse_time(expires) <= datetime.now(UTC):
             raise ValueError("development artefact has expired")
         if manifest.get("label") != "UNSIGNED-TEST":

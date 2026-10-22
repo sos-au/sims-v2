@@ -328,7 +328,7 @@ def finalise_release(
     created_epoch = int(datetime.now(UTC).timestamp())
     created = iso_time(created_epoch)
     expires = (
-        iso_time(created_epoch + 7 * 24 * 60 * 60) if channel == "development" else None
+        iso_time(created_epoch + 24 * 60 * 60) if channel == "development" else None
     )
     manifest = {
         "schema_version": 1,

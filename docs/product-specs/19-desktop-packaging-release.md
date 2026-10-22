@@ -27,7 +27,7 @@ feature branch -> PR gates -> protected main -> development artefact
 
 - [ ] Main protected: no direct push, no merge with failed gates.
 - [ ] Every `main` merge creates versioned immutable dev artefact + metadata in declared
-  store. API `created_at`/`expires_at` diff = 7 days within platform timestamp precision;
+  store. API `created_at`/`expires_at` diff = 1 day within platform timestamp precision;
   size/quota owner and fail-loud recovery defined.
 - [x] App UI shows release version + bounded build ID from the same package metadata.
 - [ ] Stable release use SemVer tag + changelog.
