@@ -9,6 +9,13 @@ on:
 permissions:
   contents: read
 
+# A newer commit on the same PR or branch makes the older run's result moot.
+# Push runs below test every job, so cancelling a superseded develop run still
+# leaves the latest run covering everything merged before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   PYTHON_VERSION: "3.14.7"
   UV_VERSION: "0.12.0"
@@ -16,11 +23,62 @@ env:
   NPM_VERSION: "12.0.1"
 
 jobs:
-  backend:
+  # Pull requests run only the jobs whose inputs changed. Pushes and manual
+  # runs test everything, because a push diff covers only its own commits and
+  # cannot see what a cancelled earlier run left untested.
+  changes:
     # Remote runner minutes are temporarily constrained. Re-enable all jobs
     # by setting repository Actions variable RUN_REMOTE_CI=true.
     if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.classify.outputs.backend }}
+      frontend: ${{ steps.classify.outputs.frontend }}
+      browser: ${{ steps.classify.outputs.browser }}
+      repository: ${{ steps.classify.outputs.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed="${RUNNER_TEMP}/changed-files.txt"
+          run_all=true
+          if [ "$EVENT_NAME" = "pull_request" ] \
+            && git cat-file -e "${BASE_SHA}^{commit}" \
+            && git cat-file -e "${HEAD_SHA}^{commit}"; then
+            git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$changed"
+            run_all=false
+            cat "$changed"
+          fi
+          classify() {
+            if [ "$run_all" = true ] || grep -qE "$2" "$changed"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          workflow='\.github/workflows/app-ci\.yml$'
+          classify backend "^(apps/backend/|scripts/|packages/api-contracts/|${workflow})"
+          classify frontend "^(apps/frontend/|packages/api-contracts/|scripts/npm_audit_gate\.py$|${workflow})"
+          classify browser "^(apps/backend/|apps/frontend/|packages/api-contracts/|docker-compose[^/]*\.yml$|${workflow})"
+          classify repository "^(docs/|scripts/|apps/|packages/|docker-compose[^/]*\.yml$|${workflow})"
+          cat "$GITHUB_OUTPUT"
+
+  backend:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      SQLITE_VERSION: "3530400"
+      SQLITE_SHA256: "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c"
     defaults:
       run:
         working-directory: apps/backend
@@ -31,6 +89,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # The compiled library depends only on the pinned version and checksum,
+      # so rebuilding it every run spent a minute for identical bytes.
+      - name: Restore pinned SQLite runtime
+        id: sqlite-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/sqlite
+          key: sqlite-${{ runner.os }}-${{ runner.arch }}-${{ env.SQLITE_VERSION }}-${{ env.SQLITE_SHA256 }}
+
       # setup-python links CPython against the runner's system libsqlite3, which
       # is older than the floor app/core/sqlite.py enforces, so every test that
       # opens a database errors during setup. Build the same pinned SQLite the
@@ -38,10 +105,8 @@ jobs:
       # shipped image agree on the engine. Version and checksum must stay in step
       # with apps/backend/Dockerfile.
       - name: Build pinned SQLite runtime
+        if: ${{ steps.sqlite-cache.outputs.cache-hit != 'true' }}
         working-directory: ${{ runner.temp }}
-        env:
-          SQLITE_VERSION: "3530400"
-          SQLITE_SHA256: "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c"
         run: |
           curl --fail --silent --show-error --location --max-time 120 --retry 3 \
             "https://www.sqlite.org/2026/sqlite-autoconf-${SQLITE_VERSION}.tar.gz" \
@@ -52,7 +117,9 @@ jobs:
           ./configure --prefix="${RUNNER_TEMP}/sqlite" --disable-static --enable-threadsafe
           make -j"$(nproc)"
           make install
-          echo "LD_LIBRARY_PATH=${RUNNER_TEMP}/sqlite/lib" >> "$GITHUB_ENV"
+
+      - name: Load pinned SQLite runtime
+        run: echo "LD_LIBRARY_PATH=${RUNNER_TEMP}/sqlite/lib" >> "$GITHUB_ENV"
 
       - name: Assert SQLite runtime
         run: test "$(python -c 'import sqlite3; print(sqlite3.sqlite_version)')" = "3.53.4"
@@ -86,7 +153,7 @@ jobs:
         run: uv run --locked mypy app
 
       - name: Test backend
-        run: uv run --locked --env-file .env.test pytest --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
+        run: uv run --locked --env-file .env.test pytest -n auto --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
 
       - name: Test QA fixture helpers
         working-directory: ${{ github.workspace }}
@@ -138,7 +205,8 @@ jobs:
             apps/backend/coverage.xml
 
   frontend:
-    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -183,10 +251,9 @@ jobs:
       - name: Typecheck frontend
         run: npm run typecheck
 
-      - name: Test frontend
-        run: npm test
-
-      - name: Test frontend coverage
+      # Runs the unit and component suites once each; a separate `npm test`
+      # step repeated both without coverage.
+      - name: Test frontend with coverage
         run: npm run test:coverage
 
       - name: Check frontend formatting
@@ -196,7 +263,8 @@ jobs:
         run: npm run build
 
   browser-runtime:
-    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.browser == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -238,7 +306,8 @@ jobs:
           path: apps/frontend/.cache/playwright
 
   repository:
-    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.repository == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -259,3 +328,26 @@ jobs:
 
       - name: Build Compose images
         run: docker compose build
+
+  # One verdict for the whole run. A job skipped because its paths did not
+  # change passes; a failed or cancelled job, or a failed classifier that left
+  # every job skipped, fails here instead of reading as green.
+  ci-result:
+    needs: [changes, backend, frontend, browser-runtime, repository]
+    if: ${{ always() && vars.RUN_REMOTE_CI == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check job results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "changes=${CHANGES_RESULT} all=${RESULTS}"
+          test "$CHANGES_RESULT" = "success"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
