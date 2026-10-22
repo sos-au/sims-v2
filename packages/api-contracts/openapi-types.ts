@@ -2083,6 +2083,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/seva": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Seva Assignments
+         * @description Paged seva assignment changelist across sevadars (legacy Seva page).
+         */
+        get: operations["list_seva_assignments_api_v1_seva_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/seva-areas": {
         parameters: {
             query?: never;
@@ -2170,6 +2190,49 @@ export interface paths {
         head?: never;
         /** Update Seva Demand */
         patch: operations["update_seva_demand_api_v1_seva_demand__demand_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/seva/bulk-assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Assign Seva
+         * @description Assign the same seva to many sevadars — all-or-nothing.
+         *
+         *     Legacy admin semantics: every sevadar is validated before any row is
+         *     written, then one commit persists (or rolls back) the whole batch.
+         */
+        post: operations["bulk_assign_seva_api_v1_seva_bulk_assign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seva/bulk-finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Finish Seva
+         * @description Finish (close) many seva with a shared end date — all-or-nothing.
+         */
+        post: operations["bulk_finish_seva_api_v1_seva_bulk_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/seva/export": {
@@ -3925,6 +3988,37 @@ export interface components {
             centre_id: string;
             /** Ids */
             ids: string[];
+        };
+        /**
+         * BulkSevaAssignBody
+         * @description Assign the same seva (event + area + role) to many sevadars, atomically.
+         */
+        BulkSevaAssignBody: {
+            /** Comments */
+            comments?: string | null;
+            /** Event Id */
+            event_id: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["SevaRole"];
+            /** Seva Area Id */
+            seva_area_id: string;
+            /** Sevadar Ids */
+            sevadar_ids: string[];
+            /** Start Date */
+            start_date?: string | null;
+        };
+        /**
+         * BulkSevaFinishBody
+         * @description Finish (close) many seva assignments with a shared end date, atomically.
+         */
+        BulkSevaFinishBody: {
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Seva Ids */
+            seva_ids: string[];
         };
         /** CallerRef */
         CallerRef: {
@@ -6580,6 +6674,63 @@ export interface components {
             reorder?: ("up" | "down") | null;
             /** Sort Order */
             sort_order?: number | null;
+        };
+        /** SevaAssignmentListResponse */
+        SevaAssignmentListResponse: {
+            /** Items */
+            items: components["schemas"]["SevaAssignmentRow"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * SevaAssignmentRow
+         * @description One row of the Seva Assignments changelist.
+         */
+        SevaAssignmentRow: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Centre Id */
+            centre_id: string;
+            /** Centre Name */
+            centre_name: string;
+            /** Comments */
+            comments?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Event Id */
+            event_id: string;
+            /** Event Name */
+            event_name?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Id */
+            id: string;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Role */
+            role: string;
+            /** Seva Area Id */
+            seva_area_id: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Sevadar Ref */
+            sevadar_ref?: string | null;
+            /** Simsv1 Card Id */
+            simsv1_card_id?: string | null;
+            /** Simsv1 Sevadar Id */
+            simsv1_sevadar_id?: number | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Status */
+            status: string;
+            /** Sub Area */
+            sub_area?: string | null;
         };
         /**
          * SevaCreateBody
@@ -12793,6 +12944,45 @@ export interface operations {
             };
         };
     };
+    list_seva_assignments_api_v1_seva_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                category?: string | null;
+                status?: components["schemas"]["SevaStatus"] | null;
+                role?: components["schemas"]["SevaRole"] | null;
+                seva_area_id?: string | null;
+                event_id?: string | null;
+                search?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaAssignmentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_seva_areas_api_v1_seva_areas_get: {
         parameters: {
             query?: {
@@ -13079,6 +13269,72 @@ export interface operations {
             };
         };
     };
+    bulk_assign_seva_api_v1_seva_bulk_assign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSevaAssignBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_finish_seva_api_v1_seva_bulk_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSevaFinishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_seva_assignments_csv_api_v1_seva_export_get: {
         parameters: {
             query?: {
@@ -13089,6 +13345,7 @@ export interface operations {
                 seva_area_id?: string | null;
                 event_id?: string | null;
                 search?: string | null;
+                ids?: string | null;
                 limit?: number;
             };
             header?: never;

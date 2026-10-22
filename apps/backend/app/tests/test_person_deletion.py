@@ -483,42 +483,7 @@ def test_post_0118_file_and_waitlist_callers_use_live_people(
     assert migrated_session.get(Sangat, sangat.id).contact_preference.value == "NO"
 
 
-def test_0118_migration_restores_sqlite_domain_and_updated_at_triggers(tmp_path) -> None:
-    from sqlalchemy import event
-    from sqlmodel import create_engine
-
-    from app.core.sqlite import configure_sqlite_connection, engine_connect_args
-    from app.tests.conftest import _run_migrations
-
-    db_url = f"sqlite:///{tmp_path / 'person-deletion-0118.db'}"
-    _run_migrations(db_url, "0118_person_deletion")
-    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
-    event.listen(engine, "connect", configure_sqlite_connection)
-    try:
-        with engine.connect() as connection:
-            trigger_names = {
-                row[0]
-                for row in connection.execute(
-                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
-                ).all()
-            }
-    finally:
-        engine.dispose()
-
-    assert {
-        "trg_seva_scope_insert",
-        "trg_seva_scope_update",
-        "trg_event_seva_scope_update",
-        "trg_sangat_seva_scope_update",
-        "trg_sevadar_seva_scope_update",
-        "trg_seva_area_seva_scope_update",
-        "trg_sangat_updated_at",
-        "trg_sevadar_updated_at",
-        "trg_sevadar_updated_at_not_null",
-    } <= trigger_names
-
-
-def test_0119_repairs_sqlite_triggers_and_downgrade_preserves_them(tmp_path) -> None:
+def test_0118_restores_and_0119_repairs_sqlite_triggers_through_downgrade(tmp_path) -> None:
     import os
 
     from alembic import command
@@ -544,7 +509,16 @@ def test_0119_repairs_sqlite_triggers_and_downgrade_preserves_them(tmp_path) -> 
         "trg_sevadar_updated_at",
         "trg_sevadar_updated_at_not_null",
     }
+    # 0118 must create every trigger before this test removes them to prove
+    # that 0119 repairs a database where they went missing.
     with engine.begin() as connection:
+        after_0118 = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+            ).all()
+        }
+        assert trigger_names <= after_0118
         for name in trigger_names:
             connection.execute(text(f'DROP TRIGGER IF EXISTS "{name}"'))
     engine.dispose()

@@ -178,7 +178,7 @@ describe("Sangat edit form", () => {
   });
 
   it("does not assign family until save changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockResolvedValue({});
     assignMutate.mockResolvedValue({});
     renderEditPage();
@@ -264,7 +264,7 @@ describe("Sangat edit form", () => {
   });
 
   it("does not upload phone-tree form until save changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockResolvedValue({});
     uploadPhoneTree.mockResolvedValue({});
     useSangat.mockReturnValue({
@@ -296,7 +296,7 @@ describe("Sangat edit form", () => {
   });
 
   it("stages phone-tree removal until save changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockResolvedValue({});
     deletePhoneTree.mockResolvedValue({ deleted: true });
     useSangat.mockReturnValue({

@@ -5,7 +5,7 @@ import { InlineFeedback } from "@/components/feedback/inline-feedback";
 
 describe("InlineFeedback", () => {
   it("announces errors, renders field details, and exposes recovery actions", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onRetry = vi.fn();
     const onDismiss = vi.fn();
 

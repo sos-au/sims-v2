@@ -159,6 +159,23 @@ class SevaUpdateBody(SQLModel):
     comments: Optional[str] = Field(default=None, max_length=COMMENTS_MAX_LENGTH)
 
 
+#: Cap on one atomic bulk operation (matches the bulk-assign picker cap).
+MAX_BULK_SEVA_IDS = 200
+
+
+class BulkSevaAssignBody(SevaCreateBody):
+    """Assign the same seva (event + area + role) to many sevadars, atomically."""
+
+    sevadar_ids: list[str] = Field(min_length=1, max_length=MAX_BULK_SEVA_IDS)
+
+
+class BulkSevaFinishBody(SQLModel):
+    """Finish (close) many seva assignments with a shared end date, atomically."""
+
+    seva_ids: list[str] = Field(min_length=1, max_length=MAX_BULK_SEVA_IDS)
+    end_date: date
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -342,12 +359,34 @@ def create_seva_for_sevadar(
     active, at the sevadar's home or an active placement centre, and share the
     leaf's event type.
     """
+    seva = _create_seva_row(db, sevadar_id, body, current_user_id)
+    db.commit()
+    db.refresh(seva)
+    return _to_record(db, seva)
+
+
+def _validate_new_seva(
+    db, sevadar_id: str, body: SevaCreateBody
+) -> tuple[SevaArea, SevaRole, Event]:
+    """Read-only validation for a create; returns the resolved (leaf, role, event)."""
     assert_sevadar_active_for_seva(db, sevadar_id)
     leaf = _require_leaf_area(db, body.seva_area_id)
     role = _parse_role(body.role)
     event = _require_assignable_event(db, body.event_id, sevadar_id=sevadar_id, leaf=leaf)
-    centre_id = event.centre_id
+    return leaf, role, event
 
+
+def _insert_seva(
+    db,
+    sevadar_id: str,
+    body: SevaCreateBody,
+    current_user_id: str,
+    *,
+    leaf: SevaArea,
+    role: SevaRole,
+    event: Event,
+) -> Seva:
+    """Insert one ACTIVE seva row + audit entry. Does not commit."""
     seva = Seva(
         sevadar_id=sevadar_id,
         event_id=event.id,
@@ -367,18 +406,110 @@ def create_seva_for_sevadar(
         entity_type="seva",
         entity_id=seva.id,
         actor_id=current_user_id,
-        centre_id=centre_id,
+        centre_id=event.centre_id,
         field="seva_area_id",
         old_value=None,
         new_value=body.seva_area_id,
     )
+    return seva
+
+
+def _create_seva_row(db, sevadar_id: str, body: SevaCreateBody, current_user_id: str) -> Seva:
+    leaf, role, event = _validate_new_seva(db, sevadar_id, body)
+    return _insert_seva(db, sevadar_id, body, current_user_id, leaf=leaf, role=role, event=event)
+
+
+def bulk_create_seva(
+    db, sevadar_ids: list[str], body: SevaCreateBody, current_user_id: str
+) -> list[SevaRecord]:
+    """Assign the same seva to many sevadars — all-or-nothing (legacy semantics).
+
+    Validates every sevadar before inserting anything, inserts row-by-row,
+    then commits exactly once. Any failure rolls the whole batch back,
+    including audit rows.
+    """
+    if len(set(sevadar_ids)) != len(sevadar_ids):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Duplicate sevadar_ids in bulk assign request.",
+        )
+    try:
+        plans = []
+        for sevadar_id in sevadar_ids:
+            try:
+                plans.append(_validate_new_seva(db, sevadar_id, body))
+            except HTTPException as exc:
+                raise HTTPException(
+                    status_code=exc.status_code,
+                    detail=f"Sevadar {sevadar_id}: {exc.detail}",
+                ) from exc
+        created = [
+            _insert_seva(db, sevadar_id, body, current_user_id, leaf=leaf, role=role, event=event)
+            for sevadar_id, (leaf, role, event) in zip(sevadar_ids, plans, strict=True)
+        ]
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return [_to_record(db, seva) for seva in created]
+
+
+def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) -> SevaRecord:
+    """Patch seva fields (edit + finish). Validates role/status/area."""
+    seva = _apply_seva_update(db, seva_id, body, current_user_id)
     db.commit()
     db.refresh(seva)
     return _to_record(db, seva)
 
 
-def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) -> SevaRecord:
-    """Patch seva fields (edit + finish). Validates role/status/area."""
+def bulk_finish_seva(
+    db, seva_ids: list[str], end_date: date, current_user_id: str
+) -> list[SevaRecord]:
+    """Finish (close) many seva — all-or-nothing (legacy semantics).
+
+    Validates every assignment before changing anything, applies row-by-row,
+    then commits exactly once. Any failure rolls the whole batch back,
+    including audit rows.
+    """
+    if len(set(seva_ids)) != len(seva_ids):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Duplicate seva_ids in bulk finish request.",
+        )
+    body = SevaUpdateBody(status=SevaStatus.CLOSED.value, end_date=end_date)
+    try:
+        for seva_id in seva_ids:
+            try:
+                seva = db.get(Seva, seva_id)
+                if seva is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Seva not found.",
+                    )
+                event = db.get(Event, seva.event_id)
+                if event is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail="event_id not found.",
+                    )
+                assert_sevadar_may_operate_at(
+                    db, sevadar_id=seva.sevadar_id, centre_id=event.centre_id
+                )
+            except HTTPException as exc:
+                raise HTTPException(
+                    status_code=exc.status_code,
+                    detail=f"Seva {seva_id}: {exc.detail}",
+                ) from exc
+        updated = [_apply_seva_update(db, seva_id, body, current_user_id) for seva_id in seva_ids]
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return [_to_record(db, seva) for seva in updated]
+
+
+def _apply_seva_update(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) -> Seva:
+    """Apply a patch to one seva row + audit entries. Does not commit."""
     seva = db.get(Seva, seva_id)
     if seva is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
@@ -439,6 +570,4 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
         after=after,
         action="seva.update",
     )
-    db.commit()
-    db.refresh(seva)
-    return _to_record(db, seva)
+    return seva

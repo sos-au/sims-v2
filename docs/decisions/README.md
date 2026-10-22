@@ -42,6 +42,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`034-develop-and-release-branch-model.md`](034-develop-and-release-branch-model.md)
 - [`035-desktop-sqlite-journal-band.md`](035-desktop-sqlite-journal-band.md)
 - [`036-editable-household-address.md`](036-editable-household-address.md)
+- [`037-actions-artefact-retention.md`](037-actions-artefact-retention.md)
 
 ## Decision States
 

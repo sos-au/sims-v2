@@ -29,6 +29,9 @@ export type SevaHistoryItem = ApiSchema<"SevaHistoryItem">;
 export type SevaRecord = ApiSchema<"SevaRecord">;
 export type SevaCreate = ApiSchema<"SevaCreateBody">;
 export type SevaUpdate = ApiSchema<"SevaUpdateBody">;
+export type SevaAssignmentRow = ApiSchema<"SevaAssignmentRow">;
+export type SevaAssignmentListResponse =
+  ApiSchema<"SevaAssignmentListResponse">;
 export type SevadarDetail = ApiSchema<"SevadarDetail">;
 export type SangatStatus =
   | "ACTIVE"

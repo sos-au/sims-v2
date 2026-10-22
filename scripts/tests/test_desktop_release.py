@@ -504,7 +504,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     "version": "0.1.0",
                     "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
                     "created_at": created.isoformat().replace("+00:00", "Z"),
-                    "expires_at": (created + timedelta(days=7))
+                    "expires_at": (created + timedelta(days=1))
                     .isoformat()
                     .replace("+00:00", "Z"),
                     "package_root": package.name,

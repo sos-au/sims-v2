@@ -25,8 +25,8 @@ Devs make deterministic SQLite DB. No personal/operational production data recei
 ## Implementation Status
 
 - Current: deterministic reference/demo fixture files, reset/seed CLI, durable demo
-  marker, production guard, CI archive verification and seven-day untrusted Actions
-  artefact upload are implemented.
+  marker, production guard, CI archive verification and one-day untrusted Actions
+  artefact upload on failed runs are implemented.
 - Required before release: Plan 17 adds operational synthetic members, families,
   sevadars, assignments, waitlist and rotation rows to the reviewed demo seed.
 - Deferred: optional source extraction was not run; authored reference fixtures are
@@ -91,7 +91,7 @@ Workflow artefact policy:
 
 - PR CI always builds/validates in unprivileged read-only context. Base-controlled authorised workflow uploads only after QA label/manual approval and rechecks tested head/base/merge SHA, run ID/attempt and stale-head state. PR code receives no publication/signing secrets or write token. Named QA/maintainer approves. Artifact marked `UNTRUSTED-UNMERGED` and cannot become release input.
 - Publisher uses fresh isolated runner and reviewed base workflow SHA. Treats PR output as inert data by exact run/artifact ID/name/digest. Never executes PR code/hooks, restores PR caches or shares writable cache/workspace. Trusted verifier controls paths, commands, metadata and destination.
-- Successful `main` merges upload `sims-qa-sqlite-<tested-sha>` to GitHub Actions for seven days. Artifact URL/digest in run summary.
+- Failed Application CI runs upload `sims-qa-sqlite-<tested-sha>` to GitHub Actions for one day ([Decision 037](../decisions/037-actions-artefact-retention.md)). Passing runs upload nothing; build the fixture locally at the tested SHA. Artifact URL/digest in run summary.
 - Testers need repo read access, use run summary or
   `gh run download RUN_ID -n sims-qa-sqlite-<tested-sha>`.
 - Formal RC QA downloads immutable matching fixture from tagged prerelease/release.
@@ -101,7 +101,7 @@ Workflow artefact policy:
   envelope binds inner-manifest digest, build/publisher runs, trust class/event/ref,
   repository/workflow path + commit SHA, tested SHA, artifact ID/name/archive digest,
   attestation subject/producer and API `created_at`/`expires_at`. Expiry minus creation
-  = seven days within platform precision. Verify allowlisted envelope producer/event/
+  = one day within platform precision. Verify allowlisted envelope producer/event/
   ref/trust class, then archive, inner manifest, files. No rolling alias.
 
 ## Acceptance
@@ -111,7 +111,7 @@ Workflow artefact policy:
 - [x] Production seed/startup rejects durable demo marker and known credentials.
 - [x] Raw source DB, people, credentials, attendance and operational records never enter fixture.
 - [x] Source extraction skipped; authored reference/demo fixtures are tracked by committed file digests.
-- [x] CI builds/validates from empty state and uploads seven-day untrusted commit-specific workflow artefact.
+- [x] CI builds/validates from empty state and uploads one-day untrusted commit-specific workflow artefact on failure.
 - [x] Test DB stays separate from developer fixture DB.
 - [x] Manifest, not filename, records migration and fixture versions.
 - [ ] Plan 17 operational demo fixture covers members, families, sevadars,
@@ -130,7 +130,7 @@ Workflow artefact policy:
 
 1. Approve fixture classes, source allowlist, Decision 004.
 2. `apps/backend/app/cli`, `fixtures`, `app/tests`: deterministic seed/manifests, durable demo marker and reset command with red tests.
-3. `.github/workflows`, `scripts/verify_qa_fixture.py`: unprivileged PR build, base-controlled publication, seven-day retention, stale-SHA/digest checks.
+3. `.github/workflows`, `scripts/verify_qa_fixture.py`: unprivileged PR build, base-controlled publication, one-day retention, stale-SHA/digest checks.
 4. Release workflow/runbook: immutable unique RC fixture publication and tester download/verification.
 
 ## Verification
@@ -139,7 +139,7 @@ Workflow artefact policy:
   `uv run --locked pytest app/tests -q`. Expected manifest counts/hash repeat and zero production-contact collisions.
 - Monorepo root: `uv run python scripts/verify_qa_fixture.py <archive> <manifest>
   <publication-envelope>`. Expected tested SHA, migration, inner/archive digests,
-  allowed trust class/producer and exact seven-day creation/expiry interval pass.
+  allowed trust class/producer and exact one-day creation/expiry interval pass.
 - GitHub: `gh run download RUN_ID -n sims-qa-sqlite-<tested-sha>`. Read-authorised tester succeeds, unauthorised user denied, expired artefact unavailable.
 - Broader: migrations, local bootstrap, full-SHA action pins, size/quota alerts, immutable tagged RC release.
 - Independent QA: tester downloads correct fixture, rejects stale/wrong build.
