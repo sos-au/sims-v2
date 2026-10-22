@@ -215,7 +215,7 @@ describe("QrCheckIn", () => {
   });
 
   it("posts checkout for an open attendance session and shows the result", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     resolveWith(
       previewFor({
         attendance_status: "CHECKED_IN",
@@ -252,7 +252,7 @@ describe("QrCheckIn", () => {
   });
 
   it("keeps cancellation terminal without a scan-next action", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     resolveWith(previewFor());
 
     render(<QrCheckIn initialToken="opaque-token" />);
@@ -272,7 +272,7 @@ describe("QrCheckIn", () => {
   });
 
   it("maps a check-in 404 to the not-found terminal state", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     resolveWith(previewFor());
     checkInMutate.mockImplementationOnce((_body, options) => {
       options.onError({
@@ -300,7 +300,7 @@ describe("QrCheckIn", () => {
   });
 
   it("maps a checkout 404 to the not-found terminal state", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     resolveWith(previewFor({ attendance_status: "CHECKED_IN" }));
     checkOutMutate.mockImplementationOnce((_body, options) => {
       options.onError({

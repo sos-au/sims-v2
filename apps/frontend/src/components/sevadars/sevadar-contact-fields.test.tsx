@@ -47,7 +47,7 @@ describe("SevadarContactFields", () => {
   });
 
   it("does not offer parent relationships on a new other-contact row", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onAddOther = vi.fn();
     render(
       <SevadarContactFields

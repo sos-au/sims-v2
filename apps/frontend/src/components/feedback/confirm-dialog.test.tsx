@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 
 describe("ConfirmDialog", () => {
   it("keeps the dialog open with normalized feedback when confirmation fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onConfirm = vi
       .fn()
       .mockRejectedValueOnce({

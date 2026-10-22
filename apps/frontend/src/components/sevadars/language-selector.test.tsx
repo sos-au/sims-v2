@@ -94,7 +94,7 @@ describe("LanguageSelector", () => {
   });
 
   it("reveals the remaining catalogue through a searchable Other control", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSelector();
 
     await user.click(screen.getByRole("button", { name: "Other languages" }));
@@ -115,7 +115,7 @@ describe("LanguageSelector", () => {
   });
 
   it("selects multiple languages and never emits an Other sentinel", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { onChange } = renderSelector();
 
     await user.click(screen.getByRole("checkbox", { name: "English" }));
@@ -134,7 +134,7 @@ describe("LanguageSelector", () => {
     ).toBe(true);
   });
   it("supports keyboard opening, selection and closing", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { onChange } = renderSelector();
     const trigger = screen.getByRole("button", { name: "Other languages" });
 
@@ -156,7 +156,7 @@ describe("LanguageSelector", () => {
   });
 
   it("keeps existing primary and Other selections visible and removable", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { onChange } = renderSelector({
       selectedIds: ["id-english", "id-gujarati"],
     });

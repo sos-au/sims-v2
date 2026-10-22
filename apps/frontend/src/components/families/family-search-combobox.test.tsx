@@ -61,7 +61,7 @@ describe("FamilySearchCombobox", () => {
   });
 
   it("commits a family selection from the result list", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { onChange } = renderCombobox();
 
     await user.click(
