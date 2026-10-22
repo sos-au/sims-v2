@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.paths import FROZEN
 from app.fixtures import assert_no_demo_dataset_in_production
+from app.services.auth import seed_rbac
 from app.services.identifiers import DatabaseCentreNotConfigured
 
 
@@ -24,6 +25,9 @@ from app.services.identifiers import DatabaseCentreNotConfigured
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         assert_no_demo_dataset_in_production()
+        with engine.connect() as conn:
+            seed_rbac(conn)
+            conn.commit()
         yield
     finally:
         engine.dispose()

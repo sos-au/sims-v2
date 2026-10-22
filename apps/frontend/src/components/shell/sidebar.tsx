@@ -148,6 +148,7 @@ export function Sidebar({
           label: "Reports",
           icon: "reports",
           perm: [
+            "reports.dashboard.read",
             "reports.allocation.read",
             "reports.compliance.read",
             "reports.induction.read",
@@ -167,8 +168,9 @@ export function Sidebar({
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
-    // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
-    if (href === "/reports") return pathname === "/reports";
+    // Reports stays active on every /reports/** route (Custom Reports redesign).
+    if (href === "/reports")
+      return pathname === "/reports" || pathname.startsWith("/reports/");
     if (href === "/id-cards")
       return pathname === "/id-cards" || pathname.startsWith("/id-cards/");
     return pathname === href || pathname.startsWith(href + "/");

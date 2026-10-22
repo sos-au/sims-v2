@@ -53,6 +53,15 @@ import {
   Eye,
   EyeOff,
   LogOut,
+  Table,
+  LineChart,
+  PieChart,
+  Database,
+  Play,
+  RefreshCw,
+  ArrowLeft,
+  ArrowUp,
+  ArrowDown,
   type LucideIcon,
 } from "lucide-react";
 
@@ -108,6 +117,21 @@ const REGISTRY: Record<string, LucideIcon> = {
   eye: Eye,
   eyeOff: EyeOff,
   logout: LogOut,
+  table: Table,
+  "bar-chart-3": BarChart3,
+  "line-chart": LineChart,
+  "pie-chart": PieChart,
+  database: Database,
+  play: Play,
+  "refresh-cw": RefreshCw,
+  "layout-dashboard": LayoutDashboard,
+  "layout-grid": LayoutGrid,
+  "arrow-left": ArrowLeft,
+  "arrow-up": ArrowUp,
+  "arrow-down": ArrowDown,
+  "trash-2": Trash2,
+  "alert-triangle": TriangleAlert,
+  "check-circle-2": CheckCircle2,
 };
 
 export type IconName = keyof typeof REGISTRY;

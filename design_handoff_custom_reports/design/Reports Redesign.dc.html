@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+html, body { margin: 0; background: #d9e3e5; }
+body { font-family: 'Source Sans 3', system-ui, sans-serif; color: #1c3039; -webkit-font-smoothing: antialiased; }
+a { color: #174b57; } a:hover { color: #2a7f88; }
+</style>
+</helmet>
+<section id="turn-1" style="padding:56px 56px 40px; display:grid; gap:28px;">
+  <div style="max-width:980px; display:grid; gap:8px;">
+    <div style="font-size:13px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#174b57;">SIMS · Custom reports redesign · 22 Oct 2026</div>
+    <h1 style="margin:0; font-size:44px; font-weight:600; letter-spacing:-0.04em; line-height:1.1;">Same SQL, smoother path from query to dashboard</h1>
+    <p style="margin:0; font-size:17px; line-height:1.5; color:#4e6873; max-width:75ch;">Queries are still plain SQL text that people type. Nothing sits on top of the query. Both directions redesign only the existing panels and views: Reports hub, saved queries, query editor, dashboards list and dashboard. The data model stays the same (name, description, SQL; cards shown as table, bar, line or pie), plus one addition: dashboards have named tabs, and each card belongs to a tab. Every frame is clickable.</p>
+  </div>
+
+  <div id="1a" style="display:grid; gap:16px;">
+    <div style="display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;">
+      <span style="display:grid; place-items:center; min-width:40px; height:32px; padding:0 8px; background:#174b57; color:#ffffff; font-weight:700; font-size:16px;">1a</span>
+      <h2 style="margin:0; font-size:28px; font-weight:700; letter-spacing:-0.5px;">Workbench</h2>
+      <span style="font-size:16px; color:#4e6873;">Fewer pages. Everything about a query on one screen.</span>
+    </div>
+    <ul style="margin:0; padding-left:20px; font-size:15px; line-height:1.6; color:#1c3039; max-width:110ch;">
+      <li>Dashboards and saved queries share one Reports page as two tabs. Each query shows which dashboards use it.</li>
+      <li>Query editor on one screen: SQL with line numbers and ⌘↵ to run, plus results you can preview as table, bar, line or pie. A side panel holds the name, the dashboards using this query, “Add to dashboard”, and a read-only table reference.</li>
+      <li>Dashboards are split into tabs. A new card gets its own tab by default, or you can add it to an existing tab, where cards sit side by side. Edit mode renames and reorders tabs, and changes a card’s chart type, order, tab or removal (with Undo).</li>
+    </ul>
+    <div style="display:flex; gap:28px; align-items:flex-start;">
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Query editor</span><dc-import name="ReportsPrototype" direction="A" start-screen="editor" start-query="q-area" style="width:1440px; height:900px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="1440px,900px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Dashboard</span><dc-import name="ReportsPrototype" direction="A" start-screen="dashboard" style="width:1440px; height:900px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="1440px,900px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Reports hub</span><dc-import name="ReportsPrototype" direction="A" start-screen="hub" style="width:1440px; height:900px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="1440px,900px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Mobile · editor</span><dc-import name="ReportsPrototype" direction="A" mobile="{{ true }}" start-screen="editor" start-query="q-month" style="width:390px; height:844px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="390px,844px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Mobile · dashboard</span><dc-import name="ReportsPrototype" direction="A" mobile="{{ true }}" start-screen="dashboard" style="width:390px; height:844px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="390px,844px"></dc-import></div>
+    </div>
+  </div>
+
+  <div id="1b" style="display:grid; gap:16px; margin-top:36px;">
+    <div style="display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;">
+      <span style="display:grid; place-items:center; min-width:40px; height:32px; padding:0 8px; background:#174b57; color:#ffffff; font-weight:700; font-size:16px;">1b</span>
+      <h2 style="margin:0; font-size:28px; font-weight:700; letter-spacing:-0.5px;">Field Sheet steps</h2>
+      <span style="font-size:16px; color:#4e6873;">Today’s pages, read top to bottom like a sheet.</span>
+    </div>
+    <ul style="margin:0; padding-left:20px; font-size:15px; line-height:1.6; color:#1c3039; max-width:110ch;">
+      <li>Keeps the separate Dashboards and Saved queries pages, now as clear registers: actions visible, usage shown as dashboard chips.</li>
+      <li>The editor is three numbered sections: 1 Name it, 2 Write the query, 3 Check the results. A teal closing band handles saving, with “also add it to a dashboard?” in the same step.</li>
+      <li>Dashboards have a tab list down the side. Cards come from a side drawer: pick a query, choose how to show it, then choose its own tab (the default) or an existing one. A live preview shows the result.</li>
+    </ul>
+    <div style="display:flex; gap:28px; align-items:flex-start;">
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Query editor</span><dc-import name="ReportsPrototype" direction="B" start-screen="editor" start-query="q-area" style="width:1440px; height:900px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="1440px,900px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Dashboard</span><dc-import name="ReportsPrototype" direction="B" start-screen="dashboard" style="width:1440px; height:900px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="1440px,900px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Saved queries</span><dc-import name="ReportsPrototype" direction="B" start-screen="queries" style="width:1440px; height:900px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="1440px,900px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Mobile · editor</span><dc-import name="ReportsPrototype" direction="B" mobile="{{ true }}" start-screen="editor" start-query="q-month" style="width:390px; height:844px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="390px,844px"></dc-import></div>
+      <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Mobile · dashboard</span><dc-import name="ReportsPrototype" direction="B" mobile="{{ true }}" start-screen="dashboard" style="width:390px; height:844px; display:block; box-shadow:0 12px 32px oklch(0.3 0.02 262 / 0.14);" hint-size="390px,844px"></dc-import></div>
+    </div>
+  </div>
+</section>
+
+<section id="turn-0" style="padding:40px 56px 80px; display:grid; gap:16px; border-top:1px solid #b8c9cc;">
+  <div style="display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;">
+    <span style="display:grid; place-items:center; min-width:40px; height:32px; padding:0 8px; background:#4e6873; color:#ffffff; font-weight:700; font-size:16px;">0</span>
+    <h2 style="margin:0; font-size:28px; font-weight:700; letter-spacing:-0.5px;">Current, recreated from code</h2>
+    <span style="font-size:16px; color:#4e6873;">apps/frontend/src/app/(app)/reports/*</span>
+  </div>
+  <ul style="margin:0; padding-left:20px; font-size:15px; line-height:1.6; max-width:110ch;">
+    <li>Query editor uses classes that aren’t defined (<code>field-row</code>, <code>input</code>, <code>btn-secondary</code>). Fields render borderless, and “Run” looks like plain text.</li>
+    <li>Saved queries and Dashboards registers put Edit/Open/Delete in the 20px arrow column, so the buttons get clipped.</li>
+    <li>Dashboard bar and line charts use <code>var(--accent)</code>, which resolves to a near-white indigo tint. Cards have a fixed 480px minimum width, so they overflow on phones.</li>
+    <li>Moving from SQL to a dashboard takes five pages: save, list, dashboards, open, add card. Nothing shows which dashboards use a query.</li>
+  </ul>
+  <div style="display:flex; gap:28px; align-items:flex-start;">
+    <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">New query</span><dc-import name="ReportsPrototype" direction="current" start-screen="editor" style="width:1440px; height:900px; display:block;" hint-size="1440px,900px"></dc-import></div>
+    <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Dashboard</span><dc-import name="ReportsPrototype" direction="current" start-screen="dashboard" style="width:1440px; height:900px; display:block;" hint-size="1440px,900px"></dc-import></div>
+    <div style="display:grid; gap:8px;"><span style="font-size:14px; font-weight:700; color:#4e6873;">Saved queries</span><dc-import name="ReportsPrototype" direction="current" start-screen="queries" style="width:1440px; height:900px; display:block;" hint-size="1440px,900px"></dc-import></div>
+  </div>
+</section>
+</x-dc>
+</body>
+</html>

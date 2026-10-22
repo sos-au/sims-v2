@@ -101,6 +101,8 @@ PERMISSIONS: dict[str, str] = {
     "reports.attendance.export": "Export the sevadar attendance report CSV",
     "reports.seva.read": "View the seva assignment report with certificate columns",
     "reports.seva.export": "Export the seva assignment report CSV",
+    "reports.dashboard.read": "View custom dashboards and saved queries",
+    "reports.dashboard.write": "Create and run custom SQL dashboards and queries",
     "id_cards.read": "View the physical ID-card register",
     "id_cards.write": "Issue and update physical ID cards (distribution/handover)",
     "id_cards.placeholder_photo.approve": (

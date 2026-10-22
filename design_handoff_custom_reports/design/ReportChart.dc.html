@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="width:100%; min-width:0; color:#1c3039; font-family:'Source Sans 3', system-ui, sans-serif;">
+  <sc-if value="{{ isLegacy }}">
+    <div style="font-size:11.5px; margin-bottom:8px; color:oklch(0.52 0.012 262);">{{ lgCount }}</div>
+    <sc-if value="{{ lgTable }}">
+      <div style="overflow-x:auto; max-height:400px; overflow-y:auto;">
+        <div style="display:table; border-collapse:collapse; font-size:12.8px; width:100%;">
+          <div style="display:table-row;"><sc-for list="{{ lgCols }}" as="c"><div style="display:table-cell; padding:4px 10px; text-align:left; font-weight:700; border-bottom:2px solid oklch(0.9 0.008 262); white-space:nowrap; background:oklch(0.995 0.002 262);">{{ c }}</div></sc-for></div>
+          <sc-for list="{{ lgRows }}" as="r"><div style="display:table-row;"><sc-for list="{{ r.cells }}" as="cell"><div style="display:table-cell; padding:4px 10px; white-space:nowrap; border-bottom:1px solid oklch(0.9 0.008 262);">{{ cell }}</div></sc-for></div></sc-for>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ lgBar }}">
+      <div style="display:table; width:100%; font-size:12.8px;">
+        <sc-for list="{{ lgBars }}" as="b">
+          <div style="display:table-row;">
+            <div style="display:table-cell; padding:3px 8px 3px 0; white-space:nowrap; color:#666;">{{ b.label }}</div>
+            <div style="display:table-cell; width:100%; padding:3px 0;"><div style="height:18px; width:{{ b.pct }}; min-width:2px; background:oklch(0.97 0.012 262); border-radius:3px;"></div></div>
+            <div style="display:table-cell; padding:3px 0 3px 8px; white-space:nowrap; text-align:right; font-size:12px;">{{ b.value }}</div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{ lgLine }}"><div style="overflow-x:auto;">{{ lgLineSvg }}</div></sc-if>
+    <sc-if value="{{ lgPie }}">
+      <div style="display:flex; align-items:center; gap:24px; flex-wrap:wrap;">
+        <div style="width:160px; height:160px; margin:20px; border-radius:50%; background:{{ lgPieBg }};"></div>
+        <div style="font-size:12.8px;">
+          <sc-for list="{{ lgLegend }}" as="l"><div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;"><span style="width:12px; height:12px; border-radius:2px; background:{{ l.color }};"></span><span>{{ l.label }}</span><span style="color:oklch(0.52 0.012 262);">({{ l.value }})</span></div></sc-for>
+        </div>
+      </div>
+    </sc-if>
+  </sc-if>
+  <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+    <div style="padding:28px 16px; text-align:center; color:#4e6873; font-size:13.5px;">{{ emptyMsg }}</div>
+  </sc-if>
+  <sc-if value="{{ isTable }}" hint-placeholder-val="{{ true }}">
+    <div style="overflow-x:auto;">
+      <div style="display:table; width:100%; border-collapse:collapse; font-size:13.5px; font-variant-numeric:tabular-nums;">
+        <div style="display:table-row;">
+          <sc-for list="{{ columns }}" as="c" hint-placeholder-count="4">
+            <div style="display:table-cell; text-align:{{ c.align }}; white-space:nowrap; font-size:11.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase; color:#174b57; background:#edf6f6; padding:11px 14px; border-bottom:1px solid #b8d0d2;">{{ c.label }}</div>
+          </sc-for>
+        </div>
+        <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+          <div style="display:table-row;" style-hover="background:#f2f9f9;">
+            <sc-for list="{{ r.cells }}" as="cell">
+              <div style="display:table-cell; text-align:{{ cell.align }}; white-space:nowrap; padding:{{ cellPad }}; color:#1c3039; border-bottom:1px solid #e0ebec; font-weight:{{ cell.weight }};">{{ cell.v }}</div>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <sc-if value="{{ more }}">
+      <div style="padding:10px 14px 0; font-size:12.5px; color:#4e6873;">{{ moreLabel }}</div>
+    </sc-if>
+  </sc-if>
+  <sc-if value="{{ isBar }}">
+    <div style="display:grid; gap:9px; padding:4px 0;">
+      <sc-for list="{{ bars }}" as="b" hint-placeholder-count="5">
+        <div style="display:grid; grid-template-columns:minmax(80px, 28%) minmax(0, 1fr) 52px; align-items:center; gap:12px; font-size:13px;">
+          <span style="color:#1c3039; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ b.label }}</span>
+          <span style="height:18px; background:#edf6f6; display:block;"><span style="display:block; height:100%; width:{{ b.pct }}; background:#2a7f88;"></span></span>
+          <span style="text-align:right; font-weight:700; font-variant-numeric:tabular-nums;">{{ b.value }}</span>
+        </div>
+      </sc-for>
+      <div style="font-size:12px; color:#4e6873; padding-top:2px;">{{ valueName }} by {{ labelName }}</div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ isLine }}">
+    <div style="display:flex; gap:8px; padding:6px 4px 0 0;">
+      <div style="display:flex; flex-direction:column; justify-content:space-between; height:170px; font-size:11.5px; color:#4e6873; text-align:right; min-width:30px; font-variant-numeric:tabular-nums;">
+        <span style="transform:translateY(-6px);">{{ yMax }}</span>
+        <span>{{ yMid }}</span>
+        <span style="transform:translateY(6px);">0</span>
+      </div>
+      <div style="flex:1; min-width:0;">
+        <div style="position:relative; height:170px; border-left:1px solid #c9dadd; border-bottom:1px solid #c9dadd;">
+          <span style="position:absolute; left:0; right:0; top:0; border-top:1px dashed #e0ebec;"></span>
+          <span style="position:absolute; left:0; right:0; top:50%; border-top:1px dashed #e0ebec;"></span>
+          {{ lineSvg }}
+          <sc-for list="{{ dots }}" as="d">
+            <span title="{{ d.title }}" style="position:absolute; left:{{ d.left }}; top:{{ d.top }}; width:9px; height:9px; margin:-5px 0 0 -5px; border-radius:50%; background:#ffffff; border:2px solid #2a7f88;"></span>
+          </sc-for>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#4e6873; padding-top:6px;">
+          <sc-for list="{{ xLabels }}" as="x"><span>{{ x }}</span></sc-for>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:12px; color:#4e6873; padding-top:8px;">{{ valueName }} by {{ labelName }}</div>
+  </sc-if>
+  <sc-if value="{{ isPie }}">
+    <div style="display:flex; align-items:center; gap:28px; flex-wrap:wrap; padding:4px 0;">
+      <div style="width:160px; height:160px; border-radius:50%; background:{{ pieBg }}; display:grid; place-items:center; flex-shrink:0;">
+        <div style="width:92px; height:92px; border-radius:50%; background:#ffffff; display:grid; place-items:center; text-align:center;">
+          <div>
+            <div style="font-size:22px; font-weight:800; letter-spacing:-0.5px; font-variant-numeric:tabular-nums;">{{ pieTotal }}</div>
+            <div style="font-size:11.5px; color:#4e6873;">total</div>
+          </div>
+        </div>
+      </div>
+      <div style="display:grid; gap:8px; min-width:160px; flex:1;">
+        <sc-for list="{{ legend }}" as="l">
+          <div style="display:flex; align-items:center; gap:9px; font-size:13px;">
+            <span style="width:12px; height:12px; background:{{ l.color }}; flex-shrink:0;"></span>
+            <span style="flex:1; min-width:0;">{{ l.label }}</span>
+            <span style="font-weight:700; font-variant-numeric:tabular-nums;">{{ l.value }}</span>
+            <span style="color:#4e6873; width:40px; text-align:right; font-variant-numeric:tabular-nums;">{{ l.pct }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:640,&quot;height&quot;:320},&quot;report&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;object&quot;},&quot;view&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;table&quot;,&quot;bar&quot;,&quot;line&quot;,&quot;pie&quot;],&quot;default&quot;:&quot;table&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;maxRows&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:50,&quot;tsType&quot;:&quot;number&quot;},&quot;dense&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;}}">
+class Component extends DCLogic {
+  renderVals() {
+    const r = this.props.report || { columns: [], rows: [] };
+    const view = this.props.view || "table";
+    const maxRows = this.props.maxRows ?? 50;
+    const dense = !!this.props.dense;
+    const cols = r.columns || [];
+    const rows = r.rows || [];
+    const num = r.num || [];
+    const li = r.labelCol ?? 0, vi = r.valueCol ?? 1;
+    const n = (v) => Number(String(v).replace(/[^0-9.\-]/g, "")) || 0;
+    const fmt = (x) => Math.round(x).toLocaleString("en-AU");
+    const canChart = cols.length >= 2 && num.includes(vi);
+    const out = {
+      isTable: false, isBar: false, isLine: false, isPie: false, empty: false, emptyMsg: "",
+      columns: [], rows: [], bars: [], dots: [], xLabels: [], legend: [], lineSvg: null,
+      more: false, moreLabel: "", cellPad: dense ? "9px 14px" : "12px 14px",
+      labelName: cols[li] || "", valueName: (cols[vi] || "").toLowerCase(),
+    };
+    if (!rows.length) { out.empty = true; out.emptyMsg = "No rows match these filters."; return out; }
+    if (view !== "table" && !canChart) { out.empty = true; out.emptyMsg = "Charts need a label column and a number column. Group the rows, or show as a table."; return out; }
+    const data = rows.map((row) => ({ label: String(row[li]), v: n(row[vi]) }));
+    if (this.props.legacy) {
+      const shown = rows.slice(0, maxRows);
+      out.empty = false;
+      out.lgCount = `${rows.length} row${rows.length !== 1 ? "s" : ""}${maxRows < rows.length ? ` · showing first ${maxRows}` : ""}`;
+      out.lgTable = view === "table"; out.lgBar = view === "bar"; out.lgLine = view === "line"; out.lgPie = view === "pie";
+      out.lgCols = cols;
+      out.lgRows = shown.map((row) => ({ cells: row.map((c) => String(c)) }));
+      const max = Math.max(...data.map((d) => d.v), 0);
+      out.lgBars = data.slice(0, maxRows).map((d) => ({ label: d.label, value: String(d.v), pct: (max > 0 ? (d.v / max) * 100 : 0) + "%" }));
+      const LC = ["#2563eb", "#16a34a", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#be185d", "#65a30d", "#ea580c", "#1d4ed8"];
+      const tot = data.reduce((s2, d) => s2 + Math.max(0, d.v), 0) || 1; let acc = 0; const st = [];
+      out.lgLegend = data.map((d, i) => { const a = (acc / tot) * 100; acc += d.v; st.push(`${LC[i % 10]} ${a}% ${(acc / tot) * 100}%`); return { label: d.label, value: String(d.v), color: LC[i % 10] }; });
+      out.lgPieBg = `conic-gradient(from 0deg, ${st.join(", ")})`;
+      const vals = data.map((d) => d.v), mn = Math.min(...vals), mx = Math.max(...vals), rg = mx - mn || 1, W = 480, H = 120, P = 20;
+      const pts = vals.map((x, i) => [P + (i / Math.max(vals.length - 1, 1)) * (W - 2 * P), P + (H - 2 * P) - ((x - mn) / rg) * (H - 2 * P)]);
+      const h = React.createElement, stroke = "oklch(0.97 0.012 262)";
+      out.lgLineSvg = h("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: "block" } },
+        h("polyline", { points: pts.map((p) => p.join(",")).join(" "), fill: "none", stroke, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" }),
+        ...pts.map((p, i) => h("circle", { key: i, cx: p[0], cy: p[1], r: 3, fill: stroke })));
+      out.isLegacy = true;
+      return out;
+    }
+    if (view === "table") {
+      out.isTable = true;
+      out.columns = cols.map((c, i) => ({ label: c, align: num.includes(i) ? "right" : "left" }));
+      out.rows = rows.slice(0, maxRows).map((row) => ({
+        cells: row.map((v, i) => ({ v: v === null || v === "" ? "—" : String(v), align: num.includes(i) ? "right" : "left", weight: i === 0 ? 600 : 400 })),
+      }));
+      if (rows.length > maxRows) { out.more = true; out.moreLabel = `Showing ${maxRows} of ${rows.length.toLocaleString("en-AU")} rows`; }
+    } else if (view === "bar") {
+      out.isBar = true;
+      const max = Math.max(...data.map((d) => d.v), 1);
+      out.bars = data.slice(0, 12).map((d) => ({ label: d.label, value: fmt(d.v), pct: (d.v / max) * 100 + "%" }));
+    } else if (view === "line") {
+      out.isLine = true;
+      const raw = Math.max(...data.map((d) => d.v), 1);
+      const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+      const top = Math.ceil(raw / mag) * mag;
+      out.yMax = fmt(top); out.yMid = fmt(top / 2);
+      const pts = data.map((d, i) => ({ x: data.length === 1 ? 50 : (i / (data.length - 1)) * 100, y: 100 - (d.v / top) * 100, d }));
+      out.dots = pts.map((p) => ({ left: p.x + "%", top: p.y + "%", title: `${p.d.label}: ${fmt(p.d.v)}` }));
+      const step = data.length > 6 ? Math.ceil(data.length / 5) : 1;
+      out.xLabels = data.map((d, i) => (i % step === 0 || i === data.length - 1 ? d.label.replace(/^\d{4}-(\d{2})$/, (m, mm) => ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+mm - 1]) : ""));
+      const h = React.createElement;
+      out.lineSvg = h("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", style: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" } },
+        h("polyline", { points: pts.map((p) => `${p.x},${p.y}`).join(" "), fill: "none", stroke: "#2a7f88", strokeWidth: 2, vectorEffect: "non-scaling-stroke", strokeLinejoin: "round" }));
+    } else if (view === "pie") {
+      out.isPie = true;
+      const COLORS = ["#2a7f88", "#56679f", "#174b57", "#8fbcc0", "#a9b3d6", "#c9dadd"];
+      const total = data.reduce((s, d) => s + d.v, 0) || 1;
+      let acc = 0;
+      const stops = [];
+      out.legend = data.slice(0, 6).map((d, i) => {
+        const a = (acc / total) * 100; acc += d.v; const b = (acc / total) * 100;
+        stops.push(`${COLORS[i]} ${a}% ${b}%`);
+        return { label: d.label, value: fmt(d.v), pct: Math.round((d.v / total) * 100) + "%", color: COLORS[i] };
+      });
+      out.pieBg = `conic-gradient(${stops.join(", ")})`;
+      out.pieTotal = fmt(total);
+    }
+    return out;
+  }
+}
+</script>
+</body>
+</html>
