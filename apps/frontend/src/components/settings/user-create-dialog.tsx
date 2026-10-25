@@ -15,6 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateUser } from "@/lib/user-management-api";
+import api from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
+import type { RoleCatalogueItem, UserRoleAssignment } from "@/lib/api-types";
 
 interface UserCreateDialogProps {
   open: boolean;
@@ -23,6 +27,7 @@ interface UserCreateDialogProps {
   isNational: boolean;
   centreSearch: string;
   onCentreSearch: (value: string) => void;
+  assignableRoles?: RoleCatalogueItem[];
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -39,8 +44,10 @@ export function UserCreateDialog({
   isNational,
   centreSearch,
   onCentreSearch,
+  assignableRoles = [],
 }: UserCreateDialogProps) {
   const create = useCreateUser();
+  const qc = useQueryClient();
   const [username, setUsername] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [firstName, setFirstName] = React.useState("");
@@ -48,18 +55,21 @@ export function UserCreateDialog({
   const [centreId, setCentreId] = React.useState(centres[0]?.id ?? "");
   const [password, setPassword] = React.useState("");
   const [confirmation, setConfirmation] = React.useState("");
+  const [roleId, setRoleId] = React.useState("");
   const [showErrors, setShowErrors] = React.useState(false);
+  const [assigningRole, setAssigningRole] = React.useState(false);
   const selectedCentreId = centres.some((centre) => centre.id === centreId)
     ? centreId
     : (centres[0]?.id ?? "");
   const passwordValid = password.length >= 15;
   const passwordsMatch = password === confirmation;
+  const isPending = create.isPending || assigningRole;
   const canSubmit =
     username.trim().length >= 3 &&
     (isNational || !!selectedCentreId) &&
     passwordValid &&
     passwordsMatch &&
-    !create.isPending;
+    !isPending;
 
   function clearForm() {
     setUsername("");
@@ -69,11 +79,13 @@ export function UserCreateDialog({
     setCentreId(centres[0]?.id ?? "");
     setPassword("");
     setConfirmation("");
+    setRoleId("");
     setShowErrors(false);
+    setAssigningRole(false);
   }
 
   function handleOpenChange(value: boolean) {
-    if (create.isPending) return;
+    if (isPending) return;
     if (!value) clearForm();
     onOpenChange(value);
   }
@@ -92,8 +104,33 @@ export function UserCreateDialog({
         password,
       },
       {
-        onSuccess: () => {
-          feedback.success("Account created. Assign centre access next.");
+        onSuccess: async (created) => {
+          if (roleId) {
+            setAssigningRole(true);
+            try {
+              await api.post<UserRoleAssignment>(
+                `/api/v1/users/${created.id}/roles`,
+                {
+                  role_id: roleId,
+                  centre_id: isNational ? null : (selectedCentreId || null),
+                  grant_source: "ADMIN",
+                  reason: "Assigned during account creation.",
+                },
+              );
+              await Promise.all([
+                qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+                qc.invalidateQueries({ queryKey: queryKeys.roleAssigneesBase }),
+              ]);
+              feedback.success("Account created and role assigned.");
+            } catch {
+              feedback.success("Account created.");
+              feedback.error("Role could not be assigned. Add it from Roles & permissions.");
+            } finally {
+              setAssigningRole(false);
+            }
+          } else {
+            feedback.success("Account created. Assign centre access in Roles & permissions.");
+          }
           clearForm();
           onOpenChange(false);
         },
@@ -110,8 +147,8 @@ export function UserCreateDialog({
           <DialogTitle>Create local account</DialogTitle>
           <DialogDescription>
             {isNational
-              ? "Create sign-in details first. Centre access is assigned separately in Roles & permissions."
-              : "Create sign-in details and initial centre access together."}
+              ? "Create sign-in details and optionally assign an initial role."
+              : "Create sign-in details, centre access, and optionally an initial role together."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
@@ -166,6 +203,27 @@ export function UserCreateDialog({
                   Choose a centre for this account.
                 </p>
               )}
+            </div>
+          )}
+          {assignableRoles.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="new-user-role">
+                Initial role{" "}
+                <span className="text-muted-foreground font-normal">(optional)</span>
+              </Label>
+              <select
+                id="new-user-role"
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
+                value={roleId}
+                onChange={(event) => setRoleId(event.target.value)}
+              >
+                <option value="">No role — assign later</option>
+                {assignableRoles.map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {role.label}
+                  </option>
+                ))}
+              </select>
             </div>
           )}
           <div className="space-y-2">
@@ -278,8 +336,8 @@ export function UserCreateDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending ? "Creating…" : "Create account"}
+            <Button type="submit" disabled={isPending}>
+              {assigningRole ? "Assigning role…" : create.isPending ? "Creating…" : "Create account"}
             </Button>
           </DialogFooter>
         </form>

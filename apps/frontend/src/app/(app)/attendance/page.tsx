@@ -397,7 +397,7 @@ export default function AttendancePage() {
           Search Attendance
         </h2>
         <div className="list-toolbar">
-          <div className="searchbar list-toolbar-search">
+          <div className="searchbar list-toolbar-search" style={{ maxWidth: 180 }}>
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -451,13 +451,13 @@ export default function AttendancePage() {
               </option>
             ))}
           </select>
-          <div className="seg">
+          <div className="seg" style={{ fontSize: 12.5 }}>
             {PRESETS.map((p) => (
               <button
                 key={p.key}
                 className={preset === p.key ? "on" : ""}
                 onClick={() => setPreset(p.key)}
-                style={{ flex: "1 1 0" }}
+                style={{ flex: "1 1 0", padding: "0 8px" }}
               >
                 {p.label}
               </button>

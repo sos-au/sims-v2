@@ -149,7 +149,7 @@ export default function CertificateReportPage() {
             <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
           </Link>
           <h1 className="title" style={{ marginTop: 8 }}>
-            Certificate compliance report
+            Certificate Compliance Report
           </h1>
           <p className="subtitle">
             {centre?.name ?? "Centre"} — certificate expiry for the selected

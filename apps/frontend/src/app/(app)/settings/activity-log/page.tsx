@@ -429,7 +429,7 @@ function ActivityLogView() {
         <div>
           <div className="eyebrow">Settings</div>
           <h1 className="title">
-            {isRecordScoped ? "Record history" : "Activity log"}
+            {isRecordScoped ? "Record History" : "Activity Log"}
           </h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             {isRecordScoped
