@@ -6,12 +6,12 @@ from urllib.parse import urlsplit
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.paths import ENV_FILE, FROZEN, LOCAL_DIR, MEDIA_DIR
+from app.core.paths import ENV_FILES, FROZEN, LOCAL_DIR, MEDIA_DIR
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(ENV_FILE),
+        env_file=tuple(str(path) for path in ENV_FILES),
         extra="ignore",
     )
     # Database

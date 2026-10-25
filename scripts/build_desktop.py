@@ -552,12 +552,17 @@ set "STORAGE_LOCAL_ROOT=%SIMS_DATA_DIR%\\media"
 set "APP_ENV=development"
 set "SECRET_KEY="
 if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
+if exist "%~dp0backend\\sims-config.env" (
+  copy /Y "%~dp0backend\\sims-config.env" "%SIMS_DATA_DIR%\\sims-config.env" >nul || (
+    echo SIMS could not copy backend\\sims-config.env into "%SIMS_DATA_DIR%".
+    exit /b 1
+  )
+)
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
 set "HOSTNAME=127.0.0.1"
 set "SIMS_FRONTEND_MANAGED=1"
-set "PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%"
 set "ALLOWED_ORIGINS=http://localhost:%SIMS_FRONTEND_PORT%"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
@@ -792,7 +797,6 @@ export SIMS_FRONTEND_PORT=3000
 export PORT="$SIMS_FRONTEND_PORT"
 export HOSTNAME=127.0.0.1
 export SIMS_FRONTEND_MANAGED=1
-export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"
 export ALLOWED_ORIGINS="http://localhost:$SIMS_FRONTEND_PORT"
 export SIMS_FRONTEND_SERVER="$ROOT/frontend/server.js"
 export SIMS_FRONTEND_WRAPPER="$ROOT/frontend/log-wrapper.js"
@@ -825,6 +829,12 @@ EOF
   return 1
 }
 mkdir -p "$SIMS_DATA_DIR/logs"
+if [ -f "$ROOT/backend/sims-config.env" ]; then
+  cp "$ROOT/backend/sims-config.env" "$SIMS_DATA_DIR/sims-config.env" || {
+    printf '%s\\n' "SIMS could not copy backend/sims-config.env into $SIMS_DATA_DIR." >&2
+    exit 1
+  }
+fi
 start_lock="$SIMS_DATA_DIR/.startup.lock"
 lock_owner_live() {
   [ -f "$start_lock/owner" ] || return 1
