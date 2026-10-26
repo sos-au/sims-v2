@@ -21,6 +21,23 @@ and local media storage. They do not require Docker, uv or Node on operator mach
 The replaceable package never stores the database or media folder. Source development
 continues to use `apps/backend/.local` and `apps/backend/uploads`.
 
+## State configuration
+
+ID-card QR codes encode `PUBLIC_APP_ORIGIN/check-in?token=...`. Without configuration the
+origin is `http://localhost:3000`, which only the machine running SIMS can open.
+
+Each state sets its origin in `backend/sims-config.env`, beside `sims-backend.exe`:
+
+```text
+PUBLIC_APP_ORIGIN=https://vic.sims.example.org
+```
+
+- The value is an absolute origin: scheme and host, optional port, no path.
+- The start launcher copies the file into the data root on every start. The copy keeps
+  working after an upgrade replaces the package; re-add the file to change the value.
+- A `.env` in the data root overrides `sims-config.env` for a single machine.
+- Cards already printed keep the origin they were printed with.
+
 ## Development package
 
 Build on the target operating system. PyInstaller and Node do not cross-compile in this
