@@ -1,10 +1,67 @@
 from pathlib import Path
 
 import pytest
+from pydantic_settings import SettingsConfigDict
 
-from app.core.paths import resolve_data_dir
+from app.core.config import Settings
+from app.core.paths import resolve_data_dir, resolve_env_files
 
 pytestmark = pytest.mark.runtime
+
+
+def _settings_from(*files: Path) -> Settings:
+    class FileSettings(Settings):
+        model_config = SettingsConfigDict(env_file=tuple(str(f) for f in files), extra="ignore")
+
+    return FileSettings()
+
+
+def test_frozen_runtime_reads_state_config_then_local_env(tmp_path: Path):
+    assert resolve_env_files(app_dir=tmp_path / "app", data_dir=tmp_path / "data", frozen=True) == (
+        tmp_path / "data" / "sims-config.env",
+        tmp_path / "data" / ".env",
+    )
+
+
+def test_source_runtime_reads_only_backend_env(tmp_path: Path):
+    assert resolve_env_files(app_dir=tmp_path, data_dir=tmp_path / ".local", frozen=False) == (
+        tmp_path / ".env",
+    )
+
+
+def test_state_config_sets_card_origin_and_local_env_overrides_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("PUBLIC_APP_ORIGIN", raising=False)
+    state_config = tmp_path / "sims-config.env"
+    local_env = tmp_path / ".env"
+    state_config.write_text("PUBLIC_APP_ORIGIN=https://vic.sims.example.org/\n")
+
+    assert (
+        _settings_from(state_config, local_env).PUBLIC_APP_ORIGIN == "https://vic.sims.example.org"
+    )
+
+    local_env.write_text("PUBLIC_APP_ORIGIN=https://override.sims.example.org\n")
+    assert (
+        _settings_from(state_config, local_env).PUBLIC_APP_ORIGIN
+        == "https://override.sims.example.org"
+    )
+
+
+def test_missing_config_files_keep_localhost_card_origin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("PUBLIC_APP_ORIGIN", raising=False)
+    files = (tmp_path / "sims-config.env", tmp_path / ".env")
+    assert _settings_from(*files).PUBLIC_APP_ORIGIN == "http://localhost:3000"
+
+
+def test_state_config_rejects_origin_with_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("PUBLIC_APP_ORIGIN", raising=False)
+    state_config = tmp_path / "sims-config.env"
+    state_config.write_text("PUBLIC_APP_ORIGIN=https://vic.sims.example.org/check-in\n")
+    with pytest.raises(ValueError, match="PUBLIC_APP_ORIGIN"):
+        _settings_from(state_config)
 
 
 def test_source_data_dir_stays_inside_backend(tmp_path: Path):

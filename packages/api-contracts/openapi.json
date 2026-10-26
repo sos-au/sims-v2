@@ -8456,6 +8456,14 @@
             "title": "Name",
             "type": "string"
           },
+          "role_labels": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Role Labels",
+            "type": "array"
+          },
           "username": {
             "title": "Username",
             "type": "string"

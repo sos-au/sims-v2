@@ -6009,10 +6009,13 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Role Labels
+             * @default []
+             */
+            role_labels: string[];
             /** Username */
             username: string;
-            /** Role Labels */
-            role_labels: string[];
         };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
