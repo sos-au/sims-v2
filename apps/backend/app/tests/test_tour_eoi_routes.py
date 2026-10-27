@@ -11,8 +11,9 @@ from sqlmodel import select
 from app.core.config import settings
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog
-from app.models.role_enum import ROLE_PERMISSIONS, Role
+from app.models.role_enum import ROLE_PERMISSIONS, Role, permission_id, role_id
 from app.models.tour_eoi import TourEoiSyncRun
+from app.models.user import RolePermission
 from app.services import tour_eoi_sync
 from app.services.auth import get_effective_access
 from app.tests.tour_eoi_support import (
@@ -100,16 +101,18 @@ def test_role_matrix_tour_eoi_permissions(session, centres):
 @pytest.mark.parametrize(
     "grants, read, sync",
     [
-        pytest.param([(Role.VIEWER, "MEL")], 200, 403, id="viewer-mel"),
-        pytest.param([(Role.COORDINATOR, "MEL")], 200, 403, id="coordinator-mel"),
-        pytest.param([(Role.CENTRE_ADMIN, "MEL")], 200, 200, id="centre-admin-mel"),
+        pytest.param([(Role.VIEWER, "MEL")], 403, 403, id="viewer-mel"),
+        pytest.param([(Role.COORDINATOR, "MEL")], 403, 403, id="coordinator-mel"),
+        pytest.param([(Role.CENTRE_ADMIN, "MEL")], 403, 403, id="centre-admin-mel"),
         pytest.param([(Role.CENTRE_ADMIN, "SYD")], 403, 403, id="centre-admin-syd"),
-        pytest.param([(Role.NATIONAL_VIEWER, None)], 200, 403, id="national-viewer"),
+        pytest.param([(Role.NATIONAL_VIEWER, None)], 403, 403, id="national-viewer"),
         pytest.param([(Role.NATIONAL_ADMIN, None)], 200, 200, id="national-admin"),
         pytest.param([(Role.VIEWER, None)], 403, 403, id="unscoped-viewer"),
-        # Sync must be held FOR the EOI centre, not merely somewhere.
         pytest.param(
-            [(Role.VIEWER, "MEL"), (Role.CENTRE_ADMIN, "SYD")], 200, 403, id="sync-elsewhere"
+            [(Role.VIEWER, "MEL"), (Role.CENTRE_ADMIN, "SYD")],
+            403,
+            403,
+            id="permissions-without-national-admin",
         ),
     ],
 )
@@ -127,6 +130,33 @@ def test_endpoint_rbac(authz_client, session, centres, grants, read, sync):
         assert resp.json()["status"] == "SUCCEEDED"
 
 
+@pytest.mark.authorisation_unit
+@pytest.mark.parametrize(
+    "permission, method, urls",
+    [
+        ("tour_eoi.read", "get", [LIST, COVERAGE, STATUS]),
+        ("tour_eoi.sync", "post", [SYNC]),
+    ],
+)
+def test_national_admin_also_requires_tour_eoi_permission(
+    authz_client, session, centres, permission, method, urls
+):
+    authz_client.set_user(
+        user_with(session, "restricted-admin@sims.org.au", (Role.NATIONAL_ADMIN, None))
+    )
+    mapping = session.exec(
+        select(RolePermission).where(
+            RolePermission.role_id == role_id(Role.NATIONAL_ADMIN),
+            RolePermission.permission_id == permission_id(permission),
+        )
+    ).one()
+    session.delete(mapping)
+    session.commit()
+
+    for url in urls:
+        assert getattr(authz_client, method)(url).status_code == 403
+
+
 def test_missing_eoi_centre_is_404(authz_client, session):
     make_centre(session, "SYD", "Sydney")
     authz_client.set_user(user_with(session, "a6@sims.org.au", (Role.NATIONAL_ADMIN, None)))
@@ -139,7 +169,7 @@ def test_missing_eoi_centre_is_404(authz_client, session):
 def test_configured_centre_code_selects_the_eoi_centre(authz_client, session, centres, monkeypatch):
     _, syd = centres
     monkeypatch.setattr(settings, "TOUR_EOI_CENTRE_CODE", "syd")
-    authz_client.set_user(user_with(session, "syd@sims.org.au", (Role.VIEWER, syd.id)))
+    authz_client.set_user(user_with(session, "syd@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     body = authz_client.get(LIST).json()
     assert body["centre"] == {"id": syd.id, "name": "Sydney"}
 
@@ -202,7 +232,7 @@ def test_status_after_runs(authz_client, session, centres, monkeypatch):
 
 
 def test_status_reports_running(authz_client, session, centres):
-    authz_client.set_user(user_with(session, "s3@sims.org.au", (Role.VIEWER, centres[0].id)))
+    authz_client.set_user(user_with(session, "s3@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     assert tour_eoi_sync._LOCK.acquire(blocking=False)
     try:
         assert authz_client.get(STATUS).json()["running"] is True
@@ -218,7 +248,7 @@ def test_status_reports_running(authz_client, session, centres):
 
 def test_manual_sync_returns_run_and_audits(authz_client, session, centres):
     mel, _ = centres
-    admin = user_with(session, "a@sims.org.au", (Role.CENTRE_ADMIN, mel.id))
+    admin = user_with(session, "a@sims.org.au", (Role.NATIONAL_ADMIN, None))
     authz_client.set_user(admin)
 
     resp = authz_client.post(SYNC)

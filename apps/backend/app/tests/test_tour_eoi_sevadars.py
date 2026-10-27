@@ -290,28 +290,12 @@ def test_search_match_and_availability_filters(authz_client, session, people):
     assert names(availability="unknown") == []
 
 
-def test_out_of_scope_rows_hide_sims_details(authz_client, session, people, centres):
+def test_only_national_admin_can_view_cross_centre_sims_details(
+    authz_client, session, people, centres
+):
     mel, _ = centres
     authz_client.set_user(user_with(session, "mel@sims.org.au", (Role.CENTRE_ADMIN, mel.id)))
-
-    body = authz_client.get(LIST).json()
-    rows = {row["legacy_sevadar_id"]: row for row in body["items"]}
-    hidden = rows[505]
-    assert hidden["display_name"] is None and hidden["sevadar_id"] is None
-    assert hidden["attendance_12m"] is None and hidden["existing_seva"] is None
-    assert hidden["sevadar_status"] is None and hidden["last_tour_seva"] is None
-    assert hidden["submission"]["initials"] == "S.P."
-    assert authz_client.get(LIST, params={"search": "sydney"}).json()["total"] == 0
-    # Filters on SIMS details never match hidden people.
-    ids = {
-        row["legacy_sevadar_id"]
-        for row in authz_client.get(LIST, params={"attendance_max": 5}).json()["items"]
-    }
-    assert 505 not in ids and 999 not in ids and 101 in ids
-    assert 505 not in {
-        row["legacy_sevadar_id"]
-        for row in authz_client.get(LIST, params={"last_tour": "none"}).json()["items"]
-    }
+    assert authz_client.get(LIST).status_code == 403
 
     authz_client.set_user(user_with(session, "nat2@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     rows = {row["legacy_sevadar_id"]: row for row in authz_client.get(LIST).json()["items"]}
@@ -577,7 +561,7 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
     )
     session.commit()
     sync(session, feed([item(1, "101", "AS")]))
-    authz_client.set_user(user_with(session, "coverage@sims.org.au", (Role.VIEWER, mel.id)))
+    authz_client.set_user(user_with(session, "coverage@sims.org.au", (Role.NATIONAL_ADMIN, None)))
 
     body = authz_client.get(COVERAGE).json()
     assert body["centre"] == {"id": mel.id, "name": "Melbourne"}
@@ -609,7 +593,9 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
     assert authz_client.get(LIST, params={"seva_category": "Spiritual"}).status_code == 422
 
 
-def test_seva_filter_does_not_reveal_out_of_scope_sevadars(authz_client, session, centres):
+def test_seva_filter_requires_national_admin_for_cross_centre_sevadars(
+    authz_client, session, centres
+):
     mel, syd = centres
     # A Sydney sevadar who filled in the Melbourne form: their seva is hidden from
     # Melbourne-scoped users, so the area filter must not reveal it either.
@@ -624,8 +610,8 @@ def test_seva_filter_does_not_reveal_out_of_scope_sevadars(authz_client, session
     params = {"seva_category": "Satsang", "seva_area": "Parking"}
 
     authz_client.set_user(user_with(session, "mel@sims.org.au", (Role.VIEWER, mel.id)))
-    assert authz_client.get(LIST).json()["total"] == 1
-    assert authz_client.get(LIST, params=params).json()["total"] == 0
+    assert authz_client.get(LIST).status_code == 403
+    assert authz_client.get(LIST, params=params).status_code == 403
 
     authz_client.set_user(user_with(session, "nat2@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     assert authz_client.get(LIST, params=params).json()["total"] == 1
@@ -649,7 +635,7 @@ def test_coverage_and_filters_agree_on_area_name_variants(authz_client, session,
     )
     session.commit()
     sync(session, feed([item(1, "999", "ZZ")]))
-    authz_client.set_user(user_with(session, "names@sims.org.au", (Role.VIEWER, mel.id)))
+    authz_client.set_user(user_with(session, "names@sims.org.au", (Role.NATIONAL_ADMIN, None)))
 
     coverage = authz_client.get(COVERAGE).json()
     assert coverage["satsang_areas"] == [
@@ -895,14 +881,9 @@ def test_gender_and_age_next_to_the_name(authz_client, session, people, centres)
     _set_person(session, people["asha"], gender=female, birth_year=this_year - 34)
     _set_person(session, people["syd"], gender=male, birth_year=this_year - 50)
 
-    # Hidden outside the caller's scope, like the name.
+    # Centre-level permission is insufficient without NATIONAL_ADMIN.
     authz_client.set_user(user_with(session, "mel2@sims.org.au", (Role.CENTRE_ADMIN, mel.id)))
-    rows = {row["legacy_sevadar_id"]: row for row in authz_client.get(LIST).json()["items"]}
-    assert (rows[505]["gender"], rows[505]["age"]) == (None, None)
-    assert rows[101]["age"] == 34
-    # ...and the age and gender filters never match the hidden person.
-    assert legacy("18_50") == [101]
-    assert by_gender("M") == [303]
+    assert authz_client.get(LIST).status_code == 403
 
 
 # ---------------------------------------------------------------------------
@@ -914,8 +895,9 @@ def test_gender_and_age_next_to_the_name(authz_client, session, people, centres)
 @pytest.mark.parametrize(
     "role, centre, expected",
     [
-        (Role.VIEWER, "MEL", 200),
-        (Role.COORDINATOR, "MEL", 200),
+        (Role.NATIONAL_ADMIN, None, 200),
+        (Role.VIEWER, "MEL", 403),
+        (Role.COORDINATOR, "MEL", 403),
         (Role.CENTRE_ADMIN, "SYD", 403),
         (Role.VIEWER, None, 403),
     ],
