@@ -2,9 +2,9 @@
 
 /**
  * Sidebar — grouped nav, active item driven by pathname, collapsible, user chip
- * footer. Nav items are filtered by the current user's permissions (an item with
- * no `perm` is always shown); empty sections are dropped. The footer shows the
- * real signed-in user and their highest role.
+ * footer. Nav items are filtered by the current user's configured permissions
+ * and roles; empty sections are dropped. The footer shows the real signed-in
+ * user and their highest role.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -24,6 +24,8 @@ interface NavItem {
   badge?: "live" | number;
   /** Permission required to see this item; omitted → always visible. */
   perm?: string | string[];
+  /** Role required in addition to the permission; omitted → any role. */
+  role?: string | string[];
 }
 
 interface NavSection {
@@ -43,7 +45,7 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
-  const { can, fullName, highestRoleLabel } = useCurrentUser();
+  const { can, hasRole, fullName, highestRoleLabel } = useCurrentUser();
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -132,6 +134,7 @@ export function Sidebar({
           label: "Tour EOIs",
           icon: "tour",
           perm: "tour_eoi.read",
+          role: "NATIONAL_ADMIN",
         },
       ],
     },
@@ -171,10 +174,13 @@ export function Sidebar({
     },
   ];
 
-  // Drop items the user lacks permission for, then drop now-empty sections.
+  // Drop items unless every configured authorization dimension passes, then
+  // drop now-empty sections. The backend independently enforces the same rule.
   const visibleNav = NAV.map((grp) => ({
     ...grp,
-    items: grp.items.filter((it) => !it.perm || can(it.perm)),
+    items: grp.items.filter(
+      (it) => (!it.perm || can(it.perm)) && (!it.role || hasRole(it.role)),
+    ),
   })).filter((grp) => grp.items.length > 0);
 
   const isActive = (href: string) => {
