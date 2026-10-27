@@ -1,7 +1,7 @@
 """Tour EOI mirror — one centre's verified tour expressions of interest.
 
 SIMS pulls these read-only from the tour-eoi service (see
-:mod:`app.services.tour_eoi_sync`, Decision 037). ``tour_eoi_submission`` is a
+:mod:`app.services.tour_eoi_sync`, Decision 038). ``tour_eoi_submission`` is a
 mirror of the remote snapshot keyed by ``remote_id``: rows are inserted/updated
 on each sync and hard-deleted once they disappear upstream. Besides what is
 needed to match a submission to a SIMS sevadar (SIMS v1 sevadar id + initials)

@@ -213,7 +213,7 @@ update_stack() {
     printf 'Keep the backup passphrase in the approved secret store.\n'
 }
 
-# Decision 037: the backend CLI decides whether a scheduled sync is enabled,
+# Decision 038: the backend CLI decides whether a scheduled sync is enabled,
 # configured and due, so the timer may call this often. It runs inside the
 # running backend container, with that container's settings and network.
 tour_eoi_sync() {

@@ -1,4 +1,4 @@
-"""Tour EOI endpoints (read-only mirror of the tour-eoi service, Decision 037).
+"""Tour EOI endpoints (read-only mirror of the tour-eoi service, Decision 038).
 
 GET  /tour-eoi/sevadars — every active sevadar of the EOI centre + every EOI, filterable
 GET  /tour-eoi/coverage — Satsang-area completion + filter catalog

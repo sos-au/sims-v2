@@ -9,6 +9,7 @@ import type {
   EventTypeOption,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 
 export type EventRecord = EventRead;
@@ -19,15 +20,16 @@ export function useEvents(
   enabled = true,
   offset = 0,
   limit = 50,
+  allCentres = false,
 ) {
   return useQuery({
     queryKey: queryKeys.events.list(centreId, includeInactive, offset, limit),
-    enabled: enabled && !!centreId,
+    enabled: enabled && centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<EventRecord[]>("/api/v1/events", {
         params: {
-          centre_id: centreId,
+          ...centreScopeParams(centreId),
           include_inactive: includeInactive,
           offset,
           limit,
@@ -129,8 +131,9 @@ function invalidateEventQueries(
   centreId: string | null,
 ) {
   queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+  // Prefix match covers active-only and include_inactive variants.
   queryClient.invalidateQueries({
-    queryKey: queryKeys.allocation.reportEvents(centreId),
+    queryKey: ["allocation-events", centreId],
   });
   queryClient.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
 }

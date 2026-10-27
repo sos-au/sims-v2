@@ -58,6 +58,7 @@ class UserRef(SQLModel):
 
 class RoleAssigneeRef(UserRef):
     username: str
+    role_labels: list[str] = []
 
 
 class UserDirectoryItem(UserRef):
@@ -1249,7 +1250,31 @@ def list_role_assignees(
     users = db.exec(
         statement.order_by(*_user_name_order()).offset(query.offset).limit(query.limit)
     ).all()
-    refs = [_role_assignee_ref(user) for user in users]
+    user_ids = [u.id for u in users]
+    now = utc_now()
+    role_rows = db.exec(
+        select(UserCentreRole.user_id, Role.label)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .where(
+            UserCentreRole.user_id.in_(user_ids),
+            UserCentreRole.revoked_at.is_(None),
+            Role.is_active == True,  # noqa: E712
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+        )
+        .order_by(Role.label)
+    ).all()
+    labels_by_user: dict[str, list[str]] = {}
+    for uid, label in role_rows:
+        labels_by_user.setdefault(uid, []).append(label)
+    refs = [
+        RoleAssigneeRef(
+            id=u.id,
+            name=" ".join(p for p in (u.first_name, u.last_name) if p).strip() or u.username,
+            username=u.username,
+            role_labels=labels_by_user.get(u.id, []),
+        )
+        for u in users
+    ]
     return refs
 
 

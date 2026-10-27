@@ -7,7 +7,7 @@ afterEach(() => cleanup());
 
 describe("BirthYearSelect", () => {
   it("offers years directly and reports the selected year", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onChange = vi.fn();
 
     render(

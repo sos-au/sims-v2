@@ -1,4 +1,4 @@
-"""Mirror tour-eoi submissions, form questions and sync runs (Decision 037).
+"""Mirror tour-eoi submissions, form questions and sync runs (Decision 038).
 
 Adds ``tour_eoi_submission``, ``tour_eoi_question`` and ``tour_eoi_sync_run``
 for the pull sync from the tour-eoi integration API, and seeds the
@@ -7,8 +7,8 @@ times are DATETIME(6) on MySQL so they round-trip exactly and re-syncing the
 same snapshot is a no-op. The signed-bundle tables from revisions 0042/0043
 are untouched.
 
-Revision ID: 0137_tour_eoi_mirror
-Revises: 0136_live_seva_centre_move_guards
+Revision ID: 0138_tour_eoi_mirror
+Revises: 0137_sangat_attendance_delete_permission
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from app.models.role_enum import permission_id
 from app.models.user import Permission, RolePermission
 from app.services.auth import seed_permissions
 
-revision = "0137_tour_eoi_mirror"
-down_revision = "0136_live_seva_centre_move_guards"
+revision = "0138_tour_eoi_mirror"
+down_revision = "0137_sangat_attendance_delete_permission"
 branch_labels = None
 depends_on = None
 

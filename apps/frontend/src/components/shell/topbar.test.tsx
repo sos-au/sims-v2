@@ -87,7 +87,7 @@ describe("Topbar search", () => {
   });
 
   it("keeps centre switching focused on names, not internal metadata", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<Topbar />);
 
     await user.click(screen.getByRole("button", { name: "Melbourne" }));
@@ -106,7 +106,7 @@ describe("Topbar search", () => {
   });
 
   it("opens with Cmd-K and navigates highlighted result", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     Object.defineProperty(window.navigator, "platform", {
       configurable: true,
       value: "MacIntel",

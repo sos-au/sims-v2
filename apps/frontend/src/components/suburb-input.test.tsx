@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe("SuburbInput", () => {
   it("selects only catalogue values and displays the derived postcode read-only", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onChange = vi.fn();
     render(
       <SuburbInput

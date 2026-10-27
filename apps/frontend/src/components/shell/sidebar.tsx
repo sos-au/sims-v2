@@ -110,6 +110,12 @@ export function Sidebar({
       section: "Seva",
       items: [
         {
+          href: "/seva",
+          label: "Seva Assignments",
+          icon: "demand",
+          perm: "sevadar.read",
+        },
+        {
           href: "/allocation",
           label: "Allocation",
           icon: "demand",
@@ -128,7 +134,7 @@ export function Sidebar({
       items: [
         {
           href: "/rotation",
-          label: "Rotation planner",
+          label: "Rotation Planner",
           icon: "rotation",
           perm: "rotation.read",
         },
@@ -139,7 +145,7 @@ export function Sidebar({
       items: [
         {
           href: "/id-cards",
-          label: "ID cards",
+          label: "ID Cards",
           icon: "id",
           perm: "id_cards.read",
         },

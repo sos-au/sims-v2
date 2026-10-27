@@ -178,7 +178,7 @@ export default function NewRotationPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · New rotation</div>
-          <h1 className="title">Create a rotation</h1>
+          <h1 className="title">Create a Rotation</h1>
           <p className="subtitle">
             Pick a category, add the sevadars, bring in waitlist sangat people,
             then start.

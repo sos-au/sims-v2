@@ -116,7 +116,7 @@ export default function InductionReportPage() {
             <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
           </Link>
           <h1 className="title" style={{ marginTop: 8 }}>
-            Induction compliance report
+            Induction Compliance Report
           </h1>
           <p className="subtitle">
             {centre?.name ?? "Centre"} — which active sevadars have completed

@@ -188,7 +188,7 @@ describe("Sangat creation form", () => {
   }, 15_000);
 
   it("lets the operator remove a staged phone-tree form before save", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -214,7 +214,7 @@ describe("Sangat creation form", () => {
   });
 
   it("creates the person in the active centre, with no centre control", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });

@@ -47,7 +47,7 @@ describe("previewPlacementFor", () => {
 
 describe("HeadshotEditor", () => {
   it("opens crop controls and submits source plus crop positions", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onUpload = vi.fn();
     if (!URL.createObjectURL) {
       Object.defineProperty(URL, "createObjectURL", {

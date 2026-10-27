@@ -19,7 +19,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine, select
 
 import app.api.routes.sangat_attendance as sangat_attendance_route
-from app.api.routes.sangat_attendance import create_sangat_attendance, update_sangat_attendance
+from app.api.routes.sangat_attendance import (
+    create_sangat_attendance,
+    delete_sangat_attendance,
+    update_sangat_attendance,
+)
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.centre import Centre
 from app.models.sangat_attendance import (
@@ -245,10 +249,26 @@ def test_update_rejects_an_event_id() -> None:
         SangatAttendanceUpdate(event_id="event-1")
 
 
+def test_create_rejects_all_zero_counts(migrated_session: Session) -> None:
+    centre = _centre(migrated_session)
+    actor = _actor(migrated_session, centre.id)
+
+    with pytest.raises(HTTPException) as error:
+        create_sangat_attendance(
+            db=migrated_session,
+            current_user=actor,
+            access=_access(centre.id),
+            body=SangatAttendanceCreate(centre_id=centre.id, attendance_date=date(2026, 8, 2)),
+        )
+
+    assert error.value.status_code == 422
+    assert "non-zero headcount" in str(error.value.detail)
+
+
 def test_create_duplicate_centre_day_returns_conflict(migrated_session: Session) -> None:
     centre = _centre(migrated_session)
     actor = _actor(migrated_session, centre.id)
-    body = SangatAttendanceCreate(centre_id=centre.id, attendance_date=date(2026, 8, 2))
+    body = SangatAttendanceCreate(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=1)
     create_sangat_attendance(
         db=migrated_session, current_user=actor, access=_access(centre.id), body=body
     )
@@ -265,8 +285,8 @@ def test_create_duplicate_centre_day_returns_conflict(migrated_session: Session)
 def test_update_duplicate_day_returns_conflict(migrated_session: Session) -> None:
     centre = _centre(migrated_session)
     actor = _actor(migrated_session, centre.id)
-    first = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2))
-    second = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 3))
+    first = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=1)
+    second = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 3), cars=2)
     migrated_session.add_all([first, second])
     migrated_session.commit()
 
@@ -285,7 +305,7 @@ def test_update_duplicate_day_returns_conflict(migrated_session: Session) -> Non
 def test_update_rejects_inactive_centre(migrated_session: Session) -> None:
     centre = _centre(migrated_session)
     centre.is_active = False
-    entry = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2))
+    entry = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=1)
     actor = _actor(migrated_session, centre.id)
     migrated_session.add(entry)
     migrated_session.commit()
@@ -301,6 +321,44 @@ def test_update_rejects_inactive_centre(migrated_session: Session) -> None:
 
     assert error.value.status_code == 422
     assert error.value.detail == "Centre is inactive"
+
+
+def test_update_rejects_clearing_all_counts(migrated_session: Session) -> None:
+    centre = _centre(migrated_session)
+    actor = _actor(migrated_session, centre.id)
+    entry = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=3)
+    migrated_session.add(entry)
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        update_sangat_attendance(
+            db=migrated_session,
+            current_user=actor,
+            access=_access(centre.id),
+            entry_id=entry.id,
+            body=SangatAttendanceUpdate(cars=0),
+        )
+
+    assert error.value.status_code == 422
+    assert "non-zero headcount" in str(error.value.detail)
+
+
+def test_delete_removes_entry(migrated_session: Session) -> None:
+    centre = _centre(migrated_session)
+    actor = _actor(migrated_session, centre.id)
+    entry = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=4)
+    migrated_session.add(entry)
+    migrated_session.commit()
+    entry_id = entry.id
+
+    delete_sangat_attendance(
+        db=migrated_session,
+        current_user=actor,
+        access=_access(centre.id, "sangat_attendance.delete"),
+        entry_id=entry_id,
+    )
+
+    assert migrated_session.get(SangatAttendance, entry_id) is None
 
 
 def test_export_has_no_event_column(migrated_session: Session, monkeypatch) -> None:

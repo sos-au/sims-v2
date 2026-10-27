@@ -220,4 +220,5 @@ jobs:
           name: sims-desktop-${{ matrix.target }}-unsigned-test
           path: dist/${{ matrix.target }}
           if-no-files-found: error
-          retention-days: 7
+          # Must match the development expires_at in scripts/desktop_common.py.
+          retention-days: 1

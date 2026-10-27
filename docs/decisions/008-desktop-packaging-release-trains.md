@@ -6,7 +6,9 @@ Owner: Lead developer
 Approvers: Product, Platform, Security, QA
 Amended by: [Decision 034](034-develop-and-release-branch-model.md) — integration,
 packaging and production now sit on `develop`, `release` and `main` rather than a
-single trunk.
+single trunk;
+[Decision 037](037-actions-artefact-retention.md) — one-day QA and development
+artefact retention, latest-only RC artefacts.
 Approval evidence: Initial-release unsigned testing exception approved 2026-07-29;
 signed packages remain mandatory before external or production release.
 

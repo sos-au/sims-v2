@@ -1730,6 +1730,88 @@
         "title": "BulkSelectionRequest",
         "type": "object"
       },
+      "BulkSevaAssignBody": {
+        "description": "Assign the same seva (event + area + role) to many sevadars, atomically.",
+        "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SevaRole",
+            "default": "SEVADAR"
+          },
+          "seva_area_id": {
+            "title": "Seva Area Id",
+            "type": "string"
+          },
+          "sevadar_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Sevadar Ids",
+            "type": "array"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "required": [
+          "event_id",
+          "seva_area_id",
+          "sevadar_ids"
+        ],
+        "title": "BulkSevaAssignBody",
+        "type": "object"
+      },
+      "BulkSevaFinishBody": {
+        "description": "Finish (close) many seva assignments with a shared end date, atomically.",
+        "properties": {
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "seva_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Seva Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "seva_ids",
+          "end_date"
+        ],
+        "title": "BulkSevaFinishBody",
+        "type": "object"
+      },
       "CallerRef": {
         "properties": {
           "id": {
@@ -8374,6 +8456,14 @@
             "title": "Name",
             "type": "string"
           },
+          "role_labels": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Role Labels",
+            "type": "array"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -10904,6 +10994,230 @@
         "title": "SevaAreaUpdate",
         "type": "object"
       },
+      "SevaAssignmentListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SevaAssignmentRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "SevaAssignmentListResponse",
+        "type": "object"
+      },
+      "SevaAssignmentRow": {
+        "description": "One row of the Seva Assignments changelist.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "centre_name": {
+            "title": "Centre Name",
+            "type": "string"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Name"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "seva_area_id": {
+            "title": "Seva Area Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "sevadar_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Ref"
+          },
+          "simsv1_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Card Id"
+          },
+          "simsv1_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simsv1 Sevadar Id"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          }
+        },
+        "required": [
+          "id",
+          "sevadar_id",
+          "centre_id",
+          "centre_name",
+          "seva_area_id",
+          "role",
+          "status",
+          "event_id"
+        ],
+        "title": "SevaAssignmentRow",
+        "type": "object"
+      },
       "SevaCreateBody": {
         "description": "Create body \u2014 Spec 06 requires an explicit Event (no auto-pick by name).",
         "properties": {
@@ -12052,6 +12366,17 @@
             ],
             "title": "Age"
           },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
           "months": {
             "additionalProperties": {
               "type": "integer"
@@ -12063,6 +12388,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           },
           "sessions": {
             "title": "Sessions",
@@ -25686,6 +26022,39 @@
       }
     },
     "/api/v1/sangat-attendance/{entry_id}": {
+      "delete": {
+        "operationId": "delete_sangat_attendance_api_v1_sangat_attendance__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sangat Attendance",
+        "tags": [
+          "sangat-attendance"
+        ]
+      },
       "patch": {
         "operationId": "update_sangat_attendance_api_v1_sangat_attendance__entry_id__patch",
         "parameters": [
@@ -26160,6 +26529,180 @@
         "summary": "Assign Family",
         "tags": [
           "sangat"
+        ]
+      }
+    },
+    "/api/v1/seva": {
+      "get": {
+        "description": "Paged seva assignment changelist across sevadars (legacy Seva page).",
+        "operationId": "list_seva_assignments_api_v1_seva_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SevaStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SevaRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_area_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Area Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SevaAssignmentListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Seva Assignments",
+        "tags": [
+          "seva"
         ]
       }
     },
@@ -26659,6 +27202,98 @@
         ]
       }
     },
+    "/api/v1/seva/bulk-assign": {
+      "post": {
+        "description": "Assign the same seva to many sevadars \u2014 all-or-nothing.\n\nLegacy admin semantics: every sevadar is validated before any row is\nwritten, then one commit persists (or rolls back) the whole batch.",
+        "operationId": "bulk_assign_seva_api_v1_seva_bulk_assign_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSevaAssignBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SevaRecord"
+                  },
+                  "title": "Response Bulk Assign Seva Api V1 Seva Bulk Assign Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Assign Seva",
+        "tags": [
+          "seva"
+        ]
+      }
+    },
+    "/api/v1/seva/bulk-finish": {
+      "post": {
+        "description": "Finish (close) many seva with a shared end date \u2014 all-or-nothing.",
+        "operationId": "bulk_finish_seva_api_v1_seva_bulk_finish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSevaFinishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SevaRecord"
+                  },
+                  "title": "Response Bulk Finish Seva Api V1 Seva Bulk Finish Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Finish Seva",
+        "tags": [
+          "seva"
+        ]
+      }
+    },
     "/api/v1/seva/export": {
       "get": {
         "description": "Export seva assignments matching filters (Spec 10 EXP-05).\n\nDistinct from RPT-04: includes CLOSED/INACTIVE; no certificate columns.",
@@ -26779,6 +27414,23 @@
                 }
               ],
               "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
             }
           },
           {

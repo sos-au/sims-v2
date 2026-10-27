@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.paths import ENV_FILE, FROZEN, LOCAL_DIR, MEDIA_DIR
+from app.core.paths import ENV_FILES, FROZEN, LOCAL_DIR, MEDIA_DIR
 
 # ---------------------------------------------------------------------------
 # Tour EOI integration — fixed behaviour (module constants, NOT settings).
@@ -37,7 +37,7 @@ _TRUE_VALUES = frozenset({"1", "true", "yes"})
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(ENV_FILE),
+        env_file=tuple(str(path) for path in ENV_FILES),
         extra="ignore",
     )
     # Database
@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     # Deletion safety window for attendance recorded against physical cards.
     CARD_ATTENDANCE_WINDOW_DAYS: int = 90
 
-    # Tour EOI integration (Decision 037). Read through the safe-conversion
+    # Tour EOI integration (Decision 038). Read through the safe-conversion
     # properties below, so a malformed value disables the feature instead of
     # crashing startup. The key is a bearer token ("teoi_" + 32-128 urlsafe
     # chars) — never log it or put it in a URL.

@@ -14,12 +14,18 @@ import type { SangatAttendanceRecord } from "@/lib/api-types";
 const useSangatAttendance = vi.fn();
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
+const deleteMutate = vi.fn();
 const downloadSangatAttendanceCsv = vi.fn();
 
 vi.mock("@/lib/sangat-attendance-api", () => ({
   useSangatAttendance: (...args: unknown[]) => useSangatAttendance(...args),
   useCreateSangatAttendance: () => ({ mutate: createMutate, isPending: false }),
   useUpdateSangatAttendance: () => ({ mutate: updateMutate, isPending: false }),
+  useDeleteSangatAttendance: () => ({
+    mutate: deleteMutate,
+    mutateAsync: (...args: unknown[]) => deleteMutate(...args),
+    isPending: false,
+  }),
   downloadSangatAttendanceCsv: (...args: unknown[]) =>
     downloadSangatAttendanceCsv(...args),
 }));
@@ -28,7 +34,14 @@ vi.mock("@/lib/feedback", () => ({
   feedback: { success: vi.fn(), error: vi.fn() },
 }));
 
-const currentCentre = {
+type TestCentre = { id: string; name: string; timezone: string };
+
+const currentCentre: {
+  centre: TestCentre | null;
+  centreId: string | null;
+  isAllCentres: boolean;
+  centres: TestCentre[];
+} = {
   centre: {
     id: "centre-1",
     name: "Melbourne",
@@ -85,6 +98,7 @@ beforeEach(() => {
     timezone: "Australia/Melbourne",
   };
   currentCentre.centreId = "centre-1";
+  currentCentre.isAllCentres = false;
   currentCentre.centres = [currentCentre.centre];
   useSangatAttendance.mockReturnValue({
     data: { total: 0, items: [] },
@@ -99,10 +113,21 @@ afterEach(() => {
 });
 
 describe("Sangat attendance form", () => {
-  it("does not render an event control and keeps recording available", () => {
+  it("does not render an event control and keeps recording disabled until a count is entered", () => {
     render(<SangatAttendancePage />);
 
     expect(screen.queryByLabelText("Event")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Record attendance/ }),
+    ).toBeDisabled();
+  });
+
+  it("enables recording once at least one headcount is non-zero", () => {
+    render(<SangatAttendancePage />);
+
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
+      target: { value: "1" },
+    });
     expect(
       screen.getByRole("button", { name: /Record attendance/ }),
     ).toBeEnabled();
@@ -130,7 +155,7 @@ describe("Sangat attendance form", () => {
   });
 
   it("submits centre, date and counts without event_id", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SangatAttendancePage />);
 
     fireEvent.change(screen.getByLabelText("Date"), {
@@ -170,7 +195,7 @@ describe("Sangat attendance form", () => {
   });
 
   it("does not restore an event field when editing", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSangatAttendance.mockReturnValue({
       data: { total: 1, items: [record()] },
       isLoading: false,
@@ -184,7 +209,7 @@ describe("Sangat attendance form", () => {
   });
 
   it("clears draft after a successful recording", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     createMutate.mockImplementation((_body, options) => options?.onSuccess?.());
     render(<SangatAttendancePage />);
 
@@ -261,7 +286,7 @@ describe("Sangat attendance entries", () => {
   });
 
   it("saves an edited entry", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSangatAttendance.mockReturnValue({
       data: { total: 1, items: [record()] },
       isLoading: false,
@@ -283,7 +308,7 @@ describe("Sangat attendance entries", () => {
   });
 
   it("keeps newer edits when an earlier update succeeds", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let completeRequest: (() => void) | undefined;
     useSangatAttendance.mockReturnValue({
       data: { total: 1, items: [record()] },
@@ -308,7 +333,7 @@ describe("Sangat attendance entries", () => {
   });
 
   it("ignores update success after editor unmounts", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const callbacks: {
       onSuccess?: () => void;
       onError?: () => void;
@@ -341,7 +366,7 @@ describe("Sangat attendance entries", () => {
   });
 
   it("rejects a future date on an edited entry", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSangatAttendance.mockReturnValue({
       data: { total: 1, items: [record()] },
       isLoading: false,
@@ -362,7 +387,7 @@ describe("Sangat attendance entries", () => {
   });
 
   it("requests the next bounded history page", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSangatAttendance.mockReturnValue({
       data: { total: 101, items: [record()] },
       isLoading: false,
@@ -387,9 +412,79 @@ describe("Sangat attendance entries", () => {
   });
 });
 
+describe("Sangat attendance with All centres", () => {
+  function selectAllCentres() {
+    currentCentre.centre = null;
+    currentCentre.centreId = null;
+    currentCentre.isAllCentres = true;
+  }
+
+  // Issue 277: "All" restored from localStorage made the page re-render forever.
+  it("renders and pages history when All is selected", async () => {
+    const user = userEvent.setup({ delay: null });
+    selectAllCentres();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 101, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    render(<SangatAttendancePage />);
+
+    expect(
+      screen.getByRole("heading", { name: "Sangat Attendance" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    await waitFor(() =>
+      expect(useSangatAttendance).toHaveBeenLastCalledWith(
+        null,
+        undefined,
+        undefined,
+        100,
+        100,
+        true,
+      ),
+    );
+    expect(screen.getByText("Older entries")).toBeInTheDocument();
+  });
+
+  it("survives switching between a centre and All", () => {
+    const { rerender } = render(<SangatAttendancePage />);
+
+    selectAllCentres();
+    rerender(<SangatAttendancePage />);
+    expect(useSangatAttendance).toHaveBeenLastCalledWith(
+      null,
+      undefined,
+      undefined,
+      0,
+      100,
+      true,
+    );
+
+    currentCentre.centre = {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    };
+    currentCentre.centreId = "centre-1";
+    currentCentre.isAllCentres = false;
+    rerender(<SangatAttendancePage />);
+    expect(useSangatAttendance).toHaveBeenLastCalledWith(
+      "centre-1",
+      undefined,
+      undefined,
+      0,
+      100,
+      false,
+    );
+    expect(screen.getByText("Melbourne")).toBeInTheDocument();
+  });
+});
+
 describe("Sangat attendance export", () => {
   it("downloads the selected date range", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     downloadSangatAttendanceCsv.mockResolvedValue(undefined);
     render(<SangatAttendancePage />);
 
@@ -409,7 +504,7 @@ describe("Sangat attendance export", () => {
   });
 
   it("downloads active centre history", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     downloadSangatAttendanceCsv.mockResolvedValue(undefined);
     render(<SangatAttendancePage />);
 
@@ -423,7 +518,7 @@ describe("Sangat attendance export", () => {
   });
 
   it("shows backend export errors", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     downloadSangatAttendanceCsv.mockRejectedValue({
       response: {
         data: new Blob([

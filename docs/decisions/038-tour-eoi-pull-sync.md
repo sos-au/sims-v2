@@ -1,4 +1,4 @@
-# Decision 037: Pull tour EOIs from the tour EOI system
+# Decision 038: Pull tour EOIs from the tour EOI system
 
 Status: Accepted
 Date: 2026-10-18

@@ -46,7 +46,7 @@ function draftFromEvent(event: EventRecord): EventDraft {
 }
 
 export default function EventsPage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, centres, isAllCentres } = useCentre();
   const {
     can,
     canInCentre,
@@ -61,10 +61,11 @@ export default function EventsPage() {
   const { data: eventTypes = [] } = useEventTypes(
     canInCentre("event.read", centreId),
   );
+  const scopeKey = isAllCentres ? "__all__" : centreId;
   const [pagination, setPagination] = React.useState<{
-    centreId: string | null;
+    scopeKey: string | null;
     page: number;
-  }>({ centreId: null, page: 0 });
+  }>({ scopeKey: null, page: 0 });
   const [draft, setDraft] = React.useState<EventDraft>(emptyDraft);
   const [editingEventId, setEditingEventId] = React.useState<string | null>(
     null,
@@ -76,22 +77,42 @@ export default function EventsPage() {
     id: string;
     name: string;
   } | null>(null);
-  const page = pagination.centreId === centreId ? pagination.page : 0;
-  const isEditing = editingEventId !== null && editingCentreId === centreId;
+  const page = pagination.scopeKey === scopeKey ? pagination.page : 0;
+  const isEditing =
+    editingEventId !== null && (isAllCentres || editingCentreId === centreId);
   const formDraft = editingEventId !== null && !isEditing ? emptyDraft : draft;
 
   const canRead = canInCentre("event.read", centreId);
   const canWrite = canInCentre("event.write", centreId);
+  const canWriteEditing = canInCentre("event.write", editingCentreId);
+  const showEditor = isEditing
+    ? canWriteEditing
+    : Boolean(centreId) && canWrite;
+  const centreNameById = React.useMemo(
+    () => new Map(centres.map((c) => [c.id, c.name])),
+    [centres],
+  );
   const eventsQuery = useEvents(
     centreId,
     true,
     canRead,
     page * PAGE_SIZE,
     PAGE_SIZE,
+    isAllCentres,
   );
   const createEvent = useCreateEvent(centreId);
   const updateEvent = useUpdateEvent(centreId);
   const events = eventsQuery.data ?? [];
+
+  // Reset the editor when the centre switcher scope changes (render-time
+  // adjust — avoids cascading setState-in-effect lint).
+  const [editorScopeKey, setEditorScopeKey] = React.useState(scopeKey);
+  if (editorScopeKey !== scopeKey) {
+    setEditorScopeKey(scopeKey);
+    setEditingEventId(null);
+    setEditingCentreId(null);
+    setDraft(emptyDraft);
+  }
 
   if (meLoading) return null;
 
@@ -124,13 +145,13 @@ export default function EventsPage() {
 
   function startEditing(event: EventRecord) {
     setEditingEventId(event.id);
-    setEditingCentreId(centreId);
+    setEditingCentreId(event.centre_id);
     setDraft(draftFromEvent(event));
   }
 
   async function saveEvent(event: React.FormEvent) {
     event.preventDefault();
-    if (!centreId || !formDraft.name.trim() || !formDraft.eventTypeId) {
+    if (!formDraft.name.trim() || !formDraft.eventTypeId) {
       feedback.error("Enter event name and type");
       return;
     }
@@ -155,6 +176,10 @@ export default function EventsPage() {
         await updateEvent.mutateAsync({ eventId: editingEventId, body });
         feedback.success("Event updated");
       } else {
+        if (!centreId) {
+          feedback.error("Select a centre before scheduling an event");
+          return;
+        }
         await createEvent.mutateAsync({ centre_id: centreId, ...body });
         feedback.success("Event created");
       }
@@ -220,8 +245,11 @@ export default function EventsPage() {
           <div className="eyebrow">Admin</div>
           <h1 className="title">Events</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Scheduled events for {centre?.name ?? "the selected centre"}. Active
-            events feed attendance and seva planning.
+            Scheduled events for{" "}
+            {isAllCentres
+              ? "all centres you can access"
+              : (centre?.name ?? "the selected centre")}
+            . Active events feed attendance and seva planning.
           </p>
         </div>
       </div>
@@ -285,7 +313,14 @@ export default function EventsPage() {
         </section>
       )}
 
-      {canWrite && (
+      {isAllCentres && !isEditing && (
+        <p className="faint" style={{ marginBottom: 16, fontSize: 13 }}>
+          Select a centre in the switcher to schedule a new event. You can still
+          edit or activate events from the list below.
+        </p>
+      )}
+
+      {showEditor && (
         <>
           <form
             onSubmit={saveEvent}
@@ -401,9 +436,11 @@ export default function EventsPage() {
           <div className="card card-pad" style={{ textAlign: "center" }}>
             <p style={{ fontWeight: 700 }}>No events</p>
             <p className="faint" style={{ marginTop: 4 }}>
-              {canWrite
-                ? "Schedule the first event above."
-                : "No events are scheduled for this centre."}
+              {isAllCentres
+                ? "No events are scheduled in centres you can access."
+                : canWrite
+                  ? "Schedule the first event above."
+                  : "No events are scheduled for this centre."}
             </p>
           </div>
         )}
@@ -412,62 +449,74 @@ export default function EventsPage() {
           <table className="tbl">
             <thead>
               <tr>
+                {isAllCentres && <th>Centre</th>}
                 <th>Event</th>
                 <th>Type</th>
                 <th>Schedule</th>
                 <th>Status</th>
-                {canWrite && <th />}
+                {(canWrite || isAllCentres) && <th />}
               </tr>
             </thead>
             <tbody>
-              {events.map((event) => (
-                <tr key={event.id}>
-                  <td>
-                    <div style={{ fontWeight: 700, color: "var(--ink)" }}>
-                      {event.name}
-                    </div>
-                    {event.notes && (
-                      <div className="faint" style={{ marginTop: 3 }}>
-                        {event.notes}
-                      </div>
+              {events.map((event) => {
+                const rowCanWrite = canInCentre("event.write", event.centre_id);
+                return (
+                  <tr key={event.id}>
+                    {isAllCentres && (
+                      <td>
+                        {centreNameById.get(event.centre_id) ?? "Unknown"}
+                      </td>
                     )}
-                  </td>
-                  <td>
-                    {eventTypes.find((type) => type.id === event.event_type_id)
-                      ?.name ?? "Unknown type"}
-                  </td>
-                  <td className="tnum">{formatSchedule(event)}</td>
-                  <td>
-                    <Badge kind={event.is_active ? "ok" : "gray"}>
-                      {event.is_active ? "Active" : "Inactive"}
-                    </Badge>
-                  </td>
-                  {canWrite && (
                     <td>
-                      <div
-                        className="row"
-                        style={{ gap: 4, justifyContent: "flex-end" }}
-                      >
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          type="button"
-                          onClick={() => startEditing(event)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          type="button"
-                          onClick={() => toggleActive(event)}
-                          disabled={updateEvent.isPending}
-                        >
-                          {event.is_active ? "Deactivate" : "Activate"}
-                        </button>
+                      <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                        {event.name}
                       </div>
+                      {event.notes && (
+                        <div className="faint" style={{ marginTop: 3 }}>
+                          {event.notes}
+                        </div>
+                      )}
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td>
+                      {eventTypes.find(
+                        (type) => type.id === event.event_type_id,
+                      )?.name ?? "Unknown type"}
+                    </td>
+                    <td className="tnum">{formatSchedule(event)}</td>
+                    <td>
+                      <Badge kind={event.is_active ? "ok" : "gray"}>
+                        {event.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                    </td>
+                    {(canWrite || isAllCentres) && (
+                      <td>
+                        {rowCanWrite ? (
+                          <div
+                            className="row"
+                            style={{ gap: 4, justifyContent: "flex-end" }}
+                          >
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              type="button"
+                              onClick={() => startEditing(event)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              type="button"
+                              onClick={() => toggleActive(event)}
+                              disabled={updateEvent.isPending}
+                            >
+                              {event.is_active ? "Deactivate" : "Activate"}
+                            </button>
+                          </div>
+                        ) : null}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -482,7 +531,10 @@ export default function EventsPage() {
             type="button"
             disabled={page === 0}
             onClick={() =>
-              setPagination({ centreId, page: Math.max(0, page - 1) })
+              setPagination({
+                scopeKey,
+                page: Math.max(0, page - 1),
+              })
             }
           >
             Previous
@@ -494,7 +546,7 @@ export default function EventsPage() {
             className="btn btn-ghost btn-sm"
             type="button"
             disabled={events.length < PAGE_SIZE}
-            onClick={() => setPagination({ centreId, page: page + 1 })}
+            onClick={() => setPagination({ scopeKey, page: page + 1 })}
           >
             Next
           </button>

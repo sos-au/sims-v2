@@ -240,7 +240,7 @@ describe("SevaAreasPage", () => {
       .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>
         callbacks.onSuccess?.(),
       );
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await user.type(screen.getByPlaceholderText("e.g. Langar"), "New area");
     await user.selectOptions(screen.getByLabelText("Event type"), "et-regs");
@@ -264,7 +264,7 @@ describe("SevaAreasPage", () => {
       .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>
         callbacks.onSuccess?.(),
       );
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await user.click(screen.getByRole("button", { name: "Expand" }));
     const parentSelect = screen.getByRole("combobox", {

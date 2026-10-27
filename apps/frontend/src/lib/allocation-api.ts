@@ -95,14 +95,22 @@ export async function downloadAllocationCsv(
   });
 }
 
-export function useReportEvents(centreId: string | null, allCentres = false) {
+export function useReportEvents(
+  centreId: string | null,
+  allCentres = false,
+  includeInactive = false,
+) {
   return useQuery({
-    queryKey: queryKeys.allocation.reportEvents(centreId),
+    queryKey: queryKeys.allocation.reportEvents(centreId, includeInactive),
     enabled: centreScopeEnabled(centreId, allCentres),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ReportEvent[]>("/api/v1/events", {
-        params: { ...centreScopeParams(centreId), limit: 500 },
+        params: {
+          ...centreScopeParams(centreId),
+          include_inactive: includeInactive,
+          limit: 500,
+        },
       });
       return data;
     },

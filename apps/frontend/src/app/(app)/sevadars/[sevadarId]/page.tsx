@@ -205,6 +205,8 @@ export default function SevadarProfilePage() {
     ? search.get("fromLabel") || "Back"
     : "All sevadars";
 
+  const [photoOpen, setPhotoOpen] = React.useState(false);
+
   // Profile photo belongs to Sevadar workflow; storage resolves through linked Sangat.
   const uploadPhoto = useUploadSevadarPhoto(s?.id ?? "");
   const onPhotoUpload = (selection: HeadshotSelection) => {
@@ -278,30 +280,32 @@ export default function SevadarProfilePage() {
             className="row sevadar-profile-hero-row"
             style={{ gap: 18, paddingBottom: 20, alignItems: "flex-start" }}
           >
-            <HeadshotEditor
-              name={name}
-              onUpload={onPhotoUpload}
-              disabled={uploadPhoto.isPending}
-              style={{
-                position: "relative",
-                border: "none",
-                padding: 0,
-                background: "none",
-                cursor: "pointer",
-                borderRadius: 14,
-                flexShrink: 0,
-              }}
-            >
-              <Avatar
+            <div style={{ position: "relative", flexShrink: 0 }}>
+              <button
+                type="button"
+                aria-label={s.photo_url ? "View photo full size" : undefined}
+                onClick={() => s.photo_url && setPhotoOpen(true)}
+                style={{
+                  border: "none",
+                  padding: 0,
+                  background: "none",
+                  cursor: s.photo_url ? "zoom-in" : "default",
+                  borderRadius: 14,
+                  display: "block",
+                }}
+              >
+                <Avatar
+                  name={name}
+                  size={84}
+                  square
+                  src={fileUrl(s.photo_url)}
+                  tone="brand"
+                />
+              </button>
+              <HeadshotEditor
                 name={name}
-                size={84}
-                square
-                src={fileUrl(s.photo_url)}
-                tone="brand"
-              />
-              <span
-                className="sevadar-profile-upload"
-                aria-hidden
+                onUpload={onPhotoUpload}
+                disabled={uploadPhoto.isPending}
                 style={{
                   position: "absolute",
                   right: -4,
@@ -315,11 +319,13 @@ export default function SevadarProfilePage() {
                   placeItems: "center",
                   boxShadow: "var(--shadow-sm)",
                   border: "1px solid var(--line)",
+                  cursor: "pointer",
+                  padding: 0,
                 }}
               >
                 <Icon name="upload" style={{ width: 13, height: 13 }} />
-              </span>
-            </HeadshotEditor>
+              </HeadshotEditor>
+            </div>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
                 <h1 className="sevadar-profile-name">{name}</h1>
@@ -524,6 +530,66 @@ export default function SevadarProfilePage() {
         onOpenChange={setShowDelete}
         onComplete={() => router.push(`/sangat/${s.sangat_id}`)}
       />
+
+      {photoOpen && s.photo_url && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo full size"
+          onClick={() => setPhotoOpen(false)}
+          onKeyDown={(e) => e.key === "Escape" && setPhotoOpen(false)}
+          tabIndex={-1}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            background: "rgba(0,0,0,0.75)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ position: "relative", maxWidth: "90vw", maxHeight: "90vh" }}
+          >
+            <button
+              type="button"
+              aria-label="Close photo"
+              onClick={() => setPhotoOpen(false)}
+              style={{
+                position: "absolute",
+                top: -12,
+                right: -12,
+                width: 32,
+                height: 32,
+                borderRadius: "50%",
+                background: "var(--surface)",
+                border: "1px solid var(--line)",
+                cursor: "pointer",
+                display: "grid",
+                placeItems: "center",
+                boxShadow: "var(--shadow-sm)",
+                zIndex: 1,
+              }}
+            >
+              <Icon name="x" style={{ width: 14, height: 14 }} />
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={fileUrl(s.photo_url)}
+              alt={name}
+              style={{
+                display: "block",
+                maxWidth: "90vw",
+                maxHeight: "85vh",
+                borderRadius: 12,
+                objectFit: "contain",
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1131,19 +1197,19 @@ function CertsLangs({
                 <div style={{ flex: 1 }} />
                 <button
                   type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={addCertificate}
+                  disabled={update.isPending || uploadEvidence.isPending}
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setDraft(null)}
                   disabled={update.isPending || uploadEvidence.isPending}
                 >
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={addCertificate}
-                  disabled={update.isPending || uploadEvidence.isPending}
-                >
-                  Add
                 </button>
               </div>
             </div>
@@ -1923,12 +1989,13 @@ function Attendance({
       title="Attendance"
       headingClassName="sevadar-attendance-heading"
       action={
-        <div className="seg sevadar-attendance-range-controls">
+        <div className="seg sevadar-attendance-range-controls" style={{ fontSize: 12.5 }}>
           {PRESETS.map((p) => (
             <button
               key={p.key}
               className={preset === p.key ? "on" : ""}
               onClick={() => setPreset(p.key)}
+              style={{ padding: "0 8px" }}
             >
               {p.label}
             </button>

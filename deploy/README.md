@@ -56,7 +56,7 @@ publishing or an Internet-facing firewall exception.
 The application is intended for LAN operation without a hosted application
 service. Its only outbound runtime call is the optional, read-only tour EOI
 pull sync described in section 10 and
-[Decision 037](../docs/decisions/037-tour-eoi-pull-sync.md). Caddy owns certificate issuance and renewal through Cloudflare DNS-01,
+[Decision 038](../docs/decisions/038-tour-eoi-pull-sync.md). Caddy owns certificate issuance and renewal through Cloudflare DNS-01,
 with persistent certificate data and configuration volumes. Use
 `deploy/setup-host.sh ingress bootstrap staging|production` for a controlled
 first issuance. Do not run that connected operation on a fully disconnected
@@ -397,7 +397,7 @@ hand.
 
 The Tour EOIs page mirrors one location's tour EOI submissions, answers and
 questions from the tour EOI system. Under
-[Decision 037](../docs/decisions/037-tour-eoi-pull-sync.md) the backend makes one
+[Decision 038](../docs/decisions/038-tour-eoi-pull-sync.md) the backend makes one
 read-only HTTPS `GET` to the tour EOI integration API for the configured
 location, authenticated with an API key. It makes no other Internet call. A
 failed or partial fetch changes nothing: the last mirror stays in place and the

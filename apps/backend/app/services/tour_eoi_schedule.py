@@ -2,7 +2,7 @@
 
 SIMS v2 has no in-process scheduler: a systemd timer runs
 ``python -m app.cli tour-eoi-sync`` every few minutes and the command decides,
-from the run history alone, whether a sync is due (Decision 037). "Due" means
+from the run history alone, whether a sync is due (Decision 038). "Due" means
 no success within the configured interval and — after failures — no attempt
 within an exponential backoff (30, 60, 120 … minutes, capped at the interval).
 Because the decision is read from ``tour_eoi_sync_run`` each time, a frequent

@@ -2011,7 +2011,7 @@ firewall_install() {
         firewall_abort "unable to build firewall Caddy egress rule"
         return 1
     fi
-    # Decision 037: the backend's one outbound call is HTTPS to the tour EOI
+    # Decision 038: the backend's one outbound call is HTTPS to the tour EOI
     # integration API, and only when that integration is configured.
     if [[ -n "$SIMS_TOUR_EOI_API_URL" ]] && ! iptables -A "$replacement" -p tcp -s "$SIMS_BACKEND_IP" --dport 443 -j ACCEPT; then
         iptables -F "$replacement" || true

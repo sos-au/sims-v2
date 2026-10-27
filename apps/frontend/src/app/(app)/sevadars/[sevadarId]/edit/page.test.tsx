@@ -192,7 +192,7 @@ describe("Sevadar edit status errors", () => {
 
 describe("Sevadar edit certificate scan", () => {
   it("uses the standard upload action label for a new certificate", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mocks.useCertTypeCatalog.mockReturnValue({
       data: [{ id: "cert-type-1", name: "First Aid" }],
       isLoading: false,
@@ -238,7 +238,7 @@ describe("Sevadar edit centre change", () => {
     screen.getByText("Centre").closest("label") as HTMLLabelElement;
 
   it("shows the current centre read-only until a change is requested", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<EditSevadarPage />);
 
     expect(centreField().querySelector("input")).toHaveValue("Melbourne");
@@ -249,7 +249,7 @@ describe("Sevadar edit centre change", () => {
   });
 
   it("sends the chosen centre so the move reaches the shared service", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<EditSevadarPage />);
 
     await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
@@ -265,7 +265,7 @@ describe("Sevadar edit centre change", () => {
   });
 
   it("sends no centre while the tick-box is clear", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<EditSevadarPage />);
 
     await user.click(screen.getByRole("button", { name: "Save changes" }));

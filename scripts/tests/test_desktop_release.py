@@ -299,9 +299,18 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
             self.assertIn('set "HOSTNAME=127.0.0.1"', start)
+            # The card origin comes from sims-config.env, so a launcher value
+            # would override every state's configured origin.
+            self.assertNotIn("PUBLIC_APP_ORIGIN", start)
             self.assertIn(
-                "PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start
+                'copy /Y "%~dp0backend\\sims-config.env" '
+                '"%SIMS_DATA_DIR%\\sims-config.env"',
+                start,
             )
+            self.assertLess(
+                start.index('mkdir "%SIMS_DATA_DIR%"'), start.index("sims-config.env")
+            )
+            self.assertLess(start.index("sims-config.env"), start.index("BACKEND_EXE"))
             self.assertIn(":assert_process", start)
             self.assertIn('start "" "http://localhost:', start)
             self.assertIn("--checkpoint", stop)
@@ -317,9 +326,14 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("export SIMS_FRONTEND_PORT=3000", mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
             self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
+            self.assertNotIn("PUBLIC_APP_ORIGIN", mac_start)
             self.assertIn(
-                'export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"',
+                'cp "$ROOT/backend/sims-config.env" "$SIMS_DATA_DIR/sims-config.env"',
                 mac_start,
+            )
+            self.assertLess(
+                mac_start.index('mkdir -p "$SIMS_DATA_DIR/logs"'),
+                mac_start.index("sims-config.env"),
             )
             self.assertIn("log-wrapper.js", start)
             self.assertIn("log-wrapper.js", mac_start)
@@ -504,7 +518,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     "version": "0.1.0",
                     "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
                     "created_at": created.isoformat().replace("+00:00", "Z"),
-                    "expires_at": (created + timedelta(days=7))
+                    "expires_at": (created + timedelta(days=1))
                     .isoformat()
                     .replace("+00:00", "Z"),
                     "package_root": package.name,

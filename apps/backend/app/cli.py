@@ -446,7 +446,7 @@ def _run_tour_eoi_sync(db: Session, *, force: bool) -> str:
     """Run the tour EOI sync when it is enabled, configured and due (or forced).
 
     Returns the one-line outcome. A FAILED run is recorded like any other run
-    and is not a command failure (Decision 037: the timer just tries again).
+    and is not a command failure (Decision 038: the timer just tries again).
     """
     if not settings.tour_eoi_configured:
         return "tour-eoi sync: skipped (integration is not configured)"

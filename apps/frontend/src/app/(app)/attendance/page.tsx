@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { normalizeApiError } from "@/lib/api-error";
+import { fileUrl } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
@@ -43,6 +44,14 @@ import {
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 const PAGE_SIZE = 20;
+
+function fmtPhone(p?: string | null) {
+  if (!p) return "";
+  const d = p.replace(/\s/g, "");
+  if (/^04\d{8}$/.test(d))
+    return d.slice(0, 4) + " " + d.slice(4, 7) + " " + d.slice(7);
+  return p;
+}
 
 const MONTHS = [
   "Jan",
@@ -388,7 +397,7 @@ export default function AttendancePage() {
           Search Attendance
         </h2>
         <div className="list-toolbar">
-          <div className="searchbar list-toolbar-search">
+          <div className="searchbar list-toolbar-search" style={{ maxWidth: 180 }}>
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -442,13 +451,13 @@ export default function AttendancePage() {
               </option>
             ))}
           </select>
-          <div className="seg">
+          <div className="seg" style={{ fontSize: 12.5 }}>
             {PRESETS.map((p) => (
               <button
                 key={p.key}
                 className={preset === p.key ? "on" : ""}
                 onClick={() => setPreset(p.key)}
-                style={{ flex: "1 1 0" }}
+                style={{ flex: "1 1 0", padding: "0 8px" }}
               >
                 {p.label}
               </button>
@@ -504,6 +513,7 @@ export default function AttendancePage() {
           <thead>
             <tr>
               <th>Sevadar</th>
+              <th>Phone</th>
               <th>Age</th>
               <th>Seva area</th>
               <th>{periodLabel}</th>
@@ -514,14 +524,14 @@ export default function AttendancePage() {
           <tbody>
             {isLoading && (
               <tr style={{ cursor: "default" }}>
-                <td colSpan={6} className="faint" style={{ padding: 16 }}>
+                <td colSpan={7} className="faint" style={{ padding: 16 }}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr style={{ cursor: "default" }}>
-                <td colSpan={6} className="faint" style={{ padding: 16 }}>
+                <td colSpan={7} className="faint" style={{ padding: 16 }}>
                   No attendance in this period.
                 </td>
               </tr>
@@ -636,8 +646,8 @@ function SevadarRow({
   return (
     <tr style={{ cursor: "default" }}>
       <td>
-        <div className="row" style={{ gap: 10 }}>
-          <Avatar name={row.name} size={30} />
+        <div className="row" style={{ gap: 11 }}>
+          <Avatar name={row.name} size={36} src={fileUrl(row.photo_url)} />
           <Link
             href={`/sevadars/${row.sevadar_id}?tab=Attendance`}
             style={{ fontWeight: 600 }}
@@ -645,6 +655,27 @@ function SevadarRow({
             {row.name}
           </Link>
         </div>
+      </td>
+      <td>
+        <span
+          className="row"
+          style={{
+            gap: 7,
+            fontSize: 13,
+            fontWeight: 600,
+            color: "var(--ink-soft)",
+          }}
+        >
+          <Icon
+            name="phone"
+            style={{
+              width: 14,
+              height: 14,
+              color: "var(--ink-faint)",
+            }}
+          />
+          {fmtPhone(row.mobile) || "—"}
+        </span>
       </td>
       <td className="tnum" style={{ color: "var(--ink-soft)" }}>
         {row.age ?? "—"}

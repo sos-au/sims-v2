@@ -209,7 +209,7 @@ describe("initialSelection", () => {
 
 describe("SevaDialog add mode — explicit Event", () => {
   it("requires an Event before offering taxonomy for that event type", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderDialog();
 
     expect(screen.getByRole("heading", { name: "Add seva" })).toBeVisible();
@@ -237,7 +237,7 @@ describe("SevaDialog add mode — explicit Event", () => {
   });
 
   it("posts the selected event_id with the leaf on save", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderDialog();
 
     const selects = screen.getAllByRole("combobox");
@@ -358,7 +358,7 @@ describe("Seva dialog Master Tour category", () => {
     ).map((o) => o.text);
 
   it("offers the Master Tour category for a Master Tour event", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSevaAreaFullTree.mockReturnValue({ data: masterTourTree });
     renderDialog();
 
@@ -371,7 +371,7 @@ describe("Seva dialog Master Tour category", () => {
   });
 
   it("still withholds the Attendance Register area", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSevaAreaFullTree.mockReturnValue({ data: masterTourTree });
     renderDialog();
 

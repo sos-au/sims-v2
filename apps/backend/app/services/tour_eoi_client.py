@@ -2,7 +2,7 @@
 
 ``GET {TOUR_EOI_API_URL}/api/integrations/v1/submissions?location=<location>``
 with ``Authorization: Bearer <key>`` — the one outbound call SIMS makes
-(Decision 037). The response is parsed with strict pydantic models (every field
+(Decision 038). The response is parsed with strict pydantic models (every field
 required) and validated as a whole before anything is returned, so the caller
 never acts on a partial or malformed snapshot. The form's ``questions`` and
 each item's ``answers`` are optional (older feeds lack them); answer values are

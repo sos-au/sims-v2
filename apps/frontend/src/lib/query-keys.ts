@@ -261,8 +261,8 @@ export const queryKeys = {
         subAreaId,
         limit,
       ] as const,
-    reportEvents: (centreId: string | null) =>
-      ["allocation-events", centreId] as const,
+    reportEvents: (centreId: string | null, includeInactive = false) =>
+      ["allocation-events", centreId, includeInactive] as const,
     demand: (centreId: string | null) => ["seva-demand", centreId] as const,
   },
 
