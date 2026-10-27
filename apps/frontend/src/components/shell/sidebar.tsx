@@ -70,6 +70,12 @@ export function Sidebar({
           perm: "waitlist.read",
         },
         {
+          href: "/phone-tree",
+          label: "Phone Tree",
+          icon: "phone",
+          perm: "phone_tree.read",
+        },
+        {
           href: "/sevadars",
           label: "Sevadars",
           icon: "people",
@@ -120,6 +126,12 @@ export function Sidebar({
           label: "Allocation",
           icon: "demand",
           perm: "seva_demand.read",
+        },
+        {
+          href: "/tour-eoi",
+          label: "Tour EOIs",
+          icon: "tour",
+          perm: "tour_eoi.read",
         },
       ],
     },

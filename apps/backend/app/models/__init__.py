@@ -55,6 +55,13 @@ from app.models.person_deletion import (  # noqa: F401
     DeletionType,
     PersonDeletionPreflight,
 )
+from app.models.phone_tree import (  # noqa: F401
+    PhoneTreeAssignment,
+    PhoneTreeCaller,
+    PhoneTreeCampaign,
+    PhoneTreeTeam,
+    PhoneTreeUpload,
+)
 from app.models.qr_credential import QrCredential  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
@@ -79,6 +86,11 @@ from app.models.tour import (  # noqa: F401
     TourCycleAction,
     TourEoiBundle,
     TourEoiSource,
+)
+from app.models.tour_eoi import (  # noqa: F401
+    TourEoiQuestion,
+    TourEoiSubmission,
+    TourEoiSyncRun,
 )
 from app.models.user import (  # noqa: F401
     AuthSession,

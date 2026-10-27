@@ -448,6 +448,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Rotate tour EOI source key id",
         ),
         _action(
+            "tour_eoi.sync_manual",
+            event_class=AuditEventClass.SYSTEM_IMPORT,
+            description="Manual refresh of the tour EOI mirror from the tour-eoi service",
+        ),
+        _action(
             "mfa.enrol",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -937,6 +942,26 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Remove a household phone-tree form",
         ),
         _action(
+            "phone_tree.campaign.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create a phone-tree campaign and frozen caller allocation",
+        ),
+        _action(
+            "phone_tree.campaign.delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Permanently delete a phone-tree campaign and its results",
+        ),
+        _action(
+            "phone_tree.files.generate",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            description="Generate encrypted phone-tree caller and master workbooks",
+        ),
+        _action(
+            "phone_tree.results.upload",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Import returned phone-tree caller workbook results",
+        ),
+        _action(
             "family.delete",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Delete an empty household",
@@ -1395,6 +1420,12 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("tour.eoi_key_rotate",),
     ),
     CoverageEntry(
+        site="app.services.tour_eoi_sync:run_sync",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.sync_manual",),
+        note="Manual runs only (POST /tour-eoi/sync); scheduled runs are recorded as sync runs",
+    ),
+    CoverageEntry(
         site="app.services.mfa_totp:confirm_enrol",
         status=CoverageStatus.COVERED,
         action_codes=("mfa.enrol",),
@@ -1655,6 +1686,26 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.sangat:delete_family_phone_tree",
         status=CoverageStatus.COVERED,
         action_codes=("family.phone_tree_delete",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:create_campaign",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.campaign.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:delete_campaign",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.campaign.delete",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:generate_campaign_files",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.files.generate",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:upload_completed_files",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.results.upload",),
     ),
     CoverageEntry(
         site="app.api.routes.sevadars:upload_sevadar_photo",

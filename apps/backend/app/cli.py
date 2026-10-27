@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +15,13 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, create_engine, select
 
-from app.core.config import Settings
+from app.core.config import Settings, settings
 from app.core.sqlite import (
     configure_sqlite_connection,
     engine_connect_args,
     is_sqlite_url,
 )
+from app.core.time import utc_now
 from app.fixtures import seed_demo_data, seed_reference_data
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
@@ -30,6 +32,8 @@ from app.models.identifier_alias import (
     IdentifierNamespace,
     IdentifierType,
 )
+from app.models.tour_eoi import TourEoiSyncStatus, TourEoiSyncTrigger
+from app.services import tour_eoi_sync
 from app.services.attendance_reconciliation import purge_expired_intake_data
 from app.services.correct_attendance import (
     CorrectAttendanceError,
@@ -41,6 +45,7 @@ from app.services.identifiers import (
     ensure_human_references,
     parse_human_reference,
 )
+from app.services.tour_eoi_schedule import next_due_at
 
 UNSAFE_DB_NAMES = {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}
 DEVELOPMENT_DB_NAMES = {"sims-dev.db"}
@@ -437,6 +442,57 @@ def correct_attendance_command() -> int:
     return 0
 
 
+def _run_tour_eoi_sync(db: Session, *, force: bool) -> str:
+    """Run the tour EOI sync when it is enabled, configured and due (or forced).
+
+    Returns the one-line outcome. A FAILED run is recorded like any other run
+    and is not a command failure (Decision 038: the timer just tries again).
+    """
+    if not settings.tour_eoi_configured:
+        return "tour-eoi sync: skipped (integration is not configured)"
+    if not force:
+        if not settings.tour_eoi_sync_enabled:
+            return "tour-eoi sync: skipped (scheduled sync is disabled)"
+        now = utc_now()
+        history = tour_eoi_sync.sync_history(db)
+        due_at = next_due_at(
+            now,
+            history.last_success_at,
+            history.last_attempt_at,
+            history.consecutive_failures,
+            settings.tour_eoi_interval_minutes,
+        )
+        if now < due_at:
+            due = due_at.astimezone(UTC).replace(microsecond=0, tzinfo=None).isoformat()
+            return f"tour-eoi sync: skipped (not due until {due}Z)"
+    # No signed-in user to audit: a forced run is recorded as SCHEDULED too.
+    run = tour_eoi_sync.run_sync(db, trigger=TourEoiSyncTrigger.SCHEDULED.value)
+    if run is None:
+        return "tour-eoi sync: skipped (a sync is already running)"
+    if run.status == TourEoiSyncStatus.SUCCEEDED.value:
+        summary = (
+            f"tour-eoi sync: SUCCEEDED fetched={run.fetched} created={run.created} "
+            f"updated={run.updated} removed={run.removed}"
+        )
+        return f"{summary} ({run.warning})" if run.warning else summary
+    return f"tour-eoi sync: FAILED {run.error}"
+
+
+def tour_eoi_sync_command(*, force: bool) -> int:
+    engine = create_cli_engine(current_db_url())
+    try:
+        with Session(engine) as db:
+            outcome = _run_tour_eoi_sync(db, force=force)
+    except CliError:
+        raise
+    except Exception as exc:
+        raise CliError(f"tour-eoi sync errored ({type(exc).__name__})") from exc
+    finally:
+        engine.dispose()
+    print(outcome)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -451,6 +507,13 @@ def build_parser() -> argparse.ArgumentParser:
     backfill_parser.add_argument("--database-centre", type=_database_centre_code, required=True)
     backfill_parser.add_argument(
         "--apply", action="store_true", help="write changes; preview is default"
+    )
+    tour_eoi_parser = subparsers.add_parser(
+        "tour-eoi-sync",
+        help="mirror tour EOIs from the tour-eoi service when the scheduled sync is due",
+    )
+    tour_eoi_parser.add_argument(
+        "--force", action="store_true", help="sync now even if disabled or not yet due"
     )
 
     db_parser = subparsers.add_parser("db")
@@ -475,6 +538,8 @@ def main(argv: list[str] | None = None) -> int:
             return verify_test_database()
         if args.command == "correct-attendance":
             return correct_attendance_command()
+        if args.command == "tour-eoi-sync":
+            return tour_eoi_sync_command(force=args.force)
         if args.command == "backfill-identifiers":
             return backfill_identifiers(
                 requested_code=args.database_centre,

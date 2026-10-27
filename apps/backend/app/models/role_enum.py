@@ -65,6 +65,10 @@ PERMISSIONS: dict[str, str] = {
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
     "rotation.export": "Export rotation workbooks",
+    "phone_tree.read": "View phone-tree campaigns and dashboards",
+    "phone_tree.write": "Create and manage phone-tree campaigns",
+    "phone_tree.export": "Download phone-tree caller and master workbooks",
+    "phone_tree.import": "Upload completed phone-tree caller workbooks",
     "waitlist.read": "View waitlists",
     "waitlist.write": "Manage waitlist entries and contact attempts",
     "waitlist.delete": "Delete waitlist entries",
@@ -112,6 +116,8 @@ PERMISSIONS: dict[str, str] = {
     "id_cards.template.approve": "Approve centre-scoped ID-card template versions",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
+    "tour_eoi.read": "View Melbourne tour EOIs mirrored from the tour EOI system",
+    "tour_eoi.sync": "Refresh tour EOIs from the tour EOI system now",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
@@ -126,6 +132,7 @@ _CENTRE_ADMIN_MODULES = {
     "sevadar",
     "attendance",
     "rotation",
+    "phone_tree",
     "waitlist",
     "user",
     "sangat_attendance",
@@ -172,6 +179,8 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "attendance.export",
     "attendance.delete",
     "rotation.export",
+    "phone_tree.export",
+    "phone_tree.import",
     "sangat_attendance.export",
     "sangat_attendance.delete",
     "id_cards.revoke",
@@ -180,6 +189,8 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "id_cards.template.write",
     "id_cards.template.approve",
     "tour.manage",
+    "tour_eoi.read",
+    "tour_eoi.sync",
     "seva_area.manage",
     "role.manage",
 }
@@ -196,6 +207,10 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "attendance.write",
         "rotation.read",
         "rotation.write",
+        "phone_tree.read",
+        "phone_tree.write",
+        "phone_tree.export",
+        "phone_tree.import",
         "waitlist.read",
         "waitlist.write",
         "sangat_attendance.read",
@@ -211,6 +226,7 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "reports.seva.read",
         "id_cards.read",
         "id_cards.write",
+        "tour_eoi.read",
     }
 )
 

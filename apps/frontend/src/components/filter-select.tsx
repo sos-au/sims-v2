@@ -22,6 +22,7 @@ export function FilterSelect({
   options,
   allLabel = "All",
   className,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -29,6 +30,7 @@ export function FilterSelect({
   options: FilterOption[];
   allLabel?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
     <label
@@ -43,6 +45,7 @@ export function FilterSelect({
       <span style={{ fontWeight: 600 }}>{label}</span>
       <select
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         style={{
           border: "1px solid var(--line)",
@@ -60,7 +63,8 @@ export function FilterSelect({
             ? "var(--filter-border, var(--indigo))"
             : "var(--line)",
           outline: "none",
-          cursor: "pointer",
+          cursor: disabled ? "not-allowed" : "pointer",
+          opacity: disabled ? 0.65 : 1,
         }}
       >
         <option value="">{allLabel}</option>

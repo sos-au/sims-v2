@@ -18,6 +18,7 @@ from app.api.routes import (
     id_cards,
     identifiers,
     person_deletion,
+    phone_tree,
     qr_credentials,
     reports_allocation,
     reports_attendance,
@@ -37,6 +38,7 @@ from app.api.routes import (
     suburbs,
     temporary_subjects,
     tour,
+    tour_eoi,
     users,
     waitlist,
 )
@@ -72,6 +74,7 @@ api_router.include_router(rotation.router)
 api_router.include_router(suburbs.router)
 api_router.include_router(files.router)
 api_router.include_router(identifiers.router)
+api_router.include_router(phone_tree.router)
 api_router.include_router(id_cards.router)
 api_router.include_router(qr_credentials.router)
 api_router.include_router(sangat_attendance.router)
@@ -80,4 +83,5 @@ api_router.include_router(sevadar_documents.router)
 api_router.include_router(certificate_types.router)
 api_router.include_router(check_in_policy.router)
 api_router.include_router(tour.router)
+api_router.include_router(tour_eoi.router)
 api_router.include_router(person_deletion.router)

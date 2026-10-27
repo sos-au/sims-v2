@@ -61,6 +61,7 @@ from app.models.seva_demand import SevaDemand  # noqa: F401
 from app.models.sevadar import Sevadar  # noqa: F401
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
 from app.models.system_setting import SystemSetting  # noqa: F401
+from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission, TourEoiSyncRun  # noqa: F401
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole  # noqa: F401
 from app.models.waitlist import (  # noqa: F401
     WaitlistContactAttempt,

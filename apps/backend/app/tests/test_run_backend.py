@@ -50,6 +50,23 @@ def test_sqlite_version_can_write_to_explicit_output_file(tmp_path: Path, monkey
     assert output.read_text(encoding="utf-8") == "3.53.4\n"
 
 
+def test_frozen_startup_leaves_card_origin_to_config_files(tmp_path: Path, monkeypatch):
+    # An environment value beats sims-config.env and .env, so startup must not
+    # supply its own PUBLIC_APP_ORIGIN default.
+    for name in ("PUBLIC_APP_ORIGIN", "ALLOWED_ORIGINS", "BIND_HOST", "BIND_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SIMS_FRONTEND_PORT", "3000")
+    monkeypatch.setattr(run_backend, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(run_backend, "configure_logging", lambda _: None)
+
+    lock = run_backend.prepare_frozen_startup()
+    try:
+        assert "PUBLIC_APP_ORIGIN" not in run_backend.os.environ
+        assert run_backend.os.environ["ALLOWED_ORIGINS"] == "http://localhost:3000"
+    finally:
+        lock.__exit__(None, None, None)
+
+
 def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):
     legacy_calls = []
     schema_migrations = []

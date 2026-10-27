@@ -1138,6 +1138,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phone-tree/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Campaigns */
+        get: operations["list_campaigns_api_v1_phone_tree_campaigns_get"];
+        put?: never;
+        /** Create Campaign */
+        post: operations["create_campaign_api_v1_phone_tree_campaigns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign */
+        get: operations["get_campaign_api_v1_phone_tree_campaigns__campaign_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Campaign
+         * @description Permanently delete a phone tree and its frozen allocation/results.
+         */
+        delete: operations["delete_campaign_api_v1_phone_tree_campaigns__campaign_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Campaign Assignments
+         * @description Return one page of a campaign's frozen participant allocations.
+         */
+        get: operations["list_campaign_assignments_api_v1_phone_tree_campaigns__campaign_id__assignments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Campaign Files */
+        post: operations["generate_campaign_files_api_v1_phone_tree_campaigns__campaign_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Completed Files */
+        post: operations["upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qr-credentials/check-in": {
         parameters: {
             query?: never;
@@ -1907,8 +2000,9 @@ export interface paths {
          *
          *     Scoped to the user's centres (national users see all). Searchable by sangat
          *     name or phone number. Filterable by sevadar membership (filter), gender,
-         *     status, suburb and waitlist presence. Uses raw SQL to project sangat fields
-         *     and avoid the legacy mixed-case 'title' enum issue.
+         *     status, suburb, waitlist presence, whether a phone number is available and
+         *     optionally one representative per household. Uses raw SQL to project sangat
+         *     fields and avoid the legacy mixed-case 'title' enum issue.
          */
         get: operations["list_sangats_api_v1_sangat_get"];
         put?: never;
@@ -3063,6 +3157,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tour Eoi Coverage
+         * @description Active-sevadar EOI coverage grouped by logical Satsang area.
+         *
+         *     Equivalent taxonomy nodes across event types are combined by area name.
+         *     A sevadar assigned to multiple sub-areas under the same area is counted
+         *     once in that area; a sevadar assigned to two different areas is counted in
+         *     both. Property areas are returned as filter options but deliberately do not
+         *     appear in the Satsang-only breakdown.
+         */
+        get: operations["get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/sevadars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tour Eoi Sevadars
+         * @description Every active sevadar of the EOI centre, each with their EOI when one is on
+         *     record, plus every EOI not linked to one.
+         *
+         *     An EOI belongs to an eligible sevadar when it was matched to them or carries
+         *     their SIMS v1 ID (initials needing a check still count as submitted). SIMS
+         *     details are null for people outside the caller's scope, and filters on those
+         *     details never match them. ``counts`` applies every filter except ``eoi``.
+         */
+        get: operations["list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tour Eoi Status */
+        get: operations["get_tour_eoi_status_api_v1_tour_eoi_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Tour Eoi
+         * @description Refresh now. Runs in the request's worker thread; a FAILED run is still a
+         *     200 so the UI can show its error.
+         */
+        post: operations["sync_tour_eoi_api_v1_tour_eoi_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour/cycles": {
         parameters: {
             query?: never;
@@ -3926,6 +4110,11 @@ export interface components {
         Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post: {
             /** File */
             file: string;
+        };
+        /** Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post */
+        Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post: {
+            /** Files */
+            files: string[];
         };
         /** Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post */
         Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post: {
@@ -5810,6 +5999,132 @@ export interface components {
             preflight: components["schemas"]["PersonDeletionPreflight"];
             status: components["schemas"]["DeletionOperationStatus"];
         };
+        /** PhoneTreeAssignmentList */
+        PhoneTreeAssignmentList: {
+            /** Items */
+            items?: components["schemas"]["PhoneTreeAssignmentRead"][];
+            /** Total */
+            total: number;
+        };
+        /** PhoneTreeAssignmentRead */
+        PhoneTreeAssignmentRead: {
+            /** Additional Comments */
+            additional_comments?: string | null;
+            /** Caller File Name */
+            caller_file_name: string;
+            /** Caller Name */
+            caller_name: string;
+            /** First Name */
+            first_name?: string | null;
+            /** Id */
+            id: string;
+            /** Language Callback Required */
+            language_callback_required?: boolean | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** List Order */
+            list_order: number;
+            /** Management Response Required */
+            management_response_required?: boolean | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Phone Call Status */
+            phone_call_status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+            /** Team Leader Name */
+            team_leader_name: string;
+            /** Team Name */
+            team_name: string;
+        };
+        /** PhoneTreeCallerInput */
+        PhoneTreeCallerInput: {
+            /** Name */
+            name: string;
+        };
+        /** PhoneTreeCallerRead */
+        PhoneTreeCallerRead: {
+            /** Assigned Count */
+            assigned_count: number;
+            /** Completed Count */
+            completed_count: number;
+            /** File Name */
+            file_name: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+        };
+        /** PhoneTreeCampaignCreate */
+        PhoneTreeCampaignCreate: {
+            /** Centre Id */
+            centre_id: string;
+            /** Name */
+            name: string;
+            /** Sangat Ids */
+            sangat_ids?: string[];
+            source_filters?: components["schemas"]["PhoneTreeSourceFilters"];
+            /** Teams */
+            teams: components["schemas"]["PhoneTreeTeamInput"][];
+        };
+        /** PhoneTreeCampaignDetail */
+        PhoneTreeCampaignDetail: {
+            /** Centre Id */
+            centre_id: string;
+            /** Completed Count */
+            completed_count: number;
+            /** Created At */
+            created_at: string;
+            /** Generated At */
+            generated_at?: string | null;
+            /** Id */
+            id: string;
+            /** Language Callback Count */
+            language_callback_count: number;
+            /** Management Response Count */
+            management_response_count: number;
+            /** Name */
+            name: string;
+            /** Outcome Counts */
+            outcome_counts: {
+                [key: string]: number;
+            };
+            /** Outstanding Count */
+            outstanding_count: number;
+            /** Participant Count */
+            participant_count: number;
+            /** Source Filters */
+            source_filters: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Teams */
+            teams?: components["schemas"]["PhoneTreeTeamRead"][];
+        };
+        /** PhoneTreeCampaignListItem */
+        PhoneTreeCampaignListItem: {
+            /** Caller Count */
+            caller_count: number;
+            /** Centre Id */
+            centre_id: string;
+            /** Completed Count */
+            completed_count: number;
+            /** Created At */
+            created_at: string;
+            /** Generated At */
+            generated_at?: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Participant Count */
+            participant_count: number;
+            /** Status */
+            status: string;
+        };
         /** PhoneTreeFileRead */
         PhoneTreeFileRead: {
             /** File Id */
@@ -5822,6 +6137,57 @@ export interface components {
             uploaded_at: string;
             /** Url */
             url: string;
+        };
+        /** PhoneTreeSourceFilters */
+        PhoneTreeSourceFilters: {
+            /** Contactable */
+            contactable?: boolean | null;
+            /**
+             * Filter
+             * @default all
+             */
+            filter: string;
+            /** Gender */
+            gender?: string | null;
+            /** On Waitlist */
+            on_waitlist?: boolean | null;
+            /**
+             * One Per Family
+             * @default false
+             */
+            one_per_family: boolean;
+            /** Search */
+            search?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /** PhoneTreeTeamInput */
+        PhoneTreeTeamInput: {
+            /** Callers */
+            callers: components["schemas"]["PhoneTreeCallerInput"][];
+            /** Name */
+            name: string;
+            /** Team Leader Name */
+            team_leader_name: string;
+        };
+        /** PhoneTreeTeamRead */
+        PhoneTreeTeamRead: {
+            /** Assigned Count */
+            assigned_count: number;
+            /** Callers */
+            callers?: components["schemas"]["PhoneTreeCallerRead"][];
+            /** Completed Count */
+            completed_count: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Team Leader Name */
+            team_leader_name: string;
         };
         /** PlacementCentreOption */
         PlacementCentreOption: {
@@ -7774,6 +8140,27 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** TourEoiAnswerRead */
+        TourEoiAnswerRead: {
+            /** Question Id */
+            question_id: string;
+            /** Value */
+            value: unknown;
+        };
+        /**
+         * TourEoiAreaCoverageRead
+         * @description Submission coverage for one logical Satsang area.
+         */
+        TourEoiAreaCoverageRead: {
+            /** Area */
+            area: string;
+            /** Missing */
+            missing: number;
+            /** Submitted */
+            submitted: number;
+            /** Total */
+            total: number;
+        };
         /** TourEoiBundleCreate */
         TourEoiBundleCreate: {
             algorithm: components["schemas"]["TourSignatureAlgorithm"];
@@ -7832,6 +8219,71 @@ export interface components {
          * @enum {string}
          */
         TourEoiBundleStatus: "STAGED" | "QUARANTINED" | "SEQUENCE_GAP" | "CONFLICT";
+        /** TourEoiCentreRead */
+        TourEoiCentreRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TourEoiCoverageResponse */
+        TourEoiCoverageResponse: {
+            /** Areas */
+            areas: components["schemas"]["TourEoiSevaAreaOptionRead"][];
+            /** Categories */
+            categories: string[];
+            centre: components["schemas"]["TourEoiCentreRead"];
+            /** Satsang Areas */
+            satsang_areas: components["schemas"]["TourEoiAreaCoverageRead"][];
+            status: components["schemas"]["TourEoiStatusRead"];
+        };
+        /** TourEoiExistingSevaRead */
+        TourEoiExistingSevaRead: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Role */
+            role: string;
+            /** Sub Area */
+            sub_area?: string | null;
+        };
+        /**
+         * TourEoiLastTourSevaRead
+         * @description The sevadar's most recent master-tour seva.
+         */
+        TourEoiLastTourSevaRead: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Event */
+            event: string;
+            /** Role */
+            role: string;
+            /** Sub Area */
+            sub_area?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /**
+         * TourEoiQuestionRead
+         * @description A form question; ``id`` is the tour-eoi question id that answers refer to.
+         */
+        TourEoiQuestionRead: {
+            /** Active */
+            active: boolean;
+            /** Id */
+            id: string;
+            /** Options */
+            options: string[];
+            /** Position */
+            position: number;
+            /** Prompt */
+            prompt: string;
+            /** Question Type */
+            question_type: string;
+        };
         /** TourEoiResponse */
         TourEoiResponse: {
             /** Card Value */
@@ -7848,6 +8300,124 @@ export interface components {
             revision: number;
             /** Submitted At */
             submitted_at?: string | null;
+        };
+        /** TourEoiRowSubmissionRead */
+        TourEoiRowSubmissionRead: {
+            /** Access Active */
+            access_active: boolean;
+            /** Answers */
+            answers?: components["schemas"]["TourEoiAnswerRead"][] | null;
+            /** Availability */
+            availability?: string | null;
+            /** External Reference Id */
+            external_reference_id: string;
+            /** Id */
+            id: string;
+            /** Initials */
+            initials: string;
+            /** Match Status */
+            match_status: string;
+            /** Remote Submitted At */
+            remote_submitted_at: string;
+            /** Remote Updated At */
+            remote_updated_at: string;
+            /** Unavailable Dates */
+            unavailable_dates?: string[] | null;
+        };
+        /** TourEoiRunRead */
+        TourEoiRunRead: {
+            /** Created */
+            created: number;
+            /** Error */
+            error?: string | null;
+            /** Fetched */
+            fetched: number;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Id */
+            id: string;
+            /** Removed */
+            removed: number;
+            /** Started At */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Updated */
+            updated: number;
+            /** Warning */
+            warning?: string | null;
+        };
+        /**
+         * TourEoiSevaAreaOptionRead
+         * @description A logical operational area available to the Tour EOI filters.
+         */
+        TourEoiSevaAreaOptionRead: {
+            /** Area */
+            area: string;
+            /** Category */
+            category: string;
+        };
+        /**
+         * TourEoiSevadarCountsRead
+         * @description Row counts under every filter except the EOI submitted/not-submitted one.
+         */
+        TourEoiSevadarCountsRead: {
+            /** All */
+            all: number;
+            /** Not Submitted */
+            not_submitted: number;
+            /** Submitted */
+            submitted: number;
+        };
+        /** TourEoiSevadarListResponse */
+        TourEoiSevadarListResponse: {
+            /**
+             * Attendance Day
+             * @default all
+             */
+            attendance_day: string;
+            centre: components["schemas"]["TourEoiCentreRead"];
+            counts: components["schemas"]["TourEoiSevadarCountsRead"];
+            /** Items */
+            items: components["schemas"]["TourEoiSevadarRowRead"][];
+            /** Last Tour Areas */
+            last_tour_areas: string[];
+            /** Questions */
+            questions: components["schemas"]["TourEoiQuestionRead"][];
+            status: components["schemas"]["TourEoiStatusRead"];
+            /** Total */
+            total: number;
+        };
+        /**
+         * TourEoiSevadarRowRead
+         * @description One row of the combined list: an active sevadar of the EOI centre (with
+         *     their EOI if any), or an EOI that is not linked to one.
+         */
+        TourEoiSevadarRowRead: {
+            /** Age */
+            age?: number | null;
+            /** Attendance 12M */
+            attendance_12m?: number | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Eligible */
+            eligible: boolean;
+            /** Existing Seva */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][] | null;
+            /** Gender */
+            gender?: string | null;
+            /** Key */
+            key: string;
+            last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
+            /** Sevadar Status */
+            sevadar_status?: string | null;
+            submission?: components["schemas"]["TourEoiRowSubmissionRead"] | null;
         };
         /** TourEoiSourceCreate */
         TourEoiSourceCreate: {
@@ -7883,6 +8453,26 @@ export interface components {
             /** Last Staged Sequence */
             last_staged_sequence: number;
         };
+        /** TourEoiStatusRead */
+        TourEoiStatusRead: {
+            /** Configured */
+            configured: boolean;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Minutes */
+            interval_minutes: number;
+            last_run?: components["schemas"]["TourEoiRunRead"] | null;
+            /** Last Success At */
+            last_success_at?: string | null;
+            /** Next Due At */
+            next_due_at?: string | null;
+            /** Running */
+            running: boolean;
+            /** Stale */
+            stale: boolean;
+        };
         /** TourError */
         TourError: {
             /** Detail */
@@ -7900,6 +8490,32 @@ export interface components {
          * @enum {string}
          */
         TransportMode: "OWN_CAR" | "PUBLIC" | "CARPOOL" | "BUS" | "OTHER";
+        /** UploadFileResult */
+        UploadFileResult: {
+            /** Error */
+            error?: string | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Imported Rows
+             * @default 0
+             */
+            imported_rows: number;
+            /**
+             * Rejected Rows
+             * @default 0
+             */
+            rejected_rows: number;
+        };
+        /** UploadResult */
+        UploadResult: {
+            /** Files */
+            files: components["schemas"]["UploadFileResult"][];
+            /** Imported Rows */
+            imported_rows: number;
+            /** Rejected Rows */
+            rejected_rows: number;
+        };
         /** UserCreate */
         UserCreate: {
             /** Centre Id */
@@ -10804,6 +11420,235 @@ export interface operations {
             };
         };
     };
+    list_campaigns_api_v1_phone_tree_campaigns_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeCampaignListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_campaign_api_v1_phone_tree_campaigns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneTreeCampaignCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeCampaignDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_campaign_api_v1_phone_tree_campaigns__campaign_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeCampaignDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_campaign_api_v1_phone_tree_campaigns__campaign_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_campaign_assignments_api_v1_phone_tree_campaigns__campaign_id__assignments_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeAssignmentList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_campaign_files_api_v1_phone_tree_campaigns__campaign_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     check_in_qr_api_v1_qr_credentials_check_in_post: {
         parameters: {
             query?: never;
@@ -12480,6 +13325,10 @@ export interface operations {
                 suburb?: string | null;
                 /** @description Has an active waitlist entry */
                 on_waitlist?: boolean | null;
+                /** @description Has at least one mobile or alternate phone number */
+                contactable?: boolean | null;
+                /** @description Return one representative per household; ungrouped people remain separate */
+                one_per_family?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -15192,6 +16041,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiCoverageResponse"];
+                };
+            };
+        };
+    };
+    list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                eoi?: "all" | "submitted" | "not_submitted";
+                match_status?: ("MATCHED" | "CHECK_INITIALS" | "NOT_FOUND" | "AMBIGUOUS" | "INVALID_REFERENCE") | null;
+                availability?: ("yes" | "partial" | "no" | "unknown") | null;
+                seva_category?: ("Satsang" | "Property") | null;
+                seva_area?: string | null;
+                attendance_day?: "all" | "saturday" | "sunday";
+                attendance_min?: number | null;
+                attendance_max?: number | null;
+                last_tour?: string | null;
+                age_band?: ("under_18" | "18_50" | "over_50") | null;
+                gender?: ("M" | "F") | null;
+                answer?: string[];
+                sort?: "name" | "attendance" | "submitted";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiSevadarListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tour_eoi_status_api_v1_tour_eoi_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiStatusRead"];
+                };
+            };
+        };
+    };
+    sync_tour_eoi_api_v1_tour_eoi_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiRunRead"];
                 };
             };
         };

@@ -1,0 +1,12 @@
+[Unit]
+Description=Check every 15 minutes whether a SIMS tour EOI sync is due
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=yes
+RandomizedDelaySec=60
+AccuracySec=1s
+Unit=sims-tour-eoi-sync.service
+
+[Install]
+WantedBy=timers.target

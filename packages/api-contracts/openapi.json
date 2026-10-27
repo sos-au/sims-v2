@@ -1560,6 +1560,23 @@
         "title": "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post",
         "type": "object"
       },
+      "Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post",
+        "type": "object"
+      },
       "Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post": {
         "properties": {
           "file": {
@@ -7856,6 +7873,394 @@
         "title": "PersonDeletionResponse",
         "type": "object"
       },
+      "PhoneTreeAssignmentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeAssignmentRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "title": "PhoneTreeAssignmentList",
+        "type": "object"
+      },
+      "PhoneTreeAssignmentRead": {
+        "properties": {
+          "additional_comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Comments"
+          },
+          "caller_file_name": {
+            "title": "Caller File Name",
+            "type": "string"
+          },
+          "caller_name": {
+            "title": "Caller Name",
+            "type": "string"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language_callback_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Callback Required"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "list_order": {
+            "title": "List Order",
+            "type": "integer"
+          },
+          "management_response_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Response Required"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "phone_call_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Call Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "team_leader_name": {
+            "title": "Team Leader Name",
+            "type": "string"
+          },
+          "team_name": {
+            "title": "Team Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "list_order",
+          "team_name",
+          "team_leader_name",
+          "caller_name",
+          "caller_file_name"
+        ],
+        "title": "PhoneTreeAssignmentRead",
+        "type": "object"
+      },
+      "PhoneTreeCallerInput": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PhoneTreeCallerInput",
+        "type": "object"
+      },
+      "PhoneTreeCallerRead": {
+        "properties": {
+          "assigned_count": {
+            "title": "Assigned Count",
+            "type": "integer"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "file_name",
+          "position",
+          "assigned_count",
+          "completed_count"
+        ],
+        "title": "PhoneTreeCallerRead",
+        "type": "object"
+      },
+      "PhoneTreeCampaignCreate": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sangat_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sangat Ids",
+            "type": "array"
+          },
+          "source_filters": {
+            "$ref": "#/components/schemas/PhoneTreeSourceFilters"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeTeamInput"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "centre_id",
+          "name",
+          "teams"
+        ],
+        "title": "PhoneTreeCampaignCreate",
+        "type": "object"
+      },
+      "PhoneTreeCampaignDetail": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language_callback_count": {
+            "title": "Language Callback Count",
+            "type": "integer"
+          },
+          "management_response_count": {
+            "title": "Management Response Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Outcome Counts",
+            "type": "object"
+          },
+          "outstanding_count": {
+            "title": "Outstanding Count",
+            "type": "integer"
+          },
+          "participant_count": {
+            "title": "Participant Count",
+            "type": "integer"
+          },
+          "source_filters": {
+            "additionalProperties": true,
+            "title": "Source Filters",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeTeamRead"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "status",
+          "source_filters",
+          "participant_count",
+          "completed_count",
+          "outstanding_count",
+          "management_response_count",
+          "language_callback_count",
+          "outcome_counts",
+          "created_at"
+        ],
+        "title": "PhoneTreeCampaignDetail",
+        "type": "object"
+      },
+      "PhoneTreeCampaignListItem": {
+        "properties": {
+          "caller_count": {
+            "title": "Caller Count",
+            "type": "integer"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "participant_count": {
+            "title": "Participant Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "status",
+          "participant_count",
+          "completed_count",
+          "caller_count",
+          "created_at"
+        ],
+        "title": "PhoneTreeCampaignListItem",
+        "type": "object"
+      },
       "PhoneTreeFileRead": {
         "properties": {
           "file_id": {
@@ -7893,6 +8298,166 @@
           "url"
         ],
         "title": "PhoneTreeFileRead",
+        "type": "object"
+      },
+      "PhoneTreeSourceFilters": {
+        "properties": {
+          "contactable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contactable"
+          },
+          "filter": {
+            "default": "all",
+            "title": "Filter",
+            "type": "string"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "on_waitlist": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Waitlist"
+          },
+          "one_per_family": {
+            "default": false,
+            "title": "One Per Family",
+            "type": "boolean"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          }
+        },
+        "title": "PhoneTreeSourceFilters",
+        "type": "object"
+      },
+      "PhoneTreeTeamInput": {
+        "properties": {
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeCallerInput"
+            },
+            "title": "Callers",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "team_leader_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Team Leader Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "team_leader_name",
+          "callers"
+        ],
+        "title": "PhoneTreeTeamInput",
+        "type": "object"
+      },
+      "PhoneTreeTeamRead": {
+        "properties": {
+          "assigned_count": {
+            "title": "Assigned Count",
+            "type": "integer"
+          },
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeCallerRead"
+            },
+            "title": "Callers",
+            "type": "array"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "team_leader_name": {
+            "title": "Team Leader Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "team_leader_name",
+          "position",
+          "assigned_count",
+          "completed_count"
+        ],
+        "title": "PhoneTreeTeamRead",
         "type": "object"
       },
       "PlacementCentreOption": {
@@ -15137,6 +15702,52 @@
         "title": "TourCycleTransitionRequest",
         "type": "object"
       },
+      "TourEoiAnswerRead": {
+        "properties": {
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "question_id",
+          "value"
+        ],
+        "title": "TourEoiAnswerRead",
+        "type": "object"
+      },
+      "TourEoiAreaCoverageRead": {
+        "description": "Submission coverage for one logical Satsang area.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "area",
+          "total",
+          "submitted",
+          "missing"
+        ],
+        "title": "TourEoiAreaCoverageRead",
+        "type": "object"
+      },
       "TourEoiBundleCreate": {
         "additionalProperties": false,
         "properties": {
@@ -15324,6 +15935,215 @@
         "title": "TourEoiBundleStatus",
         "type": "string"
       },
+      "TourEoiCentreRead": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TourEoiCentreRead",
+        "type": "object"
+      },
+      "TourEoiCoverageResponse": {
+        "properties": {
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiSevaAreaOptionRead"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "centre": {
+            "$ref": "#/components/schemas/TourEoiCentreRead"
+          },
+          "satsang_areas": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiAreaCoverageRead"
+            },
+            "title": "Satsang Areas",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourEoiStatusRead"
+          }
+        },
+        "required": [
+          "centre",
+          "status",
+          "categories",
+          "areas",
+          "satsang_areas"
+        ],
+        "title": "TourEoiCoverageResponse",
+        "type": "object"
+      },
+      "TourEoiExistingSevaRead": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "TourEoiExistingSevaRead",
+        "type": "object"
+      },
+      "TourEoiLastTourSevaRead": {
+        "description": "The sevadar's most recent master-tour seva.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "event",
+          "role"
+        ],
+        "title": "TourEoiLastTourSevaRead",
+        "type": "object"
+      },
+      "TourEoiQuestionRead": {
+        "description": "A form question; ``id`` is the tour-eoi question id that answers refer to.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "question_type": {
+            "title": "Question Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "question_type",
+          "options",
+          "position",
+          "active"
+        ],
+        "title": "TourEoiQuestionRead",
+        "type": "object"
+      },
       "TourEoiResponse": {
         "additionalProperties": false,
         "properties": {
@@ -15404,6 +16224,396 @@
           "revision"
         ],
         "title": "TourEoiResponse",
+        "type": "object"
+      },
+      "TourEoiRowSubmissionRead": {
+        "properties": {
+          "access_active": {
+            "title": "Access Active",
+            "type": "boolean"
+          },
+          "answers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiAnswerRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Availability"
+          },
+          "external_reference_id": {
+            "title": "External Reference Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "initials": {
+            "title": "Initials",
+            "type": "string"
+          },
+          "match_status": {
+            "title": "Match Status",
+            "type": "string"
+          },
+          "remote_submitted_at": {
+            "title": "Remote Submitted At",
+            "type": "string"
+          },
+          "remote_updated_at": {
+            "title": "Remote Updated At",
+            "type": "string"
+          },
+          "unavailable_dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Dates"
+          }
+        },
+        "required": [
+          "id",
+          "external_reference_id",
+          "initials",
+          "match_status",
+          "access_active",
+          "remote_submitted_at",
+          "remote_updated_at"
+        ],
+        "title": "TourEoiRowSubmissionRead",
+        "type": "object"
+      },
+      "TourEoiRunRead": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fetched": {
+            "title": "Fetched",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "started_at",
+          "fetched",
+          "created",
+          "updated",
+          "removed"
+        ],
+        "title": "TourEoiRunRead",
+        "type": "object"
+      },
+      "TourEoiSevaAreaOptionRead": {
+        "description": "A logical operational area available to the Tour EOI filters.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "area"
+        ],
+        "title": "TourEoiSevaAreaOptionRead",
+        "type": "object"
+      },
+      "TourEoiSevadarCountsRead": {
+        "description": "Row counts under every filter except the EOI submitted/not-submitted one.",
+        "properties": {
+          "all": {
+            "title": "All",
+            "type": "integer"
+          },
+          "not_submitted": {
+            "title": "Not Submitted",
+            "type": "integer"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "submitted",
+          "not_submitted"
+        ],
+        "title": "TourEoiSevadarCountsRead",
+        "type": "object"
+      },
+      "TourEoiSevadarListResponse": {
+        "properties": {
+          "attendance_day": {
+            "default": "all",
+            "title": "Attendance Day",
+            "type": "string"
+          },
+          "centre": {
+            "$ref": "#/components/schemas/TourEoiCentreRead"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TourEoiSevadarCountsRead"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiSevadarRowRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_tour_areas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Last Tour Areas",
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiQuestionRead"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourEoiStatusRead"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "centre",
+          "status",
+          "total",
+          "counts",
+          "questions",
+          "last_tour_areas",
+          "items"
+        ],
+        "title": "TourEoiSevadarListResponse",
+        "type": "object"
+      },
+      "TourEoiSevadarRowRead": {
+        "description": "One row of the combined list: an active sevadar of the EOI centre (with\ntheir EOI if any), or an EOI that is not linked to one.",
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "attendance_12m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance 12M"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "existing_seva": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Seva"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_tour_seva": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiLastTourSevaRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legacy_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Sevadar Id"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "sevadar_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Status"
+          },
+          "submission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiRowSubmissionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "eligible"
+        ],
+        "title": "TourEoiSevadarRowRead",
         "type": "object"
       },
       "TourEoiSourceCreate": {
@@ -15503,6 +16713,76 @@
         "title": "TourEoiSourceRead",
         "type": "object"
       },
+      "TourEoiStatusRead": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "next_due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due At"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured",
+          "enabled",
+          "interval_minutes",
+          "running",
+          "consecutive_failures",
+          "stale"
+        ],
+        "title": "TourEoiStatusRead",
+        "type": "object"
+      },
       "TourError": {
         "properties": {
           "detail": {
@@ -15543,6 +16823,66 @@
         ],
         "title": "TransportMode",
         "type": "string"
+      },
+      "UploadFileResult": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "imported_rows": {
+            "default": 0,
+            "title": "Imported Rows",
+            "type": "integer"
+          },
+          "rejected_rows": {
+            "default": 0,
+            "title": "Rejected Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename"
+        ],
+        "title": "UploadFileResult",
+        "type": "object"
+      },
+      "UploadResult": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/UploadFileResult"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "imported_rows": {
+            "title": "Imported Rows",
+            "type": "integer"
+          },
+          "rejected_rows": {
+            "title": "Rejected Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "imported_rows",
+          "rejected_rows"
+        ],
+        "title": "UploadResult",
+        "type": "object"
       },
       "UserCreate": {
         "properties": {
@@ -21322,6 +22662,360 @@
         ]
       }
     },
+    "/api/v1/phone-tree/campaigns": {
+      "get": {
+        "operationId": "list_campaigns_api_v1_phone_tree_campaigns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PhoneTreeCampaignListItem"
+                  },
+                  "title": "Response List Campaigns Api V1 Phone Tree Campaigns Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Campaigns",
+        "tags": [
+          "phone-tree"
+        ]
+      },
+      "post": {
+        "operationId": "create_campaign_api_v1_phone_tree_campaigns_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneTreeCampaignCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeCampaignDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Campaign",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}": {
+      "delete": {
+        "description": "Permanently delete a phone tree and its frozen allocation/results.",
+        "operationId": "delete_campaign_api_v1_phone_tree_campaigns__campaign_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Campaign Api V1 Phone Tree Campaigns  Campaign Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Campaign",
+        "tags": [
+          "phone-tree"
+        ]
+      },
+      "get": {
+        "operationId": "get_campaign_api_v1_phone_tree_campaigns__campaign_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeCampaignDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Campaign",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}/assignments": {
+      "get": {
+        "description": "Return one page of a campaign's frozen participant allocations.",
+        "operationId": "list_campaign_assignments_api_v1_phone_tree_campaigns__campaign_id__assignments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeAssignmentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Campaign Assignments",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}/generate": {
+      "post": {
+        "operationId": "generate_campaign_files_api_v1_phone_tree_campaigns__campaign_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Campaign Files",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}/uploads": {
+      "post": {
+        "operationId": "upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Completed Files",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
     "/api/v1/qr-credentials/check-in": {
       "post": {
         "description": "Resolve, confirm and record one QR attendance event.",
@@ -24860,7 +26554,7 @@
     },
     "/api/v1/sangat": {
       "get": {
-        "description": "List all sangat people enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by sangat\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb and waitlist presence. Uses raw SQL to project sangat fields\nand avoid the legacy mixed-case 'title' enum issue.",
+        "description": "List all sangat people enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by sangat\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb, waitlist presence, whether a phone number is available and\noptionally one representative per household. Uses raw SQL to project sangat\nfields and avoid the legacy mixed-case 'title' enum issue.",
         "operationId": "list_sangats_api_v1_sangat_get",
         "parameters": [
           {
@@ -24983,6 +26677,36 @@
               ],
               "description": "Has an active waitlist entry",
               "title": "On Waitlist"
+            }
+          },
+          {
+            "description": "Has at least one mobile or alternate phone number",
+            "in": "query",
+            "name": "contactable",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Has at least one mobile or alternate phone number",
+              "title": "Contactable"
+            }
+          },
+          {
+            "description": "Return one representative per household; ungrouped people remain separate",
+            "in": "query",
+            "name": "one_per_family",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Return one representative per household; ungrouped people remain separate",
+              "title": "One Per Family",
+              "type": "boolean"
             }
           },
           {
@@ -29755,6 +31479,380 @@
         "summary": "Issue Temporary Card",
         "tags": [
           "temporary-subjects"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/coverage": {
+      "get": {
+        "description": "Active-sevadar EOI coverage grouped by logical Satsang area.\n\nEquivalent taxonomy nodes across event types are combined by area name.\nA sevadar assigned to multiple sub-areas under the same area is counted\nonce in that area; a sevadar assigned to two different areas is counted in\nboth. Property areas are returned as filter options but deliberately do not\nappear in the Satsang-only breakdown.",
+        "operationId": "get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiCoverageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Tour Eoi Coverage",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/sevadars": {
+      "get": {
+        "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAn EOI belongs to an eligible sevadar when it was matched to them or carries\ntheir SIMS v1 ID (initials needing a check still count as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
+        "operationId": "list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eoi",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "submitted",
+                "not_submitted"
+              ],
+              "title": "Eoi",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "match_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "MATCHED",
+                    "CHECK_INITIALS",
+                    "NOT_FOUND",
+                    "AMBIGUOUS",
+                    "INVALID_REFERENCE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Match Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "yes",
+                    "partial",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availability"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Satsang",
+                    "Property"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_area",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Area"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_day",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "saturday",
+                "sunday"
+              ],
+              "title": "Attendance Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "last_tour",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Tour"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_band",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "under_18",
+                    "18_50",
+                    "over_50"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Band"
+            }
+          },
+          {
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "M",
+                    "F"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gender"
+            }
+          },
+          {
+            "in": "query",
+            "name": "answer",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "title": "Answer",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "attendance",
+                "submitted"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiSevadarListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tour Eoi Sevadars",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/status": {
+      "get": {
+        "operationId": "get_tour_eoi_status_api_v1_tour_eoi_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Tour Eoi Status",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/sync": {
+      "post": {
+        "description": "Refresh now. Runs in the request's worker thread; a FAILED run is still a\n200 so the UI can show its error.",
+        "operationId": "sync_tour_eoi_api_v1_tour_eoi_sync_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiRunRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sync Tour Eoi",
+        "tags": [
+          "tour-eoi"
         ]
       }
     },

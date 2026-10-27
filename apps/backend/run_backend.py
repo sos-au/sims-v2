@@ -20,6 +20,7 @@ from typing import BinaryIO
 
 import uvicorn
 
+from app.core.file_lock import lock_nowait, unlock
 from app.core.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -61,36 +62,14 @@ def instance_lock(data_dir: Path) -> Iterator[None]:
     lock_path = data_dir / ".instance.lock"
     handle = lock_path.open("a+")
     try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            handle.write("0")
-            handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_nowait(handle)
     except (BlockingIOError, OSError) as exc:
         handle.close()
         raise RuntimeError("another SIMS instance is already using this data directory") from exc
     try:
         yield
     finally:
-        if os.name == "nt":
-            import msvcrt
-
-            try:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            except OSError:
-                pass
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        unlock(handle)
         handle.close()
 
 
@@ -103,7 +82,8 @@ def prepare_frozen_startup() -> AbstractContextManager[None]:
     os.environ.setdefault("BIND_PORT", "8000")
     os.environ.setdefault("APP_ENV", "development")
     frontend_port = os.environ.get("SIMS_FRONTEND_PORT", "3000")
-    os.environ.setdefault("PUBLIC_APP_ORIGIN", f"http://localhost:{frontend_port}")
+    # PUBLIC_APP_ORIGIN is left unset: an environment value would override the
+    # state's sims-config.env. Settings falls back to http://localhost:3000.
     os.environ.setdefault("ALLOWED_ORIGINS", f"http://localhost:{frontend_port}")
     return lock
 
