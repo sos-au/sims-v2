@@ -20,6 +20,7 @@ from typing import BinaryIO
 
 import uvicorn
 
+from app.core.file_lock import lock_nowait, unlock
 from app.core.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -61,36 +62,14 @@ def instance_lock(data_dir: Path) -> Iterator[None]:
     lock_path = data_dir / ".instance.lock"
     handle = lock_path.open("a+")
     try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            handle.write("0")
-            handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_nowait(handle)
     except (BlockingIOError, OSError) as exc:
         handle.close()
         raise RuntimeError("another SIMS instance is already using this data directory") from exc
     try:
         yield
     finally:
-        if os.name == "nt":
-            import msvcrt
-
-            try:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            except OSError:
-                pass
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        unlock(handle)
         handle.close()
 
 

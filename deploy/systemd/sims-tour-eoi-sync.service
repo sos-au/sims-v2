@@ -1,0 +1,17 @@
+[Unit]
+Description=SIMS tour EOI sync when enabled and due
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/opt/sims/deploy/simsctl tour-eoi-sync
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/sims /var/backups/sims /etc/sims /run/lock /var/lib/simsctl
+TimeoutStartSec=10min

@@ -11,6 +11,15 @@ CADDY_DOCKERFILE = ROOT / "deploy" / "caddy" / "Dockerfile"
 ENV_EXAMPLE = ROOT / "deploy" / ".env.example"
 FRONTEND_DOCKERFILE = ROOT / "apps" / "frontend" / "Dockerfile"
 MDNS_COMPOSE = COMPOSE
+SYSTEMD = ROOT / "deploy" / "systemd"
+TOUR_EOI_SETTINGS = {
+    "TOUR_EOI_API_URL": "",
+    "TOUR_EOI_API_KEY": "",
+    "TOUR_EOI_SYNC_ENABLED": "false",
+    "TOUR_EOI_INTERVAL_MINUTES": "180",
+    "TOUR_EOI_LOCATION": "melbourne",
+    "TOUR_EOI_CENTRE_CODE": "MEL",
+}
 
 
 class DeploymentConfigurationTests(unittest.TestCase):
@@ -127,6 +136,89 @@ class DeploymentConfigurationTests(unittest.TestCase):
     def test_production_configuration_has_no_release_schema_setting(self) -> None:
         self.assertNotIn("SIMS_SCHEMA_REVISION", self.compose)
         self.assertNotIn("SIMS_SCHEMA_REVISION", self.env_example)
+
+    def test_tour_eoi_settings_reach_backend_as_optional_defaults(self) -> None:
+        backend = self.compose.split("\n  backend:\n", 1)[1].split(
+            "\n  migrate:\n", 1
+        )[0]
+        for setting, default in TOUR_EOI_SETTINGS.items():
+            self.assertIn(
+                f"      {setting}: ${{SIMS_{setting}:-{default}}}\n", backend
+            )
+        self.assertNotIn("SIMS_TOUR_EOI_API_URL:?", self.compose)
+        self.assertNotIn("SIMS_TOUR_EOI_API_KEY:?", self.compose)
+
+    def test_tour_eoi_settings_stay_out_of_one_shot_services(self) -> None:
+        migrate = self.compose.split("  migrate:\n", 1)[1].split("  backup:\n", 1)[0]
+        backup = self.compose.split("  backup:\n", 1)[1].split("\nnetworks:\n", 1)[0]
+        for service in (migrate, backup):
+            self.assertNotIn("TOUR_EOI", service)
+
+    def test_tour_eoi_example_leaves_integration_unconfigured(self) -> None:
+        values = dict(
+            line.split("=", 1)
+            for line in self.env_example.splitlines()
+            if line.startswith("SIMS_TOUR_EOI_")
+        )
+        self.assertEqual(
+            values,
+            {f"SIMS_{key}": value for key, value in TOUR_EOI_SETTINGS.items()},
+        )
+
+    def test_tour_eoi_timer_runs_public_command_often_and_catches_up(self) -> None:
+        timer = (SYSTEMD / "sims-tour-eoi-sync.timer").read_text(encoding="utf-8")
+        service = (SYSTEMD / "sims-tour-eoi-sync.service").read_text(
+            encoding="utf-8"
+        )
+        backup_service = (SYSTEMD / "sims-backup.service").read_text(
+            encoding="utf-8"
+        )
+        for line in (
+            "OnCalendar=*:0/15",
+            "Persistent=yes",
+            "RandomizedDelaySec=60",
+            "AccuracySec=1s",
+            "Unit=sims-tour-eoi-sync.service",
+            "WantedBy=timers.target",
+        ):
+            self.assertIn(f"{line}\n", timer)
+        self.assertIn("Type=oneshot\n", service)
+        self.assertIn("ExecStart=/opt/sims/deploy/simsctl tour-eoi-sync\n", service)
+        self.assertNotIn("--force", service)
+        # A tick stands down when the operator lock is busy; it never waits.
+        self.assertNotIn("SIMSCTL_LOCK_WAIT", service)
+        # The timer alone schedules the sync; enabling the service must not
+        # add a boot-time run.
+        self.assertNotIn("[Install]", service)
+        for directive in (
+            "Requires=docker.service",
+            "NoNewPrivileges=yes",
+            "PrivateTmp=yes",
+            "ProtectSystem=full",
+            "ProtectHome=yes",
+            "ReadWritePaths=",
+        ):
+            line = next(
+                line for line in backup_service.splitlines() if line.startswith(directive)
+            )
+            self.assertIn(f"{line}\n", service)
+
+    def test_unattended_backup_waits_out_a_short_operation(self) -> None:
+        backup_service = (SYSTEMD / "sims-backup.service").read_text(
+            encoding="utf-8"
+        )
+        service_section = backup_service.split("[Service]\n", 1)[1].split(
+            "\n[", 1
+        )[0]
+        # A tour EOI sync tick that holds the operator lock must delay the
+        # nightly backup, not fail it.
+        self.assertIn("Environment=SIMSCTL_LOCK_WAIT=600\n", service_section)
+        self.assertIn("ExecStart=/opt/sims/deploy/simsctl backup\n", service_section)
+        # The wait covers a whole sync run, which systemd stops after 10 minutes.
+        sync_service = (SYSTEMD / "sims-tour-eoi-sync.service").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("TimeoutStartSec=10min\n", sync_service)
 
     def test_developer_compose_remains_a_distinct_stack(self) -> None:
         developer = ROOT_COMPOSE.read_text(encoding="utf-8")

@@ -8,6 +8,8 @@ Requires=docker.service
 Type=oneshot
 User=root
 Group=root
+# Wait out a short operation, such as a tour EOI sync, instead of failing.
+Environment=SIMSCTL_LOCK_WAIT=600
 ExecStart=/opt/sims/deploy/simsctl backup
 NoNewPrivileges=yes
 PrivateTmp=yes

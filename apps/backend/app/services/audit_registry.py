@@ -448,6 +448,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Rotate tour EOI source key id",
         ),
         _action(
+            "tour_eoi.sync_manual",
+            event_class=AuditEventClass.SYSTEM_IMPORT,
+            description="Manual refresh of the tour EOI mirror from the tour-eoi service",
+        ),
+        _action(
             "mfa.enrol",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -1393,6 +1398,12 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.tour:upsert_eoi_source",
         status=CoverageStatus.COVERED,
         action_codes=("tour.eoi_key_rotate",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_eoi_sync:run_sync",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.sync_manual",),
+        note="Manual runs only (POST /tour-eoi/sync); scheduled runs are recorded as sync runs",
     ),
     CoverageEntry(
         site="app.services.mfa_totp:confirm_enrol",

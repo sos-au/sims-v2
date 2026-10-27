@@ -37,6 +37,7 @@ from app.api.routes import (
     suburbs,
     temporary_subjects,
     tour,
+    tour_eoi,
     users,
     waitlist,
 )
@@ -80,4 +81,5 @@ api_router.include_router(sevadar_documents.router)
 api_router.include_router(certificate_types.router)
 api_router.include_router(check_in_policy.router)
 api_router.include_router(tour.router)
+api_router.include_router(tour_eoi.router)
 api_router.include_router(person_deletion.router)

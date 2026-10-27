@@ -112,6 +112,8 @@ PERMISSIONS: dict[str, str] = {
     "id_cards.template.approve": "Approve centre-scoped ID-card template versions",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
+    "tour_eoi.read": "View Melbourne tour EOIs mirrored from the tour EOI system",
+    "tour_eoi.sync": "Refresh tour EOIs from the tour EOI system now",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
@@ -180,6 +182,8 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "id_cards.template.write",
     "id_cards.template.approve",
     "tour.manage",
+    "tour_eoi.read",
+    "tour_eoi.sync",
     "seva_area.manage",
     "role.manage",
 }
@@ -211,6 +215,7 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "reports.seva.read",
         "id_cards.read",
         "id_cards.write",
+        "tour_eoi.read",
     }
 )
 
