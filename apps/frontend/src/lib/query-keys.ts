@@ -29,6 +29,8 @@ export const queryKeys = {
       status: string,
       suburb: string,
       onWaitlist: boolean | string,
+      contactable: boolean | string,
+      onePerFamily: boolean,
       offset: number,
       limit: number,
     ) =>
@@ -41,6 +43,8 @@ export const queryKeys = {
         status,
         suburb,
         onWaitlist,
+        contactable,
+        onePerFamily,
         offset,
         limit,
       ] as const,
@@ -53,6 +57,20 @@ export const queryKeys = {
   familySuburbs: (centreId: string | null) =>
     ["family-suburbs", centreId] as const,
   familySuburbsAll: ["family-suburbs"] as const,
+  phoneTree: {
+    all: ["phone-tree"] as const,
+    campaigns: (centreId: string | null) =>
+      ["phone-tree", "campaigns", centreId] as const,
+    campaign: (campaignId: string | undefined) =>
+      ["phone-tree", "campaign", campaignId] as const,
+    assignments: (
+      campaignId: string,
+      search: string,
+      offset: number,
+      limit: number,
+    ) =>
+      ["phone-tree", "assignments", campaignId, search, offset, limit] as const,
+  },
 
   sevadars: {
     all: ["sevadars"] as const,

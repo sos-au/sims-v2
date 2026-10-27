@@ -1138,6 +1138,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phone-tree/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Campaigns */
+        get: operations["list_campaigns_api_v1_phone_tree_campaigns_get"];
+        put?: never;
+        /** Create Campaign */
+        post: operations["create_campaign_api_v1_phone_tree_campaigns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign */
+        get: operations["get_campaign_api_v1_phone_tree_campaigns__campaign_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Campaign
+         * @description Permanently delete a phone tree and its frozen allocation/results.
+         */
+        delete: operations["delete_campaign_api_v1_phone_tree_campaigns__campaign_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Campaign Assignments
+         * @description Return one page of a campaign's frozen participant allocations.
+         */
+        get: operations["list_campaign_assignments_api_v1_phone_tree_campaigns__campaign_id__assignments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Campaign Files */
+        post: operations["generate_campaign_files_api_v1_phone_tree_campaigns__campaign_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-tree/campaigns/{campaign_id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Completed Files */
+        post: operations["upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qr-credentials/check-in": {
         parameters: {
             query?: never;
@@ -1907,8 +2000,9 @@ export interface paths {
          *
          *     Scoped to the user's centres (national users see all). Searchable by sangat
          *     name or phone number. Filterable by sevadar membership (filter), gender,
-         *     status, suburb and waitlist presence. Uses raw SQL to project sangat fields
-         *     and avoid the legacy mixed-case 'title' enum issue.
+         *     status, suburb, waitlist presence, whether a phone number is available and
+         *     optionally one representative per household. Uses raw SQL to project sangat
+         *     fields and avoid the legacy mixed-case 'title' enum issue.
          */
         get: operations["list_sangats_api_v1_sangat_get"];
         put?: never;
@@ -4017,6 +4111,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post */
+        Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post: {
+            /** Files */
+            files: string[];
+        };
         /** Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post */
         Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post: {
             /** File */
@@ -5900,6 +5999,132 @@ export interface components {
             preflight: components["schemas"]["PersonDeletionPreflight"];
             status: components["schemas"]["DeletionOperationStatus"];
         };
+        /** PhoneTreeAssignmentList */
+        PhoneTreeAssignmentList: {
+            /** Items */
+            items?: components["schemas"]["PhoneTreeAssignmentRead"][];
+            /** Total */
+            total: number;
+        };
+        /** PhoneTreeAssignmentRead */
+        PhoneTreeAssignmentRead: {
+            /** Additional Comments */
+            additional_comments?: string | null;
+            /** Caller File Name */
+            caller_file_name: string;
+            /** Caller Name */
+            caller_name: string;
+            /** First Name */
+            first_name?: string | null;
+            /** Id */
+            id: string;
+            /** Language Callback Required */
+            language_callback_required?: boolean | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** List Order */
+            list_order: number;
+            /** Management Response Required */
+            management_response_required?: boolean | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Phone Call Status */
+            phone_call_status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+            /** Team Leader Name */
+            team_leader_name: string;
+            /** Team Name */
+            team_name: string;
+        };
+        /** PhoneTreeCallerInput */
+        PhoneTreeCallerInput: {
+            /** Name */
+            name: string;
+        };
+        /** PhoneTreeCallerRead */
+        PhoneTreeCallerRead: {
+            /** Assigned Count */
+            assigned_count: number;
+            /** Completed Count */
+            completed_count: number;
+            /** File Name */
+            file_name: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+        };
+        /** PhoneTreeCampaignCreate */
+        PhoneTreeCampaignCreate: {
+            /** Centre Id */
+            centre_id: string;
+            /** Name */
+            name: string;
+            /** Sangat Ids */
+            sangat_ids?: string[];
+            source_filters?: components["schemas"]["PhoneTreeSourceFilters"];
+            /** Teams */
+            teams: components["schemas"]["PhoneTreeTeamInput"][];
+        };
+        /** PhoneTreeCampaignDetail */
+        PhoneTreeCampaignDetail: {
+            /** Centre Id */
+            centre_id: string;
+            /** Completed Count */
+            completed_count: number;
+            /** Created At */
+            created_at: string;
+            /** Generated At */
+            generated_at?: string | null;
+            /** Id */
+            id: string;
+            /** Language Callback Count */
+            language_callback_count: number;
+            /** Management Response Count */
+            management_response_count: number;
+            /** Name */
+            name: string;
+            /** Outcome Counts */
+            outcome_counts: {
+                [key: string]: number;
+            };
+            /** Outstanding Count */
+            outstanding_count: number;
+            /** Participant Count */
+            participant_count: number;
+            /** Source Filters */
+            source_filters: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Teams */
+            teams?: components["schemas"]["PhoneTreeTeamRead"][];
+        };
+        /** PhoneTreeCampaignListItem */
+        PhoneTreeCampaignListItem: {
+            /** Caller Count */
+            caller_count: number;
+            /** Centre Id */
+            centre_id: string;
+            /** Completed Count */
+            completed_count: number;
+            /** Created At */
+            created_at: string;
+            /** Generated At */
+            generated_at?: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Participant Count */
+            participant_count: number;
+            /** Status */
+            status: string;
+        };
         /** PhoneTreeFileRead */
         PhoneTreeFileRead: {
             /** File Id */
@@ -5912,6 +6137,57 @@ export interface components {
             uploaded_at: string;
             /** Url */
             url: string;
+        };
+        /** PhoneTreeSourceFilters */
+        PhoneTreeSourceFilters: {
+            /** Contactable */
+            contactable?: boolean | null;
+            /**
+             * Filter
+             * @default all
+             */
+            filter: string;
+            /** Gender */
+            gender?: string | null;
+            /** On Waitlist */
+            on_waitlist?: boolean | null;
+            /**
+             * One Per Family
+             * @default false
+             */
+            one_per_family: boolean;
+            /** Search */
+            search?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /** PhoneTreeTeamInput */
+        PhoneTreeTeamInput: {
+            /** Callers */
+            callers: components["schemas"]["PhoneTreeCallerInput"][];
+            /** Name */
+            name: string;
+            /** Team Leader Name */
+            team_leader_name: string;
+        };
+        /** PhoneTreeTeamRead */
+        PhoneTreeTeamRead: {
+            /** Assigned Count */
+            assigned_count: number;
+            /** Callers */
+            callers?: components["schemas"]["PhoneTreeCallerRead"][];
+            /** Completed Count */
+            completed_count: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Team Leader Name */
+            team_leader_name: string;
         };
         /** PlacementCentreOption */
         PlacementCentreOption: {
@@ -8214,6 +8490,32 @@ export interface components {
          * @enum {string}
          */
         TransportMode: "OWN_CAR" | "PUBLIC" | "CARPOOL" | "BUS" | "OTHER";
+        /** UploadFileResult */
+        UploadFileResult: {
+            /** Error */
+            error?: string | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Imported Rows
+             * @default 0
+             */
+            imported_rows: number;
+            /**
+             * Rejected Rows
+             * @default 0
+             */
+            rejected_rows: number;
+        };
+        /** UploadResult */
+        UploadResult: {
+            /** Files */
+            files: components["schemas"]["UploadFileResult"][];
+            /** Imported Rows */
+            imported_rows: number;
+            /** Rejected Rows */
+            rejected_rows: number;
+        };
         /** UserCreate */
         UserCreate: {
             /** Centre Id */
@@ -11118,6 +11420,235 @@ export interface operations {
             };
         };
     };
+    list_campaigns_api_v1_phone_tree_campaigns_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeCampaignListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_campaign_api_v1_phone_tree_campaigns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneTreeCampaignCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeCampaignDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_campaign_api_v1_phone_tree_campaigns__campaign_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeCampaignDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_campaign_api_v1_phone_tree_campaigns__campaign_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_campaign_assignments_api_v1_phone_tree_campaigns__campaign_id__assignments_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeAssignmentList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_campaign_files_api_v1_phone_tree_campaigns__campaign_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     check_in_qr_api_v1_qr_credentials_check_in_post: {
         parameters: {
             query?: never;
@@ -12794,6 +13325,10 @@ export interface operations {
                 suburb?: string | null;
                 /** @description Has an active waitlist entry */
                 on_waitlist?: boolean | null;
+                /** @description Has at least one mobile or alternate phone number */
+                contactable?: boolean | null;
+                /** @description Return one representative per household; ungrouped people remain separate */
+                one_per_family?: boolean;
                 limit?: number;
                 offset?: number;
             };

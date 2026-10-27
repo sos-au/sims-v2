@@ -70,6 +70,12 @@ export function Sidebar({
           perm: "waitlist.read",
         },
         {
+          href: "/phone-tree",
+          label: "Phone Tree",
+          icon: "phone",
+          perm: "phone_tree.read",
+        },
+        {
           href: "/sevadars",
           label: "Sevadars",
           icon: "people",

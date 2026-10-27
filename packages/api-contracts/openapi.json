@@ -1560,6 +1560,23 @@
         "title": "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post",
         "type": "object"
       },
+      "Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post",
+        "type": "object"
+      },
       "Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post": {
         "properties": {
           "file": {
@@ -7856,6 +7873,394 @@
         "title": "PersonDeletionResponse",
         "type": "object"
       },
+      "PhoneTreeAssignmentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeAssignmentRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "title": "PhoneTreeAssignmentList",
+        "type": "object"
+      },
+      "PhoneTreeAssignmentRead": {
+        "properties": {
+          "additional_comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Comments"
+          },
+          "caller_file_name": {
+            "title": "Caller File Name",
+            "type": "string"
+          },
+          "caller_name": {
+            "title": "Caller Name",
+            "type": "string"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language_callback_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Callback Required"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "list_order": {
+            "title": "List Order",
+            "type": "integer"
+          },
+          "management_response_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Response Required"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "phone_call_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Call Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "team_leader_name": {
+            "title": "Team Leader Name",
+            "type": "string"
+          },
+          "team_name": {
+            "title": "Team Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "list_order",
+          "team_name",
+          "team_leader_name",
+          "caller_name",
+          "caller_file_name"
+        ],
+        "title": "PhoneTreeAssignmentRead",
+        "type": "object"
+      },
+      "PhoneTreeCallerInput": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PhoneTreeCallerInput",
+        "type": "object"
+      },
+      "PhoneTreeCallerRead": {
+        "properties": {
+          "assigned_count": {
+            "title": "Assigned Count",
+            "type": "integer"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "file_name",
+          "position",
+          "assigned_count",
+          "completed_count"
+        ],
+        "title": "PhoneTreeCallerRead",
+        "type": "object"
+      },
+      "PhoneTreeCampaignCreate": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sangat_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sangat Ids",
+            "type": "array"
+          },
+          "source_filters": {
+            "$ref": "#/components/schemas/PhoneTreeSourceFilters"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeTeamInput"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "centre_id",
+          "name",
+          "teams"
+        ],
+        "title": "PhoneTreeCampaignCreate",
+        "type": "object"
+      },
+      "PhoneTreeCampaignDetail": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language_callback_count": {
+            "title": "Language Callback Count",
+            "type": "integer"
+          },
+          "management_response_count": {
+            "title": "Management Response Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Outcome Counts",
+            "type": "object"
+          },
+          "outstanding_count": {
+            "title": "Outstanding Count",
+            "type": "integer"
+          },
+          "participant_count": {
+            "title": "Participant Count",
+            "type": "integer"
+          },
+          "source_filters": {
+            "additionalProperties": true,
+            "title": "Source Filters",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeTeamRead"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "status",
+          "source_filters",
+          "participant_count",
+          "completed_count",
+          "outstanding_count",
+          "management_response_count",
+          "language_callback_count",
+          "outcome_counts",
+          "created_at"
+        ],
+        "title": "PhoneTreeCampaignDetail",
+        "type": "object"
+      },
+      "PhoneTreeCampaignListItem": {
+        "properties": {
+          "caller_count": {
+            "title": "Caller Count",
+            "type": "integer"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "participant_count": {
+            "title": "Participant Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "status",
+          "participant_count",
+          "completed_count",
+          "caller_count",
+          "created_at"
+        ],
+        "title": "PhoneTreeCampaignListItem",
+        "type": "object"
+      },
       "PhoneTreeFileRead": {
         "properties": {
           "file_id": {
@@ -7893,6 +8298,166 @@
           "url"
         ],
         "title": "PhoneTreeFileRead",
+        "type": "object"
+      },
+      "PhoneTreeSourceFilters": {
+        "properties": {
+          "contactable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contactable"
+          },
+          "filter": {
+            "default": "all",
+            "title": "Filter",
+            "type": "string"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "on_waitlist": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Waitlist"
+          },
+          "one_per_family": {
+            "default": false,
+            "title": "One Per Family",
+            "type": "boolean"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          }
+        },
+        "title": "PhoneTreeSourceFilters",
+        "type": "object"
+      },
+      "PhoneTreeTeamInput": {
+        "properties": {
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeCallerInput"
+            },
+            "title": "Callers",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "team_leader_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Team Leader Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "team_leader_name",
+          "callers"
+        ],
+        "title": "PhoneTreeTeamInput",
+        "type": "object"
+      },
+      "PhoneTreeTeamRead": {
+        "properties": {
+          "assigned_count": {
+            "title": "Assigned Count",
+            "type": "integer"
+          },
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneTreeCallerRead"
+            },
+            "title": "Callers",
+            "type": "array"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "team_leader_name": {
+            "title": "Team Leader Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "team_leader_name",
+          "position",
+          "assigned_count",
+          "completed_count"
+        ],
+        "title": "PhoneTreeTeamRead",
         "type": "object"
       },
       "PlacementCentreOption": {
@@ -16259,6 +16824,66 @@
         "title": "TransportMode",
         "type": "string"
       },
+      "UploadFileResult": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "imported_rows": {
+            "default": 0,
+            "title": "Imported Rows",
+            "type": "integer"
+          },
+          "rejected_rows": {
+            "default": 0,
+            "title": "Rejected Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename"
+        ],
+        "title": "UploadFileResult",
+        "type": "object"
+      },
+      "UploadResult": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/UploadFileResult"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "imported_rows": {
+            "title": "Imported Rows",
+            "type": "integer"
+          },
+          "rejected_rows": {
+            "title": "Rejected Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "imported_rows",
+          "rejected_rows"
+        ],
+        "title": "UploadResult",
+        "type": "object"
+      },
       "UserCreate": {
         "properties": {
           "centre_id": {
@@ -22037,6 +22662,360 @@
         ]
       }
     },
+    "/api/v1/phone-tree/campaigns": {
+      "get": {
+        "operationId": "list_campaigns_api_v1_phone_tree_campaigns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PhoneTreeCampaignListItem"
+                  },
+                  "title": "Response List Campaigns Api V1 Phone Tree Campaigns Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Campaigns",
+        "tags": [
+          "phone-tree"
+        ]
+      },
+      "post": {
+        "operationId": "create_campaign_api_v1_phone_tree_campaigns_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneTreeCampaignCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeCampaignDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Campaign",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}": {
+      "delete": {
+        "description": "Permanently delete a phone tree and its frozen allocation/results.",
+        "operationId": "delete_campaign_api_v1_phone_tree_campaigns__campaign_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Campaign Api V1 Phone Tree Campaigns  Campaign Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Campaign",
+        "tags": [
+          "phone-tree"
+        ]
+      },
+      "get": {
+        "operationId": "get_campaign_api_v1_phone_tree_campaigns__campaign_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeCampaignDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Campaign",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}/assignments": {
+      "get": {
+        "description": "Return one page of a campaign's frozen participant allocations.",
+        "operationId": "list_campaign_assignments_api_v1_phone_tree_campaigns__campaign_id__assignments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeAssignmentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Campaign Assignments",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}/generate": {
+      "post": {
+        "operationId": "generate_campaign_files_api_v1_phone_tree_campaigns__campaign_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Campaign Files",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
+    "/api/v1/phone-tree/campaigns/{campaign_id}/uploads": {
+      "post": {
+        "operationId": "upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_completed_files_api_v1_phone_tree_campaigns__campaign_id__uploads_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Completed Files",
+        "tags": [
+          "phone-tree"
+        ]
+      }
+    },
     "/api/v1/qr-credentials/check-in": {
       "post": {
         "description": "Resolve, confirm and record one QR attendance event.",
@@ -25575,7 +26554,7 @@
     },
     "/api/v1/sangat": {
       "get": {
-        "description": "List all sangat people enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by sangat\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb and waitlist presence. Uses raw SQL to project sangat fields\nand avoid the legacy mixed-case 'title' enum issue.",
+        "description": "List all sangat people enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by sangat\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb, waitlist presence, whether a phone number is available and\noptionally one representative per household. Uses raw SQL to project sangat\nfields and avoid the legacy mixed-case 'title' enum issue.",
         "operationId": "list_sangats_api_v1_sangat_get",
         "parameters": [
           {
@@ -25698,6 +26677,36 @@
               ],
               "description": "Has an active waitlist entry",
               "title": "On Waitlist"
+            }
+          },
+          {
+            "description": "Has at least one mobile or alternate phone number",
+            "in": "query",
+            "name": "contactable",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Has at least one mobile or alternate phone number",
+              "title": "Contactable"
+            }
+          },
+          {
+            "description": "Return one representative per household; ungrouped people remain separate",
+            "in": "query",
+            "name": "one_per_family",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Return one representative per household; ungrouped people remain separate",
+              "title": "One Per Family",
+              "type": "boolean"
             }
           },
           {

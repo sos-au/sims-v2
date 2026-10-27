@@ -31,6 +31,8 @@ PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
         "waitlist.export",
         "attendance.export",
         "rotation.export",
+        "phone_tree.export",
+        "phone_tree.import",
         "sangat_attendance.export",
         "id_cards.export",
         "qr_credential.write",

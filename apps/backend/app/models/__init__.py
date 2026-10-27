@@ -55,6 +55,13 @@ from app.models.person_deletion import (  # noqa: F401
     DeletionType,
     PersonDeletionPreflight,
 )
+from app.models.phone_tree import (  # noqa: F401
+    PhoneTreeAssignment,
+    PhoneTreeCaller,
+    PhoneTreeCampaign,
+    PhoneTreeTeam,
+    PhoneTreeUpload,
+)
 from app.models.qr_credential import QrCredential  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,

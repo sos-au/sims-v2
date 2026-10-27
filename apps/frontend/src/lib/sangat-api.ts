@@ -112,6 +112,8 @@ export function useSangats(params: {
   status?: SangatStatus;
   suburb?: string;
   onWaitlist?: boolean | null;
+  contactable?: boolean | null;
+  onePerFamily?: boolean;
   offset?: number;
   limit?: number;
 }) {
@@ -124,6 +126,8 @@ export function useSangats(params: {
     status,
     suburb,
     onWaitlist,
+    contactable,
+    onePerFamily = false,
     offset = 0,
     limit = 50,
   } = params;
@@ -136,6 +140,8 @@ export function useSangats(params: {
       status ?? "",
       suburb ?? "",
       onWaitlist ?? "",
+      contactable ?? "",
+      onePerFamily,
       offset,
       limit,
     ),
@@ -152,6 +158,8 @@ export function useSangats(params: {
           ...(status ? { status } : {}),
           ...(suburb ? { suburb } : {}),
           ...(onWaitlist != null ? { on_waitlist: onWaitlist } : {}),
+          ...(contactable != null ? { contactable } : {}),
+          ...(onePerFamily ? { one_per_family: true } : {}),
           offset,
           limit,
         },
