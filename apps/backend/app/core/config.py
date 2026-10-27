@@ -104,6 +104,11 @@ class Settings(BaseSettings):
     # Deletion safety window for attendance recorded against physical cards.
     CARD_ATTENDANCE_WINDOW_DAYS: int = 90
 
+    # Optional deployment-managed secret for encrypting recoverable phone-tree
+    # workbook passwords. Local installs generate a private key in the SIMS data
+    # directory when this is unset.
+    PHONE_TREE_ENCRYPTION_KEY: str = Field(default="", repr=False)
+
     # Tour EOI integration (Decision 038). Read through the safe-conversion
     # properties below, so a malformed value disables the feature instead of
     # crashing startup. The key is a bearer token ("teoi_" + 32-128 urlsafe
