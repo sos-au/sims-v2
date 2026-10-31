@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.api.routes.comms import _claim_revision
+from app.core.time import utc_now
 from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre, CentreHierarchyRole
@@ -859,3 +860,43 @@ def test_preview_rejects_team_area_moved_outside_category(
     response = authz_client.post(f"{API}/audiences/{audience['id']}/preview", json={})
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("as_of", "expected"),
+    [
+        (date(1, 1, 1), 422),
+        (date(1999, 12, 31), 422),
+        (date(2000, 1, 1), 200),
+        (utc_now().date() + timedelta(days=366), 200),
+        (utc_now().date() + timedelta(days=367), 422),
+    ],
+)
+def test_preview_as_of_must_be_in_range(
+    world: _World, admin: User, authz_client: Any, as_of: date, expected: int
+) -> None:
+    audience = _create(authz_client, world)
+
+    response = authz_client.post(
+        f"{API}/audiences/{audience['id']}/preview", json={"as_of": as_of.isoformat()}
+    )
+
+    assert response.status_code == expected, response.text
+
+
+def test_preview_rejects_a_window_that_starts_before_year_one(
+    session: Session, world: _World, admin: User, authz_client: Any
+) -> None:
+    audience = _create(authz_client, world)
+    stored = session.get(CommsAudience, audience["id"])
+    assert stored is not None
+    stored.attendance_window_months = 24_000
+    session.add(stored)
+    session.commit()
+
+    response = authz_client.post(
+        f"{API}/audiences/{audience['id']}/preview", json={"as_of": "2000-01-01"}
+    )
+
+    assert response.status_code == 422
+    assert "earliest supported date" in response.json()["detail"]

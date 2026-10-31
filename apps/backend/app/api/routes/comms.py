@@ -1,12 +1,12 @@
 """Comms Management audience, list entry and preview API."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from pydantic import ValidationError, field_validator
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, col, select
@@ -42,13 +42,19 @@ from app.services import audit_service
 from app.services.auth import EffectiveAccess
 from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.comms_phone import PhoneKind, normalise_phone
-from app.services.comms_selection import SelectionResult, evaluate_audience
+from app.services.comms_selection import (
+    AttendanceWindowError,
+    SelectionResult,
+    evaluate_audience,
+)
 
 router = APIRouter(prefix="/comms", tags=["comms"])
 
 MAX_AUDIENCES = 500
 MAX_ENTRIES_PER_AUDIENCE = 2000
 MAX_AREA_DEPTH = 32
+EARLIEST_AS_OF = date(2000, 1, 1)
+MAX_AS_OF_DAYS_AHEAD = 366
 ATTENDANCE_REGISTER_NAME = "attendance register"
 
 STALE_REVISION = "This audience was changed by someone else. Reload and try again."
@@ -70,6 +76,18 @@ _EDITABLE_FIELDS = frozenset(CommsAudienceFields.model_fields)
 
 class CommsPreviewRequest(SQLModel):
     as_of: date | None = None
+
+    @field_validator("as_of")
+    @classmethod
+    def _as_of_in_range(cls, value: date | None) -> date | None:
+        if value is None:
+            return value
+        latest = utc_now().date() + timedelta(days=MAX_AS_OF_DAYS_AHEAD)
+        if not EARLIEST_AS_OF <= value <= latest:
+            raise ValueError(
+                f"as_of must be between {EARLIEST_AS_OF.isoformat()} and {latest.isoformat()}"
+            )
+        return value
 
 
 class CommsPreviewStep(SQLModel):
@@ -650,4 +668,8 @@ def preview_audience(
     # a bad area must fail here rather than show an empty preview.
     _validate_areas(db, audience.centre_id, audience.category_area_id, audience.team_area_id)
     as_of = body.as_of or centre_today(db, audience.centre_id)
-    return _preview_read(as_of, evaluate_audience(db, audience, as_of=as_of))
+    try:
+        result = evaluate_audience(db, audience, as_of=as_of)
+    except AttendanceWindowError as exc:
+        raise _unprocessable(str(exc)) from exc
+    return _preview_read(as_of, result)

@@ -20,6 +20,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.comms_selection import (
     MAX_UNTIMED_ROWS,
+    AttendanceWindowError,
     CohortMember,
     SelectionResult,
     _load_attendance,
@@ -317,6 +318,12 @@ def test_window_start_clamps_month_end() -> None:
     assert window_start(date(2026, 3, 31), 18) == date(2024, 9, 30)
     assert window_start(date(2024, 2, 29), 12) == date(2023, 2, 28)
     assert window_start(date(2026, 10, 28), 18) == date(2025, 4, 28)
+
+
+@pytest.mark.parametrize(("as_of", "months"), [(date(1, 1, 1), 18), (date(2026, 10, 28), -1)])
+def test_window_start_raises_window_error_for_unusable_input(as_of: date, months: int) -> None:
+    with pytest.raises(AttendanceWindowError):
+        window_start(as_of, months)
 
 
 def test_sunday_full_day_not_counted(session: Session, world: _World) -> None:

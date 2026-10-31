@@ -12,7 +12,7 @@ import calendar
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, time
+from datetime import MINYEAR, date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -181,11 +181,19 @@ class _NumberEntries:
     included: tuple[str, ...]
 
 
+class AttendanceWindowError(ValueError):
+    """The attendance window cannot start on a real date for this as-of date and length."""
+
+
 def window_start(as_of: date, months: int) -> date:
     """Return the date `months` calendar months before `as_of`, clamped to the month end."""
     if months < 0:
-        raise ValueError("months must not be negative")
+        raise AttendanceWindowError("The attendance window must not be negative.")
     year, month_index = divmod(as_of.year * 12 + as_of.month - 1 - months, 12)
+    if year < MINYEAR:
+        raise AttendanceWindowError(
+            "The attendance window starts before the earliest supported date."
+        )
     last_day = calendar.monthrange(year, month_index + 1)[1]
     return date(year, month_index + 1, min(as_of.day, last_day))
 
