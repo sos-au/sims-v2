@@ -147,7 +147,7 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
 ## Implementation Plan
 
 1. Accept Decision 026; approve the Google Contacts golden sample.
-2. Record the disposition of the phone-derived tenure file.
+2. Remove the phone-derived tenure file from Git (owner decision, 2026-10-31).
 3. Add audience, parameter version, exclusion/inclusion entry, run, run-contact and
    permission schemas through a forward migration.
 4. Add the bounded cohort, attendance criterion and number-handling service.

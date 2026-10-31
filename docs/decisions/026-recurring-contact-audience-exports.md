@@ -246,7 +246,8 @@ SHA-256, row count, adapter version and expiry are recorded.
 - Decide the count unit for thresholds above 1: attendance rows or distinct days.
 - Decide whether member `contact_preference` affects selection.
 - Correct source data: `ACTIVE` seva with an end date and `INACTIVE` seva.
-- Record the disposition of the phone-derived tenure file.
+- Remove the phone-derived tenure file from Git before Package 1 (owner decision,
+  2026-10-31). It is the only tracked file that holds real member phone numbers.
 - Approve maximum audience, run and output size, delta alert thresholds and TTL.
 
 ## Acceptance Evidence

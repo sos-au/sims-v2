@@ -22,7 +22,10 @@ per-group change summary, without spreadsheets becoming source of truth.
 
 - [x] Trial run of the Decision 026 rules on a Melbourne snapshot (2026-10-31).
 - [x] Decision 026 accepted; Spec 22 approved (owner, 2026-10-31).
-- [ ] Tenure-file disposition recorded.
+- [x] Tenure-file disposition recorded: on 2026-10-31 the owner decided that
+  `seva_register_tenure.json` must be removed from Git. Removal is a separate PR
+  before Package 1. Comms Management does not read the file.
+- [ ] Tenure file removed from Git.
 - [ ] Golden Google Contacts sample approved.
 - [ ] Packages 1-3 complete with migration/browser evidence.
 - [ ] Independent QA and rerun complete.
@@ -79,7 +82,7 @@ per-group change summary, without spreadsheets becoming source of truth.
 
 ### Package 1: Parameters, Lists and Selection
 
-Prerequisite: Decision 026 accepted and tenure-file disposition recorded. Add the
+Prerequisite: Decision 026 accepted and tenure file removed from Git. Add the
 audience, parameter version, exclusion/inclusion entry, run and run-contact models,
 `comms.*` permissions and forward migration. Add the cohort, membership modes,
 status filters, attendance criterion with day/time exclusions, number normaliser,
