@@ -3,10 +3,10 @@
 Status: Draft
 Owner: Lead developer
 Approvers: Centre Communications, Seva Management, Product, Privacy, Security, QA
-Last reviewed: 2026-08-01
+Last reviewed: 2026-10-31
 Primary scope label: enhancement
 Domain labels: reports, contacts, attendance, assignments, privacy
-Target phase: After authoritative assignment and attendance selectors
+Target phase: After Decision 026 acceptance
 Authority: `decisions/012-centre-topology-and-gated-check-in.md`,
 `decisions/013-utc-time-and-server-pdf-provenance.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
@@ -15,151 +15,156 @@ Authority: `decisions/012-centre-topology-and-gated-check-in.md`,
 
 ## Outcome
 
-Authorised centre operators complete monthly WhatsApp broadcast-list preparation
-from one reproducible SIMS workflow, with configurable team/attendance criteria,
-stable private aliases, international-phone handling and reviewed additions/removals.
+Authorised centre operators complete monthly WhatsApp community preparation from one
+reproducible SIMS workflow named **Comms Management**, with UI-configurable team,
+attendance and day/time criteria, persistent exclusion and inclusion lists, stable
+number-anchored `*N` labels, phone validation and a per-group change summary.
 
 ## Authority
 
 - Decision 026 remains `Review`; this spec cannot advance to `Approved` until it is
   accepted and open privacy/product questions close.
-- Spec 03 owns raw/normalised/shared phone semantics. Spec 06 owns effective-dated
-  team assignment. Spec 07 owns attendance criteria. Spec 10 owns generic output
-  provenance and export safety.
-- Plan 21 owns audience policy/snapshot/delta/export implementation. It consumes
-  Plan 09 tested attendance-criteria selector and Plan 10/08 generated-output/audit
-  handoffs; it does not own member, assignment or attendance writes.
+- Spec 03 owns raw member phone fields. Spec 06 owns team assignment. Spec 07 owns
+  attendance capture. Spec 10 owns generic output provenance and export safety.
+- Plan 21 owns audience parameters, lists, runs, positions, delta and export
+  implementation. Until a shared attendance-criteria selector exists, Plan 21 keeps
+  the criterion (window, threshold, day/time exclusions) in one service module
+  behind a narrow interface, so it can move later without behaviour change. Plan 21
+  does not own member, assignment or attendance writes.
 
 ## Implementation Status
 
 - Implemented today: raw contact fields, assignment/attendance data and limited
   feature-specific exports.
-- Not implemented: contact audience policy, E.164 authority, shared-number review,
-  pseudonymous aliases, supplemental recipients, monthly snapshots/deltas, Google
-  Contacts adapter and phone-operator completion record.
+- Trial run: on 2026-10-31 the Decision 026 rules ran ad hoc, outside the app, against
+  a Melbourne data snapshot dated 2026-10-26. The evidence stays outside Git because
+  it holds personal data.
+- Not implemented: audience parameters, phone normalisation, exclusion/inclusion
+  lists, `*N` positions, runs and baseline, Google Contacts adapter, operator summary
+  and restricted reconciliation report.
 - Known risk: existing contact-rich exports use broad read permissions and no common
   contact-preference or field-shaping contract.
+- Known data issues found by the trial run: `ACTIVE` seva rows with an end date and
+  `INACTIVE` seva rows (only `CLOSED` is valid for ended seva).
 
 ## Scope
 
-- Centre-scoped saved audience policy and version history.
-- Effective team membership modes and optional reusable attendance criteria.
-- Purpose/preference-aware contact selection and international phone validation.
-- Shared-number deduplication/review and protected supplemental recipients.
-- Stable pseudonymous alias register.
-- Full monthly snapshot, compatible delta and policy-change full refresh.
-- Google Contacts CSV and restricted reconciliation report.
-- Preview, approval, publication, download, manual completion and exception history.
+- Centre-scoped saved audience parameters and version history, all editable in the
+  UI: category, team, membership mode, status filters, attendance threshold, window,
+  day/time exclusions, ignored areas and group size.
+- Persistent exclusion and inclusion lists, by number or by sevadar.
+- Phone normalisation, landline and dummy-number removal, shared-number ownership and
+  international alternate-number substitution.
+- Number-anchored `*N` positions with freed-position reuse and groups.
+- Runs (`GENERATED`, `APPLIED`, `SUPERSEDED`, `DISCARDED`), CSV-seeded first baseline
+  and per-group delta.
+- Google Contacts CSV, operator summary and restricted reconciliation report.
 - Direct WhatsApp messaging/contact sync and provider delivery tracking are out.
 
 ## Contracts
 
 - API boundary uses typed Pydantic models. No raw request bodies or client-computed
-  eligibility, alias or delta authority.
-- Evaluation begins with complete assignment cohort and left-joins attendance so zero
+  eligibility, position or delta authority.
+- Evaluation begins with the complete team cohort and left-joins attendance so zero
   counts remain present.
-- Every policy pins selected centre/event/team IDs, membership mode, as-of date,
-  attendance selector version, contact rule, supplemental revision and output adapter.
-- Published snapshots and alias assignments are immutable/superseded. Current pointer
-  changes through compare-and-swap after all review items resolve.
-- Alias register, supplemental recipients and snapshot/reconciliation links are
-  personal-data operational records, not generated-output TTL records. Audience policy
-  defines approved retention and legal hold before activation. While audience active,
-  retain minimum current anchor/alias continuity; after retirement, purge direct
-  person/phone links by approved deadline and keep only redacted counts/hashes/audit.
-  Historical snapshots follow same bounded direct-link purge; immutable metadata does
-  not justify indefinite personal linkage.
-- One E.164 number produces one phone row. Shared-person links remain in restricted
-  evidence, not phone package.
-- Alias continuity uses stable anchor. Ambiguous shared-number or person continuity is
-  manual review; alias slots never recycle across unrelated anchors.
-- Supplemental recipients require type (`MANAGEMENT` or `TEST`), protected phone,
-  owner, reason, effective range and review expiry. Real recipient either links to
-  authoritative Member contact preference, or stores separately approved broadcast
-  purpose state (`PERMITTED`, `BLOCKED`, `UNKNOWN`), approval evidence/revision and
-  number-level suppression. `UNKNOWN`/`BLOCKED`/suppressed cannot export. Real values
-  never enter fixtures.
-- Delta compares compatible published snapshots and distinguishes add, remove, phone
-  change, unchanged and review. Incompatible policy/parser/scope version forces full
-  refresh.
-- Output follows Spec 10 provenance, formula safety, bounds, checksum, classification,
-  TTL, cleanup and access evidence.
-- Phone package exposes alias + E.164 only. Restricted report access is separate and
-  cannot be inferred from phone-package permission.
+- Every run pins centre, as-of date, parameter version, list revisions, number
+  normaliser version and output adapter.
+- Applied runs are immutable. Only applying a run moves the baseline; apply uses a
+  compare-and-swap on the current baseline.
+- Exclusion/inclusion entries, positions and run contacts are personal-data
+  operational records, not generated-output TTL records. The audience defines
+  approved retention and legal hold before activation. While the audience is active,
+  keep the minimum current baseline; after retirement, purge direct person/phone
+  links by the approved deadline and keep only redacted counts, hashes and audit.
+- One E.164 number produces one phone row. Shared-person links stay in the restricted
+  report, not the phone package.
+- A position belongs to a number. A retained number keeps its position; freed
+  positions are refilled lowest first by new numbers in card-ID order; remaining new
+  numbers follow the highest position.
+- A number exclusion removes every holder of the number. A sevadar exclusion removes
+  only that record. Inclusion entries bypass team and attendance rules but not
+  exclusions or number validation. No rule value or ID is hardcoded.
+- Output follows Spec 10 provenance, formula safety, bounds, checksum,
+  classification, TTL, cleanup and access evidence.
+- The phone package exposes `*N` and E.164 only. Restricted report access is
+  separate and cannot be inferred from phone-package permission.
 
 ## UX
 
-- Monthly workspace defaults to approved policy and last published baseline.
-- Policy summary uses plain labels and exact attendance statement, for example
-  `More than 2 attendance days in previous 18 calendar months`.
-- Team filter exposes `selected team only`, `selected team plus any other team`, and
-  `selected team regardless of other teams` without requiring boolean logic.
-- Preview groups exclusions/review reasons and shows delta counts before personal
-  details. Restricted details open only to permitted reviewer.
-- Phone operator instructions show aliases to add, remove or update and allow manual
-  completion/exception attestation. They do not expose real names.
-- Empty, first-run, stale-policy, large-change, expired-output and retry states are
-  explicit. Workspace is keyboard-complete and responsive.
+- Comms Management sits under People, next to Phone Tree.
+- The workspace defaults to the saved audience and the last applied baseline. A
+  first run asks for the current Google Contacts CSV to seed the baseline.
+- Parameter summary uses plain labels and the exact attendance statement, for
+  example `At least 1 attendance in the previous 18 months`.
+- Day/time exclusions show one row per weekday: no exclusion, full day, or from a
+  time, and who it applies to (all sevadars or other-seva holders).
+- Team filter exposes the four membership modes in plain words without boolean logic.
+- The run view shows "Action needed" first, then totals, then per-group removals and
+  additions. Personal details open only to a permitted reviewer.
+- The operator summary shows `*N` labels and numbers only, never real names.
+- Empty, first-run, large-change, expired-output and retry states are explicit. The
+  workspace is keyboard-complete and responsive.
 
 ## Acceptance
 
-- [ ] All Decision 026 audience, phone, alias, snapshot and output evidence passes.
+- [ ] All Decision 026 audience, phone, position, run and output evidence passes.
 - [ ] Pool audience above 1,000 assignments completes within approved bounds.
-- [ ] Membership-mode and attendance criteria use source specs without duplicated
-  business logic.
-- [ ] Shared phone exports once and conflicting preference/country enters review.
-- [ ] Supplemental management recipient exports only with current `PERMITTED`
-  purpose evidence and no suppression; unknown/blocked/expired state is excluded.
-- [ ] Stable alias and `PHONE_CHANGED` survive monthly recurrence; unrelated person
-  never inherits retired alias.
-- [ ] Phone-only operator cannot access real-name reconciliation report.
-- [ ] Google Contacts output matches approved golden sample and imports without
+- [ ] Each membership mode, the threshold, the window and every day/time exclusion
+  rule return the expected cohort.
+- [ ] A shared phone exports once; missing, invalid, landline and dummy numbers are
+  not exported and appear under "Action needed".
+- [ ] Exclusion by number and by sevadar, and inclusion entries, behave as specified.
+- [ ] Retained numbers keep positions across monthly runs; freed positions are reused.
+- [ ] A phone-only operator cannot access the reconciliation report.
+- [ ] Google Contacts output matches the approved golden sample and imports without
   manual column edits.
-- [ ] First baseline, compatible delta, incompatible full refresh and stale publish
-  have deterministic tested outcomes.
+- [ ] CSV-seeded baseline, generated-not-applied run and concurrent apply have
+  deterministic tested outcomes.
 - [ ] Centre/satellite, permission, PII logging, formula, checksum, expiry, cleanup,
   concurrency and replay tests pass.
-- [ ] Audience retirement and retention tests purge supplemental phones, snapshot
-  person links and alias anchors after hold checks while preserving redacted audit;
-  active audience keeps only minimum continuity data under reviewed schedule.
-- [ ] Browser test covers monthly pool-team journey through completion attestation.
+- [ ] Audience retirement and retention tests purge list entries and run contacts
+  after hold checks while preserving redacted audit.
+- [ ] Browser test covers the monthly pool journey from parameters to `APPLIED`.
 
 ## Test First
 
-- Build synthetic fixtures for shared Australian number, `04`/`+61` equivalence,
-  Indian/international number, uncertain country, opt-out, multi-team membership,
-  zero/boundary attendance, changed phone, management and reserved test recipient.
-- First failing service tests cover each membership mode, attendance threshold,
-  alias continuity, shared-number review and snapshot compatibility.
+- Build synthetic fixtures for a shared Australian number, `04`/`+61` equivalence, an
+  international number, a number with no country code, an Australian landline, a
+  dummy mobile, an opt-out number, a test record sharing a real number, multi-team
+  membership inside and outside the category, an ignored area, zero and boundary
+  attendance, Sunday and Wednesday 17:59/18:00 check-ins, and a committee recipient.
+- First failing service tests cover each membership mode, threshold, day/time rule,
+  exclusion type, number handling, position reuse and baseline movement.
 - API tests cover Pydantic validation, cross-centre IDs, stale revisions, idempotency,
   output permissions and bounded generation.
-- Golden CSV test covers headers, UTF-8, aliases, E.164, quoting/formula safety and
-  no forbidden fields.
-- Browser evidence covers policy summary, reason review, delta and separate downloads.
+- Golden CSV test covers headers, UTF-8, labels, E.164, quoting/formula safety and no
+  forbidden fields.
+- Browser evidence covers the parameter summary, "Action needed", per-group changes,
+  separate downloads and apply.
 
 ## Implementation Plan
 
-1. Accept Decision 026; approve Spec 03/06/07 source contracts and Google sample.
-2. Resolve phone-derived tenure-file privacy blocker; record disposition.
-3. Add policy, supplemental recipient, alias, run/snapshot/review/delta schemas through
-   forward migration and owner-approved Plan 12 integrity handoff.
-4. Add bounded assignment/contact cohort composition and preview service; consume
-   accepted Plan 09 attendance-criteria selector without reimplementing it.
-5. Add compare-and-swap publication and stable alias/delta service.
-6. Add protected Google Contacts and reconciliation output adapters.
-7. Add monthly workspace, completion attestation, fixtures, browser and independent QA.
+1. Accept Decision 026; approve the Google Contacts golden sample.
+2. Record the disposition of the phone-derived tenure file.
+3. Add audience, parameter version, exclusion/inclusion entry, run, run-contact and
+   permission schemas through a forward migration.
+4. Add the bounded cohort, attendance criterion and number-handling service.
+5. Add positions, baseline import, delta and compare-and-swap apply.
+6. Add the Google Contacts, operator summary and reconciliation output adapters.
+7. Add the Comms Management workspace, fixtures, browser evidence and independent QA.
 
 ## Recovery
 
-Disable new runs without deleting published snapshot/alias history. Failed or stale
-run never changes current pointer. Restore verifies snapshot/alias counts and hashes.
-Leaked output revokes download, triggers incident handling and cleanup; aliases are
-not rotated unless approved because silent rotation harms device reconciliation.
-Audience retirement stops new runs and starts operational-record retention/purge; it
-does not preserve direct contact links indefinitely for recovery convenience.
+Disable new runs without deleting applied runs or positions. A failed or discarded
+run never moves the baseline. Restore verifies run and position counts and hashes.
+A leaked output revokes download and triggers incident handling and cleanup.
+Positions are not reassigned outside a run, because silent change harms device
+reconciliation. Audience retirement stops new runs and starts operational-record
+retention and purge.
 
 ## Final Evidence
 
-Decision/spec approvals, policy/golden sample, privacy blocker disposition, schema and
-migration reconciliation, selector/alias/delta tests, output digests, browser import
-evidence, permissions, audit/retention cleanup, independent QA and residual risks.
+Decision/spec approvals, golden sample, tenure-file disposition, schema and
+migration reconciliation, criterion/position/delta tests, output digests, browser
+import evidence, permissions, audit/retention cleanup, independent QA and residual
+risks.
