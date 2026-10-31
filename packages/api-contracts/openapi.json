@@ -3405,21 +3405,19 @@
         "type": "object"
       },
       "CommsAudienceUpdate": {
+        "description": "Sent fields replace the stored values; every omitted field keeps its stored value.",
         "properties": {
           "attendance_enabled": {
-            "default": true,
             "title": "Attendance Enabled",
             "type": "boolean"
           },
           "attendance_threshold": {
-            "default": 1,
             "maximum": 366.0,
             "minimum": 1.0,
             "title": "Attendance Threshold",
             "type": "integer"
           },
           "attendance_window_months": {
-            "default": 18,
             "maximum": 60.0,
             "minimum": 1.0,
             "title": "Attendance Window Months",
@@ -3452,7 +3450,6 @@
             "type": "integer"
           },
           "group_size": {
-            "default": 50,
             "maximum": 1024.0,
             "minimum": 1.0,
             "title": "Group Size",
@@ -3486,7 +3483,7 @@
           },
           "membership_mode": {
             "$ref": "#/components/schemas/MembershipMode",
-            "default": "ONLY_SELECTED_IN_CATEGORY"
+            "title": "Membership Mode"
           },
           "name": {
             "maxLength": 120,
@@ -3516,10 +3513,6 @@
           }
         },
         "required": [
-          "name",
-          "purpose",
-          "category_area_id",
-          "team_area_id",
           "expected_revision"
         ],
         "title": "CommsAudienceUpdate",
@@ -3803,6 +3796,10 @@
             },
             "title": "Untimed Attendance",
             "type": "array"
+          },
+          "untimed_total": {
+            "title": "Untimed Total",
+            "type": "integer"
           }
         },
         "required": [
@@ -3811,7 +3808,8 @@
           "numbers",
           "outcomes",
           "action_needed",
-          "untimed_attendance"
+          "untimed_attendance",
+          "untimed_total"
         ],
         "title": "CommsPreviewRead",
         "type": "object"
@@ -3859,9 +3857,16 @@
             "type": "string"
           },
           "business_day": {
-            "format": "date",
-            "title": "Business Day",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Day"
           },
           "card_number": {
             "anyOf": [

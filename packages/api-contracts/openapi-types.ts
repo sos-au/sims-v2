@@ -4782,48 +4782,39 @@ export interface components {
              */
             updated_at: string;
         };
-        /** CommsAudienceUpdate */
+        /**
+         * CommsAudienceUpdate
+         * @description Sent fields replace the stored values; every omitted field keeps its stored value.
+         */
         CommsAudienceUpdate: {
-            /**
-             * Attendance Enabled
-             * @default true
-             */
-            attendance_enabled: boolean;
-            /**
-             * Attendance Threshold
-             * @default 1
-             */
-            attendance_threshold: number;
-            /**
-             * Attendance Window Months
-             * @default 18
-             */
-            attendance_window_months: number;
+            /** Attendance Enabled */
+            attendance_enabled?: boolean;
+            /** Attendance Threshold */
+            attendance_threshold?: number;
+            /** Attendance Window Months */
+            attendance_window_months?: number;
             /** Category Area Id */
-            category_area_id: string;
+            category_area_id?: string;
             /** Day Rules */
             day_rules?: components["schemas"]["DayRule"][] | null;
             /** Expected Revision */
             expected_revision: number;
-            /**
-             * Group Size
-             * @default 50
-             */
-            group_size: number;
+            /** Group Size */
+            group_size?: number;
             /** Ignored Area Ids */
             ignored_area_ids?: string[] | null;
             /** Member Statuses */
             member_statuses?: components["schemas"]["SangatStatus"][];
-            /** @default ONLY_SELECTED_IN_CATEGORY */
-            membership_mode: components["schemas"]["MembershipMode"];
+            /** Membership Mode */
+            membership_mode?: components["schemas"]["MembershipMode"];
             /** Name */
-            name: string;
+            name?: string;
             /** Purpose */
-            purpose: string;
+            purpose?: string;
             /** Sevadar Statuses */
             sevadar_statuses?: components["schemas"]["SevadarStatus"][];
             /** Team Area Id */
-            team_area_id: string;
+            team_area_id?: string;
         };
         /** CommsListEntryCreate */
         CommsListEntryCreate: {
@@ -4908,6 +4899,8 @@ export interface components {
             step_counts: components["schemas"]["CommsPreviewStep"][];
             /** Untimed Attendance */
             untimed_attendance: components["schemas"]["CommsPreviewUntimed"][];
+            /** Untimed Total */
+            untimed_total: number;
         };
         /** CommsPreviewRequest */
         CommsPreviewRequest: {
@@ -4925,11 +4918,8 @@ export interface components {
         CommsPreviewUntimed: {
             /** Attendance Id */
             attendance_id: string;
-            /**
-             * Business Day
-             * Format: date
-             */
-            business_day: string;
+            /** Business Day */
+            business_day: string | null;
             /** Card Number */
             card_number: number | null;
             /** Name */
