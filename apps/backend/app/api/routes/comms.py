@@ -97,7 +97,7 @@ class CommsPreviewUntimed(SQLModel):
     attendance_id: str
     card_number: int | None
     name: str
-    business_day: date
+    business_day: date | None
 
 
 class CommsPreviewRead(SQLModel):
@@ -107,6 +107,7 @@ class CommsPreviewRead(SQLModel):
     outcomes: list[CommsPreviewOutcome]
     action_needed: list[CommsPreviewActionNeeded]
     untimed_attendance: list[CommsPreviewUntimed]
+    untimed_total: int
 
 
 def _unprocessable(detail: str) -> HTTPException:
@@ -602,6 +603,7 @@ def _preview_read(as_of: date, result: SelectionResult) -> CommsPreviewRead:
             )
             for item in result.untimed_attendance
         ],
+        untimed_total=result.untimed_total,
     )
 
 

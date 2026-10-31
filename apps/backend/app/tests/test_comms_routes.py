@@ -674,6 +674,7 @@ def test_preview_outcomes_put_no_card_last_then_sort_by_name(
 def test_preview_reports_untimed_attendance(world: _World, admin: User, authz_client: Any) -> None:
     sevadar = world.sevadar("Untimed", world.pool, mobile="0412 000 301")
     attendance = world.attend_untimed(sevadar, MONDAY)
+    undated = world.attend_untimed(sevadar, None)
     audience = _create(authz_client, world)
 
     body = authz_client.post(
@@ -686,8 +687,15 @@ def test_preview_reports_untimed_attendance(world: _World, admin: User, authz_cl
             "card_number": 101,
             "name": "Test Sevadar Untimed",
             "business_day": "2026-10-19",
-        }
+        },
+        {
+            "attendance_id": undated.id,
+            "card_number": 101,
+            "name": "Test Sevadar Untimed",
+            "business_day": None,
+        },
     ]
+    assert body["untimed_total"] == 2
     assert body["numbers"] == []
     assert body["outcomes"] == [
         {

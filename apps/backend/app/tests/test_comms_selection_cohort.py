@@ -19,6 +19,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.comms_selection import (
+    MAX_UNTIMED_ROWS,
     CohortMember,
     SelectionResult,
     select_cohort,
@@ -167,7 +168,7 @@ class _World:
         self.session.commit()
         return row
 
-    def attend_untimed(self, sevadar: Sevadar, day: date) -> SevadarAttendance:
+    def attend_untimed(self, sevadar: Sevadar, day: date | None) -> SevadarAttendance:
         row = SevadarAttendance(sevadar_id=sevadar.id, centre_id=self.centre.id, business_day=day)
         self.session.add(row)
         self.session.commit()
@@ -383,6 +384,44 @@ def test_untimed_row_not_counted_and_listed(session: Session, world: _World) -> 
     assert listed.business_day == MONDAY
     assert listed.name == "Test Sevadar Untimed"
     assert listed.card_number == 101
+    assert result.untimed_total == 1
+
+
+def test_untimed_row_in_importer_shape_listed_not_counted(session: Session, world: _World) -> None:
+    undated = world.sevadar("Undated", world.pool)
+    undated_row = world.attend_untimed(undated, None)
+    dated = world.sevadar("Dated", world.pool)
+    dated_row = world.attend_untimed(dated, MONDAY)
+    world.attend_untimed(dated, window_start(AS_OF, 18) - timedelta(days=1))
+    timed = world.sevadar("Timed", world.pool)
+    world.attend(timed, _at(MONDAY, 9, 0))
+    kitchen = world.sevadar("Kitchen Only", world.kitchen)
+    world.attend_untimed(kitchen, None)
+
+    result = select_cohort(session, world.audience(), as_of=AS_OF)
+
+    assert _ids(result) == {timed.id}
+    assert _reasons(result)[undated.id] == "Below attendance threshold"
+    assert [(row.attendance_id, row.business_day) for row in result.untimed_attendance] == [
+        (dated_row.id, MONDAY),
+        (undated_row.id, None),
+    ]
+    assert result.untimed_total == 2
+
+
+def test_untimed_rows_capped_with_true_total(session: Session, world: _World) -> None:
+    sevadar = world.sevadar("Many Untimed", world.pool)
+    total = MAX_UNTIMED_ROWS + 2
+    session.add_all(
+        SevadarAttendance(sevadar_id=sevadar.id, centre_id=world.centre.id) for _ in range(total)
+    )
+    session.commit()
+
+    result = select_cohort(session, world.audience(), as_of=AS_OF)
+
+    assert MAX_UNTIMED_ROWS == 500
+    assert len(result.untimed_attendance) == MAX_UNTIMED_ROWS
+    assert result.untimed_total == total
 
 
 def test_status_and_centre_filters(session: Session, world: _World) -> None:

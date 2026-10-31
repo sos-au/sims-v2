@@ -16,7 +16,7 @@ from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col
 
@@ -63,6 +63,8 @@ SOURCE_MOBILE = "MOBILE"
 SOURCE_ALTERNATE = "ALTERNATE"
 SOURCE_INCLUDED_NUMBER = "INCLUDED_NUMBER"
 
+MAX_UNTIMED_ROWS = 500
+
 _UNUSABLE_MOBILE_REASONS = {
     PhoneKind.MISSING: "Mobile missing",
     PhoneKind.INVALID: "Mobile not valid",
@@ -99,7 +101,8 @@ class CandidateOutcome:
 class UntimedAttendance:
     attendance_id: str
     sevadar_id: str
-    business_day: date
+    # The legacy importer leaves the day empty when the start time is missing.
+    business_day: date | None
     card_number: int | None
     name: str
 
@@ -127,7 +130,9 @@ class SelectionResult:
     members: list[CohortMember]
     outcomes: list[CandidateOutcome]
     step_counts: list[tuple[str, int]]
+    # At most MAX_UNTIMED_ROWS rows; untimed_total is the uncapped count.
     untimed_attendance: list[UntimedAttendance]
+    untimed_total: int
     numbers: list[SelectedNumber] = field(default_factory=list)
     action_needed: list[ActionNeeded] = field(default_factory=list)
 
@@ -159,7 +164,14 @@ class _AttendanceRow:
     attendance_id: str
     sevadar_id: str
     business_day: date
-    check_in: datetime | None
+    check_in: datetime
+
+
+@dataclass(frozen=True)
+class _UntimedRow:
+    attendance_id: str
+    sevadar_id: str
+    business_day: date | None
 
 
 @dataclass(frozen=True)
@@ -344,6 +356,10 @@ def _load_attendance(
             SevadarAttendance.sevadar_id.in_(holders),
             SevadarAttendance.business_day >= start,
             SevadarAttendance.business_day <= as_of,
+            or_(
+                SevadarAttendance.event_time.is_not(None),
+                SevadarAttendance.start_time.is_not(None),
+            ),
             SevadarAttendance.deleted_at.is_(None),
             SevadarAttendance.superseded_by_id.is_(None),
             SevadarAttendance.void_reason.is_(None),
@@ -358,6 +374,39 @@ def _load_attendance(
         )
         for row in rows
     ]
+
+
+def _load_untimed(
+    db: Session, evaluated: list[str], start: date, as_of: date
+) -> tuple[list[_UntimedRow], int]:
+    """Return up to MAX_UNTIMED_ROWS untimed rows of the evaluated sevadars, and the total."""
+    if not evaluated:
+        return [], 0
+    day = col(SevadarAttendance.business_day)
+    clauses = (
+        col(SevadarAttendance.sevadar_id).in_(evaluated),
+        col(SevadarAttendance.event_time).is_(None),
+        col(SevadarAttendance.start_time).is_(None),
+        col(SevadarAttendance.deleted_at).is_(None),
+        col(SevadarAttendance.superseded_by_id).is_(None),
+        col(SevadarAttendance.void_reason).is_(None),
+        or_(day.is_(None), and_(day >= start, day <= as_of)),
+    )
+    total = db.execute(
+        select(func.count()).select_from(SevadarAttendance).where(*clauses)
+    ).scalar_one()
+    rows = db.execute(
+        select(col(SevadarAttendance.id), col(SevadarAttendance.sevadar_id), day)
+        .where(*clauses)
+        # MySQL has no NULLS LAST, so sort on the null test first.
+        .order_by(day.is_(None), day, col(SevadarAttendance.id))
+        .limit(MAX_UNTIMED_ROWS)
+    ).all()
+    untimed = [
+        _UntimedRow(attendance_id=row.id, sevadar_id=row.sevadar_id, business_day=row.business_day)
+        for row in rows
+    ]
+    return untimed, total
 
 
 def _dropped_by_rule(
@@ -379,18 +428,14 @@ def _count_days(
     rules: dict[int, DayRule],
     other_seva_holders: set[str],
     tz: ZoneInfo,
-) -> tuple[dict[str, int], list[_AttendanceRow]]:
+) -> dict[str, int]:
     days: dict[str, set[date]] = {}
-    untimed: list[_AttendanceRow] = []
     for row in rows:
-        if row.check_in is None:
-            untimed.append(row)
-            continue
         rule = rules.get(row.business_day.weekday())
         if _dropped_by_rule(rule, row.check_in, row.sevadar_id in other_seva_holders, tz):
             continue
         days.setdefault(row.sevadar_id, set()).add(row.business_day)
-    return {sevadar_id: len(counted) for sevadar_id, counted in days.items()}, untimed
+    return {sevadar_id: len(counted) for sevadar_id, counted in days.items()}
 
 
 def _attendance(
@@ -400,15 +445,17 @@ def _attendance(
     evaluated: list[str],
     other_seva_holders: set[str],
     as_of: date,
-) -> tuple[dict[str, int], list[_AttendanceRow]]:
+) -> tuple[dict[str, int], list[_UntimedRow], int]:
+    """Return counted days per sevadar, the listed untimed rows and their total."""
     if not settings.attendance_enabled:
-        return {}, []
+        return {}, [], 0
     tz = centre_timezone(db, settings.centre_id)
     start = window_start(as_of, settings.attendance_window_months)
     wanted = set(evaluated)
     rows = [row for row in _load_attendance(db, holders, start, as_of) if row.sevadar_id in wanted]
     rules = {rule.weekday: rule for rule in settings.day_rules}
-    return _count_days(rows, rules, other_seva_holders, tz)
+    untimed, untimed_total = _load_untimed(db, evaluated, start, as_of)
+    return _count_days(rows, rules, other_seva_holders, tz), untimed, untimed_total
 
 
 def _outcome(candidate: _Person | CohortMember, *, kept: bool, reason: str) -> CandidateOutcome:
@@ -509,8 +556,7 @@ def _record_kept(
         result.outcomes.append(_outcome(person, kept=True, reason=REASON_KEPT))
 
 
-def _untimed(rows: list[_AttendanceRow], people: dict[str, _Person]) -> list[UntimedAttendance]:
-    ordered = sorted(rows, key=lambda row: (row.business_day, row.attendance_id))
+def _untimed(rows: list[_UntimedRow], people: dict[str, _Person]) -> list[UntimedAttendance]:
     return [
         UntimedAttendance(
             attendance_id=row.attendance_id,
@@ -519,7 +565,7 @@ def _untimed(rows: list[_AttendanceRow], people: dict[str, _Person]) -> list[Unt
             card_number=people[row.sevadar_id].card_number,
             name=people[row.sevadar_id].name,
         )
-        for row in ordered
+        for row in rows
     ]
 
 
@@ -531,7 +577,9 @@ def select_cohort(db: Session, audience: CommsAudience, *, as_of: date) -> Selec
     areas = _load_seva_areas(db, holders, as_of)
     people = _load_people(db, holders)
     excluded = _excluded_sevadars(db, audience.id)
-    result = SelectionResult(members=[], outcomes=[], step_counts=[], untimed_attendance=[])
+    result = SelectionResult(
+        members=[], outcomes=[], step_counts=[], untimed_attendance=[], untimed_total=0
+    )
 
     def areas_of(person: _Person) -> set[str]:
         return areas.get(person.sevadar_id, set())
@@ -551,7 +599,9 @@ def select_cohort(db: Session, audience: CommsAudience, *, as_of: date) -> Selec
         lambda p: REASON_EXCLUDED if p.sevadar_id in excluded else None,
     )
     other_holders = {s for s in remaining if _holds_other_seva(areas_of(people[s]), scopes)}
-    counted, untimed = _attendance(db, settings, holders, remaining, other_holders, as_of)
+    counted, untimed, untimed_total = _attendance(
+        db, settings, holders, remaining, other_holders, as_of
+    )
     threshold = settings.attendance_threshold
     remaining = _run_step(
         result,
@@ -567,6 +617,7 @@ def select_cohort(db: Session, audience: CommsAudience, *, as_of: date) -> Selec
     remaining = _member_filters(result, people, remaining, settings)
     _record_kept(result, people, remaining, counted)
     result.untimed_attendance = _untimed(untimed, people)
+    result.untimed_total = untimed_total
     return result
 
 
