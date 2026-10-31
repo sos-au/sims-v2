@@ -118,8 +118,10 @@ PERMISSIONS: dict[str, str] = {
     "tour.manage": "Manage Master Tour cycles and freeze requests",
     "tour_eoi.read": "View Melbourne tour EOIs mirrored from the tour EOI system",
     "tour_eoi.sync": "Refresh tour EOIs from the tour EOI system now",
-    "comms.read": "View Comms Management audiences, lists and previews",
-    "comms.write": "Edit Comms Management audiences and lists",
+    "comms.read": "View Comms Management audiences, runs and previews",
+    "comms.write": (
+        "Edit Comms Management audiences and lists, and generate, apply and discard runs"
+    ),
     "comms.export": "Download the Comms Management phone package",
     "comms.reconciliation.export": "Download the Comms Management reconciliation report with names",
 }
