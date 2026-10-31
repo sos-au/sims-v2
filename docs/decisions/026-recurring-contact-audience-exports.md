@@ -62,7 +62,8 @@ parameter in the UI; no rule value is hardcoded:
 - sevadar status filter (default `Active` only) and member status filter (default
   `ACTIVE` only, which removes `OPTOUT`, `MOVED_INTERSTATE`, `LEFT_COUNTRY`,
   `UNREACHABLE_BY_PHONE` and `INACTIVE`);
-- member centre must equal the audience centre (interstate removal);
+- member centre must equal the audience centre (interstate removal); members of a
+  satellite of the audience centre do not count;
 - optional attendance criterion: threshold in distinct days (default at least 1),
   window in months back from the as-of date (default 18) and day/time exclusions
   (below);
@@ -300,3 +301,4 @@ SHA-256, row count, adapter version and expiry are recorded.
 | 2026-10-31 | Number-anchored `*N` positions with freed-position reuse; `ONLY_SELECTED_IN_CATEGORY` mode; status-`ACTIVE` membership; configurable threshold, window, day/time exclusions, ignored areas and group size; landline and dummy removal; persistent exclusion/inclusion lists by number or sevadar; `GENERATED`/`APPLIED` runs with CSV-seeded baseline; `comms.*` permissions; UI name Comms Management. | Owner, after the Melbourne pool trial run on a 2026-10-26 data snapshot. |
 | 2026-10-31 | Inclusion entries are always added and bypass every other rule (team, attendance, statuses, member centre, exclusion list); a sevadar inclusion with a missing or invalid mobile goes under "Action needed"; the same target cannot be on both lists. Attendance counts distinct days (count-unit question closed); a row without a check-in time is a data error. List entry numbers must be valid Australian mobiles or international numbers. Screens may show names and numbers to `comms.read` users; only the Google Contacts CSV holds no name or ID. The checked-in data-file security note and open question are dropped as outside this feature. | Owner, after reviewing the Package 1 plan. |
 | 2026-10-31 | A sevadar entry on either list needs `sevadar.read` at the target's member centre; an inclusion bypasses selection rules, not data access. An audience update keeps every omitted parameter and checks the merged result. Each preview is access-audited with counts only. An included sevadar's unusable mobile reads "missing, invalid, landline or dummy", matching the phone rules. | Lead rulings on the final review of the Package 1 branch. |
+| 2026-10-31 | Member centre counts the audience centre only; members of its satellite centres are removed. The owner confirmed that a sevadar entry on either list needs `sevadar.read` at the target's member centre. | Owner, after the Package 1 final review. |
