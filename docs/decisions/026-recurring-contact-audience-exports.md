@@ -70,6 +70,10 @@ parameter in the UI; no rule value is hardcoded:
 - group size (default 50);
 - output adapter and version.
 
+An audience update changes only the parameters it sends. Every omitted parameter
+keeps its stored value, and the merged parameters pass the same checks as a new
+audience.
+
 Team membership uses seva status `ACTIVE` on the as-of date: not deleted, event
 active, and event dates covering the as-of date. `CLOSED` rows never count. Ended
 seva use `CLOSED` only. An `ACTIVE` row with an end date and any `INACTIVE` row are
@@ -107,9 +111,12 @@ not reinterpret them. Membership never uses rotation proposals or frontend state
 - Inclusion entries (committee, admin and test recipients) are always added. They
   bypass every other rule: team, attendance, sevadar status, member status, member
   centre and the exclusion list.
-- A sevadar inclusion whose mobile is missing or invalid cannot be exported. It goes
-  under "Action needed".
+- A sevadar inclusion whose mobile is missing, invalid, landline or dummy cannot be
+  exported. It goes under "Action needed".
 - The same target cannot be on both lists.
+- A sevadar entry on either list needs the editor to hold `sevadar.read` at the
+  target sevadar's member centre. An inclusion bypasses the selection rules, not data
+  access. An unknown sevadar and one the editor cannot read get the same error.
 - A list entry number must be a valid Australian mobile or an international number.
   Landline, dummy and invalid numbers are rejected.
 - Real numbers live in protected centre data, never in code, Git or fixtures.
@@ -215,6 +222,8 @@ SHA-256, row count, adapter version and expiry are recorded.
   after release. Role name alone grants nothing.
 - Generation, list changes, apply, discard and downloads are audited without raw
   phones in logs.
+- Each audience preview is access-audited. The audit row holds counts only (numbers
+  and "Action needed" entries), never names or numbers.
 - Row, byte and run-time limits are explicit before approval. More than 1,000 pool
   members must work without unbounded in-memory generation.
 - Outputs are `TRANSIENT`, encrypted where persisted, short-lived, checksum-bound,
@@ -271,9 +280,9 @@ SHA-256, row count, adapter version and expiry are recorded.
   exported and appear under "Action needed".
 - A number exclusion removes every holder; a sevadar exclusion removes only that
   record; an inclusion entry is always added and bypasses team, attendance, status,
-  centre and exclusion rules. A sevadar inclusion with a missing or invalid mobile
-  appears under "Action needed". The same target cannot be on both lists. A list
-  number that is a landline, dummy or invalid is rejected.
+  centre and exclusion rules. A sevadar inclusion with a missing, invalid, landline or
+  dummy mobile appears under "Action needed". The same target cannot be on both
+  lists. A list number that is a landline, dummy or invalid is rejected.
 - A retained number keeps its position; freed positions are refilled lowest first;
   extra numbers follow the highest position; groups follow the configured size.
 - Only an `APPLIED` run moves the baseline; the CSV import seeds the first baseline.
@@ -290,3 +299,4 @@ SHA-256, row count, adapter version and expiry are recorded.
 |---|---|---|
 | 2026-10-31 | Number-anchored `*N` positions with freed-position reuse; `ONLY_SELECTED_IN_CATEGORY` mode; status-`ACTIVE` membership; configurable threshold, window, day/time exclusions, ignored areas and group size; landline and dummy removal; persistent exclusion/inclusion lists by number or sevadar; `GENERATED`/`APPLIED` runs with CSV-seeded baseline; `comms.*` permissions; UI name Comms Management. | Owner, after the Melbourne pool trial run on a 2026-10-26 data snapshot. |
 | 2026-10-31 | Inclusion entries are always added and bypass every other rule (team, attendance, statuses, member centre, exclusion list); a sevadar inclusion with a missing or invalid mobile goes under "Action needed"; the same target cannot be on both lists. Attendance counts distinct days (count-unit question closed); a row without a check-in time is a data error. List entry numbers must be valid Australian mobiles or international numbers. Screens may show names and numbers to `comms.read` users; only the Google Contacts CSV holds no name or ID. The checked-in data-file security note and open question are dropped as outside this feature. | Owner, after reviewing the Package 1 plan. |
+| 2026-10-31 | A sevadar entry on either list needs `sevadar.read` at the target's member centre; an inclusion bypasses selection rules, not data access. An audience update keeps every omitted parameter and checks the merged result. Each preview is access-audited with counts only. An included sevadar's unusable mobile reads "missing, invalid, landline or dummy", matching the phone rules. | Lead rulings on the final review of the Package 1 branch. |
