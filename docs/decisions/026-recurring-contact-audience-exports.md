@@ -1,169 +1,213 @@
 # Decision 026: Recurring Contact Audience Exports
 
-Status: Review
+Status: Accepted
 Date: 2026-08-01
+Amended: 2026-10-31 (owner rules from the Melbourne pool trial run; see Amendment Log)
 Owner: Lead developer
 Approvers: Centre Communications, Seva Management, Product, Privacy, Security, QA
 Related: Decisions 012, 013, 017, 018, 022 and 025
-Approval evidence: Pending named approver review.
+Approval evidence: Owner accepted the 2026-10-31 amendment as final on 2026-10-31. It
+supersedes the 2026-08-01 draft. Other listed approvers have not reviewed it.
 
 ## Decision Requested
 
-Replace monthly spreadsheet manipulation for WhatsApp broadcast-list maintenance
-with a first-class, policy-driven contact audience workspace. SIMS produces a
-privacy-reduced Google Contacts CSV, a stable pseudonymous contact mapping and an
-explainable delta against the last published audience. SIMS does not send WhatsApp
-messages or claim delivery confirmation.
+Replace monthly spreadsheet manipulation for WhatsApp community maintenance with a
+first-class, parameter-driven contact audience workspace named **Comms Management**
+in the UI. SIMS produces a privacy-reduced Google Contacts CSV, stable pseudonymous
+`*N` labels, an operator summary of group changes and an explainable delta against
+the last applied list. SIMS does not send WhatsApp messages or claim delivery
+confirmation.
 
 ## Current Process and Problem
 
-Centre operators maintain one broad team broadcast list and another list for
-Property pool-team sevadars. Pool membership exceeds 1,000 people and includes many
-infrequent attendees. Operators export pool assignments, combine attendance, apply a
-rule such as more than two attendance days in the last 18 months, compare against
-last month's contacts, review additions/removals, add management/test recipients,
-deduplicate shared family mobiles, replace names with stable `*0001` labels and
-import Google Contacts CSV to a phone. WhatsApp changes are then made manually.
+Centre operators keep a WhatsApp community for Property pool-team sevadars. It
+replaced a broadcast list after WhatsApp restricted broadcast-list use on the centre
+number. The community has groups of 50, so each member sees at most 49 other numbers.
+Pool membership exceeds 1,000 people and includes many infrequent attendees.
 
-This process is slow, hard to repeat and easy to misapply. Current SIMS has no
-authoritative audience policy, international phone normalisation, stable alias,
-snapshot or delta model.
+Each month an operator exports pool sevadars and attendance from SIMS and keeps
+sevadars with at least one counted attendance in the last 18 months. Sunday
+attendance does not count. A Wednesday check-in from 6 pm does not count for a
+sevadar who also holds a seva outside Property. The operator then sorts by sevadar
+card ID, removes opt-out numbers and interstate sevadars, adds a committee/admin
+list, keeps one row per mobile, labels each number `*1`, `*2` and so on, exports a
+Google Contacts CSV, replaces the contacts on the community phone and changes the
+WhatsApp groups by hand.
+
+Too many group additions and removals caused WhatsApp to restrict the centre number.
+Operators therefore keep each retained number at last month's label and give freed
+labels to new numbers. This process is slow, hard to repeat and easy to misapply.
+Current SIMS has no audience parameters, phone normalisation, stable label, run or
+delta model.
 
 ## Decision
 
-### Audience policy
+### Audience parameters
 
-Each centre configures versioned `contact_audience_policy`:
+Each centre configures a versioned audience. Permitted operators edit every
+parameter in the UI; no rule value is hardcoded:
 
-- purpose and label, such as `ALL_TEAMS` or `PROPERTY_POOL_ACTIVE`;
-- selected centre/event context and effective assignment as-of date;
-- selected team IDs and membership mode:
-  - `ANY_SELECTED`: at least one effective as-of occupancy in selected teams, with any
-    additional team allowed;
-  - `ONLY_SELECTED`: at least one selected-team occupancy and no effective occupancy
-    outside selected teams;
-  - `SELECTED_AND_OTHER`: at least one selected-team occupancy and at least one
-    effective occupancy outside selected teams;
-- optional role/status inclusion;
-- optional attendance criterion from Spec 07, including count unit, rolling window,
-  comparison operator, threshold, event/capture/confidence filters and as-of date;
-- contact purpose/preference rule, shared-number policy and unresolved-number action;
-- centre-scoped supplemental management/test recipients with owner, reason,
-  effective dates and review expiry;
-- output adapter/version, bounds, retention and required approvers.
+- purpose and label, such as `PROPERTY_POOL_ACTIVE`;
+- centre and as-of date (default: today in the centre timezone);
+- selected category (default `Property`) and selected team (default `Pool`);
+- membership mode:
+  - `ANY_SELECTED`: at least one active selected-team seva; any other seva allowed;
+  - `ONLY_SELECTED`: at least one active selected-team seva and no active seva in any
+    other team;
+  - `SELECTED_AND_OTHER`: at least one active selected-team seva and at least one
+    active seva in another team;
+  - `ONLY_SELECTED_IN_CATEGORY`: at least one active selected-team seva and no other
+    active seva inside the selected category; seva outside the category is allowed.
+    The pool audience uses this mode.
+- sevadar status filter (default `Active` only) and member status filter (default
+  `ACTIVE` only, which removes `OPTOUT`, `MOVED_INTERSTATE`, `LEFT_COUNTRY`,
+  `UNREACHABLE_BY_PHONE` and `INACTIVE`);
+- member centre must equal the audience centre (interstate removal);
+- optional attendance criterion: threshold (default at least 1), window in months
+  back from the as-of date (default 18) and day/time exclusions (below);
+- exclusion list and inclusion list (below);
+- group size (default 50);
+- output adapter and version.
 
-Team membership uses effective-dated ordinary assignments from Decision 025/Spec 06,
-including `ACTIVE` open-ended and `CLOSED` rows whose end includes as-of date; it does
-not mean status enum `ACTIVE`. It never uses rotation proposals or current frontend
-state. Attendance criterion may be
-disabled for maintained audiences where active assignment alone is sufficient.
+Team membership uses seva status `ACTIVE` on the as-of date: not deleted, event
+active, and event dates covering the as-of date. `CLOSED` rows never count. Ended
+seva use `CLOSED` only. An `ACTIVE` row with an end date and any `INACTIVE` row are
+data-entry errors to correct at source; SIMS reports them for correction and does
+not reinterpret them. Membership never uses rotation proposals or frontend state.
+
+### Attendance criterion and day/time exclusions
+
+- Count attendance rows from the window start to the as-of date. Deleted, voided and
+  superseded rows never count. Check-in times are stored in UTC and evaluated in the
+  centre timezone (Decision 013).
+- Each weekday may carry one exclusion rule:
+  - `FULL_DAY`: no attendance on that day counts;
+  - `FROM_TIME`: a check-in at or after the given local time does not count. A
+    check-in before that time counts, even when the sevadar stayed later.
+- Each rule applies to `ALL` sevadars or only to `OTHER_SEVA_HOLDERS`: sevadars who
+  hold, on the as-of date, an active seva outside the selected category.
+- Seva areas listed as ignored for the other-seva check do not make a sevadar an
+  other-seva holder. Default ignored area: `Attendance Register`.
+- Defaults: Sunday `FULL_DAY` for `ALL`; Wednesday `FROM_TIME` 18:00 for
+  `OTHER_SEVA_HOLDERS`.
+- A sevadar qualifies when the counted attendance meets the threshold.
+
+### Exclusion and inclusion lists
+
+- Both lists are centre-scoped and persistent across runs. Each entry targets either
+  a phone number or a sevadar record, and stores reason, added by and added at.
+  Changes are audited.
+- A number exclusion removes every candidate with that number (opt-outs). A sevadar
+  exclusion removes only that record (test records, whose number may belong to a
+  real sevadar).
+- Inclusion entries (committee, admin and test recipients) bypass the team and
+  attendance rules but still pass the exclusion list and number validation.
+  Management cannot bypass an opt-out.
+- Real numbers live in protected centre data, never in code, Git or fixtures.
 
 ### Phone selection and deduplication
 
-- Source member contact keeps raw value. Export consumes validated purpose-approved
-  E.164 value from Spec 03; it never strips to last digits or guesses international
-  country.
-- One output row represents one normalised dialable number. Shared family number is
-  exported once.
-- Number qualifies when at least one linked subject qualifies and contact policy
-  permits use. Conflicting contact preferences, uncertain ownership/country or
-  mixed centre scope enter `REVIEW_REQUIRED`; system does not choose silently.
-- Invalid, missing, opted-out/suppressed and uncertain numbers appear in preview
-  reason counts but not phone-operator CSV.
-- Supplemental real recipients live in protected centre data, never code or Git
-  fixtures. They require same communication-purpose/preference and number-level
-  suppression checks as member contacts; “management” cannot bypass opt-out. Synthetic
-  delivery-check recipients use reserved test sinks and are visibly classified; they
-  cannot be mistaken for real people.
+- Source member contact keeps the raw value. Export uses a normalised E.164 value.
+  Australian forms (`04…`, `4…` without the leading zero, `+61…`, `61…`, `0061…`)
+  normalise to `+614…`. A number with an explicit `+` country code other than `+61`
+  is international. A number with no country code that is not an Australian form is
+  invalid; SIMS never guesses a country.
+- Missing, invalid, Australian landline (`+612`, `+613`, `+617`, `+618`) and dummy
+  mobile numbers (`04` followed by one repeated digit, such as `0400 000 000` or
+  `0411 111 111`) are not exported. They appear under "Action needed" by card ID.
+- Candidates sort by the number part of the card ID, ascending (current card, else
+  SIMS v1 card). Sevadars with no card sort last, oldest record first. Inclusion
+  entries sort with the rest by card ID.
+- One output row represents one number. The first candidate in sort order owns a
+  shared number. When a later candidate's mobile is already owned and their
+  alternate phone is an international number that is not owned or excluded, the
+  alternate number is used.
 
 ### Stable privacy labels
 
-- Phone-facing name is stable pseudonymous alias such as `*0001`; real names, member
-  IDs, team, attendance and qualification reason are absent from Google Contacts CSV.
-- Alias belongs to centre + audience + stable recipient anchor. For an unshared
-  member contact, anchor is canonical member. For a shared number or ambiguous
-  continuity, alias change requires review.
-- Valid phone update for same unshared anchor keeps alias and produces
-  `PHONE_CHANGED`. Alias retired from an anchor is reserved and never reassigned to
-  unrelated recipient; gaps are acceptable.
-- Width expands before sequence exhaustion. Sorting is by numeric alias sequence,
-  never name or phone.
-- Pseudonym reduces casual disclosure on phone but is not anonymisation. Alias/phone
-  export remains protected personal data with bounded retention and access audit.
+- The phone-facing name is `*N` with no zero padding. Real names, member IDs, team,
+  attendance and qualification reason are absent from the Google Contacts CSV.
+- A label position belongs to a number within centre and audience. A number on the
+  last applied list keeps its position. Positions freed by numbers that no longer
+  qualify are reused: new numbers fill freed positions lowest first, in sort order,
+  and remaining new numbers follow the highest position.
+- A changed phone is a removal of the old number and an addition of the new number,
+  because WhatsApp membership is per number.
+- Group of position `N` is `ceil(N / group size)`; default size 50.
+- Reusing freed positions keeps groups full while each change stays one removal or
+  one addition in one group.
+- A pseudonym reduces casual disclosure on the phone but is not anonymisation. The
+  label/phone export remains protected personal data with bounded retention and
+  access audit.
 
-### Monthly snapshot and delta
+### Runs, baseline and delta
 
-Audience run states:
+Run states:
 
 ```text
-DRAFT -> EVALUATING -> REVIEW_REQUIRED | READY -> PUBLISHED
-DRAFT | EVALUATING | REVIEW_REQUIRED | READY -> CANCELLED
-PUBLISHED -> SUPERSEDED
+GENERATED -> APPLIED -> SUPERSEDED
+GENERATED -> DISCARDED
 ```
 
-- Evaluation freezes policy version, centre/as-of context, assignment and attendance
-  revisions, contact normalisation version, supplemental-recipient revision and
-  result hash.
-- Preview shows counts and reason groups: qualified, below attendance threshold,
-  wrong membership mode, missing/invalid/uncertain number, suppressed, shared-number
-  review, supplemental and test.
-- Operator resolves review items and approves exact snapshot. Policy/data change
-  rejects stale approval and requires rerun.
-- First publication is full baseline. Later publication compares with prior current
-  snapshot under compatible policy and emits `ADDED`, `REMOVED`, `PHONE_CHANGED`,
-  `UNCHANGED` and `REVIEW_REQUIRED`.
-- Material policy, parser or scope change marks delta incompatible and requires full
-  refresh. It must not present thousands of policy-caused changes as person updates.
-- Published snapshot stays immutable. Corrections create successor; no overwrite.
+- A run freezes parameters, list revisions, as-of date, source counts and a result
+  hash.
+- The comparison baseline is the last `APPLIED` run. The operator marks a run
+  `APPLIED` after the phone contacts and WhatsApp groups are updated. A generated run
+  that is never applied does not move the baseline.
+- First run: the operator uploads the current Google Contacts CSV. SIMS validates
+  each `*N` label and number and records it as the first applied baseline, with
+  source `IMPORT`. No identity is inferred from the import.
+- Delta per group lists `ADDED` (position and number) and `REMOVED` (previous position
+  and number) and counts `UNCHANGED`. Duplicate numbers in the baseline are reported.
+- Applied runs are immutable. Corrections need a new run. A parameter change shows
+  the delta size before generation; no full refresh is needed because positions
+  belong to numbers.
 
 ### Outputs
 
-One publication can generate two separately authorised outputs:
+One run can generate two separately authorised outputs:
 
-1. **Phone operator package:** Google Contacts CSV with pseudonymous alias and one
-   E.164 phone field, plus alias-level add/remove/change instructions. No real name,
-   attendance, team or management rationale.
-2. **Restricted reconciliation report:** canonical subject references, real display
-   names where permitted, source teams, attendance calculation, contact state,
-   shared-number links and delta reasons. Requires `sensitive.read` and is never
-   supplied to phone-only operator by default.
+1. **Phone operator package:** Google Contacts CSV with `*N` label and one E.164 phone
+   field, plus an operator summary. The summary lists "Action needed" items first
+   (missing, invalid, landline and dummy numbers by card ID), then import steps,
+   totals and per-group removals (plain numbers) and additions (`*N` and number). No
+   real name, attendance, team or reason.
+2. **Restricted reconciliation report:** card IDs, real names, statuses, counted
+   attendance, number handling and the reason for every candidate's outcome. Never
+   supplied to a phone-only operator by default.
 
 Google Contacts headers, UTF-8 encoding, phone type/value fields and empty-value
-behaviour come from versioned approved golden sample. CSV formula-leading cells are
-field-specific: phone value is server-generated trusted E.164 matching
-`^\+[1-9][0-9]{1,14}$` and kept unchanged for Google import; alias matches strict
-`^\*[0-9]+$`. Phone package permits no untrusted free text. Restricted report
-neutralises every untrusted formula-leading string. Exact-byte SHA-256, row count,
-adapter version and expiry are recorded.
+behaviour come from a versioned approved golden sample. CSV formula-leading cells
+are field-specific: the phone value is server-generated trusted E.164 matching
+`^\+[1-9][0-9]{1,14}$` and kept unchanged for Google import; the label matches
+strict `^\*[0-9]+$`. The phone package permits no untrusted free text. The
+restricted report neutralises every untrusted formula-leading string. Exact-byte
+SHA-256, row count, adapter version and expiry are recorded.
 
 ## Primary Operator Journey
 
-1. Open `Contact audiences`; select saved audience and monthly as-of date.
-2. Review policy summary: teams/membership mode, attendance rule, contact rule,
-   supplemental recipients and prior published baseline.
-3. Run evaluation. System computes complete base cohort, including zero-attendance
-   people, then displays qualification and review reasons.
-4. Resolve uncertain/shared-number and stale supplemental-recipient items. No CSV
-   editing becomes authority.
-5. Preview current list and delta. Large or policy-incompatible change triggers
-   explicit full-refresh warning and second approval where configured.
-6. Publish immutable snapshot; download only authorised package.
-7. Phone operator imports Google Contacts, follows pseudonymous delta and records
-   manual completion/exception. SIMS records attestation, not WhatsApp delivery.
-8. Next month's run defaults to same approved policy with new as-of date and prior
-   published snapshot.
+1. Open **Comms Management** and select the saved audience.
+2. Review parameters, day/time exclusions, exclusion and inclusion lists and the last
+   applied baseline.
+3. Generate a run. SIMS evaluates the full cohort, including zero-attendance people.
+4. Review "Action needed", totals and per-group changes.
+5. Download the phone operator package. Import the Google Contacts CSV and change the
+   WhatsApp groups using the summary.
+6. Mark the run `APPLIED`. It becomes next month's baseline.
 
 ## Security, Privacy and Reliability
 
-- Generation requires centre-scoped `reports.read` plus dedicated
-  `contact_audiences.generate`; restricted reconciliation download additionally
-  requires `reports.export` and `sensitive.read`.
-- Phone operator may receive only phone package through separately scoped permission.
-  Role name alone grants nothing.
-- Preview, review decisions, publication, download and completion attestation are
-  audited without raw phones in logs.
-- Row, byte, run-time and review-item limits are explicit before approval. More than
-  1,000 pool members must work without unbounded in-memory generation.
+- New centre-scoped permissions: `comms.read` (view audiences and runs),
+  `comms.write` (edit parameters and lists, generate, apply, discard),
+  `comms.export` (phone operator package) and `comms.reconciliation.export`
+  (restricted report). The restricted report cannot be inferred from the phone
+  package permission.
+- Initial grant: centre admin and coordinator roles. The owner adjusts role grants
+  after release. Role name alone grants nothing.
+- Generation, list changes, apply, discard and downloads are audited without raw
+  phones in logs.
+- Row, byte and run-time limits are explicit before approval. More than 1,000 pool
+  members must work without unbounded in-memory generation.
 - Outputs are `TRANSIENT`, encrypted where persisted, short-lived, checksum-bound,
   legal-hold aware and deleted under approved TTL. Download links expire.
 - Direct WhatsApp/Google APIs, contact sync and delivery tracking are out of initial
@@ -175,49 +219,64 @@ adapter version and expiry are recorded.
 
 ## Alternatives Rejected
 
-- Export names and phones directly: rejected; exposes unnecessary identity to phone
-  operator and loses stable device workflow.
-- Deduplicate by raw string: rejected; `04...` and `+61...` can be same number while
-  international forms need country-aware parsing.
-- Reuse aliases by row number each month: rejected; removals shift every later label.
-- Include unknown/ambiguous numbers automatically: rejected; risks wrong-country or
+- Export names and phones directly: rejected; exposes unnecessary identity to the
+  phone operator and loses the stable device workflow.
+- Deduplicate by raw string: rejected; `04...` and `+61...` can be the same number
+  while international forms need country-aware parsing.
+- Renumber labels by row number each month: rejected; removals shift every later
+  label and trigger mass WhatsApp changes.
+- Never reuse a freed label (2026-08-01 text): replaced on 2026-10-31; groups thin out
+  and new groups grow, with no fewer WhatsApp changes.
+- Anchor labels to the person and emit `PHONE_CHANGED` (2026-08-01 text): replaced on
+  2026-10-31; WhatsApp membership is per number, so a changed phone is always one
+  removal and one addition.
+- Include unknown or ambiguous numbers automatically: rejected; risks wrong-country or
   unintended household messaging.
-- Make last month's CSV authoritative: rejected; policies and source records live in
-  SIMS. Prior publication is comparison baseline only.
+- Make last month's CSV authoritative: rejected; parameters and source records live
+  in SIMS. The imported CSV seeds the first baseline only.
 - Automate WhatsApp updates: rejected for initial scope; no approved provider/API,
   delivery semantics or phone-device control exists.
 
 ## Migration and Open Approval Questions
 
-- Import prior alias/phone list through one reviewed bootstrap. Match normalised
-  number first, then use restricted person-assisted review; never infer identity from
-  last digits.
-- Approve exact Google Contacts golden sample and phone-import instructions.
-- Approve contact-purpose/preference policy and treatment of unknown preference.
-- Approve shared-number conflict policy and who may resolve it.
-- Approve default audience definitions, team IDs and whether examples use `> 2` or
-  `>= 2` distinct attendance days over 18 calendar months.
-- Approve supplemental management/test recipient owners, expiry and review cadence.
-- Approve maximum audience/run/output size, delta alert thresholds and TTL.
+- Seed the first baseline from the current Google Contacts CSV (`*N` and number).
+- Approve the exact Google Contacts golden sample. The current template header
+  contains the literal text `<number>` and an en dash (`Phone <number> – value`);
+  Google's own export uses `Phone 1 - Value`.
+- Decide the count unit for thresholds above 1: attendance rows or distinct days.
+- Decide whether member `contact_preference` affects selection.
+- Correct source data: `ACTIVE` seva with an end date and `INACTIVE` seva.
+- Remove the phone-derived tenure file from Git before Package 1 (owner decision,
+  2026-10-31). It is the only tracked file that holds real member phone numbers.
+- Approve maximum audience, run and output size, delta alert thresholds and TTL.
 
 ## Acceptance Evidence
 
-- `ONLY_SELECTED`, `ANY_SELECTED` and `SELECTED_AND_OTHER` return expected subjects
-  from effective-dated multi-team assignments, including future-ending `CLOSED`
-  occupancy and excluding past-ended rows.
-- Attendance example over 18 months includes zero-attendance cohort and handles exact
-  threshold, reversals, corrections and centre timezone deterministically.
-- Australian and international E.164 numbers export correctly; shared number appears
-  once; uncertain/conflicting number enters review.
-- Supplemental real recipient with missing preference or active suppression is
-  excluded/reviewed under same policy as member contact.
-- Alias remains stable month to month. Unique person's changed phone keeps alias and
-  appears as `PHONE_CHANGED`; alias never moves to unrelated person.
-- Phone package contains no real name, member ID, team or attendance data.
-- Full baseline and compatible monthly delta reproduce from frozen revisions. Policy
-  change forces full refresh.
-- Stale/concurrent publication, replay and oversized run fail without partial current
-  snapshot or output.
+- `ANY_SELECTED`, `ONLY_SELECTED`, `SELECTED_AND_OTHER` and
+  `ONLY_SELECTED_IN_CATEGORY` return expected subjects from multi-team assignments;
+  `CLOSED` rows never count.
+- Attendance over the window includes the zero-attendance cohort and handles the
+  exact threshold, voided and superseded rows and the centre timezone. A Wednesday
+  check-in at 17:59 counts and at 18:00 does not for an other-seva holder; an ignored
+  area does not make a sevadar an other-seva holder; Sunday never counts.
+- Australian and international numbers export correctly; a shared number appears
+  once and belongs to the first candidate by card ID; the international alternate
+  replaces a duplicate mobile; missing, invalid, landline and dummy numbers are not
+  exported and appear under "Action needed".
+- A number exclusion removes every holder; a sevadar exclusion removes only that
+  record; an inclusion entry still respects exclusions.
+- A retained number keeps its position; freed positions are refilled lowest first;
+  extra numbers follow the highest position; groups follow the configured size.
+- Only an `APPLIED` run moves the baseline; the CSV import seeds the first baseline.
+- The phone package contains no real name, member ID, team or attendance data.
+- Concurrent apply, replay and oversized run fail without a partial baseline or
+  output.
 - Formula, scope, permission, audit, checksum, expiry and cleanup tests pass.
-- Google import preserves validated leading `+` E.164 values; malicious/untrusted
-  restricted-report cells are neutralised without changing phone package format.
+- Google import preserves validated leading `+` E.164 values; malicious or untrusted
+  restricted-report cells are neutralised without changing the phone package format.
+
+## Amendment Log
+
+| Date | Change | Source |
+|---|---|---|
+| 2026-10-31 | Number-anchored `*N` positions with freed-position reuse; `ONLY_SELECTED_IN_CATEGORY` mode; status-`ACTIVE` membership; configurable threshold, window, day/time exclusions, ignored areas and group size; landline and dummy removal; persistent exclusion/inclusion lists by number or sevadar; `GENERATED`/`APPLIED` runs with CSV-seeded baseline; `comms.*` permissions; UI name Comms Management. | Owner, after the Melbourne pool trial run on a 2026-10-26 data snapshot. |
