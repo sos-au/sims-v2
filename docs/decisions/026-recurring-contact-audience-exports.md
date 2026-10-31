@@ -78,10 +78,10 @@ not reinterpret them. Membership never uses rotation proposals or frontend state
 
 ### Attendance criterion and day/time exclusions
 
-- Count distinct days (business days) per sevadar from the window start to the as-of
-  date. Several check-ins on one day count once. Deleted, voided and superseded rows
-  never count. Check-in times are stored in UTC and evaluated in the centre timezone
-  (Decision 013).
+- Count distinct days per sevadar from the window start to the as-of date. A day is
+  the attendance date in the centre timezone, weekends included. Several check-ins on
+  one day count once. Deleted, voided and superseded rows never count. Check-in times
+  are stored in UTC and evaluated in the centre timezone (Decision 013).
 - An attendance row without a check-in time is a data error. It is not counted, and
   SIMS lists it for correction.
 - Each weekday may carry one exclusion rule:
