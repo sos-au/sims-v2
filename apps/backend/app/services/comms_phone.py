@@ -11,6 +11,8 @@ _MAX_RAW_LENGTH = 64
 _MIN_INTERNATIONAL_DIGITS = 8
 _MAX_INTERNATIONAL_DIGITS = 15
 _AU_NATIONAL_LENGTH = 9
+# Checked before the plain `00` rule: no country code starts with 11, so `0011` is always the IDD.
+_AU_IDD_PREFIX = "0011"
 _AU_MOBILE_LEAD = "4"
 _AU_LANDLINE_LEADS = frozenset("2378")
 
@@ -53,6 +55,8 @@ def normalise_phone(raw: str | int | None) -> NormalisedPhone:
         return _INVALID
     if explicit_plus:
         return _from_country_code(digits)
+    if digits.startswith(_AU_IDD_PREFIX):
+        return _from_country_code(digits[len(_AU_IDD_PREFIX) :])
     if digits.startswith("00"):
         return _from_country_code(digits[2:])
     return _from_local_form(digits)
@@ -70,7 +74,7 @@ def _extract_digits(text: str) -> str | None:
 
 
 def _from_country_code(digits: str) -> NormalisedPhone:
-    """Handle digits that start with a country code (explicit `+` or `00` prefix)."""
+    """Handle digits that start with a country code (explicit `+`, `00` or `0011` prefix)."""
     if not digits or digits[0] == "0":
         return _INVALID
     if digits.startswith("610"):
