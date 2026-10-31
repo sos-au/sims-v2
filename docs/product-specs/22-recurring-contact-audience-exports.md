@@ -73,7 +73,7 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
   centre timezone, weekends included. Several check-ins on one day count once. An
   attendance row without a check-in time is a data error: it is not counted and is
   listed for correction.
-- Every run pins centre, as-of date, parameter version, list revisions, number
+- Every run pins centre, as-of date, audience revision, list revisions, number
   normaliser version and output adapter.
 - Applied runs are immutable. Only applying a run moves the baseline; apply uses a
   compare-and-swap on the current baseline.
@@ -90,10 +90,11 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
 - A number exclusion removes every holder of the number. A sevadar exclusion removes
   only that record. Inclusion entries are always added and bypass every other rule:
   team, attendance, sevadar status, member status, member centre and the exclusion
-  list. A sevadar inclusion whose mobile is missing or invalid cannot be exported and
-  goes under "Action needed". The same target cannot be on both lists. A list entry
-  number must be a valid Australian mobile or an international number; landline,
-  dummy and invalid numbers are rejected. No rule value or ID is hardcoded.
+  list. A sevadar inclusion whose mobile is missing, invalid, landline or dummy cannot
+  be exported and goes under "Action needed". The same target cannot be on both
+  lists. A list entry number must be a valid Australian mobile or an international
+  number; landline, dummy and invalid numbers are rejected. No rule value or ID is
+  hardcoded.
 - Output follows Spec 10 provenance, formula safety, bounds, checksum,
   classification, TTL, cleanup and access evidence.
 - The phone package exposes `*N` and E.164 only. Restricted report access is
