@@ -1,8 +1,10 @@
 # Recurring Contact Audience Exports
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Centre Communications, Seva Management, Product, Privacy, Security, QA
+Approval evidence: Owner approved this spec as final on 2026-10-31. It supersedes the
+2026-08-01 draft. Other listed approvers have not reviewed it.
 Last reviewed: 2026-10-31
 Primary scope label: enhancement
 Domain labels: reports, contacts, attendance, assignments, privacy
@@ -22,8 +24,8 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
 
 ## Authority
 
-- Decision 026 remains `Review`; this spec cannot advance to `Approved` until it is
-  accepted and open privacy/product questions close.
+- Decision 026 is `Accepted` (2026-10-31). Each open question in Decision 026 must
+  close before the package that depends on it starts.
 - Spec 03 owns raw member phone fields. Spec 06 owns team assignment. Spec 07 owns
   attendance capture. Spec 10 owns generic output provenance and export safety.
 - Plan 21 owns audience parameters, lists, runs, positions, delta and export

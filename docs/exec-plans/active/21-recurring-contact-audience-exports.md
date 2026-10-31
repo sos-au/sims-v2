@@ -1,6 +1,6 @@
 # Recurring Contact Audience Exports
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Centre Communications, Seva Management, Product, Privacy, Security, QA
 Date: 2026-08-01
@@ -8,7 +8,8 @@ Amended: 2026-10-31
 Authority/spec: [Spec 22](../../product-specs/22-recurring-contact-audience-exports.md),
 [Decision 026](../../decisions/026-recurring-contact-audience-exports.md)
 Scope label: enhancement/security
-Approval evidence:
+Approval evidence: Owner approved this plan as final on 2026-10-31. It supersedes the
+2026-08-01 draft. Other listed approvers have not reviewed it.
 Feature branch:
 
 ## Purpose
@@ -20,7 +21,7 @@ per-group change summary, without spreadsheets becoming source of truth.
 ## Progress
 
 - [x] Trial run of the Decision 026 rules on a Melbourne snapshot (2026-10-31).
-- [ ] Decision 026 accepted; Spec 22 approved.
+- [x] Decision 026 accepted; Spec 22 approved (owner, 2026-10-31).
 - [ ] Tenure-file disposition recorded.
 - [ ] Golden Google Contacts sample approved.
 - [ ] Packages 1-3 complete with migration/browser evidence.

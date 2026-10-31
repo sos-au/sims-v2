@@ -1,12 +1,13 @@
 # Decision 026: Recurring Contact Audience Exports
 
-Status: Review
+Status: Accepted
 Date: 2026-08-01
 Amended: 2026-10-31 (owner rules from the Melbourne pool trial run; see Amendment Log)
 Owner: Lead developer
 Approvers: Centre Communications, Seva Management, Product, Privacy, Security, QA
 Related: Decisions 012, 013, 017, 018, 022 and 025
-Approval evidence: Pending named approver review.
+Approval evidence: Owner accepted the 2026-10-31 amendment as final on 2026-10-31. It
+supersedes the 2026-08-01 draft. Other listed approvers have not reviewed it.
 
 ## Decision Requested
 
