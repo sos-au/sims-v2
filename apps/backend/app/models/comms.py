@@ -11,7 +11,9 @@ from enum import Enum
 from typing import Annotated, Optional
 
 import sqlalchemy as sa
-from pydantic import StringConstraints, field_validator, model_validator
+from annotated_types import Ge, Le, MaxLen, MinLen
+from pydantic import AfterValidator, StringConstraints, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime
@@ -176,50 +178,89 @@ class CommsListEntry(AuditBase, table=True):
 # ---------------------------------------------------------------------------
 
 
-class CommsAudienceFields(SQLModel):
-    """Editable audience fields shared by create and update."""
+def _one_rule_per_weekday(rules: list[DayRule]) -> list[DayRule]:
+    weekdays = [rule.weekday for rule in rules]
+    if len(set(weekdays)) != len(weekdays):
+        raise ValueError("at most one day rule per weekday")
+    return rules
 
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-    purpose: Annotated[str, StringConstraints(pattern=_PURPOSE)]
+
+# Create and update share these types, so a sent field is checked the same way.
+AudienceName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+]
+AudiencePurpose = Annotated[str, StringConstraints(pattern=_PURPOSE)]
+SevadarStatusList = Annotated[list[SevadarStatus], MinLen(1), MaxLen(len(SevadarStatus))]
+MemberStatusList = Annotated[list[SangatStatus], MinLen(1), MaxLen(len(SangatStatus))]
+AttendanceThreshold = Annotated[int, Ge(1), Le(MAX_ATTENDANCE_THRESHOLD)]
+AttendanceWindowMonths = Annotated[int, Ge(1), Le(MAX_ATTENDANCE_WINDOW_MONTHS)]
+DayRuleList = Annotated[list[DayRule], MaxLen(DAYS_IN_WEEK), AfterValidator(_one_rule_per_weekday)]
+IgnoredAreaList = Annotated[list[AreaId], MaxLen(MAX_IGNORED_AREAS)]
+GroupSize = Annotated[int, Ge(1), Le(MAX_GROUP_SIZE)]
+
+
+class CommsAudienceFields(SQLModel):
+    """Editable audience fields with their create defaults."""
+
+    name: AudienceName
+    purpose: AudiencePurpose
     category_area_id: AreaId
     team_area_id: AreaId
     membership_mode: MembershipMode = MembershipMode.ONLY_SELECTED_IN_CATEGORY
-    sevadar_statuses: list[SevadarStatus] = Field(
-        default_factory=lambda: [SevadarStatus.ACTIVE],
-        min_length=1,
-        max_length=len(SevadarStatus),
-    )
-    member_statuses: list[SangatStatus] = Field(
-        default_factory=lambda: [SangatStatus.ACTIVE],
-        min_length=1,
-        max_length=len(SangatStatus),
-    )
+    sevadar_statuses: SevadarStatusList = Field(default_factory=lambda: [SevadarStatus.ACTIVE])
+    member_statuses: MemberStatusList = Field(default_factory=lambda: [SangatStatus.ACTIVE])
     attendance_enabled: bool = True
-    attendance_threshold: int = Field(default=1, ge=1, le=MAX_ATTENDANCE_THRESHOLD)
-    attendance_window_months: int = Field(default=18, ge=1, le=MAX_ATTENDANCE_WINDOW_MONTHS)
+    attendance_threshold: AttendanceThreshold = 1
+    attendance_window_months: AttendanceWindowMonths = 18
     # None means DEFAULT_DAY_RULES.
-    day_rules: Optional[list[DayRule]] = Field(default=None, max_length=DAYS_IN_WEEK)
+    day_rules: Optional[DayRuleList] = None
     # None means the route resolves the centre's "Attendance Register" areas.
-    ignored_area_ids: Optional[list[AreaId]] = Field(default=None, max_length=MAX_IGNORED_AREAS)
-    group_size: int = Field(default=50, ge=1, le=MAX_GROUP_SIZE)
-
-    @field_validator("day_rules")
-    @classmethod
-    def _one_rule_per_weekday(cls, rules: Optional[list[DayRule]]) -> Optional[list[DayRule]]:
-        if rules is None:
-            return rules
-        weekdays = [rule.weekday for rule in rules]
-        if len(set(weekdays)) != len(weekdays):
-            raise ValueError("at most one day rule per weekday")
-        return rules
+    ignored_area_ids: Optional[IgnoredAreaList] = None
+    group_size: GroupSize = 50
 
 
 class CommsAudienceCreate(CommsAudienceFields):
     centre_id: str = Field(min_length=1, max_length=36)
 
 
-class CommsAudienceUpdate(CommsAudienceFields):
+class CommsAudienceUpdate(SQLModel):
+    """Sent fields replace the stored values; every omitted field keeps its stored value."""
+
+    name: AudienceName | SkipJsonSchema[None] = None
+    purpose: AudiencePurpose | SkipJsonSchema[None] = None
+    category_area_id: AreaId | SkipJsonSchema[None] = None
+    team_area_id: AreaId | SkipJsonSchema[None] = None
+    membership_mode: MembershipMode | SkipJsonSchema[None] = None
+    sevadar_statuses: SevadarStatusList | SkipJsonSchema[None] = None
+    member_statuses: MemberStatusList | SkipJsonSchema[None] = None
+    attendance_enabled: bool | SkipJsonSchema[None] = None
+    attendance_threshold: AttendanceThreshold | SkipJsonSchema[None] = None
+    attendance_window_months: AttendanceWindowMonths | SkipJsonSchema[None] = None
+    # None keeps the stored value, the same as omitting the field.
+    day_rules: Optional[DayRuleList] = None
+    ignored_area_ids: Optional[IgnoredAreaList] = None
+    group_size: GroupSize | SkipJsonSchema[None] = None
     expected_revision: int = Field(ge=1)
+
+    @field_validator(
+        "name",
+        "purpose",
+        "category_area_id",
+        "team_area_id",
+        "membership_mode",
+        "sevadar_statuses",
+        "member_statuses",
+        "attendance_enabled",
+        "attendance_threshold",
+        "attendance_window_months",
+        "group_size",
+        mode="before",
+    )
+    @classmethod
+    def _reject_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("omit the field to keep its value; null is not allowed")
+        return value
 
 
 class CommsAudienceRead(SQLModel):

@@ -11,9 +11,10 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.api.routes.comms import _claim_revision
+from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre, CentreHierarchyRole
-from app.models.comms import CommsListEntry
+from app.models.comms import CommsAudience, CommsListEntry
 from app.models.role_enum import Role
 from app.models.seva_area import SevaArea
 from app.models.user import Role as RoleModel
@@ -68,25 +69,25 @@ def _create(client: Any, world: _World, **overrides: Any) -> dict[str, Any]:
     return created
 
 
+_EDITABLE_KEYS = (
+    "name",
+    "purpose",
+    "category_area_id",
+    "team_area_id",
+    "membership_mode",
+    "sevadar_statuses",
+    "member_statuses",
+    "attendance_enabled",
+    "attendance_threshold",
+    "attendance_window_months",
+    "day_rules",
+    "ignored_area_ids",
+    "group_size",
+)
+
+
 def _update_body(audience: dict[str, Any], **overrides: Any) -> dict[str, Any]:
-    body = {
-        key: audience[key]
-        for key in (
-            "name",
-            "purpose",
-            "category_area_id",
-            "team_area_id",
-            "membership_mode",
-            "sevadar_statuses",
-            "member_statuses",
-            "attendance_enabled",
-            "attendance_threshold",
-            "attendance_window_months",
-            "day_rules",
-            "ignored_area_ids",
-            "group_size",
-        )
-    }
+    body = {key: audience[key] for key in _EDITABLE_KEYS}
     body["expected_revision"] = audience["revision"]
     body.update(overrides)
     return body
@@ -213,6 +214,99 @@ def test_update_keeps_stored_day_rules_and_ignored_areas_when_omitted(
     assert response.json()["ignored_area_ids"] == [world.kitchen.id]
     fields = {row.field for row in _audit_rows(session, "comms.audience.update")}
     assert fields == {"name"}
+
+
+_SERVER_SET = {"revision", "updated_at"}
+
+
+def test_name_only_update_keeps_every_other_field(
+    session: Session, world: _World, admin: User, authz_client: Any
+) -> None:
+    rules = [{"weekday": 0, "mode": "FROM_TIME", "from_time": "09:30", "applies_to": "ALL"}]
+    created = _create(
+        authz_client,
+        world,
+        membership_mode="ANY_SELECTED",
+        sevadar_statuses=["Active", "On Break"],
+        member_statuses=["ACTIVE", "OPTOUT"],
+        attendance_enabled=False,
+        attendance_threshold=3,
+        attendance_window_months=12,
+        day_rules=rules,
+        ignored_area_ids=[world.kitchen.id],
+        group_size=40,
+    )
+
+    response = authz_client.put(
+        f"{API}/audiences/{created['id']}",
+        json={"name": "Renamed list", "expected_revision": created["revision"]},
+    )
+
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["name"] == "Renamed list"
+    kept = {key: value for key, value in created.items() if key not in _SERVER_SET | {"name"}}
+    assert {key: updated[key] for key in kept} == kept
+    fields = {row.field for row in _audit_rows(session, "comms.audience.update")}
+    assert fields == {"name"}
+
+
+def test_update_with_only_a_new_threshold_changes_only_the_threshold(
+    session: Session, world: _World, admin: User, authz_client: Any
+) -> None:
+    created = _create(authz_client, world, membership_mode="ANY_SELECTED", group_size=40)
+
+    response = authz_client.put(
+        f"{API}/audiences/{created['id']}",
+        json={"attendance_threshold": 5, "expected_revision": created["revision"]},
+    )
+
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["attendance_threshold"] == 5
+    kept = {
+        key: value
+        for key, value in created.items()
+        if key not in _SERVER_SET | {"attendance_threshold"}
+    }
+    assert {key: updated[key] for key in kept} == kept
+    fields = {row.field for row in _audit_rows(session, "comms.audience.update")}
+    assert fields == {"attendance_threshold"}
+
+
+def test_update_rejects_an_invalid_merged_audience(
+    session: Session, world: _World, admin: User, authz_client: Any
+) -> None:
+    created = _create(authz_client, world)
+    url = f"{API}/audiences/{created['id']}"
+    revision = {"expected_revision": created["revision"]}
+
+    team_outside_category = authz_client.put(
+        url, json={"team_area_id": world.ushering.id, **revision}
+    )
+    null_name = authz_client.put(url, json={"name": None, **revision})
+    stored = session.get(CommsAudience, created["id"])
+    assert stored is not None
+    stored.attendance_threshold = 0
+    session.add(stored)
+    session.commit()
+    stored_out_of_bounds = authz_client.put(url, json={"name": "Renamed", **revision})
+
+    assert team_outside_category.status_code == 422
+    assert "inside" in team_outside_category.json()["detail"]
+    assert null_name.status_code == 422
+    assert stored_out_of_bounds.status_code == 422
+    session.refresh(stored)
+    assert (stored.revision, stored.name) == (1, "Pool list")
+
+
+def test_update_contract_marks_every_editable_field_optional() -> None:
+    schema = app.openapi()["components"]["schemas"]["CommsAudienceUpdate"]
+
+    assert schema["required"] == ["expected_revision"]
+    assert set(schema["properties"]) == {*_EDITABLE_KEYS, "expected_revision"}
+    assert schema["properties"]["name"]["type"] == "string"
+    assert schema["properties"]["attendance_threshold"]["maximum"] == 366
 
 
 def test_revision_claim_lets_only_one_save_win(

@@ -5,6 +5,8 @@ from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, col, select
@@ -224,25 +226,23 @@ def _audience_values(
     }
 
 
-def _resolved_values(
-    db: SessionDep,
-    centre_id: str,
-    body: CommsAudienceFields,
-    stored: CommsAudience | None = None,
-) -> dict[str, Any]:
-    """Resolve column values; on update, `stored` supplies what the body omits."""
+def _resolved_values(db: SessionDep, centre_id: str, body: CommsAudienceFields) -> dict[str, Any]:
     catalogue_id = _validate_areas(db, centre_id, body.category_area_id, body.team_area_id)
-    if body.ignored_area_ids is None and stored is not None:
-        ignored = json.loads(stored.ignored_area_ids_json)
-    else:
-        ignored = _resolve_ignored_areas(db, catalogue_id, body.ignored_area_ids)
-    if body.day_rules is not None:
-        day_rules = body.day_rules
-    elif stored is not None:
-        day_rules = [DayRule(**rule) for rule in json.loads(stored.day_rules_json)]
-    else:
-        day_rules = DEFAULT_DAY_RULES
+    ignored = _resolve_ignored_areas(db, catalogue_id, body.ignored_area_ids)
+    day_rules = DEFAULT_DAY_RULES if body.day_rules is None else body.day_rules
     return _audience_values(body, day_rules, ignored)
+
+
+def _merged_fields(audience: CommsAudience, body: CommsAudienceUpdate) -> CommsAudienceFields:
+    """Overlay the sent fields on the stored audience and check the result as create does."""
+    stored = CommsAudienceRead.from_audience(audience).model_dump(include=set(_EDITABLE_FIELDS))
+    sent = body.model_dump(include=set(_EDITABLE_FIELDS), exclude_unset=True)
+    # A null day_rules or ignored_area_ids keeps the stored list, as omitting it does.
+    changes = {name: value for name, value in sent.items() if value is not None}
+    try:
+        return CommsAudienceFields.model_validate({**stored, **changes})
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors(include_url=False)) from exc
 
 
 def _audit_snapshot(audience: CommsAudience) -> dict[str, Any]:
@@ -346,7 +346,7 @@ def update_audience(
     assert_centre_permission(access, "comms.write", audience.centre_id)
     if body.expected_revision != audience.revision:
         raise _conflict(STALE_REVISION)
-    values = _resolved_values(db, audience.centre_id, body, audience)
+    values = _resolved_values(db, audience.centre_id, _merged_fields(audience, body))
     before = _audit_snapshot(audience)
     _claim_revision(db, audience.id, body.expected_revision, current_user.id)
     for column, value in values.items():
