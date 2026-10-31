@@ -23,6 +23,7 @@ per-group change summary, without spreadsheets becoming source of truth.
 - [x] Trial run of the Decision 026 rules on a Melbourne snapshot (2026-10-31).
 - [x] Decision 026 accepted; Spec 22 approved (owner, 2026-10-31).
 - [ ] Golden Google Contacts sample approved.
+- [x] Package 1 complete: migration 0140; local gate passed for this branch on 2026-10-31. Four checks fail on develop without this branch (npm audit advisories, lint rule definition, Prettier drift in five files, harness heading copy) and are tracked separately.
 - [ ] Packages 1-3 complete with migration/browser evidence.
 - [ ] Independent QA and rerun complete.
 
