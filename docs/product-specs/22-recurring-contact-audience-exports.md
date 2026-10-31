@@ -69,9 +69,10 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
   eligibility, position or delta authority.
 - Evaluation begins with the complete team cohort and left-joins attendance so zero
   counts remain present.
-- Attendance counts distinct days (business days) per sevadar. Several check-ins on
-  one day count once. An attendance row without a check-in time is a data error: it
-  is not counted and is listed for correction.
+- Attendance counts distinct days per sevadar. A day is the attendance date in the
+  centre timezone, weekends included. Several check-ins on one day count once. An
+  attendance row without a check-in time is a data error: it is not counted and is
+  listed for correction.
 - Every run pins centre, as-of date, parameter version, list revisions, number
   normaliser version and output adapter.
 - Applied runs are immutable. Only applying a run moves the baseline; apply uses a
@@ -160,10 +161,11 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
 ## Implementation Plan
 
 1. Accept Decision 026; approve the Google Contacts golden sample.
-2. Add audience, parameter version, exclusion/inclusion entry, run, run-contact and
-   permission schemas through a forward migration.
+2. Add the audience (with a `revision` integer and audit history), exclusion/inclusion
+   entry and `comms.*` permission schemas through a forward migration.
 3. Add the bounded cohort, attendance criterion and number-handling service.
-4. Add positions, baseline import, delta and compare-and-swap apply.
+4. Add the run and run-contact schemas (with their own forward migration), positions,
+   baseline import, delta and compare-and-swap apply.
 5. Add the Google Contacts, operator summary and reconciliation output adapters.
 6. Add the Comms Management workspace, fixtures, browser evidence and independent QA.
 
