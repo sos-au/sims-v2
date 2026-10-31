@@ -112,7 +112,7 @@ export function UserCreateDialog({
                 `/api/v1/users/${created.id}/roles`,
                 {
                   role_id: roleId,
-                  centre_id: isNational ? null : (selectedCentreId || null),
+                  centre_id: isNational ? null : selectedCentreId || null,
                   grant_source: "ADMIN",
                   reason: "Assigned during account creation.",
                 },
@@ -124,12 +124,16 @@ export function UserCreateDialog({
               feedback.success("Account created and role assigned.");
             } catch {
               feedback.success("Account created.");
-              feedback.error("Role could not be assigned. Add it from Roles & permissions.");
+              feedback.error(
+                "Role could not be assigned. Add it from Roles & permissions.",
+              );
             } finally {
               setAssigningRole(false);
             }
           } else {
-            feedback.success("Account created. Assign centre access in Roles & permissions.");
+            feedback.success(
+              "Account created. Assign centre access in Roles & permissions.",
+            );
           }
           clearForm();
           onOpenChange(false);
@@ -209,7 +213,9 @@ export function UserCreateDialog({
             <div className="space-y-2">
               <Label htmlFor="new-user-role">
                 Initial role{" "}
-                <span className="text-muted-foreground font-normal">(optional)</span>
+                <span className="text-muted-foreground font-normal">
+                  (optional)
+                </span>
               </Label>
               <select
                 id="new-user-role"
@@ -337,7 +343,11 @@ export function UserCreateDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isPending}>
-              {assigningRole ? "Assigning role…" : create.isPending ? "Creating…" : "Create account"}
+              {assigningRole
+                ? "Assigning role…"
+                : create.isPending
+                  ? "Creating…"
+                  : "Create account"}
             </Button>
           </DialogFooter>
         </form>
