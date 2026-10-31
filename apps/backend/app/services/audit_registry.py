@@ -982,6 +982,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Remove an exclusion or inclusion entry from a Comms Management audience",
         ),
         _action(
+            "comms.preview",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            description="Preview a Comms Management audience",
+        ),
+        _action(
             "family.delete",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Delete an empty household",
@@ -1746,6 +1751,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.comms:remove_entry",
         status=CoverageStatus.COVERED,
         action_codes=("comms.list_entry.remove",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:preview_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.preview",),
     ),
     CoverageEntry(
         site="app.api.routes.sevadars:upload_sevadar_photo",

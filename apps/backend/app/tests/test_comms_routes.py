@@ -900,3 +900,30 @@ def test_preview_rejects_a_window_that_starts_before_year_one(
 
     assert response.status_code == 422
     assert "earliest supported date" in response.json()["detail"]
+
+
+def test_preview_is_access_audited_with_counts_only(
+    session: Session, world: _World, admin: User, authz_client: Any
+) -> None:
+    world.sevadar("Audited", world.pool, mobile="0412 000 501")
+    world.sevadar("No Mobile", world.pool)
+    audience = _create(authz_client, world, attendance_enabled=False)
+
+    response = authz_client.post(
+        f"{API}/audiences/{audience['id']}/preview", json={"as_of": AS_OF.isoformat()}
+    )
+
+    assert response.status_code == 200, response.text
+    # The route must commit the audit row itself; a rollback here would drop it otherwise.
+    session.rollback()
+    rows = _audit_rows(session, "comms.preview")
+    assert [
+        (row.entity_type, row.entity_id, row.created_by, row.centre_id, row.event_class)
+        for row in rows
+    ] == [("comms_audience", audience["id"], admin.id, world.centre.id, "ACCESS_ACTIVITY")]
+    assert rows[0].new_value == "numbers=1, action_needed=1"
+    stored_text = " ".join(
+        str(part) for part in (rows[0].field, rows[0].old_value, rows[0].new_value, rows[0].reason)
+    )
+    for forbidden in ("412000501", "412 000 501", "Test Sevadar", "Audited", "No Mobile"):
+        assert forbidden not in stored_text

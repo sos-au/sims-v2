@@ -658,6 +658,7 @@ def _preview_read(as_of: date, result: SelectionResult) -> CommsPreviewRead:
 def preview_audience(
     *,
     db: SessionDep,
+    current_user: CurrentUser,
     access: CurrentAccess,
     audience_id: str,
     body: CommsPreviewRequest,
@@ -672,4 +673,17 @@ def preview_audience(
         result = evaluate_audience(db, audience, as_of=as_of)
     except AttendanceWindowError as exc:
         raise _unprocessable(str(exc)) from exc
+    # The preview shows names and numbers; the audit row holds counts only.
+    audit_service.record_registered(
+        db,
+        action="comms.preview",
+        entity_type="comms_audience",
+        entity_id=audience.id,
+        actor_id=current_user.id,
+        centre_id=audience.centre_id,
+        field="preview_counts",
+        old_value=None,
+        new_value=f"numbers={len(result.numbers)}, action_needed={len(result.action_needed)}",
+    )
+    db.commit()
     return _preview_read(as_of, result)
