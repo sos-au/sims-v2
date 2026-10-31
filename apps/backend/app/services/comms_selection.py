@@ -160,11 +160,11 @@ class _AreaScopes:
 
 
 @dataclass(frozen=True)
-class _AttendanceRow:
-    attendance_id: str
+class _AttendanceDay:
     sevadar_id: str
     business_day: date
-    check_in: datetime
+    # The earliest check-in of the day decides a FROM_TIME rule.
+    first_check_in: datetime
 
 
 @dataclass(frozen=True)
@@ -343,34 +343,31 @@ def _excluded_sevadars(db: Session, audience_id: str) -> set[str]:
 
 
 def _load_attendance(
-    db: Session, holders: Select[Any], start: date, as_of: date
-) -> list[_AttendanceRow]:
+    db: Session, evaluated: list[str], start: date, as_of: date
+) -> list[_AttendanceDay]:
+    """Return one row per sevadar and day of timed attendance, with the first check-in."""
+    if not evaluated:
+        return []
+    sevadar = col(SevadarAttendance.sevadar_id)
+    day = col(SevadarAttendance.business_day)
+    event_time = col(SevadarAttendance.event_time)
+    start_time = col(SevadarAttendance.start_time)
     rows = db.execute(
-        select(
-            col(SevadarAttendance.id),
-            col(SevadarAttendance.sevadar_id),
-            col(SevadarAttendance.business_day),
-            col(SevadarAttendance.event_time),
-            col(SevadarAttendance.start_time),
-        ).where(
-            SevadarAttendance.sevadar_id.in_(holders),
-            SevadarAttendance.business_day >= start,
-            SevadarAttendance.business_day <= as_of,
-            or_(
-                SevadarAttendance.event_time.is_not(None),
-                SevadarAttendance.start_time.is_not(None),
-            ),
-            SevadarAttendance.deleted_at.is_(None),
-            SevadarAttendance.superseded_by_id.is_(None),
-            SevadarAttendance.void_reason.is_(None),
+        select(sevadar, day, func.min(func.coalesce(event_time, start_time)).label("first"))
+        .where(
+            sevadar.in_(evaluated),
+            day >= start,
+            day <= as_of,
+            or_(event_time.is_not(None), start_time.is_not(None)),
+            col(SevadarAttendance.deleted_at).is_(None),
+            col(SevadarAttendance.superseded_by_id).is_(None),
+            col(SevadarAttendance.void_reason).is_(None),
         )
+        .group_by(sevadar, day)
     ).all()
     return [
-        _AttendanceRow(
-            attendance_id=row.id,
-            sevadar_id=row.sevadar_id,
-            business_day=row.business_day,
-            check_in=row.event_time or row.start_time,
+        _AttendanceDay(
+            sevadar_id=row.sevadar_id, business_day=row.business_day, first_check_in=row.first
         )
         for row in rows
     ]
@@ -424,24 +421,23 @@ def _dropped_by_rule(
 
 
 def _count_days(
-    rows: list[_AttendanceRow],
+    days: list[_AttendanceDay],
     rules: dict[int, DayRule],
     other_seva_holders: set[str],
     tz: ZoneInfo,
 ) -> dict[str, int]:
-    days: dict[str, set[date]] = {}
-    for row in rows:
-        rule = rules.get(row.business_day.weekday())
-        if _dropped_by_rule(rule, row.check_in, row.sevadar_id in other_seva_holders, tz):
+    counted: dict[str, int] = {}
+    for day in days:
+        rule = rules.get(day.business_day.weekday())
+        if _dropped_by_rule(rule, day.first_check_in, day.sevadar_id in other_seva_holders, tz):
             continue
-        days.setdefault(row.sevadar_id, set()).add(row.business_day)
-    return {sevadar_id: len(counted) for sevadar_id, counted in days.items()}
+        counted[day.sevadar_id] = counted.get(day.sevadar_id, 0) + 1
+    return counted
 
 
 def _attendance(
     db: Session,
     settings: CommsAudienceRead,
-    holders: Select[Any],
     evaluated: list[str],
     other_seva_holders: set[str],
     as_of: date,
@@ -451,11 +447,10 @@ def _attendance(
         return {}, [], 0
     tz = centre_timezone(db, settings.centre_id)
     start = window_start(as_of, settings.attendance_window_months)
-    wanted = set(evaluated)
-    rows = [row for row in _load_attendance(db, holders, start, as_of) if row.sevadar_id in wanted]
+    days = _load_attendance(db, evaluated, start, as_of)
     rules = {rule.weekday: rule for rule in settings.day_rules}
     untimed, untimed_total = _load_untimed(db, evaluated, start, as_of)
-    return _count_days(rows, rules, other_seva_holders, tz), untimed, untimed_total
+    return _count_days(days, rules, other_seva_holders, tz), untimed, untimed_total
 
 
 def _outcome(candidate: _Person | CohortMember, *, kept: bool, reason: str) -> CandidateOutcome:
@@ -599,9 +594,7 @@ def select_cohort(db: Session, audience: CommsAudience, *, as_of: date) -> Selec
         lambda p: REASON_EXCLUDED if p.sevadar_id in excluded else None,
     )
     other_holders = {s for s in remaining if _holds_other_seva(areas_of(people[s]), scopes)}
-    counted, untimed, untimed_total = _attendance(
-        db, settings, holders, remaining, other_holders, as_of
-    )
+    counted, untimed, untimed_total = _attendance(db, settings, remaining, other_holders, as_of)
     threshold = settings.attendance_threshold
     remaining = _run_step(
         result,

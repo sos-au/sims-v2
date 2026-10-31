@@ -22,6 +22,7 @@ from app.services.comms_selection import (
     MAX_UNTIMED_ROWS,
     CohortMember,
     SelectionResult,
+    _load_attendance,
     select_cohort,
     window_start,
 )
@@ -368,6 +369,24 @@ def test_daylight_saving_wednesdays(session: Session, world: _World) -> None:
 
     assert _ids(result) == {early.id}
     assert _member(result, early).counted_days == 2
+
+
+def test_attendance_loads_one_row_per_sevadar_day_with_first_check_in(
+    session: Session, world: _World
+) -> None:
+    sevadar = world.sevadar("Grouped", world.pool)
+    for hour in (15, 8, 12):
+        world.attend(sevadar, _at(MONDAY, hour, 0))
+    world.attend(sevadar, _at(TUESDAY, 9, 0))
+    world.attend_untimed(sevadar, WEDNESDAY)
+
+    days = _load_attendance(session, [sevadar.id], window_start(AS_OF, 18), AS_OF)
+
+    assert len(days) == 2
+    assert {day.business_day: day.first_check_in for day in days} == {
+        MONDAY: _naive_utc(_at(MONDAY, 8, 0)).replace(tzinfo=UTC),
+        TUESDAY: _naive_utc(_at(TUESDAY, 9, 0)).replace(tzinfo=UTC),
+    }
 
 
 def test_untimed_row_not_counted_and_listed(session: Session, world: _World) -> None:
