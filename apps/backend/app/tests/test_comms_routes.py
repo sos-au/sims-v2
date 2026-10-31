@@ -198,6 +198,23 @@ def test_stale_revision_conflict(world: _World, admin: User, authz_client: Any) 
     assert authz_client.get(url).json()["group_size"] == 60
 
 
+def test_update_keeps_stored_day_rules_and_ignored_areas_when_omitted(
+    session: Session, world: _World, admin: User, authz_client: Any
+) -> None:
+    rules = [{"weekday": 0, "mode": "FROM_TIME", "from_time": "09:30", "applies_to": "ALL"}]
+    created = _create(authz_client, world, ignored_area_ids=[world.kitchen.id], day_rules=rules)
+    body = _update_body(created, name="Renamed list")
+    del body["day_rules"], body["ignored_area_ids"]
+
+    response = authz_client.put(f"{API}/audiences/{created['id']}", json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["day_rules"] == rules
+    assert response.json()["ignored_area_ids"] == [world.kitchen.id]
+    fields = {row.field for row in _audit_rows(session, "comms.audience.update")}
+    assert fields == {"name"}
+
+
 def test_revision_claim_lets_only_one_save_win(
     session: Session, world: _World, admin: User
 ) -> None:

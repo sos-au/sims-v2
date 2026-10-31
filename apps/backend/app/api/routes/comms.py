@@ -223,10 +223,24 @@ def _audience_values(
     }
 
 
-def _resolved_values(db: SessionDep, centre_id: str, body: CommsAudienceFields) -> dict[str, Any]:
+def _resolved_values(
+    db: SessionDep,
+    centre_id: str,
+    body: CommsAudienceFields,
+    stored: CommsAudience | None = None,
+) -> dict[str, Any]:
+    """Resolve column values; on update, `stored` supplies what the body omits."""
     catalogue_id = _validate_areas(db, centre_id, body.category_area_id, body.team_area_id)
-    ignored = _resolve_ignored_areas(db, catalogue_id, body.ignored_area_ids)
-    day_rules = DEFAULT_DAY_RULES if body.day_rules is None else body.day_rules
+    if body.ignored_area_ids is None and stored is not None:
+        ignored = json.loads(stored.ignored_area_ids_json)
+    else:
+        ignored = _resolve_ignored_areas(db, catalogue_id, body.ignored_area_ids)
+    if body.day_rules is not None:
+        day_rules = body.day_rules
+    elif stored is not None:
+        day_rules = [DayRule(**rule) for rule in json.loads(stored.day_rules_json)]
+    else:
+        day_rules = DEFAULT_DAY_RULES
     return _audience_values(body, day_rules, ignored)
 
 
@@ -331,7 +345,7 @@ def update_audience(
     assert_centre_permission(access, "comms.write", audience.centre_id)
     if body.expected_revision != audience.revision:
         raise _conflict(STALE_REVISION)
-    values = _resolved_values(db, audience.centre_id, body)
+    values = _resolved_values(db, audience.centre_id, body, audience)
     before = _audit_snapshot(audience)
     _claim_revision(db, audience.id, body.expected_revision, current_user.id)
     for column, value in values.items():
