@@ -22,10 +22,6 @@ per-group change summary, without spreadsheets becoming source of truth.
 
 - [x] Trial run of the Decision 026 rules on a Melbourne snapshot (2026-10-31).
 - [x] Decision 026 accepted; Spec 22 approved (owner, 2026-10-31).
-- [x] Tenure-file disposition recorded: on 2026-10-31 the owner decided that
-  `seva_register_tenure.json` must be removed from Git. Removal is a separate PR
-  before Package 1. Comms Management does not read the file.
-- [ ] Tenure file removed from Git.
 - [ ] Golden Google Contacts sample approved.
 - [ ] Packages 1-3 complete with migration/browser evidence.
 - [ ] Independent QA and rerun complete.
@@ -35,7 +31,6 @@ per-group change summary, without spreadsheets becoming source of truth.
 - Current exports have no shared-number, phone normalisation, run/delta or
   pseudonymous label contract.
 - More than 1,000 pool-team assignments require bounded server-side evaluation.
-- Existing phone-derived tenure JSON must not become matching or label input.
 - Trial run (2026-10-26 snapshot): 1,625 sevadars held an active Pool seva; 691
   unique numbers qualified; 384 of 619 baseline numbers kept their positions.
 - Trial run: most removals were sevadars whose Pool seva is now `CLOSED`, which is
@@ -82,8 +77,8 @@ per-group change summary, without spreadsheets becoming source of truth.
 
 ### Package 1: Parameters, Lists and Selection
 
-Prerequisite: Decision 026 accepted and tenure file removed from Git. Add the
-audience, parameter version, exclusion/inclusion entry, run and run-contact models,
+Prerequisite: Decision 026 accepted. Add the audience model (its version is a
+`revision` integer with audit history), the exclusion/inclusion entry models,
 `comms.*` permissions and forward migration. Add the cohort, membership modes,
 status filters, attendance criterion with day/time exclusions, number normaliser,
 landline/dummy removal and deduplication. First red: `test_comms_audience_selection.py`
@@ -93,10 +88,11 @@ and source-revision hash.
 
 ### Package 2: Positions, Baseline and Delta
 
-Prerequisite: Package 1. Add CSV baseline import, number-anchored position
-assignment with freed-position reuse, groups, per-group delta and compare-and-swap
-apply/discard. First red: `test_comms_positions.py` fails retained, freed, refilled,
-appended, duplicate-baseline, not-applied, concurrent-apply and replay cases.
+Prerequisite: Package 1. Add the run and run-contact models with a forward migration,
+CSV baseline import, number-anchored position assignment with freed-position reuse,
+groups, per-group delta and compare-and-swap apply/discard. First red:
+`test_comms_positions.py` fails retained, freed, refilled, appended,
+duplicate-baseline, not-applied, concurrent-apply and replay cases.
 Handoff: run and delta manifests.
 
 ### Package 3: Outputs and Workspace
@@ -142,6 +138,5 @@ migration/recovery and QA.
 
 ## Final Evidence
 
-Approvals, tenure-file disposition, commands/results, limits, migrations, output
-digests, device import proof, apply records, QA disposition, skipped checks and
-risks.
+Approvals, commands/results, limits, migrations, output digests, device import proof,
+apply records, QA disposition, skipped checks and risks.
