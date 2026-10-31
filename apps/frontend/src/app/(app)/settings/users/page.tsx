@@ -31,7 +31,12 @@ import { useAllRoleCatalogue } from "@/lib/roles-api";
 
 export default function UserManagementPage() {
   const PAGE_SIZE = 200;
-  const { can, canInCentre, user: currentUser, isLoading: meLoading } = useCurrentUser();
+  const {
+    can,
+    canInCentre,
+    user: currentUser,
+    isLoading: meLoading,
+  } = useCurrentUser();
   const canRead = can(["user.read", "user.write", "user.delete"]);
   const canWrite = can("user.write");
   const canCreate = canWrite;
@@ -60,25 +65,29 @@ export default function UserManagementPage() {
   const assignableCentreIds = allCentres
     .filter((centre) => canInCentre("role.assign", centre.id))
     .map((centre) => centre.id);
-  const assignableRoles = (allRoleCatalogue.data?.roles ?? []).filter((role) => {
-    if (!role.is_active) return false;
-    if (role.is_national) {
-      return (
-        canInCentre("role.assign", null) &&
-        role.permission_codes.every((code) => nationalPermissionCodes.includes(code))
-      );
-    }
-    const candidateCentreIds = role.owner_centre_id
-      ? assignableCentreIds.filter((id) => id === role.owner_centre_id)
-      : assignableCentreIds;
-    return candidateCentreIds.some((centreId) => {
-      const ceiling = new Set([
-        ...nationalPermissionCodes,
-        ...(permissionsByCentre[centreId] ?? []),
-      ]);
-      return role.permission_codes.every((code) => ceiling.has(code));
-    });
-  });
+  const assignableRoles = (allRoleCatalogue.data?.roles ?? []).filter(
+    (role) => {
+      if (!role.is_active) return false;
+      if (role.is_national) {
+        return (
+          canInCentre("role.assign", null) &&
+          role.permission_codes.every((code) =>
+            nationalPermissionCodes.includes(code),
+          )
+        );
+      }
+      const candidateCentreIds = role.owner_centre_id
+        ? assignableCentreIds.filter((id) => id === role.owner_centre_id)
+        : assignableCentreIds;
+      return candidateCentreIds.some((centreId) => {
+        const ceiling = new Set([
+          ...nationalPermissionCodes,
+          ...(permissionsByCentre[centreId] ?? []),
+        ]);
+        return role.permission_codes.every((code) => ceiling.has(code));
+      });
+    },
+  );
   const rawUsers = users.data ?? [];
   const displayUsers = rawUsers.slice(0, PAGE_SIZE);
   const hasNextPage = rawUsers.length > PAGE_SIZE && page * PAGE_SIZE < 100_000;

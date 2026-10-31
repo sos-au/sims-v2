@@ -469,10 +469,16 @@ export default function RolesPage() {
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
                           {(user.role_labels ?? []).length === 0 ? (
-                            <span className="text-sm text-muted-foreground">—</span>
+                            <span className="text-sm text-muted-foreground">
+                              —
+                            </span>
                           ) : (
                             (user.role_labels ?? []).map((label) => (
-                              <Badge key={label} variant="secondary" className="text-xs">
+                              <Badge
+                                key={label}
+                                variant="secondary"
+                                className="text-xs"
+                              >
                                 {label}
                               </Badge>
                             ))
