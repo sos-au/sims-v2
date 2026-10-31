@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.comms import CommsAudience, CommsListEntry
 from app.models.duplicate_review import DuplicateReview
 from app.models.family import Family, FamilySangat
 from app.models.file import File
@@ -184,6 +185,96 @@ def test_sevadar_delete_retains_sangat_family_and_waitlist(migrated_session: Ses
     assert migrated_session.get(Sangat, sangat.id) is not None
     assert migrated_session.get(Family, family.id) is not None
     assert migrated_session.get(WaitlistEntry, waitlist.id) is not None
+
+
+def test_sevadar_delete_removes_their_comms_entries_and_keeps_numbers(migrated_session: Session):
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
+    centre = Centre(name="Comms Centre", code="COMMS")
+    event_type = EventType(code="COMMS-EVENT", name="Comms event")
+    migrated_session.add_all(
+        [
+            centre,
+            event_type,
+            User(id="actor-1", username="actor-1"),
+            UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None),
+        ]
+    )
+    migrated_session.flush()
+    category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Comms category",
+        code="COMMS.CAT",
+        depth=0,
+    )
+    migrated_session.add(category)
+    migrated_session.flush()
+    team = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=category.id,
+        event_type_id=event_type.id,
+        name="Comms team",
+        code="COMMS.CAT.TEAM",
+        depth=1,
+    )
+    erased_person = Sangat(centre_id=centre.id, first_name="Erased", last_name="Person")
+    other_person = Sangat(centre_id=centre.id, first_name="Other", last_name="Person")
+    migrated_session.add_all([team, erased_person, other_person])
+    migrated_session.flush()
+    erased = Sevadar(sangat_id=erased_person.id)
+    other = Sevadar(sangat_id=other_person.id)
+    audience = CommsAudience(
+        centre_id=centre.id,
+        name="Pool list",
+        purpose="POOL_COMMUNITY",
+        category_area_id=category.id,
+        team_area_id=team.id,
+        membership_mode="ONLY_SELECTED_IN_CATEGORY",
+    )
+    migrated_session.add_all([erased, other, audience])
+    migrated_session.flush()
+
+    def entry(**values: str) -> CommsListEntry:
+        return CommsListEntry(audience_id=audience.id, reason="Test reason", **values)
+
+    erased_entry = entry(list_kind="INCLUDE", target_kind="SEVADAR", sevadar_id=erased.id)
+    other_entry = entry(list_kind="INCLUDE", target_kind="SEVADAR", sevadar_id=other.id)
+    number_entry = entry(list_kind="EXCLUDE", target_kind="NUMBER", phone_e164="+61412000001")
+    migrated_session.add_all([erased_entry, other_entry, number_entry])
+    migrated_session.flush()
+    migrated_session.add_all(
+        [
+            AuditLog(entity_type="comms_list_entry", entity_id=erased_entry.id, action="add"),
+            AuditLog(entity_type="comms_list_entry", entity_id=number_entry.id, action="add"),
+        ]
+    )
+    migrated_session.commit()
+    erased_id = erased.id
+    erased_entry_id, other_entry_id, number_entry_id = (
+        erased_entry.id,
+        other_entry.id,
+        number_entry.id,
+    )
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, erased_id, "actor-1"
+    )
+    assert not preflight.blockers
+    assert preflight.counts["comms_list_entries"] == 1
+    stage_person_files(migrated_session, DeletionType.SEVADAR, erased_id, "operation-comms")
+    commit_person_deletion(migrated_session, preflight, "operation-comms")
+
+    assert migrated_session.get(Sevadar, erased_id) is None
+    assert migrated_session.get(CommsListEntry, erased_entry_id) is None
+    assert migrated_session.get(CommsListEntry, other_entry_id) is not None
+    # An opted-out number must keep blocking after the person is erased.
+    assert migrated_session.get(CommsListEntry, number_entry_id) is not None
+    remaining_audits = migrated_session.exec(
+        select(AuditLog.entity_id).where(AuditLog.entity_type == "comms_list_entry")
+    ).all()
+    assert remaining_audits == [number_entry_id]
 
 
 def test_sangat_delete_blocks_active_seva(migrated_session: Session):
