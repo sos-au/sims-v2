@@ -47,6 +47,10 @@ STEP_ATTENDANCE = "Attendance"
 STEP_SEVADAR_STATUS = "Sevadar status"
 STEP_MEMBER_STATUS = "Member status"
 STEP_MEMBER_CENTRE = "Member centre"
+STEP_INCLUSIONS = "Inclusions added"
+STEP_NUMBER_EXCLUSIONS = "Number exclusions"
+STEP_EXPORTABLE = "Exportable mobile"
+STEP_UNIQUE_NUMBERS = "Unique numbers"
 
 REASON_KEPT = "Kept"
 REASON_NOT_IN_TEAM = "Not in the team for this membership mode"
@@ -726,9 +730,13 @@ def evaluate_audience(db: Session, audience: CommsAudience, *, as_of: date) -> S
     entries = _load_number_entries(db, audience.id)
     outcomes = {outcome.sevadar_id: outcome for outcome in result.outcomes}
     members = _apply_sevadar_inclusions(result.members, included, outcomes)
+    result.step_counts.append((STEP_INCLUSIONS, len(members)))
     members.sort(key=_sort_key)
     members = _drop_excluded_numbers(members, entries.excluded, outcomes)
+    result.step_counts.append((STEP_NUMBER_EXCLUSIONS, len(members)))
     owners = _assign_numbers(result, members, entries.excluded, outcomes)
+    result.step_counts.append((STEP_EXPORTABLE, len(members) - len(result.action_needed)))
     _add_included_numbers(result, entries.included, owners)
+    result.step_counts.append((STEP_UNIQUE_NUMBERS, len(result.numbers)))
     result.outcomes = list(outcomes.values())
     return result

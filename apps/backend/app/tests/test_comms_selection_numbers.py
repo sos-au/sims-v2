@@ -20,6 +20,7 @@ from app.services.comms_selection import (
     SelectedNumber,
     SelectionResult,
     evaluate_audience,
+    select_cohort,
 )
 from app.tests.test_comms_selection_cohort import AS_OF, MONDAY, _at, _naive_utc, _World
 
@@ -354,6 +355,37 @@ def test_alternate_not_used_when_excluded_or_owned(session: Session, world: _Num
         assert reasons[sevadar.id] == (False, "Shares number with card 101")
     assert reasons[included_alt.id] == (True, "Included")
     _assert_one_outcome_each(result)
+
+
+def test_step_counts_cover_every_step(session: Session, world: _NumbersWorld) -> None:
+    world.sevadar("Owner", world.pool, mobile="0412 000 601")
+    world.sevadar("Sharer", world.pool, mobile="0412 000 601")
+    world.sevadar("Number Excluded", world.pool, mobile="0412 000 602")
+    world.sevadar("Dummy", world.pool, mobile="0400 000 000")
+    outsider = world.sevadar("Outsider", mobile="0412 000 603")
+    audience = world.audience(attendance_enabled=False)
+    world.entry(audience, ListKind.INCLUDE, sevadar=outsider)
+    world.entry(audience, ListKind.EXCLUDE, phone="0412 000 602")
+    world.entry(audience, ListKind.INCLUDE, phone="0412 000 604")
+
+    result = evaluate_audience(session, audience, as_of=AS_OF)
+
+    cohort_steps = [
+        ("Team membership", 4),
+        ("Sevadar exclusions", 4),
+        ("Attendance", 4),
+        ("Sevadar status", 4),
+        ("Member status", 4),
+        ("Member centre", 4),
+    ]
+    assert result.step_counts == [
+        *cohort_steps,
+        ("Inclusions added", 5),
+        ("Number exclusions", 4),
+        ("Exportable mobile", 3),
+        ("Unique numbers", 3),
+    ]
+    assert select_cohort(session, audience, as_of=AS_OF).step_counts == cohort_steps
 
 
 def _bulk_pool_cohort(session: Session, world: _NumbersWorld, size: int) -> None:
