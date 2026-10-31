@@ -35,9 +35,11 @@ from app.models.comms import (
     ListKind,
     TargetKind,
 )
+from app.models.sangat import Sangat
 from app.models.seva_area import SevaArea
 from app.models.sevadar import Sevadar
 from app.services import audit_service
+from app.services.auth import EffectiveAccess
 from app.services.catalogue_scope import resolve_catalogue_centre
 from app.services.comms_phone import PhoneKind, normalise_phone
 from app.services.comms_selection import SelectionResult, evaluate_audience
@@ -54,6 +56,7 @@ DUPLICATE_AUDIENCE = "An audience with this name already exists for this centre.
 DUPLICATE_ENTRY = "This target is already on this list."
 ON_OTHER_LIST = "This target is already on the other list. Remove it there first."
 ENTRY_LIMIT = "This audience already has the maximum number of list entries."
+SEVADAR_NOT_FOUND = "Sevadar not found."
 
 _PHONE_PROBLEMS = {
     PhoneKind.MISSING: "Enter a mobile number.",
@@ -402,11 +405,33 @@ def _entry_audit_value(entry: CommsListEntry) -> dict[str, str]:
     return value
 
 
-def _entry_target(db: SessionDep, body: CommsListEntryCreate) -> tuple[str | None, str | None]:
+def _assert_sevadar_visible(db: SessionDep, access: EffectiveAccess, sevadar_id: str) -> None:
+    """Allow a sevadar entry only when the caller may read the sevadar's member centre.
+
+    An inclusion bypasses the selection rules, not data access. A missing and a
+    hidden sevadar get the same reply, so the reply does not reveal that an id exists.
+    """
+    centre_id = db.exec(
+        select(Sangat.centre_id)
+        .join(Sevadar, col(Sevadar.sangat_id) == col(Sangat.id))
+        .where(Sevadar.id == sevadar_id)
+    ).first()
+    if centre_id is None:
+        raise _unprocessable(SEVADAR_NOT_FOUND)
+    try:
+        assert_centre_permission(access, "sevadar.read", centre_id)
+    except HTTPException as exc:
+        raise _unprocessable(SEVADAR_NOT_FOUND) from exc
+
+
+def _entry_target(
+    db: SessionDep, access: EffectiveAccess, body: CommsListEntryCreate
+) -> tuple[str | None, str | None]:
     """Return (phone_e164, sevadar_id) for the new entry, or raise 422."""
     if body.target_kind is TargetKind.SEVADAR:
-        if body.sevadar_id is None or db.get(Sevadar, body.sevadar_id) is None:
-            raise _unprocessable("Sevadar not found.")
+        if body.sevadar_id is None:
+            raise _unprocessable(SEVADAR_NOT_FOUND)
+        _assert_sevadar_visible(db, access, body.sevadar_id)
         return None, body.sevadar_id
     phone = normalise_phone(body.phone)
     if not phone.exportable or phone.e164 is None:
@@ -485,7 +510,7 @@ def add_entry(
 ) -> CommsListEntryRead:
     audience = _audience_or_404(db, audience_id)
     assert_centre_permission(access, "comms.write", audience.centre_id)
-    phone_e164, sevadar_id = _entry_target(db, body)
+    phone_e164, sevadar_id = _entry_target(db, access, body)
     target = phone_e164 or sevadar_id or ""
     _assert_target_free(db, audience.id, body.list_kind, target)
     _assert_room_for_entry(db, audience.id)

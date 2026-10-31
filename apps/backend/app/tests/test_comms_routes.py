@@ -32,13 +32,17 @@ def world(session: Session) -> _World:
     return _World(session)
 
 
+def _grant(session: Session, user: User, role: Role, centre_id: str | None) -> None:
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
 def _user(session: Session, role: Role, centre_id: str | None, label: str) -> User:
     user = User(username=f"comms-{label}", email=f"comms-{label}@example.test")
     session.add(user)
     session.commit()
-    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
-    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
-    session.commit()
+    _grant(session, user, role, centre_id)
     session.refresh(user)
     return user
 
@@ -626,19 +630,29 @@ def test_entry_rejects_target_on_other_list(world: _World, admin: User, authz_cl
     assert "other list" in number.json()["detail"]
 
 
-def test_entry_sevadar_must_exist_but_may_belong_to_any_centre(
-    world: _World, admin: User, authz_client: Any
+def test_sevadar_entry_needs_sevadar_read_at_the_member_centre(
+    session: Session, world: _World, admin: User, authz_client: Any
 ) -> None:
     audience = _create(authz_client, world)
-    elsewhere = world.sevadar("Other Centre", centre=world.other_centre())
+    local = world.sevadar("Same Centre", world.pool)
+    other = world.other_centre()
+    elsewhere = world.sevadar("Other Centre", centre=other)
 
-    missing = _add_entry(authz_client, audience["id"], **_sevadar_target("INCLUDE", "no-such-id"))
-    other_centre = _add_entry(
-        authz_client, audience["id"], **_sevadar_target("INCLUDE", elsewhere.id)
-    )
+    def add(list_kind: str, sevadar_id: str) -> Any:
+        return _add_entry(authz_client, audience["id"], **_sevadar_target(list_kind, sevadar_id))
 
-    assert missing.status_code == 422
-    assert other_centre.status_code == 201
+    same_centre = add("INCLUDE", local.id)
+    include_unscoped = add("INCLUDE", elsewhere.id)
+    exclude_unscoped = add("EXCLUDE", elsewhere.id)
+    unknown = add("INCLUDE", "no-such-id")
+    _grant(session, admin, Role.VIEWER, other.id)
+    include_scoped = add("INCLUDE", elsewhere.id)
+
+    assert same_centre.status_code == 201, same_centre.text
+    for hidden in (include_unscoped, exclude_unscoped, unknown):
+        assert hidden.status_code == 422
+        assert hidden.json() == {"detail": "Sevadar not found."}
+    assert include_scoped.status_code == 201, include_scoped.text
 
 
 def test_entry_body_must_match_target_kind(world: _World, admin: User, authz_client: Any) -> None:
