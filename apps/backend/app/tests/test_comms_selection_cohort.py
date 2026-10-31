@@ -11,7 +11,7 @@ from sqlmodel import Session
 
 from app.core.time import utc_now
 from app.models.attendance import SevadarAttendance
-from app.models.centre import Centre
+from app.models.centre import Centre, CentreHierarchyRole
 from app.models.comms import CommsAudience, CommsListEntry, ListKind, MembershipMode, TargetKind
 from app.models.id_card import IdCard, IdCardStatus
 from app.models.sangat import Sangat, SangatStatus
@@ -486,6 +486,27 @@ def test_status_and_centre_filters(session: Session, world: _World) -> None:
         ("Member status", 2),
         ("Member centre", 1),
     ]
+
+
+def test_satellite_member_does_not_count_as_audience_centre(
+    session: Session, world: _World
+) -> None:
+    satellite = Centre(
+        name="Test Centre Satellite",
+        code="TCS",
+        state="VIC",
+        hierarchy_role=CentreHierarchyRole.SATELLITE,
+        parent_centre_id=world.centre.id,
+    )
+    session.add(satellite)
+    session.commit()
+    kept = world.sevadar("Main Centre", world.pool)
+    satellite_member = world.sevadar("Satellite", world.pool, centre=satellite)
+
+    result = select_cohort(session, world.audience(attendance_enabled=False), as_of=AS_OF)
+
+    assert _ids(result) == {kept.id}
+    assert _reasons(result)[satellite_member.id] == "Member centre TCS"
 
 
 def test_sevadar_exclusion_removes_record_only(session: Session, world: _World) -> None:
