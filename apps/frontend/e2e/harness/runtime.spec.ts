@@ -190,7 +190,7 @@ harness.describe("generic browser runtime harness", () => {
 
       await page.goto("/settings/check-in");
       await expect(
-        page.getByRole("heading", { name: "Check-in policy", exact: true }),
+        page.getByRole("heading", { name: "Check-in Policy", exact: true }),
       ).toBeVisible();
       await expect(page.locator(".settings-detail-card")).toBeVisible();
       await expect(
