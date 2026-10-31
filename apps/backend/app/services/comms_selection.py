@@ -2,14 +2,16 @@
 
 Steps run in a fixed order: team membership by mode, sevadar exclusions,
 attendance with day rules, sevadar status, member status and member centre.
-Every query works on the whole team cohort at once; the pool cohort exceeds
-1,000 sevadars, so nothing here may issue one query per sevadar.
+`evaluate_audience` then adds sevadar inclusions, sorts by card number, applies
+number exclusions, phone checks and number ownership, and appends number
+inclusions. Every query works on the whole team cohort at once; the pool cohort
+exceeds 1,000 sevadars, so nothing here may issue one query per sevadar.
 """
 
 import calendar
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -37,6 +39,7 @@ from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.services.comms_phone import PhoneKind, normalise_phone
 
 STEP_TEAM = "Team membership"
 STEP_EXCLUSIONS = "Sevadar exclusions"
@@ -49,6 +52,19 @@ REASON_KEPT = "Kept"
 REASON_NOT_IN_TEAM = "Not in the team for this membership mode"
 REASON_EXCLUDED = "Sevadar excluded"
 REASON_BELOW_THRESHOLD = "Below attendance threshold"
+REASON_INCLUDED = "Included"
+REASON_NUMBER_EXCLUDED = "Mobile on exclusion list"
+
+SOURCE_MOBILE = "MOBILE"
+SOURCE_ALTERNATE = "ALTERNATE"
+SOURCE_INCLUDED_NUMBER = "INCLUDED_NUMBER"
+
+_UNUSABLE_MOBILE_REASONS = {
+    PhoneKind.MISSING: "Mobile missing",
+    PhoneKind.INVALID: "Mobile not valid",
+    PhoneKind.AU_LANDLINE: "Mobile is a landline",
+    PhoneKind.DUMMY: "Mobile is a dummy number",
+}
 
 _NON_DIGITS = re.compile(r"[^0-9]")
 
@@ -84,12 +100,32 @@ class UntimedAttendance:
     name: str
 
 
+@dataclass(frozen=True)
+class ActionNeeded:
+    card_number: int | None
+    sevadar_id: str | None
+    name: str | None
+    kind: PhoneKind
+
+
+@dataclass(frozen=True)
+class SelectedNumber:
+    e164: str
+    sevadar_id: str | None
+    card_number: int | None
+    name: str | None
+    # SOURCE_MOBILE, SOURCE_ALTERNATE or SOURCE_INCLUDED_NUMBER.
+    source: str
+
+
 @dataclass
 class SelectionResult:
     members: list[CohortMember]
     outcomes: list[CandidateOutcome]
     step_counts: list[tuple[str, int]]
     untimed_attendance: list[UntimedAttendance]
+    numbers: list[SelectedNumber] = field(default_factory=list)
+    action_needed: list[ActionNeeded] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -120,6 +156,13 @@ class _AttendanceRow:
     sevadar_id: str
     business_day: date
     check_in: datetime | None
+
+
+@dataclass(frozen=True)
+class _NumberEntries:
+    excluded: frozenset[str]
+    # In entry order: created_at, then id.
+    included: tuple[str, ...]
 
 
 def window_start(as_of: date, months: int) -> date:
@@ -269,15 +312,17 @@ def _load_people(db: Session, holders: Select[Any]) -> dict[str, _Person]:
     }
 
 
+def _entry_sevadars(audience_id: str, list_kind: ListKind) -> Select[Any]:
+    return select(col(CommsListEntry.sevadar_id)).where(
+        CommsListEntry.audience_id == audience_id,
+        CommsListEntry.list_kind == list_kind.value,
+        CommsListEntry.target_kind == TargetKind.SEVADAR.value,
+        CommsListEntry.removed_at.is_(None),
+    )
+
+
 def _excluded_sevadars(db: Session, audience_id: str) -> set[str]:
-    sevadar_ids = db.execute(
-        select(col(CommsListEntry.sevadar_id)).where(
-            CommsListEntry.audience_id == audience_id,
-            CommsListEntry.list_kind == ListKind.EXCLUDE.value,
-            CommsListEntry.target_kind == TargetKind.SEVADAR.value,
-            CommsListEntry.removed_at.is_(None),
-        )
-    ).scalars()
+    sevadar_ids = db.execute(_entry_sevadars(audience_id, ListKind.EXCLUDE)).scalars()
     return {sevadar_id for sevadar_id in sevadar_ids if sevadar_id is not None}
 
 
@@ -362,6 +407,30 @@ def _attendance(
     return _count_days(rows, rules, other_seva_holders, tz)
 
 
+def _outcome(candidate: _Person | CohortMember, *, kept: bool, reason: str) -> CandidateOutcome:
+    return CandidateOutcome(
+        sevadar_id=candidate.sevadar_id,
+        card_number=candidate.card_number,
+        name=candidate.name,
+        kept=kept,
+        reason=reason,
+    )
+
+
+def _cohort_member(person: _Person, counted_days: int, *, via_inclusion: bool) -> CohortMember:
+    return CohortMember(
+        sevadar_id=person.sevadar_id,
+        sangat_id=person.sangat_id,
+        name=person.name,
+        card_number=person.card_number,
+        created_at=person.created_at,
+        mobile=person.mobile,
+        alt_phone=person.alt_phone,
+        counted_days=counted_days,
+        via_inclusion=via_inclusion,
+    )
+
+
 def _run_step(
     result: SelectionResult,
     people: dict[str, _Person],
@@ -376,15 +445,7 @@ def _run_step(
         if reason is None:
             kept.append(sevadar_id)
             continue
-        result.outcomes.append(
-            CandidateOutcome(
-                sevadar_id=sevadar_id,
-                card_number=person.card_number,
-                name=person.name,
-                kept=False,
-                reason=reason,
-            )
-        )
+        result.outcomes.append(_outcome(person, kept=False, reason=reason))
     result.step_counts.append((label, len(kept)))
     return kept
 
@@ -439,27 +500,9 @@ def _record_kept(
     for sevadar_id in remaining:
         person = people[sevadar_id]
         result.members.append(
-            CohortMember(
-                sevadar_id=sevadar_id,
-                sangat_id=person.sangat_id,
-                name=person.name,
-                card_number=person.card_number,
-                created_at=person.created_at,
-                mobile=person.mobile,
-                alt_phone=person.alt_phone,
-                counted_days=counted.get(sevadar_id, 0),
-                via_inclusion=False,
-            )
+            _cohort_member(person, counted.get(sevadar_id, 0), via_inclusion=False)
         )
-        result.outcomes.append(
-            CandidateOutcome(
-                sevadar_id=sevadar_id,
-                card_number=person.card_number,
-                name=person.name,
-                kept=True,
-                reason=REASON_KEPT,
-            )
-        )
+        result.outcomes.append(_outcome(person, kept=True, reason=REASON_KEPT))
 
 
 def _untimed(rows: list[_AttendanceRow], people: dict[str, _Person]) -> list[UntimedAttendance]:
@@ -520,4 +563,172 @@ def select_cohort(db: Session, audience: CommsAudience, *, as_of: date) -> Selec
     remaining = _member_filters(result, people, remaining, settings)
     _record_kept(result, people, remaining, counted)
     result.untimed_attendance = _untimed(untimed, people)
+    return result
+
+
+def _load_number_entries(db: Session, audience_id: str) -> _NumberEntries:
+    rows = db.execute(
+        select(col(CommsListEntry.list_kind), col(CommsListEntry.phone_e164))
+        .where(
+            CommsListEntry.audience_id == audience_id,
+            CommsListEntry.target_kind == TargetKind.NUMBER.value,
+            CommsListEntry.removed_at.is_(None),
+        )
+        .order_by(col(CommsListEntry.created_at), col(CommsListEntry.id))
+    ).all()
+    # The route stores list numbers already normalised to E.164.
+    return _NumberEntries(
+        excluded=frozenset(
+            phone for kind, phone in rows if kind == ListKind.EXCLUDE.value and phone is not None
+        ),
+        included=tuple(
+            phone for kind, phone in rows if kind == ListKind.INCLUDE.value and phone is not None
+        ),
+    )
+
+
+def _apply_sevadar_inclusions(
+    members: list[CohortMember],
+    included: dict[str, _Person],
+    outcomes: dict[str, CandidateOutcome],
+) -> list[CohortMember]:
+    merged = {member.sevadar_id: member for member in members}
+    for sevadar_id in sorted(included):
+        current = merged.get(sevadar_id)
+        member = (
+            _cohort_member(included[sevadar_id], 0, via_inclusion=True)
+            if current is None
+            else replace(current, via_inclusion=True)
+        )
+        merged[sevadar_id] = member
+        outcomes[sevadar_id] = _outcome(member, kept=True, reason=REASON_INCLUDED)
+    return list(merged.values())
+
+
+def _sort_key(member: CohortMember) -> tuple[bool, int, datetime, str]:
+    return (
+        member.card_number is None,
+        member.card_number or 0,
+        member.created_at,
+        member.sevadar_id,
+    )
+
+
+def _drop_excluded_numbers(
+    members: list[CohortMember],
+    excluded: frozenset[str],
+    outcomes: dict[str, CandidateOutcome],
+) -> list[CohortMember]:
+    kept: list[CohortMember] = []
+    for member in members:
+        if not member.via_inclusion and normalise_phone(member.mobile).e164 in excluded:
+            outcomes[member.sevadar_id] = _outcome(
+                member, kept=False, reason=REASON_NUMBER_EXCLUDED
+            )
+            continue
+        kept.append(member)
+    return kept
+
+
+def _free_number(
+    member: CohortMember,
+    mobile: str,
+    owners: dict[str, int | None],
+    excluded: frozenset[str],
+) -> tuple[str, str] | None:
+    if mobile not in owners:
+        return mobile, SOURCE_MOBILE
+    alternate = normalise_phone(member.alt_phone)
+    if alternate.kind != PhoneKind.INTERNATIONAL or alternate.e164 is None:
+        return None
+    if alternate.e164 in owners:
+        return None
+    if alternate.e164 in excluded and not member.via_inclusion:
+        return None
+    return alternate.e164, SOURCE_ALTERNATE
+
+
+def _shared_reason(owner_card: int | None) -> str:
+    if owner_card is None:
+        return "Shares number with a sevadar with no card"
+    return f"Shares number with card {owner_card}"
+
+
+def _assign_numbers(
+    result: SelectionResult,
+    members: list[CohortMember],
+    excluded: frozenset[str],
+    outcomes: dict[str, CandidateOutcome],
+) -> dict[str, int | None]:
+    """Give each member in sort order a number they own; return number -> owner's card."""
+    owners: dict[str, int | None] = {}
+    result.members = []
+    for member in members:
+        mobile = normalise_phone(member.mobile)
+        if mobile.e164 is None or not mobile.exportable:
+            result.action_needed.append(
+                ActionNeeded(
+                    card_number=member.card_number,
+                    sevadar_id=member.sevadar_id,
+                    name=member.name,
+                    kind=mobile.kind,
+                )
+            )
+            reason = _UNUSABLE_MOBILE_REASONS[mobile.kind]
+            outcomes[member.sevadar_id] = _outcome(member, kept=False, reason=reason)
+            continue
+        chosen = _free_number(member, mobile.e164, owners, excluded)
+        if chosen is None:
+            reason = _shared_reason(owners[mobile.e164])
+            outcomes[member.sevadar_id] = _outcome(member, kept=False, reason=reason)
+            continue
+        e164, source = chosen
+        owners[e164] = member.card_number
+        result.members.append(member)
+        result.numbers.append(
+            SelectedNumber(
+                e164=e164,
+                sevadar_id=member.sevadar_id,
+                card_number=member.card_number,
+                name=member.name,
+                source=source,
+            )
+        )
+    return owners
+
+
+def _add_included_numbers(
+    result: SelectionResult, included: tuple[str, ...], owners: dict[str, int | None]
+) -> None:
+    for e164 in included:
+        if e164 in owners:
+            continue
+        owners[e164] = None
+        result.numbers.append(
+            SelectedNumber(
+                e164=e164,
+                sevadar_id=None,
+                card_number=None,
+                name=None,
+                source=SOURCE_INCLUDED_NUMBER,
+            )
+        )
+
+
+def evaluate_audience(db: Session, audience: CommsAudience, *, as_of: date) -> SelectionResult:
+    """Select the cohort, then apply list entries, phone rules and number ownership.
+
+    `members` ends as the exported sevadars in sort order, and every evaluated
+    sevadar has exactly one outcome.
+    """
+    result = select_cohort(db, audience, as_of=as_of)
+    included = _load_people(db, _entry_sevadars(audience.id, ListKind.INCLUDE))
+    entries = _load_number_entries(db, audience.id)
+    outcomes = {outcome.sevadar_id: outcome for outcome in result.outcomes}
+    members = _apply_sevadar_inclusions(result.members, included, outcomes)
+    members.sort(key=_sort_key)
+    members = _drop_excluded_numbers(members, entries.excluded, outcomes)
+    owners = _assign_numbers(result, members, entries.excluded, outcomes)
+    _add_included_numbers(result, entries.included, owners)
+    result.outcomes = list(outcomes.values())
     return result
