@@ -298,7 +298,7 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("if not defined SIMS_DATA_DIR", start)
             self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
-            self.assertIn('set "HOSTNAME=127.0.0.1"', start)
+            self.assertIn('set "HOSTNAME=0.0.0.0"', start)
             # The card origin comes from sims-config.env, so a launcher value
             # would override every state's configured origin.
             self.assertNotIn("PUBLIC_APP_ORIGIN", start)
@@ -326,7 +326,7 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("export BIND_PORT=8000", mac_start)
             self.assertIn("export SIMS_FRONTEND_PORT=3000", mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
-            self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
+            self.assertIn("export HOSTNAME=0.0.0.0", mac_start)
             self.assertNotIn("PUBLIC_APP_ORIGIN", mac_start)
             self.assertNotIn("ALLOWED_ORIGINS", mac_start)
             self.assertIn(

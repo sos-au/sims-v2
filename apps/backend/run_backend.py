@@ -78,7 +78,9 @@ def prepare_frozen_startup() -> AbstractContextManager[None]:
     configure_logging(DATA_DIR)
     lock = instance_lock(DATA_DIR)
     lock.__enter__()
-    os.environ["BIND_HOST"] = "127.0.0.1"
+    # Listen on every interface so other computers can use a server install.
+    # Traffic is unencrypted unless a reverse proxy terminates HTTPS (Decision 039).
+    os.environ["BIND_HOST"] = "0.0.0.0"
     os.environ.setdefault("BIND_PORT", "8000")
     os.environ.setdefault("APP_ENV", "development")
     # PUBLIC_APP_ORIGIN and ALLOWED_ORIGINS are left unset: an environment value
@@ -188,7 +190,7 @@ def start_frontend() -> tuple[Popen[bytes], threading.Thread] | None:
         return None
     node, server = paths
     environment = os.environ.copy()
-    environment["HOSTNAME"] = "127.0.0.1"
+    environment["HOSTNAME"] = "0.0.0.0"
     frontend_port = environment.get("SIMS_FRONTEND_PORT", "3000")
     environment["PORT"] = frontend_port
     log_path = DATA_DIR / "logs" / "frontend.log"
