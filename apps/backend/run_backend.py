@@ -81,10 +81,9 @@ def prepare_frozen_startup() -> AbstractContextManager[None]:
     os.environ["BIND_HOST"] = "127.0.0.1"
     os.environ.setdefault("BIND_PORT", "8000")
     os.environ.setdefault("APP_ENV", "development")
-    frontend_port = os.environ.get("SIMS_FRONTEND_PORT", "3000")
-    # PUBLIC_APP_ORIGIN is left unset: an environment value would override the
-    # state's sims-config.env. Settings falls back to http://localhost:3000.
-    os.environ.setdefault("ALLOWED_ORIGINS", f"http://localhost:{frontend_port}")
+    # PUBLIC_APP_ORIGIN and ALLOWED_ORIGINS are left unset: an environment value
+    # would override the state's sims-config.env. Settings supplies the
+    # single-PC http://localhost:3000 defaults.
     return lock
 
 

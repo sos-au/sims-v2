@@ -563,7 +563,6 @@ set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
 set "HOSTNAME=127.0.0.1"
 set "SIMS_FRONTEND_MANAGED=1"
-set "ALLOWED_ORIGINS=http://localhost:%SIMS_FRONTEND_PORT%"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
 set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
@@ -797,7 +796,6 @@ export SIMS_FRONTEND_PORT=3000
 export PORT="$SIMS_FRONTEND_PORT"
 export HOSTNAME=127.0.0.1
 export SIMS_FRONTEND_MANAGED=1
-export ALLOWED_ORIGINS="http://localhost:$SIMS_FRONTEND_PORT"
 export SIMS_FRONTEND_SERVER="$ROOT/frontend/server.js"
 export SIMS_FRONTEND_WRAPPER="$ROOT/frontend/log-wrapper.js"
 export SIMS_FRONTEND_LOG="$SIMS_DATA_DIR/logs/frontend.log"

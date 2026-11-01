@@ -302,6 +302,7 @@ class DesktopReleaseTests(unittest.TestCase):
             # The card origin comes from sims-config.env, so a launcher value
             # would override every state's configured origin.
             self.assertNotIn("PUBLIC_APP_ORIGIN", start)
+            self.assertNotIn("ALLOWED_ORIGINS", start)
             self.assertIn(
                 'copy /Y "%~dp0backend\\sims-config.env" '
                 '"%SIMS_DATA_DIR%\\sims-config.env"',
@@ -327,6 +328,7 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
             self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
             self.assertNotIn("PUBLIC_APP_ORIGIN", mac_start)
+            self.assertNotIn("ALLOWED_ORIGINS", mac_start)
             self.assertIn(
                 'cp "$ROOT/backend/sims-config.env" "$SIMS_DATA_DIR/sims-config.env"',
                 mac_start,
