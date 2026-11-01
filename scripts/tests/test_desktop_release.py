@@ -19,6 +19,7 @@ from scripts.build_desktop import (
     validate_packaged_migrations,
     write_frontend_log_wrapper,
     write_launchers,
+    write_state_config_template,
 )
 from scripts.desktop_common import (
     TARGETS,
@@ -298,15 +299,18 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("if not defined SIMS_DATA_DIR", start)
             self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
-            self.assertIn('set "HOSTNAME=127.0.0.1"', start)
+            self.assertIn('set "HOSTNAME=0.0.0.0"', start)
             # The card origin comes from sims-config.env, so a launcher value
             # would override every state's configured origin.
             self.assertNotIn("PUBLIC_APP_ORIGIN", start)
+            self.assertNotIn("ALLOWED_ORIGINS", start)
             self.assertIn(
                 'copy /Y "%~dp0backend\\sims-config.env" '
                 '"%SIMS_DATA_DIR%\\sims-config.env"',
                 start,
             )
+            # An all-comment template must not overwrite the data-folder copy.
+            self.assertLess(start.index("findstr"), start.index("copy /Y"))
             self.assertLess(
                 start.index('mkdir "%SIMS_DATA_DIR%"'), start.index("sims-config.env")
             )
@@ -325,12 +329,14 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("export BIND_PORT=8000", mac_start)
             self.assertIn("export SIMS_FRONTEND_PORT=3000", mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
-            self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
+            self.assertIn("export HOSTNAME=0.0.0.0", mac_start)
             self.assertNotIn("PUBLIC_APP_ORIGIN", mac_start)
+            self.assertNotIn("ALLOWED_ORIGINS", mac_start)
             self.assertIn(
                 'cp "$ROOT/backend/sims-config.env" "$SIMS_DATA_DIR/sims-config.env"',
                 mac_start,
             )
+            self.assertLess(mac_start.index("grep -Eq"), mac_start.index('cp "$ROOT'))
             self.assertLess(
                 mac_start.index('mkdir -p "$SIMS_DATA_DIR/logs"'),
                 mac_start.index("sims-config.env"),
@@ -404,11 +410,22 @@ class DesktopReleaseTests(unittest.TestCase):
 
             assert run.call_count == 4
 
+    def test_state_config_template_sets_nothing_until_edited(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            write_state_config_template(package)
+            template = (package / "backend/sims-config.env").read_text(encoding="ascii")
+            lines = [line for line in template.splitlines() if line.strip()]
+            self.assertTrue(all(line.startswith("#") for line in lines))
+            for key in ("PUBLIC_APP_ORIGIN=", "ALLOWED_ORIGINS=", "TRUSTED_PROXY_IPS="):
+                self.assertIn(f"# {key}", template)
+
     def test_package_layout_rejects_unexpected_top_level_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary)
             (package / "backend").mkdir()
             (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
+            (package / "backend/sims-config.env").write_text("# template", encoding="utf-8")
             (package / "frontend").mkdir()
             (package / "frontend/server.js").write_text("server", encoding="utf-8")
             (package / "frontend/log-wrapper.js").write_text(
@@ -423,6 +440,10 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "docs").mkdir()
             (package / "docs/UPGRADE.md").write_text("guide", encoding="utf-8")
             validate_package_layout(package, "macos-arm64", True)
+            (package / "backend/sims-config.env").unlink()
+            with self.assertRaisesRegex(RuntimeError, "sims-config.env"):
+                validate_package_layout(package, "macos-arm64", True)
+            (package / "backend/sims-config.env").write_text("# template", encoding="utf-8")
             (package / "temporary.log").write_text("unexpected", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "top-level entries differ"):
                 validate_package_layout(package, "macos-arm64", False)

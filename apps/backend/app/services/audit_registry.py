@@ -962,6 +962,31 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Import returned phone-tree caller workbook results",
         ),
         _action(
+            "comms.audience.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create a Comms Management audience",
+        ),
+        _action(
+            "comms.audience.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Change the settings of a Comms Management audience",
+        ),
+        _action(
+            "comms.list_entry.add",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Add an exclusion or inclusion entry to a Comms Management audience",
+        ),
+        _action(
+            "comms.list_entry.remove",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Remove an exclusion or inclusion entry from a Comms Management audience",
+        ),
+        _action(
+            "comms.preview",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            description="Preview a Comms Management audience",
+        ),
+        _action(
             "family.delete",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Delete an empty household",
@@ -1706,6 +1731,31 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.phone_tree:upload_completed_files",
         status=CoverageStatus.COVERED,
         action_codes=("phone_tree.results.upload",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:create_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.audience.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:update_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.audience.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:add_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.list_entry.add",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:remove_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.list_entry.remove",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:preview_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.preview",),
     ),
     CoverageEntry(
         site="app.api.routes.sevadars:upload_sevadar_photo",

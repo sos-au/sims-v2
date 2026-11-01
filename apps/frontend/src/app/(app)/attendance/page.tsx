@@ -397,7 +397,10 @@ export default function AttendancePage() {
           Search Attendance
         </h2>
         <div className="list-toolbar">
-          <div className="searchbar list-toolbar-search" style={{ maxWidth: 180 }}>
+          <div
+            className="searchbar list-toolbar-search"
+            style={{ maxWidth: 180 }}
+          >
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"

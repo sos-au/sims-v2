@@ -3166,6 +3166,733 @@
         "title": "CheckInRuleUpsert",
         "type": "object"
       },
+      "CommsAudienceCreate": {
+        "properties": {
+          "attendance_enabled": {
+            "default": true,
+            "title": "Attendance Enabled",
+            "type": "boolean"
+          },
+          "attendance_threshold": {
+            "default": 1,
+            "maximum": 366.0,
+            "minimum": 1.0,
+            "title": "Attendance Threshold",
+            "type": "integer"
+          },
+          "attendance_window_months": {
+            "default": 18,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Attendance Window Months",
+            "type": "integer"
+          },
+          "category_area_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Category Area Id",
+            "type": "string"
+          },
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "day_rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DayRule"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Rules"
+          },
+          "group_size": {
+            "default": 50,
+            "maximum": 1024.0,
+            "minimum": 1.0,
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "ignored_area_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ignored Area Ids"
+          },
+          "member_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/SangatStatus"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Member Statuses",
+            "type": "array"
+          },
+          "membership_mode": {
+            "$ref": "#/components/schemas/MembershipMode",
+            "default": "ONLY_SELECTED_IN_CATEGORY"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "pattern": "^[A-Z][A-Z0-9_]{2,39}$",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "sevadar_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/SevadarStatus"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Sevadar Statuses",
+            "type": "array"
+          },
+          "team_area_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Team Area Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "category_area_id",
+          "team_area_id",
+          "centre_id"
+        ],
+        "title": "CommsAudienceCreate",
+        "type": "object"
+      },
+      "CommsAudienceRead": {
+        "properties": {
+          "attendance_enabled": {
+            "title": "Attendance Enabled",
+            "type": "boolean"
+          },
+          "attendance_threshold": {
+            "title": "Attendance Threshold",
+            "type": "integer"
+          },
+          "attendance_window_months": {
+            "title": "Attendance Window Months",
+            "type": "integer"
+          },
+          "category_area_id": {
+            "title": "Category Area Id",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "day_rules": {
+            "items": {
+              "$ref": "#/components/schemas/DayRule"
+            },
+            "title": "Day Rules",
+            "type": "array"
+          },
+          "group_size": {
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ignored_area_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ignored Area Ids",
+            "type": "array"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "member_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/SangatStatus"
+            },
+            "title": "Member Statuses",
+            "type": "array"
+          },
+          "membership_mode": {
+            "$ref": "#/components/schemas/MembershipMode"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sevadar_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/SevadarStatus"
+            },
+            "title": "Sevadar Statuses",
+            "type": "array"
+          },
+          "team_area_id": {
+            "title": "Team Area Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "purpose",
+          "category_area_id",
+          "team_area_id",
+          "membership_mode",
+          "sevadar_statuses",
+          "member_statuses",
+          "attendance_enabled",
+          "attendance_threshold",
+          "attendance_window_months",
+          "day_rules",
+          "ignored_area_ids",
+          "group_size",
+          "revision",
+          "is_active",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CommsAudienceRead",
+        "type": "object"
+      },
+      "CommsAudienceUpdate": {
+        "description": "Sent fields replace the stored values; every omitted field keeps its stored value.",
+        "properties": {
+          "attendance_enabled": {
+            "title": "Attendance Enabled",
+            "type": "boolean"
+          },
+          "attendance_threshold": {
+            "maximum": 366.0,
+            "minimum": 1.0,
+            "title": "Attendance Threshold",
+            "type": "integer"
+          },
+          "attendance_window_months": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Attendance Window Months",
+            "type": "integer"
+          },
+          "category_area_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Category Area Id",
+            "type": "string"
+          },
+          "day_rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DayRule"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Rules"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "group_size": {
+            "maximum": 1024.0,
+            "minimum": 1.0,
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "ignored_area_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ignored Area Ids"
+          },
+          "member_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/SangatStatus"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Member Statuses",
+            "type": "array"
+          },
+          "membership_mode": {
+            "$ref": "#/components/schemas/MembershipMode",
+            "title": "Membership Mode"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "pattern": "^[A-Z][A-Z0-9_]{2,39}$",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "sevadar_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/SevadarStatus"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Sevadar Statuses",
+            "type": "array"
+          },
+          "team_area_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Team Area Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "CommsAudienceUpdate",
+        "type": "object"
+      },
+      "CommsListEntryCreate": {
+        "properties": {
+          "list_kind": {
+            "$ref": "#/components/schemas/ListKind"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "target_kind": {
+            "$ref": "#/components/schemas/TargetKind"
+          }
+        },
+        "required": [
+          "list_kind",
+          "target_kind",
+          "reason"
+        ],
+        "title": "CommsListEntryCreate",
+        "type": "object"
+      },
+      "CommsListEntryRead": {
+        "properties": {
+          "audience_id": {
+            "title": "Audience Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "list_kind": {
+            "$ref": "#/components/schemas/ListKind"
+          },
+          "phone_e164": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone E164"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "target_kind": {
+            "$ref": "#/components/schemas/TargetKind"
+          }
+        },
+        "required": [
+          "id",
+          "audience_id",
+          "list_kind",
+          "target_kind",
+          "reason",
+          "created_at"
+        ],
+        "title": "CommsListEntryRead",
+        "type": "object"
+      },
+      "CommsPreviewActionNeeded": {
+        "properties": {
+          "card_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Number"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "card_number",
+          "name",
+          "kind"
+        ],
+        "title": "CommsPreviewActionNeeded",
+        "type": "object"
+      },
+      "CommsPreviewNumber": {
+        "properties": {
+          "card_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Number"
+          },
+          "e164": {
+            "title": "E164",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order",
+          "e164",
+          "card_number",
+          "name",
+          "source"
+        ],
+        "title": "CommsPreviewNumber",
+        "type": "object"
+      },
+      "CommsPreviewOutcome": {
+        "properties": {
+          "card_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Number"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_number",
+          "name",
+          "kept",
+          "reason"
+        ],
+        "title": "CommsPreviewOutcome",
+        "type": "object"
+      },
+      "CommsPreviewRead": {
+        "properties": {
+          "action_needed": {
+            "items": {
+              "$ref": "#/components/schemas/CommsPreviewActionNeeded"
+            },
+            "title": "Action Needed",
+            "type": "array"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/CommsPreviewNumber"
+            },
+            "title": "Numbers",
+            "type": "array"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/CommsPreviewOutcome"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "step_counts": {
+            "items": {
+              "$ref": "#/components/schemas/CommsPreviewStep"
+            },
+            "title": "Step Counts",
+            "type": "array"
+          },
+          "untimed_attendance": {
+            "items": {
+              "$ref": "#/components/schemas/CommsPreviewUntimed"
+            },
+            "title": "Untimed Attendance",
+            "type": "array"
+          },
+          "untimed_total": {
+            "title": "Untimed Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "step_counts",
+          "numbers",
+          "outcomes",
+          "action_needed",
+          "untimed_attendance",
+          "untimed_total"
+        ],
+        "title": "CommsPreviewRead",
+        "type": "object"
+      },
+      "CommsPreviewRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "title": "CommsPreviewRequest",
+        "type": "object"
+      },
+      "CommsPreviewStep": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "count"
+        ],
+        "title": "CommsPreviewStep",
+        "type": "object"
+      },
+      "CommsPreviewUntimed": {
+        "properties": {
+          "attendance_id": {
+            "title": "Attendance Id",
+            "type": "string"
+          },
+          "business_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Day"
+          },
+          "card_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attendance_id",
+          "card_number",
+          "name",
+          "business_day"
+        ],
+        "title": "CommsPreviewUntimed",
+        "type": "object"
+      },
       "ComplianceCertificateRow": {
         "properties": {
           "centre_id": {
@@ -3810,6 +4537,58 @@
         ],
         "title": "CycleSummary",
         "type": "object"
+      },
+      "DayRule": {
+        "description": "Which check-ins on a weekday count towards the attendance threshold.",
+        "properties": {
+          "applies_to": {
+            "$ref": "#/components/schemas/DayRuleScope"
+          },
+          "from_time": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Time"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DayRuleMode"
+          },
+          "weekday": {
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "mode",
+          "applies_to"
+        ],
+        "title": "DayRule",
+        "type": "object"
+      },
+      "DayRuleMode": {
+        "enum": [
+          "FULL_DAY",
+          "FROM_TIME"
+        ],
+        "title": "DayRuleMode",
+        "type": "string"
+      },
+      "DayRuleScope": {
+        "enum": [
+          "ALL",
+          "OTHER_SEVA_HOLDERS"
+        ],
+        "title": "DayRuleScope",
+        "type": "string"
       },
       "DeletionBlocker": {
         "additionalProperties": false,
@@ -7262,6 +8041,14 @@
         "title": "LeadFeedbackCreate",
         "type": "object"
       },
+      "ListKind": {
+        "enum": [
+          "EXCLUDE",
+          "INCLUDE"
+        ],
+        "title": "ListKind",
+        "type": "string"
+      },
       "LoginRequest": {
         "properties": {
           "password": {
@@ -7466,6 +8253,16 @@
         ],
         "title": "MeResponse",
         "type": "object"
+      },
+      "MembershipMode": {
+        "enum": [
+          "ANY_SELECTED",
+          "ONLY_SELECTED",
+          "SELECTED_AND_OTHER",
+          "ONLY_SELECTED_IN_CATEGORY"
+        ],
+        "title": "MembershipMode",
+        "type": "string"
       },
       "MfaChallengeRequest": {
         "properties": {
@@ -11105,6 +11902,18 @@
         ],
         "title": "SangatSevadarSummary",
         "type": "object"
+      },
+      "SangatStatus": {
+        "enum": [
+          "ACTIVE",
+          "INACTIVE",
+          "LEFT_COUNTRY",
+          "OPTOUT",
+          "MOVED_INTERSTATE",
+          "UNREACHABLE_BY_PHONE"
+        ],
+        "title": "SangatStatus",
+        "type": "string"
       },
       "SangatUpdate": {
         "additionalProperties": false,
@@ -15054,6 +15863,14 @@
         },
         "title": "SuburbUpdate",
         "type": "object"
+      },
+      "TargetKind": {
+        "enum": [
+          "NUMBER",
+          "SEVADAR"
+        ],
+        "title": "TargetKind",
+        "type": "string"
       },
       "TemporaryBearerResolveRequest": {
         "properties": {
@@ -20334,6 +21151,399 @@
         "summary": "Upsert Check In Rule",
         "tags": [
           "check-in-policy"
+        ]
+      }
+    },
+    "/api/v1/comms/audiences": {
+      "get": {
+        "operationId": "list_audiences_api_v1_comms_audiences_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommsAudienceRead"
+                  },
+                  "title": "Response List Audiences Api V1 Comms Audiences Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Audiences",
+        "tags": [
+          "comms"
+        ]
+      },
+      "post": {
+        "operationId": "create_audience_api_v1_comms_audiences_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommsAudienceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsAudienceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Audience",
+        "tags": [
+          "comms"
+        ]
+      }
+    },
+    "/api/v1/comms/audiences/{audience_id}": {
+      "get": {
+        "operationId": "get_audience_api_v1_comms_audiences__audience_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audience_id",
+            "required": true,
+            "schema": {
+              "title": "Audience Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsAudienceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Audience",
+        "tags": [
+          "comms"
+        ]
+      },
+      "put": {
+        "operationId": "update_audience_api_v1_comms_audiences__audience_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audience_id",
+            "required": true,
+            "schema": {
+              "title": "Audience Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommsAudienceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsAudienceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Audience",
+        "tags": [
+          "comms"
+        ]
+      }
+    },
+    "/api/v1/comms/audiences/{audience_id}/entries": {
+      "get": {
+        "operationId": "list_entries_api_v1_comms_audiences__audience_id__entries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audience_id",
+            "required": true,
+            "schema": {
+              "title": "Audience Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "list_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ListKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "List Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommsListEntryRead"
+                  },
+                  "title": "Response List Entries Api V1 Comms Audiences  Audience Id  Entries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Entries",
+        "tags": [
+          "comms"
+        ]
+      },
+      "post": {
+        "operationId": "add_entry_api_v1_comms_audiences__audience_id__entries_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audience_id",
+            "required": true,
+            "schema": {
+              "title": "Audience Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommsListEntryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsListEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Entry",
+        "tags": [
+          "comms"
+        ]
+      }
+    },
+    "/api/v1/comms/audiences/{audience_id}/entries/{entry_id}": {
+      "delete": {
+        "operationId": "remove_entry_api_v1_comms_audiences__audience_id__entries__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audience_id",
+            "required": true,
+            "schema": {
+              "title": "Audience Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Entry",
+        "tags": [
+          "comms"
+        ]
+      }
+    },
+    "/api/v1/comms/audiences/{audience_id}/preview": {
+      "post": {
+        "operationId": "preview_audience_api_v1_comms_audiences__audience_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audience_id",
+            "required": true,
+            "schema": {
+              "title": "Audience Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommsPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsPreviewRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Audience",
+        "tags": [
+          "comms"
         ]
       }
     },

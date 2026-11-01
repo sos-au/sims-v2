@@ -551,7 +551,11 @@ export default function SevadarProfilePage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ position: "relative", maxWidth: "90vw", maxHeight: "90vh" }}
+            style={{
+              position: "relative",
+              maxWidth: "90vw",
+              maxHeight: "90vh",
+            }}
           >
             <button
               type="button"
@@ -575,7 +579,6 @@ export default function SevadarProfilePage() {
             >
               <Icon name="x" style={{ width: 14, height: 14 }} />
             </button>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={fileUrl(s.photo_url)}
               alt={name}
@@ -1989,7 +1992,10 @@ function Attendance({
       title="Attendance"
       headingClassName="sevadar-attendance-heading"
       action={
-        <div className="seg sevadar-attendance-range-controls" style={{ fontSize: 12.5 }}>
+        <div
+          className="seg sevadar-attendance-range-controls"
+          style={{ fontSize: 12.5 }}
+        >
           {PRESETS.map((p) => (
             <button
               key={p.key}

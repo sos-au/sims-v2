@@ -501,6 +501,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/comms/audiences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Audiences */
+        get: operations["list_audiences_api_v1_comms_audiences_get"];
+        put?: never;
+        /** Create Audience */
+        post: operations["create_audience_api_v1_comms_audiences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comms/audiences/{audience_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audience */
+        get: operations["get_audience_api_v1_comms_audiences__audience_id__get"];
+        /** Update Audience */
+        put: operations["update_audience_api_v1_comms_audiences__audience_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comms/audiences/{audience_id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Entries */
+        get: operations["list_entries_api_v1_comms_audiences__audience_id__entries_get"];
+        put?: never;
+        /** Add Entry */
+        post: operations["add_entry_api_v1_comms_audiences__audience_id__entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comms/audiences/{audience_id}/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Entry */
+        delete: operations["remove_entry_api_v1_comms_audiences__audience_id__entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comms/audiences/{audience_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Audience */
+        post: operations["preview_audience_api_v1_comms_audiences__audience_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/duplicate-matching/candidates": {
         parameters: {
             query?: never;
@@ -4605,6 +4693,238 @@ export interface components {
             is_active: boolean;
             rule_type: components["schemas"]["CheckInRuleType"];
         };
+        /** CommsAudienceCreate */
+        CommsAudienceCreate: {
+            /**
+             * Attendance Enabled
+             * @default true
+             */
+            attendance_enabled: boolean;
+            /**
+             * Attendance Threshold
+             * @default 1
+             */
+            attendance_threshold: number;
+            /**
+             * Attendance Window Months
+             * @default 18
+             */
+            attendance_window_months: number;
+            /** Category Area Id */
+            category_area_id: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Day Rules */
+            day_rules?: components["schemas"]["DayRule"][] | null;
+            /**
+             * Group Size
+             * @default 50
+             */
+            group_size: number;
+            /** Ignored Area Ids */
+            ignored_area_ids?: string[] | null;
+            /** Member Statuses */
+            member_statuses?: components["schemas"]["SangatStatus"][];
+            /** @default ONLY_SELECTED_IN_CATEGORY */
+            membership_mode: components["schemas"]["MembershipMode"];
+            /** Name */
+            name: string;
+            /** Purpose */
+            purpose: string;
+            /** Sevadar Statuses */
+            sevadar_statuses?: components["schemas"]["SevadarStatus"][];
+            /** Team Area Id */
+            team_area_id: string;
+        };
+        /** CommsAudienceRead */
+        CommsAudienceRead: {
+            /** Attendance Enabled */
+            attendance_enabled: boolean;
+            /** Attendance Threshold */
+            attendance_threshold: number;
+            /** Attendance Window Months */
+            attendance_window_months: number;
+            /** Category Area Id */
+            category_area_id: string;
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Day Rules */
+            day_rules: components["schemas"]["DayRule"][];
+            /** Group Size */
+            group_size: number;
+            /** Id */
+            id: string;
+            /** Ignored Area Ids */
+            ignored_area_ids: string[];
+            /** Is Active */
+            is_active: boolean;
+            /** Member Statuses */
+            member_statuses: components["schemas"]["SangatStatus"][];
+            membership_mode: components["schemas"]["MembershipMode"];
+            /** Name */
+            name: string;
+            /** Purpose */
+            purpose: string;
+            /** Revision */
+            revision: number;
+            /** Sevadar Statuses */
+            sevadar_statuses: components["schemas"]["SevadarStatus"][];
+            /** Team Area Id */
+            team_area_id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * CommsAudienceUpdate
+         * @description Sent fields replace the stored values; every omitted field keeps its stored value.
+         */
+        CommsAudienceUpdate: {
+            /** Attendance Enabled */
+            attendance_enabled?: boolean;
+            /** Attendance Threshold */
+            attendance_threshold?: number;
+            /** Attendance Window Months */
+            attendance_window_months?: number;
+            /** Category Area Id */
+            category_area_id?: string;
+            /** Day Rules */
+            day_rules?: components["schemas"]["DayRule"][] | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Group Size */
+            group_size?: number;
+            /** Ignored Area Ids */
+            ignored_area_ids?: string[] | null;
+            /** Member Statuses */
+            member_statuses?: components["schemas"]["SangatStatus"][];
+            /** Membership Mode */
+            membership_mode?: components["schemas"]["MembershipMode"];
+            /** Name */
+            name?: string;
+            /** Purpose */
+            purpose?: string;
+            /** Sevadar Statuses */
+            sevadar_statuses?: components["schemas"]["SevadarStatus"][];
+            /** Team Area Id */
+            team_area_id?: string;
+        };
+        /** CommsListEntryCreate */
+        CommsListEntryCreate: {
+            list_kind: components["schemas"]["ListKind"];
+            /** Phone */
+            phone?: string | null;
+            /** Reason */
+            reason: string;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
+            target_kind: components["schemas"]["TargetKind"];
+        };
+        /** CommsListEntryRead */
+        CommsListEntryRead: {
+            /** Audience Id */
+            audience_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            /** Id */
+            id: string;
+            list_kind: components["schemas"]["ListKind"];
+            /** Phone E164 */
+            phone_e164?: string | null;
+            /** Reason */
+            reason: string;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
+            target_kind: components["schemas"]["TargetKind"];
+        };
+        /** CommsPreviewActionNeeded */
+        CommsPreviewActionNeeded: {
+            /** Card Number */
+            card_number: number | null;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string | null;
+        };
+        /** CommsPreviewNumber */
+        CommsPreviewNumber: {
+            /** Card Number */
+            card_number: number | null;
+            /** E164 */
+            e164: string;
+            /** Name */
+            name: string | null;
+            /** Order */
+            order: number;
+            /** Source */
+            source: string;
+        };
+        /** CommsPreviewOutcome */
+        CommsPreviewOutcome: {
+            /** Card Number */
+            card_number: number | null;
+            /** Kept */
+            kept: boolean;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
+        /** CommsPreviewRead */
+        CommsPreviewRead: {
+            /** Action Needed */
+            action_needed: components["schemas"]["CommsPreviewActionNeeded"][];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Numbers */
+            numbers: components["schemas"]["CommsPreviewNumber"][];
+            /** Outcomes */
+            outcomes: components["schemas"]["CommsPreviewOutcome"][];
+            /** Step Counts */
+            step_counts: components["schemas"]["CommsPreviewStep"][];
+            /** Untimed Attendance */
+            untimed_attendance: components["schemas"]["CommsPreviewUntimed"][];
+            /** Untimed Total */
+            untimed_total: number;
+        };
+        /** CommsPreviewRequest */
+        CommsPreviewRequest: {
+            /** As Of */
+            as_of?: string | null;
+        };
+        /** CommsPreviewStep */
+        CommsPreviewStep: {
+            /** Count */
+            count: number;
+            /** Label */
+            label: string;
+        };
+        /** CommsPreviewUntimed */
+        CommsPreviewUntimed: {
+            /** Attendance Id */
+            attendance_id: string;
+            /** Business Day */
+            business_day: string | null;
+            /** Card Number */
+            card_number: number | null;
+            /** Name */
+            name: string;
+        };
         /** ComplianceCertificateRow */
         ComplianceCertificateRow: {
             /** Centre Id */
@@ -4800,6 +5120,28 @@ export interface components {
              */
             total_proposals: number;
         };
+        /**
+         * DayRule
+         * @description Which check-ins on a weekday count towards the attendance threshold.
+         */
+        DayRule: {
+            applies_to: components["schemas"]["DayRuleScope"];
+            /** From Time */
+            from_time?: string | null;
+            mode: components["schemas"]["DayRuleMode"];
+            /** Weekday */
+            weekday: number;
+        };
+        /**
+         * DayRuleMode
+         * @enum {string}
+         */
+        DayRuleMode: "FULL_DAY" | "FROM_TIME";
+        /**
+         * DayRuleScope
+         * @enum {string}
+         */
+        DayRuleScope: "ALL" | "OTHER_SEVA_HOLDERS";
         /** DeletionBlocker */
         DeletionBlocker: {
             /** Code */
@@ -5783,6 +6125,11 @@ export interface components {
             /** Wants To Continue */
             wants_to_continue?: boolean | null;
         };
+        /**
+         * ListKind
+         * @enum {string}
+         */
+        ListKind: "EXCLUDE" | "INCLUDE";
         /** LoginRequest */
         LoginRequest: {
             /** Password */
@@ -5866,6 +6213,11 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * MembershipMode
+         * @enum {string}
+         */
+        MembershipMode: "ANY_SELECTED" | "ONLY_SELECTED" | "SELECTED_AND_OTHER" | "ONLY_SELECTED_IN_CATEGORY";
         /** MfaChallengeRequest */
         MfaChallengeRequest: {
             /** Code */
@@ -6941,6 +7293,11 @@ export interface components {
             status: string;
         };
         /**
+         * SangatStatus
+         * @enum {string}
+         */
+        SangatStatus: "ACTIVE" | "INACTIVE" | "LEFT_COUNTRY" | "OPTOUT" | "MOVED_INTERSTATE" | "UNREACHABLE_BY_PHONE";
+        /**
          * SangatUpdate
          * @description Editable fields on a sangat person (contact + status).
          */
@@ -7928,6 +8285,11 @@ export interface components {
             /** Postcode */
             postcode?: string | null;
         };
+        /**
+         * TargetKind
+         * @enum {string}
+         */
+        TargetKind: "NUMBER" | "SEVADAR";
         /** TemporaryBearerResolveRequest */
         TemporaryBearerResolveRequest: {
             /** Bearer Token */
@@ -9952,6 +10314,269 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckInRuleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audiences_api_v1_comms_audiences_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsAudienceRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_audience_api_v1_comms_audiences_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommsAudienceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsAudienceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_audience_api_v1_comms_audiences__audience_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audience_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsAudienceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_audience_api_v1_comms_audiences__audience_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audience_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommsAudienceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsAudienceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_entries_api_v1_comms_audiences__audience_id__entries_get: {
+        parameters: {
+            query?: {
+                list_kind?: components["schemas"]["ListKind"] | null;
+            };
+            header?: never;
+            path: {
+                audience_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsListEntryRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_entry_api_v1_comms_audiences__audience_id__entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audience_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommsListEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsListEntryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_entry_api_v1_comms_audiences__audience_id__entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audience_id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_audience_api_v1_comms_audiences__audience_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audience_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommsPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommsPreviewRead"];
                 };
             };
             /** @description Validation Error */

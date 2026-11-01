@@ -44,6 +44,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`036-editable-household-address.md`](036-editable-household-address.md)
 - [`037-actions-artefact-retention.md`](037-actions-artefact-retention.md)
 - [`038-tour-eoi-pull-sync.md`](038-tour-eoi-pull-sync.md)
+- [`039-desktop-package-lan-server.md`](039-desktop-package-lan-server.md)
 
 ## Decision States
 
@@ -71,7 +72,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Identity, access and site scope | 001, 012, 014, 017, 018 |
 | Database, time, schema and dependencies | 002, 007, 013, 019, 023 |
 | Parity and product sequencing | 003, 031 |
-| Fixtures, repositories, packaging and releases | 004, 008, 009, 034, 035 |
+| Fixtures, repositories, packaging and releases | 004, 008, 009, 034, 035, 037, 039 |
 | Identifiers, QR and cards | 005, 006, 015, 017, 020, 021, 022 |
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
 | Attendance and temporary subjects | 012, 015, 016, 017, 022, 024, 033 |

@@ -8,7 +8,9 @@ Amended by: [Decision 034](034-develop-and-release-branch-model.md) — integrat
 packaging and production now sit on `develop`, `release` and `main` rather than a
 single trunk;
 [Decision 037](037-actions-artefact-retention.md) — one-day QA and development
-artefact retention, latest-only RC artefacts.
+artefact retention, latest-only RC artefacts;
+[Decision 039](039-desktop-package-lan-server.md) — the desktop package may serve
+network users behind a local reverse proxy.
 Approval evidence: Initial-release unsigned testing exception approved 2026-07-29;
 signed packages remain mandatory before external or production release.
 

@@ -112,3 +112,62 @@ def test_relative_override_is_rejected(tmp_path: Path):
             platform="win32",
             home=tmp_path / "home",
         )
+
+
+def test_packaged_runtime_accepts_only_local_page_origin_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import app.core.config as config
+
+    monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
+    monkeypatch.setattr(config, "FROZEN", True)
+    monkeypatch.setenv("DB_URL", f"sqlite:///{(tmp_path / 'sims.db').as_posix()}")
+    settings = _settings_from(tmp_path / "sims-config.env")
+
+    assert settings.is_allowed_origin("http://localhost:3000")
+    assert not settings.is_allowed_origin("https://sims-mel.sosau.org")
+
+
+def test_state_config_allows_server_origin_and_drops_local_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import app.core.config as config
+
+    monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
+    monkeypatch.setattr(config, "FROZEN", True)
+    monkeypatch.setenv("DB_URL", f"sqlite:///{(tmp_path / 'sims.db').as_posix()}")
+    state_config = tmp_path / "sims-config.env"
+    state_config.write_text("ALLOWED_ORIGINS=https://sims-mel.sosau.org\n")
+    settings = _settings_from(state_config)
+
+    assert settings.is_allowed_origin("https://sims-mel.sosau.org")
+    assert not settings.is_allowed_origin("http://localhost:3000")
+
+
+@pytest.mark.parametrize(
+    ("app_env", "allowed_origins", "secure"),
+    [
+        ("production", "", True),
+        ("development", "https://sims-mel.sosau.org", True),
+        ("development", "https://a.example.org,https://b.example.org", True),
+        ("development", "https://sims-mel.sosau.org,http://localhost:3000", False),
+        ("development", "http://localhost:3000", False),
+        ("development", "", False),
+    ],
+)
+def test_session_cookie_is_secure_when_every_page_origin_is_https(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    app_env: str,
+    allowed_origins: str,
+    secure: bool,
+):
+    monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
+    monkeypatch.setenv("APP_ENV", app_env)
+    if app_env == "production":
+        monkeypatch.setenv("PUBLIC_APP_ORIGIN", "https://sims-mel.sosau.org")
+        monkeypatch.setenv("SECRET_KEY", "x" * 64)
+    state_config = tmp_path / "sims-config.env"
+    state_config.write_text(f"ALLOWED_ORIGINS={allowed_origins}\n")
+
+    assert _settings_from(state_config).session_cookie_secure is secure

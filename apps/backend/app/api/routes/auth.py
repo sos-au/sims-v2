@@ -51,7 +51,7 @@ def _set_session_cookie(response: Response, token: str) -> None:
         key=local_auth.SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=settings.APP_ENV == "production",
+        secure=settings.session_cookie_secure,
         samesite="lax",
         max_age=local_auth.SESSION_MAX_AGE_SECONDS,
         path="/",

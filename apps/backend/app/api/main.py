@@ -11,6 +11,7 @@ from app.api.routes import (
     centres,
     certificate_types,
     check_in_policy,
+    comms,
     duplicate_matching,
     events,
     files,
@@ -75,6 +76,7 @@ api_router.include_router(suburbs.router)
 api_router.include_router(files.router)
 api_router.include_router(identifiers.router)
 api_router.include_router(phone_tree.router)
+api_router.include_router(comms.router)
 api_router.include_router(id_cards.router)
 api_router.include_router(qr_credentials.router)
 api_router.include_router(sangat_attendance.router)

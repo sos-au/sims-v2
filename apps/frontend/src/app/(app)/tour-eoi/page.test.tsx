@@ -257,13 +257,15 @@ function listResult(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function signedIn(permissions: string[]) {
+function signedIn(permissions: string[], roles: string[] = ["NATIONAL_ADMIN"]) {
   const has = (perm: string | string[]) =>
     (Array.isArray(perm) ? perm : [perm]).some((p) => permissions.includes(p));
+  const hasRole = (role: string | string[]) =>
+    (Array.isArray(role) ? role : [role]).some((r) => roles.includes(r));
   useCurrentUser.mockReturnValue({
     can: has,
     canInCentre: has,
-    hasRole: () => false,
+    hasRole,
     isLoading: false,
   });
 }
@@ -312,6 +314,18 @@ describe("TourEoiPage", () => {
       screen.getByRole("heading", { name: "Not authorized", level: 1 }),
     ).toBeVisible();
     expect(screen.getByText("tour_eoi.read")).toBeVisible();
+    expect(lastParams().enabled).toBe(false);
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
+  });
+
+  it("blocks permission holders who are not national administrators", () => {
+    signedIn(["tour_eoi.read", "tour_eoi.sync"], ["CENTRE_ADMIN"]);
+    render(<TourEoiPage />);
+
+    expect(
+      screen.getByRole("heading", { name: "Not authorized", level: 1 }),
+    ).toBeVisible();
+    expect(screen.getByText(/National administrator role/)).toBeVisible();
     expect(lastParams().enabled).toBe(false);
     expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
   });
