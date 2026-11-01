@@ -39,7 +39,8 @@ Double-click `start-sims.cmd`. It:
 
 The window closes when the script ends, including after a failure. To read a failure
 message, open Command Prompt in the package folder and run `start-sims.cmd` there. Both
-ports listen on this computer only, so other devices cannot open SIMS here.
+ports listen on this computer only. To let other computers use SIMS, see
+[Serve other computers](#serve-other-computers).
 
 ## Stop SIMS
 
@@ -82,8 +83,17 @@ package folder. `UPGRADE.md` covers backup, restore, upgrade and rollback.
 ## State configuration
 
 `backend\sims-config.env` holds settings that apply to every computer in a state.
-It is a plain text file with one `NAME=value` setting per line. Today it holds one
-setting:
+It is a plain text file with one `NAME=value` setting per line. Lines starting with
+`#` are comments and are ignored.
+
+| Setting | Use | Without it |
+|---|---|---|
+| `PUBLIC_APP_ORIGIN` | Address printed in ID-card QR codes. | `http://localhost:3000` |
+| `ALLOWED_ORIGINS` | Address users open SIMS at, when it serves other computers. Saves from any other address are refused. | `http://localhost:3000` |
+| `TRUSTED_PROXY_IPS` | Set to `127.0.0.1` when a reverse proxy on this computer serves other computers. | Not set |
+
+A single PC needs none of them, apart from `PUBLIC_APP_ORIGIN` for cards that other
+devices scan:
 
 ```text
 PUBLIC_APP_ORIGIN=https://vic.sims.example.org
@@ -147,6 +157,58 @@ package file leaves the data-folder copy in use.
 A card keeps the link it was printed with. Changing `PUBLIC_APP_ORIGIN` affects new
 cards only. Reprint cards that carry an address their scanners cannot reach.
 
+## Serve other computers
+
+SIMS can run on a Windows server that other computers open in their browser. SIMS
+itself keeps listening on this computer only. A reverse proxy on the same server
+receives HTTPS connections from the network and passes them to SIMS. Never make SIMS
+listen on `0.0.0.0`: that sends passwords and personal data across the network
+unencrypted.
+
+You need:
+
+- A hostname, such as `sims-mel.sosau.org`, that resolves to the server's network
+  address for every user's computer.
+- A reverse proxy with a trusted HTTPS certificate for that hostname. The steps below
+  use Caddy for Windows, which obtains and renews certificates itself. A server that
+  the internet cannot reach needs Caddy's DNS-challenge setup; ask your IT contact.
+
+Steps:
+
+1. Run `stop-sims.cmd`.
+2. Set `backend\sims-config.env`, using your hostname on all three lines:
+
+   ```text
+   PUBLIC_APP_ORIGIN=https://sims-mel.sosau.org
+   ALLOWED_ORIGINS=https://sims-mel.sosau.org
+   TRUSTED_PROXY_IPS=127.0.0.1
+   ```
+
+3. Install Caddy and give it this `Caddyfile`:
+
+   ```text
+   sims-mel.sosau.org {
+   	handle /api/* {
+   		reverse_proxy 127.0.0.1:8000
+   	}
+   	handle {
+   		reverse_proxy 127.0.0.1:3000
+   	}
+   }
+   ```
+
+   `/api` goes straight to the SIMS server program so it sees each user's own
+   address. Login throttling relies on that.
+4. In Windows Defender Firewall, allow inbound TCP ports `80` and `443`. Do not open
+   ports `3000` or `8000`.
+5. Run `start-sims.cmd`, then start Caddy.
+6. From another computer, open `https://sims-mel.sosau.org`, sign in, save one
+   change, then print and scan one test card.
+
+Use the HTTPS address on the server too. With `ALLOWED_ORIGINS` set to the HTTPS
+address only, saves from `http://localhost:3000` are refused, and sign-in cookies are
+sent over HTTPS only.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -158,5 +220,8 @@ cards only. Reprint cards that carry an address their scanners cannot reach.
 | Scanned card opens `localhost` | The card was printed without `PUBLIC_APP_ORIGIN`. Set it, then reprint the card. |
 | New cards still show the old address | Restart SIMS after editing. Check the file encoding is UTF-8 without BOM, and that `%LOCALAPPDATA%\SIMS\.env` does not override the value. |
 | Scanned card does not open | The scanning device cannot reach the address in `PUBLIC_APP_ORIGIN`. Check its network and DNS. |
+| Other computers can sign in, but saving signs them out | `ALLOWED_ORIGINS` does not exactly match the address in their browser, including `https://` and any port. |
+| One user's failed sign-ins lock out every user | `TRUSTED_PROXY_IPS=127.0.0.1` is missing, or Caddy sends `/api` through port `3000` instead of straight to `8000`. |
+| Other computers cannot open SIMS at all | Check DNS for the hostname, the firewall rules, and that Caddy is running. |
 
 Send `logs\sims-backend.log` and `logs\frontend.log` when reporting a problem.

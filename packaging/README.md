@@ -38,6 +38,13 @@ PUBLIC_APP_ORIGIN=https://vic.sims.example.org
 - A `.env` in the data root overrides `sims-config.env` for a single machine.
 - Cards already printed keep the origin they were printed with.
 
+A package serving other computers ([Decision 039](../docs/decisions/039-desktop-package-lan-server.md))
+also sets `ALLOWED_ORIGINS` to its HTTPS origin and `TRUSTED_PROXY_IPS=127.0.0.1`, behind
+a reverse proxy on the same host that routes `/api/*` to `127.0.0.1:8000` and everything
+else to `127.0.0.1:3000`. The frontend calls `/api` on its own origin; the packaged Next
+server forwards it to the backend when no proxy does. `packaging/desktop/README.md`
+ships the operator steps in each package's `docs/`.
+
 ## Development package
 
 Build on the target operating system. PyInstaller and Node do not cross-compile in this
