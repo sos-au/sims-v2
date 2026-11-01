@@ -50,9 +50,9 @@ def test_sqlite_version_can_write_to_explicit_output_file(tmp_path: Path, monkey
     assert output.read_text(encoding="utf-8") == "3.53.4\n"
 
 
-def test_frozen_startup_leaves_card_origin_to_config_files(tmp_path: Path, monkeypatch):
+def test_frozen_startup_leaves_origins_to_config_files(tmp_path: Path, monkeypatch):
     # An environment value beats sims-config.env and .env, so startup must not
-    # supply its own PUBLIC_APP_ORIGIN default.
+    # supply its own PUBLIC_APP_ORIGIN or ALLOWED_ORIGINS default.
     for name in ("PUBLIC_APP_ORIGIN", "ALLOWED_ORIGINS", "BIND_HOST", "BIND_PORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("SIMS_FRONTEND_PORT", "3000")
@@ -62,9 +62,33 @@ def test_frozen_startup_leaves_card_origin_to_config_files(tmp_path: Path, monke
     lock = run_backend.prepare_frozen_startup()
     try:
         assert "PUBLIC_APP_ORIGIN" not in run_backend.os.environ
-        assert run_backend.os.environ["ALLOWED_ORIGINS"] == "http://localhost:3000"
+        assert "ALLOWED_ORIGINS" not in run_backend.os.environ
+        # Other computers on the network reach the server through this address.
+        assert run_backend.os.environ["BIND_HOST"] == "0.0.0.0"
     finally:
         lock.__exit__(None, None, None)
+
+
+def test_backend_started_frontend_listens_on_every_interface(tmp_path: Path, monkeypatch):
+    captured: dict = {}
+
+    class FakeProcess:
+        stdout = BytesIO()
+
+    def fake_popen(args, **kwargs):
+        captured.update(kwargs["env"])
+        return FakeProcess()
+
+    monkeypatch.setattr(
+        run_backend, "packaged_frontend", lambda: (tmp_path / "node", tmp_path / "server.js")
+    )
+    monkeypatch.setattr(run_backend, "Popen", fake_popen)
+    monkeypatch.setattr(run_backend, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(run_backend, "open_frontend_when_ready", lambda _: None, raising=False)
+
+    run_backend.start_frontend()
+
+    assert captured["HOSTNAME"] == "0.0.0.0"
 
 
 def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):

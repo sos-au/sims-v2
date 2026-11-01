@@ -195,7 +195,7 @@ describe("QrCheckIn", () => {
     expect(photo).toHaveClass("qr-check-in-person-photo-image");
     expect(photo).toHaveAttribute(
       "src",
-      "http://localhost:8000/api/v1/files/file-1?variant=profile",
+      "/api/v1/files/file-1?variant=profile",
     );
     expect(photo.parentElement).toHaveClass("qr-check-in-person-photo-window");
     expect(photo.parentElement?.parentElement).toHaveClass(

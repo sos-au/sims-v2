@@ -196,7 +196,19 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins_list(self) -> list[str]:
-        return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+        origins = [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+        if not origins and FROZEN:
+            # A single-PC package serves its pages from here; a server names
+            # its HTTPS origin in sims-config.env instead.
+            return ["http://localhost:3000"]
+        return origins
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        origins = self.allowed_origins_list
+        if self.APP_ENV == "production":
+            return True
+        return bool(origins) and all(origin.startswith("https://") for origin in origins)
 
     @property
     def local_storage_root(self) -> Path:

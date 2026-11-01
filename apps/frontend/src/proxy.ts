@@ -10,6 +10,12 @@ function isPublicRoute(pathname: string): boolean {
   );
 }
 
+// /api is forwarded to the backend, which authenticates every route itself.
+// Redirecting it here would bounce the CSRF and login calls to a sign-in page.
+function isApiRoute(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
+
 function signInUrl(request: NextRequest): URL {
   const url = new URL("/sign-in", request.url);
   const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
@@ -21,7 +27,9 @@ export default function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const hasSession = request.cookies.has(SESSION_COOKIE_NAME);
 
-  if (isPublicRoute(pathname)) return NextResponse.next();
+  if (isPublicRoute(pathname) || isApiRoute(pathname)) {
+    return NextResponse.next();
+  }
 
   if (!hasSession) return NextResponse.redirect(signInUrl(request));
   return NextResponse.next();
@@ -31,7 +39,5 @@ export const config = {
   matcher: [
     // Skip Next.js internals and all static files, unless found in search params
     "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
-    // Always run for API routes
-    "/(api|trpc)(.*)",
   ],
 };
