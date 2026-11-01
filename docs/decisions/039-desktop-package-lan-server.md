@@ -25,10 +25,14 @@ backend and could not save.
 - The browser calls the API at the page's own origin (`/api/...`). The packaged web
   server forwards `/api/*` to `http://127.0.0.1:8000`. `NEXT_PUBLIC_API_URL`, when set
   at build time, still overrides this for Docker and server deployments.
-- Backend and web interface keep listening on `127.0.0.1` only. Network users reach
-  SIMS through a reverse proxy on the same host that terminates HTTPS for the
-  registered hostname and forwards to `127.0.0.1:3000`. Binding SIMS to `0.0.0.0` is
-  rejected: it serves sessions and personal data over unencrypted HTTP.
+- Backend and web interface listen on `0.0.0.0`, so other computers reach SIMS at
+  `http://<server-address>:3000` with no extra software. The repository owner accepted
+  on 2026-11-01 that this traffic, including passwords and personal data, is
+  unencrypted. A reverse proxy on the same host that terminates HTTPS for a registered
+  hostname remains the recommended setup and needs no further change.
+- Addresses the launcher and the web server connect to stay `127.0.0.1` or
+  `localhost`. Windows refuses connections to `0.0.0.0`, so those checks would never
+  succeed.
 - `ALLOWED_ORIGINS` is set like `PUBLIC_APP_ORIGIN`: from `sims-config.env` or `.env`,
   never forced by the launcher or packaged startup. The packaged default stays
   `http://localhost:3000`.
@@ -41,9 +45,14 @@ backend and could not save.
 ## Consequences
 
 - One package serves a single PC with no configuration, and a server with three
-  `sims-config.env` settings plus a reverse proxy.
-- The reverse proxy, its certificate and DNS are installed and maintained by the state;
-  the package does not ship them.
+  `sims-config.env` settings.
+- Every install, including a laptop, now listens on the network. Windows Defender
+  Firewall asks on first start whether to allow `sims-backend.exe` and `node.exe`;
+  answering for private networks only keeps a laptop closed on public Wi-Fi.
+- Without a reverse proxy, anyone on the same network can read SIMS traffic, and
+  session cookies are not `Secure`.
+- A reverse proxy, its certificate and DNS, when used, are installed and maintained by
+  the state; the package does not ship them.
 - Any process on the server can send requests that the backend treats as proxied,
   because the trusted proxy address is loopback.
 - A misconfigured `ALLOWED_ORIGINS` rejects every save from the browser; it fails
@@ -51,8 +60,8 @@ backend and could not save.
 
 ## Alternatives Considered
 
-- Bind backend and web interface to `0.0.0.0`: rejected; no TLS, and the browser still
-  needs a reachable API address.
+- Keep listening on `127.0.0.1` and require a reverse proxy: recommended for its
+  HTTPS, but not required, at the repository owner's direction.
 - Build one package per state with that state's API URL: rejected; one package must
   serve every state.
 - Require the Docker server deployment: rejected for Windows servers without Docker.

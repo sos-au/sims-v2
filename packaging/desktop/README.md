@@ -38,9 +38,10 @@ Double-click `start-sims.cmd`. It:
 6. Opens `http://localhost:3000` in the default browser.
 
 The window closes when the script ends, including after a failure. To read a failure
-message, open Command Prompt in the package folder and run `start-sims.cmd` there. Both
-ports listen on this computer only. To let other computers use SIMS, see
-[Serve other computers](#serve-other-computers).
+message, open Command Prompt in the package folder and run `start-sims.cmd` there.
+Both ports listen on every network connection of this computer. On a laptop, allow
+SIMS through Windows Defender Firewall for private networks only. To let other
+computers use SIMS, see [Serve other computers](#serve-other-computers).
 
 ## Stop SIMS
 
@@ -160,10 +161,35 @@ cards only. Reprint cards that carry an address their scanners cannot reach.
 ## Serve other computers
 
 SIMS can run on a Windows server that other computers open in their browser. SIMS
-itself keeps listening on this computer only. A reverse proxy on the same server
-receives HTTPS connections from the network and passes them to SIMS. Never make SIMS
-listen on `0.0.0.0`: that sends passwords and personal data across the network
-unencrypted.
+listens on every network connection of the computer it runs on.
+
+### Direct, without HTTPS
+
+Traffic is **not encrypted**: anyone on the same network can read passwords and
+personal data. Use this only on a network you trust.
+
+1. Run `stop-sims.cmd`.
+2. Set `backend\sims-config.env`, using the server's name or IP address on all three
+   lines:
+
+   ```text
+   PUBLIC_APP_ORIGIN=http://192.168.1.50:3000
+   ALLOWED_ORIGINS=http://192.168.1.50:3000
+   TRUSTED_PROXY_IPS=127.0.0.1
+   ```
+
+3. Run `start-sims.cmd`. When Windows Defender Firewall asks about `node.exe` and
+   `sims-backend.exe`, allow **private networks** only.
+4. From another computer, open `http://192.168.1.50:3000`, sign in, save one change,
+   then print and scan one test card.
+
+On the server itself, also open `http://192.168.1.50:3000`. Saves from
+`http://localhost:3000` are refused because that address is not in `ALLOWED_ORIGINS`.
+
+### With HTTPS (recommended)
+
+A reverse proxy on the same server receives HTTPS connections from the network and
+passes them to SIMS, so passwords and personal data are encrypted.
 
 You need:
 
@@ -199,8 +225,9 @@ Steps:
 
    `/api` goes straight to the SIMS server program so it sees each user's own
    address. Login throttling relies on that.
-4. In Windows Defender Firewall, allow inbound TCP ports `80` and `443`. Do not open
-   ports `3000` or `8000`.
+4. In Windows Defender Firewall, allow inbound TCP ports `80` and `443`. When Windows
+   asks about `node.exe` and `sims-backend.exe`, choose **Cancel**, so ports `3000`
+   and `8000` stay closed and users can only reach SIMS through HTTPS.
 5. Run `start-sims.cmd`, then start Caddy.
 6. From another computer, open `https://sims-mel.sosau.org`, sign in, save one
    change, then print and scan one test card.
