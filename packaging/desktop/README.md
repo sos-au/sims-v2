@@ -14,7 +14,7 @@ and `~/Library/Application Support/SIMS` in place of `%LOCALAPPDATA%\SIMS`.
 | `start-sims.cmd` | Starts SIMS and opens it in the browser. |
 | `stop-sims.cmd` | Stops SIMS and saves pending database writes. |
 | `backend\sims-backend.exe` | Application server, database migrations, backup and restore. |
-| `backend\sims-config.env` | Optional. Your state's settings. See [State configuration](#state-configuration). |
+| `backend\sims-config.env` | Your state's settings, shipped with every setting commented out. See [State configuration](#state-configuration). |
 | `frontend\` | Web interface. |
 | `node\` | Runtime for the web interface. |
 | `docs\` | This guide and `UPGRADE.md`. |
@@ -27,7 +27,8 @@ from `backend\sims-config.env`.
 Double-click `start-sims.cmd`. It:
 
 1. Creates the data folder `%LOCALAPPDATA%\SIMS` on first run.
-2. Copies `backend\sims-config.env` into the data folder, when that file exists.
+2. Copies `backend\sims-config.env` into the data folder, when that file has at least
+   one setting in use. A file with every setting commented out is not copied.
 3. Refuses to start if SIMS is already running or another start or stop is in
    progress.
 4. Starts the server on `http://127.0.0.1:8000`. On first run, and after an upgrade,
@@ -85,7 +86,9 @@ package folder. `UPGRADE.md` covers backup, restore, upgrade and rollback.
 
 `backend\sims-config.env` holds settings that apply to every computer in a state.
 It is a plain text file with one `NAME=value` setting per line. Lines starting with
-`#` are comments and are ignored.
+`#` are comments and are ignored. Each package ships the file with every setting
+commented out and a comment explaining each one; delete the `# ` in front of a
+setting to use it.
 
 | Setting | Use | Without it |
 |---|---|---|
@@ -125,10 +128,10 @@ An invalid value stops the server from starting; see `logs\sims-backend.log`.
 ### Set or change the value
 
 1. Run `stop-sims.cmd`.
-2. Open `backend\sims-config.env` in the package folder with Notepad. Create the file
-   if it does not exist; make sure Windows does not save it as `sims-config.env.txt`.
-3. Write or change the `PUBLIC_APP_ORIGIN=` line. Save with encoding **UTF-8**, not
-   "UTF-8 with BOM": SIMS ignores the first line of a file saved with a BOM.
+2. Open `backend\sims-config.env` in the package folder with Notepad.
+3. Delete the `# ` in front of `PUBLIC_APP_ORIGIN=` and set your address. Save with
+   encoding **UTF-8**, not "UTF-8 with BOM": SIMS ignores the first line of a file
+   saved with a BOM.
 4. Run `start-sims.cmd`.
 5. Print one test card and scan it with a phone. The phone must open the SIMS check-in
    page at your address.
@@ -138,9 +141,11 @@ overwrites the data-folder copy.
 
 ### What happens on upgrade
 
-A new package does not contain your `backend\sims-config.env`. The copy in the data
-folder keeps your value, so cards stay correct after the upgrade. Put the file back in
-the new package folder before you next need to change the value.
+A new package carries a fresh `backend\sims-config.env` with every setting commented
+out. Start does not copy it, so the copy in the data folder keeps your values and
+cards stay correct after the upgrade. You do not need to edit the new package. To
+change a value later, set every line you use in the new package's file, because start
+then replaces the whole data-folder copy with it.
 
 ### Override on one computer
 
@@ -149,9 +154,10 @@ Add `PUBLIC_APP_ORIGIN=...` to `%LOCALAPPDATA%\SIMS\.env`. It wins over
 
 ### Return to the default
 
-Delete both `backend\sims-config.env` and `%LOCALAPPDATA%\SIMS\sims-config.env`, and
-remove any `PUBLIC_APP_ORIGIN` line from `%LOCALAPPDATA%\SIMS\.env`. Deleting only the
-package file leaves the data-folder copy in use.
+Comment out every setting in `backend\sims-config.env`, delete
+`%LOCALAPPDATA%\SIMS\sims-config.env`, and remove any `PUBLIC_APP_ORIGIN` line from
+`%LOCALAPPDATA%\SIMS\.env`. Commenting out the package file alone leaves the
+data-folder copy in use.
 
 ### Cards already printed
 
@@ -169,8 +175,8 @@ Traffic is **not encrypted**: anyone on the same network can read passwords and
 personal data. Use this only on a network you trust.
 
 1. Run `stop-sims.cmd`.
-2. Set `backend\sims-config.env`, using the server's name or IP address on all three
-   lines:
+2. In `backend\sims-config.env`, delete the `# ` in front of all three settings and
+   use the server's name or IP address:
 
    ```text
    PUBLIC_APP_ORIGIN=http://192.168.1.50:3000
@@ -202,7 +208,8 @@ You need:
 Steps:
 
 1. Run `stop-sims.cmd`.
-2. Set `backend\sims-config.env`, using your hostname on all three lines:
+2. In `backend\sims-config.env`, delete the `# ` in front of all three settings and
+   use your hostname:
 
    ```text
    PUBLIC_APP_ORIGIN=https://sims-mel.sosau.org

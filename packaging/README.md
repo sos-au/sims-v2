@@ -33,8 +33,9 @@ PUBLIC_APP_ORIGIN=https://vic.sims.example.org
 ```
 
 - The value is an absolute origin: scheme and host, optional port, no path.
-- The start launcher copies the file into the data root on every start. The copy keeps
-  working after an upgrade replaces the package; re-add the file to change the value.
+- The build writes the file with every setting commented out. The start launcher copies
+  it into the data root on every start when at least one setting is active, so an
+  untouched file in a new package keeps the values already in the data root.
 - A `.env` in the data root overrides `sims-config.env` for a single machine.
 - Cards already printed keep the origin they were printed with.
 
