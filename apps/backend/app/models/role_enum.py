@@ -118,10 +118,21 @@ PERMISSIONS: dict[str, str] = {
     "tour.manage": "Manage Master Tour cycles and freeze requests",
     "tour_eoi.read": "View Melbourne tour EOIs mirrored from the tour EOI system",
     "tour_eoi.sync": "Refresh tour EOIs from the tour EOI system now",
+    "comms.read": "View Comms Management audiences, runs and previews",
+    "comms.write": (
+        "Edit Comms Management audiences and lists, and generate, apply and discard runs"
+    ),
+    "comms.export": "Download the Comms Management phone package",
+    "comms.reconciliation.export": "Download the Comms Management reconciliation report with names",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
-READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
+# Read codes that VIEWER and NATIONAL_VIEWER must not inherit from the blanket
+# ``.read`` rule. Comms previews expose phone numbers.
+_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read"})
+READ_PERMISSIONS: frozenset[str] = frozenset(
+    p for p in PERMISSIONS if p.endswith(".read") and p not in _RESTRICTED_READ_PERMISSIONS
+)
 # Event Type management is national configuration; Seva Area management is
 # scoped to the parent centre catalogue.
 NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"event_type.manage"})
@@ -143,6 +154,7 @@ _CENTRE_ADMIN_MODULES = {
     "qr_credential",
     "check_in_policy",
     "id_cards",
+    "comms",
 }
 
 
@@ -193,6 +205,8 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "tour_eoi.sync",
     "seva_area.manage",
     "role.manage",
+    "comms.export",
+    "comms.reconciliation.export",
 }
 
 _COORDINATOR_PERMS: frozenset[str] = frozenset(
@@ -227,6 +241,10 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "id_cards.read",
         "id_cards.write",
         "tour_eoi.read",
+        "comms.read",
+        "comms.write",
+        "comms.export",
+        "comms.reconciliation.export",
     }
 )
 

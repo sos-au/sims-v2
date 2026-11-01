@@ -62,12 +62,18 @@ parameter in the UI; no rule value is hardcoded:
 - sevadar status filter (default `Active` only) and member status filter (default
   `ACTIVE` only, which removes `OPTOUT`, `MOVED_INTERSTATE`, `LEFT_COUNTRY`,
   `UNREACHABLE_BY_PHONE` and `INACTIVE`);
-- member centre must equal the audience centre (interstate removal);
-- optional attendance criterion: threshold (default at least 1), window in months
-  back from the as-of date (default 18) and day/time exclusions (below);
+- member centre must equal the audience centre (interstate removal); members of a
+  satellite of the audience centre do not count;
+- optional attendance criterion: threshold in distinct days (default at least 1),
+  window in months back from the as-of date (default 18) and day/time exclusions
+  (below);
 - exclusion list and inclusion list (below);
 - group size (default 50);
 - output adapter and version.
+
+An audience update changes only the parameters it sends. Every omitted parameter
+keeps its stored value, and the merged parameters pass the same checks as a new
+audience.
 
 Team membership uses seva status `ACTIVE` on the as-of date: not deleted, event
 active, and event dates covering the as-of date. `CLOSED` rows never count. Ended
@@ -77,9 +83,12 @@ not reinterpret them. Membership never uses rotation proposals or frontend state
 
 ### Attendance criterion and day/time exclusions
 
-- Count attendance rows from the window start to the as-of date. Deleted, voided and
-  superseded rows never count. Check-in times are stored in UTC and evaluated in the
-  centre timezone (Decision 013).
+- Count distinct days per sevadar from the window start to the as-of date. A day is
+  the attendance date in the centre timezone, weekends included. Several check-ins on
+  one day count once. Deleted, voided and superseded rows never count. Check-in times
+  are stored in UTC and evaluated in the centre timezone (Decision 013).
+- An attendance row without a check-in time is a data error. It is not counted, and
+  SIMS lists it for correction.
 - Each weekday may carry one exclusion rule:
   - `FULL_DAY`: no attendance on that day counts;
   - `FROM_TIME`: a check-in at or after the given local time does not count. A
@@ -90,7 +99,7 @@ not reinterpret them. Membership never uses rotation proposals or frontend state
   other-seva holder. Default ignored area: `Attendance Register`.
 - Defaults: Sunday `FULL_DAY` for `ALL`; Wednesday `FROM_TIME` 18:00 for
   `OTHER_SEVA_HOLDERS`.
-- A sevadar qualifies when the counted attendance meets the threshold.
+- A sevadar qualifies when the count of distinct days meets the threshold.
 
 ### Exclusion and inclusion lists
 
@@ -100,9 +109,17 @@ not reinterpret them. Membership never uses rotation proposals or frontend state
 - A number exclusion removes every candidate with that number (opt-outs). A sevadar
   exclusion removes only that record (test records, whose number may belong to a
   real sevadar).
-- Inclusion entries (committee, admin and test recipients) bypass the team and
-  attendance rules but still pass the exclusion list and number validation.
-  Management cannot bypass an opt-out.
+- Inclusion entries (committee, admin and test recipients) are always added. They
+  bypass every other rule: team, attendance, sevadar status, member status, member
+  centre and the exclusion list.
+- A sevadar inclusion whose mobile is missing, invalid, landline or dummy cannot be
+  exported. It goes under "Action needed".
+- The same target cannot be on both lists.
+- A sevadar entry on either list needs the editor to hold `sevadar.read` at the
+  target sevadar's member centre. An inclusion bypasses the selection rules, not data
+  access. An unknown sevadar and one the editor cannot read get the same error.
+- A list entry number must be a valid Australian mobile or an international number.
+  Landline, dummy and invalid numbers are rejected.
 - Real numbers live in protected centre data, never in code, Git or fixtures.
 
 ### Phone selection and deduplication
@@ -206,16 +223,16 @@ SHA-256, row count, adapter version and expiry are recorded.
   after release. Role name alone grants nothing.
 - Generation, list changes, apply, discard and downloads are audited without raw
   phones in logs.
+- Each audience preview is access-audited. The audit row holds counts only (numbers
+  and "Action needed" entries), never names or numbers.
 - Row, byte and run-time limits are explicit before approval. More than 1,000 pool
   members must work without unbounded in-memory generation.
 - Outputs are `TRANSIENT`, encrypted where persisted, short-lived, checksum-bound,
   legal-hold aware and deleted under approved TTL. Download links expire.
+- Screens may show names and numbers to users with `comms.read`. Only the Google
+  Contacts CSV must hold no name or ID.
 - Direct WhatsApp/Google APIs, contact sync and delivery tracking are out of initial
   scope. Import remains operator-controlled.
-- Checked-in `apps/backend/app/data/seva_register_tenure.json` appears to use
-  low-entropy phone-derived keys. Privacy/Security must determine provenance and
-  remove it from runtime authority before contact-audience implementation. Do not
-  reuse or transform those keys for matching, aliasing or migration.
 
 ## Alternatives Rejected
 
@@ -243,11 +260,8 @@ SHA-256, row count, adapter version and expiry are recorded.
 - Approve the exact Google Contacts golden sample. The current template header
   contains the literal text `<number>` and an en dash (`Phone <number> – value`);
   Google's own export uses `Phone 1 - Value`.
-- Decide the count unit for thresholds above 1: attendance rows or distinct days.
 - Decide whether member `contact_preference` affects selection.
 - Correct source data: `ACTIVE` seva with an end date and `INACTIVE` seva.
-- Remove the phone-derived tenure file from Git before Package 1 (owner decision,
-  2026-10-31). It is the only tracked file that holds real member phone numbers.
 - Approve maximum audience, run and output size, delta alert thresholds and TTL.
 
 ## Acceptance Evidence
@@ -256,15 +270,20 @@ SHA-256, row count, adapter version and expiry are recorded.
   `ONLY_SELECTED_IN_CATEGORY` return expected subjects from multi-team assignments;
   `CLOSED` rows never count.
 - Attendance over the window includes the zero-attendance cohort and handles the
-  exact threshold, voided and superseded rows and the centre timezone. A Wednesday
-  check-in at 17:59 counts and at 18:00 does not for an other-seva holder; an ignored
-  area does not make a sevadar an other-seva holder; Sunday never counts.
+  exact threshold, voided and superseded rows and the centre timezone. Several
+  check-ins on one day count once. An attendance row without a check-in time is not
+  counted and is listed for correction. A Wednesday check-in at 17:59 counts and at
+  18:00 does not for an other-seva holder; an ignored area does not make a sevadar an
+  other-seva holder; Sunday never counts.
 - Australian and international numbers export correctly; a shared number appears
   once and belongs to the first candidate by card ID; the international alternate
   replaces a duplicate mobile; missing, invalid, landline and dummy numbers are not
   exported and appear under "Action needed".
 - A number exclusion removes every holder; a sevadar exclusion removes only that
-  record; an inclusion entry still respects exclusions.
+  record; an inclusion entry is always added and bypasses team, attendance, status,
+  centre and exclusion rules. A sevadar inclusion with a missing, invalid, landline or
+  dummy mobile appears under "Action needed". The same target cannot be on both
+  lists. A list number that is a landline, dummy or invalid is rejected.
 - A retained number keeps its position; freed positions are refilled lowest first;
   extra numbers follow the highest position; groups follow the configured size.
 - Only an `APPLIED` run moves the baseline; the CSV import seeds the first baseline.
@@ -280,3 +299,6 @@ SHA-256, row count, adapter version and expiry are recorded.
 | Date | Change | Source |
 |---|---|---|
 | 2026-10-31 | Number-anchored `*N` positions with freed-position reuse; `ONLY_SELECTED_IN_CATEGORY` mode; status-`ACTIVE` membership; configurable threshold, window, day/time exclusions, ignored areas and group size; landline and dummy removal; persistent exclusion/inclusion lists by number or sevadar; `GENERATED`/`APPLIED` runs with CSV-seeded baseline; `comms.*` permissions; UI name Comms Management. | Owner, after the Melbourne pool trial run on a 2026-10-26 data snapshot. |
+| 2026-10-31 | Inclusion entries are always added and bypass every other rule (team, attendance, statuses, member centre, exclusion list); a sevadar inclusion with a missing or invalid mobile goes under "Action needed"; the same target cannot be on both lists. Attendance counts distinct days (count-unit question closed); a row without a check-in time is a data error. List entry numbers must be valid Australian mobiles or international numbers. Screens may show names and numbers to `comms.read` users; only the Google Contacts CSV holds no name or ID. The checked-in data-file security note and open question are dropped as outside this feature. | Owner, after reviewing the Package 1 plan. |
+| 2026-10-31 | A sevadar entry on either list needs `sevadar.read` at the target's member centre; an inclusion bypasses selection rules, not data access. An audience update keeps every omitted parameter and checks the merged result. Each preview is access-audited with counts only. An included sevadar's unusable mobile reads "missing, invalid, landline or dummy", matching the phone rules. | Lead rulings on the final review of the Package 1 branch. |
+| 2026-10-31 | Member centre counts the audience centre only; members of its satellite centres are removed. The owner confirmed that a sevadar entry on either list needs `sevadar.read` at the target's member centre. | Owner, after the Package 1 final review. |

@@ -69,7 +69,11 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
   eligibility, position or delta authority.
 - Evaluation begins with the complete team cohort and left-joins attendance so zero
   counts remain present.
-- Every run pins centre, as-of date, parameter version, list revisions, number
+- Attendance counts distinct days per sevadar. A day is the attendance date in the
+  centre timezone, weekends included. Several check-ins on one day count once. An
+  attendance row without a check-in time is a data error: it is not counted and is
+  listed for correction.
+- Every run pins centre, as-of date, audience revision, list revisions, number
   normaliser version and output adapter.
 - Applied runs are immutable. Only applying a run moves the baseline; apply uses a
   compare-and-swap on the current baseline.
@@ -84,8 +88,13 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
   positions are refilled lowest first by new numbers in card-ID order; remaining new
   numbers follow the highest position.
 - A number exclusion removes every holder of the number. A sevadar exclusion removes
-  only that record. Inclusion entries bypass team and attendance rules but not
-  exclusions or number validation. No rule value or ID is hardcoded.
+  only that record. Inclusion entries are always added and bypass every other rule:
+  team, attendance, sevadar status, member status, member centre and the exclusion
+  list. A sevadar inclusion whose mobile is missing, invalid, landline or dummy cannot
+  be exported and goes under "Action needed". The same target cannot be on both
+  lists. A list entry number must be a valid Australian mobile or an international
+  number; landline, dummy and invalid numbers are rejected. No rule value or ID is
+  hardcoded.
 - Output follows Spec 10 provenance, formula safety, bounds, checksum,
   classification, TTL, cleanup and access evidence.
 - The phone package exposes `*N` and E.164 only. Restricted report access is
@@ -102,7 +111,8 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
   time, and who it applies to (all sevadars or other-seva holders).
 - Team filter exposes the four membership modes in plain words without boolean logic.
 - The run view shows "Action needed" first, then totals, then per-group removals and
-  additions. Personal details open only to a permitted reviewer.
+  additions. Screens may show names and numbers to users with `comms.read`. Only the
+  Google Contacts CSV must hold no name or ID.
 - The operator summary shows `*N` labels and numbers only, never real names.
 - Empty, first-run, large-change, expired-output and retry states are explicit. The
   workspace is keyboard-complete and responsive.
@@ -112,10 +122,13 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
 - [ ] All Decision 026 audience, phone, position, run and output evidence passes.
 - [ ] Pool audience above 1,000 assignments completes within approved bounds.
 - [ ] Each membership mode, the threshold, the window and every day/time exclusion
-  rule return the expected cohort.
+  rule return the expected cohort. Several check-ins on one day count once; a row
+  without a check-in time is not counted and is listed for correction.
 - [ ] A shared phone exports once; missing, invalid, landline and dummy numbers are
   not exported and appear under "Action needed".
-- [ ] Exclusion by number and by sevadar, and inclusion entries, behave as specified.
+- [ ] Exclusion by number and by sevadar, and inclusion entries, behave as specified:
+  an inclusion bypasses every other rule, an unusable inclusion mobile appears under
+  "Action needed", and a list number that is a landline, dummy or invalid is rejected.
 - [ ] Retained numbers keep positions across monthly runs; freed positions are reused.
 - [ ] A phone-only operator cannot access the reconciliation report.
 - [ ] Google Contacts output matches the approved golden sample and imports without
@@ -134,7 +147,9 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
   international number, a number with no country code, an Australian landline, a
   dummy mobile, an opt-out number, a test record sharing a real number, multi-team
   membership inside and outside the category, an ignored area, zero and boundary
-  attendance, Sunday and Wednesday 17:59/18:00 check-ins, and a committee recipient.
+  attendance, several check-ins on one day, a row without a check-in time, Sunday and
+  Wednesday 17:59/18:00 check-ins, a committee recipient, and an inclusion for a
+  sevadar with an invalid mobile.
 - First failing service tests cover each membership mode, threshold, day/time rule,
   exclusion type, number handling, position reuse and baseline movement.
 - API tests cover Pydantic validation, cross-centre IDs, stale revisions, idempotency,
@@ -147,13 +162,13 @@ number-anchored `*N` labels, phone validation and a per-group change summary.
 ## Implementation Plan
 
 1. Accept Decision 026; approve the Google Contacts golden sample.
-2. Remove the phone-derived tenure file from Git (owner decision, 2026-10-31).
-3. Add audience, parameter version, exclusion/inclusion entry, run, run-contact and
-   permission schemas through a forward migration.
-4. Add the bounded cohort, attendance criterion and number-handling service.
-5. Add positions, baseline import, delta and compare-and-swap apply.
-6. Add the Google Contacts, operator summary and reconciliation output adapters.
-7. Add the Comms Management workspace, fixtures, browser evidence and independent QA.
+2. Add the audience (with a `revision` integer and audit history), exclusion/inclusion
+   entry and `comms.*` permission schemas through a forward migration.
+3. Add the bounded cohort, attendance criterion and number-handling service.
+4. Add the run and run-contact schemas (with their own forward migration), positions,
+   baseline import, delta and compare-and-swap apply.
+5. Add the Google Contacts, operator summary and reconciliation output adapters.
+6. Add the Comms Management workspace, fixtures, browser evidence and independent QA.
 
 ## Recovery
 
@@ -166,7 +181,6 @@ retention and purge.
 
 ## Final Evidence
 
-Decision/spec approvals, golden sample, tenure-file disposition, schema and
-migration reconciliation, criterion/position/delta tests, output digests, browser
-import evidence, permissions, audit/retention cleanup, independent QA and residual
-risks.
+Decision/spec approvals, golden sample, schema and migration reconciliation,
+criterion/position/delta tests, output digests, browser import evidence, permissions,
+audit/retention cleanup, independent QA and residual risks.

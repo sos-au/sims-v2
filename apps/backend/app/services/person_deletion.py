@@ -379,6 +379,7 @@ def _deletion_scope(db: Session, subject_type: DeletionType, subject_id: str) ->
         ("sevadar_document", "sevadar_id", sevadar_ids),
         ("emergency_contact", "sevadar_id", sevadar_ids),
         ("qr_credential", "sevadar_id", sevadar_ids),
+        ("comms_list_entry", "sevadar_id", sevadar_ids),
         ("id_card_event", "id_card_id", card_ids),
         ("id_card_batch_item", "card_id", card_ids),
         ("id_card_batch_item", "sevadar_id", sevadar_ids),
@@ -517,6 +518,11 @@ def preflight_person_deletion(
                 "family_membership",
                 len(family_membership_ids),
                 _details(db, "family_sangat", "sangat_id", linked_sangat_ids, ("id", "family_id")),
+            ),
+            _group(
+                "comms_list_entries",
+                _count(db, "comms_list_entry", "sevadar_id", sevadar_ids),
+                _details(db, "comms_list_entry", "sevadar_id", sevadar_ids, ("id", "list_kind")),
             ),
             _group(
                 "seva_resources",
@@ -960,6 +966,7 @@ def commit_person_deletion(
             ("sevadar_document", "sevadar_id"),
             ("emergency_contact", "sevadar_id"),
             ("qr_credential", "sevadar_id"),
+            ("comms_list_entry", "sevadar_id"),
         ):
             _delete_rows(db, table, column, sevadar_ids)
         _delete_rows(db, "external_identifier_alias", "entity_uuid", list(delete_entity_ids))
