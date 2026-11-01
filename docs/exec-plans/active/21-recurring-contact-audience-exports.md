@@ -23,7 +23,7 @@ per-group change summary, without spreadsheets becoming source of truth.
 - [x] Trial run of the Decision 026 rules on a Melbourne snapshot (2026-10-31).
 - [x] Decision 026 accepted; Spec 22 approved (owner, 2026-10-31).
 - [ ] Golden Google Contacts sample approved.
-- [x] Package 1 complete: migration 0140; local gate passed for this branch on 2026-10-31. Four checks fail on develop without this branch (npm audit advisories, lint rule definition, Prettier drift in five files, harness heading copy) and are tracked separately.
+- [x] Package 1 complete: migration 0140; local gate passed on 2026-11-01 after PR #328 (harness, lint, Prettier) and PR #329 (`next`, `follow-redirects` advisories) fixed develop. The full-tree npm audit gate still fails on development-only `undici`, `vite` and `zod`.
 - [ ] Packages 1-3 complete with migration/browser evidence.
 - [ ] Independent QA and rerun complete.
 
