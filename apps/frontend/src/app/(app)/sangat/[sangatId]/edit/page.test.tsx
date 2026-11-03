@@ -206,6 +206,26 @@ describe("Sangat edit form", () => {
     });
   });
 
+  it("labels the join-family and new-family choices in order", () => {
+    renderEditPage();
+
+    const joinLabel = screen.getByText("Join another family");
+    const newLabel = screen.getByText(
+      "Or select a suburb to assign this sangat member to a new family.",
+    );
+    const search = screen.getByRole("combobox", {
+      name: "Find existing family",
+    });
+    const suburb = screen.getByPlaceholderText(
+      "Suburb for new one-person household",
+    );
+
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(joinLabel.compareDocumentPosition(search) & follows).toBeTruthy();
+    expect(search.compareDocumentPosition(newLabel) & follows).toBeTruthy();
+    expect(newLabel.compareDocumentPosition(suburb) & follows).toBeTruthy();
+  });
+
   it("shows household suburb and postcode as read-only family fields", () => {
     useSangat.mockReturnValue({
       isLoading: false,

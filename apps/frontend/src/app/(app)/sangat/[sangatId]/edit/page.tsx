@@ -56,6 +56,13 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
 };
 
+const familyChoiceLabelStyle: React.CSSProperties = {
+  gridColumn: "1 / -1",
+  fontSize: 12.5,
+  fontWeight: 700,
+  color: "var(--ink-soft)",
+};
+
 const readOnlyInputStyle: React.CSSProperties = {
   ...inputStyle,
   background: "var(--paper-2)",
@@ -681,6 +688,7 @@ function EditSangatForm({
             alignItems: "center",
           }}
         >
+          <span style={familyChoiceLabelStyle}>Join another family</span>
           <FamilySearchCombobox
             centreId={centreId}
             value={famChoice}
@@ -712,6 +720,9 @@ function EditSangatForm({
           >
             Assign
           </button>
+          <span style={{ ...familyChoiceLabelStyle, marginTop: 8 }}>
+            Or select a suburb to assign this sangat member to a new family.
+          </span>
           <SuburbInput
             value={newSuburb}
             onChange={setNewSuburb}
