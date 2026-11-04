@@ -246,6 +246,7 @@ function EditSangatForm({
 
   const onSave = async () => {
     setSubmitError(null);
+    if (!form.title) return feedback.error("Title is required");
     if (!form.first_name?.trim())
       return feedback.error("First name is required");
     if (!form.last_name?.trim())
@@ -375,7 +376,7 @@ function EditSangatForm({
           Personal details
         </h2>
         <div className="task8-form-grid">
-          <Field label="Title">
+          <Field label="Title" required>
             <select
               style={inputStyle}
               value={form.title ?? ""}

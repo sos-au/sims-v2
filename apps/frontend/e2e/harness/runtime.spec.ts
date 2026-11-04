@@ -161,7 +161,7 @@ harness.describe("generic browser runtime harness", () => {
       await page.locator(".content").click({ position: { x: 12, y: 110 } });
       await expect(switchCentreLabel).toBeHidden();
       await expect(
-        page.getByRole("link", { name: "Add sangat person" }),
+        page.getByRole("link", { name: "Add Sangat Person" }),
       ).toBeVisible();
       await expect(
         page.locator(".sidebar").getByRole("link", {
@@ -446,8 +446,9 @@ harness.describe("generic browser runtime harness", () => {
       );
       await page.getByLabel("First name").fill("New");
       await page.getByLabel("Family name").fill("Person");
+      await page.getByLabel(/^Title/).selectOption("MS");
       await page.getByLabel("Gender").selectOption("FEMALE");
-      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByRole("button", { name: "Create Sangat Person" }).click();
       const payload = (await createRequest).postDataJSON() as {
         family_id?: string;
       };
@@ -483,6 +484,7 @@ harness.describe("generic browser runtime harness", () => {
       await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
       await page.getByLabel("First name").fill("Lookup");
       await page.getByLabel("Family name").fill("Person");
+      await page.getByLabel(/^Title/).selectOption("MS");
       await page.getByLabel("Gender").selectOption("FEMALE");
       // The suburb picker is a state-scoped dropdown fed by the seeded
       // catalogue, so take whichever option the active centre's state offers
@@ -495,7 +497,9 @@ harness.describe("generic browser runtime harness", () => {
         .getAttribute("value");
       expect(firstSuburb).toBeTruthy();
       await suburb.selectOption(firstSuburb as string);
-      await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+      await expect(
+        page.getByRole("button", { name: "Create Sangat Person" }),
+      ).toBeEnabled();
     },
   );
 

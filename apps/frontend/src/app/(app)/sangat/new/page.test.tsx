@@ -104,7 +104,7 @@ describe("Sangat creation form", () => {
       </QueryClientProvider>,
     );
 
-    const save = screen.getByRole("button", { name: "Save" });
+    const save = screen.getByRole("button", { name: "Create Sangat Person" });
     expect(save).toBeDisabled();
     const firstName = screen
       .getByText("First name")
@@ -120,6 +120,8 @@ describe("Sangat creation form", () => {
     expect(lastName).not.toBeNull();
     await user.type(firstName as HTMLInputElement, "Amar");
     await user.type(lastName as HTMLInputElement, "Singh");
+    await user.type(screen.getByLabelText("Preferred name"), "Amu");
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(suburb as HTMLInputElement, "Beas");
     expect(save).toBeEnabled();
@@ -129,6 +131,8 @@ describe("Sangat creation form", () => {
       expect.objectContaining({
         first_name: "Amar",
         last_name: "Singh",
+        preferred_name: "Amu",
+        title: "MR",
         gender: "MALE",
         family: { suburb: "Beas" },
       }),
@@ -161,6 +165,7 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Singh",
     );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
     await user.click(
@@ -174,7 +179,9 @@ describe("Sangat creation form", () => {
     expect(
       screen.getByLabelText(/Current occupation/).closest("label"),
     ).toHaveTextContent("*");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    ).toBeDisabled();
 
     await user.selectOptions(screen.getByLabelText(/Birth year/), "1990");
     await user.type(
@@ -184,8 +191,12 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Engineer",
     );
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    ).toBeEnabled();
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -277,6 +288,7 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Singh",
     );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
     await user.click(
@@ -286,7 +298,9 @@ describe("Sangat creation form", () => {
     fireEvent.mouseDown(screen.getByText(/Ravi Patel · Craigieburn/));
 
     expect(screen.getByPlaceholderText(NEW_FAMILY_SUBURB)).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
 
     const body = mocks.create.mock.calls[0][0];
     expect(body.family_id).toBe("family-2");
@@ -319,6 +333,7 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Singh",
     );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.click(
       screen.getByRole("combobox", { name: "Find existing family" }),
@@ -330,7 +345,9 @@ describe("Sangat creation form", () => {
     expect(
       screen.getByRole("combobox", { name: "Find existing family" }),
     ).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
 
     const body = mocks.create.mock.calls[0][0];
     expect(body.family).toEqual({ suburb: "Beas" });
@@ -367,9 +384,12 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Singh",
     );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ centre_id: "centre-1" }),

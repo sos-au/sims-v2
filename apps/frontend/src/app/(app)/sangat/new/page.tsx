@@ -200,6 +200,7 @@ export default function AddSangatPage() {
 
   const canSave =
     !!centreId &&
+    !!form.title &&
     !!(form.first_name ?? "").trim() &&
     !!(form.last_name ?? "").trim() &&
     !!form.gender &&
@@ -211,6 +212,7 @@ export default function AddSangatPage() {
   const onSave = () => {
     setSubmitError(null);
     if (!centreId) return feedback.error("Select a centre first");
+    if (!form.title) return feedback.error("Title is required");
     if (!(form.first_name ?? "").trim())
       return feedback.error("First name is required");
     if (!(form.last_name ?? "").trim())
@@ -237,6 +239,7 @@ export default function AddSangatPage() {
       alt_phone: form.alt_phone,
       title: form.title,
       middle_name: form.middle_name,
+      preferred_name: form.preferred_name,
       contact_preference: form.contact_preference,
       comments: form.comments,
       duplicate_field_decisions: {},
@@ -337,18 +340,6 @@ export default function AddSangatPage() {
             the family.
           </p>
         </div>
-        <button
-          className="btn btn-primary"
-          disabled={!canSave || create.isPending || isUploadingPhoneTree}
-          onClick={onSave}
-        >
-          <Icon name="check" />
-          {isUploadingPhoneTree
-            ? "Uploading form…"
-            : create.isPending
-              ? "Saving…"
-              : "Save"}
-        </button>
       </div>
       {submitError && (
         <InlineFeedback
@@ -418,7 +409,7 @@ export default function AddSangatPage() {
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >
         <div className="task8-form-grid">
-          <Field label="Title">
+          <Field label="Title" required>
             <select
               style={inputStyle}
               value={form.title ?? ""}
@@ -651,6 +642,36 @@ export default function AddSangatPage() {
             </Field>
           </div>
         )}
+      </div>
+
+      {/* sticky footer */}
+      <div
+        className="row"
+        style={{
+          justifyContent: "flex-end",
+          gap: 10,
+          position: "sticky",
+          bottom: 0,
+          background: "var(--paper)",
+          padding: "14px 0",
+          borderTop: "1px solid var(--line)",
+        }}
+      >
+        <Link className="btn btn-ghost" href="/sangat">
+          Cancel
+        </Link>
+        <button
+          className="btn btn-primary"
+          disabled={!canSave || create.isPending || isUploadingPhoneTree}
+          onClick={onSave}
+        >
+          <Icon name="plus" />{" "}
+          {isUploadingPhoneTree
+            ? "Uploading form…"
+            : create.isPending
+              ? "Saving…"
+              : "Create Sangat Person"}
+        </button>
       </div>
       <DuplicateReviewDialog
         showEmail={false}
