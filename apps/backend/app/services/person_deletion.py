@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -39,6 +40,7 @@ from app.models.waitlist import WaitlistStatus
 from app.services import audit_service
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.duplicate_matching import effective_duplicate_threshold
+from app.services.identifiers import current_human_references
 from app.services.sangat_identity import (
     find_duplicate_candidates,
     score_candidate,
@@ -121,6 +123,32 @@ def _details(
         {f"v{i}": value for i, value in enumerate(values)},
     ).mappings()
     return [dict(row) for row in rows]
+
+
+def _names(db: Session, table: str, column: str, ids: list[str]) -> dict[str, str]:
+    if not ids or column not in _available_columns(db, table):
+        return {}
+    marks = ",".join(f":v{i}" for i in range(len(ids)))
+    rows = db.execute(
+        text(f"SELECT id, {column} FROM {table} WHERE id IN ({marks})"),
+        {f"v{i}": value for i, value in enumerate(ids)},
+    )
+    return {row[0]: row[1] for row in rows}
+
+
+def _labelled(
+    rows: list[dict[str, Any]],
+    field: str,
+    label_key: str,
+    lookup: Callable[[list[str]], dict[str, str]],
+) -> list[dict[str, Any]]:
+    """Swap a foreign-key UUID for its display label so operators never see raw IDs."""
+    ids = sorted({row[field] for row in rows if row.get(field)})
+    labels: dict[str, str] = lookup(ids) if ids else {}
+    for row in rows:
+        value = row.pop(field, None)
+        row[label_key] = labels.get(value, "Unavailable") if value else None
+    return rows
 
 
 def _subject_row(db: Session, subject_type: DeletionType, subject_id: str):
@@ -474,18 +502,30 @@ def preflight_person_deletion(
             _group(
                 "certificates",
                 _count(db, "sevadar_certificate", "sevadar_id", sevadar_ids),
-                _details(
-                    db,
-                    "sevadar_certificate",
-                    "sevadar_id",
-                    sevadar_ids,
-                    ("id", "certificate_type_id", "review_status"),
+                _labelled(
+                    _details(
+                        db,
+                        "sevadar_certificate",
+                        "sevadar_id",
+                        sevadar_ids,
+                        ("id", "certificate_type_id", "review_status"),
+                    ),
+                    "certificate_type_id",
+                    "certificate_type",
+                    lambda ids: _names(db, "certificate_type", "name", ids),
                 ),
             ),
             _group(
                 "languages",
                 _count(db, "sevadar_language", "sevadar_id", sevadar_ids),
-                _details(db, "sevadar_language", "sevadar_id", sevadar_ids, ("id", "language_id")),
+                _labelled(
+                    _details(
+                        db, "sevadar_language", "sevadar_id", sevadar_ids, ("id", "language_id")
+                    ),
+                    "language_id",
+                    "language",
+                    lambda ids: _names(db, "language", "name", ids),
+                ),
             ),
             _group(
                 "id_cards",
@@ -517,7 +557,16 @@ def preflight_person_deletion(
             _group(
                 "family_membership",
                 len(family_membership_ids),
-                _details(db, "family_sangat", "sangat_id", linked_sangat_ids, ("id", "family_id")),
+                _labelled(
+                    _details(
+                        db, "family_sangat", "sangat_id", linked_sangat_ids, ("id", "family_id")
+                    ),
+                    "family_id",
+                    "family",
+                    lambda ids: current_human_references(
+                        db, entity_type="family", entity_uuids=ids
+                    ),
+                ),
             ),
             _group(
                 "comms_list_entries",
@@ -527,7 +576,12 @@ def preflight_person_deletion(
             _group(
                 "seva_resources",
                 _count(db, "seva", "sevadar_id", sevadar_ids),
-                _details(db, "seva", "sevadar_id", sevadar_ids, ("id", "status", "event_id")),
+                _labelled(
+                    _details(db, "seva", "sevadar_id", sevadar_ids, ("id", "status", "event_id")),
+                    "event_id",
+                    "event",
+                    lambda ids: _names(db, "event", "name", ids),
+                ),
             ),
         ]
     )

@@ -299,7 +299,7 @@ export default function SangatPage() {
           )}
           <Can permission="sangat.write">
             <Link className="btn btn-primary" href="/sangat/new">
-              <Icon name="plus" /> Add sangat person
+              <Icon name="plus" /> Add Sangat Person
             </Link>
           </Can>
         </div>

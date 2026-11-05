@@ -56,6 +56,13 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
 };
 
+const familyChoiceLabelStyle: React.CSSProperties = {
+  gridColumn: "1 / -1",
+  fontSize: 12.5,
+  fontWeight: 700,
+  color: "var(--ink-soft)",
+};
+
 const readOnlyInputStyle: React.CSSProperties = {
   ...inputStyle,
   background: "var(--paper-2)",
@@ -239,6 +246,7 @@ function EditSangatForm({
 
   const onSave = async () => {
     setSubmitError(null);
+    if (!form.title) return feedback.error("Title is required");
     if (!form.first_name?.trim())
       return feedback.error("First name is required");
     if (!form.last_name?.trim())
@@ -368,7 +376,7 @@ function EditSangatForm({
           Personal details
         </h2>
         <div className="task8-form-grid">
-          <Field label="Title">
+          <Field label="Title" required>
             <select
               style={inputStyle}
               value={form.title ?? ""}
@@ -681,6 +689,7 @@ function EditSangatForm({
             alignItems: "center",
           }}
         >
+          <span style={familyChoiceLabelStyle}>Join another family</span>
           <FamilySearchCombobox
             centreId={centreId}
             value={famChoice}
@@ -712,6 +721,9 @@ function EditSangatForm({
           >
             Assign
           </button>
+          <span style={{ ...familyChoiceLabelStyle, marginTop: 8 }}>
+            Or select a suburb to assign this sangat member to a new family.
+          </span>
           <SuburbInput
             value={newSuburb}
             onChange={setNewSuburb}

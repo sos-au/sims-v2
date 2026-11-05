@@ -20,7 +20,7 @@ from app.models.role_enum import Role as RoleEnum
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Language, Sevadar, SevadarLanguage, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistType
@@ -468,6 +468,34 @@ def test_preflight_audit_count_includes_owned_file_rows(migrated_session: Sessio
     audit_group = next(group for group in preflight.groups if group.key == "audit_rows")
     assert audit_group.count == 1
     assert audit_group.details[0]["id"]
+
+
+def test_preflight_details_show_names_not_foreign_key_ids(migrated_session: Session) -> None:
+    centre = Centre(name="Label Centre", code="LABEL")
+    language = Language(code="xx-label", name="Label Language")
+    migrated_session.add_all([centre, language])
+    migrated_session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Label",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
+    migrated_session.add(sangat)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    migrated_session.add(sevadar)
+    migrated_session.flush()
+    migrated_session.add(SevadarLanguage(sevadar_id=sevadar.id, language_id=language.id))
+    migrated_session.commit()
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    languages = next(group for group in preflight.groups if group.key == "languages")
+    assert languages.details[0]["language"] == "Label Language"
+    assert "language_id" not in languages.details[0]
 
 
 def test_scrubbed_card_batch_is_explicitly_invalidated(migrated_session: Session) -> None:

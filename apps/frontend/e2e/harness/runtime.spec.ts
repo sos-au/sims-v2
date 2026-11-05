@@ -22,6 +22,7 @@ interface FamilyMemberResponse {
 
 interface FamilyResponse {
   id: string;
+  human_ref: string | null;
   suburb: string | null;
   sangats: FamilyMemberResponse[];
 }
@@ -160,7 +161,7 @@ harness.describe("generic browser runtime harness", () => {
       await page.locator(".content").click({ position: { x: 12, y: 110 } });
       await expect(switchCentreLabel).toBeHidden();
       await expect(
-        page.getByRole("link", { name: "Add sangat person" }),
+        page.getByRole("link", { name: "Add Sangat Person" }),
       ).toBeVisible();
       await expect(
         page.locator(".sidebar").getByRole("link", {
@@ -383,8 +384,12 @@ harness.describe("generic browser runtime harness", () => {
       const initialResponse = await initialFamiliesResponse;
       const initialFamilies =
         (await initialResponse.json()) as FamilyResponse[];
-      const family = initialFamilies.find((item) => item.sangats.length > 0);
-      if (!family) throw new Error("Seeded runtime has no family member");
+      const family = initialFamilies.find(
+        (item) => item.sangats.length > 0 && item.human_ref,
+      );
+      if (!family?.human_ref)
+        throw new Error("Seeded runtime has no referenced family member");
+      const familyRef = family.human_ref;
       const member = family.sangats[0];
       const searchTerm = member.last_name || member.first_name;
       if (!searchTerm) throw new Error("Seeded family member has no name");
@@ -415,11 +420,13 @@ harness.describe("generic browser runtime harness", () => {
             ),
         ),
       ).toBe(true);
-      const familySelect = page.getByLabel("Family selection", { exact: true });
-      await familySelect.selectOption(family.id);
-      await expect(familySelect).toHaveValue(family.id);
-      await expect(familySearch).toHaveValue("");
-      await expect(familySelect).toHaveValue(family.id);
+      await page.getByRole("option").filter({ hasText: familyRef }).click();
+      await expect(familySearch).toHaveValue(
+        new RegExp(escapeRegExp(familyRef)),
+      );
+      await expect(
+        page.getByText("Suburb comes from the selected family."),
+      ).toBeVisible();
 
       await page.route("**/api/v1/sangat", async (route) => {
         if (route.request().method() !== "POST") {
@@ -439,8 +446,9 @@ harness.describe("generic browser runtime harness", () => {
       );
       await page.getByLabel("First name").fill("New");
       await page.getByLabel("Family name").fill("Person");
+      await page.getByLabel(/^Title/).selectOption("MS");
       await page.getByLabel("Gender").selectOption("FEMALE");
-      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByRole("button", { name: "Create Sangat Person" }).click();
       const payload = (await createRequest).postDataJSON() as {
         family_id?: string;
       };
@@ -471,16 +479,17 @@ harness.describe("generic browser runtime harness", () => {
       await expect(
         page.getByRole("heading", { name: "Add sangat person" }),
       ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Retry lookup" }),
-      ).toBeVisible();
+      await page.getByLabel("Find existing family").click();
+      await expect(page.getByText("Could not load families.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
       await page.getByLabel("First name").fill("Lookup");
       await page.getByLabel("Family name").fill("Person");
+      await page.getByLabel(/^Title/).selectOption("MS");
       await page.getByLabel("Gender").selectOption("FEMALE");
       // The suburb picker is a state-scoped dropdown fed by the seeded
       // catalogue, so take whichever option the active centre's state offers
       // rather than naming one.
-      const suburb = page.getByLabel("Select a suburb");
+      const suburb = page.getByLabel("Suburb for new one-person household");
       await expect(suburb).toBeEnabled();
       const firstSuburb = await suburb
         .locator('option:not([value=""])')
@@ -488,7 +497,9 @@ harness.describe("generic browser runtime harness", () => {
         .getAttribute("value");
       expect(firstSuburb).toBeTruthy();
       await suburb.selectOption(firstSuburb as string);
-      await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+      await expect(
+        page.getByRole("button", { name: "Create Sangat Person" }),
+      ).toBeEnabled();
     },
   );
 
