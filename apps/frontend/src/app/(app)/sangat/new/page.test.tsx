@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,22 @@ import AddSangatPage from "./page";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  families: [] as unknown[],
 }));
+
+const NEW_FAMILY_SUBURB = "Suburb for new one-person household";
+
+const craigieburnFamily = {
+  id: "family-2",
+  centre_id: "centre-1",
+  suburb: "Craigieburn",
+  sangat_count: 2,
+  sevadar_count: 0,
+  human_ref: "FAM-HBA-000002",
+  sangats: [
+    { id: "s-2", first_name: "Ravi", last_name: "Patel", is_sevadar: false },
+  ],
+};
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -26,7 +41,7 @@ vi.mock("@/components/centre-context", () => ({
 vi.mock("@/lib/sangat-api", () => ({
   useCreateSangat: () => ({ mutate: mocks.create, isPending: false }),
   useFamilies: () => ({
-    data: [],
+    data: mocks.families,
     isFetching: false,
     isError: false,
     refetch: vi.fn(),
@@ -49,7 +64,10 @@ vi.mock("@/components/suburb-input", () => ({
 }));
 
 afterEach(() => cleanup());
-beforeEach(() => mocks.create.mockReset());
+beforeEach(() => {
+  mocks.create.mockReset();
+  mocks.families = [];
+});
 
 describe("Sangat creation form", () => {
   it("offers phone-tree form upload but no member photo upload", () => {
@@ -86,16 +104,13 @@ describe("Sangat creation form", () => {
       </QueryClientProvider>,
     );
 
-    const save = screen.getByRole("button", { name: "Save" });
+    const save = screen.getByRole("button", { name: "Create Sangat Person" });
     expect(save).toBeDisabled();
     const firstName = screen
       .getByText("First name")
       .closest("label")
       ?.querySelector("input");
-    const suburb = screen
-      .getByText("Suburb")
-      .closest("label")
-      ?.querySelector("input");
+    const suburb = screen.getByPlaceholderText(NEW_FAMILY_SUBURB);
     expect(firstName).not.toBeNull();
     expect(suburb).not.toBeNull();
     const lastName = screen
@@ -105,6 +120,8 @@ describe("Sangat creation form", () => {
     expect(lastName).not.toBeNull();
     await user.type(firstName as HTMLInputElement, "Amar");
     await user.type(lastName as HTMLInputElement, "Singh");
+    await user.type(screen.getByLabelText("Preferred name"), "Amu");
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
     await user.type(suburb as HTMLInputElement, "Beas");
     expect(save).toBeEnabled();
@@ -114,6 +131,8 @@ describe("Sangat creation form", () => {
       expect.objectContaining({
         first_name: "Amar",
         last_name: "Singh",
+        preferred_name: "Amu",
+        title: "MR",
         gender: "MALE",
         family: { suburb: "Beas" },
       }),
@@ -146,11 +165,9 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Singh",
     );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
-    await user.type(
-      screen.getByText("Suburb").closest("label")!.querySelector("input")!,
-      "Beas",
-    );
+    await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
     await user.click(
       screen.getByRole("checkbox", { name: /add to seva waitlist/i }),
     );
@@ -162,7 +179,9 @@ describe("Sangat creation form", () => {
     expect(
       screen.getByLabelText(/Current occupation/).closest("label"),
     ).toHaveTextContent("*");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    ).toBeDisabled();
 
     await user.selectOptions(screen.getByLabelText(/Birth year/), "1990");
     await user.type(
@@ -172,8 +191,12 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Engineer",
     );
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    ).toBeEnabled();
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -213,6 +236,124 @@ describe("Sangat creation form", () => {
     ).toBeInTheDocument();
   });
 
+  it("labels the join-family and new-family choices in order", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    const joinLabel = screen.getByText("Join an existing family");
+    const search = screen.getByRole("combobox", {
+      name: "Find existing family",
+    });
+    const newLabel = screen.getByText(
+      "Or select a suburb to assign this sangat member to a new family.",
+    );
+    const suburb = screen.getByPlaceholderText(NEW_FAMILY_SUBURB);
+
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(joinLabel.compareDocumentPosition(search) & follows).toBeTruthy();
+    expect(search.compareDocumentPosition(newLabel) & follows).toBeTruthy();
+    expect(newLabel.compareDocumentPosition(suburb) & follows).toBeTruthy();
+    expect(screen.queryByLabelText("Family selection")).toBeNull();
+  });
+
+  it("joins an existing family picked from the search", async () => {
+    mocks.families = [craigieburnFamily];
+    const user = userEvent.setup({ delay: null });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    await user.type(
+      screen
+        .getByText(/^First name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Amar",
+    );
+    await user.type(
+      screen
+        .getByText(/^Family name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Singh",
+    );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
+    await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
+    await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
+    await user.click(
+      screen.getByRole("combobox", { name: "Find existing family" }),
+    );
+    // Role queries on the open listbox trip a jsdom computed-style bug.
+    fireEvent.mouseDown(screen.getByText(/Ravi Patel · Craigieburn/));
+
+    expect(screen.getByPlaceholderText(NEW_FAMILY_SUBURB)).toHaveValue("");
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
+
+    const body = mocks.create.mock.calls[0][0];
+    expect(body.family_id).toBe("family-2");
+    expect(body.family).toBeUndefined();
+  }, 15_000);
+
+  it("switches back to a new family when a suburb is entered", async () => {
+    mocks.families = [craigieburnFamily];
+    const user = userEvent.setup({ delay: null });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    await user.type(
+      screen
+        .getByText(/^First name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Amar",
+    );
+    await user.type(
+      screen
+        .getByText(/^Family name/)
+        .closest("label")!
+        .querySelector("input")!,
+      "Singh",
+    );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
+    await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
+    await user.click(
+      screen.getByRole("combobox", { name: "Find existing family" }),
+    );
+    // Role queries on the open listbox trip a jsdom computed-style bug.
+    fireEvent.mouseDown(screen.getByText(/Ravi Patel · Craigieburn/));
+    await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
+
+    expect(
+      screen.getByRole("combobox", { name: "Find existing family" }),
+    ).toHaveValue("");
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
+    );
+
+    const body = mocks.create.mock.calls[0][0];
+    expect(body.family).toEqual({ suburb: "Beas" });
+    expect(body.family_id).toBeUndefined();
+  }, 15_000);
+
   it("creates the person in the active centre, with no centre control", async () => {
     const user = userEvent.setup({ delay: null });
     const queryClient = new QueryClient({
@@ -243,12 +384,12 @@ describe("Sangat creation form", () => {
         .querySelector("input")!,
       "Singh",
     );
+    await user.selectOptions(screen.getByLabelText(/^Title/), "MR");
     await user.selectOptions(screen.getByLabelText(/^Gender/), "MALE");
-    await user.type(
-      screen.getByText("Suburb").closest("label")!.querySelector("input")!,
-      "Beas",
+    await user.type(screen.getByPlaceholderText(NEW_FAMILY_SUBURB), "Beas");
+    await user.click(
+      screen.getByRole("button", { name: "Create Sangat Person" }),
     );
-    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ centre_id: "centre-1" }),

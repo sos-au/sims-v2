@@ -29,6 +29,22 @@ type Props = {
   onComplete?: () => void;
 };
 
+function humanise(code: string) {
+  const words = code.toLowerCase().replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// Record IDs are UUIDs that mean nothing to an operator, so they are left out;
+// the backend already swaps foreign keys for names.
+function describeDetail(detail: Record<string, unknown>) {
+  return Object.entries(detail)
+    .filter(
+      ([key, value]) => key !== "id" && !key.endsWith("_id") && value != null,
+    )
+    .map(([key, value]) => `${humanise(key)}: ${String(value)}`)
+    .join(" — ");
+}
+
 export function PersonDeleteDialog(props: Props) {
   const resetKey = `${props.open ? "open" : "closed"}:${props.type}:${props.personId}`;
   return <PersonDeleteDialogContent key={resetKey} {...props} />;
@@ -136,14 +152,12 @@ function PersonDeleteDialogContent({
                 {data.groups.map((group) => (
                   <details key={group.key}>
                     <summary>
-                      {group.key}: {group.count}
+                      {humanise(group.key)}: {group.count}
                     </summary>
                     {group.details.length > 0 && (
                       <ul>
                         {group.details.map((detail, index) => (
-                          <li key={index}>
-                            {Object.values(detail).join(" — ")}
-                          </li>
+                          <li key={index}>{describeDetail(detail)}</li>
                         ))}
                       </ul>
                     )}
@@ -160,10 +174,10 @@ function PersonDeleteDialogContent({
               ))}
               {data.review_request_id && (
                 <p className="task8-dialog-status" role="status">
-                  Duplicate review {data.review_request_id}:{" "}
-                  {data.review_request_status || "pending"}
+                  Duplicate review:{" "}
+                  {humanise(data.review_request_status || "pending")}
                   {data.review_request_action
-                    ? ` (${data.review_request_action})`
+                    ? ` (${humanise(data.review_request_action)})`
                     : ""}
                 </p>
               )}
@@ -272,7 +286,7 @@ function PersonDeleteDialogContent({
         <DialogFooter className="task8-dialog-footer">
           {operationId && (
             <p className="task8-dialog-status" role="status">
-              Operation {operationId} is pending physical purge.
+              Deletion is pending physical purge.
             </p>
           )}
           {(deletion.error || retry.error) && (
