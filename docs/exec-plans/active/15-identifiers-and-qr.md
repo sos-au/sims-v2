@@ -45,7 +45,9 @@ As at 2026-08-05, branch implementation includes:
   recording server-owned `QR` / `CARD_SCAN` attendance, with open-session replay
   protection.
 - Existing issue/regenerate/revert routes return raw tokens only on issuance; GET
-  responses do not retrieve stored bearer tokens.
+  responses do not retrieve stored bearer tokens. Changed by Decision 040
+  (2026-11-09): no route returns a raw token; the register entry shows the printed QR
+  image from the print batch.
 
 Local evidence: focused backend QR/provenance/authorisation tests, Ruff, formatting,
 API contract and frontend contract/type/lint/test checks pass. Independent QA,

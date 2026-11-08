@@ -20,18 +20,19 @@ access.
   with known UX issues.
 - Implemented today: authenticated centre-scoped access for member profile-photo
   files and sevadar documents.
-- Implemented today (Plan 08 Package 2a / Decision 021 first schema slice):
-  physical ID-card register (`id_card` + `id_card_event`) with issue, expiry,
-  status transitions, distribution/handover and replace; centre-scoped register
-  UI and sevadar ID & QR live status (PAR-014). Validity is derived from status
-  (one live card per sevadar via `active_key`); `PRINTED` is an explicit operator
-  action.
+- Implemented today (Plan 08 Package 2a / Decision 021 first schema slice, changed by
+  Decision 040): physical ID-card register (`id_card` + `id_card_event`) with status
+  changes and handover; centre-scoped register UI and the sevadar ID and QR section
+  (PAR-014). Validity is derived from status (one live card per sevadar via
+  `active_key`); `PRINTED` is an explicit operator action. The manual issue step and
+  the replace route are gone: Decision 040 below is implemented.
 - Implemented today (Plan 08 Package 2b-paper / PAR-015): **Paper Print (PDF)** —
   A4 multi-card output uses approved centre-scoped templates, the canonical 4:5
   headshot derivative, opaque QR data, centre return address and configurable
-  SOS label. Render issues DRAFT cards, streams the PDF, records
-  `id_card_batch` / items + checksum, and does **not** mark `PRINTED`. UI:
-  `/id-cards/print`; template versions use centre-scoped
+  SOS label. Render uses each sevadar's current card row (a QR code is issued only
+  when the card has none), streams the PDF, records `id_card_batch` / items +
+  checksum, and does **not** mark `PRINTED`. UI: the ID Cards screen (`/id-cards`);
+  template versions use centre-scoped
   `GET/POST /id-cards/templates` plus separate approval.
   Migration `0067_id_card_paper_print` plus template migration `0087`.
 - Implemented today (Plan 08 Package 2b-badgy / PAR-015): **Badgy Print (XLSX)**
@@ -39,15 +40,15 @@ access.
   derivatives, checksum manifest and extraction instructions. The archive binds
   each image to its batch item and template version; `Image1` never contains a
   server media path. Paper and Badgy can reuse one persisted batch snapshot.
-  UI: `/id-cards/print`.
+  UI: the ID Cards screen (`/id-cards`).
 - Still specified but not implemented: explicit print-result attempts,
   distribution manifests, and dual-format shared preflight polish (follow-on
   remainder of PAR-015 / Package 2b):
   - Sample columns `Text1`, `Text2`, `Image1`, `Barcode1`, `Text3`, `Text5`,
     `Text4` (evidence: `20260414_cards-to-be-printed_07-reprint.xlsx`). Map
     `Image1` to Decision 021 package-local paths, not legacy UNC paths.
-  Lost/damaged cards re-enter the print filter only after revoke/void/replace
-  on the physical register (Package 2a).
+  A lost or damaged card gets a new card through "Reset QR code" or "Issue new
+  card" (Decision 040).
 - PVC attendance gates, request queues, temporary-card fulfilment and calibrated
   duplex/A3 profiles are **not** Spec 05 parity; they remain Spec 23 / Plan 22
   after Decision 027 is Accepted.
@@ -74,14 +75,14 @@ access.
     `SVD-{number}-{typecode}-v{NN}.{ext}` on single-file download — Package 3.
     Document/certificate bulk zip export deferred (Product 2026-08-07).
 
-## Target Behaviour: Canonical Card ID and Card Lifecycle
+## Canonical Card ID and Card Lifecycle (implemented)
 
 Owner: [Decision 040](../decisions/040-canonical-card-id-and-card-lifecycle.md),
-accepted 2026-11-08 on owner approval. Delivery: [Plan 32](../exec-plans/active/32-canonical-card-id.md).
-None of this is implemented until Plan 32 records evidence. Until then the
-"Implemented today" items above stay true, including the manual "Issue ID card"
-step and the separate `/id-cards/print` page. Where Decision 040 differs from them,
-Decision 040 governs the target.
+accepted 2026-11-08 on owner approval, with the owner's later rulings recorded in its
+amendment log. Delivery: [Plan 32](../exec-plans/active/32-canonical-card-id.md),
+which records the evidence. Implemented on the `feat/canonical-card-id` branch: the
+manual "Issue ID card" step and the separate `/id-cards/print` page are gone. Where
+Decision 040 differs from older text in this spec, Decision 040 governs.
 
 - Card ID: the backend makes it with the profile in every create path except hosted
   guests. v1 sevadars use state prefix plus v1 number. New sevadars use state prefix
@@ -100,11 +101,22 @@ Decision 040 governs the target.
   or reprint, same or new code, and a required reason for a reprint. Only Active
   sevadars can be printed. The ID Cards screen has a multi-choice card-status filter
   with no default and selection across pages. `/id-cards/print` is removed.
+- The first print of a card made by a QR reset or "Issue new card" counts as a
+  reprint, but SIMS records the reset or new-card reason itself and does not ask.
 - QR reset needs a reason (Card damaged and returned, Card lost, or Other with text).
-  "Undo QR reset" is always allowed and asks for confirmation when the new card was
-  already printed or given out.
-- Revoke needs a reason. The profile then offers "Reinstate card" (only while no newer
-  row exists) and "Issue new card".
+  It is not offered while the card is Revoked or Returned. "Undo QR reset" is always
+  allowed and asks for confirmation when the new card was already printed or given
+  out. The Cancelled row an undo leaves is never shown as the current card.
+- Revoke needs a reason and works only on a current card. The profile then offers
+  "Reinstate card" (only while no newer row exists) and "Issue new card"; both need
+  an Active sevadar.
+- Buttons and messages: an action the user may do is always shown; when it is
+  blocked, it is greyed and a click shows the server's reason. Every refusal says what
+  failed, why (naming the sevadar and card ID) and how to fix it, with no internal
+  words. The browser never receives a raw QR code.
+- Dates: every screen and export shows dates in the database centre's time zone in
+  written-month form ("02 Aug 2026, 02:14 pm"). Exports have readable `# Generated`
+  and `# Filters` lines and plain status words.
 - Scan messages carry no personal data. Revoked: "Card revoked. Please see the admin
   office for details." Replaced: "This card has been replaced and is no longer active.
   Please return it to the admin office."

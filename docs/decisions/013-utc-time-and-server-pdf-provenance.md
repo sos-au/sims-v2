@@ -128,3 +128,9 @@ generated artefacts.
 - Stream tests prove `stream_expires_at` is within the approved maximum from
   `generated_at`, successful streamed output has a checksum, and expired streams
   cannot be replayed.
+
+## Amendment Log
+
+| Date | Change | Source |
+|---|---|---|
+| 2026-11-09 | Storage stays UTC. Display rule added: every date and time on every screen and in every export shows the database centre's time zone in written-month form, exports carry readable `# Generated` and `# Filters` lines and no UTC ISO stamps, and machine data (API JSON, audit JSON, manifests, `X-*` headers) stays ISO/UTC. The full rule is [Decision 040](040-canonical-card-id-and-card-lifecycle.md) rulings 21d and 21e. | Owner rulings 50-53, 2026-11-09. |

@@ -21,26 +21,51 @@ permission.
 
 ## Progress
 
-- [x] Decision 040 accepted; Spec 05 updated.
-- [ ] Permissions: new codes, role grants, `qr_credential.write` deleted.
-- [ ] `sevadar.card_id` and its generator in every create path.
-- [ ] A Not printed card row with every profile; "Issue ID card" removed.
-- [ ] Every screen, export and report reads `sevadar.card_id`.
-- [ ] Old card ID storage removed (`simsv1_card_id`, `id_card.card_code`, alias rows).
-- [ ] QR value column renamed to `id_qr_code`.
-- [ ] v1 QR codes reprinted as they are.
-- [ ] Card statuses and "Mark printed" with format and reprint reason.
-- [ ] QR reset with a reason, and undo with confirmation.
-- [ ] Revoke, reinstate and "Issue new card"; old routes deleted.
-- [ ] Scan messages for revoked and replaced codes.
-- [ ] Card history endpoint.
-- [ ] API contract and frontend API client.
-- [ ] Profile ID and QR section.
-- [ ] ID Cards screen; `/id-cards/print` removed.
-- [ ] Register entry page and scan message.
-- [ ] Final review, full local gate and delivery.
+Each line gives the task, its outcome and its commits on `feat/canonical-card-id`.
 
-Update each checkpoint. Unchecked till evidence exist.
+- [x] Task 1: Decision 040 accepted; Spec 05 updated (`3a86bac8..83d5510f`).
+- [x] Task 2: permissions: new codes, role grants, `qr_credential.write` deleted
+  (`5e572abc..e3c38d19`).
+- [x] Task 3: `sevadar.card_id` and its generator in every create path
+  (`e3c38d19..f16df588`).
+- [x] Task 4: a Not printed card row with every profile; "Issue ID card" removed
+  (`f16df588..a5b3525a`).
+- [x] Task 5: every screen, export and report reads `sevadar.card_id`
+  (`a5b3525a..0190af78`).
+- [x] Task 6: old card ID storage removed (`simsv1_card_id`, `id_card.card_code`,
+  alias rows) (`0190af78..a4baa642`).
+- [x] Task 7: QR value column renamed to `id_qr_code` (`a4baa642..05678572`).
+- [x] Task 8: v1 QR codes reprinted as they are (`05678572..0e58232f`).
+- [x] Task 8b: migration 0141 made SQLite only, on the owner's scope ruling
+  (`a83e1ebd..f2280359`).
+- [x] Task 9: card statuses and "Mark printed" with format and reprint reason
+  (`0e58232f..a83e1ebd`).
+- [x] Task 9b: plain, complete refusal messages in the card and QR workflows
+  (`f2280359..7b1eb97b`).
+- [x] Task 10: QR reset with a reason, and undo with confirmation
+  (`7b1eb97b..fdc678cb`).
+- [x] Task 11: revoke, reinstate and "Issue new card"; old routes deleted
+  (`fdc678cb..40c14fb8`).
+- [x] Task 12: scan messages for revoked and replaced codes (`40c14fb8..5bb86634`).
+- [x] Task 13: card history endpoint with the reset and undo reasons
+  (`5bb86634..860ac0a1`).
+- [x] Task 14: API contract and frontend API client (`860ac0a1..a73fe781`).
+- [x] Task 15: profile ID and QR section (`a73fe781..5297b816`).
+- [x] Task 16a: download format and reprint flag on card rows (`5297b816..bc81d303`).
+- [x] Task 16b: written-month dates restored (`bc81d303..5f5328b2`).
+- [x] Task 16c: server dates and exports in the database centre's zone
+  (`5f5328b2..5703439c`).
+- [x] Task 16d: screens in the database centre's zone (`5703439c..9acc0e9a`).
+- [x] Task 16: ID Cards screen; `/id-cards/print` removed (`9acc0e9a..4ba97259`).
+- [x] Task 17: register entry page and scan message (`4ba97259..4c819e64`).
+- [x] Final whole-branch review (2026-11-09): ready with fixes; 8 important and 9
+  minor findings, 6 parked items to fix now.
+- [x] Final fix wave (`4c819e64..` branch head): every finding fixed, plus owner
+  ruling 56. See Final Evidence.
+- [ ] Full delivery gate (Docker build, browser harness, npm audit), push and pull
+  request.
+
+Tick a checkpoint only when its evidence exists.
 
 ## Decision Log
 
@@ -48,6 +73,15 @@ Update each checkpoint. Unchecked till evidence exist.
 |---|---|---|---|
 | 2026-11-08 | One migration, `0141_canonical_card_id`, is built up across the tasks. | It stays unpublished until the single push, so one revision is safe. | Each task that changes a table extends `upgrade()` and `downgrade()`. |
 | 2026-11-08 | Group A sevadars keep an empty card ID. | The Melbourne data fix is a separate local task outside the repository. | The lead asks the owner before touching that database. |
+| 2026-11-08 | SQLite is the only database in scope. | Owner ruling: the current deployment is SQLite. | No MySQL code, branches or tests in this change (Task 8b). |
+| 2026-11-08 | Every refusal follows one message standard and the screens show it word for word. | Owner: messages must say what failed, why and how to fix it, with no internal words. | Task 9b and later tasks; Decision 040 ruling 21a. |
+| 2026-11-08 | Reinstate and "Issue new card" need an Active sevadar; revoke works in any status. Reinstate needs the card's own retired code and no other working code; "Issue new card" first turns off any leftover code. | Owner rulings 32, 34, 35 and 37. | Decision 040 rulings 19 and 20. |
+| 2026-11-08 | Buttons the user may use are always shown; a blocked one is greyed and shows the server's reason on click. | Owner ruling 39. | Card rows and history carry the blocked reasons (Decision 040 ruling 21b). |
+| 2026-11-08 | Typed reasons go into audit rows; QR codes may appear in audit values but nothing adds them. | Owner rulings 38 and 40 narrow the spec's personal-data anti-goal. | Decision 040 ruling 21c. |
+| 2026-11-09 | Written-month dates and the database centre's time zone on every screen and export; readable `# Generated` and `# Filters` export lines; machine data stays ISO/UTC. | Owner rulings 49-53. | Tasks 16b-16d; Decision 040 rulings 21d and 21e; Decision 013 amendment. |
+| 2026-11-09 | Bulk "Given to sevadar" and bulk "Revoke card" stay on the ID Cards screen. | Owner ruling 54: they were removed by mistake. | Restored in Task 16. |
+| 2026-11-09 | One final fix wave fixes every review finding. | Owner ruling 55. | Fix commits after `4c819e64`. |
+| 2026-11-09 | The first print of a card made by a QR reset or "Issue new card" records the reason from that event and does not ask. | Owner ruling 56. | `auto_reprint_reason` on card rows; Decision 040 ruling 13. |
 
 ## Non-goals
 
@@ -91,11 +125,39 @@ Decision 027 request workflow; kiosk hardware; removing the legacy migration scr
 
 ## Recovery
 
-The downgrade restores structure and the values it can (`simsv1_card_id` for v1 rows,
-`id_card.card_code` from `card_id`). Deleted alias rows are not restored. The previous
-version works without them because it calculates the card ID.
+The upgrade and the downgrade each run in one SQLite transaction, so a failure leaves
+the database as it was, with its triggers. The downgrade restores structure and the
+values it can (`simsv1_card_id` for v1 rows, `id_card.card_code` from `card_id`). It
+deletes only untouched Not printed rows from the upgrade and keeps every used row and
+its history. Deleted alias rows are not restored. The previous version works without
+them because it calculates the card ID.
 
 ## Final Evidence
 
-Not started. To be completed at handoff with delivered behaviour, the exact commands
-and results, QA disposition, residual risk, any skipped checks and follow-up work.
+Local evidence after the final fix wave (2026-11-09, branch head before the docs
+commit `a43824d2`). The delivery gate (Docker build, browser harness, npm audit,
+push and pull request) is still open.
+
+- Delivered behaviour: Decision 040 and its amendment log, Spec 05 "Canonical Card ID
+  and Card Lifecycle (implemented)".
+- Backend, in `apps/backend`:
+  `PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest`: 1911 passed,
+  no failures, no skips. Migration-marked tests: 264 passed. `ruff check .`: all
+  checks passed. `ruff format --check .`: 561 files already formatted. `mypy app`: no
+  issues in 518 source files.
+- From the repository root: `verify_api_contract.py`: PASS. `validate_schema_refs.py`:
+  PASS. `validate_docs.py docs`: PASS.
+- Frontend, in `apps/frontend`: `typecheck` clean; `lint` 0 errors and 0 warnings;
+  `format` clean; unit tests 122 passed (15 files); component tests 327 passed (53
+  files); `build` passed; `contract:check` passed.
+- Review: the final whole-branch review found no critical issue. The fix wave fixed
+  all 8 important and 9 minor findings and the 6 parked items, except the second guard
+  of finding I2: revoking only the card's linked code could leave a SIMS v1 code
+  working, so revoke still turns off every working code of the sevadar, and revoke is
+  now allowed only from a current status.
+- Residual risk: group A sevadars have no card ID until the Melbourne local fix;
+  centre moves are out of scope; Alembic records the version just after 0141 commits,
+  the same short window as other autocommit-block migrations.
+- Follow-up: the app-wide message PR (shared "Requires permission" text), removal of
+  `migrate_legacy.py` and `migrate_attendance.py`, hosted guests, and the owner's
+  choice of a home for the display rule (Decision 013 or ExecPlan 26).

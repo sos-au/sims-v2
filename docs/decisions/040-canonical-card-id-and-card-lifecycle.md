@@ -75,6 +75,9 @@ means the previous Django system.
     - Returned (the QR code is already off) and Revoked offer only "Issue new card",
       because old records lack what "Reinstate" needs. The database changes touch no QR
       code.
+    - A Returned row cannot be revoked. Revoke is allowed only from a current status
+      (Not printed, Printed, Given to sevadar, old Damaged), so it can never turn off
+      the code of a newer card.
 
 ### Printing
 
@@ -91,6 +94,14 @@ means the previous Django system.
     - for a reprint, a required reason: Damaged, or Other with a text box. When several
       rows are marked together, one reason is chosen once and applies to every reprint
       in the selection. First prints need no reason.
+    - the first print of a card made by a QR reset or "Issue new card" is a reprint,
+      but SIMS records its reason from the event that made the card, and the operator
+      is not asked (owner ruling 56). A reset for "Card damaged and returned" records
+      Damaged with the text "Card damaged and returned"; "Card lost" records Other
+      with "Card lost"; "Other" records Other with the typed reset text; "Issue new
+      card" records Other with "New card issued: <typed reason>". Later prints of that
+      card need a reason as usual. Card rows show the text as `auto_reprint_reason`,
+      and the Mark printed popup says in one sentence that SIMS records that reason.
 14. Only Active sevadars can be printed. The ID Cards screen shows only the cards of
     Active sevadars. This is fixed in code, and the screen has no sevadar-status
     filter.
@@ -99,14 +110,19 @@ means the previous Django system.
     "Clear selection" at the top clears rows on all pages. Selection works across pages
     and clears after a successful print and on a centre change. The placeholder-photo
     flow is restored on this screen. Only current rows can be selected for print.
-    `/id-cards/print` is removed.
+    `/id-cards/print` is removed. The selection bar also offers "Mark printed",
+    "Given to sevadar" and "Revoke card" for the selected cards (bulk Given to sevadar
+    and Revoke card were restored by the owner). PDF and Badgy need one centre: with
+    "All centres" chosen they are greyed and say so.
 
 ### QR reset, undo, revoke, reinstate, new card
 
 16. QR reset needs `qr_credential.reset`. A popup asks why: "Card damaged and returned",
     "Card lost" or "Other" with a text box. The current row closes with that status, a
     new Not printed row starts with a new random code, and the old code shows the
-    replaced message at scan. A reset is not offered while the current card is Revoked.
+    replaced message at scan. A reset is not offered while the current card is Revoked
+    or Returned. It needs the live card row, or no card row at all (group A). The
+    Cancelled row that an undo leaves is never treated as the current card.
 17. Undo QR reset needs the same permission and is allowed at any time. It turns the
     previous code back on, reopens the previous row with its earlier status, and closes
     the newer row as Cancelled. If the newer card is already Printed or Given to
@@ -117,16 +133,64 @@ means the previous Django system.
 18. Revoke needs `id_cards.revoke` and a reason. The row closes as Revoked and its code
     is turned off. The profile shows a "Card revoked" flag with the reason, who and
     when, and two buttons: "Issue new card" and "Reinstate card".
-19. Reinstate needs the same permission and works only while no newer row exists. The
-    same code turns back on and the row returns to its earlier status.
-20. "Issue new card" needs the same permission. It starts a new Not printed row with
-    the same card ID and a new code.
+19. Reinstate needs the same permission and an Active sevadar. It works only when the
+    card is Revoked, no newer card and no live card exist, the revoke recorded a
+    current earlier status, the card's code was turned off by the revoke, and no other
+    code works. The same code turns back on and the row returns to its earlier status.
+20. "Issue new card" needs the same permission and an Active sevadar. It works from a
+    Revoked or Returned card with no newer card and no live card. It first turns off
+    any leftover working code, then starts a new Not printed row with the same card ID
+    and a new code. Revoke is allowed whatever the sevadar's status.
 21. Scan messages carry no personal data:
     - Revoked: "Card revoked. Please see the admin office for details."
     - Replaced by a reset, lost, damaged and returned, cancelled, or a v1 code that was
       replaced: "This card has been replaced and is no longer active. Please return it
       to the admin office."
     - Unknown code: unchanged.
+
+### Messages, buttons and personal data
+
+21a. Every refusal a user can see reads "<Action> cannot be completed because
+     <reason naming the sevadar and card ID>. <Fix step that says where>." It has no
+     internal words (status codes, permission codes, IDs, "credential", HTTP terms).
+     A bulk refusal lists each failing card (at most 10, then how many more) and says
+     no cards were changed. The screens show the server's text word for word and
+     never replace it with a generic "Try again". The two scan messages in ruling 21
+     stay as approved. A sevadar who has a card ID but no card row gets its own reason
+     on print: ask the system administrator to add the card record.
+21b. A card action button the user has permission for is always shown. When the
+     action is blocked, the button is greyed (`aria-disabled`, still focusable) and a
+     click shows the server's reason next to it without calling the server. Buttons
+     for actions without permission are hidden. Permission is checked at the card's
+     or the sevadar's centre. Card rows expose `can_reinstate`, `can_issue_new`,
+     `reinstate_blocked_reason`, `issue_new_blocked_reason`, `download_format`,
+     `printed_before` and `auto_reprint_reason`; the card history exposes
+     `reset_qr_blocked_reason` and `undo_qr_reset_blocked_reason`.
+21c. Personal data and QR codes (the narrowed rule; owner rulings 38 and 40):
+     - Scan messages and the card history API carry no QR code and no personal data
+       beyond the sevadar's own profile.
+     - Logs never hold a QR code. The upgrade log may name a sevadar (ruling 26).
+     - Typed reasons (revoke, reinstate, issue new card, QR reset Other, reprint
+       Other) go into the audit row through `redact_reason`. QR codes may appear in
+       audit values, but no code adds them.
+     - The browser never receives a raw QR code: create, registration and reset
+       return only the code's record ID. The entry page shows the printed QR image
+       from the print batch, including for a SIMS v1 card.
+
+### Dates and times
+
+21d. Every date and time on every screen and in every export uses the database
+     centre's time zone, never the selected or home centre's, the browser's or UTC.
+     Written-month format with a fixed English month table: "02 Aug 2026",
+     "2 August 2026", screens "02 Aug 2026, 02:14 pm", exports "02 Aug 2026 02:14 pm"
+     (no comma). Server "today" is the database centre's day. Dashboard months count
+     by the stored local business day.
+21e. Exports never contain UTC ISO stamps. Their header lines are a readable
+     `# Generated` time and a `# Filters` line with names, not IDs. File names use a
+     local sortable stamp. Card CSV rows use plain status and handover words. Machine
+     data stays ISO/UTC: API JSON, the audit JSON export and its frozen filter record,
+     the profile ZIP manifest, the hosted-guest handoff JSON and `X-*` headers. Input
+     forms keep the zone the server reads in.
 
 ### History on the profile
 
@@ -216,9 +280,20 @@ Migration `0141_canonical_card_id` (one revision, after `0140_comms_management`)
    new status and event values as plain strings.
 8. Seed the new permissions, copy role grants and update descriptions.
 
+The upgrade log names each sevadar who has a card ID but no card row (bounded), as
+no screen can add that row.
+
+Upgrade and downgrade each run in one SQLite transaction with foreign keys off, and
+refuse to finish if they add a row that points at a missing row. A failure leaves the
+database exactly as it was, with the append-only card event triggers in place.
+
 Downgrade restores structure and the values it can: `simsv1_card_id` for v1 rows and
-`id_card.card_code` from `card_id`. Deleted alias rows are not restored. The previous
-version still works without them, because it falls back to calculating the card ID.
+`id_card.card_code` from `card_id`. It deletes only the Not printed rows the upgrade
+made that nobody used since (no print, no link to another row, no event but the
+upgrade's own). Used rows stay and keep their history. If card codes then repeat
+within a centre, the old unique rule is left out and logged, and a later upgrade
+copes with that. Deleted alias rows are not restored. The previous version still works
+without them, because it falls back to calculating the card ID.
 
 ## Open Risks
 
@@ -236,16 +311,24 @@ version still works without them, because it falls back to calculating the card 
   no `99` fallback, every create path, concurrent clash returns 409).
 - Migration: `test_card_id_migration.py` (fill order, v1 value wins, duplicates and `99`
   left empty and logged, downgrade values, alias rows deleted).
+- Migration after use: `test_card_id_migration.py` (upgrade, reset, undo, revoke,
+  issue new and a print mark, then downgrade and upgrade again; a late failure leaves
+  the database at 0141 with its triggers; each sevadar without a card row is named).
 - Card rows: `test_initial_card.py` (a Not printed row with every profile, issue route
   gone, deletion not blocked).
 - QR column and v1 codes: `test_qr_credentials.py`, `test_qr_credential_migration.py`
   and `test_id_card_paper_print.py` (column is `id_qr_code`; a v1 code prints
   unchanged; a reprint reuses the code).
 - Printing: `test_card_print_marking.py` (format, reasons, bulk rules, closed rows
-  refused, filters).
+  refused, filters, the automatic reason after a reset or new card).
 - Reset and undo: `test_card_qr_reset.py` (reasons, closed statuses, undo with
-  confirmation, a second undo refused).
-- Revoke, reinstate, new card: `test_card_revoke_lifecycle.py`.
+  confirmation, a second undo refused, no raw code in the response).
+- Revoke, reinstate, new card: `test_card_revoke_lifecycle.py` (including a revoke
+  after an undone reset, and no revoke of a Returned row).
+- Messages: `test_card_refusal_messages.py`, `test_card_messages.py` and
+  `test_id_card_paper_print.py` (the standard, and the card ID without a card row).
+- Dates and exports: `test_display_time.py`, `test_filter_description.py` and
+  `test_id_card_list_export.py`.
 - Scan messages: `test_qr_credentials.py` and `test_qr_check_out.py` (exact copy, no
   personal data, unresolvable centre gives a plain 404).
 - History: `test_card_history.py` (counts, order, actor, imported v1 events).
@@ -257,3 +340,4 @@ version still works without them, because it falls back to calculating the card 
 | Date | Change | Source |
 |---|---|---|
 | 2026-11-08 | Accepted. Supersedes in part Decisions 006 (v1 QR codes on new prints), 020 (identifier source labels and card-number aliases) and 021 (card statuses and replacement). | Owner approval on 2026-11-08. |
+| 2026-11-09 | Records the owner's later decisions as shipped: the message standard, greyed buttons with the server's reason, the card rules for reinstate and new card, restored bulk actions, typed reasons in audit rows and the narrowed personal-data rule, the database centre time zone and written-month dates on every screen and export, readable export header lines, the automatic reprint reason after a reset or new card, revoke only from a current status, no raw QR code in the browser, and the atomic 0141 migration. | Owner rulings 32-56 on 2026-11-08 and 2026-11-09; final review fix wave. |
