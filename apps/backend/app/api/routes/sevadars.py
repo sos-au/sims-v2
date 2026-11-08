@@ -1511,7 +1511,7 @@ def export_sevadars_csv(
     "",
     response_model=SevdarRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def create_sevadar(
     *,
@@ -2453,7 +2453,7 @@ def update_sevadar(
 @router.post(
     "/{sevadar_id}/qr-code/regenerate",
     response_model=SevadarDetail,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.reset"))],
 )
 def regenerate_qr_code(
     *,
@@ -2495,7 +2495,7 @@ def regenerate_qr_code(
 @router.post(
     "/{sevadar_id}/qr-code/revert",
     response_model=SevadarDetail,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.reset"))],
 )
 def revert_qr_code(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
@@ -2524,7 +2524,7 @@ def revert_qr_code(
     "/register",
     response_model=SevadarDetail,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def register_sevadar(
     *,

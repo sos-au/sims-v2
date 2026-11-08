@@ -81,7 +81,7 @@ class IdCardExportFilters(BaseModel):
             "description": "Paper-print ID-card PDF",
         }
     },
-    dependencies=[Depends(require_permission("id_cards.write"))],
+    dependencies=[Depends(require_permission("id_cards.print.pdf"))],
 )
 def paper_print(
     *,
@@ -91,7 +91,7 @@ def paper_print(
     body: PaperPrintRequest,
 ) -> StreamingResponse:
     """Stream Paper Print (PDF) for new or unprinted register cards."""
-    allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
+    allowed_centre_ids_for_permission(access, "id_cards.print.pdf", body.centre_id)
     try:
         result = id_card_paper_print.render_paper_print(
             db,
@@ -148,7 +148,7 @@ def paper_print(
         413: {"description": "Selected photo data exceeds the batch limit"},
         422: {"description": "Invalid selection or missing approved template data"},
     },
-    dependencies=[Depends(require_permission("id_cards.write"))],
+    dependencies=[Depends(require_permission("id_cards.print.badgy"))],
 )
 def badgy_print(
     *,
@@ -158,7 +158,7 @@ def badgy_print(
     body: PaperPrintRequest,
 ) -> Response:
     """Download a Badgy workstation package without marking cards printed."""
-    allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
+    allowed_centre_ids_for_permission(access, "id_cards.print.badgy", body.centre_id)
     try:
         result = id_card_badgy.render_badgy_print(
             db,

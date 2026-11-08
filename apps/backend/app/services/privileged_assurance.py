@@ -35,7 +35,7 @@ PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
         "phone_tree.import",
         "sangat_attendance.export",
         "id_cards.export",
-        "qr_credential.write",
+        "qr_credential.reset",
     }
 )
 
