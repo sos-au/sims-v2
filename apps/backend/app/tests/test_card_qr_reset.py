@@ -14,6 +14,7 @@ from app.models.qr_credential import (
     QrCredentialStatus,
 )
 from app.models.sevadar import Sevadar
+from app.models.user import User
 from app.services.qr_credentials import issue_qr_credential
 from app.tests.card_helpers import make_sevadar_with_card
 from app.tests.test_id_cards_register import _make_centre as _register_centre
@@ -272,16 +273,65 @@ def test_second_undo_does_not_undo_an_earlier_reset(authz_client, session: Sessi
 
 
 def test_reset_after_undo_makes_brand_new_code(authz_client, session: Session) -> None:
-    _, sevadar, _, _ = _setup(authz_client, session, "QRA")
+    _, sevadar, old, old_cred = _setup(authz_client, session, "QRA")
     first = _reset(authz_client, sevadar).json()["qr_code"]
     _undo(authz_client, sevadar)
 
-    again = _reset(authz_client, sevadar)
+    again = _reset(authz_client, sevadar, "CARD_DAMAGED_RETURNED")
 
     assert again.status_code == 200, again.text
     assert again.json()["qr_code"] not in (first, None)
-    live = [row for row in _rows(session, sevadar) if row.active_key is not None]
+    rows = _rows(session, sevadar)
+    assert len(rows) == 3
+    live = [row for row in rows if row.active_key is not None]
     assert len(live) == 1 and live[0].status == IdCardStatus.DRAFT
+    session.expire_all()
+    restored = session.get(IdCard, old.id)
+    assert restored is not None
+    assert restored.status == IdCardStatus.DAMAGED_RETURNED
+    assert restored.replaced_by_id == live[0].id and live[0].replaces_id == old.id
+    assert live[0].qr_credential_id == again.json()["qr_credential_id"]
+    for card in (restored, live[0]):
+        events = session.exec(
+            select(IdCardEvent).where(
+                IdCardEvent.id_card_id == card.id,
+                IdCardEvent.event_type == IdCardEventType.QR_RESET,
+            )
+        ).all()
+        assert events and events[-1].qr_credential_id == live[0].qr_credential_id
+
+    assert _undo(authz_client, sevadar).status_code == 200
+    session.expire_all()
+    assert session.get(IdCard, old.id).active_key == sevadar.id  # type: ignore[union-attr]
+    assert _credential(session, old_cred.id).status == QrCredentialStatus.ACTIVE
+
+
+def test_undo_refused_when_a_later_code_sits_between(authz_client, session: Session) -> None:
+    centre, sevadar, _, _ = _setup(authz_client, session, "QRM")
+    _reset(authz_client, sevadar)
+    actor = session.exec(select(User).where(User.username == "reset-qrm")).one()
+    issue_qr_credential(session, sevadar_id=sevadar.id, centre_id=centre.id, actor_id=actor.id)
+    session.commit()
+
+    res = _undo(authz_client, sevadar)
+
+    assert res.status_code == 409, res.text
+    assert "nothing to undo" in res.json()["detail"]
+
+
+def test_undo_without_live_row_but_with_closed_rows_is_refused(
+    authz_client, session: Session
+) -> None:
+    _, sevadar, card, _ = _setup(authz_client, session, "QRL")
+    card.status = IdCardStatus.REVOKED
+    card.active_key = None
+    session.add(card)
+    session.commit()
+
+    res = _undo(authz_client, sevadar)
+
+    assert res.status_code == 409, res.text
+    assert "nothing to undo" in res.json()["detail"]
 
 
 def test_reset_without_card_changes_only_the_code(authz_client, session: Session) -> None:

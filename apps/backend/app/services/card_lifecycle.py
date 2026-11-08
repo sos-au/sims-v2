@@ -17,7 +17,7 @@ from app.models.id_card import (
     QrResetRequest,
     QrResetUndoRequest,
 )
-from app.models.qr_credential import QrCredential
+from app.models.qr_credential import QrCredential, QrCredentialStatus
 from app.services import audit_service
 from app.services.card_messages import CardSubject, refusal, status_label
 from app.services.id_cards import _append_event, _locked_card, card_subject
@@ -72,7 +72,9 @@ def _newest_card(db: Session, sevadar_id: str) -> IdCard | None:
     return db.exec(
         select(IdCard)
         .where(IdCard.sevadar_id == sevadar_id)
-        .order_by(col(IdCard.issued_at).desc())
+        .order_by(
+            col(IdCard.issued_at).desc(), col(IdCard.created_at).desc(), col(IdCard.id).desc()
+        )
         .limit(1)
         .with_for_update()
     ).first()
@@ -185,7 +187,8 @@ def reset_card_qr(
     newest = _newest_card(db, sevadar_id)
     if newest is not None:
         _refuse_closed_card(newest, subject)
-    if newest is None or newest.active_key is None:
+    live = _live_card(db, sevadar_id)
+    if live is None:
         return issue_qr_credential(
             db,
             sevadar_id=sevadar_id,
@@ -193,9 +196,9 @@ def reset_card_qr(
             actor_id=actor_id,
         )
     issued = issue_qr_credential(
-        db, sevadar_id=sevadar_id, centre_id=newest.centre_id, actor_id=actor_id
+        db, sevadar_id=sevadar_id, centre_id=live.centre_id, actor_id=actor_id
     )
-    _close_and_replace(db, live=newest, issued=issued, body=body, actor_id=actor_id)
+    _close_and_replace(db, live=live, issued=issued, body=body, actor_id=actor_id)
     return issued
 
 
@@ -265,7 +268,22 @@ def _undoable_previous(
     earlier = _status_before_reset(db, previous.id)
     if previous.replaced_by_id != live.id or earlier is None:
         raise _nothing_to_undo(subject)
+    _require_matching_codes(db, live, previous, subject)
     return previous, earlier
+
+
+def _require_matching_codes(
+    db: Session, live: IdCard, previous: IdCard, subject: CardSubject
+) -> None:
+    """The restore must bring back exactly the previous row's code."""
+    active = db.get(QrCredential, live.qr_credential_id) if live.qr_credential_id else None
+    if (
+        active is None
+        or active.status != QrCredentialStatus.ACTIVE
+        or active.replacement_for_id is None
+        or active.replacement_for_id != previous.qr_credential_id
+    ):
+        raise _nothing_to_undo(subject)
 
 
 def _reopen_previous(
@@ -313,6 +331,8 @@ def undo_card_qr_reset(
     subject = card_subject(db, sevadar_id)
     live = _live_card(db, sevadar_id)
     if live is None:
+        if _newest_card(db, sevadar_id) is not None:
+            raise _nothing_to_undo(subject)
         return _restore_code(db, sevadar_id=sevadar_id, actor_id=actor_id)
     previous, earlier = _undoable_previous(db, live, subject)
     _require_confirmation(live, subject, body)
