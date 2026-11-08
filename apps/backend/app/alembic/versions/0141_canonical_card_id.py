@@ -318,13 +318,6 @@ def _log_sevadars_without_card(bind: sa.Connection) -> None:
 
 @contextmanager
 def _events_mutable(bind: sa.Connection) -> Iterator[None]:
-    if bind.dialect.name == "mysql":
-        bind.execute(sa.text("SET @sims_allow_id_card_event_mutation = 1"))
-        try:
-            yield
-        finally:
-            bind.execute(sa.text("SET @sims_allow_id_card_event_mutation = NULL"))
-        return
     for name, _ in EVENT_TRIGGERS:
         bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{name}"'))
     try:
@@ -374,9 +367,6 @@ def _delete_draft_cards(bind: sa.Connection) -> None:
 @contextmanager
 def _sqlite_rebuild_guard(bind: sa.Connection) -> Iterator[None]:
     """Keep every trigger and the foreign keys intact while SQLite rebuilds a table."""
-    if bind.dialect.name != "sqlite":
-        yield
-        return
     photo = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
     triggers = bind.execute(
         sa.text(
