@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlmodel import Session
 
+from app.core.time import utc_now
 from app.models.centre import Centre
-from app.models.id_card import IdCard, IdCardEventSource
+from app.models.id_card import (
+    IdCard,
+    IdCardBatch,
+    IdCardBatchItem,
+    IdCardBatchStatus,
+    IdCardEvent,
+    IdCardEventSource,
+    IdCardEventType,
+    IdCardOutputFormat,
+)
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.card_ids import assign_card_id
@@ -55,3 +67,35 @@ def make_sevadar_with_card(
     session.add(sevadar)
     session.flush()
     return sevadar, give_card(session, sevadar, centre.id)
+
+
+def download_card(session: Session, card: IdCard, output_format: IdCardOutputFormat) -> None:
+    batch = IdCardBatch(
+        centre_id=card.centre_id,
+        batch_number=f"B-{card.id[:8]}-{output_format.value}-{utc_now().timestamp()}",
+        status=IdCardBatchStatus.OUTPUT_GENERATED,
+        output_format=output_format,
+        item_count=1,
+    )
+    session.add(batch)
+    session.flush()
+    session.add(
+        IdCardBatchItem(
+            batch_id=batch.id, card_id=card.id, sevadar_id=card.sevadar_id, print_order=1
+        )
+    )
+    session.commit()
+
+
+def v1_print(session: Session, card: IdCard) -> None:
+    """An imported v1 print event: no format and no QR credential on the event."""
+    session.add(
+        IdCardEvent(
+            id_card_id=card.id,
+            centre_id=card.centre_id,
+            event_type=IdCardEventType.MARKED_PRINTED,
+            source=IdCardEventSource.MIGRATION,
+            occurred_at=utc_now() - timedelta(days=30),
+        )
+    )
+    session.commit()

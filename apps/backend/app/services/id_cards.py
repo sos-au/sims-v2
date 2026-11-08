@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
 from app.core.sql import cast_text_expr, concat_expr
@@ -61,7 +61,6 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.RETURNED: frozenset({IdCardStatus.REVOKED}),
 }
-MAX_FACT_ROWS = 5000
 PRINT_EVENT_TYPES = (IdCardEventType.MARKED_PRINTED.value, IdCardEventType.REPRINTED.value)
 SET_PRINTED_FROM = frozenset({IdCardStatus.DRAFT, IdCardStatus.DAMAGED})
 FORMAT_FOR_OUTPUT: dict[IdCardOutputFormat, PrintFormat] = {
@@ -121,17 +120,33 @@ def print_facts_for(db: Session, cards: Sequence[IdCard]) -> PrintFacts:
         )
         .exists()
     )
-    downloads = db.exec(
-        select(IdCardBatchItem.card_id, IdCardBatch.output_format)
+    newest = (
+        select(
+            IdCardBatchItem.card_id.label("card_id"),
+            IdCardBatch.output_format.label("output_format"),
+            func.row_number()
+            .over(
+                partition_by=IdCardBatchItem.card_id,
+                order_by=(
+                    col(IdCardBatchItem.created_at).desc(),
+                    col(IdCardBatchItem.id).desc(),
+                ),
+            )
+            .label("position"),
+        )
         .join(IdCardBatch, col(IdCardBatchItem.batch_id) == col(IdCardBatch.id))
         .where(col(IdCardBatchItem.card_id).in_(card_ids), ~counted)
-        .order_by(col(IdCardBatchItem.created_at).desc(), col(IdCardBatchItem.id).desc())
-        .limit(MAX_FACT_ROWS)
+        .subquery()
+    )
+    downloads = db.exec(
+        select(newest.c.card_id, newest.c.output_format)
+        .where(newest.c.position == 1)
+        .limit(len(card_ids))
     ).all()
-    formats: dict[str, PrintFormat] = {}
-    for card_id, output_format in downloads:
-        if card_id not in formats:
-            formats[card_id] = FORMAT_FOR_OUTPUT[IdCardOutputFormat(output_format)]
+    formats = {
+        card_id: FORMAT_FOR_OUTPUT[IdCardOutputFormat(output_format)]
+        for card_id, output_format in downloads
+    }
     printed = db.exec(
         select(IdCard.sevadar_id)
         .join(IdCardEvent, col(IdCardEvent.id_card_id) == col(IdCard.id))
@@ -212,7 +227,11 @@ def _to_read(
         can_issue_new=buttons is not None and buttons.issue_new is None,
         reinstate_blocked_reason=reinstate_blocked,
         issue_new_blocked_reason=issue_blocked,
-        download_format=print_facts.download_formats.get(card.id),
+        download_format=(
+            print_facts.download_formats.get(card.id)
+            if _status(card.status) in LIVE_ID_CARD_STATUSES
+            else None
+        ),
         printed_before=card.sevadar_id in print_facts.printed_sevadars,
     )
 

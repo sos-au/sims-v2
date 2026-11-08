@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import timedelta
 
 import pytest
 from sqlmodel import Session, col, select
@@ -15,12 +14,7 @@ from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.id_card import (
     IdCard,
-    IdCardBatch,
-    IdCardBatchItem,
-    IdCardBatchStatus,
     IdCardEvent,
-    IdCardEventSource,
-    IdCardEventType,
     IdCardOutputFormat,
     IdCardStatus,
 )
@@ -30,7 +24,7 @@ from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.card_helpers import make_sevadar_with_card
+from app.tests.card_helpers import download_card, make_sevadar_with_card, v1_print
 
 API = "/api/v1/id-cards"
 LIVE = {"DRAFT", "PRINTED", "ACTIVE", "DAMAGED"}
@@ -90,38 +84,6 @@ def _with_qr(session: Session, card: IdCard, code: str = "qr-one") -> str:
     return credential.id
 
 
-def _download(session: Session, card: IdCard, output_format: IdCardOutputFormat) -> None:
-    batch = IdCardBatch(
-        centre_id=card.centre_id,
-        batch_number=f"B-{card.id[:8]}-{output_format.value}-{utc_now().timestamp()}",
-        status=IdCardBatchStatus.OUTPUT_GENERATED,
-        output_format=output_format,
-        item_count=1,
-    )
-    session.add(batch)
-    session.flush()
-    session.add(
-        IdCardBatchItem(
-            batch_id=batch.id, card_id=card.id, sevadar_id=card.sevadar_id, print_order=1
-        )
-    )
-    session.commit()
-
-
-def _v1_print(session: Session, card: IdCard) -> None:
-    """An imported v1 print event: no format and no QR credential on the event."""
-    session.add(
-        IdCardEvent(
-            id_card_id=card.id,
-            centre_id=card.centre_id,
-            event_type=IdCardEventType.MARKED_PRINTED,
-            source=IdCardEventSource.MIGRATION,
-            occurred_at=utc_now() - timedelta(days=30),
-        )
-    )
-    session.commit()
-
-
 def _set_status(session: Session, card: IdCard, value: str) -> None:
     card.status = IdCardStatus(value)
     card.active_key = card.sevadar_id if value in LIVE else None
@@ -165,7 +127,7 @@ def test_first_mark_records_printed_with_download_format(authz_client, session: 
     centre = _signed_in(authz_client, session, "PRA")
     _, card = make_sevadar_with_card(session, centre)
     qr_id = _with_qr(session, card)
-    _download(session, card, IdCardOutputFormat.PAPER_PDF)
+    download_card(session, card, IdCardOutputFormat.PAPER_PDF)
 
     res = _mark(authz_client, card.id)
 
@@ -209,7 +171,7 @@ def test_mark_without_download_records_unknown_format(authz_client, session: Ses
 def test_download_counts_only_once(authz_client, session: Session) -> None:
     centre = _signed_in(authz_client, session, "PRD")
     _, card = make_sevadar_with_card(session, centre)
-    _download(session, card, IdCardOutputFormat.PAPER_PDF)
+    download_card(session, card, IdCardOutputFormat.PAPER_PDF)
     assert _mark(authz_client, card.id).status_code == 200
 
     again = _mark(authz_client, card.id, reprint_reason_code="DAMAGED")
@@ -264,7 +226,7 @@ def test_reprint_records_same_qr_and_keeps_given_status(authz_client, session: S
         json={"to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
     )
     assert handover.status_code == 200, handover.text
-    _download(session, card, IdCardOutputFormat.BADGY_XLSX)
+    download_card(session, card, IdCardOutputFormat.BADGY_XLSX)
 
     res = _mark(authz_client, card.id, reprint_reason_code="DAMAGED")
 
@@ -282,7 +244,7 @@ def test_old_damaged_row_mark_printed_sets_printed(authz_client, session: Sessio
     _, card = make_sevadar_with_card(session, centre)
     qr_id = _with_qr(session, card)
     _set_status(session, card, "DAMAGED")
-    _v1_print(session, card)
+    v1_print(session, card)
 
     res = _mark(authz_client, card.id, print_format="BADGY", reprint_reason_code="DAMAGED")
 
@@ -299,7 +261,7 @@ def test_print_on_new_card_row_records_new_qr(authz_client, session: Session) ->
     centre = _signed_in(authz_client, session, "PRH")
     sevadar, old_card = make_sevadar_with_card(session, centre)
     _with_qr(session, old_card, "qr-old")
-    _v1_print(session, old_card)
+    v1_print(session, old_card)
     _set_status(session, old_card, "LOST")
     new_card = IdCard(
         centre_id=centre.id,
@@ -380,9 +342,9 @@ def test_bulk_one_reason_for_all_reprints_none_for_first_prints(
     _, again_b = make_sevadar_with_card(
         session, centre, first_name="AgainB", simsv1_sevadar_id=5103
     )
-    _download(session, first, IdCardOutputFormat.BADGY_XLSX)
-    _v1_print(session, again_a)
-    _v1_print(session, again_b)
+    download_card(session, first, IdCardOutputFormat.BADGY_XLSX)
+    v1_print(session, again_a)
+    v1_print(session, again_b)
     ids = [first.id, again_a.id, again_b.id]
 
     refused = _bulk_mark(authz_client, ids, print_format="PDF")
