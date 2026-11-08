@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
-from importlib import import_module
 
 import sqlalchemy as sa
 from alembic import op
@@ -349,12 +349,18 @@ def _events_mutable(bind: sa.Connection) -> Iterator[None]:
             )
 
 
-def _unprinted_cards(bind: sa.Connection, after_id: str) -> list[sa.Row]:
+def _untouched_draft_cards(bind: sa.Connection, after_id: str) -> list[sa.Row]:
+    """Not printed rows that nothing used since the upgrade: no print, no link, one event."""
     return list(
         bind.execute(
             sa.text(
-                "SELECT c.id, c.sevadar_id FROM id_card c WHERE c.id > :after AND NOT EXISTS ("
-                "SELECT 1 FROM id_card_batch_item b WHERE b.card_id = c.id) "
+                "SELECT c.id, c.sevadar_id FROM id_card c WHERE c.id > :after "
+                "AND c.status = 'DRAFT' AND c.replaces_id IS NULL AND c.replaced_by_id IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM id_card_batch_item b WHERE b.card_id = c.id) "
+                "AND NOT EXISTS (SELECT 1 FROM id_card o "
+                "WHERE o.replaces_id = c.id OR o.replaced_by_id = c.id) "
+                "AND NOT EXISTS (SELECT 1 FROM id_card_event e WHERE e.id_card_id = c.id "
+                "AND NOT (e.event_type = 'ISSUED' AND e.source = 'MIGRATION')) "
                 "ORDER BY c.id LIMIT :limit"
             ),
             {"after": after_id, "limit": BATCH_SIZE},
@@ -363,10 +369,11 @@ def _unprinted_cards(bind: sa.Connection, after_id: str) -> list[sa.Row]:
 
 
 def _delete_draft_cards(bind: sa.Connection) -> None:
+    """Remove the rows the upgrade made; a used row stays and gets its card code back."""
     with _events_mutable(bind):
         after_id = ""
         while True:
-            rows = _unprinted_cards(bind, after_id)
+            rows = _untouched_draft_cards(bind, after_id)
             if not rows:
                 return
             after_id = rows[-1].id
@@ -380,10 +387,42 @@ def _delete_draft_cards(bind: sa.Connection) -> None:
                 bind.execute(statement, {"ids": ids})
 
 
+def _foreign_key_problems(bind: sa.Connection) -> Counter[tuple[str, str]]:
+    return Counter((row[0], row[2]) for row in bind.exec_driver_sql("PRAGMA foreign_key_check"))
+
+
+@contextmanager
+def _sqlite_atomic(bind: sa.Connection) -> Iterator[None]:
+    """Run the whole migration in one SQLite transaction, with foreign keys off.
+
+    The table rebuilds need foreign keys off, and SQLite changes that setting only
+    outside a transaction. pysqlite also runs DDL outside a transaction until the first
+    data change. Without one explicit transaction, a failure part way left a database
+    that was half migrated, with the card event triggers gone.
+    """
+    with op.get_context().autocommit_block():
+        bind.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        try:
+            bind.exec_driver_sql("BEGIN")
+            try:
+                before = _foreign_key_problems(bind)
+                yield
+                added = _foreign_key_problems(bind) - before
+                if added:
+                    raise RuntimeError(f"0141 left rows that point at missing rows: {dict(added)}")
+            except BaseException:
+                # Some errors (a full disk, for example) make SQLite roll back by itself.
+                if bind.connection.driver_connection.in_transaction:
+                    bind.exec_driver_sql("ROLLBACK")
+                raise
+            bind.exec_driver_sql("COMMIT")
+        finally:
+            bind.exec_driver_sql("PRAGMA foreign_keys=ON")
+
+
 @contextmanager
 def _sqlite_rebuild_guard(bind: sa.Connection) -> Iterator[None]:
-    """Keep every trigger and the foreign keys intact while SQLite rebuilds a table."""
-    photo = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
+    """Keep every trigger while SQLite rebuilds a table; _sqlite_atomic turns foreign keys off."""
     triggers = bind.execute(
         sa.text(
             "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL "
@@ -393,8 +432,7 @@ def _sqlite_rebuild_guard(bind: sa.Connection) -> Iterator[None]:
     for name, _ in triggers:
         bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{name}"'))
     try:
-        with photo._sqlite_foreign_keys_disabled(bind):
-            yield
+        yield
     finally:
         for name, statement in triggers:
             exists = bind.execute(
@@ -412,10 +450,17 @@ def _delete_card_aliases(bind: sa.Connection) -> None:
     bind.execute(statement, {"types": list(REMOVED_ALIAS_TYPES)})
 
 
+def _has_unique(bind: sa.Connection, table: str, name: str) -> bool:
+    return any(item["name"] == name for item in sa.inspect(bind).get_unique_constraints(table))
+
+
 def _drop_old_card_columns(bind: sa.Connection) -> None:
+    # A downgrade after use leaves the constraint out when card codes repeat.
+    has_code_unique = _has_unique(bind, "id_card", CARD_CODE_UNIQUE)
     with _sqlite_rebuild_guard(bind):
         with op.batch_alter_table("id_card", recreate="auto") as batch_op:
-            batch_op.drop_constraint(CARD_CODE_UNIQUE, type_="unique")
+            if has_code_unique:
+                batch_op.drop_constraint(CARD_CODE_UNIQUE, type_="unique")
             batch_op.drop_index(CARD_CODE_INDEX)
             batch_op.drop_column("card_code")
         with op.batch_alter_table("sevadar", recreate="auto") as batch_op:
@@ -494,6 +539,17 @@ def _drop_print_event_columns() -> None:
 
 def upgrade() -> None:
     bind = op.get_bind()
+    with _sqlite_atomic(bind):
+        _upgrade(bind)
+
+
+def downgrade() -> None:
+    bind = op.get_bind()
+    with _sqlite_atomic(bind):
+        _downgrade(bind)
+
+
+def _upgrade(bind: sa.Connection) -> None:
     op.add_column("sevadar", sa.Column("card_id", sa.String(length=32), nullable=True))
     _fill_card_ids(bind)
     op.create_index(CARD_ID_INDEX, "sevadar", ["card_id"], unique=True)
@@ -512,14 +568,20 @@ def upgrade() -> None:
         _set_description(bind, code, PERMISSIONS[code])
 
 
-def downgrade() -> None:
-    bind = op.get_bind()
-    _drop_print_event_columns()
+def _downgrade(bind: sa.Connection) -> None:
     _delete_draft_cards(bind)
+    _drop_print_event_columns()
     _restore_old_card_columns(bind)
     _rename_qr_value_column(bind, "downgrade")
     op.drop_index(CARD_ID_INDEX, table_name="sevadar")
     op.drop_column("sevadar", "card_id")
+    _restore_removed_permission(bind)
+    _delete_permissions(bind, NEW_PERMISSIONS)
+    for code, description in OLD_DESCRIPTIONS.items():
+        _set_description(bind, code, description)
+
+
+def _restore_removed_permission(bind: sa.Connection) -> None:
     now = utc_now()
     removed_id = permission_id(REMOVED_PERMISSION)
     bind.execute(
@@ -545,6 +607,3 @@ def downgrade() -> None:
         ),
         {"old_id": removed_id, "reset_id": permission_id("qr_credential.reset")},
     )
-    _delete_permissions(bind, NEW_PERMISSIONS)
-    for code, description in OLD_DESCRIPTIONS.items():
-        _set_description(bind, code, description)

@@ -413,3 +413,176 @@ def test_upgrade_names_each_sevadar_left_without_a_card_row(
         assert "Taken" in rowless[0] and "s-taken" in rowless[0] and "40000" in rowless[0]
     finally:
         engine.dispose()
+
+
+EVENT_TRIGGER_NAMES = {"trg_id_card_event_no_update", "trg_id_card_event_no_delete"}
+
+
+def _event_triggers(connection) -> set[str]:
+    return set(
+        connection.execute(
+            text(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+                "AND tbl_name = 'id_card_event'"
+            )
+        ).scalars()
+    )
+
+
+def _use_cards_after_upgrade(engine) -> None:
+    """What a few days of use do: reset, undo, revoke, issue new, and a print mark."""
+    from app.models.id_card import (
+        CardLifecycleRequest,
+        IdCard,
+        IdCardStatus,
+        IdCardTransition,
+        PrintFormat,
+        QrResetReason,
+        QrResetRequest,
+        QrResetUndoRequest,
+    )
+    from app.models.user import Role, User, UserCentreRole
+    from app.services.card_lifecycle import reset_card_qr, undo_card_qr_reset
+    from app.services.card_revocation import issue_new_card
+    from app.services.id_cards import transition_id_card
+
+    with Session(engine) as db:
+        db.add(User(id="u-op", username="operator"))
+        admin = db.exec(select(Role).where(Role.name == "NATIONAL_ADMIN")).one()
+        db.add(UserCentreRole(user_id="u-op", role_id=admin.id, centre_id=None))
+        db.commit()
+        card = db.exec(select(IdCard).where(IdCard.sevadar_id == "s-use")).one()
+        reset_card_qr(
+            db,
+            sevadar_id="s-use",
+            body=QrResetRequest(reason_code=QrResetReason.CARD_LOST),
+            actor_id="u-op",
+        )
+        db.commit()
+        undo_card_qr_reset(db, sevadar_id="s-use", body=QrResetUndoRequest(), actor_id="u-op")
+        db.commit()
+        revoke = IdCardTransition(to_status=IdCardStatus.REVOKED, reason="Found by a stranger")
+        transition_id_card(db, card_id=card.id, body=revoke, actor_id="u-op", allow_revoke=True)
+        issue_new_card(
+            db, card_id=card.id, body=CardLifecycleRequest(reason="New card"), actor_id="u-op"
+        )
+        db.commit()
+        printed = db.exec(select(IdCard).where(IdCard.sevadar_id == "s-printed")).one()
+        mark = IdCardTransition(to_status=IdCardStatus.PRINTED, print_format=PrintFormat.PDF)
+        transition_id_card(db, card_id=printed.id, body=mark, actor_id="u-op", allow_revoke=False)
+
+
+def _prepare_used_database(db_url: str):
+    _alembic(db_url, "upgrade", "0140_comms_management")
+    engine = _open(db_url)
+    with engine.begin() as connection:
+        _insert_centre(connection)
+        _seed(connection, "use", first="Usha", v1_card="36914", codes=[])
+        _seed(connection, "printed", first="Prem", v1_card="39500", codes=[])
+        _seed(connection, "fresh", first="Fresh", v1_card="38000", codes=[])
+        connection.execute(
+            text(
+                "UPDATE sevadar SET simsv1_sevadar_id = CAST(simsv1_card_id AS INTEGER) "
+                "WHERE simsv1_card_id IS NOT NULL"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO qr_credential (id, sevadar_id, centre_id, token_digest, kind, "
+                "status, issued_at, active_key, created_at, updated_at) VALUES ('q-use', "
+                "'s-use', 'c1', 'digest-use', 'OPAQUE', 'ACTIVE', CURRENT_TIMESTAMP, "
+                "'s-use', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    _use_cards_after_upgrade(engine)
+    return engine
+
+
+def test_downgrade_after_use_keeps_used_rows_and_upgrades_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'used.db'}"
+    engine = _prepare_used_database(db_url)
+    try:
+        _alembic(db_url, "downgrade", "0140_comms_management")
+
+        with engine.connect() as connection:
+            version = connection.execute(text("SELECT version_num FROM alembic_version"))
+            assert version.scalar_one() == "0140_comms_management"
+            assert EVENT_TRIGGER_NAMES <= _event_triggers(connection)
+            rows = connection.execute(
+                text("SELECT sevadar_id, card_code, status FROM id_card ORDER BY issued_at")
+            ).all()
+            assert sorted({(r.sevadar_id, r.card_code) for r in rows}) == [
+                ("s-printed", "39500"),
+                ("s-use", "36914"),
+            ]
+            assert sorted(r.status for r in rows if r.sevadar_id == "s-use") == [
+                "CANCELLED",
+                "DRAFT",
+                "REVOKED",
+            ]
+            printed_events = connection.execute(
+                text(
+                    "SELECT e.event_type FROM id_card_event e JOIN id_card c "
+                    "ON c.id = e.id_card_id WHERE c.sevadar_id = 's-printed'"
+                )
+            ).scalars()
+            assert sorted(printed_events) == ["ISSUED", "MARKED_PRINTED"]
+            assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+
+        _alembic(db_url, "upgrade", "0141_canonical_card_id")
+
+        with engine.connect() as connection:
+            assert _card_ids(connection) == {
+                "s-use": "36914",
+                "s-printed": "39500",
+                "s-fresh": "38000",
+            }
+            assert EVENT_TRIGGER_NAMES <= _event_triggers(connection)
+            fresh = connection.execute(
+                text("SELECT status FROM id_card WHERE sevadar_id = 's-fresh'")
+            ).scalars()
+            assert list(fresh) == ["DRAFT"]
+    finally:
+        engine.dispose()
+
+
+def test_failed_downgrade_leaves_the_database_at_0141(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'late.db'}"
+    engine = _prepare_used_database(db_url)
+    try:
+        with engine.begin() as connection:
+            before = connection.execute(text("SELECT COUNT(*) FROM id_card")).scalar_one()
+            # The downgrade adds this permission in its last steps, after every rebuild.
+            connection.execute(
+                text(
+                    "CREATE TRIGGER trg_test_late_failure BEFORE INSERT ON permission "
+                    "WHEN NEW.code = 'qr_credential.write' BEGIN "
+                    "SELECT RAISE(ABORT, 'late failure'); END"
+                )
+            )
+
+        with pytest.raises(Exception, match="late failure"):
+            _alembic(db_url, "downgrade", "0140_comms_management")
+
+        with engine.connect() as connection:
+            version = connection.execute(text("SELECT version_num FROM alembic_version"))
+            assert version.scalar_one() == "0141_canonical_card_id"
+            assert "card_id" in _columns(connection, "sevadar")
+            assert "card_code" not in _columns(connection, "id_card")
+            assert "id_qr_code" in _columns(connection, "qr_credential")
+            assert PRINT_EVENT_COLUMNS <= _columns(connection, "id_card_event")
+            assert EVENT_TRIGGER_NAMES <= _event_triggers(connection)
+            after = connection.execute(text("SELECT COUNT(*) FROM id_card")).scalar_one()
+            assert after == before
+        with engine.begin() as connection:
+            connection.execute(text("DROP TRIGGER trg_test_late_failure"))
+        _alembic(db_url, "downgrade", "0140_comms_management")
+    finally:
+        engine.dispose()
