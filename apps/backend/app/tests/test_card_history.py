@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.time import utc_now
+from app.models.centre import Centre
 from app.models.id_card import (
     IdCard,
     IdCardEvent,
@@ -15,7 +16,8 @@ from app.models.id_card import (
     IdCardEventType,
     IdCardStatus,
 )
-from app.models.sevadar import Sevadar
+from app.models.sangat import GenderEnum, Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import User
 from app.services.id_cards import _append_event
 from app.tests.test_card_qr_reset import _reset, _setup, _undo
@@ -274,3 +276,122 @@ def test_blocked_reasons_match_routes_after_a_second_undo(authz_client, session:
     second = _undo(authz_client, sevadar)
     assert second.status_code == 409
     assert body["undo_qr_reset_blocked_reason"] == second.json()["detail"]
+
+
+def _bare_sevadar(session: Session, centre: Centre) -> Sevadar:
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Bare", last_name="Sevadar", gender=GenderEnum.FEMALE
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    session.add(sevadar)
+    session.commit()
+    return sevadar
+
+
+def test_history_counts_new_card_issued_and_shows_each_pair_once(
+    authz_client, session: Session
+) -> None:
+    _, sevadar, card, _ = _setup(authz_client, session, "H10")
+    for event_type, origin in (
+        (IdCardEventType.NEW_CARD_ISSUED, "REVOKED"),
+        (IdCardEventType.QR_RESET_UNDONE, "DRAFT"),
+    ):
+        for from_status in (origin, None):
+            event = _append_event(
+                session,
+                card=card,
+                event_type=event_type,
+                actor_id=None,
+                source=IdCardEventSource.API,
+                from_status=from_status,
+            )
+            event.occurred_at = utc_now()
+    session.commit()
+
+    body = _history(authz_client, sevadar).json()
+
+    assert body["counts"]["new_card_issued"] == 1
+    kinds = [item["event_type"] for item in body["items"]]
+    assert kinds.count("NEW_CARD_ISSUED") == 1 and kinds.count("QR_RESET_UNDONE") == 1
+
+
+def test_history_of_sevadar_without_card_rows_is_empty_but_checked(
+    authz_client, session: Session
+) -> None:
+    centre, _, _, _ = _setup(authz_client, session, "H11")
+    bare = _bare_sevadar(session, centre)
+
+    body = _history(authz_client, bare).json()
+
+    assert body["items"] == []
+    assert set(body["counts"].values()) == {0}
+    outsider = _make_user(session, "outsider-h11", _make_centre(session, "H11X").id)
+    authz_client.set_user(outsider)
+    assert _history(authz_client, bare).status_code == 403
+
+
+def test_history_without_card_id_uses_plain_blocked_wording(authz_client, session: Session) -> None:
+    _, sevadar, card, _ = _setup(authz_client, session, "H12")
+    sevadar.card_id = None
+    card.status = IdCardStatus.REVOKED
+    card.active_key = None
+    session.add_all([sevadar, card])
+    session.commit()
+
+    body = _history(authz_client, sevadar).json()
+
+    reset = _reset(authz_client, sevadar)
+    assert body["reset_qr_blocked_reason"] == reset.json()["detail"]
+    assert "(card" not in body["reset_qr_blocked_reason"]
+
+
+def test_history_orders_equal_times_by_a_stable_tiebreaker(authz_client, session: Session) -> None:
+    _, sevadar, card, _ = _setup(authz_client, session, "H13")
+    at = utc_now()
+    for event_type in (IdCardEventType.COMMENT, IdCardEventType.REPRINTED, IdCardEventType.REVOKED):
+        _event(session, card, event_type, at=at)
+
+    first = _history(authz_client, sevadar).json()["items"]
+    second = _history(authz_client, sevadar).json()["items"]
+
+    assert first == second
+    expected = [
+        IdCardEventType(row).value
+        for row in session.exec(
+            select(IdCardEvent.event_type)
+            .where(IdCardEvent.occurred_at == at)
+            .order_by(col(IdCardEvent.id).desc())
+        )
+    ]
+    assert [i["event_type"] for i in first if i["event_type"] in expected] == expected
+
+
+def test_missing_database_centre_row_logs_a_warning(
+    authz_client, session: Session, monkeypatch
+) -> None:
+    import logging
+
+    from app.services import card_history
+
+    _, sevadar, _, _ = _setup(authz_client, session, "H14")
+    monkeypatch.setattr(card_history, "database_centre_id", lambda _db: "no-such-centre")
+    messages: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            messages.append(record.getMessage())
+
+    # Alembic's fileConfig (run by migration tests earlier in the session) disables
+    # existing loggers, so switch this one back on.
+    monkeypatch.setattr(card_history.logger, "disabled", False)
+    handler = Capture(level=logging.WARNING)
+    card_history.logger.addHandler(handler)
+    try:
+        body = _history(authz_client, sevadar).json()
+    finally:
+        card_history.logger.removeHandler(handler)
+
+    assert body["time_zone"] == "UTC"
+    assert any("database centre row is missing" in message for message in messages)

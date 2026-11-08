@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import HTTPException, status
 from sqlalchemy import and_, func, not_, text
 from sqlmodel import Session, col, select
@@ -30,6 +32,7 @@ from app.services.card_messages import full_name
 from app.services.id_cards import card_subject
 from app.services.identifiers import database_centre_id
 
+logger = logging.getLogger(__name__)
 MAX_HISTORY_ITEMS = 200
 PRINT_EVENTS = (IdCardEventType.MARKED_PRINTED.value, IdCardEventType.REPRINTED.value)
 # These events are written once for each of two card rows. Only the row that closed
@@ -83,7 +86,10 @@ def require_history_access(access: EffectiveAccess, centre: Centre) -> None:
 
 def _time_zone(db: Session) -> str:
     centre = db.get(Centre, database_centre_id(db))
-    return centre.timezone if centre is not None else "UTC"
+    if centre is None:
+        logger.warning("Card history: the database centre row is missing; using UTC")
+        return "UTC"
+    return centre.timezone
 
 
 def _count(db: Session, sevadar_id: str, *types: str) -> int:

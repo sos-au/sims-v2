@@ -23,6 +23,7 @@ from app.services.card_lifecycle_rules import (
     UndoPlan,
     live_card,
     newest_card,
+    nothing_to_undo,
     refusal_text,
     reset_refusal,
     undo_plan,
@@ -151,8 +152,8 @@ def reset_card_qr(
     blocked = reset_refusal(db, sevadar_id, subject)
     if blocked is not None:
         raise _refuse(status.HTTP_409_CONFLICT, refusal_text(RESET_ACTION, blocked))
-    newest = newest_card(db, sevadar_id)
-    live = live_card(db, sevadar_id)
+    newest = newest_card(db, sevadar_id, lock=True)
+    live = live_card(db, sevadar_id, lock=True)
     if live is None:
         return issue_qr_credential(
             db,
@@ -171,11 +172,8 @@ def _restore_code(db: Session, *, sevadar_id: str, actor_id: str) -> QrCredentia
     try:
         return restore_previous_qr_credential(db, sevadar_id=sevadar_id, actor_id=actor_id)
     except QrCredentialNotFound as exc:
-        nothing = undo_plan(db, sevadar_id, card_subject(db, sevadar_id))
-        detail = (
-            refusal_text(UNDO_ACTION, nothing) if isinstance(nothing, RuleRefusal) else str(exc)
-        )
-        raise _refuse(status.HTTP_409_CONFLICT, detail) from exc
+        nothing = nothing_to_undo(card_subject(db, sevadar_id))
+        raise _refuse(status.HTTP_409_CONFLICT, refusal_text(UNDO_ACTION, nothing)) from exc
 
 
 def _require_confirmation(live: IdCard, subject: CardSubject, body: QrResetUndoRequest) -> None:
@@ -239,7 +237,7 @@ def undo_card_qr_reset(
     """Put the previous QR code and card row back. The newer row is closed as Cancelled."""
     _lock_sevadar(db, sevadar_id)
     subject = card_subject(db, sevadar_id)
-    plan = undo_plan(db, sevadar_id, subject)
+    plan = undo_plan(db, sevadar_id, subject, lock=True)
     if isinstance(plan, RuleRefusal):
         raise _refuse(status.HTTP_409_CONFLICT, refusal_text(UNDO_ACTION, plan))
     if plan.live is not None:
