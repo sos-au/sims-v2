@@ -63,6 +63,13 @@ def test_bulk_refusal_caps_the_list_at_ten() -> None:
     assert "and 3 more" not in text
 
 
+def test_bulk_refusal_overflow_of_one_is_singular() -> None:
+    problems = [(f"Person {i} (card {i})", "not Active") for i in range(11)]
+    text = bulk_refusal("Mark printed", problems, 20, "Fix it, then try again.")
+    assert "1 more selected card also has a problem." in text
+    assert "1 more selected cards" not in text
+
+
 def test_every_card_status_has_a_plain_label() -> None:
     assert set(STATUS_LABELS) == {status.value for status in IdCardStatus}
     assert all(label[0].isupper() and "_" not in label for label in STATUS_LABELS.values())

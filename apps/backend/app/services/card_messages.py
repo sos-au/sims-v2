@@ -83,7 +83,10 @@ def bulk_refusal(
     noun = "selected card" if total == 1 else "selected cards"
     listed = " ".join(f"{label}: {reason}." for label, reason in problems[:MAX_LISTED_CARDS])
     extra = len(problems) - MAX_LISTED_CARDS
-    more = f" {extra} more selected cards also have problems." if extra > 0 else ""
+    if extra == 1:
+        more = " 1 more selected card also has a problem."
+    else:
+        more = f" {extra} more selected cards also have problems." if extra > 1 else ""
     return (
         f"{action} cannot be completed for {len(problems)} of the {total} {noun}. "
         f"{listed}{more} {outcome} {fix}"
