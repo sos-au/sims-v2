@@ -38,16 +38,23 @@ def refusal_text(action: str, rule: RuleRefusal) -> str:
     return refusal(action, rule.reason, rule.fix)
 
 
-def newest_card(db: Session, sevadar_id: str, *, lock: bool = False) -> IdCard | None:
-    query = (
+def newest_card(db: Session, sevadar_id: str) -> IdCard | None:
+    """The newest row that is or was a real card; undo leaves a newer Cancelled row behind."""
+    return db.exec(
         select(IdCard)
-        .where(IdCard.sevadar_id == sevadar_id)
+        .where(IdCard.sevadar_id == sevadar_id, IdCard.status != IdCardStatus.CANCELLED)
         .order_by(
             col(IdCard.issued_at).desc(), col(IdCard.created_at).desc(), col(IdCard.id).desc()
         )
         .limit(1)
+    ).first()
+
+
+def has_card_row(db: Session, sevadar_id: str) -> bool:
+    return (
+        db.exec(select(IdCard.id).where(IdCard.sevadar_id == sevadar_id).limit(1)).first()
+        is not None
     )
-    return db.exec(query.with_for_update() if lock else query).first()
 
 
 def live_card(db: Session, sevadar_id: str, *, lock: bool = False) -> IdCard | None:
@@ -60,12 +67,19 @@ def live_card(db: Session, sevadar_id: str, *, lock: bool = False) -> IdCard | N
 
 
 def reset_refusal(db: Session, sevadar_id: str, subject: CardSubject) -> RuleRefusal | None:
-    newest = newest_card(db, sevadar_id)
-    if newest is None or newest.status not in (IdCardStatus.REVOKED, IdCardStatus.RETURNED):
+    """Reset needs the live card, or no card row at all (a profile that never had a card)."""
+    if live_card(db, sevadar_id) is not None or not has_card_row(db, sevadar_id):
         return None
+    newest = newest_card(db, sevadar_id)
+    if newest is not None and newest.status in (IdCardStatus.REVOKED, IdCardStatus.RETURNED):
+        return RuleRefusal(
+            f"{subject.card} is {status_label(IdCardStatus(newest.status).value)}",
+            f"Open {subject.possessive} profile and choose Reinstate card or Issue new card "
+            "instead.",
+        )
     return RuleRefusal(
-        f"{subject.card} is {status_label(IdCardStatus(newest.status).value)}",
-        f"Open {subject.possessive} profile and choose Reinstate card or Issue new card instead.",
+        f"{subject.name} has no current card{subject.card_suffix}",
+        f"Ask the system administrator to check {subject.possessive} card, then try again.",
     )
 
 
@@ -136,7 +150,7 @@ def undo_plan(
 ) -> UndoPlan | RuleRefusal:
     live = live_card(db, sevadar_id, lock=lock)
     if live is None:
-        if newest_card(db, sevadar_id, lock=lock) is not None:
+        if has_card_row(db, sevadar_id):
             return nothing_to_undo(subject)
         found = None
     else:

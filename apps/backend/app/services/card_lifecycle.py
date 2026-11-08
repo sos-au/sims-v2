@@ -22,7 +22,6 @@ from app.services.card_lifecycle_rules import (
     UNDO_ACTION,
     UndoPlan,
     live_card,
-    newest_card,
     nothing_to_undo,
     refusal_text,
     reset_refusal,
@@ -152,14 +151,11 @@ def reset_card_qr(
     blocked = reset_refusal(db, sevadar_id, subject)
     if blocked is not None:
         raise _refuse(status.HTTP_409_CONFLICT, refusal_text(RESET_ACTION, blocked))
-    newest = newest_card(db, sevadar_id, lock=True)
     live = live_card(db, sevadar_id, lock=True)
     if live is None:
+        # reset_refusal allows this only for a sevadar who has no card row at all.
         return issue_qr_credential(
-            db,
-            sevadar_id=sevadar_id,
-            centre_id=newest.centre_id if newest else _home_centre_id(db, sevadar_id),
-            actor_id=actor_id,
+            db, sevadar_id=sevadar_id, centre_id=_home_centre_id(db, sevadar_id), actor_id=actor_id
         )
     issued = issue_qr_credential(
         db, sevadar_id=sevadar_id, centre_id=live.centre_id, actor_id=actor_id

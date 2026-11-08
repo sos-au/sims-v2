@@ -313,7 +313,9 @@ def _live_card_or_refuse(
         )
     live = next((card for card in cards if card.active_key == sevadar.id), None)
     if live is None:
-        label = status_label(IdCardStatus(cards[0].status).value)
+        # Undo leaves a newer Cancelled row; the card the operator knows is the one before it.
+        shown = next((c for c in cards if c.status != IdCardStatus.CANCELLED), cards[0])
+        label = status_label(IdCardStatus(shown.status).value)
         raise _problem(
             status.HTTP_409_CONFLICT,
             subject,

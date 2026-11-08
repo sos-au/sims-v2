@@ -697,3 +697,101 @@ def test_live_row_has_no_button_reasons(authz_client, session: Session) -> None:
 
     assert detail["reinstate_blocked_reason"] is None
     assert detail["issue_new_blocked_reason"] is None
+
+
+def _reset_then_undo(authz_client, sevadar: Sevadar) -> None:
+    base = f"/api/v1/sevadars/{sevadar.id}/qr-code"
+    reset = authz_client.post(f"{base}/regenerate", json={"reason_code": "CARD_LOST"})
+    assert reset.status_code == 200, reset.text
+    undo = authz_client.post(f"{base}/revert", json={"confirm_cancel_printed": False})
+    assert undo.status_code == 200, undo.text
+
+
+def _active_codes(session: Session, sevadar_id: str) -> list[QrCredential]:
+    session.expire_all()
+    return list(
+        session.exec(
+            select(QrCredential).where(
+                QrCredential.sevadar_id == sevadar_id,
+                QrCredential.status == QrCredentialStatus.ACTIVE,
+            )
+        ).all()
+    )
+
+
+def test_cancelled_row_is_not_the_current_card_after_undo_and_revoke(
+    authz_client, session: Session
+) -> None:
+    _, sevadar, card, _ = _setup(authz_client, session, "RVCX")
+    _reset_then_undo(authz_client, sevadar)
+    assert _revoke(authz_client, card).status_code == 200
+    expected = (
+        "Reset QR code cannot be completed because Card Holder's card "
+        f"(card {sevadar.card_id}) is Revoked. Open Card Holder's profile and choose "
+        "Reinstate card or Issue new card instead."
+    )
+    history = authz_client.get(f"{API}/history", params={"sevadar_id": sevadar.id})
+    assert history.json()["reset_qr_blocked_reason"] == expected
+
+    reset = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/qr-code/regenerate", json={"reason_code": "CARD_LOST"}
+    )
+
+    assert reset.status_code == 409, reset.text
+    assert reset.json()["detail"] == expected
+    assert _active_codes(session, sevadar.id) == []
+    rows = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).all()
+    assert sorted(row.status for row in rows) == [IdCardStatus.CANCELLED, IdCardStatus.REVOKED]
+    assert _reinstate(authz_client, card).status_code == 200
+
+
+def test_reset_refused_when_the_sevadar_has_rows_but_no_current_card(
+    authz_client, session: Session
+) -> None:
+    _, sevadar, card, credential = _setup(authz_client, session, "RVNL")
+    card.status = IdCardStatus.LOST
+    card.active_key = None
+    session.add(card)
+    credential.status = QrCredentialStatus.REVOKED
+    credential.active_key = None
+    session.add(credential)
+    session.commit()
+
+    reset = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/qr-code/regenerate", json={"reason_code": "CARD_LOST"}
+    )
+
+    assert reset.status_code == 409, reset.text
+    assert reset.json()["detail"] == (
+        "Reset QR code cannot be completed because Card Holder has no current card "
+        f"(card {sevadar.card_id}). Ask the system administrator to check Card Holder's "
+        "card, then try again."
+    )
+    assert _active_codes(session, sevadar.id) == []
+
+
+def test_print_names_the_revoked_card_not_the_cancelled_one(authz_client, session: Session) -> None:
+    centre = _print_centre(session, "RVPC")
+    user = _register_user(session, "revoke-print-cancelled")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "Undone")
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    card.qr_credential_id = issue_qr_credential(
+        session, sevadar_id=sevadar.id, centre_id=centre.id, actor_id=user.id
+    ).credential.id
+    session.add(card)
+    session.commit()
+    _reset_then_undo(authz_client, sevadar)
+    assert _revoke(authz_client, card).status_code == 200
+
+    res = authz_client.post(
+        f"{API}/paper-print", json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]}
+    )
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == (
+        "Print as PDF cannot be completed because Undone Print's card "
+        f"(card {sevadar.card_id}) is Revoked. Open Undone Print's profile and choose "
+        "Reinstate card or Issue new card, then try again."
+    )
