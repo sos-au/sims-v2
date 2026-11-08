@@ -67,14 +67,11 @@ function needsReprintReason(card: IdCardRead): boolean {
 }
 
 export function autoReasonNote(cards: IdCardRead[]): string | null {
-  const automatic = cards.filter(
+  const count = cards.filter(
     (card) => card.printed_before && card.auto_reprint_reason,
-  );
-  if (automatic.length === 0) return null;
-  if (automatic.length === 1) {
-    return `1 card was replaced by a QR reset or a new card. SIMS records that reason for it: ${automatic[0].auto_reprint_reason}.`;
-  }
-  return `${automatic.length} cards were replaced by a QR reset or a new card. SIMS records that reason for them.`;
+  ).length;
+  if (count === 0) return null;
+  return `SIMS records the reason from the QR reset or the new card for ${count} of the selected cards.`;
 }
 
 function reprintPrompt(count: number): string {

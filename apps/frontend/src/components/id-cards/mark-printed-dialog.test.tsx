@@ -169,7 +169,7 @@ describe("MarkPrintedDialog", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "1 card was replaced by a QR reset or a new card. SIMS records that reason for it: Card lost.",
+        "SIMS records the reason from the QR reset or the new card for 1 of the selected cards.",
       ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Mark printed" }));
@@ -195,7 +195,7 @@ describe("MarkPrintedDialog", () => {
     ]);
     expect(
       screen.getByText(
-        "2 cards were replaced by a QR reset or a new card. SIMS records that reason for them.",
+        "SIMS records the reason from the QR reset or the new card for 2 of the selected cards.",
       ),
     ).toBeInTheDocument();
     expect(
