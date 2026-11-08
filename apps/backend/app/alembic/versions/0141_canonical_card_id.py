@@ -7,6 +7,7 @@ Revises: 0140_comms_management
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -14,7 +15,6 @@ import sqlalchemy as sa
 from alembic import op
 
 from app.core.time import utc_now
-from app.models.base import new_uuid
 from app.models.role_enum import PERMISSIONS, permission_id
 from app.services.auth import seed_permissions
 
@@ -40,7 +40,7 @@ LOG_LIMIT = 1000
 BATCH_SIZE = 500
 CARD_ID_INDEX = "ix_sevadar_card_id"
 V1_UNKNOWN_STATE_PREFIX = "99"
-DRAFT_CARD_MARKER = "Created by migration 0141_canonical_card_id"
+DRAFT_CARD_NAMESPACE = uuid.UUID("5b0f3c52-8a44-4d0e-9a6b-0141c0de1d01")
 EVENT_TRIGGERS = (
     ("trg_id_card_event_no_update", "UPDATE"),
     ("trg_id_card_event_no_delete", "DELETE"),
@@ -227,12 +227,20 @@ def _draft_candidates(bind: sa.Connection, after_id: str) -> list[sa.Row]:
     )
 
 
+def _draft_card_id(sevadar_id: str) -> str:
+    return str(uuid.uuid5(DRAFT_CARD_NAMESPACE, sevadar_id))
+
+
+def _draft_event_id(sevadar_id: str) -> str:
+    return str(uuid.uuid5(DRAFT_CARD_NAMESPACE, f"{sevadar_id}:issued"))
+
+
 def _insert_draft_batch(bind: sa.Connection, rows: list[sa.Row]) -> None:
     now = utc_now()
     cards = []
     events = []
     for row in rows:
-        card_id = new_uuid()
+        card_id = _draft_card_id(row.id)
         cards.append(
             {
                 "id": card_id,
@@ -240,17 +248,18 @@ def _insert_draft_batch(bind: sa.Connection, rows: list[sa.Row]) -> None:
                 "sevadar_id": row.id,
                 "card_code": row.card_id,
                 "qr": row.qr_id,
-                "comments": DRAFT_CARD_MARKER,
                 "now": now,
             }
         )
-        events.append({"id": new_uuid(), "card": card_id, "centre_id": row.centre_id, "now": now})
+        events.append(
+            {"id": _draft_event_id(row.id), "card": card_id, "centre_id": row.centre_id, "now": now}
+        )
     bind.execute(
         sa.text(
             "INSERT INTO id_card (id, centre_id, sevadar_id, card_code, status, issued_at, "
-            "qr_credential_id, comments, active_key, created_by, created_at, updated_by, "
+            "qr_credential_id, active_key, created_by, created_at, updated_by, "
             "updated_at) VALUES (:id, :centre_id, :sevadar_id, :card_code, 'DRAFT', :now, :qr, "
-            ":comments, :sevadar_id, 'system', :now, 'system', :now)"
+            ":sevadar_id, 'system', :now, 'system', :now)"
         ),
         cards,
     )
@@ -313,21 +322,30 @@ def _events_mutable(bind: sa.Connection) -> Iterator[None]:
             )
 
 
+def _unprinted_cards(bind: sa.Connection, after_id: str) -> list[sa.Row]:
+    return list(
+        bind.execute(
+            sa.text(
+                "SELECT c.id, c.sevadar_id FROM id_card c WHERE c.id > :after AND NOT EXISTS ("
+                "SELECT 1 FROM id_card_batch_item b WHERE b.card_id = c.id) "
+                "ORDER BY c.id LIMIT :limit"
+            ),
+            {"after": after_id, "limit": BATCH_SIZE},
+        )
+    )
+
+
 def _delete_draft_cards(bind: sa.Connection) -> None:
     with _events_mutable(bind):
+        after_id = ""
         while True:
-            ids = list(
-                bind.execute(
-                    sa.text(
-                        "SELECT c.id FROM id_card c WHERE c.comments = :marker AND NOT EXISTS ("
-                        "SELECT 1 FROM id_card_batch_item b WHERE b.card_id = c.id) "
-                        "ORDER BY c.id LIMIT :limit"
-                    ),
-                    {"marker": DRAFT_CARD_MARKER, "limit": BATCH_SIZE},
-                ).scalars()
-            )
-            if not ids:
+            rows = _unprinted_cards(bind, after_id)
+            if not rows:
                 return
+            after_id = rows[-1].id
+            ids = [r.id for r in rows if r.id == _draft_card_id(r.sevadar_id)]
+            if not ids:
+                continue
             for table, column in (("id_card_event", "id_card_id"), ("id_card", "id")):
                 statement = sa.text(f"DELETE FROM {table} WHERE {column} IN :ids").bindparams(
                     sa.bindparam("ids", expanding=True)

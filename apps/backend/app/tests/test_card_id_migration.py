@@ -138,6 +138,7 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
             _seed(connection, "fresh", first="Fresh", v1_card="36914", codes=[])
             _seed(connection, "owned", first="Owned", v1_card="38000", codes=["38000"])
             _seed(connection, "nocard", first="Nocard", v1_card="99123", codes=[])
+            _seed(connection, "printed", first="Printed", v1_card="39500", codes=[])
             connection.execute(
                 text(
                     "INSERT INTO qr_credential (id, sevadar_id, centre_id, token_digest, kind, "
@@ -154,7 +155,7 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
                 text(
                     "SELECT sevadar_id, card_code, status, centre_id, qr_credential_id, "
                     "active_key, created_by, updated_by FROM id_card "
-                    "WHERE sevadar_id <> 's-owned' ORDER BY sevadar_id"
+                    "WHERE sevadar_id = 's-fresh' ORDER BY sevadar_id"
                 )
             ).all()
             assert [tuple(r) for r in rows] == [
@@ -163,20 +164,45 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
             fresh = connection.execute(
                 text("SELECT id, comments FROM id_card WHERE sevadar_id = 's-fresh'")
             ).one()
+            assert fresh.comments is None
             events = connection.execute(
                 text("SELECT event_type, source FROM id_card_event WHERE id_card_id = :i"),
                 {"i": fresh.id},
             ).all()
             assert [tuple(e) for e in events] == [("ISSUED", "MIGRATION")]
-            owned_comments = connection.execute(
-                text("SELECT comments FROM id_card WHERE sevadar_id = 's-owned'")
+            assert (
+                connection.execute(
+                    text("SELECT COUNT(*) FROM id_card WHERE comments IS NOT NULL")
+                ).scalar_one()
+                == 0
+            )
+
+        with engine.begin() as connection:
+            printed_card = connection.execute(
+                text("SELECT id FROM id_card WHERE sevadar_id = 's-printed'")
             ).scalar_one()
-            assert owned_comments != fresh.comments
+            connection.execute(
+                text(
+                    "INSERT INTO id_card_batch (id, centre_id, batch_number, status, "
+                    "output_format, item_count, warning_count, created_at, updated_at) VALUES "
+                    "('b1', 'c1', 'B-1', 'OUTPUT_GENERATED', 'PAPER_PDF', 1, 0, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO id_card_batch_item (id, batch_id, card_id, sevadar_id, "
+                    "print_order, validation_state, photo_source, created_at, updated_at) VALUES "
+                    "('bi1', 'b1', :card, 's-printed', 1, 'OK', 'PHOTO', CURRENT_TIMESTAMP, "
+                    "CURRENT_TIMESTAMP)"
+                ),
+                {"card": printed_card},
+            )
 
         _alembic(db_url, "downgrade", "0140_comms_management")
         with engine.connect() as connection:
             left = connection.execute(text("SELECT sevadar_id FROM id_card")).scalars().all()
-            assert left == ["s-owned"]
-            assert connection.execute(text("SELECT COUNT(*) FROM id_card_event")).scalar() == 0
+            assert sorted(left) == ["s-owned", "s-printed"]
+            assert connection.execute(text("SELECT COUNT(*) FROM id_card_event")).scalar() == 1
     finally:
         engine.dispose()
