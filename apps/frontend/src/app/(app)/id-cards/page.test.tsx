@@ -1,0 +1,307 @@
+import * as React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { IdCardRead } from "@/lib/api-types";
+import IdCardsPage from "./page";
+
+const useIdCards = vi.fn();
+const downloadPdf = vi.fn();
+const downloadBadgy = vi.fn();
+const bulkMutate = vi.fn();
+const success = vi.fn();
+let permissions = new Set<string>();
+let centreId = "centre-1";
+
+vi.mock("@/lib/id-cards-api", () => ({
+  useIdCards: (...args: unknown[]) => useIdCards(...args),
+  useBulkTransitionIdCards: () => ({
+    mutateAsync: bulkMutate,
+    isPending: false,
+  }),
+  downloadPaperPrintPdf: (...args: unknown[]) => downloadPdf(...args),
+  downloadBadgyPackage: (...args: unknown[]) => downloadBadgy(...args),
+  downloadIdCardListCsv: vi.fn(),
+}));
+vi.mock("@/components/centre-context", () => ({
+  useCentre: () => ({
+    centre: { id: centreId, name: "Centre" },
+    centreId,
+    isAllCentres: false,
+  }),
+}));
+vi.mock("@/lib/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({
+    isLoading: false,
+    canInCentre: (permission: string) => permissions.has(permission),
+    can: (permission: string) => permissions.has(permission),
+  }),
+}));
+vi.mock("@/lib/feedback", () => ({
+  feedback: { success: (...a: unknown[]) => success(...a), error: vi.fn() },
+}));
+vi.mock("@/lib/with-totp-step-up", () => ({
+  withTotpStepUp: (action: () => Promise<unknown>) => action(),
+}));
+vi.mock("@/lib/api", () => ({
+  default: {},
+  fileUrl: (path: string | null | undefined) => path ?? undefined,
+}));
+
+function card(id: string, overrides: Partial<IdCardRead> = {}): IdCardRead {
+  return {
+    id,
+    card_id: `card-${id}`,
+    centre_id: "centre-1",
+    sevadar_id: `sev-${id}`,
+    sevadar_first_name: "Person",
+    sevadar_last_name: id,
+    status: "DRAFT",
+    issued_at: "2026-10-01T00:00:00Z",
+    can_reinstate: false,
+    can_issue_new: false,
+    printed_before: false,
+    download_format: null,
+    photo_url: "/p.jpg",
+    ...overrides,
+  };
+}
+
+const PAGES: Record<number, IdCardRead[]> = {
+  0: [card("a"), card("b"), card("c", { status: "REVOKED" })],
+  50: [card("d", { printed_before: true, download_format: "PDF" })],
+};
+
+function renderPage() {
+  const client = new QueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <IdCardsPage />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  permissions = new Set([
+    "id_cards.read",
+    "id_cards.write",
+    "id_cards.print.pdf",
+    "id_cards.print.badgy",
+  ]);
+  centreId = "centre-1";
+  useIdCards.mockImplementation((params: { offset: number }) => ({
+    data: { items: PAGES[params.offset] ?? [], total: 60 },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function rowCheckbox(name: string) {
+  const row = screen.getByText(name).closest("tr");
+  if (!row) throw new Error(`no row for ${name}`);
+  return within(row).getByLabelText(`Select ${name}`);
+}
+
+describe("ID Cards screen", () => {
+  it("starts with no status filter", () => {
+    renderPage();
+    expect(useIdCards.mock.calls[0][0]).toMatchObject({ statuses: [] });
+    expect(screen.getByRole("button", { name: "Not printed" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("sends several chosen statuses", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Not printed" }));
+    await user.click(screen.getByRole("button", { name: "Printed" }));
+    const last = useIdCards.mock.calls.at(-1)?.[0];
+    expect(last.statuses).toEqual(["DRAFT", "PRINTED"]);
+  });
+
+  it("shows the print buttons only with their permissions", () => {
+    permissions.delete("id_cards.print.badgy");
+    renderPage();
+    expect(screen.getByRole("button", { name: "PDF" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Badgy" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains a print click with nothing selected and calls nothing", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    const pdf = screen.getByRole("button", { name: "PDF" });
+    expect(pdf).toHaveAttribute("aria-disabled", "true");
+    await user.click(pdf);
+    expect(
+      screen.getByText(
+        "Print as PDF cannot be started because no cards are selected. Select one or more cards, then try again.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Badgy" }));
+    expect(
+      screen.getByText(
+        "Print for Badgy cannot be started because no cards are selected. Select one or more cards, then try again.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(
+      screen.getByText("There is no selection to clear."),
+    ).toBeInTheDocument();
+    expect(downloadPdf).not.toHaveBeenCalled();
+    expect(downloadBadgy).not.toHaveBeenCalled();
+  });
+
+  it("leaves closed rows unselectable", () => {
+    renderPage();
+    expect(rowCheckbox("Person c")).toBeDisabled();
+    expect(rowCheckbox("Person a")).toBeEnabled();
+  });
+
+  it("keeps the selection across pages and Clear selection empties it", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    await user.click(rowCheckbox("Person a"));
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    await user.click(rowCheckbox("Person d"));
+    expect(screen.getByText("2 cards selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(rowCheckbox("Person a")).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(rowCheckbox("Person a")).not.toBeChecked();
+    expect(screen.queryByText(/cards? selected/)).not.toBeInTheDocument();
+  });
+
+  it("clears the selection when the centre changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    const view = renderPage();
+    await user.click(rowCheckbox("Person a"));
+    centreId = "centre-2";
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <IdCardsPage />
+      </QueryClientProvider>,
+    );
+    expect(rowCheckbox("Person a")).not.toBeChecked();
+  });
+
+  it("prints the selection as PDF, clears it and says so", async () => {
+    const user = userEvent.setup({ delay: null });
+    downloadPdf.mockResolvedValue({
+      itemCount: 2,
+      filename: "cards.pdf",
+      placeholderCount: 0,
+      skippedMissingPhoto: 0,
+    });
+    renderPage();
+    await user.click(rowCheckbox("Person a"));
+    await user.click(rowCheckbox("Person b"));
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await waitFor(() =>
+      expect(downloadPdf).toHaveBeenCalledWith({
+        centre_id: "centre-1",
+        sevadar_ids: ["sev-a", "sev-b"],
+        require_photo: true,
+      }),
+    );
+    expect(success).toHaveBeenCalledWith("2 cards are downloaded as a PDF.");
+    await waitFor(() => expect(rowCheckbox("Person a")).not.toBeChecked());
+  });
+
+  it("shows a print refusal word for word and keeps the selection", async () => {
+    const user = userEvent.setup({ delay: null });
+    const text =
+      "Print as PDF cannot be completed because Person a (card card-a) is not Active. No cards were printed. Change the sevadar status to Active, then try again.";
+    downloadPdf.mockRejectedValue(new Error(text));
+    renderPage();
+    await user.click(rowCheckbox("Person a"));
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(rowCheckbox("Person a")).toBeChecked();
+  });
+
+  it("offers a placeholder photo with a required reason", async () => {
+    const user = userEvent.setup({ delay: null });
+    permissions.add("id_cards.placeholder_photo.approve");
+    PAGES[0] = [card("a", { photo_url: null }), card("b")];
+    downloadPdf.mockResolvedValue({ itemCount: 1, filename: "x.pdf" });
+    renderPage();
+    expect(
+      screen.getAllByLabelText(/Use gender-based placeholder/),
+    ).toHaveLength(1);
+    await user.click(
+      screen.getByLabelText("Use gender-based placeholder for Person a"),
+    );
+    expect(rowCheckbox("Person a")).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    expect(
+      screen.getByText(
+        "Print as PDF cannot be started because placeholder photos need a reason. Type the reason, then try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(downloadPdf).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText(/Reason for using placeholder photos/),
+      "Photo not taken yet",
+    );
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await waitFor(() =>
+      expect(downloadPdf).toHaveBeenCalledWith({
+        centre_id: "centre-1",
+        sevadar_ids: ["sev-a"],
+        require_photo: true,
+        placeholder_sevadar_ids: ["sev-a"],
+        placeholder_reason: "Photo not taken yet",
+      }),
+    );
+    PAGES[0] = [card("a"), card("b"), card("c", { status: "REVOKED" })];
+  });
+
+  it("offers no placeholder without the permission", () => {
+    PAGES[0] = [card("a", { photo_url: null })];
+    renderPage();
+    expect(
+      screen.queryByLabelText(/Use gender-based placeholder/),
+    ).not.toBeInTheDocument();
+    PAGES[0] = [card("a"), card("b"), card("c", { status: "REVOKED" })];
+  });
+
+  it("opens Mark printed for cards chosen on several pages", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    await user.click(rowCheckbox("Person a"));
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    await user.click(rowCheckbox("Person d"));
+    await user.click(screen.getByRole("button", { name: "Mark printed" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        "1 of the 2 selected cards have no recorded download. Choose how they were printed.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("The reason applies to the reprints only."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not repeat the card ID as a SIMS v1 line", () => {
+    renderPage();
+    expect(screen.queryByText(/SIMS v1 card ID/)).not.toBeInTheDocument();
+  });
+});

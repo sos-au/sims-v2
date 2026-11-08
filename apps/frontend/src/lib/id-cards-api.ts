@@ -77,16 +77,16 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
 }
 
 /**
- * All ID cards matching a centre or Sevadar filter, optionally narrowed to one
- * status. Callers needing the complete set rather than one page — e.g. Paper
- * Print or a profile's card history — use this hook. The list endpoint caps
+ * All ID cards matching a centre or Sevadar filter, optionally narrowed to
+ * several statuses. Callers needing the complete set rather than one page, such
+ * as a profile's card history, use this hook. The list endpoint caps
  * `limit` at 500 per page, so this loops pages until exhausted.
  */
 export function useAllIdCards(
   p: {
     centreId?: string | null;
     sevadarId?: string | null;
-    status?: string | null;
+    statuses?: string[];
   },
   enabled = true,
 ) {
@@ -97,7 +97,7 @@ export function useAllIdCards(
       "full",
       p.centreId ?? "",
       p.sevadarId ?? "",
-      p.status ?? "",
+      p.statuses ?? [],
     ],
     enabled: enabled && (!!p.centreId || !!p.sevadarId),
     staleTime: CACHE_POLICY.operational,
@@ -109,10 +109,11 @@ export function useAllIdCards(
           params: {
             ...(p.centreId ? { centre_id: p.centreId } : {}),
             ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
-            ...(p.status ? { status: p.status } : {}),
+            ...(p.statuses?.length ? { status: p.statuses } : {}),
             limit: PAGE,
             offset,
           },
+          paramsSerializer: REPEATED_PARAMS,
         });
         items.push(...data.items);
         offset += PAGE;

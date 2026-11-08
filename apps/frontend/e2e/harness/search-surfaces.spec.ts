@@ -12,7 +12,6 @@ const searchRoutes = [
   "/attendance",
   "/attendance-intake",
   "/id-cards",
-  "/id-cards/print",
   "/reports/allocation",
   "/reports/attendance",
   "/reports/certificates",

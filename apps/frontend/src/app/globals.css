@@ -1287,17 +1287,6 @@ h2.sec,
   font-weight: 600;
   white-space: nowrap;
 }
-.id-card-print-head {
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-.id-card-print-head > div:first-child {
-  flex: 1 1 420px;
-  min-width: 0;
-}
-.id-card-print-head > .btn {
-  flex: 0 1 auto;
-}
 /* Desktop list-toolbar wrapping is the default (see .list-toolbar above). */
 .filter-count {
   display: inline-grid;
@@ -4505,4 +4494,69 @@ h2.sec,
   background: var(--action-hover);
   border-color: var(--action-hover);
   color: #fff;
+}
+
+.id-card-status-filter {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.id-card-status-filter__label {
+  margin-right: 4px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.id-card-status-filter .chip {
+  min-height: 36px;
+}
+.id-card-print-bar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.id-card-print-bar__count {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.id-card-print-bar .btn:focus-visible,
+.id-card-status-filter .chip:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.id-card-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.id-card-person__name {
+  color: var(--indigo);
+  font-weight: 600;
+}
+.id-card-placeholder-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.id-card-placeholder-reason {
+  display: grid;
+  gap: 6px;
+  max-width: 640px;
+}
+.id-card-placeholder-reason label {
+  font-weight: 600;
+}
+.id-card-placeholder-reason p {
+  margin: 0;
+  font-size: 12px;
 }
