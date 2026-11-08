@@ -156,9 +156,9 @@ describe("historyRow", () => {
   it("starts with the date and time in the centre time zone", () => {
     expect(
       historyRow(item({ print_format: "PDF" }), "Australia/Melbourne"),
-    ).toBe("12/10/2026, 02:14 pm. Printed (PDF) by Jane Smith.");
+    ).toBe("12 Oct 2026, 02:14 pm. Printed (PDF) by Jane Smith.");
     expect(historyRow(item({ print_format: "PDF" }), "Australia/Perth")).toBe(
-      "12/10/2026, 11:14 am. Printed (PDF) by Jane Smith.",
+      "12 Oct 2026, 11:14 am. Printed (PDF) by Jane Smith.",
     );
   });
 });

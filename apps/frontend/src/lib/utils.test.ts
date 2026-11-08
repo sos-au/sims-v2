@@ -17,29 +17,29 @@ describe("cn", () => {
 });
 
 describe("date display formatters", () => {
-  it("formats date-only values as DD/MM/YYYY without applying browser timezone", () => {
+  it("formats date-only values with a written month without applying browser timezone", () => {
     expect(formatDisplayDate("2026-08-02", "America/Los_Angeles")).toBe(
-      "02/08/2026",
+      "02 Aug 2026",
     );
   });
 
-  it("keeps long-date helper on the same DD/MM/YYYY contract", () => {
-    expect(formatDisplayDateLong("2026-08-02")).toBe("02/08/2026");
+  it("formats long dates with an unambiguous month name", () => {
+    expect(formatDisplayDateLong("2026-08-02")).toBe("2 August 2026");
   });
 
-  it("uses Australian DD/MM/YYYY order for instants", () => {
+  it("uses Australian date order for instants", () => {
     expect(formatDisplayDateTime("2026-08-02T14:30:00Z", "UTC")).toBe(
-      "02/08/2026, 02:30 pm",
+      "02 Aug 2026, 02:30 pm",
     );
   });
 
   it("treats offsetless ISO datetimes as UTC", () => {
     expect(
       formatDisplayDateTime("2026-08-02T23:30:00", "America/Los_Angeles"),
-    ).toBe("02/08/2026, 04:30 pm");
+    ).toBe("02 Aug 2026, 04:30 pm");
     expect(
       formatDisplayDateTime("2026-08-02 23:30:00", "America/Los_Angeles"),
-    ).toBe("02/08/2026, 04:30 pm");
+    ).toBe("02 Aug 2026, 04:30 pm");
   });
 
   it("converts centre-local end of day to UTC without an offset", () => {

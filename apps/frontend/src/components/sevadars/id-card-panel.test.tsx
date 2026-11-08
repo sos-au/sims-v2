@@ -157,7 +157,7 @@ describe("IdCardPanel", () => {
 
     const flag = screen.getByRole("region", { name: "Card revoked" });
     expect(flag).toHaveTextContent(
-      "Revoked by Ravi Kumar on 12/10/2026, 02:14 pm.",
+      "Revoked by Ravi Kumar on 12 Oct 2026, 02:14 pm.",
     );
     expect(flag).toHaveTextContent("Reason: Moved overseas");
     const reinstate = within(flag).getByRole("button", {
@@ -254,7 +254,7 @@ describe("IdCardPanel", () => {
       screen.getByRole("list", { name: "Card history" }),
     ).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
-      "12/10/2026, 02:14 pm. Printed (PDF) by Jane Smith.",
+      "12 Oct 2026, 02:14 pm. Printed (PDF) by Jane Smith.",
     ]);
   });
 
