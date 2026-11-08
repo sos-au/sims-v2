@@ -61,6 +61,7 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.RETURNED: frozenset({IdCardStatus.REVOKED}),
 }
+MAX_FACT_ROWS = 5000
 PRINT_EVENT_TYPES = (IdCardEventType.MARKED_PRINTED.value, IdCardEventType.REPRINTED.value)
 SET_PRINTED_FROM = frozenset({IdCardStatus.DRAFT, IdCardStatus.DAMAGED})
 FORMAT_FOR_OUTPUT: dict[IdCardOutputFormat, PrintFormat] = {
@@ -98,6 +99,52 @@ def _status(value: IdCardStatus | str) -> IdCardStatus:
     return IdCardStatus(value)
 
 
+@dataclass(frozen=True)
+class PrintFacts:
+    download_formats: dict[str, PrintFormat]
+    printed_sevadars: set[str]
+
+
+def print_facts_for(db: Session, cards: Sequence[IdCard]) -> PrintFacts:
+    """Batched form of _downloaded_format and _previous_print: two queries for any page."""
+    if not cards:
+        return PrintFacts({}, set())
+    card_ids = [card.id for card in cards]
+    sevadar_ids = list({card.sevadar_id for card in cards})
+    # A download counts until a print event on the card is at or after it.
+    counted = (
+        select(IdCardEvent.id)
+        .where(
+            IdCardEvent.id_card_id == IdCardBatchItem.card_id,
+            col(IdCardEvent.event_type).in_(PRINT_EVENT_TYPES),
+            col(IdCardEvent.occurred_at) >= col(IdCardBatchItem.created_at),
+        )
+        .exists()
+    )
+    downloads = db.exec(
+        select(IdCardBatchItem.card_id, IdCardBatch.output_format)
+        .join(IdCardBatch, col(IdCardBatchItem.batch_id) == col(IdCardBatch.id))
+        .where(col(IdCardBatchItem.card_id).in_(card_ids), ~counted)
+        .order_by(col(IdCardBatchItem.created_at).desc(), col(IdCardBatchItem.id).desc())
+        .limit(MAX_FACT_ROWS)
+    ).all()
+    formats: dict[str, PrintFormat] = {}
+    for card_id, output_format in downloads:
+        if card_id not in formats:
+            formats[card_id] = FORMAT_FOR_OUTPUT[IdCardOutputFormat(output_format)]
+    printed = db.exec(
+        select(IdCard.sevadar_id)
+        .join(IdCardEvent, col(IdCardEvent.id_card_id) == col(IdCard.id))
+        .where(
+            col(IdCard.sevadar_id).in_(sevadar_ids),
+            col(IdCardEvent.event_type).in_(PRINT_EVENT_TYPES),
+        )
+        .distinct()
+        .limit(len(sevadar_ids))
+    ).all()
+    return PrintFacts(formats, set(printed))
+
+
 def _to_read(
     db: Session,
     card: IdCard,
@@ -109,6 +156,7 @@ def _to_read(
     sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
     photo_variant: str = "profile",
+    print_facts: PrintFacts | None = None,
 ) -> IdCardRead:
     if first_name is None:
         row = db.execute(
@@ -128,6 +176,8 @@ def _to_read(
             entity_type="sevadar",
             entity_uuids=[card.sevadar_id],
         ).get(card.sevadar_id)
+    if print_facts is None:
+        print_facts = print_facts_for(db, [card])
     buttons = card_buttons(db, card, CardSubject(first_name, last_name, card_id))
     reinstate_blocked = issue_blocked = None
     if buttons is not None:
@@ -162,6 +212,8 @@ def _to_read(
         can_issue_new=buttons is not None and buttons.issue_new is None,
         reinstate_blocked_reason=reinstate_blocked,
         issue_new_blocked_reason=issue_blocked,
+        download_format=print_facts.download_formats.get(card.id),
+        printed_before=card.sevadar_id in print_facts.printed_sevadars,
     )
 
 
@@ -932,8 +984,15 @@ def list_id_cards(
         entity_type="sevadar",
         entity_uuids=[row[1] for row in rows],
     )
+    cards = {
+        card.id: card
+        for card in db.exec(
+            select(IdCard).where(col(IdCard.id).in_([row[0] for row in rows])).limit(len(rows))
+        ).all()
+    }
+    facts = print_facts_for(db, list(cards.values()))
     for row in rows:
-        card = db.get(IdCard, row[0])
+        card = cards.get(row[0])
         if card is None:
             continue
         items.append(
@@ -947,6 +1006,7 @@ def list_id_cards(
                 photo_file_id=row[6],
                 photo_variant="thumbnail",
                 sevadar_human_ref=sevadar_refs.get(row[1]),
+                print_facts=facts,
             )
         )
     return IdCardListResponse(total=int(total), items=items)

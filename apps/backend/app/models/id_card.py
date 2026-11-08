@@ -255,6 +255,8 @@ class IdCardRead(SQLModel):
     can_issue_new: bool = False
     reinstate_blocked_reason: Optional[str] = None
     issue_new_blocked_reason: Optional[str] = None
+    download_format: Optional[PrintFormat] = None
+    printed_before: bool = False
 
 
 class IdCardDetail(IdCardRead):
