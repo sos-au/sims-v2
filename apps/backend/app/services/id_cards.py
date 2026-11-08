@@ -57,6 +57,7 @@ FORMAT_FOR_OUTPUT: dict[IdCardOutputFormat, PrintFormat] = {
 }
 CLOSED_CARD_MARK = "This card cannot be marked printed."
 CLOSED_CARDS_MARK = "Some selected cards cannot be marked printed."
+INACTIVE_SEVADAR_MARK = "Only Active sevadars can be printed."
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
@@ -333,6 +334,12 @@ def _same_qr_code(previous: _PreviousPrint | None, current: str | None) -> bool 
     return previous.qr_credential_id == current
 
 
+def _require_active_sevadar(db: Session, *, sevadar_id: str) -> None:
+    sevadar_status = db.exec(select(Sevadar.status).where(Sevadar.id == sevadar_id)).first()
+    if sevadar_status != SevadarStatus.ACTIVE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=INACTIVE_SEVADAR_MARK)
+
+
 def _mark_printed(
     db: Session,
     *,
@@ -344,11 +351,12 @@ def _mark_printed(
     old_status = _status(card.status)
     if old_status not in LIVE_ID_CARD_STATUSES:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CLOSED_CARD_MARK)
+    _require_active_sevadar(db, sevadar_id=card.sevadar_id)
     print_format = _print_format(db, card_id=card.id, requested=body.print_format)
     previous = _previous_print(db, sevadar_id=card.sevadar_id)
     event_type = IdCardEventType.MARKED_PRINTED
     reason_code: str | None = None
-    reason = body.reason
+    reason = (body.reason or "").strip() or None
     if previous is not None:
         event_type = IdCardEventType.REPRINTED
         reason_code, reason = _reprint_reason(body)

@@ -172,7 +172,8 @@ class IdCardBulkTransition(SQLModel):
         max_length=500,
     )
     to_status: IdCardStatus
-    reason: str = Field(min_length=1, max_length=500)
+    # Optional only for PRINTED: a reprint carries its own reason fields below.
+    reason: Optional[str] = Field(default=None, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
     print_format: Optional[PrintFormat] = None
     reprint_reason_code: Optional[ReprintReason] = None
@@ -186,7 +187,7 @@ class IdCardBulkTransition(SQLModel):
             IdCardStatus.REVOKED,
         }:
             raise ValueError("Bulk transition supports PRINTED, ACTIVE, or REVOKED.")
-        if not self.reason.strip():
+        if self.to_status != IdCardStatus.PRINTED and not (self.reason or "").strip():
             raise ValueError("reason must not be blank.")
         if self.to_status == IdCardStatus.ACTIVE:
             if self.handover is None:

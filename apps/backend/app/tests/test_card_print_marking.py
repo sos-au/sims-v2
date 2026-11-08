@@ -116,7 +116,7 @@ def _mark(authz_client, card_id: str, **body):
 def _bulk_mark(authz_client, card_ids: list[str], **body):
     return authz_client.post(
         f"{API}/bulk-transition",
-        json={"card_ids": card_ids, "to_status": "PRINTED", "reason": "Printed today.", **body},
+        json={"card_ids": card_ids, "to_status": "PRINTED", **body},
     )
 
 
@@ -365,6 +365,53 @@ def test_bulk_one_reason_for_all_reprints_none_for_first_prints(
         assert ev.event_type == "REPRINTED"
         assert (ev.reason_code, ev.reason, ev.print_format) == ("OTHER", "Faded ink", "PDF")
         assert _status(session, card_id) == "PRINTED"
+
+
+def test_mark_printed_refuses_non_active_sevadar(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRN")
+    _, live = make_sevadar_with_card(session, centre, first_name="Live", simsv1_sevadar_id=5301)
+    _, paused = make_sevadar_with_card(
+        session,
+        centre,
+        first_name="Paused",
+        simsv1_sevadar_id=5302,
+        status=SevadarStatus.ON_BREAK,
+    )
+
+    single = _mark(authz_client, paused.id, print_format="PDF")
+    bulk = _bulk_mark(authz_client, [live.id, paused.id], print_format="PDF")
+
+    for res in (single, bulk):
+        assert res.status_code == 409, res.text
+        assert res.json()["detail"] == "Only Active sevadars can be printed."
+    assert _print_events(session, live.id) == []
+    assert _print_events(session, paused.id) == []
+    assert _status(session, live.id) == "DRAFT"
+
+
+def test_bulk_reason_is_optional_only_for_print(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRQ")
+    _, card = make_sevadar_with_card(session, centre)
+
+    printed = _bulk_mark(authz_client, [card.id], print_format="PDF")
+    handover = authz_client.post(
+        f"{API}/bulk-transition",
+        json={"card_ids": [card.id], "to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
+    )
+    revoke = authz_client.post(
+        f"{API}/bulk-transition", json={"card_ids": [card.id], "to_status": "REVOKED"}
+    )
+    blank_revoke = authz_client.post(
+        f"{API}/bulk-transition",
+        json={"card_ids": [card.id], "to_status": "REVOKED", "reason": "   "},
+    )
+
+    assert printed.status_code == 200, printed.text
+    [ev] = _print_events(session, card.id)
+    assert ev.reason is None
+    for res in (handover, revoke, blank_revoke):
+        assert res.status_code == 422, res.text
+    assert _status(session, card.id) == "PRINTED"
 
 
 def _csv_names(body: bytes) -> set[str]:
