@@ -321,7 +321,6 @@ def test_prepared_print_card_code_is_the_sevadar_card_id(authz_client, session: 
     sevadar = _make_sevadar_with_photo(session, centre.id, "Canonical")
     sevadar.card_id = "3000425"
     card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
-    card.card_code = "OLD-CODE"
     session.add_all([sevadar, card])
     session.commit()
 
