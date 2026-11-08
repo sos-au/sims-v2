@@ -11,6 +11,8 @@ const issueNewMutate = vi.fn();
 const resetMutate = vi.fn();
 const undoMutate = vi.fn();
 let permissions = new Set<string>();
+// Permissions held at one centre only; a centre not listed falls back to `permissions`.
+let byCentre: Record<string, Set<string>> = {};
 
 vi.mock("@/lib/id-cards-api", () => ({
   useAllIdCards: (...args: unknown[]) => useAllIdCards(...args),
@@ -25,7 +27,11 @@ vi.mock("@/lib/people-api", () => ({
 }));
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
-  useCurrentUser: () => ({ can: (perm: string) => permissions.has(perm) }),
+  useCurrentUser: () => ({
+    can: (perm: string) => permissions.has(perm),
+    canInCentre: (perm: string, centreId: string | null | undefined) =>
+      ((centreId && byCentre[centreId]) || permissions).has(perm),
+  }),
 }));
 
 vi.mock("@/lib/feedback", () => ({ feedback: { success: vi.fn() } }));
@@ -102,7 +108,13 @@ function setData(cards: IdCardRead[], data: CardHistory = history()) {
 function renderPanel(cardId: string | null = "336914") {
   render(
     <IdCardPanel
-      s={{ id: "sev-1", card_id: cardId, photo_url: null, current_seva: null }}
+      s={{
+        id: "sev-1",
+        card_id: cardId,
+        centre_id: "centre-1",
+        photo_url: null,
+        current_seva: null,
+      }}
       name="Jane Smith"
       centreName="Melbourne"
     />,
@@ -123,6 +135,7 @@ const REVOKED_ITEM: CardHistory["items"][number] = {
 describe("IdCardPanel", () => {
   beforeEach(() => {
     permissions = new Set(ALL_PERMISSIONS);
+    byCentre = {};
   });
 
   afterEach(() => {
@@ -335,6 +348,7 @@ describe("IdCardPanel", () => {
 describe("IdCardPanel edge cases", () => {
   beforeEach(() => {
     permissions = new Set(ALL_PERMISSIONS);
+    byCentre = {};
   });
 
   afterEach(() => {
@@ -347,7 +361,7 @@ describe("IdCardPanel edge cases", () => {
       [
         card({
           id: "row-2",
-          status: "CANCELLED",
+          status: "LOST",
           issued_at: "2026-10-20T00:00:00Z",
         }),
         card({ id: "row-1", status: "REVOKED", can_issue_new: true }),
@@ -361,6 +375,49 @@ describe("IdCardPanel edge cases", () => {
     expect(
       screen.queryByRole("button", { name: "Reinstate card" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the flag on a revoked card when an undone reset left a newer cancelled row", () => {
+    setData(
+      [
+        card({
+          id: "row-2",
+          status: "CANCELLED",
+          issued_at: "2026-10-20T00:00:00Z",
+        }),
+        card({ id: "row-1", status: "REVOKED", can_issue_new: true }),
+      ],
+      history({ items: [REVOKED_ITEM] }),
+    );
+    renderPanel();
+    expect(
+      screen.getByRole("region", { name: "Card revoked" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Revoked").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Cancelled")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open register entry" }),
+    ).toHaveAttribute("href", "/id-cards/row-1");
+  });
+
+  it("hides card actions when the role allows them only at another centre", () => {
+    byCentre = { "centre-1": new Set(["id_cards.read"]) };
+    setData(
+      [card({ status: "REVOKED", can_reinstate: true, can_issue_new: true })],
+      history({ items: [REVOKED_ITEM] }),
+    );
+    renderPanel();
+    expect(
+      screen.getByRole("region", { name: "Card revoked" }),
+    ).toBeInTheDocument();
+    for (const name of [
+      "Reinstate card",
+      "Issue new card",
+      "Reset QR code",
+      "Undo QR reset",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
   });
 
   it("keeps reset and undo inert while the card details load", async () => {

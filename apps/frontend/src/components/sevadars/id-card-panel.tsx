@@ -34,7 +34,7 @@ import { useAllIdCards, useCardHistory } from "@/lib/id-cards-api";
 
 type PanelSevadar = Pick<
   SevadarDetail,
-  "id" | "card_id" | "photo_url" | "current_seva"
+  "id" | "card_id" | "centre_id" | "photo_url" | "current_seva"
 >;
 type HistoryItem = CardHistory["items"][number];
 
@@ -82,14 +82,15 @@ export function IdCardPanel({
   name: string;
   centreName: string;
 }) {
-  const { can } = useCurrentUser();
-  const canReadCards = can("id_cards.read");
+  const { canInCentre } = useCurrentUser();
+  const canReadCards = canInCentre("id_cards.read", s.centre_id);
   const cardsQuery = useAllIdCards({ sevadarId: s.id }, canReadCards);
   const historyQuery = useCardHistory(s.id, canReadCards);
   const cards = cardsQuery.data ?? [];
-  // The list comes newest first, so find() picks the newest match.
+  // The list comes newest first, so find() picks the newest match. Undo QR
+  // reset leaves a newer Cancelled row that was never the operator's card.
   const live = cards.find(isLive) ?? null;
-  const newest = cards[0] ?? null;
+  const newest = cards.find((card) => card.status !== "CANCELLED") ?? null;
   // Only the newest card can carry the flag; an older revoke is history.
   const flagCard = !live && newest && isFlagCard(newest) ? newest : null;
   const current = live ?? newest;
@@ -106,11 +107,11 @@ export function IdCardPanel({
             card={flagCard}
             history={history}
             sevadarName={name}
-            canRevoke={can("id_cards.revoke")}
+            canRevoke={canInCentre("id_cards.revoke", flagCard.centre_id)}
           />
         )}
         {canReadCards && <CardLinks current={current} />}
-        {can("qr_credential.reset") && (
+        {canInCentre("qr_credential.reset", s.centre_id) && (
           <QrActions
             sevadarId={s.id}
             sevadarName={name}
