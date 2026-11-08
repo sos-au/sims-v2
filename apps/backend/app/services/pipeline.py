@@ -14,6 +14,8 @@ from app.models.base import new_uuid
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.card_ids import assign_card_id_for_request
+from app.services.identifiers import allocate_human_reference_for_request
 
 
 class PipelineError(ValueError):
@@ -243,6 +245,15 @@ def create_pipeline_for_sangat(
         )
         db.add(sevadar)
         db.flush()
+        allocate_human_reference_for_request(
+            db,
+            entity_type="sevadar",
+            entity_uuid=sevadar.id,
+            centre_id=centre_id,
+            writer_id=f"api:{actor_id}",
+            created_by=actor_id,
+        )
+        assign_card_id_for_request(db, sevadar=sevadar)
         return sevadar
     if sevadar.status is SevadarStatus.BLOCKED:
         raise BlockedSevadarError("Blocked Sevadar cannot be converted to Pipeline.")

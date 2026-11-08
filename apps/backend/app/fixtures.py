@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, inspect
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.database import engine
@@ -69,6 +69,7 @@ from app.models.waitlist import (
     WaitlistType,
 )
 from app.services.auth import seed_rbac
+from app.services.card_ids import assign_card_id
 from app.services.catalogue_codes import (
     generate_certificate_type_code,
     generate_document_type_code,
@@ -1702,6 +1703,15 @@ def _configure_fixture_database_centre(session: Session) -> None:
     session.flush()
 
 
+def _assign_fixture_card_ids(session: Session) -> None:
+    sevadars = session.exec(
+        select(Sevadar).where(col(Sevadar.card_id).is_(None)).limit(10000)
+    ).all()
+    for sevadar in sevadars:
+        assign_card_id(session, sevadar=sevadar)
+    session.flush()
+
+
 def seed_demo_data(session: Session) -> dict[str, int]:
     _assert_fixture_seed_allowed(session)
     operational = _read_demo_operational_fixture()
@@ -1712,6 +1722,7 @@ def seed_demo_data(session: Session) -> dict[str, int]:
     _mark_demo_fixture(session)
     _configure_fixture_database_centre(session)
     ensure_human_references(session, writer_id="fixture")
+    _assign_fixture_card_ids(session)
     session.commit()
     return counts
 

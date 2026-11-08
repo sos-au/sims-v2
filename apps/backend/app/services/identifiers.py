@@ -46,7 +46,9 @@ def format_simsv1_card_id(
         return None
     state_value = state.value if isinstance(state, Enum) else state
     state_code = str(state_value).strip().upper()
-    prefix = SIMSV1_STATE_PREFIXES.get(state_code, "99")
+    prefix = SIMSV1_STATE_PREFIXES.get(state_code)
+    if prefix is None:
+        return None
     return f"{prefix}{simsv1_sevadar_id}"
 
 

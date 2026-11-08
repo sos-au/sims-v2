@@ -996,6 +996,7 @@ def migrate_sevadars(
                             "sangat_id": sangat_id,
                             "simsv1_sevadar_id": source_id,
                             "simsv1_card_id": _card_identifier(database_centre_state, source_id),
+                            "card_id": _card_identifier(database_centre_state, source_id),
                             "status": bundle.code(
                                 "Status",
                                 str(values["status_id"]),

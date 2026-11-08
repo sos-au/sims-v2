@@ -84,6 +84,7 @@ from app.models.sevadar import (
 from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
+from app.services.card_ids import assign_card_id_for_request
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.export_presentation import public_export_headers
 from app.services.family_household import (
@@ -323,6 +324,7 @@ class SevadarListResponse(SQLModel):
 
 class SevadarDetail(SQLModel):
     id: str
+    card_id: Optional[str] = None
     human_ref: Optional[str] = None
     sangat_id: str
     sangat_human_ref: Optional[str] = None
@@ -1578,6 +1580,7 @@ def create_sevadar(
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
+    assign_card_id_for_request(db, sevadar=sd)
     audit_service.record_registered(
         db,
         action="sevadar.create",
@@ -1975,6 +1978,7 @@ def get_sevadar(
 
     return SevadarDetail(
         id=sd.id,
+        card_id=sd.card_id,
         human_ref=current_human_references(
             db,
             entity_type="sevadar",
@@ -2875,6 +2879,7 @@ def register_sevadar(
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
+    assign_card_id_for_request(db, sevadar=sd)
     db.refresh(sd)
 
     if body.duplicate_action in {"USE_EXISTING", "CREATE_SEPARATE"} and duplicate_candidates:
