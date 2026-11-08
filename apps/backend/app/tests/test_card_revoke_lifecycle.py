@@ -795,3 +795,27 @@ def test_print_names_the_revoked_card_not_the_cancelled_one(authz_client, sessio
         f"(card {sevadar.card_id}) is Revoked. Open Undone Print's profile and choose "
         "Reinstate card or Issue new card, then try again."
     )
+
+
+def test_old_returned_row_cannot_be_revoked_after_issue_new(authz_client, session: Session) -> None:
+    _, sevadar, card, _ = _setup(authz_client, session, "RVRR")
+    card.status = IdCardStatus.RETURNED
+    card.active_key = None
+    session.add(card)
+    session.commit()
+    new_id = _issue_new(authz_client, card).json()["id"]
+
+    res = _revoke(authz_client, card)
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == (
+        f"Revoke card cannot be completed because Card Holder's card (card {sevadar.card_id}) "
+        "is Returned, so it cannot be changed to Revoked. Open Card Holder's profile to see "
+        "the current card, then try again."
+    )
+    new = _fresh(session, IdCard, new_id)
+    assert new.active_key == sevadar.id
+    assert _fresh(session, QrCredential, new.qr_credential_id or "").status == (
+        QrCredentialStatus.ACTIVE
+    )
+    assert _fresh(session, IdCard, card.id).status == IdCardStatus.RETURNED

@@ -59,7 +59,6 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.PRINTED: frozenset({IdCardStatus.ACTIVE, IdCardStatus.REVOKED}),
     IdCardStatus.ACTIVE: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED}),
-    IdCardStatus.RETURNED: frozenset({IdCardStatus.REVOKED}),
 }
 PRINT_EVENT_TYPES = (IdCardEventType.MARKED_PRINTED.value, IdCardEventType.REPRINTED.value)
 SET_PRINTED_FROM = frozenset({IdCardStatus.DRAFT, IdCardStatus.DAMAGED})
@@ -85,7 +84,6 @@ EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
 # id_card.issue needs a signed-in user; seeds have none, so their ISSUED event is the record.
 AUDITED_SOURCES = frozenset({IdCardEventSource.API, IdCardEventSource.UI})
 REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED})
-QR_RETIRE_STATUSES = frozenset({IdCardStatus.REVOKED, IdCardStatus.RETURNED})
 
 
 def action_for_status(to_status: IdCardStatus) -> str:
@@ -707,7 +705,7 @@ def _change_status(
         reason=body.reason,
         from_status=old_status.value if to_status in REVOKE_STATUSES else None,
     )
-    if to_status in QR_RETIRE_STATUSES:
+    if to_status in REVOKE_STATUSES:
         try:
             revoke_qr_credentials(
                 db,
