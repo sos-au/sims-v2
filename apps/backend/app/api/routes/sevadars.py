@@ -86,6 +86,7 @@ from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.card_ids import assign_card_id_for_request
+from app.services.card_messages import refusal
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.export_presentation import public_export_headers
 from app.services.family_household import (
@@ -102,7 +103,7 @@ from app.services.files import (
     soft_delete_file,
 )
 from app.services.files import photo_url as _photo_url
-from app.services.id_cards import create_initial_card
+from app.services.id_cards import card_subject, create_initial_card
 from app.services.identifiers import (
     allocate_human_reference_for_request,
     current_human_references,
@@ -660,6 +661,10 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
     return row[0] if row else None
 
 
+QR_RESET_ACTION = "Reset QR code"
+QR_UNDO_ACTION = "Undo QR reset"
+
+
 def _assert_qr_write_access(access: CurrentAccess, centre_id: str) -> None:
     assert_centre_access(access, centre_id)
     if "sevadar.write" not in access.permissions_for(centre_id):
@@ -669,13 +674,24 @@ def _assert_qr_write_access(access: CurrentAccess, centre_id: str) -> None:
         )
 
 
-def _assert_qr_reset_access(access: CurrentAccess, centre_id: str) -> None:
+def _assert_qr_reset_access(access: CurrentAccess, centre_id: str, *, action: str) -> None:
     assert_centre_access(access, centre_id)
     if "qr_credential.reset" not in access.permissions_for(centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission: qr_credential.reset",
+            detail=refusal(
+                action,
+                "your role does not allow resetting QR codes",
+                "Ask the system administrator to let your role reset QR codes, then try again.",
+            ),
         )
+
+
+def _qr_sevadar_missing(action: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=refusal(action, "the sevadar no longer exists", "Refresh the page, then try again."),
+    )
 
 
 def _assert_sevadar_read_access(access: CurrentAccess, centre_id: str) -> None:
@@ -1571,7 +1587,11 @@ def create_sevadar(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="QR credential update conflicted; retry the request",
+            detail=refusal(
+                "Create sevadar",
+                "another change was saved at the same moment while the QR code was being made",
+                "Try again.",
+            ),
         ) from exc
     allocate_human_reference_for_request(
         db,
@@ -2486,9 +2506,9 @@ def regenerate_qr_code(
     """Issue a new QR token and retain one digest-backed replacement for revert."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+        raise _qr_sevadar_missing(QR_RESET_ACTION)
     centre_id = _sevadar_centre_id(db, sevadar_id)
-    _assert_qr_reset_access(access, centre_id)
+    _assert_qr_reset_access(access, centre_id, action=QR_RESET_ACTION)
 
     try:
         issued = issue_qr_credential(
@@ -2501,7 +2521,12 @@ def regenerate_qr_code(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="QR credential update conflicted; retry the request",
+            detail=refusal(
+                QR_RESET_ACTION,
+                f"another change to {card_subject(db, sevadar_id).label} was saved at the "
+                "same moment",
+                "Try again.",
+            ),
         ) from exc
 
     db.commit()
@@ -2523,9 +2548,9 @@ def revert_qr_code(
     """Restore previous QR credential without returning its raw token."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+        raise _qr_sevadar_missing(QR_UNDO_ACTION)
     centre_id = _sevadar_centre_id(db, sevadar_id)
-    _assert_qr_reset_access(access, centre_id)
+    _assert_qr_reset_access(access, centre_id, action=QR_UNDO_ACTION)
 
     try:
         restore_previous_qr_credential(
@@ -2534,7 +2559,14 @@ def revert_qr_code(
             actor_id=current_user.id,
         )
     except QrCredentialNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=refusal(
+                QR_UNDO_ACTION,
+                f"{card_subject(db, sevadar_id).label} has no earlier QR code to go back to",
+                "Leave the QR code as it is, or choose Reset QR code to make a new one.",
+            ),
+        ) from exc
 
     db.commit()
     return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)

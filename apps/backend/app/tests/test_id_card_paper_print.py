@@ -349,7 +349,11 @@ def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> N
     )
 
     assert rendered.status_code == 422
-    assert rendered.json()["detail"] == "PDF output supports Latin characters only."
+    assert rendered.json()["detail"] == (
+        "Print as PDF cannot be completed because a name or address on the cards uses "
+        "characters that PDF printing cannot draw. Use Print for Badgy for these cards, or "
+        "change the name to Latin letters on the profile, then try again."
+    )
 
 
 def test_print_reuses_active_card_without_qr_snapshot(authz_client, session: Session) -> None:
@@ -830,7 +834,11 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
 
     missing = authz_client.get(f"{API}/{card_id}/qr-image")
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "Printed QR snapshot is unavailable."
+    who = f"QrErrors Print's card (card {sevadar.card_id})"
+    assert missing.json()["detail"] == (
+        f"Show QR code cannot be completed because no QR code has been printed for {who}. "
+        "Print the card first, then try again."
+    )
 
     credential = session.get(QrCredential, card.qr_credential_id)
     assert credential is not None
@@ -841,7 +849,8 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
     legacy = authz_client.get(f"{API}/{card_id}/qr-image")
     assert legacy.status_code == 404
     assert legacy.json()["detail"] == (
-        "This is a SIMS v1 card. Its code cannot be displayed. Print a new card to replace it."
+        f"Show QR code cannot be completed because {who} is a SIMS v1 card and its code "
+        "cannot be displayed. Print the card again to replace it, then try again."
     )
 
 
@@ -858,7 +867,10 @@ def test_print_without_card_row_is_refused(authz_client, session: Session) -> No
     )
 
     assert rendered.status_code == 409, rendered.text
-    assert rendered.json()["detail"] == "This sevadar has no card ID yet."
+    assert rendered.json()["detail"] == (
+        "Print as PDF cannot be completed because NoRow Print has no card ID yet. "
+        "Ask the system administrator to add NoRow Print's card ID, then try again."
+    )
     assert session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).all() == []
 
 
@@ -881,5 +893,7 @@ def test_print_refuses_sevadar_whose_card_is_revoked(authz_client, session: Sess
 
     assert rendered.status_code == 409, rendered.text
     assert rendered.json()["detail"] == (
-        "Revoked or returned cards cannot be printed (current status: REVOKED)."
+        "Print as PDF cannot be completed because Revoked Print's card "
+        f"(card {sevadar.card_id}) is Revoked. Open Revoked Print's profile and choose "
+        "Reinstate card or Issue new card, then try again."
     )

@@ -6,6 +6,7 @@ from sqlmodel import Session
 
 from app.models.centre import Centre
 from app.models.sevadar import Sevadar
+from app.services.card_messages import refusal
 from app.services.identifiers import (
     SIMSV1_STATE_PREFIXES,
     DatabaseCentreNotConfigured,
@@ -17,10 +18,31 @@ from app.services.identifiers import (
     parse_human_reference,
 )
 
-MISSING_STATE_MESSAGE = (
-    "The database centre has no state, so a card ID cannot be made. Set the centre's state first."
+ACTION = "Create sevadar"
+MISSING_STATE_MESSAGE = refusal(
+    ACTION,
+    "the database centre has no state, so SIMS cannot make a card ID",
+    "Ask the system administrator to set the state of the database centre, then try again.",
 )
-CLASH_MESSAGE = "Card ID clash; retry the request"
+NO_REFERENCE_MESSAGE = refusal(
+    ACTION,
+    "the sevadar has no reference number yet, so SIMS cannot make a card ID",
+    "Ask the system administrator to check the sevadar number sequence, then try again.",
+)
+BAD_REFERENCE_MESSAGE = refusal(
+    ACTION,
+    "the sevadar reference number is not valid, so SIMS cannot make a card ID",
+    "Ask the system administrator to check the sevadar number sequence, then try again.",
+)
+
+
+def clash_message(card_id: str | None) -> str:
+    return refusal(
+        ACTION,
+        f"the card ID {card_id} is already used by another sevadar",
+        "Try again. If this message comes back, ask the system administrator to check the "
+        "sevadar number sequence.",
+    )
 
 
 class CardIdUnavailable(Exception):
@@ -45,9 +67,7 @@ def _reference_sequence(db: Session, human_ref: str) -> int:
             expected_centre_code=str(centre.code),
         )
     except IdentifierError as exc:
-        raise CardIdUnavailable(
-            "The sevadar reference is not valid, so a card ID cannot be made."
-        ) from exc
+        raise CardIdUnavailable(BAD_REFERENCE_MESSAGE) from exc
     return sequence
 
 
@@ -60,7 +80,7 @@ def make_card_id(db: Session, *, simsv1_sevadar_id: int | None, human_ref: str |
             raise CardIdUnavailable(MISSING_STATE_MESSAGE)
         return card_id
     if human_ref is None:
-        raise CardIdUnavailable("The sevadar has no reference yet, so a card ID cannot be made.")
+        raise CardIdUnavailable(NO_REFERENCE_MESSAGE)
     return f"{prefix}{_reference_sequence(db, human_ref):06d}"
 
 
@@ -81,13 +101,16 @@ def assign_card_id_for_request(db: Session, *, sevadar: Sevadar) -> str:
     """Assign the card ID and map failures to API errors; nothing is saved on failure."""
     try:
         card_id = assign_card_id(db, sevadar=sevadar)
-        db.flush()
     except CardIdUnavailable as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
+    try:
+        db.flush()
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CLASH_MESSAGE) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=clash_message(card_id)
+        ) from exc
     return card_id

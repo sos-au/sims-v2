@@ -25,6 +25,7 @@ from app.models.id_card import (
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.role_enum import Role
+from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -34,6 +35,24 @@ API = "/api/v1/id-cards"
 LIVE = {"DRAFT", "PRINTED", "ACTIVE", "DAMAGED"}
 PRINT_EVENTS = ("MARKED_PRINTED", "REPRINTED")
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+
+
+def _name_and_card_id(session: Session, card: IdCard) -> tuple[str, str]:
+    sevadar = session.get(Sevadar, card.sevadar_id)
+    assert sevadar is not None and sevadar.card_id is not None
+    sangat = session.get(Sangat, sevadar.sangat_id)
+    assert sangat is not None
+    return f"{sangat.first_name} {sangat.last_name}", sevadar.card_id
+
+
+def _label(session: Session, card: IdCard) -> str:
+    name, card_id = _name_and_card_id(session, card)
+    return f"{name} (card {card_id})"
+
+
+def _their_card(session: Session, card: IdCard) -> str:
+    name, card_id = _name_and_card_id(session, card)
+    return f"{name}'s card (card {card_id})"
 
 
 def _signed_in(authz_client, session: Session, code: str) -> Centre:
@@ -165,7 +184,11 @@ def test_mark_without_download_needs_format(authz_client, session: Session) -> N
     res = _mark(authz_client, card.id)
 
     assert res.status_code == 422, res.text
-    assert res.json()["detail"] == "Choose the print format."
+    assert res.json()["detail"] == (
+        "Mark printed cannot be completed because SIMS does not know whether "
+        f"{_their_card(session, card)} was printed as PDF or for Badgy. "
+        "Choose PDF, Badgy or Not known, then try again."
+    )
     assert _print_events(session, card.id) == []
     assert _status(session, card.id) == "DRAFT"
 
@@ -191,7 +214,11 @@ def test_download_counts_only_once(authz_client, session: Session) -> None:
     again = _mark(authz_client, card.id, reprint_reason_code="DAMAGED")
 
     assert again.status_code == 422, again.text
-    assert again.json()["detail"] == "Choose the print format."
+    assert again.json()["detail"] == (
+        "Mark printed cannot be completed because SIMS does not know whether "
+        f"{_their_card(session, card)} was printed as PDF or for Badgy. "
+        "Choose PDF, Badgy or Not known, then try again."
+    )
     assert len(_print_events(session, card.id)) == 1
 
 
@@ -212,10 +239,17 @@ def test_reprint_same_code_needs_reason(authz_client, session: Session) -> None:
     )
 
     assert missing.status_code == 422, missing.text
-    assert missing.json()["detail"] == "Choose a reason for the reprint."
+    assert missing.json()["detail"] == (
+        f"Mark printed cannot be completed because {_their_card(session, card)} was printed "
+        "before, so this is a reprint and needs a reason. Choose Damaged or Other, "
+        "then try again."
+    )
     for res in (other, blank):
         assert res.status_code == 422, res.text
-        assert res.json()["detail"] == "Enter the reason for the reprint."
+        assert res.json()["detail"] == (
+            "Mark printed cannot be completed because the reprint reason is Other but no "
+            "reason was typed. Type the reason, then try again."
+        )
     assert len(_print_events(session, card.id)) == 1
 
 
@@ -304,7 +338,11 @@ def test_mark_printed_on_closed_row_is_refused(authz_client, session: Session, c
     res = _mark(authz_client, card.id, print_format="PDF")
 
     assert res.status_code == 409, res.text
-    assert res.json()["detail"] == "This card cannot be marked printed."
+    label = {"REVOKED": "Revoked", "LOST": "Lost"}[closed]
+    assert res.json()["detail"] == (
+        f"Mark printed cannot be completed because {_their_card(session, card)} is {label}, "
+        "so it is no longer the current card. Mark the current card instead, then try again."
+    )
     assert _print_events(session, card.id) == []
     assert _status(session, card.id) == closed
 
@@ -318,7 +356,11 @@ def test_bulk_with_one_closed_row_writes_nothing(authz_client, session: Session)
     res = _bulk_mark(authz_client, [live.id, closed.id], print_format="PDF")
 
     assert res.status_code == 409, res.text
-    assert res.json()["detail"] == "Some selected cards cannot be marked printed."
+    assert res.json()["detail"] == (
+        "Mark printed cannot be completed for 1 of the 2 selected cards. "
+        f"{_label(session, closed)}: Cancelled. No cards were changed. "
+        "Remove these cards from your selection, then try again."
+    )
     assert _print_events(session, live.id) == []
     assert _print_events(session, closed.id) == []
     assert _status(session, live.id) == "DRAFT"
@@ -343,7 +385,12 @@ def test_bulk_one_reason_for_all_reprints_none_for_first_prints(
     refused = _bulk_mark(authz_client, ids, print_format="PDF")
 
     assert refused.status_code == 422, refused.text
-    assert refused.json()["detail"] == "Choose a reason for the reprint."
+    assert refused.json()["detail"] == (
+        "Mark printed cannot be completed for 2 of the 3 selected cards. "
+        f"{_label(session, again_a)}: reprint needs a reason. "
+        f"{_label(session, again_b)}: reprint needs a reason. "
+        "No cards were changed. Choose Damaged or Other as the reprint reason, then try again."
+    )
     assert _print_events(session, first.id) == []
     assert _status(session, first.id) == "DRAFT"
 
@@ -381,9 +428,19 @@ def test_mark_printed_refuses_non_active_sevadar(authz_client, session: Session)
     single = _mark(authz_client, paused.id, print_format="PDF")
     bulk = _bulk_mark(authz_client, [live.id, paused.id], print_format="PDF")
 
-    for res in (single, bulk):
-        assert res.status_code == 409, res.text
-        assert res.json()["detail"] == "Only Active sevadars can be printed."
+    name = "Paused Holder"
+    card_id = _name_and_card_id(session, paused)[1]
+    fix = f"Change {name}'s sevadar status to Active on the profile, then try again."
+    assert single.status_code == 409, single.text
+    assert single.json()["detail"] == (
+        f"Mark printed cannot be completed because {name} (card {card_id}) is not Active. {fix}"
+    )
+    assert bulk.status_code == 409, bulk.text
+    assert bulk.json()["detail"] == (
+        "Mark printed cannot be completed for 1 of the 2 selected cards. "
+        f"{name} (card {card_id}): not Active. No cards were changed. "
+        "Remove these cards from your selection, then try again."
+    )
     assert _print_events(session, live.id) == []
     assert _print_events(session, paused.id) == []
     assert _status(session, live.id) == "DRAFT"

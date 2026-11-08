@@ -1,0 +1,133 @@
+"""Plain-words refusal text for the card and QR workflows.
+
+Every refusal reads: what failed, why, and what to do next.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+STATUS_LABELS: dict[str, str] = {
+    "DRAFT": "Not printed",
+    "PRINTED": "Printed",
+    "ACTIVE": "Given to sevadar",
+    "DAMAGED": "Damaged",
+    "RETURNED": "Returned",
+    "REVOKED": "Revoked",
+    "DAMAGED_RETURNED": "Card damaged and returned",
+    "LOST": "Lost",
+    "REPLACED": "Replaced",
+    "CANCELLED": "Cancelled",
+}
+MAX_LISTED_CARDS = 10
+TRY_AGAIN = "then try again"
+
+
+def status_label(code: str) -> str:
+    return STATUS_LABELS.get(code, "Closed")
+
+
+def refusal(action: str, reason: str, fix: str) -> str:
+    """`fix` is a full sentence, for example "Add a photo, then try again."."""
+    return f"{action} cannot be completed because {reason}. {fix}"
+
+
+def sevadar_label(first_name: str | None, last_name: str | None, card_id: str | None) -> str:
+    name = full_name(first_name, last_name)
+    return f"{name} (card {card_id})" if card_id else f"{name} (no card ID yet)"
+
+
+def full_name(first_name: str | None, last_name: str | None) -> str:
+    return f"{(first_name or '').strip()} {(last_name or '').strip()}".strip() or "This sevadar"
+
+
+@dataclass(frozen=True)
+class CardSubject:
+    """The sevadar a refusal is about, as the user knows them."""
+
+    first_name: str | None
+    last_name: str | None
+    card_id: str | None
+
+    @property
+    def name(self) -> str:
+        return full_name(self.first_name, self.last_name)
+
+    @property
+    def possessive(self) -> str:
+        return f"{self.name}'s" if self.name != "This sevadar" else "This sevadar's"
+
+    @property
+    def label(self) -> str:
+        return sevadar_label(self.first_name, self.last_name, self.card_id)
+
+    @property
+    def card(self) -> str:
+        suffix = f" (card {self.card_id})" if self.card_id else ""
+        return f"{self.possessive} card{suffix}"
+
+
+def bulk_refusal(action: str, problems: list[tuple[str, str]], total: int, fix: str) -> str:
+    """List each failing card (at most ten); `problems` holds (label, short reason) pairs."""
+    noun = "selected card" if total == 1 else "selected cards"
+    listed = " ".join(f"{label}: {reason}." for label, reason in problems[:MAX_LISTED_CARDS])
+    extra = len(problems) - MAX_LISTED_CARDS
+    more = f" and {extra} more." if extra > 0 else ""
+    return (
+        f"{action} cannot be completed for {len(problems)} of the {total} {noun}. "
+        f"{listed}{more} No cards were changed. {fix}"
+    )
+
+
+class CardProblem(Exception):
+    """One reason a card or sevadar is refused; it knows its single and bulk wording."""
+
+    def __init__(
+        self,
+        *,
+        status_code: int,
+        subject: CardSubject,
+        reason: str,
+        fix: str,
+        short: str,
+        bulk_fix: str,
+    ) -> None:
+        super().__init__(reason)
+        self.status_code = status_code
+        self.subject = subject
+        self.reason = reason
+        self.fix = fix
+        self.short = short
+        self.bulk_fix = bulk_fix
+
+    def single_text(self, action: str) -> str:
+        return refusal(action, self.reason, self.fix)
+
+
+def problems_text(action: str, problems: list[CardProblem], total: int) -> str:
+    """Bulk wording for several problems, with the distinct fixes joined into one sentence."""
+    fixes = list(dict.fromkeys(problem.bulk_fix for problem in problems))
+    fix = f"{', '.join(fixes)}, {TRY_AGAIN}."
+    return bulk_refusal(
+        action,
+        [(problem.subject.label, problem.short) for problem in problems],
+        total,
+        fix,
+    )
+
+
+def render_problem(action: str, detail: str) -> str:
+    """Wrap a drawing or packaging error so it follows the standard."""
+    if "Latin characters" in detail:
+        return refusal(
+            action,
+            "a name or address on the cards uses characters that PDF printing cannot draw",
+            "Use Print for Badgy for these cards, or change the name to Latin letters "
+            "on the profile, then try again.",
+        )
+    return refusal(
+        action,
+        f"of this problem: {detail.strip().rstrip('.')}",
+        "Check the names, photos and centre details on the cards, fix what the problem says, "
+        "then try again. If it keeps happening, ask the system administrator to help.",
+    )

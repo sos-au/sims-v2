@@ -66,9 +66,12 @@ def test_prefix_comes_from_database_centre_not_person_centre(session: Session) -
 
 def test_missing_database_centre_state_raises(session: Session) -> None:
     _database_centre(session, _centre(session, "MEL", None))
-    with pytest.raises(CardIdUnavailable, match="The database centre has no state"):
+    with pytest.raises(
+        CardIdUnavailable,
+        match="Create sevadar cannot be completed because the database centre has no state",
+    ):
         make_card_id(session, simsv1_sevadar_id=1, human_ref=None)
-    assert MISSING_STATE_MESSAGE.endswith("Set the centre's state first.")
+    assert MISSING_STATE_MESSAGE.endswith("of the database centre, then try again.")
 
 
 def test_unknown_state_has_no_99_fallback() -> None:
@@ -148,7 +151,11 @@ def test_create_fails_cleanly_without_state(authz_client, session: Session) -> N
         f"{API}/sevadars", json={"sangat_id": sangat.id, "status": "Pipeline"}
     )
     assert response.status_code == 503
-    assert response.json()["detail"] == MISSING_STATE_MESSAGE
+    assert response.json()["detail"] == (
+        "Create sevadar cannot be completed because the database centre has no state, so SIMS "
+        "cannot make a card ID. Ask the system administrator to set the state of the database "
+        "centre, then try again."
+    )
     assert session.exec(select(Sevadar)).all() == []
 
 
@@ -167,7 +174,11 @@ def test_concurrent_card_id_clash_returns_409(authz_client, session: Session) ->
     sangat = _person(session, centre, "Third")
     response = authz_client.post(f"{API}/sevadars", json={"sangat_id": sangat.id})
     assert response.status_code == 409
-    assert response.json()["detail"] == "Card ID clash; retry the request"
+    assert response.json()["detail"] == (
+        f"Create sevadar cannot be completed because the card ID 3{next_sequence:06d} is "
+        "already used by another sevadar. Try again. If this message comes back, ask the "
+        "system administrator to check the sevadar number sequence."
+    )
     count = session.execute(
         text("SELECT COUNT(*) FROM sevadar WHERE sangat_id = :s"), {"s": sangat.id}
     ).scalar_one()

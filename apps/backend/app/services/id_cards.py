@@ -34,6 +34,13 @@ from app.models.id_card import (
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.card_messages import (
+    CardProblem,
+    CardSubject,
+    problems_text,
+    refusal,
+    status_label,
+)
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
@@ -55,9 +62,12 @@ FORMAT_FOR_OUTPUT: dict[IdCardOutputFormat, PrintFormat] = {
     IdCardOutputFormat.PAPER_PDF: PrintFormat.PDF,
     IdCardOutputFormat.BADGY_XLSX: PrintFormat.BADGY,
 }
-CLOSED_CARD_MARK = "This card cannot be marked printed."
-CLOSED_CARDS_MARK = "Some selected cards cannot be marked printed."
-INACTIVE_SEVADAR_MARK = "Only Active sevadars can be printed."
+ACTION_FOR_STATUS: dict[IdCardStatus, str] = {
+    IdCardStatus.PRINTED: "Mark printed",
+    IdCardStatus.ACTIVE: "Record handover",
+    IdCardStatus.REVOKED: "Revoke card",
+}
+REMOVE_CARDS_FIX = "Remove these cards from your selection"
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
@@ -71,6 +81,10 @@ EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
 AUDITED_SOURCES = frozenset({IdCardEventSource.API, IdCardEventSource.UI})
 REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED})
 QR_RETIRE_STATUSES = frozenset({IdCardStatus.REVOKED, IdCardStatus.RETURNED})
+
+
+def action_for_status(to_status: IdCardStatus) -> str:
+    return ACTION_FOR_STATUS.get(to_status, "Change card status")
 
 
 def _status(value: IdCardStatus | str) -> IdCardStatus:
@@ -242,11 +256,29 @@ def create_initial_card(
     return card
 
 
-def _locked_card(db: Session, card_id: str) -> IdCard:
+def _locked_card(db: Session, card_id: str, *, action: str) -> IdCard:
     card = db.exec(select(IdCard).where(IdCard.id == card_id).with_for_update()).first()
     if card is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=refusal(
+                action, "the card no longer exists", "Refresh the page, then try again."
+            ),
+        )
     return card
+
+
+def card_subject(db: Session, sevadar_id: str) -> CardSubject:
+    row = db.execute(
+        text(
+            "SELECT m.first_name, m.last_name, sd.card_id "
+            "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id WHERE sd.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    if row is None:
+        return CardSubject(None, None, None)
+    return CardSubject(row[0], row[1], row[2])
 
 
 def _unprocessable(detail: str) -> HTTPException:
@@ -308,23 +340,46 @@ def _downloaded_format(db: Session, *, card_id: str) -> PrintFormat | None:
     return FORMAT_FOR_OUTPUT[IdCardOutputFormat(output_format)]
 
 
-def _print_format(db: Session, *, card_id: str, requested: PrintFormat | None) -> PrintFormat:
+def _print_format(
+    db: Session, *, card_id: str, requested: PrintFormat | None, subject: CardSubject
+) -> PrintFormat:
     detected = _downloaded_format(db, card_id=card_id)
     if detected is not None:
         return detected
     if requested is not None:
         return requested
-    raise _unprocessable("Choose the print format.")
+    raise CardProblem(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        subject=subject,
+        reason=f"SIMS does not know whether {subject.card} was printed as PDF or for Badgy",
+        fix="Choose PDF, Badgy or Not known, then try again.",
+        short="print format not known",
+        bulk_fix="Choose PDF, Badgy or Not known",
+    )
 
 
-def _reprint_reason(body: IdCardTransition) -> tuple[str, str]:
+def _reprint_reason(body: IdCardTransition, subject: CardSubject) -> tuple[str, str]:
     if body.reprint_reason_code is None:
-        raise _unprocessable("Choose a reason for the reprint.")
+        raise CardProblem(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            subject=subject,
+            reason=f"{subject.card} was printed before, so this is a reprint and needs a reason",
+            fix="Choose Damaged or Other, then try again.",
+            short="reprint needs a reason",
+            bulk_fix="Choose Damaged or Other as the reprint reason",
+        )
     if body.reprint_reason_code == ReprintReason.DAMAGED:
         return ReprintReason.DAMAGED.value, "Damaged"
     text_reason = (body.reprint_reason or "").strip()
     if not text_reason:
-        raise _unprocessable("Enter the reason for the reprint.")
+        raise CardProblem(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            subject=subject,
+            reason="the reprint reason is Other but no reason was typed",
+            fix="Type the reason, then try again.",
+            short="reprint reason Other has no typed reason",
+            bulk_fix="Type the reprint reason",
+        )
     return ReprintReason.OTHER.value, text_reason
 
 
@@ -334,10 +389,56 @@ def _same_qr_code(previous: _PreviousPrint | None, current: str | None) -> bool 
     return previous.qr_credential_id == current
 
 
-def _require_active_sevadar(db: Session, *, sevadar_id: str) -> None:
+def _require_active_sevadar(db: Session, *, sevadar_id: str, subject: CardSubject) -> None:
     sevadar_status = db.exec(select(Sevadar.status).where(Sevadar.id == sevadar_id)).first()
-    if sevadar_status != SevadarStatus.ACTIVE:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=INACTIVE_SEVADAR_MARK)
+    if sevadar_status == SevadarStatus.ACTIVE:
+        return
+    raise CardProblem(
+        status_code=status.HTTP_409_CONFLICT,
+        subject=subject,
+        reason=f"{subject.label} is not Active",
+        fix=f"Change {subject.name}'s sevadar status to Active on the profile, then try again.",
+        short="not Active",
+        bulk_fix="Remove these cards from your selection",
+    )
+
+
+@dataclass(frozen=True)
+class _PrintPlan:
+    old_status: IdCardStatus
+    print_format: PrintFormat
+    previous: _PreviousPrint | None
+    event_type: IdCardEventType
+    reason_code: str | None
+    reason: str | None
+
+
+def _print_plan(db: Session, *, card: IdCard, body: IdCardTransition) -> _PrintPlan:
+    """Check that the card can be marked printed; raises CardProblem and writes nothing."""
+    old_status = _status(card.status)
+    subject = card_subject(db, card.sevadar_id)
+    if old_status not in LIVE_ID_CARD_STATUSES:
+        label = status_label(old_status.value)
+        raise CardProblem(
+            status_code=status.HTTP_409_CONFLICT,
+            subject=subject,
+            reason=f"{subject.card} is {label}, so it is no longer the current card",
+            fix="Mark the current card instead, then try again.",
+            short=label,
+            bulk_fix=REMOVE_CARDS_FIX,
+        )
+    _require_active_sevadar(db, sevadar_id=card.sevadar_id, subject=subject)
+    print_format = _print_format(db, card_id=card.id, requested=body.print_format, subject=subject)
+    previous = _previous_print(db, sevadar_id=card.sevadar_id)
+    reason = (body.reason or "").strip() or None
+    if previous is None:
+        return _PrintPlan(
+            old_status, print_format, None, IdCardEventType.MARKED_PRINTED, None, reason
+        )
+    reason_code, reason = _reprint_reason(body, subject)
+    return _PrintPlan(
+        old_status, print_format, previous, IdCardEventType.REPRINTED, reason_code, reason
+    )
 
 
 def _mark_printed(
@@ -348,18 +449,8 @@ def _mark_printed(
     actor_id: str,
     source: IdCardEventSource,
 ) -> None:
-    old_status = _status(card.status)
-    if old_status not in LIVE_ID_CARD_STATUSES:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CLOSED_CARD_MARK)
-    _require_active_sevadar(db, sevadar_id=card.sevadar_id)
-    print_format = _print_format(db, card_id=card.id, requested=body.print_format)
-    previous = _previous_print(db, sevadar_id=card.sevadar_id)
-    event_type = IdCardEventType.MARKED_PRINTED
-    reason_code: str | None = None
-    reason = (body.reason or "").strip() or None
-    if previous is not None:
-        event_type = IdCardEventType.REPRINTED
-        reason_code, reason = _reprint_reason(body)
+    plan = _print_plan(db, card=card, body=body)
+    old_status = plan.old_status
     new_status = IdCardStatus.PRINTED if old_status in SET_PRINTED_FROM else old_status
     card.status = new_status
     if body.comments is not None:
@@ -369,13 +460,13 @@ def _mark_printed(
     _append_event(
         db,
         card=card,
-        event_type=event_type,
+        event_type=plan.event_type,
         actor_id=actor_id,
         source=source,
-        reason=reason,
-        reason_code=reason_code,
-        print_format=print_format,
-        same_qr_code=_same_qr_code(previous, card.qr_credential_id),
+        reason=plan.reason,
+        reason_code=plan.reason_code,
+        print_format=plan.print_format,
+        same_qr_code=_same_qr_code(plan.previous, card.qr_credential_id),
         qr_credential_id=card.qr_credential_id,
     )
     audit_service.record_registered(
@@ -392,30 +483,78 @@ def _mark_printed(
 
 
 def _check_handover(body: IdCardTransition) -> None:
+    action = "Record handover"
     if body.handover is None:
-        raise _unprocessable("handover is required when activating a card.")
+        raise _unprocessable(
+            refusal(
+                action,
+                "it is not recorded who received the card",
+                "Choose who received the card, then try again.",
+            )
+        )
     if (
         body.handover.handed_to == IdCardHandoverTo.OTHER
         and not (body.handover.handover_details or "").strip()
     ):
-        raise _unprocessable("handover_details required when handed_to is OTHER.")
+        raise _unprocessable(
+            refusal(
+                action,
+                "the card was given to Other but nobody was named",
+                "Type who received the card, then try again.",
+            )
+        )
 
 
-def _check_status_change(card: IdCard, body: IdCardTransition, *, allow_revoke: bool) -> None:
+def revoke_not_allowed() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=refusal(
+            "Revoke card",
+            "your role does not allow revoking cards",
+            "Ask the system administrator to let your role revoke cards, then try again.",
+        ),
+    )
+
+
+def _transition_problem(card: IdCard, body: IdCardTransition, subject: CardSubject) -> None:
+    """Raise CardProblem when the card cannot move to the requested status."""
     current = _status(card.status)
     to_status = body.to_status
-    if to_status not in ALLOWED_TRANSITIONS.get(current, frozenset()):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot transition from {current.value} to {to_status.value}.",
+    if to_status in ALLOWED_TRANSITIONS.get(current, frozenset()):
+        return
+    label = status_label(current.value)
+    if to_status == IdCardStatus.ACTIVE and current == IdCardStatus.DRAFT:
+        reason = f"{subject.card} is {label}, and a card must be Printed before it is handed over"
+        fix = "Mark the card printed first, then try again."
+        bulk_fix = "Mark these cards printed first"
+    else:
+        reason = (
+            f"{subject.card} is {label}, so it cannot be changed to {status_label(to_status.value)}"
         )
+        fix = f"Open {subject.possessive} profile to see the current card, then try again."
+        bulk_fix = REMOVE_CARDS_FIX
+    raise CardProblem(
+        status_code=status.HTTP_409_CONFLICT,
+        subject=subject,
+        reason=reason,
+        fix=fix,
+        short=label,
+        bulk_fix=bulk_fix,
+    )
+
+
+def _check_status_body(body: IdCardTransition, *, allow_revoke: bool) -> None:
+    to_status = body.to_status
     if to_status in REVOKE_STATUSES and not allow_revoke:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="id_cards.revoke is required for this transition.",
-        )
+        raise revoke_not_allowed()
     if to_status in REVOKE_STATUSES and not (body.reason or "").strip():
-        raise _unprocessable("reason is required for this transition.")
+        raise _unprocessable(
+            refusal(
+                "Revoke card",
+                "no reason was typed",
+                "Type the reason for revoking the card, then try again.",
+            )
+        )
     if to_status == IdCardStatus.ACTIVE:
         _check_handover(body)
 
@@ -429,7 +568,8 @@ def _change_status(
     allow_revoke: bool,
     source: IdCardEventSource,
 ) -> None:
-    _check_status_change(card, body, allow_revoke=allow_revoke)
+    _transition_problem(card, body, card_subject(db, card.sevadar_id))
+    _check_status_body(body, allow_revoke=allow_revoke)
     old_status = _status(card.status)
     to_status = body.to_status
     if to_status == IdCardStatus.ACTIVE and body.handover is not None:
@@ -483,13 +623,24 @@ def transition_id_card(
     source: IdCardEventSource = IdCardEventSource.API,
     commit: bool = True,
 ) -> IdCardDetail:
-    card = _locked_card(db, card_id)
-    if body.to_status == IdCardStatus.PRINTED:
-        _mark_printed(db, card=card, body=body, actor_id=actor_id, source=source)
-    else:
-        _change_status(
-            db, card=card, body=body, actor_id=actor_id, allow_revoke=allow_revoke, source=source
-        )
+    action = action_for_status(body.to_status)
+    card = _locked_card(db, card_id, action=action)
+    try:
+        if body.to_status == IdCardStatus.PRINTED:
+            _mark_printed(db, card=card, body=body, actor_id=actor_id, source=source)
+        else:
+            _change_status(
+                db,
+                card=card,
+                body=body,
+                actor_id=actor_id,
+                allow_revoke=allow_revoke,
+                source=source,
+            )
+    except CardProblem as problem:
+        raise HTTPException(
+            status_code=problem.status_code, detail=problem.single_text(action)
+        ) from problem
     if commit:
         db.commit()
     else:
@@ -497,12 +648,52 @@ def transition_id_card(
     return get_id_card_detail(db, card.id)
 
 
-def _require_live_cards(db: Session, card_ids: list[str]) -> None:
-    cards = db.exec(
+def _bulk_problems(db: Session, cards: list[IdCard], body: IdCardTransition) -> list[CardProblem]:
+    """Check every selected card before any write, so one refusal can list them all."""
+    problems: list[CardProblem] = []
+    for card in cards:
+        try:
+            if body.to_status == IdCardStatus.PRINTED:
+                _print_plan(db, card=card, body=body)
+            else:
+                _transition_problem(card, body, card_subject(db, card.sevadar_id))
+        except CardProblem as problem:
+            problems.append(problem)
+    return problems
+
+
+def _lock_selected_cards(db: Session, card_ids: list[str], *, action: str) -> list[IdCard]:
+    found = db.exec(
         select(IdCard).where(col(IdCard.id).in_(card_ids)).with_for_update().limit(len(card_ids))
     ).all()
-    if any(_status(card.status) not in LIVE_ID_CARD_STATUSES for card in cards):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CLOSED_CARDS_MARK)
+    by_id = {card.id: card for card in found}
+    if len(by_id) != len(card_ids):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=refusal(
+                action,
+                "one of the selected cards no longer exists",
+                "Refresh the page, then try again.",
+            ),
+        )
+    return [by_id[card_id] for card_id in card_ids]
+
+
+def _check_bulk(
+    db: Session, card_ids: list[str], body: IdCardTransition, *, allow_revoke: bool
+) -> None:
+    action = action_for_status(body.to_status)
+    cards = _lock_selected_cards(db, card_ids, action=action)
+    problems = _bulk_problems(db, cards, body)
+    if problems:
+        code = (
+            status.HTTP_409_CONFLICT
+            if any(p.status_code == status.HTTP_409_CONFLICT for p in problems)
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(status_code=code, detail=problems_text(action, problems, len(card_ids)))
+    if body.to_status != IdCardStatus.PRINTED:
+        _check_status_body(body, allow_revoke=allow_revoke)
 
 
 def bulk_transition_id_cards(
@@ -516,14 +707,16 @@ def bulk_transition_id_cards(
 ) -> list[IdCardDetail]:
     unique_ids = list(dict.fromkeys(card_ids))
     if not unique_ids:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Select at least one ID card.",
+        raise _unprocessable(
+            refusal(
+                action_for_status(body.to_status),
+                "no cards are selected",
+                "Select at least one card, then try again.",
+            )
         )
     details: list[IdCardDetail] = []
     try:
-        if body.to_status == IdCardStatus.PRINTED:
-            _require_live_cards(db, unique_ids)
+        _check_bulk(db, unique_ids, body, allow_revoke=allow_revoke)
         for card_id in unique_ids:
             details.append(
                 transition_id_card(
@@ -546,7 +739,10 @@ def bulk_transition_id_cards(
 def get_id_card_detail(db: Session, card_id: str) -> IdCardDetail:
     card = db.get(IdCard, card_id)
     if card is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The ID card cannot be shown because it no longer exists. Refresh the page.",
+        )
     base = _to_read(db, card)
     events = db.exec(
         select(IdCardEvent)

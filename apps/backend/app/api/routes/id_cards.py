@@ -37,6 +37,7 @@ from app.models.id_card import (
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.services import audit_service, id_card_badgy, id_card_paper_print
 from app.services import id_cards as id_card_service
+from app.services.card_messages import CardSubject, refusal, render_problem
 from app.services.export_presentation import public_export_headers
 from app.services.id_card_list_export import (
     build_id_card_list_export,
@@ -101,7 +102,7 @@ def paper_print(
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
+            detail=render_problem("Print as PDF", str(exc)),
         ) from exc
     headers = {
         "Content-Disposition": f'attachment; filename="{result.filename}"',
@@ -168,7 +169,7 @@ def badgy_print(
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
+            detail=render_problem("Print for Badgy", str(exc)),
         ) from exc
     audit_service.record_registered(
         db,
@@ -295,7 +296,11 @@ def export_id_cards_csv(
         )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="centre_id not found.",
+            detail=refusal(
+                "Export ID cards",
+                "the selected centre no longer exists",
+                "Refresh the page, choose a centre, then try again.",
+            ),
         )
 
     def record_totp_denial() -> None:
@@ -329,7 +334,7 @@ def export_id_cards_csv(
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
+            detail=render_problem("Export ID cards", str(exc)),
         ) from exc
 
     return Response(
@@ -359,16 +364,20 @@ def bulk_transition_cards(
     unique_ids = list(dict.fromkeys(body.card_ids))
     cards = [db.get(IdCard, card_id) for card_id in unique_ids]
     if any(card is None for card in cards):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=refusal(
+                id_card_service.action_for_status(body.to_status),
+                "one of the selected cards no longer exists",
+                "Refresh the page, then try again.",
+            ),
+        )
     valid_cards = [card for card in cards if card is not None]
     can_revoke = body.to_status == IdCardStatus.REVOKED
     for card in valid_cards:
         allowed_centre_ids_for_permission(access, "id_cards.write", card.centre_id)
         if can_revoke and "id_cards.revoke" not in access.permissions_for(card.centre_id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="id_cards.revoke is required for this transition.",
-            )
+            raise id_card_service.revoke_not_allowed()
     details = id_card_service.bulk_transition_id_cards(
         db,
         card_ids=unique_ids,
@@ -424,6 +433,7 @@ def get_card_qr_image(
 ) -> Response:
     detail = id_card_service.get_id_card_detail(db, card_id)
     allowed_centre_ids_for_permission(access, "id_cards.read", detail.centre_id)
+    subject = CardSubject(detail.sevadar_first_name, detail.sevadar_last_name, detail.card_id)
     credential = db.get(QrCredential, detail.qr_credential_id) if detail.qr_credential_id else None
     if (
         credential is not None
@@ -432,9 +442,10 @@ def get_card_qr_image(
     ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                "This is a SIMS v1 card. Its code cannot be displayed. "
-                "Print a new card to replace it."
+            detail=refusal(
+                "Show QR code",
+                f"{subject.card} is a SIMS v1 card and its code cannot be displayed",
+                "Print the card again to replace it, then try again.",
             ),
         )
     item = db.exec(
@@ -453,7 +464,11 @@ def get_card_qr_image(
     if item is None or not item.qr_token_ciphertext:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Printed QR snapshot is unavailable.",
+            detail=refusal(
+                "Show QR code",
+                f"no QR code has been printed for {subject.card}",
+                "Print the card first, then try again.",
+            ),
         )
     payload = id_card_paper_print.qr_payload_from_snapshot(item.qr_token_ciphertext)
     with TemporaryDirectory() as directory:
