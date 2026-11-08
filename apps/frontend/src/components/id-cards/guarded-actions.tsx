@@ -1,0 +1,76 @@
+"use client";
+
+import * as React from "react";
+import { InfoIcon } from "lucide-react";
+
+export type GuardedAction = {
+  key: string;
+  label: string;
+  /** The server's refusal text, or null when the action is possible. */
+  blockedReason: string | null | undefined;
+  onAction: () => void;
+};
+
+/**
+ * Action buttons that stay visible and focusable when the server says no.
+ * A blocked button is greyed with aria-disabled; pressing it shows the
+ * server's reason under the row instead of calling the server.
+ */
+export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
+  const baseId = React.useId();
+  const [revealed, setRevealed] = React.useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const reasonId = (key: string) => `${baseId}-${key}-reason`;
+  const blocked = actions.filter((action) => Boolean(action.blockedReason));
+
+  function press(action: GuardedAction) {
+    if (!action.blockedReason) {
+      action.onAction();
+      return;
+    }
+    setRevealed((previous) => new Set(previous).add(action.key));
+  }
+
+  return (
+    <div className="guarded-actions">
+      <div className="guarded-actions__buttons">
+        {actions.map((action) => {
+          const isBlocked = Boolean(action.blockedReason);
+          const shown = isBlocked && revealed.has(action.key);
+          return (
+            <button
+              key={action.key}
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-disabled={isBlocked ? "true" : undefined}
+              aria-describedby={shown ? reasonId(action.key) : undefined}
+              onClick={() => press(action)}
+            >
+              {action.label}
+              {isBlocked && <InfoIcon aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+      {blocked.map((action) => (
+        <div
+          key={action.key}
+          id={reasonId(action.key)}
+          role="status"
+          aria-live="polite"
+          className="guarded-actions__reason"
+        >
+          {revealed.has(action.key) && (
+            <p className="feedback-inline feedback-inline--info">
+              <InfoIcon className="feedback-inline__icon" aria-hidden="true" />
+              <span className="feedback-inline__description">
+                {action.blockedReason}
+              </span>
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

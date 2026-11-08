@@ -2917,6 +2917,119 @@ h2.sec,
   color: var(--field-teal-dark);
 }
 
+/* Profile ID and QR section. */
+.id-card-face {
+  overflow: hidden;
+  border-radius: 16px;
+  background: oklch(0.32 0.035 262);
+  box-shadow: var(--shadow);
+  color: #ffffff;
+}
+.id-card-face__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+.id-card-face__id {
+  color: #ffffff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.id-card-flag {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in oklch, var(--warn) 55%, var(--line-strong));
+  border-radius: 9px;
+  background: var(--warn-tint);
+  color: var(--ink);
+}
+.id-card-flag h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.id-card-flag p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.id-card-flag .guarded-actions {
+  margin-top: 8px;
+}
+.id-card-qr-actions {
+  margin-top: 12px;
+}
+.id-card-panel .btn:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.guarded-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Greyed but still focusable: pressing it shows why the action is blocked. */
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.btn-ghost[aria-disabled="true"]:hover {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+.guarded-actions__reason > .feedback-inline {
+  margin: 8px 0 0;
+  animation: guarded-reason-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes guarded-reason-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guarded-actions__reason > .feedback-inline {
+    animation: none;
+  }
+}
+.id-card-history-summary {
+  margin: 0 0 8px;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.id-card-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.id-card-history li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--field-rule);
+  color: var(--field-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.id-card-history li:last-child {
+  border-bottom: 0;
+}
+.id-card-history time {
+  color: var(--field-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Sangat profiles use same record language without Sevadar-only controls. */
 .field-sheet-profile .sangat-profile-header {
   background: var(--field-surface);

@@ -169,24 +169,6 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
   });
 }
 
-// The POST /id-cards route no longer exists; the screen tasks remove this hook.
-export function useIssueIdCard() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: {
-      sevadar_id: string;
-      comments?: string | null;
-    }) => {
-      const { data } = await api.post<IdCardDetail>("/api/v1/id-cards", body);
-      return data;
-    },
-    onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
-    },
-  });
-}
-
 export function useTransitionIdCard(cardId: string) {
   const qc = useQueryClient();
   return useMutation({
