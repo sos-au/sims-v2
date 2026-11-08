@@ -161,3 +161,17 @@ def test_missing_database_centre_warns_once_per_process(
         database_time_zone(session)
 
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(date(2026, 8, 2), "2 August 2026"), (date(2026, 9, 30), "30 September 2026")],
+)
+def test_display_date_long_uses_fixed_english_month_names(value: date, expected: str) -> None:
+    assert display_time.display_date_long(value) == expected
+
+
+def test_profile_pdf_long_dates_use_the_fixed_table() -> None:
+    from app.services.sevadar_profile_pdf import _format_date_long
+
+    assert _format_date_long("2026-09-05") == "5 September 2026"

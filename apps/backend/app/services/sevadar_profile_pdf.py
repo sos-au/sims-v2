@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
-from app.services.display_time import display_date, display_datetime
+from app.services.display_time import display_date, display_date_long, display_datetime
 from app.services.pdf_fonts import ensure_latin_pdf_text, register_pdf_fonts
 
 EMPTY = ""
@@ -128,8 +128,7 @@ def _format_date_long(iso: str | None) -> str:
     if not iso:
         return EMPTY
     try:
-        d = date.fromisoformat(iso[:10])
-        return f"{d.day} {d.strftime('%B %Y')}"
+        return display_date_long(date.fromisoformat(iso[:10]))
     except ValueError:
         return iso
 

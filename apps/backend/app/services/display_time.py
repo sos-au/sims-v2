@@ -14,6 +14,20 @@ logger = logging.getLogger(__name__)
 
 # Fixed table: strftime %b and %p follow the process locale.
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_LONG_MONTHS = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 _UTC_ZONE = ZoneInfo("UTC")
 _missing_warned = False
 
@@ -69,6 +83,12 @@ def _local(value: datetime, zone: ZoneInfo) -> datetime:
 def display_date(value: date) -> str:
     """Screen and PDF text for a calendar date: `12 Oct 2026`. Never shifts it by a zone."""
     return _date_text(_calendar_date(value))
+
+
+def display_date_long(value: date) -> str:
+    """Long text for a calendar date in a document: `2 August 2026`."""
+    day = _calendar_date(value)
+    return f"{day.day} {_LONG_MONTHS[day.month - 1]} {day.year}"
 
 
 def display_datetime(value: datetime, zone: ZoneInfo) -> str:
