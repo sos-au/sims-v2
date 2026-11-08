@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 from app.api.routes.audit import _stable_snapshot_at
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.identifier_alias import IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
@@ -563,3 +564,32 @@ def test_export_csv_neutralises_formula_cells_after_whitespace(session: Session)
     )
 
     assert b"'\t =1+1" in result.body
+
+
+def test_id_card_reference_resolves_through_the_sevadar_card_id(session: Session) -> None:
+    from app.tests.card_helpers import make_sevadar_with_card
+
+    centre = Centre(name="Card Search Centre", code="CSC", state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.commit()
+    sevadar, card = make_sevadar_with_card(session, centre, simsv1_sevadar_id=4242)
+    session.commit()
+
+    assert sevadar.card_id
+    assert (
+        entity_id_for_reference(
+            session,
+            entity_type="id_card",
+            reference=sevadar.card_id,
+            scoped_centre_ids={centre.id},
+        )
+        == card.id
+    )
+    assert (
+        entity_id_for_reference(
+            session, entity_type="id_card", reference=sevadar.card_id, scoped_centre_ids=set()
+        )
+        is None
+    )

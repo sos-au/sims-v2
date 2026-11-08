@@ -41,8 +41,6 @@ CSV_COLUMNS = [
     "Handed Over At",
     "Handed To",
     "Handover Details",
-    "Replaces Card ID",
-    "Replaced By Card ID",
     "Comments",
 ]
 
@@ -79,8 +77,6 @@ class IdCardExportRow:
     handed_over_at: str
     handed_to: str
     handover_details: str | None
-    replaces_card_id: str | None
-    replaced_by_card_id: str | None
     comments: str | None
 
 
@@ -151,12 +147,11 @@ def build_id_card_export_rows(
         params["status"] = status
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
-        simsv1_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.simsv1_sevadar_id", db)], db)
         where.append(
             "(m.first_name LIKE :q OR m.last_name LIKE :q "
             f"OR {cast_text_expr('sd.simsv1_sevadar_id', db)} LIKE :q "
             "OR sd.card_id LIKE :q "
-            f"OR {simsv1_card_code} LIKE :q OR EXISTS ("
+            "OR EXISTS ("
             "SELECT 1 FROM external_identifier_alias alias "
             "WHERE alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = c.sevadar_id "
@@ -183,17 +178,11 @@ def build_id_card_export_rows(
             c.handed_over_at AS handed_over_at,
             c.handed_to AS handed_to,
             c.handover_details AS handover_details,
-            replaces_sd.card_id AS replaces_card_id,
-            replaced_by_sd.card_id AS replaced_by_card_id,
             c.comments AS comments
         FROM id_card c
         JOIN sevadar sd ON sd.id = c.sevadar_id
         JOIN sangat m ON m.id = sd.sangat_id
         JOIN centre ctr ON ctr.id = c.centre_id
-        LEFT JOIN id_card replaces_card ON replaces_card.id = c.replaces_id
-        LEFT JOIN sevadar replaces_sd ON replaces_sd.id = replaces_card.sevadar_id
-        LEFT JOIN id_card replaced_by_card ON replaced_by_card.id = c.replaced_by_id
-        LEFT JOIN sevadar replaced_by_sd ON replaced_by_sd.id = replaced_by_card.sevadar_id
         {wsql}
         ORDER BY c.issued_at DESC, c.id
         LIMIT :lim
@@ -220,8 +209,6 @@ def build_id_card_export_rows(
                 handed_over_at=_as_iso_utc(r.handed_over_at),
                 handed_to=str(r.handed_to) if r.handed_to is not None else "",
                 handover_details=r.handover_details,
-                replaces_card_id=r.replaces_card_id,
-                replaced_by_card_id=r.replaced_by_card_id,
                 comments=r.comments,
             )
         )
@@ -256,8 +243,6 @@ def render_id_card_list_csv(
                 csv_neutralise(row.handed_over_at),
                 csv_neutralise(row.handed_to),
                 csv_neutralise(row.handover_details),
-                csv_neutralise(row.replaces_card_id),
-                csv_neutralise(row.replaced_by_card_id),
                 csv_neutralise(row.comments),
             ]
         )

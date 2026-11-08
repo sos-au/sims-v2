@@ -551,7 +551,14 @@ def preflight_person_deletion(
             _group(
                 "id_cards",
                 len(scope.card_ids),
-                _details(db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "card_code")),
+                _labelled(
+                    _details(
+                        db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "sevadar_id")
+                    ),
+                    "sevadar_id",
+                    "card_id",
+                    lambda ids: _names(db, "sevadar", "card_id", ids),
+                ),
             ),
             _group(
                 "attendance",

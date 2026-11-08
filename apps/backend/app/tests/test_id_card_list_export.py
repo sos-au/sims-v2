@@ -129,8 +129,8 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         "Last Name",
         "Centre",
     ]
-    assert "Replaces Card ID" in data_rows[header_idx]
-    assert "Replaced By Card ID" in data_rows[header_idx]
+    assert "Replaces Card ID" not in data_rows[header_idx]
+    assert "Replaced By Card ID" not in data_rows[header_idx]
     assert "SIMSv1_Card_ID" not in data_rows[header_idx]
     assert "Card Code" not in data_rows[header_idx]
     rows = data_rows[header_idx + 1 :]
@@ -139,12 +139,10 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][0] == alpha.card_id
     assert by_name["'=Asha"][5] == centre.name
     assert by_name["'=Asha"][6] == "DRAFT"
-    assert by_name["'=Asha"][11] == alpha.card_id
-    assert by_name["'=Asha"][13] == "'+note"
+    assert by_name["'=Asha"][11] == "'+note"
     assert by_name["Beta"][0] == "3000425"
     assert by_name["Beta"][1] == "SVD-IDC-000002"
-    assert by_name["Beta"][11] == "3000425"
-    assert by_name["Beta"][13] == "permanent card"
+    assert by_name["Beta"][11] == "permanent card"
     assert "Expires" not in data_rows[header_idx]
     assert other_sd.id not in {r[1] for r in rows}
 

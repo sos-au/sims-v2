@@ -358,7 +358,11 @@ def entity_id_for_reference(
         if user:
             return user
     if entity_type in {None, "id_card"}:
-        card_query = select(IdCard.id).where(IdCard.card_code == cleaned)
+        card_query = (
+            select(IdCard.id)
+            .join(Sevadar, Sevadar.id == IdCard.sevadar_id)  # type: ignore[arg-type]
+            .where(Sevadar.card_id == cleaned)
+        )
         card_scope = scoped_centre_ids if centre_id is None else {centre_id}
         if card_scope is not None:
             card_query = card_query.where(IdCard.centre_id.in_(card_scope))

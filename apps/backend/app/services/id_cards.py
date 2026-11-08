@@ -404,12 +404,11 @@ def list_id_cards(
         params["status"] = status_filter.value
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
-        simsv1_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.simsv1_sevadar_id", db)], db)
         where.append(
             "(m.first_name LIKE :q OR m.last_name LIKE :q "
             f"OR {cast_text_expr('sd.simsv1_sevadar_id', db)} LIKE :q "
             "OR sd.card_id LIKE :q "
-            f"OR {simsv1_card_code} LIKE :q OR EXISTS ("
+            "OR EXISTS ("
             "SELECT 1 FROM external_identifier_alias alias "
             "WHERE alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = c.sevadar_id "

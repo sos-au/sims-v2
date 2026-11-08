@@ -738,14 +738,13 @@ def _sevadar_with_card(session: Session, code: str, status: str) -> tuple[Centre
     )
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id)
+    sevadar = Sevadar(sangat_id=sangat.id, card_id=f"3{code}")
     session.add(sevadar)
     session.flush()
     session.add(
         IdCard(
             centre_id=centre.id,
             sevadar_id=sevadar.id,
-            card_code=f"3{code}",
             status=IdCardStatus(status),
             issued_at=datetime.now(timezone.utc),
             active_key=sevadar.id,
@@ -753,6 +752,19 @@ def _sevadar_with_card(session: Session, code: str, status: str) -> tuple[Centre
     )
     session.commit()
     return centre, sevadar
+
+
+def test_card_details_show_the_sevadar_card_id(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "SHOW", "PRINTED")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    cards = next(group for group in preflight.groups if group.key == "id_cards")
+    assert cards.details[0]["card_id"] == "3SHOW"
+    assert "sevadar_id" not in cards.details[0]
+    assert "card_code" not in cards.details[0]
 
 
 def test_never_printed_card_does_not_block_deletion(migrated_session: Session) -> None:

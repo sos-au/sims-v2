@@ -83,6 +83,19 @@ def test_list_search_matches_new_card_id(authz_client, session: Session) -> None
     assert resp.json()["items"][0]["card_id"] == "3000425"
 
 
+def test_list_search_ignores_idc_alias_of_v1_sevadar_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "ALI")
+    user = _make_user(session, "card-alias-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    make_sevadar_with_card(session, centre, simsv1_sevadar_id=4242)
+
+    resp = authz_client.get(API, params={"centre_id": centre.id, "q": "IDC-4242"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["items"] == []
+
+
 def test_national_scope_lists_all_centres_without_filters(authz_client, session: Session) -> None:
     """Issue 278: "All" centres with no filters must not build an empty WHERE."""
     mel = _make_centre(session, "MEL")
@@ -113,9 +126,9 @@ def test_national_scope_lists_all_centres_without_filters(authz_client, session:
 def test_profile_without_v1_identity_uses_human_reference_sequence(session: Session) -> None:
     centre = _make_centre(session, "MEL")
 
-    _, card = make_sevadar_with_card(session, centre, first_name="NoV1", simsv1_sevadar_id=None)
+    sevadar, _ = make_sevadar_with_card(session, centre, first_name="NoV1", simsv1_sevadar_id=None)
 
-    assert card.card_code == "3000001"
+    assert sevadar.card_id == "3000001"
 
 
 def test_distribution_and_handover(authz_client, session: Session) -> None:
