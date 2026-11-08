@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 from sqlalchemy import text
-from sqlmodel import Session, col, select
+from sqlmodel import Session
 
 from app.models.id_card import (
     IdCard,
-    IdCardEvent,
     IdCardEventSource,
     IdCardEventType,
     IdCardStatus,
@@ -16,12 +15,22 @@ from app.models.id_card import (
     QrResetRequest,
     QrResetUndoRequest,
 )
-from app.models.qr_credential import QrCredential, QrCredentialStatus
+from app.models.qr_credential import QrCredential
 from app.services import audit_service
+from app.services.card_lifecycle_rules import (
+    RESET_ACTION,
+    UNDO_ACTION,
+    UndoPlan,
+    live_card,
+    newest_card,
+    refusal_text,
+    reset_refusal,
+    undo_plan,
+)
 from app.services.card_messages import CardSubject, refusal, status_label
+from app.services.card_revocation_rules import RuleRefusal
 from app.services.id_cards import (
     _append_event,
-    _locked_card,
     card_subject,
     start_replacement_card,
 )
@@ -33,15 +42,12 @@ from app.services.qr_credentials import (
     restore_previous_qr_credential,
 )
 
-RESET_ACTION = "Reset QR code"
-UNDO_ACTION = "Undo QR reset"
 CLOSING_STATUS: dict[QrResetReason, IdCardStatus] = {
     QrResetReason.CARD_DAMAGED_RETURNED: IdCardStatus.DAMAGED_RETURNED,
     QrResetReason.CARD_LOST: IdCardStatus.LOST,
     QrResetReason.OTHER: IdCardStatus.REPLACED,
 }
 NEEDS_CONFIRMATION = frozenset({IdCardStatus.PRINTED, IdCardStatus.ACTIVE})
-RESET_EVENTS = (IdCardEventType.QR_RESET.value, IdCardEventType.QR_RESET_UNDONE.value)
 
 
 def _refuse(code: int, detail: str) -> HTTPException:
@@ -64,26 +70,6 @@ def _check_reason(body: QrResetRequest) -> None:
         )
 
 
-def _nothing_to_undo(subject: CardSubject) -> HTTPException:
-    return _refuse(
-        status.HTTP_409_CONFLICT,
-        f"{UNDO_ACTION} cannot be completed because {subject.possessive} QR code has not "
-        "been reset since it was last changed, so there is nothing to undo.",
-    )
-
-
-def _newest_card(db: Session, sevadar_id: str) -> IdCard | None:
-    return db.exec(
-        select(IdCard)
-        .where(IdCard.sevadar_id == sevadar_id)
-        .order_by(
-            col(IdCard.issued_at).desc(), col(IdCard.created_at).desc(), col(IdCard.id).desc()
-        )
-        .limit(1)
-        .with_for_update()
-    ).first()
-
-
 def _home_centre_id(db: Session, sevadar_id: str) -> str:
     row = db.execute(
         text(
@@ -95,20 +81,6 @@ def _home_centre_id(db: Session, sevadar_id: str) -> str:
     if row is None:
         raise QrCredentialNotFound("Sevadar not found")
     return str(row[0])
-
-
-def _refuse_closed_card(card: IdCard, subject: CardSubject) -> None:
-    if card.status not in (IdCardStatus.REVOKED, IdCardStatus.RETURNED):
-        return
-    raise _refuse(
-        status.HTTP_409_CONFLICT,
-        refusal(
-            RESET_ACTION,
-            f"{subject.card} is {status_label(IdCardStatus(card.status).value)}",
-            f"Open {subject.possessive} profile and choose Reinstate card or Issue new card "
-            "instead.",
-        ),
-    )
 
 
 def _close_and_replace(
@@ -176,10 +148,11 @@ def reset_card_qr(
     _check_reason(body)
     _lock_sevadar(db, sevadar_id)
     subject = card_subject(db, sevadar_id)
-    newest = _newest_card(db, sevadar_id)
-    if newest is not None:
-        _refuse_closed_card(newest, subject)
-    live = _live_card(db, sevadar_id)
+    blocked = reset_refusal(db, sevadar_id, subject)
+    if blocked is not None:
+        raise _refuse(status.HTTP_409_CONFLICT, refusal_text(RESET_ACTION, blocked))
+    newest = newest_card(db, sevadar_id)
+    live = live_card(db, sevadar_id)
     if live is None:
         return issue_qr_credential(
             db,
@@ -194,43 +167,15 @@ def reset_card_qr(
     return issued
 
 
-def _last_reset_event(db: Session, card_id: str) -> IdCardEvent | None:
-    return db.exec(
-        select(IdCardEvent)
-        .where(IdCardEvent.id_card_id == card_id, col(IdCardEvent.event_type).in_(RESET_EVENTS))
-        .order_by(col(IdCardEvent.occurred_at).desc(), col(IdCardEvent.created_at).desc())
-        .limit(1)
-    ).first()
-
-
-def _status_before_reset(db: Session, card_id: str) -> IdCardStatus | None:
-    event = db.exec(
-        select(IdCardEvent)
-        .where(
-            IdCardEvent.id_card_id == card_id,
-            IdCardEvent.event_type == IdCardEventType.QR_RESET,
-            col(IdCardEvent.from_status).is_not(None),
-        )
-        .order_by(col(IdCardEvent.occurred_at).desc(), col(IdCardEvent.created_at).desc())
-        .limit(1)
-    ).first()
-    return IdCardStatus(event.from_status) if event and event.from_status else None
-
-
-def _live_card(db: Session, sevadar_id: str) -> IdCard | None:
-    return db.exec(
-        select(IdCard)
-        .where(IdCard.sevadar_id == sevadar_id, col(IdCard.active_key).is_not(None))
-        .limit(1)
-        .with_for_update()
-    ).first()
-
-
 def _restore_code(db: Session, *, sevadar_id: str, actor_id: str) -> QrCredential:
     try:
         return restore_previous_qr_credential(db, sevadar_id=sevadar_id, actor_id=actor_id)
     except QrCredentialNotFound as exc:
-        raise _nothing_to_undo(card_subject(db, sevadar_id)) from exc
+        nothing = undo_plan(db, sevadar_id, card_subject(db, sevadar_id))
+        detail = (
+            refusal_text(UNDO_ACTION, nothing) if isinstance(nothing, RuleRefusal) else str(exc)
+        )
+        raise _refuse(status.HTTP_409_CONFLICT, detail) from exc
 
 
 def _require_confirmation(live: IdCard, subject: CardSubject, body: QrResetUndoRequest) -> None:
@@ -250,37 +195,10 @@ def _require_confirmation(live: IdCard, subject: CardSubject, body: QrResetUndoR
     )
 
 
-def _undoable_previous(
-    db: Session, live: IdCard, subject: CardSubject
-) -> tuple[IdCard, IdCardStatus]:
-    last = _last_reset_event(db, live.id)
-    if live.replaces_id is None or last is None or last.event_type != IdCardEventType.QR_RESET:
-        raise _nothing_to_undo(subject)
-    previous = _locked_card(db, live.replaces_id, action=UNDO_ACTION)
-    earlier = _status_before_reset(db, previous.id)
-    if previous.replaced_by_id != live.id or earlier is None:
-        raise _nothing_to_undo(subject)
-    _require_matching_codes(db, live, previous, subject)
-    return previous, earlier
-
-
-def _require_matching_codes(
-    db: Session, live: IdCard, previous: IdCard, subject: CardSubject
-) -> None:
-    """The restore must bring back exactly the previous row's code."""
-    active = db.get(QrCredential, live.qr_credential_id) if live.qr_credential_id else None
-    if (
-        active is None
-        or active.status != QrCredentialStatus.ACTIVE
-        or active.replacement_for_id is None
-        or active.replacement_for_id != previous.qr_credential_id
-    ):
-        raise _nothing_to_undo(subject)
-
-
-def _reopen_previous(
-    db: Session, *, live: IdCard, previous: IdCard, earlier: IdCardStatus, actor_id: str
-) -> None:
+def _reopen_plan(db: Session, *, plan: UndoPlan, actor_id: str) -> None:
+    live, previous, earlier = plan.live, plan.previous, plan.earlier_status
+    if live is None or previous is None or earlier is None:
+        return
     cancelled_from = IdCardStatus(live.status)
     live.status = IdCardStatus.CANCELLED
     live.active_key = None
@@ -321,13 +239,11 @@ def undo_card_qr_reset(
     """Put the previous QR code and card row back. The newer row is closed as Cancelled."""
     _lock_sevadar(db, sevadar_id)
     subject = card_subject(db, sevadar_id)
-    live = _live_card(db, sevadar_id)
-    if live is None:
-        if _newest_card(db, sevadar_id) is not None:
-            raise _nothing_to_undo(subject)
-        return _restore_code(db, sevadar_id=sevadar_id, actor_id=actor_id)
-    previous, earlier = _undoable_previous(db, live, subject)
-    _require_confirmation(live, subject, body)
+    plan = undo_plan(db, sevadar_id, subject)
+    if isinstance(plan, RuleRefusal):
+        raise _refuse(status.HTTP_409_CONFLICT, refusal_text(UNDO_ACTION, plan))
+    if plan.live is not None:
+        _require_confirmation(plan.live, subject, body)
     restored = _restore_code(db, sevadar_id=sevadar_id, actor_id=actor_id)
-    _reopen_previous(db, live=live, previous=previous, earlier=earlier, actor_id=actor_id)
+    _reopen_plan(db, plan=plan, actor_id=actor_id)
     return restored

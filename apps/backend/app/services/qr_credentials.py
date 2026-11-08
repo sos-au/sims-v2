@@ -265,6 +265,34 @@ def issue_qr_credential(
     return IssuedQrCredential(credential=credential, token=token)
 
 
+def restorable_qr_pair(
+    db: Session, sevadar_id: str, current: datetime
+) -> tuple[QrCredential, QrCredential] | None:
+    """The working code and the earlier code that undo would bring back, or None."""
+    active = db.exec(
+        select(QrCredential)
+        .where(
+            QrCredential.sevadar_id == sevadar_id,
+            QrCredential.status == QrCredentialStatus.ACTIVE,
+        )
+        .order_by(QrCredential.issued_at.desc())
+    ).first()
+    if active is None or active.replacement_for_id is None:
+        return None
+    previous = db.get(QrCredential, active.replacement_for_id)
+    if (
+        previous is None
+        or previous.status != QrCredentialStatus.REPLACED
+        or (previous.expires_at is not None and _aware(previous.expires_at) <= current)
+    ):
+        return None
+    return active, previous
+
+
+def can_restore_previous_qr_credential(db: Session, sevadar_id: str) -> bool:
+    return restorable_qr_pair(db, sevadar_id, _aware(utc_now())) is not None
+
+
 def restore_previous_qr_credential(
     db: Session,
     *,
@@ -275,23 +303,10 @@ def restore_previous_qr_credential(
     """Restore prior opaque credential without retrieving its token."""
     current = _aware(now or utc_now())
     _lock_sevadar(db, sevadar_id)
-    active = db.exec(
-        select(QrCredential)
-        .where(
-            QrCredential.sevadar_id == sevadar_id,
-            QrCredential.status == QrCredentialStatus.ACTIVE,
-        )
-        .order_by(QrCredential.issued_at.desc())
-    ).first()
-    if active is None or active.replacement_for_id is None:
+    pair = restorable_qr_pair(db, sevadar_id, current)
+    if pair is None:
         raise QrCredentialNotFound("No previous QR credential to restore")
-    previous = db.get(QrCredential, active.replacement_for_id)
-    if (
-        previous is None
-        or previous.status != QrCredentialStatus.REPLACED
-        or (previous.expires_at is not None and _aware(previous.expires_at) <= current)
-    ):
-        raise QrCredentialNotFound("No previous QR credential to restore")
+    active, previous = pair
 
     active.status = QrCredentialStatus.REVOKED
     active.revoked_at = current
