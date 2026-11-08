@@ -67,6 +67,7 @@ function card(overrides: Partial<IdCardRead> = {}): IdCardRead {
     can_issue_new: false,
     reinstate_blocked_reason: null,
     issue_new_blocked_reason: null,
+    printed_before: false,
     replaced_by_id: null,
     replaces_id: null,
     ...overrides,

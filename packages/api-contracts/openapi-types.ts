@@ -5866,6 +5866,7 @@ export interface components {
             centre_id: string;
             /** Comments */
             comments?: string | null;
+            download_format?: components["schemas"]["PrintFormat"] | null;
             /**
              * Events
              * @default []
@@ -5887,6 +5888,11 @@ export interface components {
             issued_at: string;
             /** Photo Url */
             photo_url?: string | null;
+            /**
+             * Printed Before
+             * @default false
+             */
+            printed_before: boolean;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
             /** Reinstate Blocked Reason */
@@ -5973,6 +5979,7 @@ export interface components {
             centre_id: string;
             /** Comments */
             comments?: string | null;
+            download_format?: components["schemas"]["PrintFormat"] | null;
             /** Handed Over At */
             handed_over_at?: string | null;
             handed_to?: components["schemas"]["IdCardHandoverTo"] | null;
@@ -5989,6 +5996,11 @@ export interface components {
             issued_at: string;
             /** Photo Url */
             photo_url?: string | null;
+            /**
+             * Printed Before
+             * @default false
+             */
+            printed_before: boolean;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
             /** Reinstate Blocked Reason */

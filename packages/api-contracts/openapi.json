@@ -6971,6 +6971,16 @@
             ],
             "title": "Comments"
           },
+          "download_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "events": {
             "default": [],
             "items": {
@@ -7042,6 +7052,11 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "printed_before": {
+            "default": false,
+            "title": "Printed Before",
+            "type": "boolean"
           },
           "qr_credential_id": {
             "anyOf": [
@@ -7333,6 +7348,16 @@
             ],
             "title": "Comments"
           },
+          "download_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "handed_over_at": {
             "anyOf": [
               {
@@ -7396,6 +7421,11 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "printed_before": {
+            "default": false,
+            "title": "Printed Before",
+            "type": "boolean"
           },
           "qr_credential_id": {
             "anyOf": [
