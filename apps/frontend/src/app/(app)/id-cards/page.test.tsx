@@ -81,10 +81,14 @@ function card(id: string, overrides: Partial<IdCardRead> = {}): IdCardRead {
   };
 }
 
-const PAGES: Record<number, IdCardRead[]> = {
-  0: [card("a"), card("b"), card("c", { status: "REVOKED" })],
-  50: [card("d", { printed_before: true, download_format: "PDF" })],
-};
+function freshPages(): Record<number, IdCardRead[]> {
+  return {
+    0: [card("a"), card("b"), card("c", { status: "REVOKED" })],
+    50: [card("d", { printed_before: true, download_format: "PDF" })],
+  };
+}
+
+let PAGES = freshPages();
 
 function renderPage() {
   const client = new QueryClient();
@@ -96,6 +100,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  PAGES = freshPages();
   permissions = new Set([
     "id_cards.read",
     "id_cards.write",
@@ -281,7 +286,6 @@ describe("ID Cards screen", () => {
         placeholder_reason: "Photo not taken yet",
       }),
     );
-    PAGES[0] = [card("a"), card("b"), card("c", { status: "REVOKED" })];
   });
 
   it("offers no placeholder without the permission", () => {
@@ -290,7 +294,6 @@ describe("ID Cards screen", () => {
     expect(
       screen.queryByLabelText(/Use gender-based placeholder/),
     ).not.toBeInTheDocument();
-    PAGES[0] = [card("a"), card("b"), card("c", { status: "REVOKED" })];
   });
 
   it("opens Mark printed for cards chosen on several pages", async () => {
@@ -368,6 +371,8 @@ describe("ID Cards screen", () => {
     ).toBeInTheDocument();
     finish({ itemCount: 1 });
     await waitFor(() => expect(pdf).not.toHaveAttribute("aria-busy"));
+    await waitFor(() => expect(rowCheckbox("Person a")).not.toBeChecked());
+    expect(success).toHaveBeenCalledWith("1 card is downloaded as a PDF.");
   });
 
   it("removes a card that is no longer live and says so", async () => {
@@ -385,7 +390,6 @@ describe("ID Cards screen", () => {
         "1 selected card is no longer current and was removed from the selection.",
       ),
     ).toBeInTheDocument();
-    PAGES[0] = [card("a"), card("b"), card("c", { status: "REVOKED" })];
   });
 
   it("says the CSV was downloaded in a plain sentence", async () => {
