@@ -416,6 +416,17 @@ def test_upgrade_names_each_sevadar_left_without_a_card_row(
 
 
 EVENT_TRIGGER_NAMES = {"trg_id_card_event_no_update", "trg_id_card_event_no_delete"}
+# The values the code before 0141 can read.
+OLD_CARD_STATUSES = {"DRAFT", "PRINTED", "ACTIVE", "DAMAGED", "REVOKED", "RETURNED"}
+OLD_EVENT_TYPES = {
+    "ISSUED",
+    "MARKED_PRINTED",
+    "HANDED_OVER",
+    "REVOKED",
+    "RETURNED",
+    "DAMAGED",
+    "COMMENT",
+}
 
 
 def _event_triggers(connection) -> set[str]:
@@ -513,17 +524,25 @@ def test_downgrade_after_use_keeps_used_rows_and_upgrades_again(
             assert version.scalar_one() == "0140_comms_management"
             assert EVENT_TRIGGER_NAMES <= _event_triggers(connection)
             rows = connection.execute(
-                text("SELECT sevadar_id, card_code, status FROM id_card ORDER BY issued_at")
+                text(
+                    "SELECT sevadar_id, card_code, status, active_key FROM id_card "
+                    "ORDER BY issued_at"
+                )
             ).all()
             assert sorted({(r.sevadar_id, r.card_code) for r in rows}) == [
                 ("s-printed", "39500"),
                 ("s-use", "36914"),
             ]
+            assert {r.status for r in rows} <= OLD_CARD_STATUSES
             assert sorted(r.status for r in rows if r.sevadar_id == "s-use") == [
-                "CANCELLED",
                 "DRAFT",
+                "RETURNED",
                 "REVOKED",
             ]
+            assert [r.active_key for r in rows if r.status == "RETURNED"] == [None]
+            events = connection.execute(text("SELECT event_type, reason FROM id_card_event")).all()
+            assert {e.event_type for e in events} <= OLD_EVENT_TYPES
+            assert ("COMMENT", "New card") in {(e.event_type, e.reason) for e in events}
             printed_events = connection.execute(
                 text(
                     "SELECT e.event_type FROM id_card_event e JOIN id_card c "

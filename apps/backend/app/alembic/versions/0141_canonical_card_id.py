@@ -56,6 +56,16 @@ EVENT_TRIGGERS = (
     ("trg_id_card_event_no_delete", "DELETE"),
 )
 EVENT_TABLE = "id_card_event"
+# Downgrade only: the code before 0141 cannot read these values, so a kept row gets
+# the nearest older one.
+NEW_CARD_STATUSES = ("CANCELLED", "LOST", "DAMAGED_RETURNED", "REPLACED")
+OLD_EVENT_FOR_NEW = {
+    "REPRINTED": "MARKED_PRINTED",
+    "QR_RESET": "COMMENT",
+    "QR_RESET_UNDONE": "COMMENT",
+    "REINSTATED": "COMMENT",
+    "NEW_CARD_ISSUED": "COMMENT",
+}
 PRINT_EVENT_COLUMNS = (
     ("print_format", sa.String(length=16)),
     ("same_qr_code", sa.Boolean()),
@@ -387,6 +397,20 @@ def _delete_draft_cards(bind: sa.Connection) -> None:
                 bind.execute(statement, {"ids": ids})
 
 
+def _map_new_card_values(bind: sa.Connection) -> None:
+    """Closed statuses become Returned; new event types keep their reason as a comment."""
+    statuses = sa.text(
+        "UPDATE id_card SET status = 'RETURNED', active_key = NULL WHERE status IN :statuses"
+    ).bindparams(sa.bindparam("statuses", expanding=True))
+    bind.execute(statuses, {"statuses": list(NEW_CARD_STATUSES)})
+    with _events_mutable(bind):
+        for new_type, old_type in OLD_EVENT_FOR_NEW.items():
+            bind.execute(
+                sa.text("UPDATE id_card_event SET event_type = :old WHERE event_type = :new"),
+                {"old": old_type, "new": new_type},
+            )
+
+
 def _foreign_key_problems(bind: sa.Connection) -> Counter[tuple[str, str]]:
     return Counter((row[0], row[2]) for row in bind.exec_driver_sql("PRAGMA foreign_key_check"))
 
@@ -570,6 +594,7 @@ def _upgrade(bind: sa.Connection) -> None:
 
 def _downgrade(bind: sa.Connection) -> None:
     _delete_draft_cards(bind)
+    _map_new_card_values(bind)
     _drop_print_event_columns()
     _restore_old_card_columns(bind)
     _rename_qr_value_column(bind, "downgrade")
