@@ -121,13 +121,17 @@ def test_qr_routes_need_reset_permission_not_sevadar_write(authz_client, session
     base = f"{API}/sevadars/{sevadar.id}/qr-code"
 
     authz_client.set_user(resetter)
-    assert authz_client.post(f"{base}/regenerate").status_code == 200
+    assert (
+        authz_client.post(f"{base}/regenerate", json={"reason_code": "CARD_LOST"}).status_code
+        == 200
+    )
     assert authz_client.post(f"{base}/revert").status_code == 200
 
     editor, _ = _user_with_codes(session, "editor", {"sevadar.read", "sevadar.write"})
     authz_client.set_user(editor)
     for action in ("regenerate", "revert"):
-        assert authz_client.post(f"{base}/{action}").status_code == 403
+        body = {"reason_code": "CARD_LOST"}
+        assert authz_client.post(f"{base}/{action}", json=body).status_code == 403
 
 
 def _alembic(db_url: str, action: str, revision: str) -> None:

@@ -231,9 +231,8 @@ def test_qr_undo_with_nothing_to_restore(authz_client, session: Session) -> None
 
     assert res.status_code == 409, res.text
     assert res.json()["detail"] == (
-        "Undo QR reset cannot be completed because QR Kaur (no card ID yet) has no earlier "
-        "QR code to go back to. Leave the QR code as it is, or choose Reset QR code to make "
-        "a new one."
+        "Undo QR reset cannot be completed because QR Kaur's QR code has not been reset "
+        "since it was last changed, so there is nothing to undo."
     )
 
 
@@ -241,7 +240,9 @@ def test_qr_reset_for_missing_sevadar(authz_client, session: Session) -> None:
     centre = _qr_centre(session, "QRM")
     authz_client.set_user(_qr_user(session, "qr-missing", centre.id))
 
-    res = authz_client.post("/api/v1/sevadars/no-such-sevadar/qr-code/regenerate")
+    res = authz_client.post(
+        "/api/v1/sevadars/no-such-sevadar/qr-code/regenerate", json={"reason_code": "CARD_LOST"}
+    )
 
     assert res.status_code == 404, res.text
     assert res.json()["detail"] == (

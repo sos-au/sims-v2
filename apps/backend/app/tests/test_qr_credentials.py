@@ -357,7 +357,9 @@ def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
     )
     assert denied.status_code == 403
 
-    regenerated = authz_client.post(f"{API}/sevadars/{sevadar.id}/qr-code/regenerate")
+    regenerated = authz_client.post(
+        f"{API}/sevadars/{sevadar.id}/qr-code/regenerate", json={"reason_code": "CARD_LOST"}
+    )
     assert regenerated.status_code == 200, regenerated.text
     assert regenerated.headers["cache-control"] == "no-store"
     second = regenerated.json()["qr_code"]

@@ -53,7 +53,7 @@ from app.core.time import as_utc, centre_timezone, centre_today, utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import GuestHandoffExportResponse
-from app.models.id_card import IdCardEventSource
+from app.models.id_card import IdCardEventSource, QrResetRequest, QrResetUndoRequest
 from app.models.operational_placement import (
     PlacementCentreOption,
     PlacementCreate,
@@ -86,6 +86,7 @@ from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.card_ids import assign_card_id_for_request
+from app.services.card_lifecycle import reset_card_qr, undo_card_qr_reset
 from app.services.card_messages import refusal
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.export_presentation import public_export_headers
@@ -118,11 +119,9 @@ from app.services.pipeline import (
     promote_pipeline_if_complete,
 )
 from app.services.qr_credentials import (
-    QrCredentialNotFound,
     active_qr_credential,
     has_revertible_qr_credential,
     issue_qr_credential,
-    restore_previous_qr_credential,
 )
 from app.services.sangat_centre_move import move_sangat_centre
 from app.services.sangat_identity import (
@@ -2501,9 +2500,10 @@ def regenerate_qr_code(
     current_user: CurrentUser,
     access: CurrentAccess,
     sevadar_id: str,
+    body: QrResetRequest,
     response: Response,
 ) -> SevadarDetail:
-    """Issue a new QR token and retain one digest-backed replacement for revert."""
+    """Make a new QR code for a stated reason; the card row closes and a new one starts."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise _qr_sevadar_missing(QR_RESET_ACTION)
@@ -2511,12 +2511,7 @@ def regenerate_qr_code(
     _assert_qr_reset_access(access, centre_id, action=QR_RESET_ACTION)
 
     try:
-        issued = issue_qr_credential(
-            db,
-            sevadar_id=sd.id,
-            centre_id=centre_id,
-            actor_id=current_user.id,
-        )
+        issued = reset_card_qr(db, sevadar_id=sd.id, body=body, actor_id=current_user.id)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
@@ -2543,30 +2538,26 @@ def regenerate_qr_code(
     dependencies=[Depends(require_privileged_permission("qr_credential.reset"))],
 )
 def revert_qr_code(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: QrResetUndoRequest | None = None,
 ) -> SevadarDetail:
-    """Restore previous QR credential without returning its raw token."""
+    """Put the previous QR code and card row back, without returning its raw token."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise _qr_sevadar_missing(QR_UNDO_ACTION)
     centre_id = _sevadar_centre_id(db, sevadar_id)
     _assert_qr_reset_access(access, centre_id, action=QR_UNDO_ACTION)
 
-    try:
-        restore_previous_qr_credential(
-            db,
-            sevadar_id=sd.id,
-            actor_id=current_user.id,
-        )
-    except QrCredentialNotFound as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=refusal(
-                QR_UNDO_ACTION,
-                f"{card_subject(db, sevadar_id).label} has no earlier QR code to go back to",
-                "Leave the QR code as it is, or choose Reset QR code to make a new one.",
-            ),
-        ) from exc
+    undo_card_qr_reset(
+        db,
+        sevadar_id=sd.id,
+        body=body or QrResetUndoRequest(),
+        actor_id=current_user.id,
+    )
 
     db.commit()
     return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)

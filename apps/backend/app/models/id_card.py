@@ -151,6 +151,21 @@ class IdCardCreate(SQLModel):
     qr_credential_id: Optional[str] = Field(default=None, max_length=36)
 
 
+class QrResetReason(str, Enum):
+    CARD_DAMAGED_RETURNED = "CARD_DAMAGED_RETURNED"
+    CARD_LOST = "CARD_LOST"
+    OTHER = "OTHER"
+
+
+class QrResetRequest(SQLModel):
+    reason_code: QrResetReason
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
+class QrResetUndoRequest(SQLModel):
+    confirm_cancel_printed: bool = False
+
+
 class IdCardHandoverBody(SQLModel):
     handed_to: IdCardHandoverTo
     handover_details: Optional[str] = Field(default=None, max_length=255)
