@@ -26,9 +26,15 @@ afterEach(() => {
 
 describe("QrCheckIn deep links", () => {
   it("shows the not-found outcome without retrying the preview", async () => {
-    const error = Object.assign(new Error("QR credential not found"), {
+    const error = Object.assign(new Error("not found"), {
       isAxiosError: true,
-      response: { status: 404, data: { detail: "QR credential not found" } },
+      response: {
+        status: 404,
+        data: {
+          detail:
+            "Scan QR code cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+        },
+      },
     });
     post.mockRejectedValueOnce(error);
 
@@ -40,7 +46,7 @@ describe("QrCheckIn deep links", () => {
       ),
     ).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "QR credential not found",
+      "Scan QR code cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
     );
   });
 

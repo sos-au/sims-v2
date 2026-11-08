@@ -60,7 +60,8 @@ export default function IdCardDetailPage() {
     return (
       <div className="page fade-in">
         <p className="subtitle">
-          You need <code>id_cards.read</code> to view this card.
+          This ID card cannot be shown because your role does not allow you to
+          see ID cards. Ask your administrator for access.
         </p>
       </div>
     );
@@ -200,7 +201,8 @@ function ClosedCardNotice({
   canRevoke: boolean;
   canRead: boolean;
 }) {
-  const history = useCardHistory(card.sevadar_id, canRead);
+  const needsFlag = FLAG_STATUSES.includes(card.status) && !card.replaced_by_id;
+  const history = useCardHistory(card.sevadar_id, canRead && needsFlag);
   if (!FLAG_STATUSES.includes(card.status)) return null;
   if (card.replaced_by_id) {
     return (

@@ -296,7 +296,13 @@ describe("QrCheckIn", () => {
     checkInMutate.mockImplementationOnce((_body, options) => {
       options.onError({
         isAxiosError: true,
-        response: { status: 404, data: { detail: "QR credential not found" } },
+        response: {
+          status: 404,
+          data: {
+            detail:
+              "Check in cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+          },
+        },
       });
     });
 
@@ -307,7 +313,11 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText("QR credential not found")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Check in cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+      ),
+    ).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Scan next" }),
@@ -363,7 +373,13 @@ describe("QrCheckIn", () => {
     checkOutMutate.mockImplementationOnce((_body, options) => {
       options.onError({
         isAxiosError: true,
-        response: { status: 404, data: { detail: "QR credential not found" } },
+        response: {
+          status: 404,
+          data: {
+            detail:
+              "Check out cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+          },
+        },
       });
     });
 
@@ -374,7 +390,11 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText("QR credential not found")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Check out cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+      ),
+    ).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
     expect(

@@ -226,6 +226,27 @@ describe("card entry page", () => {
   });
 });
 
+describe("access and history requests", () => {
+  it("makes no history request for a Printed card", () => {
+    show(detail({ status: "PRINTED" }));
+    expect(useCardHistory).toHaveBeenCalledWith("sev-1", false);
+  });
+
+  it("requests history for a revoked card with no newer card", () => {
+    show(detail({ status: "REVOKED" }));
+    expect(useCardHistory).toHaveBeenCalledWith("sev-1", true);
+  });
+
+  it("shows a plain message without read permission", () => {
+    show(detail(), []);
+    expect(
+      screen.getByText(
+        "This ID card cannot be shown because your role does not allow you to see ID cards. Ask your administrator for access.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
 describe("revoked card entry", () => {
   it("shows the flag with reason, who and when, and both actions", () => {
     show(detail({ status: "REVOKED" }));
