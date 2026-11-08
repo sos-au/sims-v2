@@ -133,10 +133,16 @@ describe("historySentence", () => {
     );
   });
 
-  it("gives any other row a plain status label", () => {
+  it("says a card was created for an issued row", () => {
     expect(
       historySentence(item({ event_type: "ISSUED", actor_name: null })),
-    ).toBe("Status set to Not printed.");
+    ).toBe("Card created.");
+    expect(historySentence(item({ event_type: "ISSUED" }))).toBe(
+      "Card created by Jane Smith.",
+    );
+  });
+
+  it("gives any other row a plain status label", () => {
     expect(historySentence(item({ event_type: "RETURNED" }))).toBe(
       "Status set to Returned by Jane Smith.",
     );

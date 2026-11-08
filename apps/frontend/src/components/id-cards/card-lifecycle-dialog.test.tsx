@@ -68,6 +68,32 @@ describe("CardLifecycleDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("clears the missing reason message when the operator types", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderDialog("reinstate");
+    await user.click(screen.getByRole("button", { name: "Reinstate card" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Reason"), "B");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the server's message while the operator edits the reason", async () => {
+    const user = userEvent.setup({ delay: null });
+    const detail =
+      "Reinstate card cannot be completed because Jane Smith (card 336914) is not Active. Change Jane Smith's sevadar status to Active on the profile, then try again.";
+    reinstateMutate.mockRejectedValue({
+      response: { status: 409, data: { detail } },
+    });
+    renderDialog("reinstate");
+    await user.type(screen.getByLabelText("Reason"), "Back");
+    await user.click(screen.getByRole("button", { name: "Reinstate card" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+
+    await user.type(screen.getByLabelText("Reason"), " home");
+    expect(screen.getByRole("alert")).toHaveTextContent(detail);
+  });
+
   it("issues a new card with the typed reason", async () => {
     const user = userEvent.setup({ delay: null });
     issueNewMutate.mockResolvedValue({});

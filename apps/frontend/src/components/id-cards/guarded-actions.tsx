@@ -6,7 +6,10 @@ import { InfoIcon } from "lucide-react";
 export type GuardedAction = {
   key: string;
   label: string;
-  /** The server's refusal text, or null when the action is possible. */
+  /**
+   * Why the action cannot run now: the server's refusal text, or a short
+   * note while the screen waits for it. Null when the action is possible.
+   */
   blockedReason: string | null | undefined;
   onAction: () => void;
 };

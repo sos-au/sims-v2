@@ -83,6 +83,22 @@ describe("QrResetDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("clears the message when the operator picks a choice or types", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: "Reset QR code" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Other" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset QR code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Type the reason for the QR reset.",
+    );
+    await user.type(screen.getByLabelText("Reason"), "A");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("sends only the reason code for a listed reason", async () => {
     const user = userEvent.setup({ delay: null });
     resetMutate.mockResolvedValue({});

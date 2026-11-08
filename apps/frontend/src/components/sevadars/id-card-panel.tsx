@@ -92,9 +92,12 @@ export function IdCardPanel({
   const cards = cardsQuery.data ?? [];
   // The list comes newest first, so find() picks the newest match.
   const live = cards.find(isLive) ?? null;
-  const flagCard = live ? null : (cards.find(isFlagCard) ?? null);
-  const current = live ?? flagCard ?? cards[0] ?? null;
+  const newest = cards[0] ?? null;
+  // Only the newest card can carry the flag; an older revoke is history.
+  const flagCard = !live && newest && isFlagCard(newest) ? newest : null;
+  const current = live ?? newest;
   const history = historyQuery.data ?? null;
+  const detailsLoading = historyQuery.isLoading || cardsQuery.isLoading;
   const badge = badgeFor(canReadCards, cardsQuery, current);
 
   return (
@@ -115,6 +118,7 @@ export function IdCardPanel({
             sevadarId={s.id}
             sevadarName={name}
             history={history}
+            loading={detailsLoading}
             currentStatus={live?.status ?? null}
           />
         )}
@@ -303,15 +307,21 @@ function CardLinks({ current }: { current: IdCardRead | null }) {
   );
 }
 
+// Until the blocked reasons and the current card arrive, a dialog could open
+// for an action the server then refuses, or miss the printed-card warning.
+const LOADING_NOTE = "Loading card details.";
+
 function QrActions({
   sevadarId,
   sevadarName,
   history,
+  loading,
   currentStatus,
 }: {
   sevadarId: string;
   sevadarName: string;
   history: CardHistory | null;
+  loading: boolean;
   currentStatus: IdCardStatus | null;
 }) {
   const [dialog, setDialog] = React.useState<"reset" | "undo" | null>(null);
@@ -325,13 +335,17 @@ function QrActions({
           {
             key: "reset",
             label: "Reset QR code",
-            blockedReason: history?.reset_qr_blocked_reason,
+            blockedReason: loading
+              ? LOADING_NOTE
+              : history?.reset_qr_blocked_reason,
             onAction: () => setDialog("reset"),
           },
           {
             key: "undo",
             label: "Undo QR reset",
-            blockedReason: history?.undo_qr_reset_blocked_reason,
+            blockedReason: loading
+              ? LOADING_NOTE
+              : history?.undo_qr_reset_blocked_reason,
             onAction: () => setDialog("undo"),
           },
         ]}

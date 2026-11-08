@@ -330,3 +330,82 @@ describe("IdCardPanel", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("IdCardPanel edge cases", () => {
+  beforeEach(() => {
+    permissions = new Set(ALL_PERMISSIONS);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("decides the revoked flag from the newest card only", () => {
+    setData(
+      [
+        card({
+          id: "row-2",
+          status: "CANCELLED",
+          issued_at: "2026-10-20T00:00:00Z",
+        }),
+        card({ id: "row-1", status: "REVOKED", can_issue_new: true }),
+      ],
+      history({ items: [REVOKED_ITEM] }),
+    );
+    renderPanel();
+    expect(
+      screen.queryByRole("region", { name: "Card revoked" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reinstate card" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps reset and undo inert while the card details load", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([card({ status: "PRINTED" })]);
+    useCardHistory.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+      error: null,
+    });
+    renderPanel();
+
+    const reset = screen.getByRole("button", { name: "Reset QR code" });
+    const undo = screen.getByRole("button", { name: "Undo QR reset" });
+    expect(reset).toHaveAttribute("aria-disabled", "true");
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    await user.click(reset);
+    await user.click(undo);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Loading card details.")).toHaveLength(2);
+  });
+
+  it("lets the server decide when the user cannot read ID cards", async () => {
+    const user = userEvent.setup({ delay: null });
+    permissions = new Set(["qr_credential.reset"]);
+    useAllIdCards.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+    });
+    useCardHistory.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    renderPanel();
+
+    const reset = screen.getByRole("button", { name: "Reset QR code" });
+    expect(reset).not.toHaveAttribute("aria-disabled");
+    await user.click(reset);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Reset the QR code for Jane Smith?",
+      }),
+    ).toBeInTheDocument();
+  });
+});

@@ -84,7 +84,7 @@ function QrResetForm({
   const baseId = React.useId();
   const [code, setCode] = React.useState<ReasonCode | null>(null);
   const [text, setText] = React.useState("");
-  const { error, setError, submitting, run } = useDialogSubmit(
+  const { message, submitting, run, reject, clearProblem } = useDialogSubmit(
     "Reset QR code cannot be completed because the server did not answer. Check the connection, then try again.",
   );
 
@@ -92,7 +92,7 @@ function QrResetForm({
     if (submitting) return;
     const request = requestFor(code, text);
     if (typeof request === "string") {
-      setError(request);
+      reject(request);
       return;
     }
     if (await run(() => submit(request))) {
@@ -115,18 +115,24 @@ function QrResetForm({
       <ReasonChoices
         name={`${baseId}-reason`}
         value={code}
-        onChange={setCode}
+        onChange={(next) => {
+          setCode(next);
+          clearProblem();
+        }}
         disabled={submitting}
       />
       {code === "OTHER" && (
         <ReasonField
           id={`${baseId}-text`}
           value={text}
-          onChange={setText}
+          onChange={(next) => {
+            setText(next);
+            clearProblem();
+          }}
           disabled={submitting}
         />
       )}
-      {error && <InlineFeedback variant="error" description={error} />}
+      {message && <InlineFeedback variant="error" description={message} />}
       <DialogFooter>
         <Button
           type="button"

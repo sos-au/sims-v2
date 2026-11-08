@@ -108,7 +108,7 @@ function LifecycleForm({
 }) {
   const reasonId = React.useId();
   const [reason, setReason] = React.useState("");
-  const { error, setError, submitting, run } = useDialogSubmit(
+  const { message, submitting, run, reject, clearProblem } = useDialogSubmit(
     `${copy.button} cannot be completed because the server did not answer. Check the connection, then try again.`,
   );
 
@@ -116,7 +116,7 @@ function LifecycleForm({
     if (submitting) return;
     const trimmed = reason.trim();
     if (!trimmed) {
-      setError(copy.missingReason);
+      reject(copy.missingReason);
       return;
     }
     if (await run(() => submit(trimmed))) {
@@ -136,10 +136,13 @@ function LifecycleForm({
       <ReasonField
         id={reasonId}
         value={reason}
-        onChange={setReason}
+        onChange={(value) => {
+          setReason(value);
+          clearProblem();
+        }}
         disabled={submitting}
       />
-      {error && <InlineFeedback variant="error" description={error} />}
+      {message && <InlineFeedback variant="error" description={message} />}
       <DialogFooter>
         <Button
           type="button"

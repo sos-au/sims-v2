@@ -41,7 +41,6 @@ const PRINT_FORMAT_LABEL: Record<string, string> = {
 };
 // Older events carry no status of their own; these types each mean one status.
 const EVENT_STATUS: Record<string, IdCardStatus> = {
-  ISSUED: "DRAFT",
   RETURNED: "RETURNED",
   DAMAGED: "DAMAGED",
 };
@@ -84,6 +83,7 @@ function reprintAction(item: HistoryItem): string {
 }
 
 const FIXED_ACTION: Record<string, string> = {
+  ISSUED: "Card created",
   QR_RESET: "QR code reset",
   QR_RESET_UNDONE: "QR code reset undone",
   REVOKED: "Card revoked",

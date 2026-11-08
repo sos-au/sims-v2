@@ -82,7 +82,7 @@ function UndoForm({
   submit: (confirmCancelPrinted: boolean) => Promise<unknown>;
   close: () => void;
 }) {
-  const { error, submitting, run } = useDialogSubmit(
+  const { message, submitting, run } = useDialogSubmit(
     "Undo QR reset cannot be completed because the server did not answer. Check the connection, then try again.",
   );
 
@@ -116,7 +116,7 @@ function UndoForm({
           </DialogDescription>
         )}
       </DialogHeader>
-      {error && <InlineFeedback variant="error" description={error} />}
+      {message && <InlineFeedback variant="error" description={message} />}
       <DialogFooter>
         <Button
           type="button"
