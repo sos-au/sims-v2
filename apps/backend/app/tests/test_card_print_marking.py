@@ -10,6 +10,7 @@ import pytest
 from sqlmodel import Session, col, select
 
 from app.core.time import utc_now
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.id_card import (
@@ -529,3 +530,28 @@ def test_transition_to_damaged_or_returned_is_refused(
 
     assert res.status_code == 409, res.text
     assert _status(session, card.id) == "ACTIVE"
+
+
+def test_reprint_other_puts_the_typed_reason_in_the_audit_row(
+    authz_client, session: Session
+) -> None:
+    centre = _signed_in(authz_client, session, "PRA")
+    _, card = make_sevadar_with_card(session, centre)
+    _with_qr(session, card)
+    assert _mark(authz_client, card.id, print_format="PDF").status_code == 200
+
+    res = _mark(
+        authz_client,
+        card.id,
+        print_format="PDF",
+        reprint_reason_code="OTHER",
+        reprint_reason="  Ink smudged  ",
+    )
+
+    assert res.status_code == 200, res.text
+    rows = session.exec(
+        select(AuditLog).where(
+            AuditLog.entity_id == card.id, AuditLog.action == "id_card.transition"
+        )
+    ).all()
+    assert [row.reason for row in rows][-1] == "Ink smudged"

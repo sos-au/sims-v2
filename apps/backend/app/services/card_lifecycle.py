@@ -6,7 +6,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlmodel import Session, col, select
 
-from app.core.time import utc_now
 from app.models.id_card import (
     IdCard,
     IdCardEvent,
@@ -20,7 +19,12 @@ from app.models.id_card import (
 from app.models.qr_credential import QrCredential, QrCredentialStatus
 from app.services import audit_service
 from app.services.card_messages import CardSubject, refusal, status_label
-from app.services.id_cards import _append_event, _locked_card, card_subject
+from app.services.id_cards import (
+    _append_event,
+    _locked_card,
+    card_subject,
+    start_replacement_card,
+)
 from app.services.qr_credentials import (
     IssuedQrCredential,
     QrCredentialNotFound,
@@ -121,21 +125,9 @@ def _close_and_replace(
     live.updated_by = actor_id
     db.add(live)
     db.flush()
-    new = IdCard(
-        centre_id=live.centre_id,
-        sevadar_id=live.sevadar_id,
-        status=IdCardStatus.DRAFT,
-        issued_at=utc_now(),
-        qr_credential_id=issued.credential.id,
-        replaces_id=live.id,
-        active_key=live.sevadar_id,
-        created_by=actor_id,
-        updated_by=actor_id,
+    new = start_replacement_card(
+        db, old=live, qr_credential_id=issued.credential.id, actor_id=actor_id
     )
-    db.add(new)
-    db.flush()
-    live.replaced_by_id = new.id
-    db.add(live)
     _record_reset_events(
         db, live=live, new=new, from_status=from_status, body=body, actor_id=actor_id
     )
@@ -173,7 +165,7 @@ def _record_reset_events(
         field="status",
         old_value=from_status.value,
         new_value=IdCardStatus(live.status).value,
-        reason=body.reason_code.value,
+        reason=_reason_text(body) or status_label(CLOSING_STATUS[body.reason_code].value),
     )
 
 

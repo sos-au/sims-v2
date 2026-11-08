@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.id_card import IdCard, IdCardEvent, IdCardEventType, IdCardStatus
 from app.models.qr_credential import (
@@ -347,3 +348,24 @@ def test_reset_without_card_changes_only_the_code(authz_client, session: Session
     assert _reset(authz_client, sevadar).status_code == 200
     assert _rows(session, sevadar) == []
     assert _undo(authz_client, sevadar).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("code", "typed", "expected"),
+    [
+        ("OTHER", "  Chewed by the dog  ", "Chewed by the dog"),
+        ("CARD_LOST", None, "Lost"),
+        ("CARD_DAMAGED_RETURNED", None, "Card damaged and returned"),
+    ],
+)
+def test_reset_audit_row_holds_the_reason(
+    authz_client, session: Session, code: str, typed: str | None, expected: str
+) -> None:
+    _, sevadar, old, _ = _setup(authz_client, session, f"QA{code[:3]}")
+
+    assert _reset(authz_client, sevadar, code, typed).status_code == 200
+
+    row = session.exec(
+        select(AuditLog).where(AuditLog.entity_id == old.id, AuditLog.action == "id_card.qr_reset")
+    ).one()
+    assert row.reason == expected

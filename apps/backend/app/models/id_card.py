@@ -253,6 +253,8 @@ class IdCardRead(SQLModel):
     photo_url: Optional[str] = None
     can_reinstate: bool = False
     can_issue_new: bool = False
+    reinstate_blocked_reason: Optional[str] = None
+    issue_new_blocked_reason: Optional[str] = None
 
 
 class IdCardDetail(IdCardRead):

@@ -16,6 +16,7 @@ from app.api.deps import (
     CurrentAuthSession,
     CurrentUser,
     SessionDep,
+    allowed_centre_ids,
     allowed_centre_ids_for_permission,
     require_permission,
     require_totp_assurance,
@@ -534,7 +535,7 @@ def _revoke_centre_check(
                 button, "this ID card no longer exists", "Refresh the page, then try again."
             ),
         )
-    allowed_centre_ids_for_permission(access, "id_cards.revoke", card.centre_id)
+    allowed_centre_ids(access, card.centre_id)
     if "id_cards.revoke" not in access.permissions_for(card.centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

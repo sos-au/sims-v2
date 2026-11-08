@@ -143,18 +143,6 @@ def _attendance_status(
     return "CHECKED_OUT", None
 
 
-def _centre_for_sevadar(db: Session, sevadar_id: str) -> str | None:
-    row = db.execute(
-        text(
-            "SELECT sangat.centre_id FROM sevadar "
-            "JOIN sangat ON sangat.id = sevadar.sangat_id "
-            "WHERE sevadar.id = :sevadar_id"
-        ),
-        {"sevadar_id": sevadar_id},
-    ).first()
-    return row[0] if row else None
-
-
 def _record_resolution(
     db: Session,
     *,

@@ -41,7 +41,11 @@ from app.services.card_messages import (
     refusal,
     status_label,
 )
-from app.services.card_revocation_rules import card_flags
+from app.services.card_revocation_rules import (
+    ISSUE_NEW_ACTION,
+    REINSTATE_ACTION,
+    card_buttons,
+)
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
@@ -124,7 +128,17 @@ def _to_read(
             entity_type="sevadar",
             entity_uuids=[card.sevadar_id],
         ).get(card.sevadar_id)
-    can_reinstate, can_issue_new = card_flags(db, card, CardSubject(first_name, last_name, card_id))
+    buttons = card_buttons(db, card, CardSubject(first_name, last_name, card_id))
+    reinstate_blocked = issue_blocked = None
+    if buttons is not None:
+        if buttons.reinstate is not None:
+            reinstate_blocked = refusal(
+                REINSTATE_ACTION, buttons.reinstate.reason, buttons.reinstate.fix
+            )
+        if buttons.issue_new is not None:
+            issue_blocked = refusal(
+                ISSUE_NEW_ACTION, buttons.issue_new.reason, buttons.issue_new.fix
+            )
     return IdCardRead(
         id=card.id,
         centre_id=card.centre_id,
@@ -144,8 +158,10 @@ def _to_read(
         sevadar_last_name=last_name,
         simsv1_sevadar_id=simsv1_sevadar_id,
         photo_url=_photo_url(photo_file_id, photo_variant),
-        can_reinstate=can_reinstate,
-        can_issue_new=can_issue_new,
+        can_reinstate=buttons is not None and buttons.reinstate is None,
+        can_issue_new=buttons is not None and buttons.issue_new is None,
+        reinstate_blocked_reason=reinstate_blocked,
+        issue_new_blocked_reason=issue_blocked,
     )
 
 
@@ -260,6 +276,28 @@ def create_initial_card(
             new_value=IdCardStatus.DRAFT.value,
         )
     return card
+
+
+def start_replacement_card(
+    db: Session, *, old: IdCard, qr_credential_id: str | None, actor_id: str
+) -> IdCard:
+    """Add the Not printed row that follows `old` and link the two rows."""
+    new = IdCard(
+        centre_id=old.centre_id,
+        sevadar_id=old.sevadar_id,
+        status=IdCardStatus.DRAFT,
+        issued_at=utc_now(),
+        qr_credential_id=qr_credential_id,
+        replaces_id=old.id,
+        active_key=old.sevadar_id,
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(new)
+    db.flush()
+    old.replaced_by_id = new.id
+    db.add(old)
+    return new
 
 
 def _locked_card(db: Session, card_id: str, *, action: str) -> IdCard:
@@ -485,6 +523,7 @@ def _mark_printed(
         field="status",
         old_value=old_status.value,
         new_value=new_status.value,
+        reason=plan.reason if plan.event_type == IdCardEventType.REPRINTED else None,
     )
 
 
@@ -617,6 +656,7 @@ def _change_status(
         field="status",
         old_value=old_status.value,
         new_value=to_status.value,
+        reason=body.reason if to_status in REVOKE_STATUSES else None,
     )
 
 

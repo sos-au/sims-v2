@@ -7,6 +7,7 @@ import logging
 import pytest
 
 from app.models.id_card import IdCardStatus
+from app.services import card_messages
 from app.services.card_messages import (
     STATUS_LABELS,
     CardProblem,
@@ -127,7 +128,10 @@ def test_card_problem_single_text_and_fields() -> None:
     )
 
 
-def test_render_problem_hides_technical_text_and_logs_it(caplog) -> None:
+def test_render_problem_hides_technical_text_and_logs_it(caplog, monkeypatch) -> None:
+    # Alembic's fileConfig (run by migration tests earlier in the session)
+    # disables loggers that already exist; this test needs this module's logger.
+    monkeypatch.setattr(logging.getLogger(card_messages.__name__), "disabled", False)
     with caplog.at_level(logging.WARNING):
         text = render_problem("Print for Badgy", "Badgy local extraction root must be absolute.")
     assert text == (

@@ -5,7 +5,6 @@ from __future__ import annotations
 from fastapi import HTTPException, status
 from sqlmodel import Session
 
-from app.core.time import utc_now
 from app.models.id_card import (
     CardLifecycleRequest,
     IdCard,
@@ -25,8 +24,20 @@ from app.services.card_revocation_rules import (
     issue_new_refusal,
     reinstate_plan,
 )
-from app.services.id_cards import _append_event, _locked_card, card_subject, get_id_card_detail
-from app.services.qr_credentials import _lock_sevadar, _record_lifecycle_event, issue_qr_credential
+from app.services.id_cards import (
+    _append_event,
+    _locked_card,
+    card_subject,
+    get_id_card_detail,
+    start_replacement_card,
+)
+from app.services.qr_credentials import (
+    QrCredentialNotFound,
+    _lock_sevadar,
+    _record_lifecycle_event,
+    issue_qr_credential,
+    revoke_qr_credentials,
+)
 
 
 def _conflict(action: str, problem: RuleRefusal) -> HTTPException:
@@ -95,26 +106,21 @@ def reinstate_card(
 
 
 def _start_new_row(db: Session, *, old: IdCard, actor_id: str) -> IdCard:
+    # A leftover working code is turned off first, so the new code is not linked as a
+    # replacement and the profile does not offer Undo QR reset.
+    try:
+        revoke_qr_credentials(
+            db, sevadar_id=old.sevadar_id, actor_id=actor_id, reason="card_retired"
+        )
+    except QrCredentialNotFound:
+        pass
     issued = issue_qr_credential(
         db, sevadar_id=old.sevadar_id, centre_id=old.centre_id, actor_id=actor_id
     )
-    new = IdCard(
-        centre_id=old.centre_id,
-        sevadar_id=old.sevadar_id,
-        status=IdCardStatus.DRAFT,
-        issued_at=utc_now(),
-        qr_credential_id=issued.credential.id,
-        replaces_id=old.id,
-        active_key=old.sevadar_id,
-        created_by=actor_id,
-        updated_by=actor_id,
-    )
-    db.add(new)
-    db.flush()
-    old.replaced_by_id = new.id
     old.updated_by = actor_id
-    db.add(old)
-    return new
+    return start_replacement_card(
+        db, old=old, qr_credential_id=issued.credential.id, actor_id=actor_id
+    )
 
 
 def issue_new_card(

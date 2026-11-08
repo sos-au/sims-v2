@@ -67,9 +67,12 @@ class CardSubject:
         return sevadar_label(self.first_name, self.last_name, self.card_id)
 
     @property
+    def card_suffix(self) -> str:
+        return f" (card {self.card_id})" if self.card_id else ""
+
+    @property
     def card(self) -> str:
-        suffix = f" (card {self.card_id})" if self.card_id else ""
-        return f"{self.possessive} card{suffix}"
+        return f"{self.possessive} card{self.card_suffix}"
 
 
 def bulk_refusal(
