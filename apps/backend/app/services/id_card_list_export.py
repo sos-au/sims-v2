@@ -23,6 +23,7 @@ from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, sevadar_reference
+from app.services.id_cards import card_status_where
 from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "TRANSIENT"
@@ -99,15 +100,17 @@ def freeze_filter_scope(
     allowed_centres: set[str] | None,
     centre_id: str | None,
     sevadar_id: str | None,
-    status: str | None,
+    statuses: list[str] | None,
     q: str | None,
     limit: int,
+    active_sevadars_only: bool = True,
 ) -> dict[str, Any]:
     return {
         "centres": centre_scope(db, allowed_centres),
         "selected_centre": centre_name(db, centre_id),
         "sevadar": sevadar_reference(db, sevadar_id),
-        "status": status,
+        "status": statuses,
+        "active_sevadars_only": active_sevadars_only,
         "q": q,
         "limit": limit,
     }
@@ -119,9 +122,10 @@ def build_id_card_export_rows(
     allowed_centres: set[str] | None,
     centre_id: str | None = None,
     sevadar_id: str | None = None,
-    status: str | None = None,
+    statuses: list[str] | None = None,
     q: str | None = None,
     limit: int = 10000,
+    active_sevadars_only: bool = True,
 ) -> list[IdCardExportRow]:
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
@@ -142,9 +146,11 @@ def build_id_card_export_rows(
     if sevadar_id is not None:
         where.append("c.sevadar_id = :sevadar_id")
         params["sevadar_id"] = sevadar_id
-    if status is not None:
-        where.append("c.status = :status")
-        params["status"] = status
+    status_where, status_params = card_status_where(
+        statuses, active_sevadars_only=active_sevadars_only
+    )
+    where.extend(status_where)
+    params.update(status_params)
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
         where.append(
@@ -278,28 +284,31 @@ def build_id_card_list_export(
     allowed_centres: set[str] | None,
     centre_id: str | None = None,
     sevadar_id: str | None = None,
-    status: str | None = None,
+    statuses: list[str] | None = None,
     q: str | None = None,
     limit: int = 10000,
     centre_id_for_audit: str | None = None,
+    active_sevadars_only: bool = True,
 ) -> IdCardExportResult:
     filter_scope = freeze_filter_scope(
         db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         sevadar_id=sevadar_id,
-        status=status,
+        statuses=statuses,
         q=q,
         limit=limit,
+        active_sevadars_only=active_sevadars_only,
     )
     rows = build_id_card_export_rows(
         db,
         allowed_centres=allowed_centres,
         centre_id=centre_id,
         sevadar_id=sevadar_id,
-        status=status,
+        statuses=statuses,
         q=q,
         limit=limit,
+        active_sevadars_only=active_sevadars_only,
     )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()

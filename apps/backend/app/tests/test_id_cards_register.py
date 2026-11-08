@@ -139,15 +139,16 @@ def test_distribution_and_handover(authz_client, session: Session) -> None:
     sd, card = make_sevadar_with_card(session, centre, first_name="Handover")
     card_id = card.id
 
-    for to_status, payload in [
-        ("PRINTED", {}),
+    steps: list[tuple[str, dict[str, object]]] = [
+        ("PRINTED", {"print_format": "PDF"}),
         (
             "ACTIVE",
             {
                 "handover": {"handed_to": "SELF"},
             },
         ),
-    ]:
+    ]
+    for to_status, payload in steps:
         res = authz_client.post(
             f"{API}/{card_id}/transition",
             json={"to_status": to_status, **payload},
@@ -175,7 +176,9 @@ def test_revoke_requires_permission(authz_client, session: Session) -> None:
 
     authz_client.set_user(admin)
     for to_status in ("PRINTED",):
-        authz_client.post(f"{API}/{card_id}/transition", json={"to_status": to_status})
+        authz_client.post(
+            f"{API}/{card_id}/transition", json={"to_status": to_status, "print_format": "PDF"}
+        )
     authz_client.post(
         f"{API}/{card_id}/transition",
         json={"to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
@@ -259,6 +262,7 @@ def test_bulk_print_and_handover_require_write_without_revoke(
         json={
             "card_ids": [card_id],
             "to_status": "PRINTED",
+            "print_format": "PDF",
             "reason": "Print completed.",
         },
     )

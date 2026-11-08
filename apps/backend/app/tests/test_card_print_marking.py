@@ -1,0 +1,425 @@
+"""Mark printed: first prints, reprints, print format, reprint reason and the status filter."""
+
+from __future__ import annotations
+
+import csv
+import io
+from datetime import timedelta
+
+import pytest
+from sqlmodel import Session, col, select
+
+from app.core.time import utc_now
+from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
+from app.models.id_card import (
+    IdCard,
+    IdCardBatch,
+    IdCardBatchItem,
+    IdCardBatchStatus,
+    IdCardEvent,
+    IdCardEventSource,
+    IdCardEventType,
+    IdCardOutputFormat,
+    IdCardStatus,
+)
+from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
+from app.models.role_enum import Role
+from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+from app.tests.card_helpers import make_sevadar_with_card
+
+API = "/api/v1/id-cards"
+LIVE = {"DRAFT", "PRINTED", "ACTIVE", "DAMAGED"}
+PRINT_EVENTS = ("MARKED_PRINTED", "REPRINTED")
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+
+
+def _signed_in(authz_client, session: Session, code: str) -> Centre:
+    centre = Centre(name=f"Centre {code}", code=code, state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    user = User(username=f"print-{code.lower()}", email=f"print-{code.lower()}@sims.org.au")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    session.refresh(centre)
+    session.refresh(user)
+    authz_client.set_user(user)
+    return centre
+
+
+def _with_qr(session: Session, card: IdCard, code: str = "qr-one") -> str:
+    credential = QrCredential(
+        sevadar_id=card.sevadar_id,
+        centre_id=card.centre_id,
+        id_qr_code=code,
+        kind=QrCredentialKind.OPAQUE,
+        status=QrCredentialStatus.ACTIVE,
+        issued_at=utc_now(),
+    )
+    session.add(credential)
+    session.flush()
+    card.qr_credential_id = credential.id
+    session.add(card)
+    session.commit()
+    return credential.id
+
+
+def _download(session: Session, card: IdCard, output_format: IdCardOutputFormat) -> None:
+    batch = IdCardBatch(
+        centre_id=card.centre_id,
+        batch_number=f"B-{card.id[:8]}-{output_format.value}-{utc_now().timestamp()}",
+        status=IdCardBatchStatus.OUTPUT_GENERATED,
+        output_format=output_format,
+        item_count=1,
+    )
+    session.add(batch)
+    session.flush()
+    session.add(
+        IdCardBatchItem(
+            batch_id=batch.id, card_id=card.id, sevadar_id=card.sevadar_id, print_order=1
+        )
+    )
+    session.commit()
+
+
+def _v1_print(session: Session, card: IdCard) -> None:
+    """An imported v1 print event: no format and no QR credential on the event."""
+    session.add(
+        IdCardEvent(
+            id_card_id=card.id,
+            centre_id=card.centre_id,
+            event_type=IdCardEventType.MARKED_PRINTED,
+            source=IdCardEventSource.MIGRATION,
+            occurred_at=utc_now() - timedelta(days=30),
+        )
+    )
+    session.commit()
+
+
+def _set_status(session: Session, card: IdCard, value: str) -> None:
+    card.status = IdCardStatus(value)
+    card.active_key = card.sevadar_id if value in LIVE else None
+    session.add(card)
+    session.commit()
+
+
+def _mark(authz_client, card_id: str, **body):
+    return authz_client.post(f"{API}/{card_id}/transition", json={"to_status": "PRINTED", **body})
+
+
+def _bulk_mark(authz_client, card_ids: list[str], **body):
+    return authz_client.post(
+        f"{API}/bulk-transition",
+        json={"card_ids": card_ids, "to_status": "PRINTED", "reason": "Printed today.", **body},
+    )
+
+
+def _print_events(session: Session, card_id: str) -> list[IdCardEvent]:
+    session.expire_all()
+    return list(
+        session.exec(
+            select(IdCardEvent)
+            .where(
+                IdCardEvent.id_card_id == card_id,
+                col(IdCardEvent.event_type).in_(PRINT_EVENTS),
+            )
+            .order_by(col(IdCardEvent.occurred_at).desc(), col(IdCardEvent.id).desc())
+        ).all()
+    )
+
+
+def _status(session: Session, card_id: str) -> str:
+    session.expire_all()
+    card = session.get(IdCard, card_id)
+    assert card is not None
+    return str(card.status)
+
+
+def test_first_mark_records_printed_with_download_format(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRA")
+    _, card = make_sevadar_with_card(session, centre)
+    qr_id = _with_qr(session, card)
+    _download(session, card, IdCardOutputFormat.PAPER_PDF)
+
+    res = _mark(authz_client, card.id)
+
+    assert res.status_code == 200, res.text
+    [ev] = _print_events(session, card.id)
+    assert ev.event_type == "MARKED_PRINTED" and ev.print_format == "PDF"
+    assert _status(session, card.id) == "PRINTED"
+    assert ev.same_qr_code is None
+    assert ev.qr_credential_id == qr_id
+    assert ev.reason_code is None
+
+
+def test_mark_without_download_needs_format(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRB")
+    _, card = make_sevadar_with_card(session, centre)
+
+    res = _mark(authz_client, card.id)
+
+    assert res.status_code == 422, res.text
+    assert res.json()["detail"] == "Choose the print format."
+    assert _print_events(session, card.id) == []
+    assert _status(session, card.id) == "DRAFT"
+
+
+def test_mark_without_download_records_unknown_format(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRC")
+    _, card = make_sevadar_with_card(session, centre)
+
+    res = _mark(authz_client, card.id, print_format="UNKNOWN")
+
+    assert res.status_code == 200, res.text
+    [ev] = _print_events(session, card.id)
+    assert ev.event_type == "MARKED_PRINTED"
+    assert ev.print_format == "UNKNOWN"
+
+
+def test_download_counts_only_once(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRD")
+    _, card = make_sevadar_with_card(session, centre)
+    _download(session, card, IdCardOutputFormat.PAPER_PDF)
+    assert _mark(authz_client, card.id).status_code == 200
+
+    again = _mark(authz_client, card.id, reprint_reason_code="DAMAGED")
+
+    assert again.status_code == 422, again.text
+    assert again.json()["detail"] == "Choose the print format."
+    assert len(_print_events(session, card.id)) == 1
+
+
+def test_reprint_same_code_needs_reason(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRE")
+    _, card = make_sevadar_with_card(session, centre)
+    _with_qr(session, card)
+    assert _mark(authz_client, card.id, print_format="PDF").status_code == 200
+
+    missing = _mark(authz_client, card.id, print_format="PDF")
+    other = _mark(authz_client, card.id, print_format="PDF", reprint_reason_code="OTHER")
+    blank = _mark(
+        authz_client,
+        card.id,
+        print_format="PDF",
+        reprint_reason_code="OTHER",
+        reprint_reason="   ",
+    )
+
+    assert missing.status_code == 422, missing.text
+    assert missing.json()["detail"] == "Choose a reason for the reprint."
+    for res in (other, blank):
+        assert res.status_code == 422, res.text
+        assert res.json()["detail"] == "Enter the reason for the reprint."
+    assert len(_print_events(session, card.id)) == 1
+
+
+def test_reprint_records_same_qr_and_keeps_given_status(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRF")
+    _, card = make_sevadar_with_card(session, centre)
+    qr_id = _with_qr(session, card)
+    assert _mark(authz_client, card.id, print_format="PDF").status_code == 200
+    handover = authz_client.post(
+        f"{API}/{card.id}/transition",
+        json={"to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
+    )
+    assert handover.status_code == 200, handover.text
+    _download(session, card, IdCardOutputFormat.BADGY_XLSX)
+
+    res = _mark(authz_client, card.id, reprint_reason_code="DAMAGED")
+
+    assert res.status_code == 200, res.text
+    ev = _print_events(session, card.id)[0]
+    assert ev.event_type == "REPRINTED" and ev.same_qr_code is True
+    assert _status(session, card.id) == "ACTIVE"
+    assert ev.print_format == "BADGY"
+    assert ev.reason_code == "DAMAGED"
+    assert ev.qr_credential_id == qr_id
+
+
+def test_old_damaged_row_mark_printed_sets_printed(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRG")
+    _, card = make_sevadar_with_card(session, centre)
+    qr_id = _with_qr(session, card)
+    _set_status(session, card, "DAMAGED")
+    _v1_print(session, card)
+
+    res = _mark(authz_client, card.id, print_format="BADGY", reprint_reason_code="DAMAGED")
+
+    assert res.status_code == 200, res.text
+    assert _status(session, card.id) == "PRINTED"
+    ev = _print_events(session, card.id)[0]
+    assert ev.event_type == "REPRINTED"
+    assert ev.same_qr_code is True
+    assert ev.print_format == "BADGY"
+    assert ev.qr_credential_id == qr_id
+
+
+def test_print_on_new_card_row_records_new_qr(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRH")
+    sevadar, old_card = make_sevadar_with_card(session, centre)
+    _with_qr(session, old_card, "qr-old")
+    _v1_print(session, old_card)
+    _set_status(session, old_card, "LOST")
+    new_card = IdCard(
+        centre_id=centre.id,
+        sevadar_id=sevadar.id,
+        status=IdCardStatus.DRAFT,
+        issued_at=utc_now(),
+        replaces_id=old_card.id,
+        active_key=sevadar.id,
+    )
+    session.add(new_card)
+    session.commit()
+    _with_qr(session, new_card, "qr-new")
+
+    res = _mark(
+        authz_client,
+        new_card.id,
+        print_format="PDF",
+        reprint_reason_code="OTHER",
+        reprint_reason="Card lost at the venue",
+    )
+
+    assert res.status_code == 200, res.text
+    [ev] = _print_events(session, new_card.id)
+    assert ev.event_type == "REPRINTED"
+    assert ev.same_qr_code is False
+    assert ev.reason_code == "OTHER"
+    assert ev.reason == "Card lost at the venue"
+    assert _status(session, new_card.id) == "PRINTED"
+
+
+@pytest.mark.parametrize("closed", ["REVOKED", "LOST"])
+def test_mark_printed_on_closed_row_is_refused(authz_client, session: Session, closed: str) -> None:
+    centre = _signed_in(authz_client, session, f"PRI-{closed}")
+    _, card = make_sevadar_with_card(session, centre)
+    _set_status(session, card, closed)
+
+    res = _mark(authz_client, card.id, print_format="PDF")
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == "This card cannot be marked printed."
+    assert _print_events(session, card.id) == []
+    assert _status(session, card.id) == closed
+
+
+def test_bulk_with_one_closed_row_writes_nothing(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRJ")
+    _, live = make_sevadar_with_card(session, centre, first_name="Live", simsv1_sevadar_id=5001)
+    _, closed = make_sevadar_with_card(session, centre, first_name="Closed", simsv1_sevadar_id=5002)
+    _set_status(session, closed, "CANCELLED")
+
+    res = _bulk_mark(authz_client, [live.id, closed.id], print_format="PDF")
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == "Some selected cards cannot be marked printed."
+    assert _print_events(session, live.id) == []
+    assert _print_events(session, closed.id) == []
+    assert _status(session, live.id) == "DRAFT"
+
+
+def test_bulk_one_reason_for_all_reprints_none_for_first_prints(
+    authz_client, session: Session
+) -> None:
+    centre = _signed_in(authz_client, session, "PRK")
+    _, first = make_sevadar_with_card(session, centre, first_name="First", simsv1_sevadar_id=5101)
+    _, again_a = make_sevadar_with_card(
+        session, centre, first_name="AgainA", simsv1_sevadar_id=5102
+    )
+    _, again_b = make_sevadar_with_card(
+        session, centre, first_name="AgainB", simsv1_sevadar_id=5103
+    )
+    _download(session, first, IdCardOutputFormat.BADGY_XLSX)
+    _v1_print(session, again_a)
+    _v1_print(session, again_b)
+    ids = [first.id, again_a.id, again_b.id]
+
+    refused = _bulk_mark(authz_client, ids, print_format="PDF")
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == "Choose a reason for the reprint."
+    assert _print_events(session, first.id) == []
+    assert _status(session, first.id) == "DRAFT"
+
+    res = _bulk_mark(
+        authz_client,
+        ids,
+        print_format="PDF",
+        reprint_reason_code="OTHER",
+        reprint_reason="Faded ink",
+    )
+
+    assert res.status_code == 200, res.text
+    [first_ev] = _print_events(session, first.id)
+    assert first_ev.event_type == "MARKED_PRINTED"
+    assert first_ev.reason_code is None
+    assert first_ev.print_format == "BADGY"
+    for card_id in (again_a.id, again_b.id):
+        ev = _print_events(session, card_id)[0]
+        assert ev.event_type == "REPRINTED"
+        assert (ev.reason_code, ev.reason, ev.print_format) == ("OTHER", "Faded ink", "PDF")
+        assert _status(session, card_id) == "PRINTED"
+
+
+def _csv_names(body: bytes) -> set[str]:
+    rows = [r for r in csv.reader(io.StringIO(body.decode("utf-8"))) if r and r[0][:1] != "#"]
+    header = next(i for i, r in enumerate(rows) if r[0] == "Card ID")
+    return {r[3] for r in rows[header + 1 :]}
+
+
+def test_list_filters_several_statuses_and_hides_non_active(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRL")
+    _, draft = make_sevadar_with_card(session, centre, first_name="Draft", simsv1_sevadar_id=5201)
+    _, printed = make_sevadar_with_card(
+        session, centre, first_name="Printed", simsv1_sevadar_id=5202
+    )
+    _, given = make_sevadar_with_card(session, centre, first_name="Given", simsv1_sevadar_id=5203)
+    paused_sd, paused = make_sevadar_with_card(
+        session,
+        centre,
+        first_name="Paused",
+        simsv1_sevadar_id=5204,
+        status=SevadarStatus.ON_BREAK,
+    )
+    _set_status(session, printed, "PRINTED")
+    _set_status(session, given, "ACTIVE")
+    _set_status(session, paused, "PRINTED")
+    two = {"centre_id": centre.id, "status": ["DRAFT", "PRINTED"]}
+
+    listed = authz_client.get(API, params=two)
+    every = authz_client.get(API, params={"centre_id": centre.id})
+    profile = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": paused_sd.id})
+    exported = authz_client.get(f"{API}/export", params=two)
+
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["total"] == 2
+    assert {item["id"] for item in listed.json()["items"]} == {draft.id, printed.id}
+    assert {item["id"] for item in every.json()["items"]} == {draft.id, printed.id, given.id}
+    assert [item["id"] for item in profile.json()["items"]] == [paused.id]
+    assert exported.status_code == 200, exported.text
+    assert _csv_names(exported.content) == {"Draft", "Printed"}
+    paused_record = session.get(Sevadar, paused_sd.id)
+    assert paused_record is not None and paused_record.status == SevadarStatus.ON_BREAK
+
+
+@pytest.mark.parametrize("target", ["DAMAGED", "RETURNED", "DRAFT", "LOST"])
+def test_transition_to_damaged_or_returned_is_refused(
+    authz_client, session: Session, target: str
+) -> None:
+    centre = _signed_in(authz_client, session, f"PRM-{target}")
+    _, card = make_sevadar_with_card(session, centre)
+    _set_status(session, card, "ACTIVE")
+
+    res = authz_client.post(
+        f"{API}/{card.id}/transition",
+        json={"to_status": target, "reason": "Card came back."},
+    )
+
+    assert res.status_code == 409, res.text
+    assert _status(session, card.id) == "ACTIVE"

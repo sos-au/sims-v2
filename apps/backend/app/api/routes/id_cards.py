@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import select
@@ -51,7 +51,7 @@ router = APIRouter(prefix="/id-cards", tags=["id-cards"])
 class IdCardListFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
     sevadar_id: str | None = Field(default=None, max_length=36)
-    status: IdCardStatus | None = None
+    status: list[IdCardStatus] | None = Field(default=None, max_length=len(IdCardStatus))
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
@@ -60,7 +60,7 @@ class IdCardListFilters(BaseModel):
 class IdCardExportFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
     sevadar_id: str | None = Field(default=None, max_length=36)
-    status: IdCardStatus | None = None
+    status: list[IdCardStatus] | None = Field(default=None, max_length=len(IdCardStatus))
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=10000, ge=1, le=10000)
 
@@ -211,7 +211,7 @@ def list_cards(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    filters: Annotated[IdCardListFilters, Depends()],
+    filters: Annotated[IdCardListFilters, Query()],
 ) -> IdCardListResponse:
     scoped = allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
     allowed = None if scoped is None else set(scoped)
@@ -220,7 +220,9 @@ def list_cards(
         allowed_centres=allowed,
         centre_id=filters.centre_id,
         sevadar_id=filters.sevadar_id,
-        status_filter=filters.status,
+        statuses=filters.status,
+        # The ID Cards screen shows Active sevadars only; a profile sees all its own cards.
+        active_sevadars_only=filters.sevadar_id is None,
         q=filters.q,
         limit=filters.limit,
         offset=filters.offset,
@@ -242,15 +244,16 @@ def export_id_cards_csv(
     access: CurrentAccess,
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
-    filters: Annotated[IdCardExportFilters, Depends()],
+    filters: Annotated[IdCardExportFilters, Query()],
 ) -> Response:
     """Export ID-card register rows matching list filters (Spec 10 EXP-06)."""
     filter_kwargs = {
         "centre_id": filters.centre_id,
         "sevadar_id": filters.sevadar_id,
-        "status": filters.status.value if filters.status else None,
+        "statuses": [value.value for value in filters.status] if filters.status else None,
         "q": filters.q,
         "limit": filters.limit,
+        "active_sevadars_only": filters.sevadar_id is None,
     }
     freeze_kwargs = {**filter_kwargs}
     try:
@@ -373,6 +376,9 @@ def bulk_transition_cards(
             to_status=body.to_status,
             reason=body.reason,
             handover=body.handover,
+            print_format=body.print_format,
+            reprint_reason_code=body.reprint_reason_code,
+            reprint_reason=body.reprint_reason,
         ),
         actor_id=current_user.id,
         allow_revoke=can_revoke,

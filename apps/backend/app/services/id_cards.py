@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
 from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlmodel import Session, col, select
@@ -11,6 +15,8 @@ from app.core.time import utc_now
 from app.models.id_card import (
     LIVE_ID_CARD_STATUSES,
     IdCard,
+    IdCardBatch,
+    IdCardBatchItem,
     IdCardDetail,
     IdCardEvent,
     IdCardEventRead,
@@ -18,12 +24,15 @@ from app.models.id_card import (
     IdCardEventType,
     IdCardHandoverTo,
     IdCardListResponse,
+    IdCardOutputFormat,
     IdCardRead,
     IdCardStatus,
     IdCardTransition,
+    PrintFormat,
+    ReprintReason,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
-from app.models.sevadar import Sevadar
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import current_human_references
@@ -32,18 +41,22 @@ from app.services.qr_credentials import (
     revoke_qr_credentials,
 )
 
+# PRINTED is not listed: mark printed accepts every live status (see _mark_printed).
 ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
-    IdCardStatus.DRAFT: frozenset({IdCardStatus.PRINTED, IdCardStatus.REVOKED}),
-    IdCardStatus.PRINTED: frozenset(
-        {IdCardStatus.ACTIVE, IdCardStatus.DAMAGED, IdCardStatus.REVOKED}
-    ),
-    IdCardStatus.ACTIVE: frozenset(
-        {IdCardStatus.DAMAGED, IdCardStatus.RETURNED, IdCardStatus.REVOKED}
-    ),
+    IdCardStatus.DRAFT: frozenset({IdCardStatus.REVOKED}),
+    IdCardStatus.PRINTED: frozenset({IdCardStatus.ACTIVE, IdCardStatus.REVOKED}),
+    IdCardStatus.ACTIVE: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.RETURNED: frozenset({IdCardStatus.REVOKED}),
-    IdCardStatus.REVOKED: frozenset(),
 }
+PRINT_EVENT_TYPES = (IdCardEventType.MARKED_PRINTED.value, IdCardEventType.REPRINTED.value)
+SET_PRINTED_FROM = frozenset({IdCardStatus.DRAFT, IdCardStatus.DAMAGED})
+FORMAT_FOR_OUTPUT: dict[IdCardOutputFormat, PrintFormat] = {
+    IdCardOutputFormat.PAPER_PDF: PrintFormat.PDF,
+    IdCardOutputFormat.BADGY_XLSX: PrintFormat.BADGY,
+}
+CLOSED_CARD_MARK = "This card cannot be marked printed."
+CLOSED_CARDS_MARK = "Some selected cards cannot be marked printed."
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
@@ -144,7 +157,12 @@ def _append_event(
     actor_id: str | None,
     source: IdCardEventSource,
     reason: str | None = None,
+    reason_code: str | None = None,
+    print_format: PrintFormat | None = None,
+    same_qr_code: bool | None = None,
+    qr_credential_id: str | None = None,
 ) -> IdCardEvent:
+    # Every field is set here: the table is append-only, so a later change would be an UPDATE.
     event = IdCardEvent(
         id_card_id=card.id,
         centre_id=card.centre_id,
@@ -152,6 +170,10 @@ def _append_event(
         actor_user_id=actor_id,
         source=source,
         reason=reason,
+        reason_code=reason_code,
+        print_format=print_format.value if print_format is not None else None,
+        same_qr_code=same_qr_code,
+        qr_credential_id=qr_credential_id,
         occurred_at=utc_now(),
         created_by=actor_id,
         updated_by=actor_id,
@@ -219,23 +241,162 @@ def create_initial_card(
     return card
 
 
-def transition_id_card(
-    db: Session,
-    *,
-    card_id: str,
-    body: IdCardTransition,
-    actor_id: str,
-    allow_revoke: bool,
-    source: IdCardEventSource = IdCardEventSource.API,
-    commit: bool = True,
-) -> IdCardDetail:
+def _locked_card(db: Session, card_id: str) -> IdCard:
     card = db.exec(select(IdCard).where(IdCard.id == card_id).with_for_update()).first()
     if card is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
-    to_status = body.to_status
+    return card
+
+
+def _unprocessable(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+
+
+@dataclass(frozen=True)
+class _PreviousPrint:
+    qr_credential_id: str | None
+
+
+def _previous_print(db: Session, *, sevadar_id: str) -> _PreviousPrint | None:
+    """The sevadar's newest print on any card row; v1 imports carry no QR, so use the row's."""
+    row = db.exec(
+        select(IdCardEvent.qr_credential_id, IdCard.qr_credential_id)
+        .join(IdCard, col(IdCard.id) == col(IdCardEvent.id_card_id))
+        .where(
+            IdCard.sevadar_id == sevadar_id,
+            col(IdCardEvent.event_type).in_(PRINT_EVENT_TYPES),
+        )
+        .order_by(col(IdCardEvent.occurred_at).desc(), col(IdCardEvent.id).desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    event_qr, card_qr = row
+    return _PreviousPrint(qr_credential_id=event_qr or card_qr)
+
+
+def _last_card_print_at(db: Session, *, card_id: str) -> datetime | None:
+    return db.exec(
+        select(IdCardEvent.occurred_at)
+        .where(
+            IdCardEvent.id_card_id == card_id,
+            col(IdCardEvent.event_type).in_(PRINT_EVENT_TYPES),
+        )
+        .order_by(col(IdCardEvent.occurred_at).desc())
+        .limit(1)
+    ).first()
+
+
+def _downloaded_format(db: Session, *, card_id: str) -> PrintFormat | None:
+    """Format of the card's newest download not yet counted by a print mark."""
+    query = (
+        select(IdCardBatch.output_format)
+        .join(IdCardBatchItem, col(IdCardBatchItem.batch_id) == col(IdCardBatch.id))
+        .where(IdCardBatchItem.card_id == card_id)
+    )
+    since = _last_card_print_at(db, card_id=card_id)
+    if since is not None:
+        query = query.where(col(IdCardBatchItem.created_at) > since)
+    output_format = db.exec(
+        query.order_by(
+            col(IdCardBatchItem.created_at).desc(), col(IdCardBatchItem.id).desc()
+        ).limit(1)
+    ).first()
+    if output_format is None:
+        return None
+    return FORMAT_FOR_OUTPUT[IdCardOutputFormat(output_format)]
+
+
+def _print_format(db: Session, *, card_id: str, requested: PrintFormat | None) -> PrintFormat:
+    detected = _downloaded_format(db, card_id=card_id)
+    if detected is not None:
+        return detected
+    if requested is not None:
+        return requested
+    raise _unprocessable("Choose the print format.")
+
+
+def _reprint_reason(body: IdCardTransition) -> tuple[str, str]:
+    if body.reprint_reason_code is None:
+        raise _unprocessable("Choose a reason for the reprint.")
+    if body.reprint_reason_code == ReprintReason.DAMAGED:
+        return ReprintReason.DAMAGED.value, "Damaged"
+    text_reason = (body.reprint_reason or "").strip()
+    if not text_reason:
+        raise _unprocessable("Enter the reason for the reprint.")
+    return ReprintReason.OTHER.value, text_reason
+
+
+def _same_qr_code(previous: _PreviousPrint | None, current: str | None) -> bool | None:
+    if previous is None or previous.qr_credential_id is None or current is None:
+        return None
+    return previous.qr_credential_id == current
+
+
+def _mark_printed(
+    db: Session,
+    *,
+    card: IdCard,
+    body: IdCardTransition,
+    actor_id: str,
+    source: IdCardEventSource,
+) -> None:
+    old_status = _status(card.status)
+    if old_status not in LIVE_ID_CARD_STATUSES:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CLOSED_CARD_MARK)
+    print_format = _print_format(db, card_id=card.id, requested=body.print_format)
+    previous = _previous_print(db, sevadar_id=card.sevadar_id)
+    event_type = IdCardEventType.MARKED_PRINTED
+    reason_code: str | None = None
+    reason = body.reason
+    if previous is not None:
+        event_type = IdCardEventType.REPRINTED
+        reason_code, reason = _reprint_reason(body)
+    new_status = IdCardStatus.PRINTED if old_status in SET_PRINTED_FROM else old_status
+    card.status = new_status
+    if body.comments is not None:
+        card.comments = body.comments
+    card.updated_by = actor_id
+    db.add(card)
+    _append_event(
+        db,
+        card=card,
+        event_type=event_type,
+        actor_id=actor_id,
+        source=source,
+        reason=reason,
+        reason_code=reason_code,
+        print_format=print_format,
+        same_qr_code=_same_qr_code(previous, card.qr_credential_id),
+        qr_credential_id=card.qr_credential_id,
+    )
+    audit_service.record_registered(
+        db,
+        action="id_card.transition",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=actor_id,
+        centre_id=card.centre_id,
+        field="status",
+        old_value=old_status.value,
+        new_value=new_status.value,
+    )
+
+
+def _check_handover(body: IdCardTransition) -> None:
+    if body.handover is None:
+        raise _unprocessable("handover is required when activating a card.")
+    if (
+        body.handover.handed_to == IdCardHandoverTo.OTHER
+        and not (body.handover.handover_details or "").strip()
+    ):
+        raise _unprocessable("handover_details required when handed_to is OTHER.")
+
+
+def _check_status_change(card: IdCard, body: IdCardTransition, *, allow_revoke: bool) -> None:
     current = _status(card.status)
-    allowed = ALLOWED_TRANSITIONS.get(current, frozenset())
-    if to_status not in allowed:
+    to_status = body.to_status
+    if to_status not in ALLOWED_TRANSITIONS.get(current, frozenset()):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cannot transition from {current.value} to {to_status.value}.",
@@ -245,48 +406,38 @@ def transition_id_card(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="id_cards.revoke is required for this transition.",
         )
-    if (
-        to_status in {IdCardStatus.REVOKED, IdCardStatus.DAMAGED, IdCardStatus.RETURNED}
-        and not (body.reason or "").strip()
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="reason is required for this transition.",
-        )
+    if to_status in REVOKE_STATUSES and not (body.reason or "").strip():
+        raise _unprocessable("reason is required for this transition.")
     if to_status == IdCardStatus.ACTIVE:
-        if body.handover is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="handover is required when activating a card.",
-            )
+        _check_handover(body)
+
+
+def _change_status(
+    db: Session,
+    *,
+    card: IdCard,
+    body: IdCardTransition,
+    actor_id: str,
+    allow_revoke: bool,
+    source: IdCardEventSource,
+) -> None:
+    _check_status_change(card, body, allow_revoke=allow_revoke)
+    old_status = _status(card.status)
+    to_status = body.to_status
+    if to_status == IdCardStatus.ACTIVE and body.handover is not None:
         card.handed_to = body.handover.handed_to
         card.handover_details = body.handover.handover_details
         card.handed_over_at = utc_now()
-        if (
-            body.handover.handed_to == IdCardHandoverTo.OTHER
-            and not (body.handover.handover_details or "").strip()
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="handover_details required when handed_to is OTHER.",
-            )
-
-    old_status = current
     card.status = to_status
     if body.comments is not None:
         card.comments = body.comments
-    if to_status in LIVE_ID_CARD_STATUSES:
-        card.active_key = card.sevadar_id
-    else:
-        card.active_key = None
+    card.active_key = card.sevadar_id if to_status in LIVE_ID_CARD_STATUSES else None
     card.updated_by = actor_id
     db.add(card)
-
-    event_type = EVENT_FOR_STATUS.get(to_status, IdCardEventType.COMMENT)
     _append_event(
         db,
         card=card,
-        event_type=event_type,
+        event_type=EVENT_FOR_STATUS.get(to_status, IdCardEventType.COMMENT),
         actor_id=actor_id,
         source=source,
         reason=body.reason,
@@ -312,11 +463,38 @@ def transition_id_card(
         old_value=old_status.value,
         new_value=to_status.value,
     )
+
+
+def transition_id_card(
+    db: Session,
+    *,
+    card_id: str,
+    body: IdCardTransition,
+    actor_id: str,
+    allow_revoke: bool,
+    source: IdCardEventSource = IdCardEventSource.API,
+    commit: bool = True,
+) -> IdCardDetail:
+    card = _locked_card(db, card_id)
+    if body.to_status == IdCardStatus.PRINTED:
+        _mark_printed(db, card=card, body=body, actor_id=actor_id, source=source)
+    else:
+        _change_status(
+            db, card=card, body=body, actor_id=actor_id, allow_revoke=allow_revoke, source=source
+        )
     if commit:
         db.commit()
     else:
         db.flush()
     return get_id_card_detail(db, card.id)
+
+
+def _require_live_cards(db: Session, card_ids: list[str]) -> None:
+    cards = db.exec(
+        select(IdCard).where(col(IdCard.id).in_(card_ids)).with_for_update().limit(len(card_ids))
+    ).all()
+    if any(_status(card.status) not in LIVE_ID_CARD_STATUSES for card in cards):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CLOSED_CARDS_MARK)
 
 
 def bulk_transition_id_cards(
@@ -336,6 +514,8 @@ def bulk_transition_id_cards(
         )
     details: list[IdCardDetail] = []
     try:
+        if body.to_status == IdCardStatus.PRINTED:
+            _require_live_cards(db, unique_ids)
         for card_id in unique_ids:
             details.append(
                 transition_id_card(
@@ -372,25 +552,45 @@ def get_id_card_detail(db: Session, card_id: str) -> IdCardDetail:
     return IdCardDetail(**base.model_dump(), events=[_event_read(e) for e in events])
 
 
-def list_id_cards(
+def card_status_where(
+    statuses: Sequence[str] | None, *, active_sevadars_only: bool
+) -> tuple[list[str], dict[str, str]]:
+    """Card-status and Active-sevadar filters shared by the card list and its CSV export.
+
+    Expects the query to alias ``id_card`` as ``c`` and ``sevadar`` as ``sd``.
+    """
+    where: list[str] = []
+    params: dict[str, str] = {}
+    unique = list(dict.fromkeys(statuses or []))
+    if unique:
+        keys = [f"card_status{i}" for i in range(len(unique))]
+        where.append("c.status IN (" + ", ".join(f":{key}" for key in keys) + ")")
+        params.update(zip(keys, unique, strict=True))
+    if active_sevadars_only:
+        where.append("sd.status = :active_sevadar")
+        params["active_sevadar"] = SevadarStatus.ACTIVE.value
+    return where, params
+
+
+def _list_where(
     db: Session,
     *,
     allowed_centres: set[str] | None,
-    centre_id: str | None = None,
-    sevadar_id: str | None = None,
-    status_filter: IdCardStatus | None = None,
-    q: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> IdCardListResponse:
-    params: dict = {"lim": limit, "off": offset}
+    centre_id: str | None,
+    sevadar_id: str | None,
+    statuses: list[IdCardStatus] | None,
+    active_sevadars_only: bool,
+    q: str | None,
+) -> tuple[list[str], dict] | None:
+    """WHERE clauses and parameters, or None when the caller may see no centre."""
+    params: dict = {}
     where: list[str] = []
     if centre_id:
         where.append("c.centre_id = :centre_id")
         params["centre_id"] = centre_id
     elif allowed_centres is not None:
         if not allowed_centres:
-            return IdCardListResponse(total=0, items=[])
+            return None
         placeholders = ", ".join(f":c{i}" for i, _ in enumerate(allowed_centres))
         where.append(f"c.centre_id IN ({placeholders})")
         for i, cid in enumerate(allowed_centres):
@@ -398,9 +598,12 @@ def list_id_cards(
     if sevadar_id:
         where.append("c.sevadar_id = :sevadar_id")
         params["sevadar_id"] = sevadar_id
-    if status_filter:
-        where.append("c.status = :status")
-        params["status"] = status_filter.value
+    status_where, status_params = card_status_where(
+        [value.value for value in statuses or []],
+        active_sevadars_only=active_sevadars_only,
+    )
+    where.extend(status_where)
+    params.update(status_params)
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
         where.append(
@@ -417,6 +620,34 @@ def list_id_cards(
             f"AND {human_card_code} LIKE :q))"
         )
         params["q"] = f"%{q.strip()}%"
+    return where, params
+
+
+def list_id_cards(
+    db: Session,
+    *,
+    allowed_centres: set[str] | None,
+    centre_id: str | None = None,
+    sevadar_id: str | None = None,
+    statuses: list[IdCardStatus] | None = None,
+    active_sevadars_only: bool = True,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> IdCardListResponse:
+    filters = _list_where(
+        db,
+        allowed_centres=allowed_centres,
+        centre_id=centre_id,
+        sevadar_id=sevadar_id,
+        statuses=statuses,
+        active_sevadars_only=active_sevadars_only,
+        q=q,
+    )
+    if filters is None:
+        return IdCardListResponse(total=0, items=[])
+    where, params = filters
+    params.update({"lim": limit, "off": offset})
 
     # National scope with no filters leaves ``where`` empty; omit the clause.
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
