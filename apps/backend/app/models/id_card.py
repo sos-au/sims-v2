@@ -145,12 +145,6 @@ class IdCardEvent(AuditBase, table=True):
 # ---------------------------------------------------------------------------
 
 
-class IdCardCreate(SQLModel):
-    sevadar_id: str = Field(min_length=1, max_length=36)
-    comments: Optional[str] = Field(default=None, max_length=2000)
-    qr_credential_id: Optional[str] = Field(default=None, max_length=36)
-
-
 class QrResetReason(str, Enum):
     CARD_DAMAGED_RETURNED = "CARD_DAMAGED_RETURNED"
     CARD_LOST = "CARD_LOST"
