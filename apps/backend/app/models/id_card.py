@@ -378,3 +378,31 @@ class PaperPrintRequest(SQLModel):
 
 class IdCardBulkTransitionResponse(SQLModel):
     items: list[IdCardDetail]
+
+
+class CardHistoryCounts(SQLModel):
+    printed: int = 0
+    reprinted: int = 0
+    qr_reset: int = 0
+    revoked: int = 0
+    reinstated: int = 0
+    new_card_issued: int = 0
+
+
+class CardHistoryItem(SQLModel):
+    occurred_at: datetime
+    event_type: str
+    actor_name: Optional[str] = None
+    print_format: Optional[str] = None
+    same_qr_code: Optional[bool] = None
+    reason_code: Optional[str] = None
+    reason: Optional[str] = None
+    card_status: IdCardStatus
+
+
+class CardHistoryRead(SQLModel):
+    time_zone: str
+    counts: CardHistoryCounts
+    items: list[CardHistoryItem]
+    reset_qr_blocked_reason: Optional[str] = None
+    undo_qr_reset_blocked_reason: Optional[str] = None

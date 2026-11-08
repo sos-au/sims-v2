@@ -23,6 +23,7 @@ from app.api.deps import (
 )
 from app.models.centre import Centre
 from app.models.id_card import (
+    CardHistoryRead,
     CardLifecycleRequest,
     IdCard,
     IdCardBatch,
@@ -37,7 +38,13 @@ from app.models.id_card import (
     PaperPrintRequest,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
-from app.services import audit_service, card_revocation, id_card_badgy, id_card_paper_print
+from app.services import (
+    audit_service,
+    card_history,
+    card_revocation,
+    id_card_badgy,
+    id_card_paper_print,
+)
 from app.services import id_cards as id_card_service
 from app.services.card_messages import CardSubject, refusal, render_problem
 from app.services.export_presentation import public_export_headers
@@ -230,6 +237,22 @@ def list_cards(
         limit=filters.limit,
         offset=filters.offset,
     )
+
+
+class CardHistoryQuery(BaseModel):
+    sevadar_id: str = Field(min_length=1, max_length=36)
+
+
+@router.get("/history", response_model=CardHistoryRead)
+def get_card_history(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    query: Annotated[CardHistoryQuery, Query()],
+) -> CardHistoryRead:
+    centre = card_history.sevadar_centre(db, query.sevadar_id)
+    card_history.require_history_access(access, centre)
+    return card_history.card_history(db, query.sevadar_id)
 
 
 @router.get(
