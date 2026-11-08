@@ -18,6 +18,8 @@ from app.models.role_enum import PERMISSIONS, ROLE_PERMISSIONS, Role, permission
 from app.models.user import Role as RoleModel
 from app.models.user import RolePermission, User, UserCentreRole
 from app.services.privileged_assurance import PRIVILEGED_PERMISSIONS
+from app.services.qr_credentials import issue_qr_credential
+from app.tests.test_qr_credentials import _make_sevadar
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -109,16 +111,23 @@ def test_print_routes_need_their_own_permission(
     assert authz_client.post(f"{API}/id-cards{path}", json=body).status_code == 403
 
 
-@pytest.mark.parametrize("action", ["regenerate", "revert"])
-def test_qr_routes_need_reset_permission(authz_client, session: Session, action: str) -> None:
+def test_qr_routes_need_reset_permission_not_sevadar_write(authz_client, session: Session) -> None:
+    resetter, centre = _user_with_codes(
+        session, "resetter", {"sevadar.read", "qr_credential.reset"}
+    )
+    sevadar = _make_sevadar(session, centre.id)
+    issue_qr_credential(session, sevadar_id=sevadar.id, centre_id=centre.id, actor_id="test-actor")
+    session.commit()
+    base = f"{API}/sevadars/{sevadar.id}/qr-code"
+
+    authz_client.set_user(resetter)
+    assert authz_client.post(f"{base}/regenerate").status_code == 200
+    assert authz_client.post(f"{base}/revert").status_code == 200
+
     editor, _ = _user_with_codes(session, "editor", {"sevadar.read", "sevadar.write"})
     authz_client.set_user(editor)
-    url = f"{API}/sevadars/missing/qr-code/{action}"
-    assert authz_client.post(url, json={}).status_code == 403
-
-    resetter, _ = _user_with_codes(session, "resetter", {"qr_credential.reset"})
-    authz_client.set_user(resetter)
-    assert authz_client.post(url, json={}).status_code != 403
+    for action in ("regenerate", "revert"):
+        assert authz_client.post(f"{base}/{action}").status_code == 403
 
 
 def _alembic(db_url: str, action: str, revision: str) -> None:

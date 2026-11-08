@@ -666,6 +666,15 @@ def _assert_qr_write_access(access: CurrentAccess, centre_id: str) -> None:
         )
 
 
+def _assert_qr_reset_access(access: CurrentAccess, centre_id: str) -> None:
+    assert_centre_access(access, centre_id)
+    if "qr_credential.reset" not in access.permissions_for(centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission: qr_credential.reset",
+        )
+
+
 def _assert_sevadar_read_access(access: CurrentAccess, centre_id: str) -> None:
     assert_centre_access(access, centre_id)
     if "sevadar.read" not in access.permissions_for(centre_id):
@@ -2468,7 +2477,7 @@ def regenerate_qr_code(
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     centre_id = _sevadar_centre_id(db, sevadar_id)
-    _assert_qr_write_access(access, centre_id)
+    _assert_qr_reset_access(access, centre_id)
 
     try:
         issued = issue_qr_credential(
@@ -2505,7 +2514,7 @@ def revert_qr_code(
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     centre_id = _sevadar_centre_id(db, sevadar_id)
-    _assert_qr_write_access(access, centre_id)
+    _assert_qr_reset_access(access, centre_id)
 
     try:
         restore_previous_qr_credential(
