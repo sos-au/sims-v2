@@ -4560,3 +4560,23 @@ h2.sec,
   margin: 0;
   font-size: 12px;
 }
+.entry-actions {
+  margin-bottom: 20px;
+}
+.entry-actions h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+.entry-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.entry-actions p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.entry-flag {
+  margin: 0 0 20px;
+}

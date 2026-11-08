@@ -210,24 +210,6 @@ export function useBulkTransitionIdCards() {
   });
 }
 
-// The replace route no longer exists; the screen tasks remove this hook.
-export function useReplaceIdCard(cardId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body?: { comments?: string | null }) => {
-      const { data } = await api.post<IdCardDetail>(
-        `/api/v1/id-cards/${cardId}/replace`,
-        body ?? {},
-      );
-      return data;
-    },
-    onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
-    },
-  });
-}
-
 /** Axios blob errors hide JSON `detail`; recover it for toasts. */
 export async function printDownloadErrorMessage(
   error: unknown,

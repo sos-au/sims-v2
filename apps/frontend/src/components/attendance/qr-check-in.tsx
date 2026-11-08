@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { serverMessage } from "@/components/id-cards/server-message";
 import {
   usePreviewQrCredential,
   useQrCheckIn,
@@ -92,11 +93,15 @@ type Outcome =
   | { kind: "cancelled"; action: "checkin" | "checkout" }
   | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
 
+// 404 and 410 are final answers: the server's sentence is shown as sent.
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
-  const notFound = apiStatus(error) === 404;
+  const status = apiStatus(error);
+  const notFound = status === 404 || status === 410;
   return {
     kind: "error",
-    message: notFound ? "Sevadar not found" : apiDetail(error, fallback),
+    message: notFound
+      ? serverMessage(error, fallback)
+      : apiDetail(error, fallback),
     retryable: !notFound,
     notFound,
   };

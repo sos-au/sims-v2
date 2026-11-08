@@ -307,12 +307,51 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
+    expect(screen.getByText("QR credential not found")).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Scan next" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the server text for a 410 on check-in and offers no retry", async () => {
+    const user = userEvent.setup({ delay: null });
+    const detail =
+      "Check-in cannot be completed because this QR code was replaced. Ask the sevadar to use the new card, or see the office.";
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: { status: 410, data: { detail } },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(screen.getByText(detail)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+  });
+
+  it("shows the server text for a 410 on the preview and offers no retry", async () => {
+    const detail =
+      "Check-in cannot be completed because this QR code was turned off. See the office.";
+    previewMutate.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 410, data: { detail } },
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    expect(await screen.findByText(detail)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Retry" }),
     ).not.toBeInTheDocument();
@@ -335,7 +374,7 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
+    expect(screen.getByText("QR credential not found")).toBeVisible();
     expect(screen.getByText("Please check with office")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
     expect(

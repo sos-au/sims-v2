@@ -10,11 +10,8 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { Avatar, Badge, type BadgeKind } from "@/components/primitives";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
-import {
-  CardLifecycleDialog,
-  type CardLifecycleAction,
-} from "@/components/id-cards/card-lifecycle-dialog";
 import { GuardedActions } from "@/components/id-cards/guarded-actions";
+import { RevokedFlag } from "@/components/id-cards/revoked-flag";
 import { QrResetDialog } from "@/components/id-cards/qr-reset-dialog";
 import { serverMessage } from "@/components/id-cards/server-message";
 import { UndoQrResetDialog } from "@/components/id-cards/undo-qr-reset-dialog";
@@ -205,90 +202,6 @@ function CardFace({
         </div>
       </div>
     </div>
-  );
-}
-
-function RevokedFlag({
-  card,
-  history,
-  sevadarName,
-  canRevoke,
-}: {
-  card: IdCardRead;
-  history: CardHistory | null;
-  sevadarName: string;
-  canRevoke: boolean;
-}) {
-  const headingId = React.useId();
-  const [action, setAction] = React.useState<CardLifecycleAction>("reinstate");
-  const [open, setOpen] = React.useState(false);
-  const label = idCardStatusLabel(card.status);
-  // Items come newest first; the first match is the close that set this status.
-  const closed =
-    history?.items.find((item) => item.event_type === card.status) ?? null;
-
-  function start(next: CardLifecycleAction) {
-    setAction(next);
-    setOpen(true);
-  }
-
-  return (
-    <section className="id-card-flag" aria-labelledby={headingId}>
-      <h3 id={headingId}>Card {label.toLowerCase()}</h3>
-      {closed && history && (
-        <FlagDetails item={closed} label={label} timeZone={history.time_zone} />
-      )}
-      {canRevoke && (
-        <>
-          <GuardedActions
-            actions={[
-              {
-                key: "reinstate",
-                label: "Reinstate card",
-                blockedReason: card.reinstate_blocked_reason,
-                onAction: () => start("reinstate"),
-              },
-              {
-                key: "issue-new",
-                label: "Issue new card",
-                blockedReason: card.issue_new_blocked_reason,
-                onAction: () => start("issue-new"),
-              },
-            ]}
-          />
-          <CardLifecycleDialog
-            open={open}
-            onOpenChange={setOpen}
-            action={action}
-            cardRowId={card.id}
-            cardId={card.card_id ?? null}
-            sevadarName={sevadarName}
-          />
-        </>
-      )}
-    </section>
-  );
-}
-
-function FlagDetails({
-  item,
-  label,
-  timeZone,
-}: {
-  item: HistoryItem;
-  label: string;
-  timeZone: string;
-}) {
-  const actor = item.actor_name?.trim();
-  const reason = item.reason?.trim();
-  const when = historyWhen(item.occurred_at, timeZone);
-  return (
-    <>
-      <p>
-        {actor ? `${label} by ${actor} on ${when}.` : `${label} on ${when}.`}
-      </p>
-      {reason && <p>{`Reason: ${reason}`}</p>}
-    </>
   );
 }
 

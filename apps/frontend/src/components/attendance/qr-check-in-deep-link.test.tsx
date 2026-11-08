@@ -39,7 +39,9 @@ describe("QrCheckIn deep links", () => {
         screen.getByRole("heading", { name: "Attendance not recorded" }),
       ),
     ).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Sevadar not found");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "QR credential not found",
+    );
   });
 
   it("shows a successful preview", async () => {
