@@ -22,6 +22,7 @@ STATUS_LABELS: dict[str, str] = {
     "REPLACED": "Replaced",
     "CANCELLED": "Cancelled",
 }
+HANDOVER_LABELS: dict[str, str] = {"SELF": "The sevadar", "OTHER": "Someone else"}
 MAX_LISTED_CARDS = 10
 TRY_AGAIN = "then try again"
 NOTHING_CHANGED = "No cards were changed."

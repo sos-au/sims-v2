@@ -20,6 +20,7 @@ from sqlmodel import Session
 from app.core.sql import cast_text_expr, concat_expr
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.card_messages import HANDOVER_LABELS, STATUS_LABELS, status_label
 from app.services.display_time import (
     database_time_zone,
     export_datetime_or_blank,
@@ -27,7 +28,7 @@ from app.services.display_time import (
 )
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, sevadar_reference
-from app.services.filter_description import ID_CARD_STATUS_LABELS, filter_text
+from app.services.filter_description import filter_text
 from app.services.id_cards import card_status_where
 from app.services.identifiers import current_human_references
 
@@ -206,10 +207,10 @@ def build_id_card_export_rows(
                 first_name=r.first_name,
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
-                status=str(r.status) if r.status is not None else "",
+                status=status_label(str(r.status)) if r.status is not None else "",
                 issued_at=export_datetime_or_blank(r.issued_at, zone),
                 handed_over_at=export_datetime_or_blank(r.handed_over_at, zone),
-                handed_to=str(r.handed_to) if r.handed_to is not None else "",
+                handed_to=HANDOVER_LABELS.get(str(r.handed_to), "") if r.handed_to else "",
                 handover_details=r.handover_details,
                 comments=r.comments,
             )
@@ -312,7 +313,7 @@ def build_id_card_list_export(
     body = render_id_card_list_csv(
         rows,
         generated_label=export_generated(db, generated_at),
-        filter_text=filter_text(db, filter_scope, value_labels={"status": ID_CARD_STATUS_LABELS}),
+        filter_text=filter_text(db, filter_scope, value_labels={"status": STATUS_LABELS}),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

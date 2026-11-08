@@ -7,11 +7,8 @@ from sqlmodel import Session
 
 from app.models.centre import Centre
 from app.models.seva_area import EventType
-from app.services.filter_description import (
-    ID_CARD_STATUS_LABELS,
-    describe_filters,
-    filter_text,
-)
+from app.services.card_messages import STATUS_LABELS
+from app.services.filter_description import describe_filters, filter_text
 
 pytestmark = [pytest.mark.unit]
 
@@ -77,7 +74,7 @@ def test_value_labels_replace_card_status_codes(session: Session, centre: Centre
     parts = describe_filters(
         session,
         {"status": ["DRAFT", "PRINTED"]},
-        value_labels={"status": ID_CARD_STATUS_LABELS},
+        value_labels={"status": STATUS_LABELS},
     )
 
     assert parts == ["Status: Not printed, Printed"]

@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.id_card import IdCard
+from app.models.id_card import IdCard, IdCardHandoverTo, IdCardStatus
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -104,6 +104,8 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     beta_card = session.get(IdCard, created_b_id)
     assert beta_card is not None
     beta_card.replaces_id = beta_card.id
+    beta_card.status = IdCardStatus.ACTIVE
+    beta_card.handed_to = IdCardHandoverTo.SELF
     session.add(alpha_card)
     session.add(beta_card)
     session.commit()
@@ -139,7 +141,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     by_name = {r[3]: r for r in rows}
     assert by_name["'=Asha"][0] == alpha.card_id
     assert by_name["'=Asha"][5] == centre.name
-    assert by_name["'=Asha"][6] == "DRAFT"
+    assert by_name["'=Asha"][6] == "Not printed"
+    assert by_name["Beta"][6] == "Given to sevadar"
+    assert by_name["Beta"][9] == "The sevadar"
     assert by_name["'=Asha"][11] == "'+note"
     assert by_name["Beta"][0] == "3000425"
     assert by_name["Beta"][1] == "SVD-IDC-000002"

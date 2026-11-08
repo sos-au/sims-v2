@@ -6,23 +6,10 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from app.models.id_card import IdCardStatus
 from app.models.seva_area import EventType
 from app.services.display_time import database_time_zone, export_date, export_datetime
 from app.services.export_presentation import UNAVAILABLE
 
-ID_CARD_STATUS_LABELS = {
-    IdCardStatus.DRAFT.value: "Not printed",
-    IdCardStatus.PRINTED.value: "Printed",
-    IdCardStatus.ACTIVE.value: "Given to sevadar",
-    IdCardStatus.DAMAGED.value: "Damaged",
-    IdCardStatus.REVOKED.value: "Revoked",
-    IdCardStatus.RETURNED.value: "Returned",
-    IdCardStatus.DAMAGED_RETURNED.value: "Card damaged and returned",
-    IdCardStatus.LOST.value: "Lost",
-    IdCardStatus.REPLACED.value: "Replaced",
-    IdCardStatus.CANCELLED.value: "Cancelled",
-}
 _LABELS = {
     "centres": "Centres",
     "selected_centre": "Centre",
