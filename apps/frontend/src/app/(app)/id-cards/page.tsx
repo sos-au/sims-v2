@@ -5,7 +5,6 @@
  * downloads and Mark printed for cards chosen on any page.
  */
 import * as React from "react";
-import Link from "next/link";
 import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
@@ -15,6 +14,7 @@ import { CardsTable } from "@/components/id-cards/cards-table";
 import { MarkPrintedDialog } from "@/components/id-cards/mark-printed-dialog";
 import { PrintBar, type BarDialog } from "@/components/id-cards/print-bar";
 import { BulkTransitionDialog } from "@/components/id-cards/bulk-transition-dialog";
+import { serverMessage } from "@/components/id-cards/server-message";
 import { StatusMultiFilter } from "@/components/id-cards/status-multi-filter";
 import { useCardSelection } from "@/components/id-cards/use-card-selection";
 import {
@@ -66,7 +66,7 @@ export default function IdCardsPage() {
     setPage(0);
   }
 
-  const { data, isLoading, isError, refetch } = useIdCards(
+  const { data, isLoading, isError, error, refetch } = useIdCards(
     {
       centreId,
       q: debounced || null,
@@ -111,23 +111,28 @@ export default function IdCardsPage() {
     return (
       <div className="page fade-in field-sheet field-sheet-list">
         <p className="subtitle">
-          You need <code>id_cards.read</code> to view the ID-card register.
+          The ID card register cannot be shown because your role does not allow
+          you to see ID cards. Ask your administrator for access.
         </p>
       </div>
     );
   }
 
   const total = data?.total ?? 0;
+  const scopeName = isAllCentres ? "all centres" : (centre?.name ?? "…");
+  const filtered = debounced.trim() !== "" || statuses.length > 0;
 
   return (
     <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name ?? "…"} · ID cards</div>
+          <div className="eyebrow">
+            {isAllCentres ? "All centres" : scopeName} · ID cards
+          </div>
           <h1 className="title">ID Cards</h1>
           <p className="subtitle">
-            Cards of Active sevadars at {centre?.name ?? "this centre"}. Print
-            them, then mark them as printed.
+            Cards of Active sevadars at {scopeName}. Print them, then mark them
+            as printed.
           </p>
         </div>
         <Can permission="id_cards.export" centreId={centreId}>
@@ -157,8 +162,8 @@ export default function IdCardsPage() {
         <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
-            placeholder="Name or card code…"
-            aria-label="Search by name or card code"
+            placeholder="Name or card ID…"
+            aria-label="Search by name or card ID"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -185,12 +190,18 @@ export default function IdCardsPage() {
 
       {isLoading && <div className="empty card card-pad">Loading…</div>}
       {isError && (
-        <div className="empty card card-pad">Could not load ID cards.</div>
+        <div className="empty card card-pad" role="alert">
+          {serverMessage(
+            error,
+            "The ID card list cannot be shown because the server did not answer. Check the connection, then try again.",
+          )}
+        </div>
       )}
       {!isLoading && !isError && items.length === 0 && (
         <div className="empty card card-pad">
-          No ID cards match these filters. Issue a card from a sevadar&rsquo;s
-          ID &amp; QR tab.
+          {filtered
+            ? "No cards match these filters. Clear a filter or search for another name or card ID."
+            : `No cards to show at ${scopeName} yet. A sevadar's card appears here once their profile has a card ID and their status is Active.`}
         </div>
       )}
       {items.length > 0 && (
@@ -211,13 +222,6 @@ export default function IdCardsPage() {
         onPage={setPage}
         style={{ marginTop: 16 }}
       />
-
-      <Can permission="id_cards.write" centreId={centreId}>
-        <p className="faint" style={{ marginTop: 16, fontSize: 11.5 }}>
-          Tip: open a <Link href="/sevadars">sevadar profile</Link> → ID &amp;
-          QR to issue the first card.
-        </p>
-      </Can>
 
       {dialog === "mark" && (
         <MarkPrintedDialog

@@ -21,6 +21,7 @@ const failure = vi.fn();
 const success = vi.fn();
 let permissions = new Set<string>();
 let centreId = "centre-1";
+let allCentres = false;
 
 vi.mock("@/lib/id-cards-api", () => ({
   useIdCards: (...args: unknown[]) => useIdCards(...args),
@@ -36,9 +37,9 @@ vi.mock("@/lib/id-cards-api", () => ({
 }));
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
-    centre: { id: centreId, name: "Centre" },
-    centreId,
-    isAllCentres: false,
+    centre: allCentres ? null : { id: centreId, name: "Centre" },
+    centreId: allCentres ? null : centreId,
+    isAllCentres: allCentres,
   }),
 }));
 vi.mock("@/lib/hooks/use-current-user", () => ({
@@ -108,6 +109,7 @@ beforeEach(() => {
     "id_cards.print.badgy",
   ]);
   centreId = "centre-1";
+  allCentres = false;
   useIdCards.mockImplementation((params: { offset: number }) => ({
     data: { items: PAGES[params.offset] ?? [], total: 60 },
     isLoading: false,
@@ -418,5 +420,88 @@ describe("ID Cards screen", () => {
         expect.objectContaining({ description: text }),
       ),
     );
+  });
+
+  it("explains that printing needs one centre when All centres is chosen", async () => {
+    const user = userEvent.setup({ delay: null });
+    allCentres = true;
+    renderPage();
+    expect(
+      screen.getByText(
+        "Cards of Active sevadars at all centres. Print them, then mark them as printed.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(rowCheckbox("Person a"));
+    const pdf = bar().getByRole("button", { name: "PDF" });
+    expect(pdf).toHaveAttribute("aria-disabled", "true");
+    await user.click(pdf);
+    expect(
+      screen.getByText(
+        "Print as PDF cannot be started because no single centre is chosen. Choose a centre at the top of the page, then try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(downloadPdf).not.toHaveBeenCalled();
+  });
+
+  it("says how to find a card when the filters match nothing", () => {
+    useIdCards.mockReturnValue({
+      data: { items: [], total: 0 },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+    expect(screen.queryByText(/Issue a card/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/to issue the first card/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Search by name or card ID" }),
+    ).toHaveAttribute("placeholder", "Name or card ID…");
+  });
+
+  it("names the filters in the empty state once a filter is set", async () => {
+    const user = userEvent.setup({ delay: null });
+    useIdCards.mockReturnValue({
+      data: { items: [], total: 0 },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Not printed" }));
+    expect(
+      screen.getByText(
+        "No cards match these filters. Clear a filter or search for another name or card ID.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says plainly that the role cannot see ID cards", () => {
+    permissions = new Set();
+    renderPage();
+    expect(
+      screen.getByText(
+        "The ID card register cannot be shown because your role does not allow you to see ID cards. Ask your administrator for access.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("id_cards.read")).not.toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the card list cannot load", () => {
+    const text =
+      "ID cards cannot be shown because your role does not allow you to see ID cards at Centre. Ask your administrator for access, then try again.";
+    useIdCards.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error(text),
+      refetch: vi.fn(),
+    });
+    renderPage();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(
+      screen.queryByText("Could not load ID cards."),
+    ).not.toBeInTheDocument();
   });
 });

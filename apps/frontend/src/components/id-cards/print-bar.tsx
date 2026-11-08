@@ -9,6 +9,8 @@ import { printRequest, useCardPrint, type PrintFormat } from "./use-card-print";
 export type BarDialog = "mark" | "given" | "revoke";
 
 const NOTHING_SELECTED = "no cards are selected. Select one or more cards";
+const NO_CENTRE =
+  "no single centre is chosen. Choose a centre at the top of the page";
 const DOWNLOADING = "Downloading the cards. Wait for the download to finish.";
 
 function countText(count: number): string {
@@ -71,7 +73,9 @@ export function PrintBar({
       busy: printing.busy,
       blockedReason: printing.busy
         ? DOWNLOADING
-        : blockedFor(task, count, needsReason),
+        : centreId
+          ? blockedFor(task, count, needsReason)
+          : `${task} cannot be started because ${NO_CENTRE}, then try again.`,
       onAction: () => start(key),
     };
   }
