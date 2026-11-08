@@ -116,7 +116,7 @@ def _restorable_code(db: Session, card: IdCard, subject: CardSubject) -> QrCrede
     ).first()
     if other is not None:
         return RuleRefusal(
-            f"{subject.name} already has a different working QR code", _use_issue_new(subject)
+            f"{subject.label} already has a different working QR code", _use_issue_new(subject)
         )
     return code
 

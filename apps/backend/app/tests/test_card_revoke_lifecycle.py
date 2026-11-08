@@ -91,7 +91,7 @@ def _audit_reason(session: Session, entity_id: str, action: str) -> str | None:
     return row.reason
 
 
-def _assert_blocked_matches_route(authz_client, card: IdCard, *, reinstate: str | None) -> None:
+def _assert_blocked_matches_route(authz_client, card: IdCard) -> None:
     """The screen text must equal what each route refuses with; None means the route works."""
     detail = authz_client.get(f"{API}/{card.id}").json()
     for route, field, flag in (
@@ -525,8 +525,9 @@ def test_reinstate_refused_when_another_qr_code_is_working(authz_client, session
 
     assert res.status_code == 409, res.text
     assert res.json()["detail"] == (
-        "Reinstate card cannot be completed because Card Holder already has a different "
-        "working QR code. Open Card Holder's profile and choose Issue new card instead."
+        f"Reinstate card cannot be completed because Card Holder (card {sevadar.card_id}) "
+        "already has a different working QR code. Open Card Holder's profile and choose "
+        "Issue new card instead."
     )
     assert authz_client.get(f"{API}/{card.id}").json()["can_reinstate"] is False
 
@@ -620,7 +621,7 @@ def test_blocked_reasons_match_the_route_refusals(authz_client, session: Session
     sevadar.status = SevadarStatus.ON_BREAK
     session.add(sevadar)
     session.commit()
-    _assert_blocked_matches_route(authz_client, card, reinstate=None)
+    _assert_blocked_matches_route(authz_client, card)
     sevadar.status = SevadarStatus.ACTIVE
     session.add(sevadar)
     session.commit()
@@ -663,7 +664,7 @@ def test_live_card_blocks_both_buttons_with_the_route_text(authz_client, session
     )
     session.commit()
 
-    _assert_blocked_matches_route(authz_client, card, reinstate=None)
+    _assert_blocked_matches_route(authz_client, card)
 
 
 def test_returned_row_blocks_reinstate_with_issue_new_advice(
