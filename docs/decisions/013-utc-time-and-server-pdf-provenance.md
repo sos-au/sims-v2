@@ -129,8 +129,39 @@ generated artefacts.
   `generated_at`, successful streamed output has a checksum, and expired streams
   cannot be replayed.
 
+## Amendment 2026-11-09: Display of Dates and Times
+
+Owner decision, 2026-11-09. Storage stays as above: every instant is stored in UTC,
+and centre-local business dates are stored where reporting needs them. This
+amendment sets how people see dates and times, app-wide.
+
+1. Time zone: every date and time on every screen and in every export uses the
+   database centre's time zone. Never the selected or home centre's zone, the
+   browser's zone or UTC. Server "today" is the database centre's day. Dashboard
+   months count by the stored local business day. A calendar date (a date with no
+   time) is never shifted by a zone.
+2. Format: written month in Australian English, never numeric. A fixed English month
+   table is used on the server and in the browser ("Sep", not the "Sept" some
+   browsers give), so screens and exports always match:
+   - date: "02 Aug 2026"; long date in documents: "2 August 2026";
+   - screens and PDFs: "02 Aug 2026, 02:14 pm";
+   - exports: "02 Aug 2026 02:14 pm" (no comma, so spreadsheets read one cell).
+3. Exports: no UTC ISO stamp appears in any export a person reads. The header has a
+   readable `# Generated` line in the database centre's time and a `# Filters` line
+   that names the filters in plain words (names, not IDs; dates in the export format;
+   Yes or No). File names that held a UTC stamp use a local sortable stamp such as
+   `2026-10-12_1414`. Code values in rows use plain words.
+4. Machine data stays ISO/UTC: API JSON, the audit JSON export and its frozen filter
+   record, the profile ZIP manifest, the hosted-guest handoff JSON and `X-*` headers.
+5. Input: forms keep the zone the server reads submitted times in. Server write rules
+   (submitted local times, business day) do not change. In a single-state deployment
+   this is the same zone as the display zone.
+
+Evidence: `test_display_time.py`, `test_filter_description.py`, the export tests and
+the frontend date tests in `apps/frontend/src/lib`.
+
 ## Amendment Log
 
 | Date | Change | Source |
 |---|---|---|
-| 2026-11-09 | Storage stays UTC. Display rule added: every date and time on every screen and in every export shows the database centre's time zone in written-month form, exports carry readable `# Generated` and `# Filters` lines and no UTC ISO stamps, and machine data (API JSON, audit JSON, manifests, `X-*` headers) stays ISO/UTC. The full rule is [Decision 040](040-canonical-card-id-and-card-lifecycle.md) rulings 21d and 21e. | Owner rulings 50-53, 2026-11-09. |
+| 2026-11-09 | Added the amendment "Display of Dates and Times": database centre time zone and written-month format with fixed month tables on every screen and export, readable `# Generated` and `# Filters` export lines, and machine data kept ISO/UTC. [Decision 040](040-canonical-card-id-and-card-lifecycle.md) points here. | Owner rulings 50-53 and 58, 2026-11-09. |

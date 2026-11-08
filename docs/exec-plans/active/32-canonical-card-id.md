@@ -60,8 +60,10 @@ Each line gives the task, its outcome and its commits on `feat/canonical-card-id
 - [x] Task 17: register entry page and scan message (`4ba97259..4c819e64`).
 - [x] Final whole-branch review (2026-11-09): ready with fixes; 8 important and 9
   minor findings, 6 parked items to fix now.
-- [x] Final fix wave (`4c819e64..` branch head): every finding fixed, plus owner
+- [x] Final fix wave (`4c819e64..3843eb89`): every finding fixed, plus owner
   ruling 56. See Final Evidence.
+- [x] Final re-review (2026-11-09): all 24 items addressed; residual fixes N1-N3 and
+  owner ruling 58 (`3843eb89..` branch head).
 - [ ] Full delivery gate (Docker build, browser harness, npm audit), push and pull
   request.
 
@@ -78,7 +80,7 @@ Tick a checkpoint only when its evidence exists.
 | 2026-11-08 | Reinstate and "Issue new card" need an Active sevadar; revoke works in any status. Reinstate needs the card's own retired code and no other working code; "Issue new card" first turns off any leftover code. | Owner rulings 32, 34, 35 and 37. | Decision 040 rulings 19 and 20. |
 | 2026-11-08 | Buttons the user may use are always shown; a blocked one is greyed and shows the server's reason on click. | Owner ruling 39. | Card rows and history carry the blocked reasons (Decision 040 ruling 21b). |
 | 2026-11-08 | Typed reasons go into audit rows; QR codes may appear in audit values but nothing adds them. | Owner rulings 38 and 40 narrow the spec's personal-data anti-goal. | Decision 040 ruling 21c. |
-| 2026-11-09 | Written-month dates and the database centre's time zone on every screen and export; readable `# Generated` and `# Filters` export lines; machine data stays ISO/UTC. | Owner rulings 49-53. | Tasks 16b-16d; Decision 040 rulings 21d and 21e; Decision 013 amendment. |
+| 2026-11-09 | Written-month dates and the database centre's time zone on every screen and export; readable `# Generated` and `# Filters` export lines; machine data stays ISO/UTC. | Owner rulings 49-53. | Tasks 16b-16d; the full rule is the Decision 013 amendment of 2026-11-09 (owner ruling 58); Decision 040 ruling 21d points to it. |
 | 2026-11-09 | Bulk "Given to sevadar" and bulk "Revoke card" stay on the ID Cards screen. | Owner ruling 54: they were removed by mistake. | Restored in Task 16. |
 | 2026-11-09 | One final fix wave fixes every review finding. | Owner ruling 55. | Fix commits after `4c819e64`. |
 | 2026-11-09 | The first print of a card made by a QR reset or "Issue new card" records the reason from that event and does not ask. | Owner ruling 56. | `auto_reprint_reason` on card rows; Decision 040 ruling 13. |
@@ -134,15 +136,16 @@ them because it calculates the card ID.
 
 ## Final Evidence
 
-Local evidence after the final fix wave (2026-11-09, branch head before the docs
-commit `a43824d2`). The delivery gate (Docker build, browser harness, npm audit,
-push and pull request) is still open.
+Local evidence after the final fix wave and the residual fixes from the re-review
+(2026-11-09, code head `19df7682`). The delivery gate (Docker build, browser harness,
+npm audit, push and pull request) is still open.
 
 - Delivered behaviour: Decision 040 and its amendment log, Spec 05 "Canonical Card ID
   and Card Lifecycle (implemented)".
 - Backend, in `apps/backend`:
-  `PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest`: 1911 passed,
-  no failures, no skips. Migration-marked tests: 264 passed. `ruff check .`: all
+  `uv run pytest`: 1911 passed, no failures. Migration-marked tests: 264 passed, including
+  downgrade after use, the value mapping for the previous version, and upgrade
+  again. `ruff check .`: all
   checks passed. `ruff format --check .`: 561 files already formatted. `mypy app`: no
   issues in 518 source files.
 - From the repository root: `verify_api_contract.py`: PASS. `validate_schema_refs.py`:
@@ -159,5 +162,4 @@ push and pull request) is still open.
   centre moves are out of scope; Alembic records the version just after 0141 commits,
   the same short window as other autocommit-block migrations.
 - Follow-up: the app-wide message PR (shared "Requires permission" text), removal of
-  `migrate_legacy.py` and `migrate_attendance.py`, hosted guests, and the owner's
-  choice of a home for the display rule (Decision 013 or ExecPlan 26).
+  `migrate_legacy.py` and `migrate_attendance.py`, and hosted guests.

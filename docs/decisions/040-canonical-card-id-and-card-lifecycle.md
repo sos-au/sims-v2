@@ -179,18 +179,9 @@ means the previous Django system.
 
 ### Dates and times
 
-21d. Every date and time on every screen and in every export uses the database
-     centre's time zone, never the selected or home centre's, the browser's or UTC.
-     Written-month format with a fixed English month table: "02 Aug 2026",
-     "2 August 2026", screens "02 Aug 2026, 02:14 pm", exports "02 Aug 2026 02:14 pm"
-     (no comma). Server "today" is the database centre's day. Dashboard months count
-     by the stored local business day.
-21e. Exports never contain UTC ISO stamps. Their header lines are a readable
-     `# Generated` time and a `# Filters` line with names, not IDs. File names use a
-     local sortable stamp. Card CSV rows use plain status and handover words. Machine
-     data stays ISO/UTC: API JSON, the audit JSON export and its frozen filter record,
-     the profile ZIP manifest, the hosted-guest handoff JSON and `X-*` headers. Input
-     forms keep the zone the server reads in.
+21d. Dates and times on card screens and in card exports follow the app-wide display
+     rule in [Decision 013](013-utc-time-and-server-pdf-provenance.md) (amendment of
+     2026-11-09); card CSV rows also use plain status and handover words.
 
 ### History on the profile
 
@@ -290,7 +281,10 @@ database exactly as it was, with the append-only card event triggers in place.
 Downgrade restores structure and the values it can: `simsv1_card_id` for v1 rows and
 `id_card.card_code` from `card_id`. It deletes only the Not printed rows the upgrade
 made that nobody used since (no print, no link to another row, no event but the
-upgrade's own). Used rows stay and keep their history. If card codes then repeat
+upgrade's own). Used rows stay and keep their history. The previous code cannot read
+the new values, so kept rows get the nearest older ones: Cancelled, Lost, Card damaged
+and returned and Replaced become Returned; Reprinted becomes Marked printed; QR reset,
+undo, reinstate and new card events become comments that keep their reason. If card codes then repeat
 within a centre, the old unique rule is left out and logged, and a later upgrade
 copes with that. Deleted alias rows are not restored. The previous version still works
 without them, because it falls back to calculating the card ID.
@@ -341,3 +335,4 @@ without them, because it falls back to calculating the card ID.
 |---|---|---|
 | 2026-11-08 | Accepted. Supersedes in part Decisions 006 (v1 QR codes on new prints), 020 (identifier source labels and card-number aliases) and 021 (card statuses and replacement). | Owner approval on 2026-11-08. |
 | 2026-11-09 | Records the owner's later decisions as shipped: the message standard, greyed buttons with the server's reason, the card rules for reinstate and new card, restored bulk actions, typed reasons in audit rows and the narrowed personal-data rule, the database centre time zone and written-month dates on every screen and export, readable export header lines, the automatic reprint reason after a reset or new card, revoke only from a current status, no raw QR code in the browser, and the atomic 0141 migration. | Owner rulings 32-56 on 2026-11-08 and 2026-11-09; final review fix wave. |
+| 2026-11-09 | The app-wide date and time display rule moved to the Decision 013 amendment of 2026-11-09; ruling 21d points to it. The downgrade maps new card statuses and event types to the nearest older values. | Owner ruling 58; final re-review. |
