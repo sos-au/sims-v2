@@ -54,7 +54,9 @@ def test_new_profile_card_is_listed_and_live(authz_client, session: Session) -> 
     assert detail.status_code == 200, detail.text
     body = detail.json()
     assert body["status"] == "DRAFT"
-    assert body["card_code"] == "34242"
+    assert body["card_id"] == sd.card_id
+    assert "card_code" not in body
+    assert "simsv1_card_id" not in body
     assert body["sevadar_first_name"] == "Card"
     assert [e["event_type"] for e in body["events"]] == ["ISSUED"]
     listed = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": sd.id})
@@ -62,6 +64,23 @@ def test_new_profile_card_is_listed_and_live(authz_client, session: Session) -> 
     assert listed.json()["total"] == 1
     live = session.exec(select(IdCard).where(IdCard.active_key == sd.id)).all()
     assert [c.id for c in live] == [card.id]
+
+
+def test_list_search_matches_new_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "SRC")
+    user = _make_user(session, "card-search-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sd, card = make_sevadar_with_card(session, centre, simsv1_sevadar_id=None)
+    sd.card_id = "3000425"
+    session.add(sd)
+    session.commit()
+
+    resp = authz_client.get(API, params={"centre_id": centre.id, "q": "3000425"})
+
+    assert resp.status_code == 200, resp.text
+    assert [item["id"] for item in resp.json()["items"]] == [card.id]
+    assert resp.json()["items"][0]["card_id"] == "3000425"
 
 
 def test_national_scope_lists_all_centres_without_filters(authz_client, session: Session) -> None:

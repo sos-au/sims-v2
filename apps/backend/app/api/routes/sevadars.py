@@ -304,7 +304,7 @@ class SevadarListItem(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
+    card_id: Optional[str] = None
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
@@ -331,7 +331,6 @@ class SevadarDetail(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
     profile_kind: str = "PERMANENT"
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -1277,7 +1276,7 @@ def list_sevadars(
         stmt,
         search,
         phone_cols=["mobile", "alt_phone"],
-        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.simsv1_card_id"],
+        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.card_id"],
     )
 
     if category_leaf_ids is not None:
@@ -1365,7 +1364,7 @@ def list_sevadars(
                 sangat_id=sd.sangat_id,
                 sangat_human_ref=sangat_refs.get(sd.sangat_id),
                 simsv1_sevadar_id=sd.simsv1_sevadar_id,
-                simsv1_card_id=sd.simsv1_card_id,
+                card_id=sd.card_id,
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
@@ -2000,7 +1999,6 @@ def get_sevadar(
             entity_uuids=[sd.sangat_id],
         ).get(sd.sangat_id),
         simsv1_sevadar_id=sd.simsv1_sevadar_id,
-        simsv1_card_id=sd.simsv1_card_id,
         profile_kind=getattr(sd, "profile_kind", None) or "PERMANENT",
         first_name=first_name,
         last_name=last_name,

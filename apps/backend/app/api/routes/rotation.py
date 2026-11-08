@@ -1045,7 +1045,7 @@ def download_feedback_form(
             area_name = a[0]
 
     q = (
-        "SELECT sd.id sevadar_id, sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+        "SELECT sd.id sevadar_id, sd.simsv1_sevadar_id, sd.card_id, "
         "alias.external_id human_ref, "
         "m.title title, m.first_name fn, m.last_name ln "
         "FROM rotation_proposal p "
@@ -1230,7 +1230,7 @@ def _feedback_roster_indexes(roster: list[Any]) -> tuple[dict[str, Any], dict[st
         keys = [
             row.human_ref,
             f"#{row.simsv1_sevadar_id}" if row.simsv1_sevadar_id is not None else None,
-            getattr(row, "simsv1_card_id", None),
+            getattr(row, "card_id", None),
             str(row.mid)[:8],
         ]
         for key in keys:
@@ -1278,7 +1278,7 @@ def upload_feedback(
     roster = db.execute(
         text(
             "SELECT p.id pid, p.sangat_id mid, p.current_seva_area_id area, "
-            "alias.external_id human_ref, sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+            "alias.external_id human_ref, sd.simsv1_sevadar_id, sd.card_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
             "AND m.status = 'ACTIVE' "

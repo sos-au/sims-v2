@@ -188,7 +188,7 @@ class IdCardRead(SQLModel):
     centre_id: str
     sevadar_id: str
     sevadar_human_ref: Optional[str] = None
-    card_code: str
+    card_id: Optional[str] = None
     status: IdCardStatus
     issued_at: datetime
     qr_credential_id: Optional[str] = None
@@ -201,7 +201,6 @@ class IdCardRead(SQLModel):
     sevadar_first_name: Optional[str] = None
     sevadar_last_name: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
     photo_url: Optional[str] = None
 
 

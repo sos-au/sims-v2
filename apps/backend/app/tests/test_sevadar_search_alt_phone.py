@@ -61,7 +61,7 @@ def _make_sevadar(
     mobile: str | None = None,
     alt_phone: str | None = None,
     simsv1_sevadar_id: int | None = None,
-    simsv1_card_id: str | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -79,7 +79,7 @@ def _make_sevadar(
         status=SevadarStatus.ACTIVE,
         birth_year=1985,
         simsv1_sevadar_id=simsv1_sevadar_id,
-        simsv1_card_id=simsv1_card_id,
+        card_id=card_id,
     )
     session.add(sevadar)
     session.commit()
@@ -160,7 +160,7 @@ def test_list_search_matches_simsv1_number_and_card_id(authz_client, session: Se
         centre.id,
         "Simsv1",
         simsv1_sevadar_id=42,
-        simsv1_card_id="342",
+        card_id="342",
     )
     other = _make_sevadar(session, centre.id, "Other")
 

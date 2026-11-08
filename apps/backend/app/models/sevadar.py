@@ -269,7 +269,6 @@ class SevdarRead(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
     email: Optional[str] = None
     profile_kind: str = SevadarProfileKind.PERMANENT.value
     status: SevadarStatus

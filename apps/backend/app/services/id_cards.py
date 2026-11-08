@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlmodel import Session, col, select
@@ -46,7 +44,6 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.RETURNED: frozenset({IdCardStatus.REVOKED}),
     IdCardStatus.REVOKED: frozenset(),
 }
-_LEGACY_UUID_CARD_CODE = re.compile(r"^IDC-[0-9a-f]{12}(?:-[0-9a-f]{12})?$", re.IGNORECASE)
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
@@ -68,21 +65,6 @@ def _status(value: IdCardStatus | str) -> IdCardStatus:
     return IdCardStatus(value)
 
 
-def display_card_code(
-    card_code: str,
-    *,
-    human_reference: str | None = None,
-    simsv1_sevadar_id: int | None = None,
-) -> str:
-    if not _LEGACY_UUID_CARD_CODE.fullmatch(card_code):
-        return card_code
-    if simsv1_sevadar_id is not None:
-        return f"IDC-{simsv1_sevadar_id}"
-    if human_reference:
-        return f"IDC-{human_reference}"
-    return "IDC-INTERNAL"
-
-
 def _to_read(
     db: Session,
     card: IdCard,
@@ -90,7 +72,7 @@ def _to_read(
     first_name: str | None = None,
     last_name: str | None = None,
     simsv1_sevadar_id: int | None = None,
-    simsv1_card_id: str | None = None,
+    card_id: str | None = None,
     sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
     photo_variant: str = "profile",
@@ -99,14 +81,14 @@ def _to_read(
         row = db.execute(
             text(
                 "SELECT m.first_name, m.last_name, sd.simsv1_sevadar_id, "
-                "sd.simsv1_card_id, sd.photo_file_id "
+                "sd.card_id, sd.photo_file_id "
                 "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
                 "WHERE sd.id = :sid"
             ),
             {"sid": card.sevadar_id},
         ).first()
         if row:
-            first_name, last_name, simsv1_sevadar_id, simsv1_card_id, photo_file_id = row
+            first_name, last_name, simsv1_sevadar_id, card_id, photo_file_id = row
     if sevadar_human_ref is None:
         sevadar_human_ref = current_human_references(
             db,
@@ -118,11 +100,7 @@ def _to_read(
         centre_id=card.centre_id,
         sevadar_id=card.sevadar_id,
         sevadar_human_ref=sevadar_human_ref,
-        card_code=display_card_code(
-            card.card_code,
-            human_reference=sevadar_human_ref,
-            simsv1_sevadar_id=simsv1_sevadar_id,
-        ),
+        card_id=card_id,
         status=_status(card.status),
         issued_at=card.issued_at,
         qr_credential_id=card.qr_credential_id,
@@ -135,7 +113,6 @@ def _to_read(
         sevadar_first_name=first_name,
         sevadar_last_name=last_name,
         simsv1_sevadar_id=simsv1_sevadar_id,
-        simsv1_card_id=simsv1_card_id,
         photo_url=_photo_url(photo_file_id, photo_variant),
     )
 
@@ -429,9 +406,9 @@ def list_id_cards(
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
         simsv1_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.simsv1_sevadar_id", db)], db)
         where.append(
-            "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
+            "(m.first_name LIKE :q OR m.last_name LIKE :q "
             f"OR {cast_text_expr('sd.simsv1_sevadar_id', db)} LIKE :q "
-            "OR sd.simsv1_card_id LIKE :q "
+            "OR sd.card_id LIKE :q "
             f"OR {simsv1_card_code} LIKE :q OR EXISTS ("
             "SELECT 1 FROM external_identifier_alias alias "
             "WHERE alias.entity_type = 'sevadar' "
@@ -457,7 +434,7 @@ def list_id_cards(
     rows = db.execute(
         text(
             "SELECT c.id, sd.id, m.first_name, m.last_name, sd.simsv1_sevadar_id, "
-            "sd.simsv1_card_id, sd.photo_file_id "
+            "sd.card_id, sd.photo_file_id "
             "FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "
@@ -484,7 +461,7 @@ def list_id_cards(
                 first_name=row[2],
                 last_name=row[3],
                 simsv1_sevadar_id=row[4],
-                simsv1_card_id=row[5],
+                card_id=row[5],
                 photo_file_id=row[6],
                 photo_variant="thumbnail",
                 sevadar_human_ref=sevadar_refs.get(row[1]),
