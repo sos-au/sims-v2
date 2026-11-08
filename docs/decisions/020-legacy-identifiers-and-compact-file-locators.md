@@ -6,6 +6,7 @@ Owner: Lead developer
 Approvers: Product, Migration, Security, QA
 Amends: Decision 005 (effective only if this record is Accepted)
 Related: Decisions 011 and 017
+Superseded in part by: Decision 040 (2026-11-08)
 Approval evidence: User accepted the provenance-rich external-alias amendment and labelled dual-alias display/search precedence on 2026-07-30.
 
 ## Decision Requested
