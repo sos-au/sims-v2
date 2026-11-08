@@ -705,6 +705,18 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="QR code reset undone; newer ID card cancelled",
         ),
         _action(
+            "id_card.reinstate",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Revoked ID card reinstated with its original QR code",
+        ),
+        _action(
+            "id_card.issue_new",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="New ID card issued after a revoked or returned card",
+        ),
+        _action(
             "id_card.revoke",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
@@ -1598,6 +1610,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.card_lifecycle:undo_card_qr_reset",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.qr_reset_undo",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:reinstate_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.reinstate",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:issue_new_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.issue_new",),
     ),
     CoverageEntry(
         site="app.services.id_cards:transition_id_card",

@@ -22,6 +22,7 @@ from app.api.deps import (
 )
 from app.models.centre import Centre
 from app.models.id_card import (
+    CardLifecycleRequest,
     IdCard,
     IdCardBatch,
     IdCardBatchItem,
@@ -35,7 +36,7 @@ from app.models.id_card import (
     PaperPrintRequest,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
-from app.services import audit_service, id_card_badgy, id_card_paper_print
+from app.services import audit_service, card_revocation, id_card_badgy, id_card_paper_print
 from app.services import id_cards as id_card_service
 from app.services.card_messages import CardSubject, refusal, render_problem
 from app.services.export_presentation import public_export_headers
@@ -520,3 +521,60 @@ def transition_card(
         allow_revoke=allow_revoke,
         source=IdCardEventSource.API,
     )
+
+
+def _revoke_centre_check(
+    db: SessionDep, access: CurrentAccess, card_id: str, *, button: str
+) -> None:
+    card = db.get(IdCard, card_id)
+    if card is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=refusal(
+                button, "this ID card no longer exists", "Refresh the page, then try again."
+            ),
+        )
+    allowed_centre_ids_for_permission(access, "id_cards.revoke", card.centre_id)
+    if "id_cards.revoke" not in access.permissions_for(card.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=refusal(
+                button,
+                "your role does not allow revoking, reinstating or reissuing cards",
+                "Ask the system administrator to let your role do this, then try again.",
+            ),
+        )
+
+
+@router.post(
+    "/{card_id}/reinstate",
+    response_model=IdCardDetail,
+    dependencies=[Depends(require_permission("id_cards.revoke"))],
+)
+def reinstate_card(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    card_id: str,
+    body: CardLifecycleRequest,
+) -> IdCardDetail:
+    _revoke_centre_check(db, access, card_id, button="Reinstate card")
+    return card_revocation.reinstate_card(db, card_id=card_id, body=body, actor_id=current_user.id)
+
+
+@router.post(
+    "/{card_id}/issue-new",
+    response_model=IdCardDetail,
+    dependencies=[Depends(require_permission("id_cards.revoke"))],
+)
+def issue_new_card(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    card_id: str,
+    body: CardLifecycleRequest,
+) -> IdCardDetail:
+    _revoke_centre_check(db, access, card_id, button="Issue new card")
+    return card_revocation.issue_new_card(db, card_id=card_id, body=body, actor_id=current_user.id)

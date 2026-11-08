@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal, Optional
 
-from pydantic import model_validator
+from pydantic import StringConstraints, model_validator
 from sqlalchemy import Column, ForeignKeyConstraint, String, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -166,6 +166,10 @@ class QrResetUndoRequest(SQLModel):
     confirm_cancel_printed: bool = False
 
 
+class CardLifecycleRequest(SQLModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
 class IdCardHandoverBody(SQLModel):
     handed_to: IdCardHandoverTo
     handover_details: Optional[str] = Field(default=None, max_length=255)
@@ -247,6 +251,8 @@ class IdCardRead(SQLModel):
     sevadar_last_name: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
     photo_url: Optional[str] = None
+    can_reinstate: bool = False
+    can_issue_new: bool = False
 
 
 class IdCardDetail(IdCardRead):

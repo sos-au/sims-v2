@@ -41,6 +41,7 @@ from app.services.card_messages import (
     refusal,
     status_label,
 )
+from app.services.card_revocation_rules import card_flags
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
@@ -123,6 +124,7 @@ def _to_read(
             entity_type="sevadar",
             entity_uuids=[card.sevadar_id],
         ).get(card.sevadar_id)
+    can_reinstate, can_issue_new = card_flags(db, card, CardSubject(first_name, last_name, card_id))
     return IdCardRead(
         id=card.id,
         centre_id=card.centre_id,
@@ -142,6 +144,8 @@ def _to_read(
         sevadar_last_name=last_name,
         simsv1_sevadar_id=simsv1_sevadar_id,
         photo_url=_photo_url(photo_file_id, photo_variant),
+        can_reinstate=can_reinstate,
+        can_issue_new=can_issue_new,
     )
 
 
@@ -591,6 +595,7 @@ def _change_status(
         actor_id=actor_id,
         source=source,
         reason=body.reason,
+        from_status=old_status.value if to_status in REVOKE_STATUSES else None,
     )
     if to_status in QR_RETIRE_STATUSES:
         try:

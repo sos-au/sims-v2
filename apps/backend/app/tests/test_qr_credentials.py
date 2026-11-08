@@ -333,8 +333,6 @@ def test_qr_check_in_records_card_scan_and_rejects_replay(authz_client, session)
 def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
     centre = _make_centre(session, "HOB")
     sevadar = _make_sevadar(session, centre.id)
-    other_centre = _make_centre(session, "PER")
-    other_sevadar = _make_sevadar(session, other_centre.id)
     first = issue_qr_credential(
         session,
         sevadar_id=sevadar.id,
@@ -344,18 +342,6 @@ def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
     session.commit()
     user = _make_user(session, "qr-writer", centre.id)
     authz_client.set_user(user)
-
-    unsafe_reason = authz_client.post(
-        f"{API}/qr-credentials/{sevadar.id}/revoke",
-        json={"reason": first.token},
-    )
-    assert unsafe_reason.status_code == 422
-
-    denied = authz_client.post(
-        f"{API}/qr-credentials/{other_sevadar.id}/revoke",
-        json={"reason": QrCredentialRevocationReason.MANUAL_REVOKE.value},
-    )
-    assert denied.status_code == 403
 
     regenerated = authz_client.post(
         f"{API}/sevadars/{sevadar.id}/qr-code/regenerate", json={"reason_code": "CARD_LOST"}
@@ -370,13 +356,6 @@ def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
     assert reverted.status_code == 200, reverted.text
     assert reverted.json()["qr_code"] is None
     assert reverted.json()["has_previous_qr_code"] is False
-
-    revoked = authz_client.post(
-        f"{API}/qr-credentials/{sevadar.id}/revoke",
-        json={"reason": QrCredentialRevocationReason.CARD_RETIRED.value},
-    )
-    assert revoked.status_code == 200, revoked.text
-    assert revoked.json() == {"revoked_count": 1}
 
 
 def test_qr_value_column_is_id_qr_code(session: Session) -> None:

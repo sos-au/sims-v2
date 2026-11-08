@@ -16,7 +16,6 @@ from app.api.deps import (
     SessionDep,
     assert_centre_access,
     require_permission,
-    require_privileged_permission,
 )
 from app.api.routes.attendance import (
     _api_utc,
@@ -40,8 +39,6 @@ from app.models.qr_credential import (
     QrCredentialPreviewRequest,
     QrCredentialResolveRequest,
     QrCredentialResolveResponse,
-    QrCredentialRevokeRequest,
-    QrCredentialRevokeResponse,
 )
 from app.services.audit_service import record_registered
 from app.services.check_in_policy import evaluate_check_in_gates
@@ -49,11 +46,9 @@ from app.services.files import photo_url
 from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
     QrCredentialError,
-    QrCredentialNotFound,
     check_actor_resolution_rate_limit,
     check_resolution_rate_limit,
     resolve_qr_credential,
-    revoke_qr_credentials,
 )
 
 router = APIRouter(prefix="/qr-credentials", tags=["qr-credentials"])
@@ -831,48 +826,3 @@ def check_out_qr(
     )
     db.commit()
     return _attendance_record(db, row.id)
-
-
-@router.post(
-    "/{sevadar_id}/revoke",
-    response_model=QrCredentialRevokeResponse,
-    responses={
-        403: {"model": QrCredentialErrorResponse},
-        404: {"model": QrCredentialErrorResponse},
-        409: {"model": QrCredentialErrorResponse},
-        422: {"model": QrCredentialErrorResponse},
-    },
-    dependencies=[Depends(require_privileged_permission("qr_credential.reset"))],
-)
-def revoke_qr(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sevadar_id: str,
-    body: QrCredentialRevokeRequest,
-) -> QrCredentialRevokeResponse:
-    centre_id = _centre_for_sevadar(db, sevadar_id)
-    if centre_id is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    assert_centre_access(access, centre_id)
-    if "qr_credential.reset" not in access.permissions_for(centre_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission: qr_credential.reset",
-        )
-    try:
-        count = revoke_qr_credentials(
-            db,
-            sevadar_id=sevadar_id,
-            actor_id=current_user.id,
-            reason=body.reason,
-        )
-    except QrCredentialNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except QrCredentialError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
-        ) from exc
-    db.commit()
-    return QrCredentialRevokeResponse(revoked_count=count)

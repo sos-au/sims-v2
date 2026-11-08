@@ -98,13 +98,5 @@ class QrCredentialCheckInRequest(SQLModel):
     seva_area_id: Optional[str] = Field(default=None, max_length=36)
 
 
-class QrCredentialRevokeRequest(SQLModel):
-    reason: QrCredentialRevokeReason
-
-
-class QrCredentialRevokeResponse(SQLModel):
-    revoked_count: int
-
-
 class QrCredentialErrorResponse(SQLModel):
     detail: str
