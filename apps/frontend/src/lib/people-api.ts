@@ -35,25 +35,6 @@ export type {
   SevadarUpdate,
 } from "@/lib/api-types";
 
-function preserveIssuedQrToken(
-  data: SevadarDetail,
-  cached: SevadarDetail | undefined,
-): SevadarDetail {
-  if (
-    !data.qr_code &&
-    data.qr_credential_id &&
-    cached?.qr_code &&
-    cached.qr_credential_id === data.qr_credential_id
-  ) {
-    return { ...data, qr_code: cached.qr_code };
-  }
-  return data;
-}
-
-function qrTokenKey(sevadarId: string, credentialId: string) {
-  return queryKeys.sevadarQrToken(sevadarId, credentialId);
-}
-
 function invalidateCardCaches(qc: QueryClient, sevadarId: string) {
   qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
   qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
@@ -114,13 +95,7 @@ export function useUpdateSevadar(sevadarId: string) {
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(
-        queryKeys.sevadar(sevadarId),
-        preserveIssuedQrToken(
-          data,
-          qc.getQueryData<SevadarDetail>(queryKeys.sevadar(sevadarId)),
-        ),
-      );
+      qc.setQueryData(queryKeys.sevadar(sevadarId), data);
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
@@ -141,15 +116,6 @@ export function useResetQrCode(sevadarId: string) {
       return data;
     },
     onSuccess: (data) => {
-      const previous = qc.getQueryData<SevadarDetail>(
-        queryKeys.sevadar(sevadarId),
-      );
-      if (previous?.qr_code && previous.qr_credential_id) {
-        qc.setQueryData(
-          qrTokenKey(sevadarId, previous.qr_credential_id),
-          previous.qr_code,
-        );
-      }
       qc.setQueryData(queryKeys.sevadar(sevadarId), data);
       invalidateCardCaches(qc, sevadarId);
     },
@@ -168,13 +134,7 @@ export function useUndoQrReset(sevadarId: string) {
       return data;
     },
     onSuccess: (data) => {
-      const restoredToken = data.qr_credential_id
-        ? qc.getQueryData<string>(qrTokenKey(sevadarId, data.qr_credential_id))
-        : undefined;
-      qc.setQueryData(
-        queryKeys.sevadar(sevadarId),
-        restoredToken ? { ...data, qr_code: restoredToken } : data,
-      );
+      qc.setQueryData(queryKeys.sevadar(sevadarId), data);
       invalidateCardCaches(qc, sevadarId);
     },
   });
@@ -366,7 +326,6 @@ export function useAllSevadars(centreId: string | null, enabled = true) {
 
 /** Fetch one sevadar by ID — enriched, NOT centre-scoped, so a profile always loads. */
 export function useSevadar(sevadarId: string | undefined) {
-  const qc = useQueryClient();
   return useQuery({
     queryKey: queryKeys.sevadar(sevadarId),
     enabled: !!sevadarId,
@@ -375,10 +334,7 @@ export function useSevadar(sevadarId: string | undefined) {
       const { data } = await api.get<SevadarDetail>(
         `/api/v1/sevadars/${sevadarId}`,
       );
-      return preserveIssuedQrToken(
-        data,
-        qc.getQueryData<SevadarDetail>(["sevadar", sevadarId]),
-      );
+      return data;
     },
   });
 }

@@ -197,7 +197,7 @@ describe("useIssueNewCard cache", () => {
 describe("useResetQrCode", () => {
   it("POSTs reason_code and reason, then invalidates the card caches", async () => {
     post.mockResolvedValue({
-      data: { id: "sev-1", qr_code: null, qr_credential_id: null },
+      data: { id: "sev-1", qr_credential_id: null },
     });
     const { result, invalidatedKeys } = setup(() => useResetQrCode("sev-1"));
     const body = { reason_code: "CARD_LOST" as const, reason: "Lost on bus" };
@@ -229,7 +229,7 @@ describe("useResetQrCode", () => {
 describe("useUndoQrReset", () => {
   it("POSTs confirm_cancel_printed, then invalidates the card caches", async () => {
     post.mockResolvedValue({
-      data: { id: "sev-1", qr_code: null, qr_credential_id: null },
+      data: { id: "sev-1", qr_credential_id: null },
     });
     const { result, invalidatedKeys } = setup(() => useUndoQrReset("sev-1"));
 
@@ -253,5 +253,27 @@ describe("useUndoQrReset", () => {
     await expect(
       result.current.mutateAsync({ confirm_cancel_printed: false }),
     ).rejects.toMatchObject({ response: { data: { detail } } });
+  });
+});
+
+describe("QR codes in the browser", () => {
+  it("keeps no QR code in the query cache after a reset", async () => {
+    post.mockResolvedValue({
+      data: { id: "sev-1", qr_credential_id: "cred-2" },
+    });
+    const { result, client } = setup(() => useResetQrCode("sev-1"));
+    client.setQueryData(queryKeys.sevadar("sev-1"), {
+      id: "sev-1",
+      qr_code: "old-secret-code",
+      qr_credential_id: "cred-1",
+    });
+
+    await result.current.mutateAsync({ reason_code: "CARD_LOST" });
+
+    const cached = client
+      .getQueryCache()
+      .findAll()
+      .map((query) => query.state.data);
+    expect(JSON.stringify(cached)).not.toContain("old-secret-code");
   });
 });

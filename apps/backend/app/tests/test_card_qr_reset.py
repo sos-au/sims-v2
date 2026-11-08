@@ -275,13 +275,14 @@ def test_second_undo_does_not_undo_an_earlier_reset(authz_client, session: Sessi
 
 def test_reset_after_undo_makes_brand_new_code(authz_client, session: Session) -> None:
     _, sevadar, old, old_cred = _setup(authz_client, session, "QRA")
-    first = _reset(authz_client, sevadar).json()["qr_code"]
+    first = _reset(authz_client, sevadar).json()["qr_credential_id"]
     _undo(authz_client, sevadar)
 
     again = _reset(authz_client, sevadar, "CARD_DAMAGED_RETURNED")
 
     assert again.status_code == 200, again.text
-    assert again.json()["qr_code"] not in (first, None)
+    assert "qr_code" not in again.json()
+    assert again.json()["qr_credential_id"] not in (first, old_cred.id, None)
     rows = _rows(session, sevadar)
     assert len(rows) == 3
     live = [row for row in rows if row.active_key is not None]

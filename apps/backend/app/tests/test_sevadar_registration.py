@@ -102,7 +102,7 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert created["comments"] == "Call after 6 pm"
     assert created["human_ref"].startswith("SVD-MEL-")
     assert created["sangat_human_ref"].startswith("SGT-MEL-")
-    assert len(created["qr_code"]) >= 32
+    assert "qr_code" not in created
     assert created["qr_credential_id"]
 
     profile = authz_client.get(f"{API}/sevadars/{created['id']}")
@@ -120,7 +120,7 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     listed = authz_client.get(f"{API}/sevadars", params={"centre_id": centre.id})
     assert listed.status_code == 200, listed.text
     assert listed.json()["items"][0]["human_ref"] == created["human_ref"]
-    assert data["qr_code"] is None
+    assert "qr_code" not in data
     assert data["qr_credential_id"] == created["qr_credential_id"]
 
     sangat = Sangat(
@@ -141,7 +141,7 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert direct_response.status_code == 201, direct_response.text
     assert direct_response.headers["cache-control"] == "no-store"
     assert direct_response.json()["status"] == "Pipeline"
-    assert len(direct_response.json()["qr_code"]) >= 32
+    assert "qr_code" not in direct_response.json()
 
     active_sangat = Sangat(
         centre_id=centre.id,

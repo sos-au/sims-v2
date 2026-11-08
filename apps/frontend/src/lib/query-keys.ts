@@ -104,8 +104,6 @@ export const queryKeys = {
   },
   sevadarAll: ["sevadar"] as const,
   sevadar: (sevadarId: string | undefined) => ["sevadar", sevadarId] as const,
-  sevadarQrToken: (sevadarId: string, credentialId: string) =>
-    ["sevadar-qr-token", sevadarId, credentialId] as const,
   languageCatalog: ["language-catalog"] as const,
   certTypeCatalog: (centreId: string | null | undefined) =>
     ["cert-type-catalog", centreId] as const,

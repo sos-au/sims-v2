@@ -8001,8 +8001,6 @@ export interface components {
              * @default PERMANENT
              */
             profile_kind: string;
-            /** Qr Code */
-            qr_code?: string | null;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
             /** Relevant Experience Yrs */
@@ -8370,8 +8368,6 @@ export interface components {
              * @default PERMANENT
              */
             profile_kind: string;
-            /** Qr Code */
-            qr_code?: string | null;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
             /** Relevant Experience Yrs */

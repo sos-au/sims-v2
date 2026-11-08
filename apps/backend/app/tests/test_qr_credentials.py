@@ -332,7 +332,7 @@ def test_qr_check_in_records_card_scan_and_rejects_replay(authz_client, session)
     assert replay.json()["id"] == checked_in.json()["id"]
 
 
-def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
+def test_qr_lifecycle_routes_never_return_tokens(authz_client, session):
     centre = _make_centre(session, "HOB")
     sevadar = _make_sevadar(session, centre.id)
     first = issue_qr_credential(
@@ -350,13 +350,13 @@ def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
     )
     assert regenerated.status_code == 200, regenerated.text
     assert regenerated.headers["cache-control"] == "no-store"
-    second = regenerated.json()["qr_code"]
-    assert second and second != first.token
+    assert "qr_code" not in regenerated.json()
+    assert regenerated.json()["qr_credential_id"] != first.credential.id
     assert regenerated.json()["has_previous_qr_code"] is True
 
     reverted = authz_client.post(f"{API}/sevadars/{sevadar.id}/qr-code/revert")
     assert reverted.status_code == 200, reverted.text
-    assert reverted.json()["qr_code"] is None
+    assert "qr_code" not in reverted.json()
     assert reverted.json()["has_previous_qr_code"] is False
 
 

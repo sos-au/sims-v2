@@ -14425,17 +14425,6 @@
             "title": "Profile Kind",
             "type": "string"
           },
-          "qr_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qr Code"
-          },
           "qr_credential_id": {
             "anyOf": [
               {
@@ -15966,17 +15955,6 @@
             "default": "PERMANENT",
             "title": "Profile Kind",
             "type": "string"
-          },
-          "qr_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qr Code"
           },
           "qr_credential_id": {
             "anyOf": [

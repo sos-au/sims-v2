@@ -368,7 +368,6 @@ class SevadarDetail(SQLModel):
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     photo_url: Optional[str] = None  # URL from sangat person's photo, else null
-    qr_code: Optional[str] = None
     qr_credential_id: Optional[str] = None
     has_previous_qr_code: bool = False
     missing_required_documents: list[str] = []
@@ -1635,7 +1634,6 @@ def create_sevadar(
         entity_type="sangat",
         entity_uuids=[sd.sangat_id],
     ).get(sd.sangat_id)
-    result.qr_code = issued.token
     result.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
     return result
@@ -2529,7 +2527,6 @@ def regenerate_qr_code(
 
     db.commit()
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
-    detail.qr_code = issued.token
     detail.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
     return detail
@@ -3025,7 +3022,6 @@ def register_sevadar(
     db.commit()
 
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
-    detail.qr_code = issued.token
     detail.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
     return detail

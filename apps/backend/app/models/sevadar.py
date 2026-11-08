@@ -277,9 +277,6 @@ class SevdarRead(SQLModel):
     relevant_experience_yrs: Optional[Decimal]
     induction_completed: bool
     induction_completed_at: Optional[date] = None
-    # Returned only when a credential is issued. GET responses never expose a
-    # previously stored token because the database stores digest only.
-    qr_code: Optional[str] = None
     qr_credential_id: Optional[str] = None
     general_comments: Optional[str]
     seva_continuous_start_date: Optional[date]
