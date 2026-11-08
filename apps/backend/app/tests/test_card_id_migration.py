@@ -153,9 +153,10 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
         with engine.connect() as connection:
             rows = connection.execute(
                 text(
-                    "SELECT sevadar_id, card_code, status, centre_id, qr_credential_id, "
-                    "active_key, created_by, updated_by FROM id_card "
-                    "WHERE sevadar_id = 's-fresh' ORDER BY sevadar_id"
+                    "SELECT c.sevadar_id, s.card_id, c.status, c.centre_id, c.qr_credential_id, "
+                    "c.active_key, c.created_by, c.updated_by FROM id_card c "
+                    "JOIN sevadar s ON s.id = c.sevadar_id "
+                    "WHERE c.sevadar_id = 's-fresh' ORDER BY c.sevadar_id"
                 )
             ).all()
             assert [tuple(r) for r in rows] == [
@@ -204,5 +205,159 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
             left = connection.execute(text("SELECT sevadar_id FROM id_card")).scalars().all()
             assert sorted(left) == ["s-owned", "s-printed"]
             assert connection.execute(text("SELECT COUNT(*) FROM id_card_event")).scalar() == 1
+    finally:
+        engine.dispose()
+
+
+def _insert_alias(connection, alias_id: str, identifier_type: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO external_identifier_alias (id, source_system, namespace, "
+            "identifier_type, entity_type, external_id, entity_uuid, valid_from, "
+            "provenance, created_at, updated_at) VALUES (:id, 'sims', 'MEL', :t, 'sevadar', "
+            ":id, 's-v1', CURRENT_TIMESTAMP, '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ),
+        {"id": alias_id, "t": identifier_type},
+    )
+
+
+def _insert_card(connection, card_id: str, sevadar_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO id_card (id, centre_id, sevadar_id, status, issued_at, created_at, "
+            "updated_at) VALUES (:id, 'c1', :s, 'DRAFT', CURRENT_TIMESTAMP, "
+            "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ),
+        {"id": card_id, "s": sevadar_id},
+    )
+
+
+def _columns(connection, table: str) -> set[str]:
+    return {row[1] for row in connection.execute(text(f"PRAGMA table_info({table})"))}
+
+
+def _table_sql(connection, name: str) -> str:
+    return connection.execute(
+        text("SELECT sql FROM sqlite_master WHERE name = :n"), {"n": name}
+    ).scalar_one()
+
+
+def _prepare_v0140(db_url: str) -> None:
+    _alembic(db_url, "upgrade", "0140_comms_management")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    try:
+        with engine.begin() as connection:
+            _insert_centre(connection)
+            _seed(connection, "v1", first="Vee", v1_card="36914", codes=[])
+            connection.execute(
+                text("UPDATE sevadar SET simsv1_sevadar_id = 6914 WHERE id = 's-v1'")
+            )
+            _seed(connection, "nocard", first="Nocard", v1_card=None, codes=[])
+            for alias_id, kind in (
+                ("a-num", "card_number"),
+                ("a-dig", "card_code_digest"),
+                ("a-ref", "human_ref"),
+                ("a-leg", "legacy"),
+                ("a-home", "home_sevadar"),
+            ):
+                _insert_alias(connection, alias_id, kind)
+    finally:
+        engine.dispose()
+
+
+def _open(db_url: str):
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    return engine
+
+
+def test_upgrade_drops_old_card_storage_and_allows_two_cards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'drop.db'}"
+    _prepare_v0140(db_url)
+    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    engine = _open(db_url)
+    try:
+        with engine.begin() as connection:
+            assert "simsv1_card_id" not in _columns(connection, "sevadar")
+            assert "card_code" not in _columns(connection, "id_card")
+            kinds = sorted(
+                connection.execute(
+                    text("SELECT identifier_type FROM external_identifier_alias")
+                ).scalars()
+            )
+            assert kinds == ["home_sevadar", "human_ref", "legacy"]
+            _insert_card(connection, "extra-1", "s-v1")
+            _insert_card(connection, "extra-2", "s-v1")
+            count = connection.execute(
+                text("SELECT COUNT(*) FROM id_card WHERE sevadar_id = 's-v1'")
+            ).scalar_one()
+            assert count == 3
+    finally:
+        engine.dispose()
+
+
+def test_downgrade_restores_old_card_storage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'down.db'}"
+    _prepare_v0140(db_url)
+    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    engine = _open(db_url)
+    try:
+        with engine.begin() as connection:
+            _insert_card(connection, "extra-v1", "s-v1")
+            _insert_card(connection, "extra-nocard", "s-nocard")
+        _alembic(db_url, "downgrade", "0140_comms_management")
+        with engine.connect() as connection:
+            assert "card_id" not in _columns(connection, "sevadar")
+            assert (
+                connection.execute(
+                    text("SELECT simsv1_card_id FROM sevadar WHERE id = 's-v1'")
+                ).scalar_one()
+                == "36914"
+            )
+            assert (
+                connection.execute(
+                    text("SELECT simsv1_card_id FROM sevadar WHERE id = 's-nocard'")
+                ).scalar_one()
+                is None
+            )
+            codes = dict(
+                connection.execute(text("SELECT sevadar_id, card_code FROM id_card")).all()
+            )
+            assert codes["s-v1"] == "36914"
+            assert codes["s-nocard"] == "extra-nocard"
+            assert "uq_id_card_centre_code" in _table_sql(connection, "id_card")
+            assert _table_sql(connection, "ix_id_card_card_code")
+            assert _table_sql(connection, "ix_sevadar_simsv1_card_id")
+    finally:
+        engine.dispose()
+
+
+def test_downgrade_skips_unique_constraint_when_codes_repeat(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'dup.db'}"
+    _prepare_v0140(db_url)
+    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    engine = _open(db_url)
+    try:
+        with engine.begin() as connection:
+            _insert_card(connection, "extra-1", "s-v1")
+            _insert_card(connection, "extra-2", "s-v1")
+        with caplog.at_level(logging.WARNING, logger="alembic.0141"):
+            _alembic(db_url, "downgrade", "0140_comms_management")
+        with engine.connect() as connection:
+            codes = connection.execute(
+                text("SELECT card_code FROM id_card WHERE sevadar_id = 's-v1'")
+            ).scalars()
+            assert list(codes) == ["36914", "36914"]
+            assert "uq_id_card_centre_code" not in _table_sql(connection, "id_card")
+        assert any("uq_id_card_centre_code" in r.getMessage() for r in caplog.records)
     finally:
         engine.dispose()

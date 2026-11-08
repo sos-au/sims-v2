@@ -10,6 +10,7 @@ import logging
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib import import_module
 
 import sqlalchemy as sa
 from alembic import op
@@ -40,6 +41,10 @@ LOG_LIMIT = 1000
 BATCH_SIZE = 500
 CARD_ID_INDEX = "ix_sevadar_card_id"
 V1_UNKNOWN_STATE_PREFIX = "99"
+SIMSV1_CARD_INDEX = "ix_sevadar_simsv1_card_id"
+CARD_CODE_INDEX = "ix_id_card_card_code"
+CARD_CODE_UNIQUE = "uq_id_card_centre_code"
+REMOVED_ALIAS_TYPES = ("card_number", "card_code_digest")
 DRAFT_CARD_NAMESPACE = uuid.UUID("5b0f3c52-8a44-4d0e-9a6b-0141c0de1d01")
 EVENT_TRIGGERS = (
     ("trg_id_card_event_no_update", "UPDATE"),
@@ -353,6 +358,91 @@ def _delete_draft_cards(bind: sa.Connection) -> None:
                 bind.execute(statement, {"ids": ids})
 
 
+@contextmanager
+def _sqlite_rebuild_guard(bind: sa.Connection) -> Iterator[None]:
+    """Keep every trigger and the foreign keys intact while SQLite rebuilds a table."""
+    if bind.dialect.name != "sqlite":
+        yield
+        return
+    photo = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
+    triggers = bind.execute(
+        sa.text(
+            "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL "
+            "ORDER BY rowid"
+        )
+    ).all()
+    for name, _ in triggers:
+        bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{name}"'))
+    try:
+        with photo._sqlite_foreign_keys_disabled(bind):
+            yield
+    finally:
+        for name, statement in triggers:
+            exists = bind.execute(
+                sa.text("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = :n"),
+                {"n": name},
+            ).first()
+            if exists is None:
+                bind.execute(sa.text(statement))
+
+
+def _delete_card_aliases(bind: sa.Connection) -> None:
+    statement = sa.text(
+        "DELETE FROM external_identifier_alias WHERE identifier_type IN :types"
+    ).bindparams(sa.bindparam("types", expanding=True))
+    bind.execute(statement, {"types": list(REMOVED_ALIAS_TYPES)})
+
+
+def _drop_old_card_columns(bind: sa.Connection) -> None:
+    with _sqlite_rebuild_guard(bind):
+        with op.batch_alter_table("id_card", recreate="auto") as batch_op:
+            batch_op.drop_constraint(CARD_CODE_UNIQUE, type_="unique")
+            batch_op.drop_index(CARD_CODE_INDEX)
+            batch_op.drop_column("card_code")
+        with op.batch_alter_table("sevadar", recreate="auto") as batch_op:
+            batch_op.drop_index(SIMSV1_CARD_INDEX)
+            batch_op.drop_column("simsv1_card_id")
+
+
+def _restore_simsv1_card_id(bind: sa.Connection) -> None:
+    op.add_column("sevadar", sa.Column("simsv1_card_id", sa.String(length=32), nullable=True))
+    bind.execute(
+        sa.text(
+            "UPDATE sevadar SET simsv1_card_id = card_id "
+            "WHERE simsv1_sevadar_id IS NOT NULL AND card_id IS NOT NULL"
+        )
+    )
+    op.create_index(SIMSV1_CARD_INDEX, "sevadar", ["simsv1_card_id"])
+
+
+def _restore_card_code(bind: sa.Connection) -> None:
+    op.add_column("id_card", sa.Column("card_code", sa.String(length=64), nullable=True))
+    # The old column was NOT NULL; a card whose sevadar has no card ID takes its own row ID.
+    bind.execute(
+        sa.text(
+            "UPDATE id_card SET card_code = COALESCE("
+            "(SELECT s.card_id FROM sevadar s WHERE s.id = id_card.sevadar_id), id)"
+        )
+    )
+    repeated = bind.execute(
+        sa.text("SELECT 1 FROM id_card GROUP BY centre_id, card_code HAVING COUNT(*) > 1 LIMIT 1")
+    ).first()
+    # Two cards for one sevadar now share a code, which the old constraint forbade.
+    if repeated:
+        logger.warning("Card codes repeat within a centre; %s not recreated", CARD_CODE_UNIQUE)
+    with op.batch_alter_table("id_card", recreate="auto") as batch_op:
+        batch_op.alter_column("card_code", existing_type=sa.String(length=64), nullable=False)
+        batch_op.create_index(CARD_CODE_INDEX, ["card_code"])
+        if not repeated:
+            batch_op.create_unique_constraint(CARD_CODE_UNIQUE, ["centre_id", "card_code"])
+
+
+def _restore_old_card_columns(bind: sa.Connection) -> None:
+    with _sqlite_rebuild_guard(bind):
+        _restore_simsv1_card_id(bind)
+        _restore_card_code(bind)
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     op.add_column("sevadar", sa.Column("card_id", sa.String(length=32), nullable=True))
@@ -360,6 +450,8 @@ def upgrade() -> None:
     op.create_index(CARD_ID_INDEX, "sevadar", ["card_id"], unique=True)
     _create_draft_cards(bind)
     _log_sevadars_without_card(bind)
+    _delete_card_aliases(bind)
+    _drop_old_card_columns(bind)
     seed_permissions(bind, NEW_PERMISSIONS)
     _copy_grants(bind, "id_cards.write", PRINT_CODES)
     _copy_grants(bind, REMOVED_PERMISSION, ["qr_credential.reset"])
@@ -372,6 +464,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     _delete_draft_cards(bind)
+    _restore_old_card_columns(bind)
     op.drop_index(CARD_ID_INDEX, table_name="sevadar")
     op.drop_column("sevadar", "card_id")
     now = utc_now()

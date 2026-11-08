@@ -15,9 +15,6 @@ from app.models.base import AuditBase, new_uuid
 class IdentifierType(str, Enum):
     HUMAN_REF = "human_ref"
     LEGACY = "legacy"
-    CARD_CODE = "card_code"
-    CARD_NUMBER = "card_number"
-    CARD_CODE_DIGEST = "card_code_digest"
     HOME_SEVADAR = "home_sevadar"
 
 

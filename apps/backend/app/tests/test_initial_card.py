@@ -47,7 +47,7 @@ def _assert_one_draft(session: Session, sevadar_id: str) -> IdCard:
     assert [c.status for c in cards] == [IdCardStatus.DRAFT]
     sevadar = session.get(Sevadar, sevadar_id)
     assert sevadar is not None
-    assert cards[0].card_code == sevadar.card_id
+    assert sevadar.card_id
     assert cards[0].active_key == sevadar_id
     events = session.exec(select(IdCardEvent).where(IdCardEvent.id_card_id == cards[0].id)).all()
     assert [e.event_type for e in events] == ["ISSUED"]
@@ -102,7 +102,7 @@ def test_inactive_profile_still_gets_card(session: Session) -> None:
         session, centre, simsv1_sevadar_id=77, status=SevadarStatus.CLOSED
     )
     assert card.status == IdCardStatus.DRAFT
-    assert card.card_code == sevadar.card_id == "377"
+    assert sevadar.card_id == "377"
 
 
 def test_create_initial_card_needs_a_card_id(session: Session) -> None:
@@ -153,3 +153,19 @@ def test_initial_card_binds_the_active_qr_credential(session: Session) -> None:
     card = give_card(session, sevadar, centre.id)
 
     assert card.qr_credential_id == issued.credential.id
+
+
+def test_one_sevadar_can_hold_two_card_rows(session: Session) -> None:
+    centre = _database_centre(session)
+    sevadar, first = make_sevadar_with_card(session, centre, simsv1_sevadar_id=88)
+    session.add(
+        IdCard(
+            centre_id=centre.id,
+            sevadar_id=sevadar.id,
+            status=IdCardStatus.PRINTED,
+            issued_at=first.issued_at,
+        )
+    )
+    session.commit()
+
+    assert len(_cards(session, sevadar.id)) == 2

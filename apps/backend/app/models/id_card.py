@@ -57,11 +57,9 @@ LIVE_ID_CARD_STATUSES: frozenset[IdCardStatus] = frozenset(
 
 class IdCard(AuditBase, table=True):
     __tablename__ = "id_card"
-    __table_args__ = (UniqueConstraint("centre_id", "card_code", name="uq_id_card_centre_code"),)
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
-    card_code: str = Field(max_length=64, nullable=False, index=True)
     status: IdCardStatus = Field(
         default=IdCardStatus.DRAFT,
         sa_column=Column(String(32), nullable=False, index=True),
