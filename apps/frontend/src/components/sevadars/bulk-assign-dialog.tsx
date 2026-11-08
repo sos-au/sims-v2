@@ -92,7 +92,7 @@ function BulkAssignBody({
     500,
     isAllCentres,
   );
-  const today = getTodayIsoDate(centre?.timezone);
+  const today = getTodayIsoDate();
 
   const [eventId, setEventId] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");

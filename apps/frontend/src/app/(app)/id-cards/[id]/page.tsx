@@ -202,7 +202,7 @@ export default function IdCardDetailPage() {
           <div className="faint" style={{ fontSize: 11.5 }}>
             Issued
           </div>
-          <div>{formatDisplayDate(card.issued_at.slice(0, 10)) ?? "—"}</div>
+          <div>{formatDisplayDate(card.issued_at) ?? "—"}</div>
         </div>
         <div>
           <div className="faint" style={{ fontSize: 11.5 }}>
@@ -212,7 +212,7 @@ export default function IdCardDetailPage() {
             {card.handed_to
               ? `${card.handed_to}${
                   card.handed_over_at
-                    ? ` · ${formatDisplayDate(card.handed_over_at.slice(0, 10))}`
+                    ? ` · ${formatDisplayDate(card.handed_over_at)}`
                     : ""
                 }`
               : "—"}
@@ -400,8 +400,7 @@ export default function IdCardDetailPage() {
               <strong>{ev.event_type}</strong>
               <span className="faint">
                 {" "}
-                · {formatDisplayDate(ev.occurred_at.slice(0, 10)) ?? "—"} ·{" "}
-                {ev.source}
+                · {formatDisplayDate(ev.occurred_at) ?? "—"} · {ev.source}
               </span>
               {ev.reason ? (
                 <div className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>

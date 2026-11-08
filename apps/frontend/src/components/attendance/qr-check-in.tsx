@@ -31,8 +31,8 @@ function apiStatus(error: unknown): number | undefined {
   return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
-function formatRecordedAt(value: string | null | undefined, timeZone: string) {
-  return value ? (formatDisplayTime(value, timeZone) ?? value) : "Unknown";
+function formatRecordedAt(value: string | null | undefined) {
+  return value ? (formatDisplayTime(value) ?? value) : "Unknown";
 }
 
 function GateRow({ gate }: { gate: CheckInGateRead }) {
@@ -478,11 +478,7 @@ function PreviewCard({
             className="qr-check-in-status-detail faint"
             style={{ margin: "10px 0 0" }}
           >
-            Checked in at{" "}
-            {formatRecordedAt(
-              preview.attendance_started_at,
-              preview.centre_timezone,
-            )}
+            Checked in at {formatRecordedAt(preview.attendance_started_at)}
           </p>
         )}
       </div>

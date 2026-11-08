@@ -57,10 +57,6 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "CLOSED", label: "Closed" },
 ];
 
-function todayISO(timeZone?: string): string {
-  return getTodayIsoDate(timeZone);
-}
-
 function Field({
   label,
   children,
@@ -84,14 +80,12 @@ export function SevaDialog({
   open,
   onOpenChange,
   sevadarId,
-  timeZone,
   /** Present => edit mode; absent => add mode. */
   seva,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   sevadarId: string;
-  timeZone?: string;
   seva?: SevaRecord | null;
 }) {
   const { centreId } = useCentre();
@@ -105,7 +99,6 @@ export function SevaDialog({
           onOpenChange={onOpenChange}
           seva={seva}
           sevadarId={sevadarId}
-          timeZone={timeZone}
           tree={tree}
         />
       )}
@@ -166,13 +159,11 @@ function SevaDialogBody({
   onOpenChange,
   seva,
   sevadarId,
-  timeZone,
   tree,
 }: {
   onOpenChange: (v: boolean) => void;
   seva?: SevaRecord | null;
   sevadarId: string;
-  timeZone?: string;
   tree: SevaAreaNode[];
 }) {
   const isEdit = !!seva;
@@ -181,7 +172,7 @@ function SevaDialogBody({
   const create = useCreateSeva(sevadarId);
   const update = useUpdateSeva(sevadarId);
   const saving = create.isPending || update.isPending;
-  const today = todayISO(timeZone ?? centre?.timezone);
+  const today = getTodayIsoDate();
   const initial = initialSelection(seva, tree, today);
 
   const [eventId, setEventId] = React.useState(seva?.event_id ?? "");

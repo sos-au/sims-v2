@@ -240,14 +240,13 @@ const DATETIME_FIELDS = new Set([
 function formatAuditValue(
   field: string | null | undefined,
   value: string | null | undefined,
-  timeZone?: string,
 ): string {
   if (!value) return "—";
   if (DATETIME_FIELDS.has(field ?? "")) {
-    return formatDisplayDateTime(value, timeZone) ?? value;
+    return formatDisplayDateTime(value) ?? value;
   }
   if (DATE_FIELDS.has(field ?? "")) {
-    return formatDisplayDate(value.slice(0, 10), timeZone) ?? value;
+    return formatDisplayDate(value.slice(0, 10)) ?? value;
   }
   return value;
 }
@@ -280,8 +279,6 @@ function ActivityLogView() {
   const requestedCentreId = search.get("centre_id");
   const auditCentreId =
     isRecordScoped && !requestedCentreId ? null : requestedCentreId || centreId;
-  const auditCentre =
-    centres.find((item) => item.id === auditCentreId) ?? centre;
 
   // A record's "History" / "Audit trail" link lands here with
   // ?entity_type=&entity_reference= (see auditLogHref in lib/audit-display.ts).
@@ -631,10 +628,7 @@ function ActivityLogView() {
             {items.map((it, index) => (
               <tr key={`${it.created_at}-${index}`}>
                 <td className="faint">
-                  {formatDisplayDateTime(
-                    it.created_at,
-                    auditCentre?.timezone,
-                  ) ?? "—"}
+                  {formatDisplayDateTime(it.created_at) ?? "—"}
                 </td>
                 <td>{formatEntity(it.entity_type, it.entity_reference)}</td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
@@ -642,19 +636,9 @@ function ActivityLogView() {
                 <td className="faint">{it.source}</td>
                 <td>{it.field ?? "—"}</td>
                 <td className="faint">
-                  {formatAuditValue(
-                    it.field,
-                    it.old_value,
-                    auditCentre?.timezone,
-                  )}
+                  {formatAuditValue(it.field, it.old_value)}
                 </td>
-                <td>
-                  {formatAuditValue(
-                    it.field,
-                    it.new_value,
-                    auditCentre?.timezone,
-                  )}
-                </td>
+                <td>{formatAuditValue(it.field, it.new_value)}</td>
                 <td className="faint">{it.reason ?? "—"}</td>
                 <td className="faint">
                   {displayCorrelation(it.correlation_id)}

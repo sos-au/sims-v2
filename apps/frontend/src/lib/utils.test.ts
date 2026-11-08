@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   cn,
@@ -6,7 +6,9 @@ import {
   formatDisplayDateLong,
   formatDisplayDateTime,
   formatDisplayTime,
+  getDisplayTimeZone,
   getTodayIsoDate,
+  setDisplayTimeZone,
   toUtcNaiveDateTime,
 } from "./utils";
 
@@ -67,5 +69,57 @@ describe("date display formatters", () => {
     expect(formatDisplayDate("not-a-date")).toBeNull();
     expect(formatDisplayDate("2026-02-31")).toBeNull();
     expect(toUtcNaiveDateTime("2026-02-31", "UTC")).toBeNull();
+  });
+});
+
+describe("display time zone default", () => {
+  afterEach(() => {
+    setDisplayTimeZone(null);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("formats instants in the database centre zone when no zone is passed", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatDisplayDateTime("2026-08-02T14:30:00Z")).toBe(
+      "03 Aug 2026, 12:30 am",
+    );
+    expect(formatDisplayDate("2026-08-02T14:30:00Z")).toBe("03 Aug 2026");
+    expect(formatDisplayTime("2026-08-02T14:30:00Z")).toBe("12:30 am");
+  });
+
+  it("lets an explicit zone override the default", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatDisplayTime("2026-08-02T14:30:00Z", "UTC")).toBe("02:30 pm");
+  });
+
+  it("keeps date-only values on their calendar date", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatDisplayDate("2026-08-02")).toBe("02 Aug 2026");
+  });
+
+  it("returns today's date in the default zone", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-02T14:30:00Z"));
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(getTodayIsoDate()).toBe("2026-08-03");
+    expect(getTodayIsoDate("UTC")).toBe("2026-08-02");
+  });
+
+  it("converts local dates to UTC in the default zone", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(toUtcNaiveDateTime("2026-08-02")).toBe("2026-08-02T13:59:59");
+  });
+
+  it("uses UTC and warns once when no zone is set", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(formatDisplayTime("2026-08-02T14:30:00Z")).toBe("02:30 pm");
+    expect(formatDisplayDate("2026-08-02T14:30:00Z")).toBe("02 Aug 2026");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads back the zone through getDisplayTimeZone", () => {
+    setDisplayTimeZone("Australia/Perth");
+    expect(getDisplayTimeZone()).toBe("Australia/Perth");
   });
 });

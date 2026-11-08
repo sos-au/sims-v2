@@ -12,12 +12,7 @@ import { inputStyle } from "@/components/primitives";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useUpdateSeva } from "@/lib/seva-api";
 import type { SevaRecord } from "@/lib/api-types";
-import { useCentre } from "@/components/centre-context";
 import { getTodayIsoDate } from "@/lib/utils";
-
-function todayISO(timeZone?: string): string {
-  return getTodayIsoDate(timeZone);
-}
 
 /** Mirrors COMMENTS_MAX_LENGTH in app/services/seva_service.py. */
 const COMMENTS_MAX_LENGTH = 500;
@@ -27,13 +22,11 @@ export function FinishSevaDialog({
   onOpenChange,
   sevadarId,
   seva,
-  timeZone,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   sevadarId: string;
   seva: SevaRecord | null;
-  timeZone?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -42,7 +35,6 @@ export function FinishSevaDialog({
           onOpenChange={onOpenChange}
           sevadarId={sevadarId}
           seva={seva}
-          timeZone={timeZone}
         />
       )}
     </Dialog>
@@ -53,16 +45,13 @@ function FinishSevaDialogBody({
   onOpenChange,
   sevadarId,
   seva,
-  timeZone,
 }: {
   onOpenChange: (v: boolean) => void;
   sevadarId: string;
   seva: SevaRecord | null;
-  timeZone?: string;
 }) {
-  const { centre } = useCentre();
   const update = useUpdateSeva(sevadarId);
-  const today = todayISO(timeZone ?? centre?.timezone);
+  const today = getTodayIsoDate();
   const [endDate, setEndDate] = React.useState(() => today);
   const [dateTouched, setDateTouched] = React.useState(false);
   const [comments, setComments] = React.useState(seva?.comments ?? "");

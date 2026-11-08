@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sevadar } from "@/lib/api-types";
+import { setDisplayTimeZone } from "@/lib/utils";
 import { ManualAttendance } from "./manual-attendance";
 
 const recordMutate = vi.fn();
@@ -43,7 +44,10 @@ const sevadar: Sevadar = {
   simsv1_sevadar_id: null,
 };
 
+beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
+
 afterEach(() => {
+  setDisplayTimeZone(null);
   cleanup();
   recordMutate.mockReset();
   recordHook = { mutate: recordMutate, isPending: false };
@@ -56,9 +60,7 @@ describe("ManualAttendance", () => {
     sevadarsHook = { data: { items: [sevadar] }, isFetching: false };
     recordMutate.mockImplementation((_body, options) => options.onSuccess());
 
-    render(
-      <ManualAttendance centreId="centre-1" timeZone="Australia/Melbourne" />,
-    );
+    render(<ManualAttendance centreId="centre-1" />);
 
     await user.type(
       screen.getByRole("textbox", { name: "Search sevadar" }),
@@ -98,9 +100,7 @@ describe("ManualAttendance", () => {
 
   it("explains the missing sevadar before attempting a write", async () => {
     const user = userEvent.setup({ delay: null });
-    render(
-      <ManualAttendance centreId="centre-1" timeZone="Australia/Melbourne" />,
-    );
+    render(<ManualAttendance centreId="centre-1" />);
 
     await user.click(
       screen.getByRole("button", { name: "Add Manual Attendance" }),

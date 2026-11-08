@@ -66,7 +66,7 @@ export default function NewRotationPage() {
   const [step, setStep] = React.useState(0);
   const [categoryId, setCategoryId] = React.useState("");
   const [year, setYear] = React.useState<number | null>(null);
-  const defaultYear = Number(getTodayIsoDate(centre?.timezone).slice(0, 4));
+  const defaultYear = Number(getTodayIsoDate().slice(0, 4));
   const selectedYear = year ?? defaultYear;
   const [cycle, setCycle] = React.useState<{ id: string; name: string } | null>(
     null,

@@ -541,7 +541,7 @@ export default function IdCardsPage() {
                       )}
                     </td>
                     <td className="faint" style={{ fontSize: 13 }}>
-                      {formatDisplayDate(c.issued_at.slice(0, 10)) ?? "—"}
+                      {formatDisplayDate(c.issued_at) ?? "—"}
                     </td>
                     <td>
                       <Badge kind={statusKind(c.status)}>{c.status}</Badge>

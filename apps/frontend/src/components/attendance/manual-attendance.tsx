@@ -73,13 +73,7 @@ function Detail({
   );
 }
 
-export function ManualAttendance({
-  centreId,
-  timeZone,
-}: {
-  centreId: string | null;
-  timeZone?: string;
-}) {
+export function ManualAttendance({ centreId }: { centreId: string | null }) {
   const [search, setSearch] = React.useState("");
   const [selected, setSelected] = React.useState<Sevadar | null>(null);
   const [inDate, setInDate] = React.useState("");
@@ -88,7 +82,7 @@ export function ManualAttendance({
   const [outTime, setOutTime] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
-  const today = getTodayIsoDate(timeZone);
+  const today = getTodayIsoDate();
   const trimmed = search.trim();
   const { data, isFetching } = useSevadars({
     centreId,

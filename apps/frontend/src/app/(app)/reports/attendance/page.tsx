@@ -19,7 +19,7 @@ import {
   useSevadarAttendanceReport,
 } from "@/lib/attendance-report-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { formatDisplayDate } from "@/lib/utils";
+import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
 
 const WEEKDAYS = [
   { value: "", label: "Any day" },
@@ -33,13 +33,7 @@ const WEEKDAYS = [
 ] as const;
 
 function firstOfMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-}
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${getTodayIsoDate().slice(0, 8)}01`;
 }
 
 export default function SevadarAttendanceReportPage() {
@@ -50,7 +44,7 @@ export default function SevadarAttendanceReportPage() {
 
   const [search, setSearch] = React.useState("");
   const [dateFrom, setDateFrom] = React.useState(firstOfMonth);
-  const [dateTo, setDateTo] = React.useState(todayIso);
+  const [dateTo, setDateTo] = React.useState(() => getTodayIsoDate());
   const [year, setYear] = React.useState("");
   const [quarter, setQuarter] = React.useState("");
   const [weekday, setWeekday] = React.useState("");
@@ -93,7 +87,7 @@ export default function SevadarAttendanceReportPage() {
   function clearAllFilters() {
     setSearch("");
     setDateFrom(firstOfMonth());
-    setDateTo(todayIso());
+    setDateTo(getTodayIsoDate());
     setYear("");
     setQuarter("");
     setWeekday("");

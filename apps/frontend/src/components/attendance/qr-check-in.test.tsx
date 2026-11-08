@@ -1,10 +1,11 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AttendanceRecord,
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
+import { setDisplayTimeZone } from "@/lib/utils";
 import { QrCheckIn } from "./qr-check-in";
 
 const previewMutate = vi.fn();
@@ -79,8 +80,11 @@ async function waitForPreviewResolution() {
   await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
 }
 
+beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
+
 afterEach(() => {
   cleanup();
+  setDisplayTimeZone(null);
   previewMutate.mockReset();
   checkInMutate.mockReset();
   checkOutMutate.mockReset();
@@ -212,6 +216,21 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("img", { name: "Sevadar photo" })).toHaveClass(
       "qr-check-in-person-photo",
     );
+  });
+
+  it("shows the check-in time in the database centre zone", async () => {
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        attendance_started_at: "2026-09-10T03:00:00Z",
+        centre_timezone: "Australia/Perth",
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    expect(screen.getByText(/Checked in at 01:00 pm/)).toBeVisible();
   });
 
   it("posts checkout for an open attendance session and shows the result", async () => {

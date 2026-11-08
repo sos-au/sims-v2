@@ -362,7 +362,7 @@ function AddSevadarForm({
 
   const age =
     form.birth_year != null
-      ? Number(getTodayIsoDate(centre?.timezone).slice(0, 4)) - form.birth_year
+      ? Number(getTodayIsoDate().slice(0, 4)) - form.birth_year
       : null;
   const isUnder14 = age != null && age < 14;
   const parentRequired = isUnder14 && form.status === "Active";
@@ -668,7 +668,6 @@ function AddSevadarForm({
               style={inputStyle}
               value={form.birth_year}
               onChange={(birthYear) => set("birth_year", birthYear)}
-              timeZone={centre?.timezone}
             />
           </Field>
         </div>

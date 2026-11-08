@@ -4,6 +4,7 @@
  * rules the page relies on are unit tested on their own.
  */
 import type { BadgeKind } from "@/components/primitives";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 import type {
   TourEoiAreaCoverage,
   TourEoiExistingSeva,
@@ -30,7 +31,6 @@ export interface TourEoiOption {
 export const ATTENDANCE_MAX = 1000;
 /** EOI centre fallbacks until the API names the centre. */
 export const DEFAULT_CENTRE_NAME = "Melbourne";
-export const DEFAULT_TIME_ZONE = "Australia/Melbourne";
 
 export const MATCH_META: Record<
   string,
@@ -157,59 +157,16 @@ export function parseUtc(iso: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-function centreFormatter(
-  timeZone: string | null | undefined,
-  withTime: boolean,
-): Intl.DateTimeFormat {
-  const zone = timeZone || DEFAULT_TIME_ZONE;
-  const key = `${zone}|${withTime ? "datetime" : "date"}`;
-  let formatter = formatters.get(key);
-  if (!formatter) {
-    const options: Intl.DateTimeFormatOptions = withTime
-      ? {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          timeZoneName: "short",
-        }
-      : { day: "numeric", month: "short", year: "numeric" };
-    try {
-      formatter = new Intl.DateTimeFormat("en-AU", {
-        ...options,
-        timeZone: zone,
-      });
-    } catch {
-      // An unknown zone name: fall back to the EOI centre default.
-      formatter = new Intl.DateTimeFormat("en-AU", {
-        ...options,
-        timeZone: DEFAULT_TIME_ZONE,
-      });
-    }
-    formatters.set(key, formatter);
-  }
-  return formatter;
+/** Date and time in the database centre zone, in the shared written-month format. */
+export function formatCentreDateTime(iso: string | null | undefined): string {
+  const d = parseUtc(iso);
+  return d ? (formatDisplayDateTime(d.toISOString()) ?? "—") : "—";
 }
 
-/** Wall-clock date and time at the EOI centre, regardless of the viewer's zone. */
-export function formatCentreDateTime(
-  iso: string | null | undefined,
-  timeZone?: string | null,
-): string {
+/** Calendar date in the database centre zone. */
+export function formatCentreDate(iso: string | null | undefined): string {
   const d = parseUtc(iso);
-  return d ? centreFormatter(timeZone, true).format(d) : "—";
-}
-
-/** Calendar date at the EOI centre. */
-export function formatCentreDate(
-  iso: string | null | undefined,
-  timeZone?: string | null,
-): string {
-  const d = parseUtc(iso);
-  return d ? centreFormatter(timeZone, false).format(d) : "—";
+  return d ? (formatDisplayDate(d.toISOString()) ?? "—") : "—";
 }
 
 /** tour-eoi stamps updated_at a few microseconds after submitted_at on every new

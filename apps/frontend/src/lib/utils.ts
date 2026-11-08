@@ -8,6 +8,25 @@ const ISO_DATETIME_WITHOUT_ZONE =
 
 type DateValue = string | null | undefined;
 
+let displayTimeZone: string | null = null;
+let warnedMissingZone = false;
+
+/** Set once from the current user's database centre zone; null clears it. */
+export function setDisplayTimeZone(zone: string | null | undefined): void {
+  displayTimeZone = zone || null;
+  if (displayTimeZone) warnedMissingZone = false;
+}
+
+/** Database centre zone. Falls back to UTC (never the browser zone) and warns once. */
+export function getDisplayTimeZone(): string {
+  if (displayTimeZone) return displayTimeZone;
+  if (!warnedMissingZone) {
+    warnedMissingZone = true;
+    console.warn("Display time zone is not set; showing times in UTC.");
+  }
+  return "UTC";
+}
+
 function hasValidCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return false;
@@ -44,6 +63,7 @@ function parseDateValue(
 }
 
 function dateTimeParts(value: Date, timeZone?: string): Record<string, number> {
+  const zone = timeZone || getDisplayTimeZone();
   const options: Intl.DateTimeFormatOptions = {
     year: "numeric",
     month: "2-digit",
@@ -57,10 +77,13 @@ function dateTimeParts(value: Date, timeZone?: string): Record<string, number> {
   try {
     parts = new Intl.DateTimeFormat("en-AU", {
       ...options,
-      ...(timeZone ? { timeZone } : {}),
+      timeZone: zone,
     }).formatToParts(value);
   } catch {
-    parts = new Intl.DateTimeFormat("en-AU", options).formatToParts(value);
+    parts = new Intl.DateTimeFormat("en-AU", {
+      ...options,
+      timeZone: "UTC",
+    }).formatToParts(value);
   }
   return Object.fromEntries(
     parts
@@ -124,14 +147,14 @@ function formatDateValue(
 
   const options = {
     ...formatOptions,
-    ...(parsed.dateOnly ? { timeZone: "UTC" } : timeZone ? { timeZone } : {}),
+    timeZone: parsed.dateOnly ? "UTC" : timeZone || getDisplayTimeZone(),
   };
   try {
     return new Intl.DateTimeFormat(DISPLAY_LOCALE, options).format(parsed.date);
   } catch {
     return new Intl.DateTimeFormat(DISPLAY_LOCALE, {
       ...options,
-      timeZone: undefined,
+      timeZone: "UTC",
     }).format(parsed.date);
   }
 }

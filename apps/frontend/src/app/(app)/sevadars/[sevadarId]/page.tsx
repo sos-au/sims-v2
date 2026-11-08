@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
-import { useCentre } from "@/components/centre-context";
+import { useCentre, useDisplayTimeZone } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -240,9 +240,6 @@ export default function SevadarProfilePage() {
     Boolean(s.centre_id) && s.profile_kind !== "HOSTED_GUEST";
   const visibleTabs = TABS.filter((t) => t !== "Placements" || showPlacements);
   const centreName = s.centre_name ?? "";
-  const displayTimeZone =
-    centres.find((item) => item.id === s.centre_id)?.timezone ??
-    centre?.timezone;
   const name = fullName(s.first_name, s.last_name);
   const canExportProfile = canInCentre("sevadar.profile.export", s.centre_id);
   const canWrite = canInCentre("sevadar.write", s.centre_id);
@@ -480,7 +477,6 @@ export default function SevadarProfilePage() {
           <Overview
             s={s}
             centreName={centreName}
-            timeZone={displayTimeZone}
             onGoPlacements={() => setTab("Placements")}
           />
         )}
@@ -493,9 +489,7 @@ export default function SevadarProfilePage() {
             canWrite={canWrite}
           />
         )}
-        {tab === "Seva history" && (
-          <SevaHistory sevadarId={s.id} timeZone={displayTimeZone} />
-        )}
+        {tab === "Seva history" && <SevaHistory sevadarId={s.id} />}
         {tab === "Placements" && showPlacements && s.centre_id && (
           <PlacementsSection
             sevadarId={s.id}
@@ -504,11 +498,7 @@ export default function SevadarProfilePage() {
           />
         )}
         {tab === "Attendance" && s.centre_id && (
-          <Attendance
-            sevadarId={s.id}
-            centreId={s.centre_id}
-            timeZone={displayTimeZone}
-          />
+          <Attendance sevadarId={s.id} centreId={s.centre_id} />
         )}
         {tab === "Documents" && (
           <Documents
@@ -663,16 +653,14 @@ function contactPreferenceLabel(value: string | null | undefined): string {
 function Overview({
   s,
   centreName,
-  timeZone,
   onGoPlacements,
 }: {
   s: SevadarDetail;
   centreName: string;
-  timeZone?: string;
   onGoPlacements: () => void;
 }) {
   const age = s.birth_year
-    ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
+    ? Number(getTodayIsoDate().slice(0, 4)) - s.birth_year
     : null;
   return (
     <div className="sevadar-profile-grid">
@@ -736,7 +724,7 @@ function Overview({
             value={
               s.induction_completed
                 ? s.induction_completed_at
-                  ? `Yes · ${formatDisplayDate(s.induction_completed_at, timeZone) ?? "—"}`
+                  ? `Yes · ${formatDisplayDate(s.induction_completed_at) ?? "—"}`
                   : "Yes"
                 : "No"
             }
@@ -1366,7 +1354,6 @@ const GAP_TOLERANCE_MS = 60 * 24 * 3600 * 1000; // ignore gaps under ~2 months (
  */
 function computeGaps(
   history: SevaRecord[],
-  timeZone?: string,
 ): Map<SevaRecord, { from: Date; to: Date }> {
   const dated = history.filter((h) => h.start_date);
   const asc = [...dated].sort(
@@ -1374,7 +1361,7 @@ function computeGaps(
       new Date(`${a.start_date}T00:00:00Z`).getTime() -
       new Date(`${b.start_date}T00:00:00Z`).getTime(),
   );
-  const now = new Date(`${getTodayIsoDate(timeZone)}T00:00:00Z`);
+  const now = new Date(`${getTodayIsoDate()}T00:00:00Z`);
   const gaps = new Map<SevaRecord, { from: Date; to: Date }>();
   let coverageEnd: Date | null = null;
   for (const e of asc) {
@@ -1397,20 +1384,14 @@ function computeGaps(
  * Finish + Edit; closed/past entries get Edit. Add/Edit/Finish open dialogs
  * that mutate and invalidate, refreshing both this list and the profile.
  */
-function SevaHistory({
-  sevadarId,
-  timeZone,
-}: {
-  sevadarId: string;
-  timeZone?: string;
-}) {
+function SevaHistory({ sevadarId }: { sevadarId: string }) {
   const { data: list, isLoading } = useSevaList(sevadarId);
   const [addOpen, setAddOpen] = React.useState(false);
   const [editSeva, setEditSeva] = React.useState<SevaRecord | null>(null);
   const [finishSeva, setFinishSeva] = React.useState<SevaRecord | null>(null);
 
   const history = list ?? [];
-  const gaps = computeGaps(history, timeZone);
+  const gaps = computeGaps(history);
 
   const addButton = (
     <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
@@ -1577,21 +1558,18 @@ function SevaHistory({
         open={addOpen}
         onOpenChange={setAddOpen}
         sevadarId={sevadarId}
-        timeZone={timeZone}
       />
       <SevaDialog
         open={!!editSeva}
         onOpenChange={(v) => !v && setEditSeva(null)}
         sevadarId={sevadarId}
         seva={editSeva}
-        timeZone={timeZone}
       />
       <FinishSevaDialog
         open={!!finishSeva}
         onOpenChange={(v) => !v && setFinishSeva(null)}
         sevadarId={sevadarId}
         seva={finishSeva}
-        timeZone={timeZone}
       />
     </Section>
   );
@@ -1648,7 +1626,7 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
 
 function toAttendanceInputParts(
   value: string | null | undefined,
-  timeZone?: string,
+  timeZone: string,
 ): { date: string; time: string } {
   if (!value) return { date: "", time: "12:00" };
   const normalised = value.includes("T") ? value : `${value}T00:00:00`;
@@ -1663,7 +1641,7 @@ function toAttendanceInputParts(
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   }).formatToParts(parsed);
   const read = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
@@ -1676,18 +1654,21 @@ function toAttendanceInputParts(
 function AttendanceRow({
   record,
   sevadarId,
-  timeZone,
   canVoid,
   canCorrect,
 }: {
   record: AttendanceRecord;
   sevadarId: string;
-  timeZone?: string;
   canVoid: boolean;
   canCorrect: boolean;
 }) {
   const voidMutation = useVoidAttendance(sevadarId);
   const correctMutation = useCorrectAttendance(sevadarId);
+  // The server reads a corrected time in the zone of the centre that recorded
+  // the attendance (attendance.py correct_attendance). The record does not name
+  // that centre, so the database centre zone is used, which is the same zone in
+  // a single-state deployment.
+  const timeZone = useDisplayTimeZone();
   const [mode, setMode] = React.useState<"none" | "void" | "correct">("none");
   const [reason, setReason] = React.useState("");
   const startParts = React.useMemo(
@@ -1786,12 +1767,12 @@ function AttendanceRow({
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
-            {formatDisplayDate(record.start_time, timeZone) ?? "—"}
+            {formatDisplayDate(record.start_time) ?? "—"}
           </div>
           <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-            {formatDisplayTime(record.start_time, timeZone) ?? ""}
+            {formatDisplayTime(record.start_time) ?? ""}
             {record.end_time
-              ? ` – ${formatDisplayTime(record.end_time, timeZone) ?? ""}`
+              ? ` – ${formatDisplayTime(record.end_time) ?? ""}`
               : ""}
             {dur ? ` · ${dur}` : ""}
             {record.seva_area ? ` · ${record.seva_area}` : ""}
@@ -1958,17 +1939,15 @@ function AttendanceRow({
 function Attendance({
   sevadarId,
   centreId,
-  timeZone,
 }: {
   sevadarId: string;
   centreId: string;
-  timeZone?: string;
 }) {
   const { canInCentre } = useCurrentUser();
   const [preset, setPreset] = React.useState<Preset>("all");
   const [customFrom, setCustomFrom] = React.useState("");
   const [customTo, setCustomTo] = React.useState("");
-  const { from, to } = presetRange(preset, customFrom, customTo, timeZone);
+  const { from, to } = presetRange(preset, customFrom, customTo);
   // A backwards custom range would ask the API for an empty window; hold the
   // last result instead of flashing "no attendance" while the operator types.
   const invalidRange =
@@ -2054,7 +2033,7 @@ function Attendance({
           label="Last attended"
           value={
             summary?.last_attended
-              ? (formatDisplayDate(summary.last_attended, timeZone) ?? "—")
+              ? (formatDisplayDate(summary.last_attended) ?? "—")
               : "—"
           }
         />
@@ -2080,7 +2059,6 @@ function Attendance({
               key={a.id}
               record={a}
               sevadarId={sevadarId}
-              timeZone={timeZone}
               canVoid={canVoid}
               canCorrect={canCorrect}
             />

@@ -362,12 +362,9 @@ function EditSevadarForm({
     (familySearchInput.trim() !== familySearch || familyLookupFetching);
   const familySelectDisabled = !!familyLookupError || familyLookupPending;
 
-  const displayTimeZone =
-    centres.find((item) => item.id === s.centre_id)?.timezone ??
-    centre?.timezone;
   const age =
     form.birth_year != null
-      ? Number(getTodayIsoDate(displayTimeZone).slice(0, 4)) - form.birth_year
+      ? Number(getTodayIsoDate().slice(0, 4)) - form.birth_year
       : null;
   const isUnder14 = age != null && age < 14;
   // Joining the waitlist converts a sevadar with no active seva to Pipeline,
@@ -651,7 +648,6 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.birth_year}
               onChange={(birthYear) => set("birth_year", birthYear)}
-              timeZone={displayTimeZone}
             />
           </Field>
           <Field label="Household suburb">

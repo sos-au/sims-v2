@@ -599,10 +599,7 @@ export default function WaitlistPage() {
                   </td>
                   <td style={{ color: "var(--ink-soft)" }}>
                     {w.original_waitlisted_at
-                      ? (formatDisplayDate(
-                          w.original_waitlisted_at,
-                          centre?.timezone,
-                        ) ?? "—")
+                      ? (formatDisplayDate(w.original_waitlisted_at) ?? "—")
                       : "—"}
                   </td>
                   <td>
