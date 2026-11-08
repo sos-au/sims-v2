@@ -8,6 +8,7 @@ from datetime import datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, text
+from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
 from app.core.sql import cast_text_expr, concat_expr
@@ -84,6 +85,13 @@ EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
 # id_card.issue needs a signed-in user; seeds have none, so their ISSUED event is the record.
 AUDITED_SOURCES = frozenset({IdCardEventSource.API, IdCardEventSource.UI})
 REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED})
+# The events that make a replacement card; the new row's copy has no from_status.
+CREATING_EVENTS = (IdCardEventType.QR_RESET.value, IdCardEventType.NEW_CARD_ISSUED.value)
+RESET_REPRINT_REASONS: dict[str, tuple[ReprintReason, str]] = {
+    "CARD_DAMAGED_RETURNED": (ReprintReason.DAMAGED, "Card damaged and returned"),
+    "CARD_LOST": (ReprintReason.OTHER, "Card lost"),
+}
+EVENT_REASON_LIMIT = 500
 
 
 def action_for_status(to_status: IdCardStatus) -> str:
@@ -100,12 +108,86 @@ def _status(value: IdCardStatus | str) -> IdCardStatus:
 class PrintFacts:
     download_formats: dict[str, PrintFormat]
     printed_sevadars: set[str]
+    auto_reprints: dict[str, tuple[ReprintReason, str]]
+
+
+def _reason_from_creation(
+    event_type: str, reason_code: str | None, reason: str | None
+) -> tuple[ReprintReason, str] | None:
+    typed = (reason or "").strip()
+    if event_type == IdCardEventType.QR_RESET.value:
+        if reason_code in RESET_REPRINT_REASONS:
+            return RESET_REPRINT_REASONS[reason_code]
+        return (ReprintReason.OTHER, typed[:EVENT_REASON_LIMIT]) if typed else None
+    text_reason = f"New card issued: {typed}" if typed else "New card issued"
+    return ReprintReason.OTHER, text_reason[:EVENT_REASON_LIMIT]
+
+
+def auto_reprint_reasons(
+    db: Session, cards: Sequence[IdCard]
+) -> dict[str, tuple[ReprintReason, str]]:
+    """The reason a card made by a QR reset or Issue new card carries into its first print.
+
+    The caller decides whether that print is a reprint; a card that was printed itself
+    gets no automatic reason, so its later prints need one from the operator.
+    """
+    card_ids = [card.id for card in cards]
+    if not card_ids:
+        return {}
+    printed = set(
+        db.exec(
+            select(IdCardEvent.id_card_id)
+            .where(
+                col(IdCardEvent.id_card_id).in_(card_ids),
+                col(IdCardEvent.event_type).in_(PRINT_EVENT_TYPES),
+            )
+            .distinct()
+            .limit(len(card_ids))
+        ).all()
+    )
+    # sqlmodel.select types at most four columns.
+    oldest = (
+        sa_select(
+            IdCardEvent.id_card_id.label("card_id"),
+            IdCardEvent.event_type.label("event_type"),
+            IdCardEvent.reason_code.label("reason_code"),
+            IdCardEvent.reason.label("reason"),
+            IdCardEvent.from_status.label("from_status"),
+            func.row_number()
+            .over(
+                partition_by=IdCardEvent.id_card_id,
+                order_by=(
+                    col(IdCardEvent.occurred_at).asc(),
+                    col(IdCardEvent.created_at).asc(),
+                    col(IdCardEvent.id).asc(),
+                ),
+            )
+            .label("position"),
+        )
+        .where(col(IdCardEvent.id_card_id).in_(card_ids))
+        .subquery()
+    )
+    created = db.exec(
+        select(oldest.c.card_id, oldest.c.event_type, oldest.c.reason_code, oldest.c.reason)
+        .where(
+            oldest.c.position == 1,
+            oldest.c.event_type.in_(CREATING_EVENTS),
+            oldest.c.from_status.is_(None),
+        )
+        .limit(len(card_ids))
+    ).all()
+    reasons: dict[str, tuple[ReprintReason, str]] = {}
+    for card_id, event_type, reason_code, reason in created:
+        found = _reason_from_creation(str(event_type), reason_code, reason)
+        if card_id not in printed and found is not None:
+            reasons[card_id] = found
+    return reasons
 
 
 def print_facts_for(db: Session, cards: Sequence[IdCard]) -> PrintFacts:
     """Batched form of _downloaded_format and _previous_print: two queries for any page."""
     if not cards:
-        return PrintFacts({}, set())
+        return PrintFacts({}, set(), {})
     card_ids = [card.id for card in cards]
     sevadar_ids = list({card.sevadar_id for card in cards})
     # A download counts until a print event on the card is at or after it.
@@ -155,7 +237,7 @@ def print_facts_for(db: Session, cards: Sequence[IdCard]) -> PrintFacts:
         .distinct()
         .limit(len(sevadar_ids))
     ).all()
-    return PrintFacts(formats, set(printed))
+    return PrintFacts(formats, set(printed), auto_reprint_reasons(db, cards))
 
 
 def _to_read(
@@ -191,6 +273,9 @@ def _to_read(
         ).get(card.sevadar_id)
     if print_facts is None:
         print_facts = print_facts_for(db, [card])
+    live = _status(card.status) in LIVE_ID_CARD_STATUSES
+    printed_before = card.sevadar_id in print_facts.printed_sevadars
+    auto_reprint = print_facts.auto_reprints.get(card.id) if live and printed_before else None
     buttons = card_buttons(db, card, CardSubject(first_name, last_name, card_id))
     reinstate_blocked = issue_blocked = None
     if buttons is not None:
@@ -225,12 +310,9 @@ def _to_read(
         can_issue_new=buttons is not None and buttons.issue_new is None,
         reinstate_blocked_reason=reinstate_blocked,
         issue_new_blocked_reason=issue_blocked,
-        download_format=(
-            print_facts.download_formats.get(card.id)
-            if _status(card.status) in LIVE_ID_CARD_STATUSES
-            else None
-        ),
-        printed_before=card.sevadar_id in print_facts.printed_sevadars,
+        download_format=print_facts.download_formats.get(card.id) if live else None,
+        printed_before=printed_before,
+        auto_reprint_reason=auto_reprint[1] if auto_reprint else None,
     )
 
 
@@ -548,7 +630,8 @@ def _print_plan(db: Session, *, card: IdCard, body: IdCardTransition) -> _PrintP
         return _PrintPlan(
             old_status, print_format, None, IdCardEventType.MARKED_PRINTED, None, reason
         )
-    reason_code, reason = _reprint_reason(body, subject)
+    auto = auto_reprint_reasons(db, [card]).get(card.id)
+    reason_code, reason = (auto[0].value, auto[1]) if auto else _reprint_reason(body, subject)
     return _PrintPlan(
         old_status, print_format, previous, IdCardEventType.REPRINTED, reason_code, reason
     )

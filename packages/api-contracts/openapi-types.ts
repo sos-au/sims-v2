@@ -5850,6 +5850,8 @@ export interface components {
         };
         /** IdCardDetail */
         IdCardDetail: {
+            /** Auto Reprint Reason */
+            auto_reprint_reason?: string | null;
             /**
              * Can Issue New
              * @default false
@@ -5963,6 +5965,8 @@ export interface components {
         };
         /** IdCardRead */
         IdCardRead: {
+            /** Auto Reprint Reason */
+            auto_reprint_reason?: string | null;
             /**
              * Can Issue New
              * @default false

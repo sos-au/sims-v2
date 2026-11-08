@@ -517,3 +517,133 @@ def test_reprint_other_puts_the_typed_reason_in_the_audit_row(
         )
     ).all()
     assert [row.reason for row in rows][-1] == "Ink smudged"
+
+
+def _reset_card(authz_client, sevadar_id: str, code: str, reason: str | None = None) -> str:
+    body = {"reason_code": code, **({"reason": reason} if reason else {})}
+    res = authz_client.post(f"/api/v1/sevadars/{sevadar_id}/qr-code/regenerate", json=body)
+    assert res.status_code == 200, res.text
+    cards = authz_client.get(API, params={"sevadar_id": sevadar_id}).json()["items"]
+    return next(card["id"] for card in cards if card["status"] == "DRAFT")
+
+
+def _printed_card_with_code(session: Session, centre: Centre, first_name: str, v1_id: int):
+    sevadar, card = make_sevadar_with_card(
+        session, centre, first_name=first_name, simsv1_sevadar_id=v1_id
+    )
+    _with_qr(session, card, f"qr-{first_name.lower()}")
+    v1_print(session, card)
+    return sevadar, card
+
+
+@pytest.mark.parametrize(
+    ("reset_code", "typed", "expected"),
+    [
+        ("CARD_DAMAGED_RETURNED", None, ("DAMAGED", "Card damaged and returned")),
+        ("CARD_LOST", None, ("OTHER", "Card lost")),
+        ("OTHER", "Chewed by the dog", ("OTHER", "Chewed by the dog")),
+    ],
+)
+def test_first_print_after_reset_records_the_reset_reason(
+    authz_client, session: Session, reset_code: str, typed: str | None, expected: tuple[str, str]
+) -> None:
+    centre = _signed_in(authz_client, session, f"PRR{reset_code[:3]}")
+    sevadar, _ = _printed_card_with_code(session, centre, "Reset", 5201)
+    new_id = _reset_card(authz_client, sevadar.id, reset_code, typed)
+    assert authz_client.get(f"{API}/{new_id}").json()["auto_reprint_reason"] == expected[1]
+
+    res = _mark(authz_client, new_id, print_format="PDF")
+
+    assert res.status_code == 200, res.text
+    [ev] = _print_events(session, new_id)
+    assert ev.event_type == "REPRINTED"
+    assert (ev.reason_code, ev.reason, ev.same_qr_code) == (*expected, False)
+    assert authz_client.get(f"{API}/{new_id}").json()["auto_reprint_reason"] is None
+
+
+def test_first_print_after_issue_new_records_the_new_card_reason(
+    authz_client, session: Session
+) -> None:
+    centre = _signed_in(authz_client, session, "PRNI")
+    _, card = _printed_card_with_code(session, centre, "Issued", 5202)
+    revoke = {"to_status": "REVOKED", "reason": "Lost at the gate"}
+    assert authz_client.post(f"{API}/{card.id}/transition", json=revoke).status_code == 200
+    issued = authz_client.post(f"{API}/{card.id}/issue-new", json={"reason": "Sevadar asked"})
+    new_id = issued.json()["id"]
+    assert issued.json()["auto_reprint_reason"] == "New card issued: Sevadar asked"
+
+    res = _mark(authz_client, new_id, print_format="BADGY")
+
+    assert res.status_code == 200, res.text
+    [ev] = _print_events(session, new_id)
+    assert (ev.event_type, ev.reason_code, ev.reason) == (
+        "REPRINTED",
+        "OTHER",
+        "New card issued: Sevadar asked",
+    )
+    history = authz_client.get(f"{API}/history", params={"sevadar_id": card.sevadar_id}).json()
+    reprint = next(item for item in history["items"] if item["event_type"] == "REPRINTED")
+    assert (reprint["reason_code"], reprint["reason"]) == (
+        "OTHER",
+        "New card issued: Sevadar asked",
+    )
+    assert history["counts"]["reprinted"] == 1
+
+
+def test_later_print_of_a_reset_card_needs_a_reason(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRRL")
+    sevadar, _ = _printed_card_with_code(session, centre, "Later", 5203)
+    new_id = _reset_card(authz_client, sevadar.id, "CARD_LOST")
+    assert _mark(authz_client, new_id, print_format="PDF").status_code == 200
+
+    again = _mark(authz_client, new_id, print_format="PDF")
+
+    assert again.status_code == 422, again.text
+    assert "this is a reprint and needs a reason" in again.json()["detail"]
+
+
+def test_never_printed_sevadar_gets_a_plain_first_print_after_reset(
+    authz_client, session: Session
+) -> None:
+    centre = _signed_in(authz_client, session, "PRRF")
+    sevadar, card = make_sevadar_with_card(session, centre, first_name="Fresh")
+    _with_qr(session, card)
+    new_id = _reset_card(authz_client, sevadar.id, "CARD_LOST")
+    assert authz_client.get(f"{API}/{new_id}").json()["auto_reprint_reason"] is None
+
+    res = _mark(authz_client, new_id, print_format="PDF")
+
+    assert res.status_code == 200, res.text
+    [ev] = _print_events(session, new_id)
+    assert (ev.event_type, ev.reason_code, ev.reason) == ("MARKED_PRINTED", None, None)
+
+
+def test_bulk_reason_applies_only_to_reprints_without_an_automatic_reason(
+    authz_client, session: Session
+) -> None:
+    centre = _signed_in(authz_client, session, "PRRB")
+    reset_sevadar, _ = _printed_card_with_code(session, centre, "Auto", 5204)
+    auto_id = _reset_card(authz_client, reset_sevadar.id, "CARD_LOST")
+    _, again = _printed_card_with_code(session, centre, "Again", 5205)
+    _, first = make_sevadar_with_card(session, centre, first_name="First", simsv1_sevadar_id=5206)
+    ids = [auto_id, again.id, first.id]
+
+    refused = _bulk_mark(authz_client, ids, print_format="PDF")
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == (
+        "Mark printed cannot be completed for 1 of the 3 selected cards. "
+        f"{_label(session, again)}: reprint needs a reason. "
+        "No cards were changed. Choose Damaged or Other as the reprint reason. Then try again."
+    )
+
+    res = _bulk_mark(authz_client, ids, print_format="PDF", reprint_reason_code="DAMAGED")
+
+    assert res.status_code == 200, res.text
+    newest = {card_id: _print_events(session, card_id)[0] for card_id in ids}
+    reasons = {key: (ev.event_type, ev.reason_code, ev.reason) for key, ev in newest.items()}
+    assert reasons == {
+        auto_id: ("REPRINTED", "OTHER", "Card lost"),
+        again.id: ("REPRINTED", "DAMAGED", "Damaged"),
+        first.id: ("MARKED_PRINTED", None, None),
+    }

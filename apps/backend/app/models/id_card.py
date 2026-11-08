@@ -251,6 +251,9 @@ class IdCardRead(SQLModel):
     issue_new_blocked_reason: Optional[str] = None
     download_format: Optional[PrintFormat] = None
     printed_before: bool = False
+    # The reprint reason SIMS records itself for the first print of a card made by a
+    # QR reset or Issue new card; None when the operator must give one.
+    auto_reprint_reason: Optional[str] = None
 
 
 class IdCardDetail(IdCardRead):

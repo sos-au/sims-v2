@@ -6935,6 +6935,17 @@
       },
       "IdCardDetail": {
         "properties": {
+          "auto_reprint_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reprint Reason"
+          },
           "can_issue_new": {
             "default": false,
             "title": "Can Issue New",
@@ -7312,6 +7323,17 @@
       },
       "IdCardRead": {
         "properties": {
+          "auto_reprint_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reprint Reason"
+          },
           "can_issue_new": {
             "default": false,
             "title": "Can Issue New",
