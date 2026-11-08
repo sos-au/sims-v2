@@ -53,6 +53,7 @@ from app.core.time import as_utc, centre_timezone, centre_today, utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import GuestHandoffExportResponse
+from app.models.id_card import IdCardEventSource
 from app.models.operational_placement import (
     PlacementCentreOption,
     PlacementCreate,
@@ -101,6 +102,7 @@ from app.services.files import (
     soft_delete_file,
 )
 from app.services.files import photo_url as _photo_url
+from app.services.id_cards import create_initial_card
 from app.services.identifiers import (
     allocate_human_reference_for_request,
     current_human_references,
@@ -1581,6 +1583,13 @@ def create_sevadar(
         created_by=current_user.id,
     )
     assign_card_id_for_request(db, sevadar=sd)
+    create_initial_card(
+        db,
+        sevadar=sd,
+        centre_id=centre_id,
+        actor_id=current_user.id,
+        source=IdCardEventSource.API,
+    )
     audit_service.record_registered(
         db,
         action="sevadar.create",
@@ -2880,6 +2889,13 @@ def register_sevadar(
         created_by=current_user.id,
     )
     assign_card_id_for_request(db, sevadar=sd)
+    create_initial_card(
+        db,
+        sevadar=sd,
+        centre_id=sangat_centre_id,
+        actor_id=current_user.id,
+        source=IdCardEventSource.API,
+    )
     db.refresh(sd)
 
     if body.duplicate_action in {"USE_EXISTING", "CREATE_SEPARATE"} and duplicate_candidates:

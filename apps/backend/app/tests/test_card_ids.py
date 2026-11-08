@@ -128,10 +128,10 @@ def test_register_sevadar_sets_card_id(authz_client, session: Session) -> None:
 
 
 def test_pipeline_record_gets_reference_and_card_id(session: Session) -> None:
-    centre = _centre(session, "MEL", "VIC")
+    user, centre = _user_with_codes(session, "maker", {"sevadar.read", "sevadar.write"})
     _database_centre(session, centre)
     sangat = _person(session, centre)
-    sevadar = create_pipeline_for_sangat(session, sangat.id, centre.id, 1990, "Nurse", "actor")
+    sevadar = create_pipeline_for_sangat(session, sangat.id, centre.id, 1990, "Nurse", user.id)
     refs = current_human_references(session, entity_type="sevadar", entity_uuids=[sevadar.id])
     assert refs[sevadar.id].startswith("SVD-MEL-")
     assert sevadar.card_id == "3" + refs[sevadar.id].rsplit("-", 1)[1]

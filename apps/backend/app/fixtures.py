@@ -23,6 +23,7 @@ from app.models.centre import AustralianState, Centre, CentreClassification, Cen
 from app.models.database_centre import DatabaseCentre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
+from app.models.id_card import IdCard, IdCardEventSource
 from app.models.identifier_alias import IdentifierType
 from app.models.qr_credential import (
     QrCredential,
@@ -74,6 +75,7 @@ from app.services.catalogue_codes import (
     generate_certificate_type_code,
     generate_document_type_code,
 )
+from app.services.id_cards import create_initial_card
 from app.services.identifiers import (
     create_external_alias,
     ensure_human_references,
@@ -1712,6 +1714,26 @@ def _assign_fixture_card_ids(session: Session) -> None:
     session.flush()
 
 
+def _create_fixture_cards(session: Session) -> None:
+    has_card = select(IdCard.id).where(IdCard.sevadar_id == Sevadar.id).exists()
+    rows = session.exec(
+        select(Sevadar, Sangat.centre_id)
+        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        .where(col(Sevadar.card_id).is_not(None), ~has_card)
+        .order_by(col(Sevadar.id))
+        .limit(10000)
+    ).all()
+    for sevadar, centre_id in rows:
+        create_initial_card(
+            session,
+            sevadar=sevadar,
+            centre_id=centre_id,
+            actor_id="fixture",
+            source=IdCardEventSource.SYSTEM,
+        )
+    session.flush()
+
+
 def seed_demo_data(session: Session) -> dict[str, int]:
     _assert_fixture_seed_allowed(session)
     operational = _read_demo_operational_fixture()
@@ -1723,6 +1745,7 @@ def seed_demo_data(session: Session) -> dict[str, int]:
     _configure_fixture_database_centre(session)
     ensure_human_references(session, writer_id="fixture")
     _assign_fixture_card_ids(session)
+    _create_fixture_cards(session)
     session.commit()
     return counts
 

@@ -11,10 +11,12 @@ from sqlmodel import Session, select
 
 from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
+from app.models.id_card import IdCardEventSource
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.card_ids import assign_card_id_for_request
+from app.services.id_cards import create_initial_card
 from app.services.identifiers import allocate_human_reference_for_request
 
 
@@ -254,6 +256,13 @@ def create_pipeline_for_sangat(
             created_by=actor_id,
         )
         assign_card_id_for_request(db, sevadar=sevadar)
+        create_initial_card(
+            db,
+            sevadar=sevadar,
+            centre_id=centre_id,
+            actor_id=actor_id,
+            source=IdCardEventSource.API,
+        )
         return sevadar
     if sevadar.status is SevadarStatus.BLOCKED:
         raise BlockedSevadarError("Blocked Sevadar cannot be converted to Pipeline.")

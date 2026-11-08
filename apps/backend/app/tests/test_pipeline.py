@@ -34,6 +34,11 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
         centre_id=centre.id, first_name="Amrita", last_name="Singh", gender=GenderEnum.FEMALE
     )
     session.add(sangat)
+    user = User(username="pipeline-creator", email="pipeline-creator@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
     session.commit()
 
     sevadar = create_pipeline_for_sangat(
@@ -42,7 +47,7 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
         centre.id,
         1990,
         "Engineer",
-        "actor-id",
+        user.id,
     )
 
     stored = session.exec(select(Sevadar).where(Sevadar.id == sevadar.id)).one()

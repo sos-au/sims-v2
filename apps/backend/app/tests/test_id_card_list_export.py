@@ -17,6 +17,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.card_helpers import make_sevadar_with_card
 from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1/id-cards/export"
@@ -77,44 +78,29 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
     authz_client.set_user(user)
 
-    alpha = _make_sevadar(session, centre.id, "=Asha", simsv1_sevadar_id=601)
-    beta = _make_sevadar(session, centre.id, "Beta", simsv1_sevadar_id=602)
-    other_sd = _make_sevadar(session, other.id, "Other", simsv1_sevadar_id=603)
-
-    created_a = authz_client.post(
-        "/api/v1/id-cards",
-        json={
-            "sevadar_id": alpha.id,
-            "comments": "+note",
-        },
+    alpha, alpha_made = make_sevadar_with_card(
+        session, centre, first_name="=Asha", simsv1_sevadar_id=601
     )
-    assert created_a.status_code == 201, created_a.text
-
-    created_b = authz_client.post(
-        "/api/v1/id-cards",
-        json={"sevadar_id": beta.id, "comments": "permanent card"},
+    beta, beta_made = make_sevadar_with_card(
+        session, centre, first_name="Beta", simsv1_sevadar_id=602
     )
-    assert created_b.status_code == 201, created_b.text
-
-    # Issue other-centre card as a second admin so isolation is real.
-    other_admin = _make_user(session, "exp06-other")
-    _assign(session, other_admin, other.id)
-    authz_client.set_user(other_admin)
-    created_o = authz_client.post(
-        "/api/v1/id-cards",
-        json={"sevadar_id": other_sd.id},
-    )
-    assert created_o.status_code == 201, created_o.text
+    other_sd, _ = make_sevadar_with_card(session, other, first_name="Other", simsv1_sevadar_id=603)
+    alpha_made.comments = "+note"
+    beta_made.comments = "permanent card"
+    session.add_all([alpha_made, beta_made])
+    session.commit()
+    created_a_id = alpha_made.id
+    created_b_id = beta_made.id
 
     beta_record = session.get(Sevadar, beta.id)
     assert beta_record is not None
     beta_record.simsv1_sevadar_id = None
     session.add(beta_record)
-    alpha_card = session.get(IdCard, created_a.json()["id"])
+    alpha_card = session.get(IdCard, created_a_id)
     assert alpha_card is not None
     alpha_card.card_code = alpha_card.id
     alpha_card.replaces_id = alpha_card.id
-    beta_card = session.get(IdCard, created_b.json()["id"])
+    beta_card = session.get(IdCard, created_b_id)
     assert beta_card is not None
     beta_card.card_code = "IDC-0123456789ab"
     beta_card.replaces_id = beta_card.id
@@ -188,9 +174,7 @@ def test_export_national_scope_without_filters(authz_client, session: Session) -
         admin = _make_user(session, f"exp06-admin-{centre.code.lower()}")
         _assign(session, admin, centre.id)
         authz_client.set_user(admin)
-        sd = _make_sevadar(session, centre.id, centre.code, simsv1_sevadar_id=701 + i)
-        created = authz_client.post("/api/v1/id-cards", json={"sevadar_id": sd.id})
-        assert created.status_code == 201, created.text
+        make_sevadar_with_card(session, centre, first_name=centre.code, simsv1_sevadar_id=701 + i)
 
     national = _make_user(session, "exp06-national")
     _assign(session, national, None, Role.NATIONAL_ADMIN)

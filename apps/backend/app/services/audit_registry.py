@@ -1573,7 +1573,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         ),
     ),
     CoverageEntry(
-        site="app.services.id_cards:issue_id_card",
+        site="app.services.id_cards:create_initial_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.issue",),
     ),
@@ -1581,11 +1581,6 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.id_cards:transition_id_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.transition", "id_card.revoke"),
-    ),
-    CoverageEntry(
-        site="app.services.id_cards:replace_id_card",
-        status=CoverageStatus.COVERED,
-        action_codes=("id_card.issue", "id_card.revoke"),
     ),
     CoverageEntry(
         site="app.services.id_card_paper_print:render_paper_print",

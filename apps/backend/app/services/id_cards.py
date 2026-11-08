@@ -6,16 +6,13 @@ import re
 
 from fastapi import HTTPException, status
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.core.sql import cast_text_expr, concat_expr
 from app.core.time import utc_now
-from app.models.centre import Centre
 from app.models.id_card import (
     LIVE_ID_CARD_STATUSES,
     IdCard,
-    IdCardCreate,
     IdCardDetail,
     IdCardEvent,
     IdCardEventRead,
@@ -27,23 +24,13 @@ from app.models.id_card import (
     IdCardStatus,
     IdCardTransition,
 )
-from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
-from app.services.identifiers import (
-    SIMSV1_STATE_PREFIXES,
-    allocate_human_reference_for_request,
-    current_human_references,
-    database_centre_id,
-    database_centre_state,
-    format_simsv1_card_id,
-    parse_human_reference,
-)
+from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
     QrCredentialNotFound,
-    active_opaque_qr_credential,
-    issue_qr_credential,
     revoke_qr_credentials,
 )
 
@@ -69,6 +56,8 @@ EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.DAMAGED: IdCardEventType.DAMAGED,
 }
 
+# id_card.issue needs a signed-in user; seeds have none, so their ISSUED event is the record.
+AUDITED_SOURCES = frozenset({IdCardEventSource.API, IdCardEventSource.UI})
 REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED})
 QR_RETIRE_STATUSES = frozenset({IdCardStatus.REVOKED, IdCardStatus.RETURNED})
 
@@ -194,200 +183,64 @@ def _append_event(
     return event
 
 
-def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
-    alias = db.exec(
-        select(ExternalIdentifierAlias).where(
-            ExternalIdentifierAlias.entity_type == "sevadar",
-            ExternalIdentifierAlias.entity_uuid == sevadar.id,
-            ExternalIdentifierAlias.identifier_type == IdentifierType.CARD_NUMBER,
-            ExternalIdentifierAlias.site_scope == centre_id,
-            ExternalIdentifierAlias.active_key.is_not(None),
-            ExternalIdentifierAlias.valid_from <= utc_now(),
-            (ExternalIdentifierAlias.valid_to.is_(None))
-            | (ExternalIdentifierAlias.valid_to > utc_now()),
+def _initial_qr_credential_id(db: Session, *, sevadar_id: str) -> str | None:
+    credential = db.exec(
+        select(QrCredential)
+        .where(
+            QrCredential.sevadar_id == sevadar_id,
+            QrCredential.status == QrCredentialStatus.ACTIVE,
+            col(QrCredential.kind).in_([QrCredentialKind.OPAQUE, QrCredentialKind.LEGACY]),
         )
+        .order_by(col(QrCredential.issued_at).desc())
+        .limit(1)
     ).first()
-    if alias is not None and alias.external_id:
-        return str(alias.external_id)
-
-    database_centre = db.get(Centre, database_centre_id(db))
-    if database_centre is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Database centre is not configured.",
-        )
-    state = database_centre_state(db)
-    if sevadar.simsv1_sevadar_id is not None:
-        card_code = format_simsv1_card_id(state, sevadar.simsv1_sevadar_id)
-        if card_code is not None:
-            return card_code
-
-    human_ref = current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar.id]).get(
-        sevadar.id
-    )
-    if human_ref:
-        _, _, sequence = parse_human_reference(
-            human_ref,
-            expected_entity_prefix="SVD",
-            expected_centre_code=str(database_centre.code).upper(),
-        )
-        return f"{SIMSV1_STATE_PREFIXES[state]}{sequence:06d}"
-    raise HTTPException(
-        status_code=status.HTTP_409_CONFLICT,
-        detail="Sevadar has no deterministic card identity.",
-    )
+    return credential.id if credential is not None else None
 
 
-def _require_available_card_code(db: Session, *, centre_id: str, card_code: str) -> None:
-    del centre_id
-    conflict = db.exec(select(IdCard).where(IdCard.card_code == card_code)).first()
-    if conflict is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Card code already exists.",
-        )
-
-
-def _require_no_live_card(db: Session, sevadar_id: str) -> None:
-    existing = db.exec(
-        select(IdCard).where(IdCard.active_key == sevadar_id).with_for_update()
-    ).first()
-    if existing is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Sevadar already has a live ID card.",
-        )
-
-
-def issue_id_card(
+def create_initial_card(
     db: Session,
     *,
-    body: IdCardCreate,
+    sevadar: Sevadar,
+    centre_id: str,
     actor_id: str,
-    source: IdCardEventSource = IdCardEventSource.API,
-    commit: bool = True,
-) -> IdCardDetail:
-    sevadar = db.get(Sevadar, body.sevadar_id)
-    if sevadar is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-
-    centre_row = db.execute(
-        text("SELECT centre_id, status FROM sangat WHERE id = :sid"),
-        {"sid": sevadar.sangat_id},
-    ).first()
-    if centre_row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    if centre_row[1] != "ACTIVE" or sevadar.status.value != "Active":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Only active sevadars may have ID cards"
-        )
-    centre_id = centre_row[0]
-    _require_no_live_card(db, sevadar.id)
-    allocate_human_reference_for_request(
-        db,
-        entity_type="sevadar",
-        entity_uuid=sevadar.id,
-        centre_id=centre_id,
-        writer_id=f"id-card:{actor_id}",
-        created_by=actor_id,
-    )
-    card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=centre_id)
-    _require_available_card_code(db, centre_id=centre_id, card_code=card_code)
-
-    qr_credential_id = body.qr_credential_id or None
-    if qr_credential_id is None:
-        active = active_opaque_qr_credential(
-            db,
-            sevadar_id=sevadar.id,
-            centre_id=centre_id,
-        )
-        if active is None:
-            issued = issue_qr_credential(
-                db,
-                sevadar_id=sevadar.id,
-                centre_id=centre_id,
-                actor_id=actor_id,
-            )
-            qr_credential_id = issued.credential.id
-        else:
-            qr_credential_id = active.id
-
-    if qr_credential_id:
-        qr = db.execute(
-            text(
-                "SELECT id, sevadar_id, centre_id, status, expires_at, kind "
-                "FROM qr_credential WHERE id = :id"
-            ),
-            {"id": qr_credential_id},
-        ).first()
-        if qr is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="QR credential not found"
-            )
-        if qr[1] != sevadar.id or qr[2] != centre_id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="QR credential must belong to the same sevadar and centre.",
-            )
-        if qr[3] != "ACTIVE" or (qr[4] is not None and qr[4] <= utc_now()):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="QR credential must be active and unexpired.",
-            )
-        if qr[5] != "OPAQUE":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Physical ID cards require an opaque QR credential.",
-            )
-
-    now = utc_now()
+    source: IdCardEventSource,
+) -> IdCard:
+    """Create the DRAFT card row that every profile holds from the moment it has a card ID."""
+    if sevadar.card_id is None:
+        raise ValueError("The sevadar has no card ID, so a card row cannot be created")
     card = IdCard(
         centre_id=centre_id,
         sevadar_id=sevadar.id,
-        card_code=card_code,
+        card_code=sevadar.card_id,
         status=IdCardStatus.DRAFT,
-        issued_at=now,
-        qr_credential_id=qr_credential_id,
-        comments=body.comments,
+        issued_at=utc_now(),
+        qr_credential_id=_initial_qr_credential_id(db, sevadar_id=sevadar.id),
         active_key=sevadar.id,
         created_by=actor_id,
         updated_by=actor_id,
     )
     db.add(card)
-    try:
-        db.flush()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Sevadar already has a live ID card.",
-        ) from exc
+    db.flush()
     _append_event(
         db,
         card=card,
         event_type=IdCardEventType.ISSUED,
         actor_id=actor_id,
         source=source,
-        reason=None,
     )
-    audit_service.record_registered(
-        db,
-        action="id_card.issue",
-        entity_type="id_card",
-        entity_id=card.id,
-        actor_id=actor_id,
-        centre_id=centre_id,
-        field="status",
-        old_value=None,
-        new_value=_status(card.status).value,
-    )
-    if commit:
-        db.commit()
-        db.refresh(card)
-    else:
-        db.flush()
-        db.refresh(card)
-    return get_id_card_detail(db, card.id)
+    if source in AUDITED_SOURCES:
+        audit_service.record_registered(
+            db,
+            action="id_card.issue",
+            entity_type="id_card",
+            entity_id=card.id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+            field="status",
+            old_value=None,
+            new_value=IdCardStatus.DRAFT.value,
+        )
+    return card
 
 
 def transition_id_card(
@@ -524,80 +377,6 @@ def bulk_transition_id_cards(
         db.rollback()
         raise
     return details
-
-
-def replace_id_card(
-    db: Session,
-    *,
-    card_id: str,
-    actor_id: str,
-    comments: str | None = None,
-    source: IdCardEventSource = IdCardEventSource.API,
-) -> IdCardDetail:
-    """Revoke the current card and issue a successor."""
-    old = db.exec(select(IdCard).where(IdCard.id == card_id).with_for_update()).first()
-    if old is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
-    if _status(old.status) not in LIVE_ID_CARD_STATUSES:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only a live ID card can be replaced.",
-        )
-    sevadar = db.get(Sevadar, old.sevadar_id)
-    if sevadar is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=old.centre_id)
-    _require_available_card_code(db, centre_id=old.centre_id, card_code=card_code)
-    # Clear live key so issue can proceed.
-    old.active_key = None
-    old.status = IdCardStatus.REVOKED
-    old.updated_by = actor_id
-    db.add(old)
-    _append_event(
-        db,
-        card=old,
-        event_type=IdCardEventType.REVOKED,
-        actor_id=actor_id,
-        source=source,
-        reason="Replaced by a new card",
-    )
-    db.flush()
-    issued_qr = issue_qr_credential(
-        db,
-        sevadar_id=old.sevadar_id,
-        centre_id=old.centre_id,
-        actor_id=actor_id,
-    )
-    new_detail = issue_id_card(
-        db,
-        body=IdCardCreate(
-            sevadar_id=old.sevadar_id,
-            comments=comments,
-            qr_credential_id=issued_qr.credential.id,
-        ),
-        actor_id=actor_id,
-        source=source,
-        commit=False,
-    )
-    new_card = db.get(IdCard, new_detail.id)
-    assert new_card is not None
-    new_card.replaces_id = old.id
-    old.replaced_by_id = new_card.id
-    db.add(new_card)
-    db.add(old)
-    audit_service.record_registered(
-        db,
-        action="id_card.revoke",
-        entity_type="id_card",
-        entity_id=old.id,
-        actor_id=actor_id,
-        centre_id=old.centre_id,
-        field="replaced_by_id",
-        old_value=None,
-        new_value=new_card.id,
-    )
-    db.commit()
-    return get_id_card_detail(db, new_card.id)
 
 
 def get_id_card_detail(db: Session, card_id: str) -> IdCardDetail:

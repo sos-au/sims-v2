@@ -9,7 +9,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlmodel import select
 
 from app.api.deps import (
@@ -28,7 +27,6 @@ from app.models.id_card import (
     IdCardBatchItem,
     IdCardBulkTransition,
     IdCardBulkTransitionResponse,
-    IdCardCreate,
     IdCardDetail,
     IdCardEventSource,
     IdCardListResponse,
@@ -37,7 +35,6 @@ from app.models.id_card import (
     PaperPrintRequest,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
-from app.models.sevadar import Sevadar
 from app.services import audit_service, id_card_badgy, id_card_paper_print
 from app.services import id_cards as id_card_service
 from app.services.export_presentation import public_export_headers
@@ -49,10 +46,6 @@ from app.services.id_card_list_export import (
 from app.services.id_card_paper_pdf import _generate_qr_image
 
 router = APIRouter(prefix="/id-cards", tags=["id-cards"])
-
-
-class IdCardReplaceBody(BaseModel):
-    comments: str | None = Field(default=None, max_length=2000)
 
 
 class IdCardListFilters(BaseModel):
@@ -388,41 +381,6 @@ def bulk_transition_cards(
     return IdCardBulkTransitionResponse(items=details)
 
 
-@router.post(
-    "",
-    response_model=IdCardDetail,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("id_cards.write"))],
-)
-def issue_card(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    body: IdCardCreate,
-) -> IdCardDetail:
-    sevadar = db.get(Sevadar, body.sevadar_id)
-    if sevadar is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    centre_row = db.execute(
-        text("SELECT centre_id, status FROM sangat WHERE id = :sid"),
-        {"sid": sevadar.sangat_id},
-    ).first()
-    if centre_row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    allowed_centre_ids_for_permission(access, "id_cards.write", centre_row[0])
-    if centre_row[1] != "ACTIVE" or sevadar.status.value != "Active":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Only active sevadars may have ID cards"
-        )
-    return id_card_service.issue_id_card(
-        db,
-        body=body,
-        actor_id=current_user.id,
-        source=IdCardEventSource.API,
-    )
-
-
 @router.get(
     "/{card_id}",
     response_model=IdCardDetail,
@@ -537,31 +495,5 @@ def transition_card(
         body=body,
         actor_id=current_user.id,
         allow_revoke=allow_revoke,
-        source=IdCardEventSource.API,
-    )
-
-
-@router.post(
-    "/{card_id}/replace",
-    response_model=IdCardDetail,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("id_cards.revoke"))],
-)
-def replace_card(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    card_id: str,
-    body: IdCardReplaceBody | None = None,
-) -> IdCardDetail:
-    detail = id_card_service.get_id_card_detail(db, card_id)
-    allowed_centre_ids_for_permission(access, "id_cards.revoke", detail.centre_id)
-    payload = body or IdCardReplaceBody()
-    return id_card_service.replace_id_card(
-        db,
-        card_id=card_id,
-        actor_id=current_user.id,
-        comments=payload.comments,
         source=IdCardEventSource.API,
     )

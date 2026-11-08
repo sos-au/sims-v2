@@ -25,14 +25,11 @@ from app.models.id_card import (
     IdCardBatch,
     IdCardBatchItem,
     IdCardBatchStatus,
-    IdCardCreate,
-    IdCardEventSource,
     IdCardOutputFormat,
     IdCardStatus,
 )
 from app.models.sevadar import Sevadar
 from app.services import audit_service
-from app.services import id_cards as id_card_service
 from app.services.id_card_paper_pdf import (
     PaperCardRenderInput,
     generate_paper_print_pdf_bytes,
@@ -234,6 +231,35 @@ class PreparedPrintBatch:
     placeholder_count: int
 
 
+def _live_card_or_refuse(db: Session, sevadar: Sevadar, centre_id: str) -> IdCard:
+    cards = db.exec(
+        select(IdCard)
+        .where(IdCard.sevadar_id == sevadar.id)
+        .order_by(col(IdCard.issued_at).desc())
+        .limit(50)
+    ).all()
+    if sevadar.card_id is None or not cards:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This sevadar has no card ID yet.",
+        )
+    live = next((card for card in cards if card.active_key == sevadar.id), None)
+    if live is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Revoked or returned cards cannot be printed "
+                f"(current status: {IdCardStatus(cards[0].status).value})."
+            ),
+        )
+    if live.centre_id != centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sevadar already has an ID card at another centre.",
+        )
+    return live
+
+
 def prepare_print_batch(
     db: Session,
     *,
@@ -339,23 +365,7 @@ def prepare_print_batch(
                 detail="Only active sevadars in the requested centre may be printed.",
             )
 
-        live = db.exec(select(IdCard).where(IdCard.active_key == sevadar_id)).first()
-        if live is not None and live.centre_id != centre_id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Sevadar already has an ID card at another centre.",
-            )
-        if live is not None and live.status in (
-            IdCardStatus.REVOKED,
-            IdCardStatus.RETURNED,
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "Revoked or returned cards cannot be printed "
-                    f"(current status: {live.status.value})."
-                ),
-            )
+        live = _live_card_or_refuse(db, sevadar, centre_id)
 
         real_photo_bytes, real_photo_suffix = _load_card_print_bytes(db, centre_row[5])
         use_placeholder = sevadar_id in requested_placeholder_ids
@@ -437,27 +447,12 @@ def prepare_print_batch(
             qr_token = reusable_qr_token
             qr_credential_id = active_credential.id
 
-        if live is None:
-            detail = id_card_service.issue_id_card(
-                db,
-                body=IdCardCreate(
-                    sevadar_id=sevadar_id,
-                    qr_credential_id=qr_credential_id,
-                    comments="ID-card output batch",
-                ),
-                actor_id=actor_id,
-                source=IdCardEventSource.API,
-                commit=False,
-            )
-            card_id = detail.id
-            card_code = detail.card_code
-        else:
-            live.qr_credential_id = qr_credential_id
-            live.updated_by = actor_id
-            db.add(live)
-            db.flush()
-            card_id = live.id
-            card_code = live.card_code
+        live.qr_credential_id = qr_credential_id
+        live.updated_by = actor_id
+        db.add(live)
+        db.flush()
+        card_id = live.id
+        card_code = live.card_code
         first = (centre_row[3] or "").strip()
         last = (centre_row[4] or "").strip()
         name = f"{first} {last}".strip() or "Sevadar"

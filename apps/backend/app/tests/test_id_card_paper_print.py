@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import zipfile
 from io import BytesIO
@@ -53,8 +54,10 @@ from app.services.pdf_fonts import bundled_pdf_font_paths
 from app.services.qr_credentials import issue_qr_credential
 from app.services.qr_payload import check_in_url
 from app.storage import get_storage
+from app.tests.card_helpers import give_card
 from app.tests.export_assertions import assert_no_uuid_in_download
 
+_V1_IDS = itertools.count(9001)
 API = "/api/v1/id-cards"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
@@ -101,14 +104,24 @@ def _png_bytes() -> bytes:
 
 
 def _make_sevadar_with_photo(
-    session: Session, centre_id: str, first_name: str, *, with_photo: bool = True
+    session: Session,
+    centre_id: str,
+    first_name: str,
+    *,
+    with_photo: bool = True,
+    with_card: bool = True,
+    simsv1_sevadar_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id, first_name=first_name, last_name="Print", gender=GenderEnum.FEMALE
     )
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, simsv1_sevadar_id=9001)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        simsv1_sevadar_id=simsv1_sevadar_id or next(_V1_IDS),
+    )
     session.add(sd)
     session.flush()
     if with_photo:
@@ -135,6 +148,8 @@ def _make_sevadar_with_photo(
         session.add(sd)
     session.commit()
     session.refresh(sd)
+    if with_card:
+        give_card(session, sd, centre_id)
     return sd
 
 
@@ -318,16 +333,16 @@ def test_print_reuses_active_card_without_qr_snapshot(authz_client, session: Ses
     user = _make_user(session, "bound-card-admin")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sevadar = _make_sevadar_with_photo(session, centre.id, "BoundCard")
-
-    issued = authz_client.post(
-        API,
-        json={"sevadar_id": sevadar.id},
+    sevadar = _make_sevadar_with_photo(session, centre.id, "BoundCard", with_card=False)
+    issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=user.id,
     )
-    assert issued.status_code == 201, issued.text
+    session.commit()
+    existing_card = give_card(session, sevadar, centre.id)
     before = session.exec(select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)).all()
-
-    existing_card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
     assert existing_card.qr_credential_id == before[0].id
     rendered = authz_client.post(
         f"{API}/paper-print",
@@ -474,7 +489,7 @@ def test_badgy_package_uses_code_template_and_photos(authz_client, session: Sess
     user = _make_user(session, "badgy-admin")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sevadar = _make_sevadar_with_photo(session, centre.id, "=Badgy")
+    sevadar = _make_sevadar_with_photo(session, centre.id, "=Badgy", simsv1_sevadar_id=9001)
 
     response = authz_client.post(
         f"{API}/badgy-print",
@@ -667,19 +682,22 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
     user = _make_user(session, "qr-image-errors")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sevadar = _make_sevadar_with_photo(session, centre.id, "QrErrors")
-    issued = authz_client.post(
-        API,
-        json={"sevadar_id": sevadar.id},
+    sevadar = _make_sevadar_with_photo(session, centre.id, "QrErrors", with_card=False)
+    issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=user.id,
     )
-    assert issued.status_code == 201, issued.text
-    card_id = issued.json()["id"]
+    session.commit()
+    card = give_card(session, sevadar, centre.id)
+    card_id = card.id
 
     missing = authz_client.get(f"{API}/{card_id}/qr-image")
     assert missing.status_code == 404
     assert missing.json()["detail"] == "Printed QR snapshot is unavailable."
 
-    credential = session.get(QrCredential, issued.json()["qr_credential_id"])
+    credential = session.get(QrCredential, card.qr_credential_id)
     assert credential is not None
     credential.kind = QrCredentialKind.LEGACY
     session.add(credential)
@@ -689,4 +707,44 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
     assert legacy.status_code == 404
     assert legacy.json()["detail"] == (
         "This is a SIMS v1 card. Its code cannot be displayed. Print a new card to replace it."
+    )
+
+
+def test_print_without_card_row_is_refused(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "NOCARD")
+    user = _make_user(session, "no-card-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "NoRow", with_card=False)
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert rendered.status_code == 409, rendered.text
+    assert rendered.json()["detail"] == "This sevadar has no card ID yet."
+    assert session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).all() == []
+
+
+def test_print_refuses_sevadar_whose_card_is_revoked(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "REVOKED")
+    user = _make_user(session, "revoked-card-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "Revoked")
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    card.status = IdCardStatus.REVOKED
+    card.active_key = None
+    session.add(card)
+    session.commit()
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert rendered.status_code == 409, rendered.text
+    assert rendered.json()["detail"] == (
+        "Revoked or returned cards cannot be printed (current status: REVOKED)."
     )

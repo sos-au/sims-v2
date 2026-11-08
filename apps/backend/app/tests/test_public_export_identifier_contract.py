@@ -24,7 +24,6 @@ from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
-from app.models.id_card import IdCard
 from app.models.rotation import (
     CycleStatus,
     ProposalAction,
@@ -42,6 +41,7 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
 from app.storage import get_storage
+from app.tests.card_helpers import give_card
 from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1"
@@ -372,13 +372,7 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
         )
     )
     authz_client.set_user(user)
-    card_response = authz_client.post(
-        f"{API}/id-cards",
-        json={"sevadar_id": sevadar.id},
-    )
-    assert card_response.status_code == 201, card_response.text
-    card = session.get(IdCard, card_response.json()["id"])
-    assert card is not None
+    card = give_card(session, sevadar, centre.id)
     # Keep the active credential unbound so print tests cover first materialisation.
     card.qr_credential_id = None
     session.add(card)
