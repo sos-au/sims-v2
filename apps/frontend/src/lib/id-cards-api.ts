@@ -12,6 +12,7 @@ import type {
   CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
+  IdCardBulkTransitionResponse,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
@@ -197,15 +198,31 @@ export function useBulkTransitionIdCards() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: IdCardBulkTransition) => {
-      const { data } = await api.post("/api/v1/id-cards/bulk-transition", body);
+      const { data } = await api.post<IdCardBulkTransitionResponse>(
+        "/api/v1/id-cards/bulk-transition",
+        body,
+      );
       return data;
     },
-    onSuccess: async () => {
-      await qc.invalidateQueries({
-        queryKey: queryKeys.idCards.all,
-        refetchType: "all",
-      });
-      void qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll });
+    onSuccess: async (data) => {
+      const items = data?.items ?? [];
+      // The entry page reads its own keys, which do not start with "id-cards".
+      for (const card of items) {
+        qc.setQueryData(queryKeys.idCards.detail(card.id), card);
+      }
+      const sevadarIds = new Set(items.map((card) => card.sevadar_id));
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.all,
+          refetchType: "all",
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.qrImageAll }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll }),
+        ...[...sevadarIds].map((id) =>
+          qc.invalidateQueries({ queryKey: queryKeys.sevadar(id) }),
+        ),
+      ]);
     },
   });
 }

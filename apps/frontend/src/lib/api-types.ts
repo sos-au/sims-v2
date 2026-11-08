@@ -171,6 +171,8 @@ export type IdCardDetail = ApiSchema<"IdCardDetail">;
 export type IdCardListResponse = ApiSchema<"IdCardListResponse">;
 export type IdCardTransition = ApiSchema<"IdCardTransition">;
 export type IdCardBulkTransition = ApiSchema<"IdCardBulkTransition">;
+export type IdCardBulkTransitionResponse =
+  ApiSchema<"IdCardBulkTransitionResponse">;
 export type PaperPrintRequest = ApiSchema<"PaperPrintRequest">;
 export type QrResetRequest = ApiSchema<"QrResetRequest">;
 export type QrResetUndoRequest = ApiSchema<"QrResetUndoRequest">;

@@ -256,6 +256,43 @@ describe("useUndoQrReset", () => {
   });
 });
 
+describe("card caches after a change on the entry page", () => {
+  it("shows the new state of the card, its QR and the profile after a bulk change", async () => {
+    post.mockResolvedValue({
+      data: {
+        items: [{ id: "card-1", sevadar_id: "sev-1", status: "PRINTED" }],
+      },
+    });
+    const { result, client } = setup(() => useBulkTransitionIdCards());
+    client.setQueryData(queryKeys.idCards.detail("card-1"), {
+      id: "card-1",
+      sevadar_id: "sev-1",
+      status: "DRAFT",
+    });
+    client.setQueryData(queryKeys.idCards.qrImage("card-1"), "old image");
+    client.setQueryData(queryKeys.sevadar("sev-1"), { id: "sev-1" });
+
+    await result.current.mutateAsync({
+      card_ids: ["card-1"],
+      to_status: "PRINTED",
+      print_format: "PDF",
+    });
+
+    expect(client.getQueryData(queryKeys.idCards.detail("card-1"))).toEqual({
+      id: "card-1",
+      sevadar_id: "sev-1",
+      status: "PRINTED",
+    });
+    for (const key of [
+      queryKeys.idCards.detail("card-1"),
+      queryKeys.idCards.qrImage("card-1"),
+      queryKeys.sevadar("sev-1"),
+    ]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+  });
+});
+
 describe("QR codes in the browser", () => {
   it("keeps no QR code in the query cache after a reset", async () => {
     post.mockResolvedValue({
@@ -275,5 +312,21 @@ describe("QR codes in the browser", () => {
       .findAll()
       .map((query) => query.state.data);
     expect(JSON.stringify(cached)).not.toContain("old-secret-code");
+  });
+});
+
+describe("useUndoQrReset refusal", () => {
+  it("refreshes the card caches so the dialog can show the newest warning", async () => {
+    post.mockRejectedValue(serverError("Undo QR reset cannot be completed."));
+    const { result, client } = setup(() => useUndoQrReset("sev-1"));
+    client.setQueryData(queryKeys.idCards.history("sev-1"), { items: [] });
+
+    await expect(
+      result.current.mutateAsync({ confirm_cancel_printed: false }),
+    ).rejects.toBeTruthy();
+
+    expect(
+      client.getQueryState(queryKeys.idCards.history("sev-1"))?.isInvalidated,
+    ).toBe(true);
   });
 });

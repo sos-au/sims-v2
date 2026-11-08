@@ -137,6 +137,9 @@ export function useUndoQrReset(sevadarId: string) {
       qc.setQueryData(queryKeys.sevadar(sevadarId), data);
       invalidateCardCaches(qc, sevadarId);
     },
+    // A refusal can mean another operator changed the card; refresh it so the
+    // dialog shows the newest warning before the next try.
+    onError: () => invalidateCardCaches(qc, sevadarId),
   });
 }
 
