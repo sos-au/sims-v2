@@ -49,7 +49,7 @@ from app.api.deps import (
 from app.api.headshot import HeadshotCrop, headshot_crop_from_form
 from app.api.validation import reject_null, require_text
 from app.core.config import settings
-from app.core.time import as_utc, centre_timezone, centre_today, utc_now
+from app.core.time import as_utc, centre_today, utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import GuestHandoffExportResponse
@@ -88,6 +88,7 @@ from app.services.availability_retirement import reject_retired_availability_pay
 from app.services.card_ids import assign_card_id_for_request
 from app.services.card_lifecycle import reset_card_qr, undo_card_qr_reset
 from app.services.card_messages import refusal
+from app.services.display_time import database_time_zone, database_today
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.export_presentation import public_export_headers
 from app.services.family_household import (
@@ -804,11 +805,10 @@ def _get_emergency_contacts_for_sevadar(db, sevadar_id: str) -> list[EmergencyCo
     ]
 
 
-def _cert_status(expiry_date: Optional[date]) -> str:
+def _cert_status(expiry_date: Optional[date], today: date) -> str:
     """Derive certificate validity status relative to today."""
     if expiry_date is None:
         return "NONE"
-    today = date.today()
     if expiry_date < today:
         return "EXPIRED"
     delta = (expiry_date - today).days
@@ -823,6 +823,7 @@ def _cert_display_status(
     requires_expiry: bool,
     review_status: str | None,
     waived_at: Any,
+    today: date,
 ) -> str:
     if waived_at is not None:
         return "WAIVED"
@@ -831,7 +832,7 @@ def _cert_display_status(
     _ = review_status
     if requires_expiry and expiry is None:
         return "PENDING"
-    return _cert_status(expiry)
+    return _cert_status(expiry, today)
 
 
 def _utc_datetime_iso(value: Any) -> str | None:
@@ -1031,6 +1032,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 best[type_id] = candidate
 
     result: list[CertItem] = []
+    today = database_today(db)
     for type_id in sorted(best, key=lambda tid: best[tid][2]):
         (
             cert_id,
@@ -1057,6 +1059,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                     requires_expiry=bool(requires_expiry),
                     review_status=review_status,
                     waived_at=waived_at,
+                    today=today,
                 ),
                 file_id=active_file,
                 has_evidence=active_file is not None,
@@ -1229,7 +1232,7 @@ def list_sevadars(
     phone number.
     """
     _validate_age_filters(min_age, max_age)
-    as_of_year = date.today().year
+    as_of_year = database_today(db).year
 
     # Event types to exclude from "current area" resolution (Master Tour)
     exclude_event_type_ids = {
@@ -1873,7 +1876,7 @@ def export_sevadar_profile_pdf(
         photo_bytes=photo_bytes,
         photo_suffix=photo_suffix,
     )
-    display_tz = centre_timezone(db, centre_id)
+    display_tz = database_time_zone(db)
     try:
         result = build_sevadar_profile_export(
             db,
@@ -2292,7 +2295,7 @@ def update_sevadar(
     # when un-marking so a re-completion later gets a fresh date.
     if "induction_completed" in data:
         if data["induction_completed"] and "induction_completed_at" not in data:
-            sd.induction_completed_at = date.today()
+            sd.induction_completed_at = database_today(db)
         elif not data["induction_completed"]:
             sd.induction_completed_at = None
         if induction_at_implicit:
@@ -2878,7 +2881,9 @@ def register_sevadar(
         relevant_experience_yrs=body.relevant_experience_yrs,
         induction_completed=body.induction_completed,
         induction_completed_at=(
-            (body.induction_completed_at or date.today()) if body.induction_completed else None
+            (body.induction_completed_at or database_today(db))
+            if body.induction_completed
+            else None
         ),
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,

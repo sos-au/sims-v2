@@ -28,6 +28,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.display_time import database_today
 from app.services.files import photo_url as _photo_url
 
 # ---------------------------------------------------------------------------
@@ -284,7 +285,7 @@ def _register_since(db: Session, sangat_id: str) -> date | None:
     return date(int(year), 1, 1) if year else None
 
 
-def compute_continuous_seva(stated_since: date | None = None) -> dict[str, Any]:
+def compute_continuous_seva(db: Session, stated_since: date | None = None) -> dict[str, Any]:
     """How long the sevadar has served *continuously since their last break*.
 
     Taken straight from the curated yearly registers (the consolidated sheet):
@@ -296,7 +297,7 @@ def compute_continuous_seva(stated_since: date | None = None) -> dict[str, Any]:
         stated_since = stated_since.date()
     if not stated_since:
         return {"seva_since": None, "seva_on_break": False, "seva_continuous_months": None}
-    years = max(0, date.today().year - stated_since.year)
+    years = max(0, database_today(db).year - stated_since.year)
     return {
         "seva_since": date(stated_since.year, 1, 1).isoformat(),
         "seva_on_break": False,
@@ -323,7 +324,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     stated_since = None
     if sevadar is not None:
         stated_since = sevadar.seva_continuous_start_date or _register_since(db, proposal.sangat_id)
-    continuous = compute_continuous_seva(stated_since)
+    continuous = compute_continuous_seva(db, stated_since)
 
     current_area_names = resolve_area_names(db, proposal.current_seva_area_id)
     proposed_area_names = resolve_area_names(db, proposal.proposed_seva_area_id)
@@ -348,7 +349,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
             text("SELECT centre_id FROM rotation_cycle WHERE id = :id"),
             {"id": proposal.rotation_cycle_id},
         ).first()
-        today = centre_today(db, cycle_row[0]) if cycle_row else date.today()
+        today = centre_today(db, cycle_row[0]) if cycle_row else database_today(db)
         since = today - timedelta(days=365)
         sundays = _sunday_days(since, today)
         if sundays:
@@ -378,7 +379,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
             {"sid": proposal.sangat_id},
         ).first()
         if mrow and mrow[0]:
-            age = date.today().year - int(mrow[0])
+            age = database_today(db).year - int(mrow[0])
         srow = db.execute(
             text(
                 "SELECT f.suburb FROM family_sangat fm "

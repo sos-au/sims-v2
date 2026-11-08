@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+from datetime import date
 
 import pytest
 from sqlmodel import Session, select
@@ -217,3 +218,29 @@ def test_export_denied_without_permission(authz_client, session: Session) -> Non
     assert resp.status_code == 403
     denied = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.export.denied")).all()
     assert len(denied) >= 1
+
+
+def test_sevadar_list_writes_in_seva_since_as_a_written_date(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "DTE")
+    user = _make_user(session, "exp01-dates")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Dated", simsv1_sevadar_id=301)
+    sd.seva_continuous_start_date = date(2019, 8, 2)
+    session.add(sd)
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(API, params={"centre_id": centre.id})
+
+    assert resp.status_code == 200, resp.text
+    rows = list(csv.reader(io.StringIO(resp.text)))
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "SIMSv1_Sevadar_ID")
+    data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
+    assert data["In seva since"] == "02 Aug 2019"
+    assert any(r and r[0] == "# Generated" for r in rows)
+    filters = next(r for r in rows if r and r[0] == "# Filters")
+    assert filters[1].startswith("Centres: ")
+    assert f"Centre: {centre.name}" in filters[1]
+    assert "Row limit: 10000" in filters[1]

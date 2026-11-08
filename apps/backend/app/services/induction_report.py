@@ -21,6 +21,7 @@ from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.display_time import database_today, export_date_or_blank
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
 from app.services.identifiers import current_human_references, display_reference
@@ -114,7 +115,7 @@ def build_induction_report(
 ) -> InductionReportResponse:
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
-    today = as_of or (centre_today(db, centre_id) if centre_id else date.today())
+    today = as_of or (centre_today(db, centre_id) if centre_id else database_today(db))
     centre_ids = _resolve_centres(allowed_centres, centre_id)
 
     rows: list[InductionReportRow] = []
@@ -274,7 +275,7 @@ def render_induction_report_csv(
                 row.card_id or "",
                 row.status,
                 "1" if row.induction_completed else "0",
-                row.induction_completed_at.isoformat() if row.induction_completed_at else "",
+                export_date_or_blank(row.induction_completed_at),
             ]
         )
     return buf.getvalue().encode("utf-8")

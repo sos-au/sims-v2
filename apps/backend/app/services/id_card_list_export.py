@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,8 +20,14 @@ from sqlmodel import Session
 from app.core.sql import cast_text_expr, concat_expr
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.display_time import (
+    database_time_zone,
+    export_datetime_or_blank,
+    export_generated,
+)
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, sevadar_reference
+from app.services.filter_description import ID_CARD_STATUS_LABELS, filter_text
 from app.services.id_cards import card_status_where
 from app.services.identifiers import current_human_references
 
@@ -53,16 +58,6 @@ def csv_neutralise(value: Any) -> str:
     if _FORMULA_PREFIX.match(text_value):
         return f"'{text_value}"
     return text_value
-
-
-def _as_iso_utc(value: datetime | str | None) -> str:
-    if value is None or value == "":
-        return ""
-    if isinstance(value, str):
-        return value
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass(frozen=True)
@@ -197,6 +192,7 @@ def build_id_card_export_rows(
     sevadar_refs = current_human_references(
         db, entity_type="sevadar", entity_uuids=list(dict.fromkeys(r.sevadar_id for r in raw_rows))
     )
+    zone = database_time_zone(db)
     rows: list[IdCardExportRow] = []
     for r in raw_rows:
         sevadar_reference = sevadar_refs.get(r.sevadar_id) or (
@@ -211,8 +207,8 @@ def build_id_card_export_rows(
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
                 status=str(r.status) if r.status is not None else "",
-                issued_at=_as_iso_utc(r.issued_at),
-                handed_over_at=_as_iso_utc(r.handed_over_at),
+                issued_at=export_datetime_or_blank(r.issued_at, zone),
+                handed_over_at=export_datetime_or_blank(r.handed_over_at, zone),
                 handed_to=str(r.handed_to) if r.handed_to is not None else "",
                 handover_details=r.handover_details,
                 comments=r.comments,
@@ -224,15 +220,15 @@ def build_id_card_export_rows(
 def render_id_card_list_csv(
     rows: list[IdCardExportRow],
     *,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS ID-card register list export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
+    writer.writerow(["# Generated", generated_label])
     writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
@@ -315,8 +311,8 @@ def build_id_card_list_export(
     generated_at = datetime.now(UTC)
     body = render_id_card_list_csv(
         rows,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope, value_labels={"status": ID_CARD_STATUS_LABELS}),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

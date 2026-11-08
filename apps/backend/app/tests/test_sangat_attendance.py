@@ -190,8 +190,8 @@ def test_export_limits_results_to_centres_with_attendance_export_permission(
     response = authz_client.get(f"{API}/export")
 
     assert response.status_code == 200
-    assert "2020-01-01" in response.text
-    assert "2020-01-02" not in response.text
+    assert "01 Jan 2020" in response.text
+    assert "02 Jan 2020" not in response.text
     csv_headers = response.text.splitlines()[0].split(",")
     assert "Centre ID" not in csv_headers
     assert "Centre" in csv_headers

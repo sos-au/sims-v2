@@ -10,7 +10,6 @@ import calendar
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -23,8 +22,10 @@ from app.core.sql import concat_expr, iso_weekday_expr
 from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.display_time import database_today, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, seva_area_path
+from app.services.filter_description import filter_text
 from app.services.people_search import build_search_clauses
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
@@ -310,7 +311,9 @@ def build_sevadar_attendance_report(
         ORDER BY sevadar_name
         LIMIT :lim
     """
-    params["as_of_year"] = centre_today(db, centre_id).year if centre_id else date.today().year
+    params["as_of_year"] = (
+        centre_today(db, centre_id).year if centre_id else database_today(db).year
+    )
     rows_raw = db.execute(text(sql), params).all()
 
     sevadar_ids = [r.sevadar_id for r in rows_raw]
@@ -420,15 +423,15 @@ def render_attendance_report_csv(
     report: SevadarAttendanceReportResponse,
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sevadar attendance report"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
+    writer.writerow(["# Generated", generated_label])
     writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
     for row in report.rows:
@@ -529,8 +532,8 @@ def build_sevadar_attendance_export(
     body = render_attendance_report_csv(
         report,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     stream_expires_at = generated_at + STREAM_TTL

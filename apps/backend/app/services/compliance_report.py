@@ -21,12 +21,14 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import CertificateType
 from app.services import audit_service
+from app.services.display_time import database_today, export_date, export_date_or_blank
 from app.services.export_presentation import (
     UNAVAILABLE,
     centre_name,
     centre_scope,
     certificate_type_name,
 )
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 
 DEFAULT_LEAD_DAYS = 30
@@ -137,7 +139,9 @@ def build_compliance_report(
     else:
         centre_ids = _resolve_centres(allowed_centres, centre_id)
 
-    today = as_of or (centre_today(db, selected_centre_id) if selected_centre_id else date.today())
+    today = as_of or (
+        centre_today(db, selected_centre_id) if selected_centre_id else database_today(db)
+    )
     induction_rows = _induction_rows(
         db,
         centre_ids=centre_ids,
@@ -530,7 +534,8 @@ def record_export_denied(
 def build_compliance_csv(
     report: ComplianceReportResponse,
     *,
-    filter_scope: dict,
+    filter_text: str,
+    certificate_type_name: str,
     human_references: dict[tuple[str, str], str] | None = None,
     centre_names: dict[str, str] | None = None,
 ) -> bytes:
@@ -577,7 +582,7 @@ def build_compliance_csv(
                 row.card_id or "",
                 row.status,
                 "1" if row.induction_completed else "0",
-                row.induction_completed_at.isoformat() if row.induction_completed_at else "",
+                export_date_or_blank(row.induction_completed_at),
                 "",
                 "",
                 "",
@@ -609,20 +614,18 @@ def build_compliance_csv(
                 "",
                 cert_row.certificate_type_name or "",
                 cert_row.id_number or "",
-                cert_row.expiry_date.isoformat() if cert_row.expiry_date else "",
+                export_date_or_blank(cert_row.expiry_date),
                 cert_row.days_until_expiry if cert_row.days_until_expiry is not None else "",
             ]
         )
     write_row([])
-    write_row(["filter_scope_key", "value"])
-    for key, value in sorted(filter_scope.items()):
-        write_row([key, value])
+    write_row(["Filters", filter_text])
     write_row([])
     write_row(["summary_key", "value"])
     s = report.summary
     for key, value in (
-        ("as_of", s.as_of.isoformat()),
-        ("certificate_type", filter_scope.get("certificate_type") or ""),
+        ("as_of", export_date(s.as_of)),
+        ("certificate_type", certificate_type_name),
         ("lead_days", s.lead_days),
         ("induction_incomplete", s.induction_incomplete),
         ("induction_complete_no_date", s.induction_complete_no_date),
@@ -722,7 +725,8 @@ def build_compliance_export(
         )
     body = build_compliance_csv(
         report,
-        filter_scope=filter_scope,
+        filter_text=filter_text(db, filter_scope),
+        certificate_type_name=str(filter_scope.get("certificate_type") or ""),
         human_references=human_references,
         centre_names=_centre_names(
             db,

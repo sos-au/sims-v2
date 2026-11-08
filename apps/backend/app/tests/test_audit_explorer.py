@@ -624,3 +624,48 @@ def test_id_card_reference_matches_every_card_row_of_the_sevadar(session: Sessio
     assert (
         id_card_ids_for_reference(session, reference=sevadar.card_id, scoped_centre_ids=set()) == ()
     )
+
+
+def test_export_csv_shows_local_times_readable_filters_and_keeps_json_iso(
+    session: Session,
+) -> None:
+    import csv
+    import io
+    import re
+
+    centre = Centre(name="Melbourne", code="MLX", state="VIC")
+    session.add(centre)
+    session.commit()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    _add_actor(session)
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-local",
+        actor_id="actor-1",
+        field="expires_at",
+        new_value="2026-03-15T09:00:00+00:00",
+    )
+    session.commit()
+    filters = AuditQueryFilters(entity_id="factor-local")
+
+    result = export_audit_evidence(
+        session, actor_id="actor-1", filters=filters, scoped=None, export_format="csv", limit=10
+    )
+    rows = list(csv.reader(io.StringIO(result.body.decode("utf-8"))))
+
+    generated = next(r for r in rows if r and r[0] == "# Generated")
+    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", generated[1])
+    assert any(r and r[0] == "# Filters" for r in rows)
+    assert not any(r and r[0] == "# filter_scope" for r in rows)
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "created_at")
+    data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
+    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", data["created_at"])
+    assert data["new_value"] == "15 Mar 2026 08:00 pm"
+    assert re.fullmatch(r"audit_evidence_\d{4}-\d{2}-\d{2}_\d{4}\.csv", result.filename)
+
+    as_json = export_audit_evidence(
+        session, actor_id="actor-1", filters=filters, scoped=None, export_format="json", limit=10
+    )
+    assert re.search(rb'"generated_at": "\d{4}-\d{2}-\d{2}T[\d:]+Z"', as_json.body)

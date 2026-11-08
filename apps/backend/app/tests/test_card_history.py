@@ -373,10 +373,10 @@ def test_missing_database_centre_row_logs_a_warning(
 ) -> None:
     import logging
 
-    from app.services import card_history
+    from app.services import display_time
 
     _, sevadar, _, _ = _setup(authz_client, session, "H14")
-    monkeypatch.setattr(card_history, "database_centre_id", lambda _db: "no-such-centre")
+    monkeypatch.setattr(display_time, "database_centre_id", lambda _db: "no-such-centre")
     messages: list[str] = []
 
     class Capture(logging.Handler):
@@ -385,13 +385,13 @@ def test_missing_database_centre_row_logs_a_warning(
 
     # Alembic's fileConfig (run by migration tests earlier in the session) disables
     # existing loggers, so switch this one back on.
-    monkeypatch.setattr(card_history.logger, "disabled", False)
+    monkeypatch.setattr(display_time.logger, "disabled", False)
     handler = Capture(level=logging.WARNING)
-    card_history.logger.addHandler(handler)
+    display_time.logger.addHandler(handler)
     try:
         body = _history(authz_client, sevadar).json()
     finally:
-        card_history.logger.removeHandler(handler)
+        display_time.logger.removeHandler(handler)
 
     assert body["time_zone"] == "UTC"
-    assert any("database centre row is missing" in message for message in messages)
+    assert any("database centre is missing" in message for message in messages)

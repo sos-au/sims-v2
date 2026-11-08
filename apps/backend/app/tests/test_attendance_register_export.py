@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import re
 from datetime import date, datetime
 
 import pytest
@@ -208,3 +209,77 @@ def test_export_denied_without_permission(authz_client, session: Session) -> Non
         select(AuditLog).where(AuditLog.action == "attendance.register.export.denied")
     ).all()
     assert len(denied) >= 1
+
+
+def test_register_export_shows_local_times_and_a_written_generated_line(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "LOC")
+    user = _make_user(session, "rpt08-local")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Local", simsv1_sevadar_id=801)
+    start = datetime(2026, 3, 15, 9, 0, 0)
+    end = datetime(2026, 3, 15, 12, 0, 0)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=sd.id,
+            centre_id=centre.id,
+            business_day=date(2026, 3, 15),
+            event_time=start,
+            event_end_time=end,
+            start_time=start,
+            end_time=end,
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(API, params={"centre_id": centre.id})
+
+    assert resp.status_code == 200, resp.text
+    rows = list(csv.reader(io.StringIO(resp.text)))
+    generated = next(r for r in rows if r and r[0] == "# Generated")
+    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", generated[1])
+    assert not any(r and r[0] == "# generated_at" for r in rows)
+    assert not any(r and r[0] == "# filter_scope" for r in rows)
+    filters = next(r for r in rows if r and r[0] == "# Filters")
+    assert f"Centre: {centre.name}" in filters[1]
+    assert "Centres: " in filters[1]
+    assert centre.id not in filters[1]
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "Sevadar ID")
+    header = rows[header_idx]
+    data = dict(zip(header, rows[header_idx + 1], strict=True))
+    assert data["Business Day"] == "15 Mar 2026"
+    assert data["Start"] == "15 Mar 2026 08:00 pm"
+    assert data["End"] == "15 Mar 2026 11:00 pm"
+    assert "2026-03-15T" not in resp.text
+
+
+def test_dashboard_export_headings_use_written_months_from_the_local_day(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "MON")
+    user = _make_user(session, "dash-months")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Months", simsv1_sevadar_id=802)
+    utc_start = datetime(2026, 9, 30, 23, 0)  # 09:00 on 1 October in Melbourne
+    session.add(
+        SevadarAttendance(
+            sevadar_id=sd.id,
+            centre_id=centre.id,
+            business_day=date(2026, 10, 1),
+            event_time=utc_start,
+            start_time=utc_start,
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    response = authz_client.get("/api/v1/attendance/dashboard/export")
+
+    assert response.status_code == 200, response.text
+    rows = list(csv.reader(io.StringIO(response.text)))
+    assert rows[0] == ["Sevadar", "Total Sessions", "Oct 2026"]
+    assert rows[1][2] == "1"

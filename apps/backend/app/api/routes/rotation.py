@@ -63,6 +63,7 @@ from app.models.seva_area import (
 )
 from app.services import audit_service
 from app.services.catalogue_scope import resolve_catalogue_centre
+from app.services.display_time import database_today
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.final_rotation_sheet import (
     _items_for_area,
@@ -1457,7 +1458,7 @@ def start_cycle(
             ),
         )
     cycle.status = CycleStatus.IN_REVIEW
-    cycle.opens_at = cycle.opens_at or date.today()
+    cycle.opens_at = cycle.opens_at or database_today(db)
     cycle.updated_by = current_user.id
     db.add(cycle)
     audit_service.record_registered(
@@ -1524,7 +1525,7 @@ def confirm_cycle(
         )
 
     cycle.status = CycleStatus.CONFIRMED
-    cycle.confirmed_at = date.today()
+    cycle.confirmed_at = database_today(db)
     cycle.updated_by = current_user.id
     db.add(cycle)
     audit_service.record_registered(

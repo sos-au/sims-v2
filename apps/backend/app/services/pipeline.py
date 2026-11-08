@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 
 from sqlalchemy import text
@@ -16,6 +15,7 @@ from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.card_ids import assign_card_id_for_request
+from app.services.display_time import database_today
 from app.services.id_cards import create_initial_card
 from app.services.identifiers import allocate_human_reference_for_request
 
@@ -387,7 +387,7 @@ def missing_application_fields(db: Session, sevadar_id: str) -> list[str]:
             missing.append("Birth year")
         return missing
 
-    if date.today().year - birth_year < 14:
+    if database_today(db).year - birth_year < 14:
         parent = db.execute(
             text(
                 "SELECT 1 FROM emergency_contact WHERE sevadar_id = :sid "

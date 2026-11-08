@@ -216,7 +216,7 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     assert row["area_name"].upper() == "KITCHEN"
     assert row["team_name"] == "Dishwash"
     assert row["role"] == "RELIEF_SEVADAR"
-    assert row["in_seva_since"] == "1 March 2020"
+    assert row["in_seva_since"] == "01 Mar 2020"
     assert row["mobile"] == "0400123456"
     assert row["email"] == "worker@example.com"
     certs = row["certificates"]
@@ -410,7 +410,7 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     assert "Dishwash" in text
     for identifier in (centre.id, event.id, cat.id, area.id, leaf.id):
         assert identifier not in text
-    assert data[header.index("First Aid Expiry")] in {"2/1/2028", "02/01/2028"}
+    assert data[header.index("First Aid Expiry")] == "02 Jan 2028"
 
     audits = session.exec(
         select(AuditLog).where(

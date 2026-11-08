@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import Session, select
@@ -188,3 +189,26 @@ def test_export_national_scope_without_filters(authz_client, session: Session) -
     header_idx = next(i for i, r in enumerate(data_rows) if r[0] == "Card ID")
     rows = data_rows[header_idx + 1 :]
     assert sorted(r[5] for r in rows) == sorted(c.name for c in centres)
+
+
+def test_id_card_export_shows_local_issue_time_and_card_status_labels_in_filters(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "LOC")
+    user = _make_user(session, "exp06-local")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _, card = make_sevadar_with_card(session, centre, first_name="Local", simsv1_sevadar_id=611)
+    card.issued_at = datetime(2026, 3, 15, 9, 0, tzinfo=UTC)
+    session.add(card)
+    session.commit()
+
+    resp = authz_client.get(API, params={"centre_id": centre.id, "status": ["DRAFT", "PRINTED"]})
+
+    assert resp.status_code == 200, resp.text
+    rows = list(csv.reader(io.StringIO(resp.text)))
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "Card ID")
+    data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
+    assert data["Issued"] == "15 Mar 2026 08:00 pm"
+    filters = next(r for r in rows if r and r[0] == "# Filters")
+    assert "Status: Not printed, Printed" in filters[1]

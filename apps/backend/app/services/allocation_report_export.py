@@ -23,7 +23,9 @@ from app.services.allocation_report import (
     AllocationReportResponse,
     build_allocation_report,
 )
+from app.services.display_time import export_generated, file_stamp
 from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
+from app.services.filter_description import filter_text
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -88,16 +90,16 @@ def render_allocation_csv(
     *,
     centre_names: dict[str, str],
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     """Render exact CSV artefact bytes (UTF-8). Checksum is over these bytes."""
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS allocation-gap report"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
+    writer.writerow(["# Generated", generated_label])
     writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
     for row in report.rows:
@@ -174,8 +176,8 @@ def build_allocation_export(
             report,
             centre_names=centre_names,
             generation_id=generation_id,
-            generated_at=generated_at,
-            filter_scope=filter_scope,
+            generated_label=export_generated(db, generated_at),
+            filter_text=filter_text(db, filter_scope),
         )
         checksum = hashlib.sha256(body).hexdigest()
     except Exception:
@@ -205,7 +207,7 @@ def build_allocation_export(
     )
     db.commit()
 
-    stamp = generated_at.strftime("%Y%m%dT%H%M%SZ")
+    stamp = file_stamp(db, generated_at)
     return AllocationExportResult(
         body=body,
         generation_id=generation_id,

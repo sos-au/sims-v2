@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,9 +20,11 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.display_time import export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
 from app.services.family_household import family_search_where_parts
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
@@ -223,15 +224,15 @@ def render_family_list_csv(
     rows: list[FamilyExportRow],
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS family list export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
+    writer.writerow(["# Generated", generated_label])
     writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
@@ -303,8 +304,8 @@ def build_family_list_export(
     body = render_family_list_csv(
         rows,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

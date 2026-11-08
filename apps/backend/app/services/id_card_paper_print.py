@@ -17,7 +17,6 @@ from sqlalchemy import Row, text
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
-from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.file import File
 from app.models.id_card import (
@@ -39,6 +38,7 @@ from app.services.card_messages import (
     render_problem,
     status_label,
 )
+from app.services.display_time import database_today
 from app.services.id_card_paper_pdf import (
     PaperCardRenderInput,
     generate_paper_print_pdf_bytes,
@@ -140,7 +140,7 @@ def _next_batch_number(db: Session, centre: Centre, action: str) -> str:
             ),
         )
     _lock_centre_for_batch(db, centre)
-    today = utc_now().strftime("%Y%m%d")
+    today = database_today(db).strftime("%Y%m%d")
     prefix = f"{centre.code}-ID-{today}-"
     max_seq = db.execute(
         text(

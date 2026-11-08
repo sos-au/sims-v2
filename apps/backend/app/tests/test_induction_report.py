@@ -215,3 +215,15 @@ def test_induction_report_shows_new_card_id(authz_client, session: Session) -> N
     rows = [r for r in csv.reader(io.StringIO(export.text)) if r and not r[0].startswith("#")]
     assert "Card ID" in rows[0]
     assert rows[1][rows[0].index("Card ID")] == "3000425"
+
+
+def test_report_without_a_centre_uses_the_database_centre_day(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import induction_report
+
+    monkeypatch.setattr(induction_report, "database_today", lambda db: date(2031, 1, 1))
+
+    report = induction_report.build_induction_report(session, allowed_centres=None)
+
+    assert report.summary.as_of == date(2031, 1, 1)

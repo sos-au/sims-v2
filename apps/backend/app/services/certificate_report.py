@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import CertificateType
 from app.services import audit_service
+from app.services.display_time import database_today, export_date_or_blank
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -186,7 +187,9 @@ def build_certificate_report(
     else:
         centre_ids = _resolve_centres(allowed_centres, centre_id)
 
-    today = as_of or (centre_today(db, selected_centre_id) if selected_centre_id else date.today())
+    today = as_of or (
+        centre_today(db, selected_centre_id) if selected_centre_id else database_today(db)
+    )
     rows: list[CertificateReportRow] = []
     if centre_ids is None or len(centre_ids) > 0:
         params: dict[str, object] = {"lim": limit, "certificate_type_id": certificate_type_id}
@@ -367,7 +370,7 @@ def render_certificate_report_csv(
                 row.status,
                 row.certificate_type_name or "",
                 row.id_number or "",
-                row.expiry_date.isoformat() if row.expiry_date else "",
+                export_date_or_blank(row.expiry_date),
                 row.days_until_expiry if row.days_until_expiry is not None else "",
             ]
         )

@@ -61,6 +61,7 @@ from app.services.attendance_register_export import (
     record_export_denied,
 )
 from app.services.check_in_policy import assert_check_in_allowed
+from app.services.display_time import database_today, export_month
 from app.services.export_presentation import public_export_headers
 from app.services.files import photo_url as _photo_url
 from app.services.sevadar_centre import (
@@ -881,7 +882,7 @@ def attendance_dashboard(
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
     where, params = filters
     w = " AND ".join(where)
-    month_bucket = month_bucket_expr("att.event_time", db)
+    month_bucket = month_bucket_expr("att.business_day", db)
     sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
     base = (
         "FROM sevadar_attendance att "
@@ -907,7 +908,7 @@ def attendance_dashboard(
             "SELECT day_rows.mo, COUNT(*) n "
             "FROM (SELECT DISTINCT att.sevadar_id, att.business_day, "
             f"{month_bucket} mo {base} "
-            "AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL) AS day_rows "
+            "AND att.business_day IS NOT NULL) AS day_rows "
             "GROUP BY day_rows.mo ORDER BY day_rows.mo"
         ),
         params,
@@ -947,7 +948,7 @@ def attendance_dashboard(
                 "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
                 "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                 f"{month_bucket} mo {base} "
-                f"AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL "
+                "AND att.business_day IS NOT NULL "
                 f"AND att.sevadar_id IN ({ph})) AS day_rows "
                 "GROUP BY day_rows.sid, day_rows.mo"
             ),
@@ -965,7 +966,9 @@ def attendance_dashboard(
         ).all()
     ]
 
-    as_of_year = centre_today(db, centre_id).year if centre_id is not None else date.today().year
+    as_of_year = (
+        centre_today(db, centre_id).year if centre_id is not None else database_today(db).year
+    )
 
     return AttendanceDashboard(
         total_sessions=int(total_days.n or 0),
@@ -1035,7 +1038,7 @@ def export_attendance_csv(
     else:
         where, params = filters
         w = " AND ".join(where)
-        month_bucket = month_bucket_expr("att.event_time", db)
+        month_bucket = month_bucket_expr("att.business_day", db)
         sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
         base = (
             "FROM sevadar_attendance att "
@@ -1067,7 +1070,7 @@ def export_attendance_csv(
                     "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
                     "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                     f"{month_bucket} mo {base} "
-                    f"AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL "
+                    "AND att.business_day IS NOT NULL "
                     f"AND att.sevadar_id IN ({ph})) AS day_rows "
                     "GROUP BY day_rows.sid, day_rows.mo"
                 ),
@@ -1077,7 +1080,7 @@ def export_attendance_csv(
                 all_months.add(r.mo)
 
         month_cols = sorted(all_months)
-        writer.writerow(["Sevadar", "Total Sessions", *month_cols])
+        writer.writerow(["Sevadar", "Total Sessions", *[export_month(mo) for mo in month_cols]])
         for r in sevadars:
             row_months = months_by_sev.get(r.sid, {})
             writer.writerow([r.nm or "—", int(r.n), *[row_months.get(mo, 0) for mo in month_cols]])

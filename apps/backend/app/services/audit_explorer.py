@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, text
 from sqlmodel import Session, col, select
@@ -30,6 +31,14 @@ from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services import audit_service
 from app.services.audit_contract import redact_reason, redact_value
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
+from app.services.display_time import (
+    database_time_zone,
+    export_date_or_blank,
+    export_datetime,
+    export_datetime_or_blank,
+    file_stamp,
+)
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
@@ -550,13 +559,63 @@ def record_list_access(
     db.commit()
 
 
-def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
+_DATE_FIELDS = frozenset(
+    {
+        "attendance_date",
+        "confirmed_at",
+        "document_date",
+        "end_date",
+        "expiry_date",
+        "induction_completed_at",
+        "opens_at",
+        "original_waitlisted_at",
+        "seva_continuous_start_date",
+        "start_date",
+        "target_close_at",
+    }
+)
+_DATETIME_FIELDS = frozenset(
+    {
+        "attempted_at",
+        "created_at",
+        "end_time",
+        "expires_at",
+        "last_attended",
+        "removed_at",
+        "start_time",
+        "updated_at",
+    }
+)
+
+
+def _audit_value_cell(field: str | None, value: str | None, zone: ZoneInfo) -> str:
+    """Show date and time fields the way the activity log screen does; others unchanged."""
+    if not value:
+        return ""
+    try:
+        if field in _DATETIME_FIELDS:
+            return export_datetime_or_blank(value, zone)
+        if field in _DATE_FIELDS:
+            return export_date_or_blank(value)
+    except ValueError:
+        return value  # free text stored in a date field keeps its recorded form
+    return value
+
+
+def render_csv(
+    items: list[AuditLogRead],
+    *,
+    manifest: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
+    zone: ZoneInfo,
+) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS audit evidence export"])
-    writer.writerow(["# generated_at", manifest["generated_at"]])
+    writer.writerow(["# Generated", generated_label])
     writer.writerow(["# classification", manifest["classification"]])
-    writer.writerow(["# filter_scope", json.dumps(manifest["filter_scope"], sort_keys=True)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow(["# row_count", manifest["row_count"]])
     writer.writerow(["# matched_row_count", manifest["matched_row_count"]])
     writer.writerow(["# truncated", str(manifest["truncated"]).lower()])
@@ -565,17 +624,15 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
     for item in items:
         writer.writerow(
             [
-                item.created_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-                if item.created_at.tzinfo
-                else item.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                export_datetime(item.created_at, zone),
                 csv_neutralise(item.entity_type),
                 csv_neutralise(item.entity_reference or ""),
                 csv_neutralise(item.action),
                 csv_neutralise(item.event_class),
                 csv_neutralise(item.source),
                 csv_neutralise(item.field or ""),
-                csv_neutralise(item.old_value or ""),
-                csv_neutralise(item.new_value or ""),
+                csv_neutralise(_audit_value_cell(item.field, item.old_value, zone)),
+                csv_neutralise(_audit_value_cell(item.field, item.new_value, zone)),
                 csv_neutralise(item.reason or ""),
                 csv_neutralise(item.correlation_id or ""),
                 csv_neutralise(item.subject_version if item.subject_version is not None else ""),
@@ -667,13 +724,20 @@ def export_audit_evidence(
         "redaction": "read-time redact_value/redact_reason",
     }
     if export_format == "csv":
-        body = render_csv(items, manifest=draft_manifest)
+        zone = database_time_zone(db)
+        body = render_csv(
+            items,
+            manifest=draft_manifest,
+            generated_label=export_datetime(generated_at, zone),
+            filter_text=filter_text(db, filter_scope),
+            zone=zone,
+        )
         media_type = "text/csv; charset=utf-8"
-        filename = f"audit_evidence_{generated_at.strftime('%Y%m%dT%H%M%SZ')}.csv"
+        filename = f"audit_evidence_{file_stamp(db, generated_at)}.csv"
     else:
         body = render_json(items, manifest=draft_manifest)
         media_type = "application/json; charset=utf-8"
-        filename = f"audit_evidence_{generated_at.strftime('%Y%m%dT%H%M%SZ')}.json"
+        filename = f"audit_evidence_{file_stamp(db, generated_at)}.json"
 
     checksum = hashlib.sha256(body).hexdigest()
     manifest = {

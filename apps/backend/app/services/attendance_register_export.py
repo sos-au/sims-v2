@@ -10,7 +10,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -22,6 +21,12 @@ from sqlmodel import Session
 from app.core.sql import duration_minutes_expr
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.display_time import (
+    database_time_zone,
+    export_date_or_blank,
+    export_datetime_or_blank,
+    export_generated,
+)
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     centre_name,
@@ -29,6 +34,7 @@ from app.services.export_presentation import (
     seva_area_path,
     sevadar_reference,
 )
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
@@ -71,28 +77,6 @@ def _safe_card_reference(value: str | None) -> str | None:
     if value is None:
         return None
     return _INTERNAL_UUID_GLOBAL.sub("Unavailable", value)
-
-
-def _as_iso_utc(value: datetime | str | None) -> str:
-    if value is None or value == "":
-        return ""
-    if isinstance(value, str):
-        parsed = datetime.fromisoformat(value)
-    else:
-        parsed = value
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _as_date(value: date | datetime | str | None) -> str:
-    if value is None or value == "":
-        return ""
-    if isinstance(value, datetime):
-        return value.date().isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    return str(value)[:10]
 
 
 @dataclass(frozen=True)
@@ -258,9 +242,10 @@ def build_attendance_register_export_rows(
     sevadar_refs = current_human_references(
         db, entity_type="sevadar", entity_uuids=[r.sevadar_id for r in raw_rows]
     )
+    zone = database_time_zone(db)
     rows: list[AttendanceRegisterExportRow] = []
     for r in raw_rows:
-        end = _as_iso_utc(r.end_time)
+        end = export_datetime_or_blank(r.end_time, zone)
         rows.append(
             AttendanceRegisterExportRow(
                 sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
@@ -270,8 +255,8 @@ def build_attendance_register_export_rows(
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
                 seva_area=r.seva_area or "",
-                business_day=_as_date(r.business_day),
-                start=_as_iso_utc(r.start_time),
+                business_day=export_date_or_blank(r.business_day),
+                start=export_datetime_or_blank(r.start_time, zone),
                 end=end,
                 status="CLOSED" if end else "OPEN",
                 duration_minutes=str(int(r.dur)) if r.dur is not None else "",
@@ -288,15 +273,15 @@ def render_attendance_register_csv(
     rows: list[AttendanceRegisterExportRow],
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS attendance register export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
+    writer.writerow(["# Generated", generated_label])
     writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
@@ -390,8 +375,8 @@ def build_attendance_register_export(
     body = render_attendance_register_csv(
         rows,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

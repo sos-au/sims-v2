@@ -29,8 +29,8 @@ from app.services.card_lifecycle_rules import (
     undo_refusal,
 )
 from app.services.card_messages import full_name
+from app.services.display_time import database_time_zone
 from app.services.id_cards import card_subject
-from app.services.identifiers import database_centre_id
 
 logger = logging.getLogger(__name__)
 MAX_HISTORY_ITEMS = 200
@@ -82,14 +82,6 @@ def require_history_access(access: EffectiveAccess, centre: Centre) -> None:
         f"your role does not allow you to see ID cards at {centre.name}",
         "Ask your administrator for access, then try again.",
     )
-
-
-def _time_zone(db: Session) -> str:
-    centre = db.get(Centre, database_centre_id(db))
-    if centre is None:
-        logger.warning("Card history: the database centre row is missing; using UTC")
-        return "UTC"
-    return centre.timezone
 
 
 def _count(db: Session, sevadar_id: str, *types: str) -> int:
@@ -160,7 +152,7 @@ def card_history(db: Session, sevadar_id: str) -> CardHistoryRead:
     reset = reset_refusal(db, sevadar_id, subject)
     undo = undo_refusal(db, sevadar_id, subject)
     return CardHistoryRead(
-        time_zone=_time_zone(db),
+        time_zone=database_time_zone(db).key,
         counts=_counts(db, sevadar_id),
         items=_items(db, sevadar_id),
         reset_qr_blocked_reason=refusal_text(RESET_ACTION, reset) if reset else None,
