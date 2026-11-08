@@ -963,8 +963,7 @@ export interface paths {
         /** List Cards */
         get: operations["list_cards_api_v1_id_cards_get"];
         put?: never;
-        /** Issue Card */
-        post: operations["issue_card_api_v1_id_cards_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1028,6 +1027,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card History */
+        get: operations["get_card_history_api_v1_id_cards_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards/paper-print": {
         parameters: {
             query?: never;
@@ -1065,6 +1081,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards/{card_id}/issue-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue New Card */
+        post: operations["issue_new_card_api_v1_id_cards__card_id__issue_new_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards/{card_id}/qr-image": {
         parameters: {
             query?: never;
@@ -1082,7 +1115,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/id-cards/{card_id}/replace": {
+    "/api/v1/id-cards/{card_id}/reinstate": {
         parameters: {
             query?: never;
             header?: never;
@@ -1091,8 +1124,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace Card */
-        post: operations["replace_card_api_v1_id_cards__card_id__replace_post"];
+        /** Reinstate Card */
+        post: operations["reinstate_card_api_v1_id_cards__card_id__reinstate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1393,23 +1426,6 @@ export interface paths {
          * @description Resolve an opaque or legacy token without returning profile data.
          */
         post: operations["resolve_qr_api_v1_qr_credentials_resolve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/qr-credentials/{sevadar_id}/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Revoke Qr */
-        post: operations["revoke_qr_api_v1_qr_credentials__sevadar_id__revoke_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3062,7 +3078,7 @@ export interface paths {
         put?: never;
         /**
          * Regenerate Qr Code
-         * @description Issue a new QR token and retain one digest-backed replacement for revert.
+         * @description Make a new QR code for a stated reason; the card row closes and a new one starts.
          */
         post: operations["regenerate_qr_code_api_v1_sevadars__sevadar_id__qr_code_regenerate_post"];
         delete?: never;
@@ -3082,7 +3098,7 @@ export interface paths {
         put?: never;
         /**
          * Revert Qr Code
-         * @description Restore previous QR credential without returning its raw token.
+         * @description Put the previous QR code and card row back, without returning its raw token.
          */
         post: operations["revert_qr_code_api_v1_sevadars__sevadar_id__qr_code_revert_post"];
         delete?: never;
@@ -4304,6 +4320,77 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CardHistoryCounts */
+        CardHistoryCounts: {
+            /**
+             * New Card Issued
+             * @default 0
+             */
+            new_card_issued: number;
+            /**
+             * Printed
+             * @default 0
+             */
+            printed: number;
+            /**
+             * Qr Reset
+             * @default 0
+             */
+            qr_reset: number;
+            /**
+             * Reinstated
+             * @default 0
+             */
+            reinstated: number;
+            /**
+             * Reprinted
+             * @default 0
+             */
+            reprinted: number;
+            /**
+             * Revoked
+             * @default 0
+             */
+            revoked: number;
+        };
+        /** CardHistoryItem */
+        CardHistoryItem: {
+            /** Actor Name */
+            actor_name?: string | null;
+            card_status: components["schemas"]["IdCardStatus"];
+            /** Event Type */
+            event_type: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Print Format */
+            print_format?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Same Qr Code */
+            same_qr_code?: boolean | null;
+        };
+        /** CardHistoryRead */
+        CardHistoryRead: {
+            counts: components["schemas"]["CardHistoryCounts"];
+            /** Items */
+            items: components["schemas"]["CardHistoryItem"][];
+            /** Reset Qr Blocked Reason */
+            reset_qr_blocked_reason?: string | null;
+            /** Time Zone */
+            time_zone: string;
+            /** Undo Qr Reset Blocked Reason */
+            undo_qr_reset_blocked_reason?: string | null;
+        };
+        /** CardLifecycleRequest */
+        CardLifecycleRequest: {
+            /** Reason */
+            reason: string;
+        };
         /** CatalogItem */
         CatalogItem: {
             /** Id */
@@ -4475,6 +4562,8 @@ export interface components {
         };
         /** CertificateReportRow */
         CertificateReportRow: {
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** Certificate Type Id */
@@ -4497,8 +4586,6 @@ export interface components {
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /**
@@ -4642,14 +4729,14 @@ export interface components {
         CheckInGateStatus: "PASS" | "BLOCKED" | "PENDING" | "WAIVED" | "INFO";
         /** CheckInPersonRead */
         CheckInPersonRead: {
+            /** Card Id */
+            card_id?: string | null;
             /** Display Name */
             display_name: string;
             /** Human Ref */
             human_ref?: string | null;
             /** Photo Url */
             photo_url?: string | null;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
         };
@@ -4927,6 +5014,8 @@ export interface components {
         };
         /** ComplianceCertificateRow */
         ComplianceCertificateRow: {
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** Certificate Type Id */
@@ -4947,8 +5036,6 @@ export interface components {
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /**
@@ -4959,6 +5046,8 @@ export interface components {
         };
         /** ComplianceInductionRow */
         ComplianceInductionRow: {
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** First Name */
@@ -4973,8 +5062,6 @@ export interface components {
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /**
@@ -5748,8 +5835,12 @@ export interface components {
             /** Card Ids */
             card_ids: string[];
             handover?: components["schemas"]["IdCardHandoverBody"] | null;
+            print_format?: components["schemas"]["PrintFormat"] | null;
             /** Reason */
-            reason: string;
+            reason?: string | null;
+            /** Reprint Reason */
+            reprint_reason?: string | null;
+            reprint_reason_code?: components["schemas"]["ReprintReason"] | null;
             to_status: components["schemas"]["IdCardStatus"];
         };
         /** IdCardBulkTransitionResponse */
@@ -5757,19 +5848,20 @@ export interface components {
             /** Items */
             items: components["schemas"]["IdCardDetail"][];
         };
-        /** IdCardCreate */
-        IdCardCreate: {
-            /** Comments */
-            comments?: string | null;
-            /** Qr Credential Id */
-            qr_credential_id?: string | null;
-            /** Sevadar Id */
-            sevadar_id: string;
-        };
         /** IdCardDetail */
         IdCardDetail: {
-            /** Card Code */
-            card_code: string;
+            /**
+             * Can Issue New
+             * @default false
+             */
+            can_issue_new: boolean;
+            /**
+             * Can Reinstate
+             * @default false
+             */
+            can_reinstate: boolean;
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** Comments */
@@ -5786,6 +5878,8 @@ export interface components {
             handover_details?: string | null;
             /** Id */
             id: string;
+            /** Issue New Blocked Reason */
+            issue_new_blocked_reason?: string | null;
             /**
              * Issued At
              * Format: date-time
@@ -5795,6 +5889,8 @@ export interface components {
             photo_url?: string | null;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
+            /** Reinstate Blocked Reason */
+            reinstate_blocked_reason?: string | null;
             /** Replaced By Id */
             replaced_by_id?: string | null;
             /** Replaces Id */
@@ -5807,8 +5903,6 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Last Name */
             sevadar_last_name?: string | null;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             status: components["schemas"]["IdCardStatus"];
@@ -5842,7 +5936,7 @@ export interface components {
          * IdCardEventType
          * @enum {string}
          */
-        IdCardEventType: "ISSUED" | "MARKED_PRINTED" | "HANDED_OVER" | "REVOKED" | "RETURNED" | "DAMAGED" | "COMMENT";
+        IdCardEventType: "ISSUED" | "MARKED_PRINTED" | "HANDED_OVER" | "REVOKED" | "RETURNED" | "DAMAGED" | "COMMENT" | "REPRINTED" | "QR_RESET" | "QR_RESET_UNDONE" | "REINSTATED" | "NEW_CARD_ISSUED";
         /** IdCardHandoverBody */
         IdCardHandoverBody: {
             handed_to: components["schemas"]["IdCardHandoverTo"];
@@ -5863,8 +5957,18 @@ export interface components {
         };
         /** IdCardRead */
         IdCardRead: {
-            /** Card Code */
-            card_code: string;
+            /**
+             * Can Issue New
+             * @default false
+             */
+            can_issue_new: boolean;
+            /**
+             * Can Reinstate
+             * @default false
+             */
+            can_reinstate: boolean;
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** Comments */
@@ -5876,6 +5980,8 @@ export interface components {
             handover_details?: string | null;
             /** Id */
             id: string;
+            /** Issue New Blocked Reason */
+            issue_new_blocked_reason?: string | null;
             /**
              * Issued At
              * Format: date-time
@@ -5885,6 +5991,8 @@ export interface components {
             photo_url?: string | null;
             /** Qr Credential Id */
             qr_credential_id?: string | null;
+            /** Reinstate Blocked Reason */
+            reinstate_blocked_reason?: string | null;
             /** Replaced By Id */
             replaced_by_id?: string | null;
             /** Replaces Id */
@@ -5897,29 +6005,26 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Last Name */
             sevadar_last_name?: string | null;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             status: components["schemas"]["IdCardStatus"];
-        };
-        /** IdCardReplaceBody */
-        IdCardReplaceBody: {
-            /** Comments */
-            comments?: string | null;
         };
         /**
          * IdCardStatus
          * @enum {string}
          */
-        IdCardStatus: "DRAFT" | "PRINTED" | "ACTIVE" | "DAMAGED" | "REVOKED" | "RETURNED";
+        IdCardStatus: "DRAFT" | "PRINTED" | "ACTIVE" | "DAMAGED" | "REVOKED" | "RETURNED" | "DAMAGED_RETURNED" | "LOST" | "REPLACED" | "CANCELLED";
         /** IdCardTransition */
         IdCardTransition: {
             /** Comments */
             comments?: string | null;
             handover?: components["schemas"]["IdCardHandoverBody"] | null;
+            print_format?: components["schemas"]["PrintFormat"] | null;
             /** Reason */
             reason?: string | null;
+            /** Reprint Reason */
+            reprint_reason?: string | null;
+            reprint_reason_code?: components["schemas"]["ReprintReason"] | null;
             to_status: components["schemas"]["IdCardStatus"];
         };
         /** IdentifierAliasRead */
@@ -6023,7 +6128,7 @@ export interface components {
          * IdentifierType
          * @enum {string}
          */
-        IdentifierType: "human_ref" | "legacy" | "card_code" | "card_number" | "card_code_digest" | "home_sevadar";
+        IdentifierType: "human_ref" | "legacy" | "home_sevadar";
         /** InductionReportResponse */
         InductionReportResponse: {
             /** Rows */
@@ -6032,6 +6137,8 @@ export interface components {
         };
         /** InductionReportRow */
         InductionReportRow: {
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /** First Name */
@@ -6048,8 +6155,6 @@ export interface components {
             sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /**
@@ -6589,6 +6694,11 @@ export interface components {
          */
         PlacementStatus: "ACTIVE" | "ENDED";
         /**
+         * PrintFormat
+         * @enum {string}
+         */
+        PrintFormat: "PDF" | "BADGY" | "UNKNOWN";
+        /**
          * ProposalAction
          * @enum {string}
          */
@@ -6683,18 +6793,23 @@ export interface components {
             sevadar_id: string;
         };
         /**
-         * QrCredentialRevokeReason
+         * QrResetReason
          * @enum {string}
          */
-        QrCredentialRevokeReason: "card_retired" | "compromised" | "manual_revoke" | "migration";
-        /** QrCredentialRevokeRequest */
-        QrCredentialRevokeRequest: {
-            reason: components["schemas"]["QrCredentialRevokeReason"];
+        QrResetReason: "CARD_DAMAGED_RETURNED" | "CARD_LOST" | "OTHER";
+        /** QrResetRequest */
+        QrResetRequest: {
+            /** Reason */
+            reason?: string | null;
+            reason_code: components["schemas"]["QrResetReason"];
         };
-        /** QrCredentialRevokeResponse */
-        QrCredentialRevokeResponse: {
-            /** Revoked Count */
-            revoked_count: number;
+        /** QrResetUndoRequest */
+        QrResetUndoRequest: {
+            /**
+             * Confirm Cancel Printed
+             * @default false
+             */
+            confirm_cancel_printed: boolean;
         };
         /**
          * RecommendedAction
@@ -6706,6 +6821,11 @@ export interface components {
          * @enum {string}
          */
         ReconciliationDecisionType: "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "REJECTED" | "UNDO";
+        /**
+         * ReprintReason
+         * @enum {string}
+         */
+        ReprintReason: "DAMAGED" | "OTHER";
         /** ReviewResolution */
         ReviewResolution: {
             /**
@@ -7417,6 +7537,8 @@ export interface components {
         SevaAssignmentRow: {
             /** Area */
             area?: string | null;
+            /** Card Id */
+            card_id?: string | null;
             /** Category */
             category?: string | null;
             /** Centre Id */
@@ -7449,8 +7571,6 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Ref */
             sevadar_ref?: string | null;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /** Start Date */
@@ -7715,8 +7835,6 @@ export interface components {
             sevadar_id: string;
             /** Sevadar Name */
             sevadar_name: string;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /** Status */
@@ -7778,6 +7896,8 @@ export interface components {
             alt_phone?: string | null;
             /** Birth Year */
             birth_year?: number | null;
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id?: string | null;
             /** Centre Name */
@@ -7882,8 +8002,6 @@ export interface components {
              * @default []
              */
             seva_history: components["schemas"]["SevaHistoryItem"][];
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /** State */
@@ -7980,6 +8098,8 @@ export interface components {
         SevadarListItem: {
             /** Age */
             age?: number | null;
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
             current_seva?: components["schemas"]["SevaAreaSummary"] | null;
@@ -8006,8 +8126,6 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             /** Status */
@@ -8209,6 +8327,8 @@ export interface components {
         SevdarRead: {
             /** Birth Year */
             birth_year: number | null;
+            /** Card Id */
+            card_id?: string | null;
             /** Current Occupation */
             current_occupation: string | null;
             /** Email */
@@ -8244,8 +8364,6 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date: string | null;
-            /** Simsv1 Card Id */
-            simsv1_card_id?: string | null;
             /** Simsv1 Sevadar Id */
             simsv1_sevadar_id?: number | null;
             status: components["schemas"]["SevadarStatus"];
@@ -11397,7 +11515,7 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 sevadar_id?: string | null;
-                status?: components["schemas"]["IdCardStatus"] | null;
+                status?: components["schemas"]["IdCardStatus"][] | null;
                 q?: string | null;
                 limit?: number;
                 offset?: number;
@@ -11415,39 +11533,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdCardListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    issue_card_api_v1_id_cards_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdCardCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCardDetail"];
                 };
             };
             /** @description Validation Error */
@@ -11556,7 +11641,7 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 sevadar_id?: string | null;
-                status?: components["schemas"]["IdCardStatus"] | null;
+                status?: components["schemas"]["IdCardStatus"][] | null;
                 q?: string | null;
                 limit?: number;
             };
@@ -11574,6 +11659,37 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_history_api_v1_id_cards_history_get: {
+        parameters: {
+            query: {
+                sevadar_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardHistoryRead"];
                 };
             };
             /** @description Validation Error */
@@ -11651,6 +11767,41 @@ export interface operations {
             };
         };
     };
+    issue_new_card_api_v1_id_cards__card_id__issue_new_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardLifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_card_qr_image_api_v1_id_cards__card_id__qr_image_get: {
         parameters: {
             query?: never;
@@ -11689,7 +11840,7 @@ export interface operations {
             };
         };
     };
-    replace_card_api_v1_id_cards__card_id__replace_post: {
+    reinstate_card_api_v1_id_cards__card_id__reinstate_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -11698,14 +11849,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["IdCardReplaceBody"] | null;
+                "application/json": components["schemas"]["CardLifecycleRequest"];
             };
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12332,6 +12483,15 @@ export interface operations {
                     "application/json": components["schemas"]["QrCredentialErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
             /** @description Unprocessable Content */
             422: {
                 headers: {
@@ -12410,6 +12570,15 @@ export interface operations {
                     "application/json": components["schemas"]["QrCredentialErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
             /** @description Unprocessable Content */
             422: {
                 headers: {
@@ -12472,6 +12641,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12548,6 +12726,15 @@ export interface operations {
                     "application/json": components["schemas"]["QrCredentialErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -12559,68 +12746,6 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
-                };
-            };
-        };
-    };
-    revoke_qr_api_v1_qr_credentials__sevadar_id__revoke_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sevadar_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QrCredentialRevokeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QrCredentialRevokeResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16223,7 +16348,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrResetRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16254,7 +16383,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["QrResetUndoRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
