@@ -142,6 +142,7 @@ export const queryKeys = {
       limit: number,
       offset: number,
     ) => ["id-cards", centreId, sevadarId, statuses, q, limit, offset] as const,
+    historyAll: ["id-card-history"] as const,
     history: (sevadarId: string | null) =>
       ["id-card-history", sevadarId] as const,
     detail: (cardId: string | null) => ["id-card", cardId] as const,

@@ -202,6 +202,9 @@ export function useTransitionIdCard(cardId: string) {
         queryKey: queryKeys.idCards.all,
         refetchType: "all",
       });
+      void qc.invalidateQueries({
+        queryKey: queryKeys.idCards.history(data.sevadar_id),
+      });
       qc.setQueryData(queryKeys.idCards.detail(data.id), data);
     },
   });
@@ -219,6 +222,7 @@ export function useBulkTransitionIdCards() {
         queryKey: queryKeys.idCards.all,
         refetchType: "all",
       });
+      void qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll });
     },
   });
 }
@@ -408,7 +412,8 @@ function useCardLifecycle(cardId: string, action: "reinstate" | "issue-new") {
       return data;
     },
     onSuccess: async (data) => {
-      qc.setQueryData(queryKeys.idCards.detail(cardId), data);
+      // issue-new returns the new card, so the old card is only refetched.
+      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
       await Promise.all([
         qc.invalidateQueries({
           queryKey: queryKeys.idCards.all,

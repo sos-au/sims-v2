@@ -2,11 +2,13 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import axios, { type AxiosRequestConfig } from "axios";
 import api from "@/lib/api";
 import {
   useCardHistory,
   useIdCards,
   useIssueNewCard,
+  useBulkTransitionIdCards,
   useReinstateCard,
   useTransitionIdCard,
 } from "@/lib/id-cards-api";
@@ -41,7 +43,7 @@ function setup<T>(useHook: () => T) {
   });
   const invalidatedKeys = () =>
     invalidate.mock.calls.map((call) => call[0]?.queryKey);
-  return { ...utils, invalidatedKeys };
+  return { ...utils, client, invalidatedKeys };
 }
 
 const serverError = (detail: string) =>
@@ -85,17 +87,29 @@ describe("useIdCards status filter", () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    const config = get.mock.calls[0][1] as {
-      params: Record<string, unknown>;
-      paramsSerializer?: unknown;
-    };
+    const config = get.mock.calls[0][1] as AxiosRequestConfig;
     expect(config.params.status).toEqual(["PRINTED", "ACTIVE"]);
-    expect(config.params).not.toHaveProperty("statuses");
-    expect(config.paramsSerializer).toBeDefined();
+    const uri = axios.getUri({ url: "/api/v1/id-cards", ...config });
+    expect(uri).toContain("status=PRINTED&status=ACTIVE");
+    expect(uri).not.toContain("status[]");
+    expect(uri).not.toContain("statuses");
   });
 });
 
 describe("useTransitionIdCard", () => {
+  it("invalidates the sevadar's card history", async () => {
+    post.mockResolvedValue({ data: { id: "card-1", sevadar_id: "sev-1" } });
+    const { result, invalidatedKeys } = setup(() =>
+      useTransitionIdCard("card-1"),
+    );
+
+    await result.current.mutateAsync({ to_status: "ACTIVE" });
+
+    expect(invalidatedKeys()).toContainEqual(
+      queryKeys.idCards.history("sev-1"),
+    );
+  });
+
   it("passes print_format and reprint reasons through unchanged", async () => {
     post.mockResolvedValue({ data: { id: "card-1", sevadar_id: "sev-1" } });
     const { result } = setup(() => useTransitionIdCard("card-1"));
@@ -112,6 +126,20 @@ describe("useTransitionIdCard", () => {
       "/api/v1/id-cards/card-1/transition",
       body,
     );
+  });
+});
+
+describe("useBulkTransitionIdCards", () => {
+  it("invalidates every card history", async () => {
+    post.mockResolvedValue({ data: {} });
+    const { result, invalidatedKeys } = setup(() => useBulkTransitionIdCards());
+
+    await result.current.mutateAsync({
+      card_ids: ["card-1"],
+      to_status: "ACTIVE",
+    } as never);
+
+    expect(invalidatedKeys()).toContainEqual(queryKeys.idCards.historyAll);
   });
 });
 
@@ -144,6 +172,25 @@ describe.each([
     await expect(
       result.current.mutateAsync({ reason: "x" }),
     ).rejects.toMatchObject({ response: { data: { detail } } });
+  });
+});
+
+describe("useIssueNewCard cache", () => {
+  it("stores the new card under its own id and leaves the old card alone", async () => {
+    post.mockResolvedValue({ data: { id: "card-new", sevadar_id: "sev-1" } });
+    const { result, client } = setup(() => useIssueNewCard("card-old"));
+    const oldCard = { id: "card-old", sevadar_id: "sev-1" };
+    client.setQueryData(queryKeys.idCards.detail("card-old"), oldCard);
+
+    await result.current.mutateAsync({ reason: "Card lost" });
+
+    expect(client.getQueryData(queryKeys.idCards.detail("card-new"))).toEqual({
+      id: "card-new",
+      sevadar_id: "sev-1",
+    });
+    expect(client.getQueryData(queryKeys.idCards.detail("card-old"))).toEqual(
+      oldCard,
+    );
   });
 });
 
