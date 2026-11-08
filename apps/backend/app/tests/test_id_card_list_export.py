@@ -95,14 +95,13 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     beta_record = session.get(Sevadar, beta.id)
     assert beta_record is not None
     beta_record.simsv1_sevadar_id = None
+    beta_record.card_id = "3000425"
     session.add(beta_record)
     alpha_card = session.get(IdCard, created_a_id)
     assert alpha_card is not None
-    alpha_card.card_code = alpha_card.id
     alpha_card.replaces_id = alpha_card.id
     beta_card = session.get(IdCard, created_b_id)
     assert beta_card is not None
-    beta_card.card_code = "IDC-0123456789ab"
     beta_card.replaces_id = beta_card.id
     session.add(alpha_card)
     session.add(beta_card)
@@ -121,31 +120,31 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     all_rows = list(reader)
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Card Code")
-    assert data_rows[header_idx][:7] == [
-        "Card Code",
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Card ID")
+    assert data_rows[header_idx][:6] == [
+        "Card ID",
         "Sevadar ID",
         "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
         "First Name",
         "Last Name",
         "Centre",
     ]
-    assert "Replaces Card Code" in data_rows[header_idx]
-    assert "Replaced By Card Code" in data_rows[header_idx]
-    assert "Card ID" not in data_rows[header_idx]
+    assert "Replaces Card ID" in data_rows[header_idx]
+    assert "Replaced By Card ID" in data_rows[header_idx]
+    assert "SIMSv1_Card_ID" not in data_rows[header_idx]
+    assert "Card Code" not in data_rows[header_idx]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 2
-    by_name = {r[4]: r for r in rows}
-    assert by_name["'=Asha"][0] == "IDC-SVD-IDC-000001"
-    assert by_name["'=Asha"][6] == centre.name
-    assert by_name["'=Asha"][7] == "DRAFT"
-    assert by_name["'=Asha"][12] == "IDC-SVD-IDC-000001"
-    assert by_name["'=Asha"][14] == "'+note"
-    assert by_name["Beta"][0] == "IDC-SVD-IDC-000002"
+    by_name = {r[3]: r for r in rows}
+    assert by_name["'=Asha"][0] == alpha.card_id
+    assert by_name["'=Asha"][5] == centre.name
+    assert by_name["'=Asha"][6] == "DRAFT"
+    assert by_name["'=Asha"][11] == alpha.card_id
+    assert by_name["'=Asha"][13] == "'+note"
+    assert by_name["Beta"][0] == "3000425"
     assert by_name["Beta"][1] == "SVD-IDC-000002"
-    assert by_name["Beta"][12] == "IDC-SVD-IDC-000002"
-    assert by_name["Beta"][14] == "permanent card"
+    assert by_name["Beta"][11] == "3000425"
+    assert by_name["Beta"][13] == "permanent card"
     assert "Expires" not in data_rows[header_idx]
     assert other_sd.id not in {r[1] for r in rows}
 
@@ -188,6 +187,6 @@ def test_export_national_scope_without_filters(authz_client, session: Session) -
         for r in csv.reader(io.StringIO(resp.content.decode("utf-8")))
         if r and not str(r[0]).startswith("#")
     ]
-    header_idx = next(i for i, r in enumerate(data_rows) if r[0] == "Card Code")
+    header_idx = next(i for i, r in enumerate(data_rows) if r[0] == "Card ID")
     rows = data_rows[header_idx + 1 :]
-    assert sorted(r[6] for r in rows) == sorted(c.name for c in centres)
+    assert sorted(r[5] for r in rows) == sorted(c.name for c in centres)

@@ -58,6 +58,7 @@ def _make_sevadar(
     gender: GenderEnum = GenderEnum.FEMALE,
     status: SevadarStatus = SevadarStatus.ACTIVE,
     simsv1_sevadar_id: int | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -74,6 +75,7 @@ def _make_sevadar(
         status=status,
         birth_year=1985,
         simsv1_sevadar_id=simsv1_sevadar_id,
+        card_id=card_id,
     )
     session.add(sd)
     session.commit()
@@ -124,6 +126,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         last_name="Alpha",
         email="+x@ex.com",
         simsv1_sevadar_id=101,
+        card_id="3000425",
     )
     beta = _make_sevadar(
         session, centre.id, "Beta", last_name="Inactive", status=SevadarStatus.ON_BREAK
@@ -168,7 +171,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     header = data_rows[header_idx]
     assert header == [
         "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
+        "Card ID",
         "First Name",
         "Last Name",
         "Gender",
@@ -189,6 +192,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert rows[0][2] == "'=Asha"
     assert rows[0][6] == "'+x@ex.com"
     assert rows[0][0] == "101"
+    assert rows[0][1] == "3000425"
     assert rows[0][9] == centre.name
     assert rows[0][10].upper() == "PROPERTY"
     assert rows[0][11].upper() == "KITCHEN"

@@ -25,8 +25,6 @@ from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, seva_area_path
-from app.services.id_cards import display_card_code
-from app.services.identifiers import current_human_references
 from app.services.people_search import build_search_clauses
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
@@ -45,7 +43,6 @@ CSV_COLUMNS = (
     "Attendance count",
     "Status",
     "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
     "Card ID",
     "Seva areas",
     "Seva sub areas",
@@ -68,7 +65,6 @@ class SevadarAttendanceReportRow(SQLModel):
     last_attended: date | None = None
     status: str
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
     card_id: str | None = None
     seva_areas: str
     seva_sub_areas: str
@@ -303,8 +299,7 @@ def build_sevadar_attendance_report(
             dc.last_attended AS last_attended,
             sv.status AS status,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
-            card.card_code AS card_id
+            sv.card_id AS card_id
         FROM day_counts dc
         JOIN sevadar sv ON sv.id = dc.sid
         JOIN sangat m ON m.id = sv.sangat_id
@@ -312,8 +307,6 @@ def build_sevadar_attendance_report(
             ON ec.sevadar_id = sv.id AND ec.is_primary = 1
         LEFT JOIN sangat_address addr
             ON addr.sangat_id = m.id AND addr.is_primary = 1
-        LEFT JOIN id_card card
-            ON card.active_key = sv.id
         ORDER BY sevadar_name
         LIMIT :lim
     """
@@ -321,7 +314,6 @@ def build_sevadar_attendance_report(
     rows_raw = db.execute(text(sql), params).all()
 
     sevadar_ids = [r.sevadar_id for r in rows_raw]
-    sevadar_refs = current_human_references(db, entity_type="sevadar", entity_uuids=sevadar_ids)
     areas_by_sev = _active_seva_area_labels(db, sevadar_ids)
 
     rows: list[SevadarAttendanceReportRow] = []
@@ -347,16 +339,7 @@ def build_sevadar_attendance_report(
                 last_attended=r.last_attended,
                 status=str(r.status) if r.status is not None else "",
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
-                card_id=(
-                    display_card_code(
-                        r.card_id,
-                        human_reference=sevadar_refs.get(r.sevadar_id),
-                        simsv1_sevadar_id=r.simsv1_sevadar_id,
-                    )
-                    if r.card_id
-                    else None
-                ),
+                card_id=r.card_id,
                 seva_areas="; ".join(area_labels),
                 seva_sub_areas="; ".join(sub_labels),
             )
@@ -462,7 +445,6 @@ def render_attendance_report_csv(
                 row.attendance_count,
                 csv_neutralise(row.status),
                 csv_neutralise(row.simsv1_sevadar_id),
-                csv_neutralise(row.simsv1_card_id),
                 csv_neutralise(row.card_id),
                 csv_neutralise(row.seva_areas),
                 csv_neutralise(row.seva_sub_areas),

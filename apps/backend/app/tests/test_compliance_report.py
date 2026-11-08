@@ -52,6 +52,7 @@ def _make_sevadar(
     *,
     induction_completed: bool = False,
     induction_completed_at: date | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id, first_name=first_name, last_name="Test", gender=GenderEnum.FEMALE
@@ -63,6 +64,7 @@ def _make_sevadar(
         status=SevadarStatus.ACTIVE,
         induction_completed=induction_completed,
         induction_completed_at=induction_completed_at,
+        card_id=card_id,
     )
     session.add(sd)
     session.commit()
@@ -389,3 +391,19 @@ def test_compliance_export_uses_public_labels(authz_client, session: Session) ->
     assert scope["selected_centre"] == "Melbourne Regional Centre"
     assert scope["certificate_type"] == "Working With Children Check"
     assert not any(key.endswith("_id") for key in scope)
+
+
+def test_compliance_report_shows_new_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "CMP5")
+    user = _make_user(session, "compliance-card-id")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _make_sevadar(session, centre.id, "Newcomer", card_id="3000425")
+
+    body = authz_client.get(API, params={"centre_id": centre.id}).json()
+    assert body["induction_rows"][0]["card_id"] == "3000425"
+    assert "simsv1_card_id" not in body["induction_rows"][0]
+
+    export = authz_client.get(f"{API}/export", params={"centre_id": centre.id})
+    assert "Card ID" in export.text
+    assert "3000425" in export.text

@@ -15,7 +15,6 @@ from sqlmodel import Session, select
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.id_card import IdCard, IdCardStatus
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatAddress
 from app.models.seva import Seva, SevaStatus
@@ -132,16 +131,8 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     user = _make_user(session, "att-rpt-admin")
     _assign(session, user, centre.id)
     sd = _make_sevadar(session, centre.id, "Asha")
-    session.add(
-        IdCard(
-            centre_id=centre.id,
-            sevadar_id=sd.id,
-            card_code="VIC42",
-            status=IdCardStatus.ACTIVE,
-            active_key=sd.id,
-            issued_at=datetime(2026, 1, 1, 12, 0, 0),
-        )
-    )
+    sd.card_id = "VIC42"
+    session.add(sd)
     session.commit()
 
     et = EventType(code="ET.ATT", name="Attendance Event Type")
@@ -332,7 +323,6 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
         "Attendance count",
         "Status",
         "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
         "Card ID",
         "Seva areas",
         "Seva sub areas",

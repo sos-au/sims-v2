@@ -38,7 +38,7 @@ CSV_COLUMNS = (
     "First name",
     "Last name",
     "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "Card ID",
     "Status",
     "Induction completed",
     "Induction completed at",
@@ -53,7 +53,7 @@ class InductionReportRow(SQLModel):
     last_name: str | None = None
     phone: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     induction_completed: bool
     induction_completed_at: date | None = None
     status: InductionStatus
@@ -136,7 +136,7 @@ def build_induction_report(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
                 "m.mobile, "
-                "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+                "sd.simsv1_sevadar_id, sd.card_id, "
                 "sd.induction_completed, sd.induction_completed_at "
                 "FROM sevadar sd "
                 "JOIN sangat m ON m.id = sd.sangat_id "
@@ -160,7 +160,7 @@ def build_induction_report(
                     last_name=row[4],
                     phone=row[5],
                     simsv1_sevadar_id=row[6],
-                    simsv1_card_id=row[7],
+                    card_id=row[7],
                     induction_completed=completed,
                     induction_completed_at=completed_at,
                     status=induction_status(completed=completed, completed_at=completed_at),
@@ -271,7 +271,7 @@ def render_induction_report_csv(
                 row.first_name or "",
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
-                row.simsv1_card_id or "",
+                row.card_id or "",
                 row.status,
                 "1" if row.induction_completed else "0",
                 row.induction_completed_at.isoformat() if row.induction_completed_at else "",

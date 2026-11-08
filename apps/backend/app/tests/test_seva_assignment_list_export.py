@@ -55,6 +55,7 @@ def _make_sevadar(
     *,
     last_name: str = "Worker",
     simsv1_sevadar_id: int | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -72,6 +73,7 @@ def _make_sevadar(
         status=SevadarStatus.ACTIVE,
         birth_year=1985,
         simsv1_sevadar_id=simsv1_sevadar_id,
+        card_id=card_id,
     )
     session.add(sd)
     session.commit()
@@ -116,7 +118,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.flush()
 
     alpha = _make_sevadar(session, centre.id, "=Asha", last_name="Alpha", simsv1_sevadar_id=501)
-    beta = _make_sevadar(session, centre.id, "Beta", last_name="Closed")
+    beta = _make_sevadar(session, centre.id, "Beta", last_name="Closed", card_id="3000425")
     other_sd = _make_sevadar(session, other.id, "Other", last_name="Centre")
 
     session.add(
@@ -195,7 +197,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert data_rows[header_idx][:6] == [
         "Sevadar ID",
         "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
+        "Card ID",
         "First Name",
         "Last Name",
         "Centre",
@@ -211,6 +213,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][13] == "Weekly"
     assert by_name["'=Asha"][14] == "'+note"
     assert by_name["Beta"][10] == "CLOSED"
+    assert by_name["Beta"][2] == "3000425"
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "seva.export")).all()
     assert len(audits) == 1

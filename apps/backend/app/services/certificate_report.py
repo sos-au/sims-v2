@@ -45,7 +45,7 @@ CSV_COLUMNS = (
     "First name",
     "Last name",
     "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "Card ID",
     "Status",
     "Certificate type name",
     "ID number",
@@ -62,7 +62,7 @@ class CertificateReportRow(SQLModel):
     last_name: str | None = None
     phone: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     certificate_type_id: str | None = None
     certificate_type_name: str | None = None
     id_number: str | None = None
@@ -202,7 +202,7 @@ def build_certificate_report(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
                 "m.mobile, "
-                "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+                "sd.simsv1_sevadar_id, sd.card_id, "
                 "ct.id AS ct_id, ct.name, "
                 "sc.id AS sc_id, sc.id_number, sc.expiry_date "
                 "FROM sevadar sd "
@@ -244,7 +244,7 @@ def build_certificate_report(
                     last_name=row[4],
                     phone=row[5],
                     simsv1_sevadar_id=row[6],
-                    simsv1_card_id=row[7],
+                    card_id=row[7],
                     certificate_type_id=ct_id,
                     certificate_type_name=row[9],
                     id_number=row[11],
@@ -363,7 +363,7 @@ def render_certificate_report_csv(
                 row.first_name or "",
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
-                row.simsv1_card_id or "",
+                row.card_id or "",
                 row.status,
                 row.certificate_type_name or "",
                 row.id_number or "",

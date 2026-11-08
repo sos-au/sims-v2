@@ -39,7 +39,7 @@ _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 CSV_COLUMNS = [
     "Sevadar ID",
     "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "Card ID",
     "First Name",
     "Last Name",
     "Centre",
@@ -78,7 +78,7 @@ def _as_date(value: date | datetime | str | None) -> date | None:
 class SevaAssignmentExportRow:
     sevadar_id: str
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     centre_name: str
@@ -234,7 +234,7 @@ def _assignments_where(
             search,
             alias="m",
             phone_cols=["mobile", "alt_phone"],
-            numeric_id_cols=["sv.simsv1_sevadar_id", "sv.simsv1_card_id"],
+            numeric_id_cols=["sv.simsv1_sevadar_id", "sv.card_id"],
         )
         where.extend(frags)
         params.update(sparams)
@@ -280,7 +280,7 @@ def build_seva_assignment_export_rows(
             s.id AS seva_id,
             sv.id AS sevadar_id,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
+            sv.card_id AS card_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
             c.name AS centre_name,
@@ -325,7 +325,7 @@ def build_seva_assignment_export_rows(
             SevaAssignmentExportRow(
                 sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
+                card_id=r.card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
@@ -351,7 +351,7 @@ class SevaAssignmentListRow:
     sevadar_id: str
     sevadar_ref: str | None
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     mobile: str | None
@@ -429,7 +429,7 @@ def list_seva_assignment_rows(
             s.id AS seva_id,
             sv.id AS sevadar_id,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
+            sv.card_id AS card_id,
             sv.photo_file_id AS photo_file_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
@@ -477,7 +477,7 @@ def list_seva_assignment_rows(
                 sevadar_id=r.sevadar_id,
                 sevadar_ref=sevadar_refs.get(r.sevadar_id),
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
+                card_id=r.card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 mobile=r.mobile,
@@ -520,7 +520,7 @@ def render_seva_assignment_list_csv(
             [
                 csv_neutralise(row.sevadar_id),
                 csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
-                csv_neutralise(row.simsv1_card_id),
+                csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.centre_name),

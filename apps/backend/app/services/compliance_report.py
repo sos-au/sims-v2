@@ -42,7 +42,7 @@ class ComplianceInductionRow(SQLModel):
     first_name: str | None = None
     last_name: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     induction_completed: bool
     induction_completed_at: date | None = None
     status: InductionStatus
@@ -55,7 +55,7 @@ class ComplianceCertificateRow(SQLModel):
     first_name: str | None = None
     last_name: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     certificate_type_id: str | None = None
     certificate_type_name: str | None = None
     id_number: str | None = None
@@ -213,7 +213,7 @@ def _induction_rows(
     rows = db.execute(
         text(
             "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
-            "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+            "sd.simsv1_sevadar_id, sd.card_id, "
             "sd.induction_completed, sd.induction_completed_at "
             "FROM sevadar sd "
             "JOIN sangat m ON m.id = sd.sangat_id "
@@ -238,7 +238,7 @@ def _induction_rows(
                 first_name=row[3],
                 last_name=row[4],
                 simsv1_sevadar_id=row[5],
-                simsv1_card_id=row[6],
+                card_id=row[6],
                 induction_completed=completed,
                 induction_completed_at=completed_at,
                 status=status,
@@ -273,7 +273,7 @@ def _certificate_rows(
     rows = db.execute(
         text(
             "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
-            "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+            "sd.simsv1_sevadar_id, sd.card_id, "
             "ct.id AS ct_id, ct.name, "
             "sc.id AS sc_id, sc.id_number, sc.expiry_date "
             "FROM sevadar sd "
@@ -315,7 +315,7 @@ def _certificate_rows(
                 first_name=row[3],
                 last_name=row[4],
                 simsv1_sevadar_id=row[5],
-                simsv1_card_id=row[6],
+                card_id=row[6],
                 certificate_type_id=ct_id,
                 certificate_type_name=row[8],
                 id_number=row[10],
@@ -549,7 +549,7 @@ def build_compliance_csv(
             "First name",
             "Last name",
             "SIMSv1_Sevadar_ID",
-            "SIMSv1_Card_ID",
+            "Card ID",
             "Status",
             "Induction completed",
             "Induction completed at",
@@ -574,7 +574,7 @@ def build_compliance_csv(
                 row.first_name or "",
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
-                row.simsv1_card_id or "",
+                row.card_id or "",
                 row.status,
                 "1" if row.induction_completed else "0",
                 row.induction_completed_at.isoformat() if row.induction_completed_at else "",
@@ -603,7 +603,7 @@ def build_compliance_csv(
                 cert_row.first_name or "",
                 cert_row.last_name or "",
                 cert_row.simsv1_sevadar_id if cert_row.simsv1_sevadar_id is not None else "",
-                cert_row.simsv1_card_id or "",
+                cert_row.card_id or "",
                 cert_row.status,
                 "",
                 "",

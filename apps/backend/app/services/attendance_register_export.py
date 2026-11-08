@@ -41,7 +41,7 @@ _INTERNAL_UUID_GLOBAL = re.compile(
 CSV_COLUMNS = [
     "Sevadar ID",
     "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "Card ID",
     "First Name",
     "Last Name",
     "Centre",
@@ -99,7 +99,7 @@ def _as_date(value: date | datetime | str | None) -> str:
 class AttendanceRegisterExportRow:
     sevadar_id: str
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     centre_name: str
@@ -232,7 +232,7 @@ def build_attendance_register_export_rows(
         SELECT
             att.sevadar_id AS sevadar_id,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
+            sv.card_id AS card_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
             ctr.name AS centre_name,
@@ -265,7 +265,7 @@ def build_attendance_register_export_rows(
             AttendanceRegisterExportRow(
                 sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
+                card_id=r.card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
@@ -304,7 +304,7 @@ def render_attendance_register_csv(
             [
                 csv_neutralise(row.sevadar_id),
                 csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
-                csv_neutralise(row.simsv1_card_id),
+                csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.centre_name),

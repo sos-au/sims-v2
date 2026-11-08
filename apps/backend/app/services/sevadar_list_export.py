@@ -40,7 +40,7 @@ EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 CSV_COLUMNS = [
     "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "Card ID",
     "First Name",
     "Last Name",
     "Gender",
@@ -70,7 +70,7 @@ def csv_neutralise(value: Any) -> str:
 @dataclass(frozen=True)
 class SevadarExportRow:
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     gender: str | None
@@ -271,7 +271,7 @@ def build_sevadar_export_rows(
         stmt,
         search,
         phone_cols=["mobile", "alt_phone"],
-        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.simsv1_card_id"],
+        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.card_id"],
     )
 
     if category_leaf_ids is not None:
@@ -343,7 +343,7 @@ def build_sevadar_export_rows(
         rows.append(
             SevadarExportRow(
                 simsv1_sevadar_id=sd.simsv1_sevadar_id,
-                simsv1_card_id=sd.simsv1_card_id,
+                card_id=sd.card_id,
                 first_name=info["first_name"],
                 last_name=info["last_name"],
                 gender=gender_val,
@@ -386,7 +386,7 @@ def render_sevadar_list_csv(
         writer.writerow(
             [
                 csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
-                csv_neutralise(row.simsv1_card_id),
+                csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.gender),

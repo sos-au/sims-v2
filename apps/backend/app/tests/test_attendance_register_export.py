@@ -51,6 +51,7 @@ def _make_sevadar(
     first_name: str,
     *,
     simsv1_sevadar_id: int | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id, first_name=first_name, last_name="Attendee", gender=GenderEnum.FEMALE
@@ -61,6 +62,7 @@ def _make_sevadar(
         sangat_id=sangat.id,
         status=SevadarStatus.ACTIVE,
         simsv1_sevadar_id=simsv1_sevadar_id,
+        card_id=card_id,
     )
     session.add(sd)
     session.commit()
@@ -75,7 +77,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
 
     alpha = _make_sevadar(session, centre.id, "=Asha", simsv1_sevadar_id=701)
-    beta = _make_sevadar(session, centre.id, "Beta", simsv1_sevadar_id=702)
+    beta = _make_sevadar(session, centre.id, "Beta", simsv1_sevadar_id=702, card_id="3000425")
     other_sd = _make_sevadar(session, other.id, "Other", simsv1_sevadar_id=703)
 
     day = date(2026, 3, 15)
@@ -140,7 +142,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert csv_headers[:7] == [
         "Sevadar ID",
         "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
+        "Card ID",
         "First Name",
         "Last Name",
         "Centre",
@@ -154,6 +156,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][11] == "180"
     assert by_name["'=Asha"][15] == "'+late"
     assert by_name["Beta"][10] == "OPEN"
+    assert by_name["Beta"][2] == "3000425"
     assert other_sd.id not in text
     assert alpha.id not in text
     assert beta.id not in text
