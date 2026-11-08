@@ -2059,7 +2059,6 @@ def get_sevadar(
         family_id=person_family_id,
         family_label=person_family_label,
         photo_url=_photo_url(photo_file_id, "profile"),
-        qr_code=None,
         qr_credential_id=active_credential.id if active_credential is not None else None,
         has_previous_qr_code=has_revertible_qr_credential(db, sd.id),
         missing_required_documents=(
