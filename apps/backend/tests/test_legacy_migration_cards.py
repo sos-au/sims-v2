@@ -59,7 +59,8 @@ def test_card_history_creates_current_card_and_all_events(tmp_path: Path) -> Non
         engine.dispose()
     assert _rows(
         result.target_db,
-        "SELECT card_code, status, qr_credential_id FROM id_card WHERE status <> 'DRAFT'",
+        "SELECT s.card_id, c.status, c.qr_credential_id FROM id_card c "
+        "JOIN sevadar s ON s.id = c.sevadar_id WHERE c.status <> 'DRAFT'",
     ) == [("3600", "ACTIVE", str(source_to_target_id("legacy-django", "qr_credential", 600)))]
     assert (
         len(_rows(result.target_db, "SELECT id FROM id_card_event WHERE event_type <> 'ISSUED'"))
@@ -204,7 +205,11 @@ def test_repeated_source_card_numbers_are_audited_without_target_collision(tmp_p
         database_centre_code="EC",
     )
 
-    cards = _rows(result.target_db, "SELECT card_code FROM id_card WHERE status <> 'DRAFT'")
+    cards = _rows(
+        result.target_db,
+        "SELECT s.card_id FROM id_card c JOIN sevadar s ON s.id = c.sevadar_id "
+        "WHERE c.status <> 'DRAFT'",
+    )
     reasons = _rows(
         result.target_db,
         "SELECT reason FROM id_card_event WHERE event_type <> 'ISSUED' ORDER BY id",
@@ -308,9 +313,9 @@ def test_v1_import_makes_draft_for_sevadars_without_print_records(tmp_path: Path
     assert report["reconciliation"]["card_reconciliation"]["ok"] is True
     cards = _rows(
         result.target_db,
-        "SELECT c.card_code, c.status, c.qr_credential_id IS NOT NULL, "
+        "SELECT s.card_id, c.status, c.qr_credential_id IS NOT NULL, "
         "c.active_key = c.sevadar_id, s.card_id FROM id_card c "
-        "JOIN sevadar s ON s.id = c.sevadar_id ORDER BY c.card_code",
+        "JOIN sevadar s ON s.id = c.sevadar_id ORDER BY s.card_id",
     )
     assert cards == [("3600", "DRAFT", 1, 1, "3600"), ("3601", "DRAFT", 1, 1, "3601")]
     assert (

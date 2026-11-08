@@ -701,7 +701,7 @@ def main():
                 qr = None
             else:
                 qr_seen.add(qr_key)
-            simsv1_sevadar_id, simsv1_card_id = simsv1_identifiers_for_import(
+            simsv1_sevadar_id, card_id = simsv1_identifiers_for_import(
                 r["id"],
                 target_centre_state.get(centre_id),
             )
@@ -711,7 +711,7 @@ def main():
                     id=sid,
                     sangat_id=sangat_map[r["person_id"]],
                     simsv1_sevadar_id=simsv1_sevadar_id,
-                    simsv1_card_id=simsv1_card_id,
+                    card_id=card_id,
                     status=map_sevadar_status(r["status_id"]),
                     email=r["email"],
                     birth_year=r["birth_year"],
@@ -738,42 +738,6 @@ def main():
                     )
                 )
                 db.flush()
-                create_external_alias(
-                    db,
-                    source_system="legacy_import",
-                    namespace="qr",
-                    identifier_type=IdentifierType.CARD_CODE,
-                    entity_type="sevadar",
-                    external_id=qr,
-                    site_scope=centre_id,
-                    entity_uuid=sid,
-                    valid_from=issued_at,
-                    source_row=str(r["id"]),
-                    migration_run="legacy_import",
-                    provenance={"source": "sevamgmt_sevadar.qr_code"},
-                )
-                card_number = legacy_card_number(qr)
-                create_external_alias(
-                    db,
-                    source_system="legacy_import",
-                    namespace="qr",
-                    identifier_type=(
-                        IdentifierType.CARD_NUMBER
-                        if card_number is not None
-                        else IdentifierType.CARD_CODE_DIGEST
-                    ),
-                    entity_type="sevadar",
-                    external_id=card_number or qr,
-                    site_scope=centre_id,
-                    entity_uuid=sid,
-                    valid_from=issued_at,
-                    source_row=str(r["id"]),
-                    migration_run="legacy_import",
-                    provenance={
-                        "source": "sevamgmt_sevadar.qr_code",
-                        "derived_from": "CARD_CODE",
-                    },
-                )
             if simsv1_sevadar_id is not None:
                 db.flush()
                 create_external_alias(

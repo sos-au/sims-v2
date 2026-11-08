@@ -268,11 +268,6 @@ def _quarantine_group(
 def _create_initial_cards(context: MigrationContext, session: Session, *, batch_size: int) -> None:
     """Give every imported sevadar still without a card row a DRAFT card."""
     has_card = select(IdCard.id).where(IdCard.sevadar_id == Sevadar.id).exists()
-    code_taken = (
-        select(IdCard.id)
-        .where(IdCard.centre_id == Sangat.centre_id, IdCard.card_code == Sevadar.card_id)
-        .exists()
-    )
     after_id = ""
     while True:
         rows = session.exec(
@@ -282,7 +277,6 @@ def _create_initial_cards(context: MigrationContext, session: Session, *, batch_
                 col(Sevadar.id) > after_id,
                 col(Sevadar.card_id).is_not(None),
                 ~has_card,
-                ~code_taken,
             )
             .order_by(col(Sevadar.id))
             .limit(batch_size)
@@ -308,7 +302,6 @@ def _add_initial_card(
         id=card_id,
         centre_id=centre_id,
         sevadar_id=sevadar.id,
-        card_code=sevadar.card_id,
         status=IdCardStatus.DRAFT,
         issued_at=sevadar.created_at,
         qr_credential_id=qr.id if usable and qr is not None else None,
@@ -409,32 +402,16 @@ def migrate_cards(
                         issue_ids,
                     )
                     continue
-                card_code = sevadar.simsv1_card_id
-                if not card_code:
+                if not sevadar.card_id:
                     processed += _quarantine_group(
                         context,
                         source_rows,
                         "CARD_IDENTIFIER_MISSING",
-                        "imported sevadar has no preserved SIMS v1 card identifier",
+                        "imported sevadar has no card ID",
                         issue_ids,
                     )
                     continue
-                duplicate = session.exec(
-                    select(IdCard).where(
-                        IdCard.centre_id == sangat.centre_id,
-                        IdCard.card_code == card_code,
-                    )
-                ).first()
                 card_id = str(context.target_id("id_card", sevadar_source_id))
-                if duplicate is not None and duplicate.id != card_id:
-                    processed += _quarantine_group(
-                        context,
-                        source_rows,
-                        "CARD_TARGET_UNIQUENESS",
-                        "preserved card identifier conflicts in the target centre",
-                        issue_ids,
-                    )
-                    continue
                 earliest = ordered[0]
                 latest = ordered[-1]
                 latest_expiry_date = max(
@@ -453,7 +430,6 @@ def migrate_cards(
                     id=card_id,
                     centre_id=sangat.centre_id,
                     sevadar_id=target_sevadar_id,
-                    card_code=str(card_code),
                     status=IdCardStatus.ACTIVE if latest["_distribution"] else IdCardStatus.PRINTED,
                     issued_at=earliest["_created_at"]
                     if earliest["_issue_date"] is None

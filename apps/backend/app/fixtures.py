@@ -24,7 +24,6 @@ from app.models.database_centre import DatabaseCentre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
 from app.models.id_card import IdCard, IdCardEventSource
-from app.models.identifier_alias import IdentifierType
 from app.models.qr_credential import (
     QrCredential,
     QrCredentialKind,
@@ -77,9 +76,7 @@ from app.services.catalogue_codes import (
 )
 from app.services.id_cards import create_initial_card
 from app.services.identifiers import (
-    create_external_alias,
     ensure_human_references,
-    format_simsv1_card_id,
 )
 from app.services.local_auth import (
     LOCAL_ISSUER,
@@ -88,7 +85,6 @@ from app.services.local_auth import (
     canonical_username,
     validate_password_policy,
 )
-from app.services.qr_credentials import legacy_card_number
 from app.services.seva_area_taxonomy import (
     generate_event_type_code,
     generate_seva_area_code,
@@ -205,7 +201,6 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
                 "key",
                 "sangat_key",
                 "simsv1_sevadar_id",
-                "simsv1_card_id",
                 "email",
                 "birth_year",
                 "status",
@@ -1417,12 +1412,7 @@ def _seed_sevadars(
         centre_id = session.exec(
             select(Sangat.centre_id).where(Sangat.id == sevadar.sangat_id)
         ).one()
-        centre_state = session.exec(select(Centre.state).where(Centre.id == centre_id)).one()
         sevadar.simsv1_sevadar_id = row.get("simsv1_sevadar_id")
-        sevadar.simsv1_card_id = row.get("simsv1_card_id") or format_simsv1_card_id(
-            centre_state,
-            sevadar.simsv1_sevadar_id,
-        )
         sevadar.email = row.get("email")
         sevadar.status = SevadarStatus(row["status"])
         sevadar.birth_year = row.get("birth_year")
@@ -1472,25 +1462,6 @@ def _seed_sevadars(
             _set_audit(credential)
             session.add(credential)
             session.flush()
-            card_number = legacy_card_number(raw_qr_code)
-            create_external_alias(
-                session,
-                source_system="fixture",
-                namespace="qr",
-                identifier_type=(
-                    IdentifierType.CARD_NUMBER
-                    if card_number is not None
-                    else IdentifierType.CARD_CODE_DIGEST
-                ),
-                entity_type="sevadar",
-                external_id=card_number or raw_qr_code,
-                site_scope=centre_id,
-                entity_uuid=sevadar.id,
-                valid_from=FIXTURE_CREATED_AT.replace(tzinfo=UTC),
-                source_row=row["key"],
-                migration_run=FIXTURE_SEED_VERSION,
-                provenance={"source": "demo_fixture"},
-            )
         else:
             for existing in session.exec(
                 select(QrCredential).where(

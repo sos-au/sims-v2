@@ -652,10 +652,7 @@ def _preflight(
             if previous != source_id:
                 mark(source_id, "legacy displayed identifier collides")
                 mark(previous, "legacy displayed identifier collides")
-            if (
-                session.exec(select(Sevadar).where(Sevadar.simsv1_card_id == card_id)).first()
-                is not None
-            ):
+            if session.exec(select(Sevadar).where(Sevadar.card_id == card_id)).first() is not None:
                 mark(source_id, "legacy displayed identifier already exists")
             token = _token(values)
             if token is not None:
@@ -995,7 +992,6 @@ def migrate_sevadars(
                             "id": target_id,
                             "sangat_id": sangat_id,
                             "simsv1_sevadar_id": source_id,
-                            "simsv1_card_id": _card_identifier(database_centre_state, source_id),
                             "card_id": _card_identifier(database_centre_state, source_id),
                             "status": bundle.code(
                                 "Status",

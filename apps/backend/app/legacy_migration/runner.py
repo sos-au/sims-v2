@@ -1104,7 +1104,7 @@ def _verify_cards_reconciliation(
             tuple(row)
             for row in connection.execute(
                 sa.text(
-                    "SELECT id, centre_id, sevadar_id, card_code, status, issued_at, "
+                    "SELECT id, centre_id, sevadar_id, status, issued_at, "
                     "qr_credential_id, replaced_by_id, replaces_id, handed_over_at, "
                     "handed_to, handover_details, comments, active_key "
                     'FROM "id_card" ORDER BY id'
