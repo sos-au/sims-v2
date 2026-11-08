@@ -111,3 +111,72 @@ def test_upgrade_fills_card_ids_and_logs_conflicts(
             assert "card_id" not in columns
     finally:
         engine.dispose()
+
+
+def _insert_centre(connection) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO centre (id, name, code, state, centre_type, timezone, "
+            "is_active, topology_version, created_at, updated_at) VALUES ('c1', 'Mel', "
+            "'MEL', 'VIC', 'PARENT', 'Australia/Melbourne', 1, 1, CURRENT_TIMESTAMP, "
+            "CURRENT_TIMESTAMP)"
+        )
+    )
+
+
+def test_migration_creates_draft_rows_for_existing_sevadars(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'drafts.db'}"
+    _alembic(db_url, "upgrade", "0140_comms_management")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with engine.begin() as connection:
+            _insert_centre(connection)
+            _seed(connection, "fresh", first="Fresh", v1_card="36914", codes=[])
+            _seed(connection, "owned", first="Owned", v1_card="38000", codes=["38000"])
+            _seed(connection, "nocard", first="Nocard", v1_card="99123", codes=[])
+            connection.execute(
+                text(
+                    "INSERT INTO qr_credential (id, sevadar_id, centre_id, token_digest, kind, "
+                    "status, issued_at, active_key, created_at, updated_at) VALUES ('q1', "
+                    "'s-fresh', 'c1', 'digest-1', 'OPAQUE', 'ACTIVE', CURRENT_TIMESTAMP, "
+                    "'s-fresh', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
+
+        _alembic(db_url, "upgrade", "0141_canonical_card_id")
+
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    "SELECT sevadar_id, card_code, status, centre_id, qr_credential_id, "
+                    "active_key, created_by, updated_by FROM id_card "
+                    "WHERE sevadar_id <> 's-owned' ORDER BY sevadar_id"
+                )
+            ).all()
+            assert [tuple(r) for r in rows] == [
+                ("s-fresh", "36914", "DRAFT", "c1", "q1", "s-fresh", "system", "system"),
+            ]
+            fresh = connection.execute(
+                text("SELECT id, comments FROM id_card WHERE sevadar_id = 's-fresh'")
+            ).one()
+            events = connection.execute(
+                text("SELECT event_type, source FROM id_card_event WHERE id_card_id = :i"),
+                {"i": fresh.id},
+            ).all()
+            assert [tuple(e) for e in events] == [("ISSUED", "MIGRATION")]
+            owned_comments = connection.execute(
+                text("SELECT comments FROM id_card WHERE sevadar_id = 's-owned'")
+            ).scalar_one()
+            assert owned_comments != fresh.comments
+
+        _alembic(db_url, "downgrade", "0140_comms_management")
+        with engine.connect() as connection:
+            left = connection.execute(text("SELECT sevadar_id FROM id_card")).scalars().all()
+            assert left == ["s-owned"]
+            assert connection.execute(text("SELECT COUNT(*) FROM id_card_event")).scalar() == 0
+    finally:
+        engine.dispose()

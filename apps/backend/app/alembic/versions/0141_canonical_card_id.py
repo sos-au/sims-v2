@@ -7,11 +7,14 @@ Revises: 0140_comms_management
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import sqlalchemy as sa
 from alembic import op
 
 from app.core.time import utc_now
+from app.models.base import new_uuid
 from app.models.role_enum import PERMISSIONS, permission_id
 from app.services.auth import seed_permissions
 
@@ -37,6 +40,11 @@ LOG_LIMIT = 1000
 BATCH_SIZE = 500
 CARD_ID_INDEX = "ix_sevadar_card_id"
 V1_UNKNOWN_STATE_PREFIX = "99"
+DRAFT_CARD_MARKER = "Created by migration 0141_canonical_card_id"
+EVENT_TRIGGERS = (
+    ("trg_id_card_event_no_update", "UPDATE"),
+    ("trg_id_card_event_no_delete", "DELETE"),
+)
 
 
 def _copy_grants(bind: sa.Connection, from_code: str, to_codes: list[str]) -> None:
@@ -199,11 +207,141 @@ def _fill_card_ids(bind: sa.Connection) -> None:
         )
 
 
+def _draft_candidates(bind: sa.Connection, after_id: str) -> list[sa.Row]:
+    return list(
+        bind.execute(
+            sa.text(
+                "SELECT s.id, s.card_id, p.centre_id, ("
+                "SELECT q.id FROM qr_credential q WHERE q.sevadar_id = s.id "
+                "AND q.status = 'ACTIVE' AND q.kind IN ('OPAQUE', 'LEGACY') "
+                "ORDER BY q.issued_at DESC LIMIT 1) AS qr_id "
+                "FROM sevadar s JOIN sangat p ON p.id = s.sangat_id "
+                "WHERE s.id > :after AND s.card_id IS NOT NULL AND NOT EXISTS ("
+                "SELECT 1 FROM id_card c WHERE c.sevadar_id = s.id) AND NOT EXISTS ("
+                "SELECT 1 FROM id_card c WHERE c.centre_id = p.centre_id "
+                "AND c.card_code = s.card_id) "
+                "ORDER BY s.id LIMIT :limit"
+            ),
+            {"after": after_id, "limit": BATCH_SIZE},
+        )
+    )
+
+
+def _insert_draft_batch(bind: sa.Connection, rows: list[sa.Row]) -> None:
+    now = utc_now()
+    cards = []
+    events = []
+    for row in rows:
+        card_id = new_uuid()
+        cards.append(
+            {
+                "id": card_id,
+                "centre_id": row.centre_id,
+                "sevadar_id": row.id,
+                "card_code": row.card_id,
+                "qr": row.qr_id,
+                "comments": DRAFT_CARD_MARKER,
+                "now": now,
+            }
+        )
+        events.append({"id": new_uuid(), "card": card_id, "centre_id": row.centre_id, "now": now})
+    bind.execute(
+        sa.text(
+            "INSERT INTO id_card (id, centre_id, sevadar_id, card_code, status, issued_at, "
+            "qr_credential_id, comments, active_key, created_by, created_at, updated_by, "
+            "updated_at) VALUES (:id, :centre_id, :sevadar_id, :card_code, 'DRAFT', :now, :qr, "
+            ":comments, :sevadar_id, 'system', :now, 'system', :now)"
+        ),
+        cards,
+    )
+    bind.execute(
+        sa.text(
+            "INSERT INTO id_card_event (id, id_card_id, centre_id, event_type, actor_user_id, "
+            "source, occurred_at, created_by, created_at, updated_by, updated_at) VALUES "
+            "(:id, :card, :centre_id, 'ISSUED', 'system', 'MIGRATION', :now, 'system', :now, "
+            "'system', :now)"
+        ),
+        events,
+    )
+
+
+def _create_draft_cards(bind: sa.Connection) -> None:
+    after_id = ""
+    while True:
+        rows = _draft_candidates(bind, after_id)
+        if not rows:
+            return
+        _insert_draft_batch(bind, rows)
+        after_id = rows[-1].id
+
+
+def _log_sevadars_without_card(bind: sa.Connection) -> None:
+    count = bind.execute(
+        sa.text(
+            "SELECT COUNT(*) FROM sevadar s WHERE s.card_id IS NOT NULL AND NOT EXISTS ("
+            "SELECT 1 FROM id_card c WHERE c.sevadar_id = s.id)"
+        )
+    ).scalar_one()
+    if count:
+        logger.warning(
+            "%d sevadars have a card ID but no card row (the code is held by another card)",
+            count,
+        )
+
+
+@contextmanager
+def _events_mutable(bind: sa.Connection) -> Iterator[None]:
+    if bind.dialect.name == "mysql":
+        bind.execute(sa.text("SET @sims_allow_id_card_event_mutation = 1"))
+        try:
+            yield
+        finally:
+            bind.execute(sa.text("SET @sims_allow_id_card_event_mutation = NULL"))
+        return
+    for name, _ in EVENT_TRIGGERS:
+        bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{name}"'))
+    try:
+        yield
+    finally:
+        for name, operation in EVENT_TRIGGERS:
+            bind.execute(
+                sa.text(
+                    f'CREATE TRIGGER IF NOT EXISTS "{name}" BEFORE {operation} ON '
+                    '"id_card_event" FOR EACH ROW BEGIN SELECT RAISE(ABORT, '
+                    "'id_card_event is append-only'); END"
+                )
+            )
+
+
+def _delete_draft_cards(bind: sa.Connection) -> None:
+    with _events_mutable(bind):
+        while True:
+            ids = list(
+                bind.execute(
+                    sa.text(
+                        "SELECT c.id FROM id_card c WHERE c.comments = :marker AND NOT EXISTS ("
+                        "SELECT 1 FROM id_card_batch_item b WHERE b.card_id = c.id) "
+                        "ORDER BY c.id LIMIT :limit"
+                    ),
+                    {"marker": DRAFT_CARD_MARKER, "limit": BATCH_SIZE},
+                ).scalars()
+            )
+            if not ids:
+                return
+            for table, column in (("id_card_event", "id_card_id"), ("id_card", "id")):
+                statement = sa.text(f"DELETE FROM {table} WHERE {column} IN :ids").bindparams(
+                    sa.bindparam("ids", expanding=True)
+                )
+                bind.execute(statement, {"ids": ids})
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     op.add_column("sevadar", sa.Column("card_id", sa.String(length=32), nullable=True))
     _fill_card_ids(bind)
     op.create_index(CARD_ID_INDEX, "sevadar", ["card_id"], unique=True)
+    _create_draft_cards(bind)
+    _log_sevadars_without_card(bind)
     seed_permissions(bind, NEW_PERMISSIONS)
     _copy_grants(bind, "id_cards.write", PRINT_CODES)
     _copy_grants(bind, REMOVED_PERMISSION, ["qr_credential.reset"])
@@ -215,6 +353,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    _delete_draft_cards(bind)
     op.drop_index(CARD_ID_INDEX, table_name="sevadar")
     op.drop_column("sevadar", "card_id")
     now = utc_now()

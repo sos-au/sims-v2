@@ -1076,15 +1076,26 @@ def _verify_cards_reconciliation(
             )
         ).scalar_one()
     )
+    draft_cards = int(
+        connection.execute(
+            sa.text("SELECT COUNT(*) FROM \"id_card\" WHERE status = 'DRAFT'")
+        ).scalar_one()
+    )
+    draft_events = int(
+        connection.execute(
+            sa.text("SELECT COUNT(*) FROM \"id_card_event\" WHERE event_type = 'ISSUED'")
+        ).scalar_one()
+    )
     invalid_cards = int(
         connection.execute(
             sa.text(
                 'SELECT COUNT(*) FROM "id_card" card '
                 'LEFT JOIN "qr_credential" qr ON qr.id = card.qr_credential_id '
-                "WHERE card.status NOT IN ('ACTIVE', 'PRINTED') "
+                "WHERE card.status NOT IN ('ACTIVE', 'PRINTED', 'DRAFT') "
                 "OR card.active_key IS NULL OR card.active_key <> card.sevadar_id "
-                "OR qr.id IS NULL OR qr.sevadar_id <> card.sevadar_id "
-                "OR qr.centre_id <> card.centre_id"
+                "OR (card.status <> 'DRAFT' AND qr.id IS NULL) "
+                "OR (qr.id IS NOT NULL AND (qr.sevadar_id <> card.sevadar_id "
+                "OR qr.centre_id <> card.centre_id))"
             )
         ).scalar_one()
     )
@@ -1116,8 +1127,9 @@ def _verify_cards_reconciliation(
     ).hexdigest()
     ok = (
         len(records) == len(source_rows)
-        and target_events == dispositions.get("TRANSFORMED", 0)
-        and target_cards == expected_cards
+        and target_events == dispositions.get("TRANSFORMED", 0) + draft_events
+        and draft_events == draft_cards
+        and target_cards == expected_cards + draft_cards
         and invalid_links == 0
         and invalid_cards == 0
     )
@@ -1128,6 +1140,7 @@ def _verify_cards_reconciliation(
         "ledger_dispositions": dict(dispositions),
         "transformed_event_rows": dispositions.get("TRANSFORMED", 0),
         "target_event_rows": target_events,
+        "draft_card_rows": draft_cards,
         "expected_current_cards": expected_cards,
         "target_current_cards": target_cards,
         "invalid_event_links": invalid_links,

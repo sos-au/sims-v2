@@ -9,7 +9,7 @@ from collections.abc import Iterator, Mapping
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry
@@ -265,6 +265,73 @@ def _quarantine_group(
     return len(rows)
 
 
+def _create_initial_cards(context: MigrationContext, session: Session, *, batch_size: int) -> None:
+    """Give every imported sevadar still without a card row a DRAFT card."""
+    has_card = select(IdCard.id).where(IdCard.sevadar_id == Sevadar.id).exists()
+    code_taken = (
+        select(IdCard.id)
+        .where(IdCard.centre_id == Sangat.centre_id, IdCard.card_code == Sevadar.card_id)
+        .exists()
+    )
+    after_id = ""
+    while True:
+        rows = session.exec(
+            select(Sevadar, Sangat.centre_id)
+            .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .where(
+                col(Sevadar.id) > after_id,
+                col(Sevadar.card_id).is_not(None),
+                ~has_card,
+                ~code_taken,
+            )
+            .order_by(col(Sevadar.id))
+            .limit(batch_size)
+        ).all()
+        if not rows:
+            return
+        for sevadar, centre_id in rows:
+            _add_initial_card(context, session, sevadar, centre_id)
+        session.flush()
+        after_id = rows[-1][0].id
+
+
+def _add_initial_card(
+    context: MigrationContext, session: Session, sevadar: Sevadar, centre_id: str
+) -> None:
+    source_id = sevadar.simsv1_sevadar_id
+    if source_id is None or sevadar.card_id is None:
+        raise MappingError("imported sevadar has no source identity or card ID")
+    qr = session.get(QrCredential, str(context.target_id("qr_credential", source_id)))
+    usable = qr is not None and qr.sevadar_id == sevadar.id and qr.centre_id == centre_id
+    card_id = str(context.target_id("id_card_initial", source_id))
+    card = IdCard(
+        id=card_id,
+        centre_id=centre_id,
+        sevadar_id=sevadar.id,
+        card_code=sevadar.card_id,
+        status=IdCardStatus.DRAFT,
+        issued_at=sevadar.created_at,
+        qr_credential_id=qr.id if usable and qr is not None else None,
+        active_key=sevadar.id,
+        created_at=sevadar.created_at,
+        updated_at=sevadar.created_at,
+    )
+    session.add(card)
+    session.flush()
+    session.add(
+        IdCardEvent(
+            id=str(context.target_id("id_card_initial_event", source_id)),
+            id_card_id=card_id,
+            centre_id=centre_id,
+            event_type=IdCardEventType.ISSUED,
+            source=IdCardEventSource.MIGRATION,
+            occurred_at=sevadar.created_at,
+            created_at=sevadar.created_at,
+            updated_at=sevadar.created_at,
+        )
+    )
+
+
 def migrate_cards(
     context: MigrationContext,
     source: sqlite3.Connection,
@@ -272,7 +339,10 @@ def migrate_cards(
     *,
     batch_size: int = 256,
 ) -> StageResult:
-    """Create one current card per source sevadar and one event per source row."""
+    """Create one current card per source sevadar and one event per source row.
+
+    Imported sevadars with no print record get a DRAFT card, as every profile does.
+    """
     del decisions
     session: Session = context.target_session
     issue_ids: list[str] = []
@@ -472,6 +542,7 @@ def migrate_cards(
                         ),
                     )
                     processed += 1
+            _create_initial_cards(context, session, batch_size=batch_size)
         return StageResult(
             "cards",
             RunStatus.BLOCKED if issue_ids else RunStatus.SUCCEEDED,
