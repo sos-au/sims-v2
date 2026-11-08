@@ -460,7 +460,10 @@ def inactive_code_message(
     ):
         return None
     row_status = db.exec(
-        select(IdCard.status).where(IdCard.qr_credential_id == credential.id).limit(1)
+        select(IdCard.status)
+        .where(IdCard.qr_credential_id == credential.id)
+        .order_by(col(IdCard.issued_at).desc(), col(IdCard.created_at).desc())
+        .limit(1)
     ).first()
     row_value = getattr(row_status, "value", row_status)
     if row_value in _REVOKED_ROW_STATUSES:

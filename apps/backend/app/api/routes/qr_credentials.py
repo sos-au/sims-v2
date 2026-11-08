@@ -91,6 +91,15 @@ def _no_lookup_permission(action: str) -> HTTPException:
     )
 
 
+def _sevadar_not_found() -> HTTPException:
+    return _plain_error(
+        status.HTTP_404_NOT_FOUND,
+        SCAN_ACTION,
+        "SIMS cannot find the sevadar linked to this QR code",
+        "Find the sevadar by name, then try again.",
+    )
+
+
 def _too_many_scans(action: str) -> HTTPException:
     return _plain_error(
         status.HTTP_429_TOO_MANY_REQUESTS,
@@ -210,12 +219,7 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
         {"sid": sevadar_id},
     ).first()
     if row is None:
-        raise _plain_error(
-            status.HTTP_404_NOT_FOUND,
-            SCAN_ACTION,
-            "SIMS cannot find the sevadar linked to this QR code",
-            "Find the sevadar by name, then try again.",
-        )
+        raise _sevadar_not_found()
     preferred = (row.preferred_name or "").strip()
     full_name = " ".join(part for part in (row.first_name, row.last_name) if part).strip()
     name = full_name or preferred
@@ -496,12 +500,7 @@ def preview_qr(
             reason="sevadar_not_found",
         )
         db.commit()
-        raise _plain_error(
-            status.HTTP_404_NOT_FOUND,
-            SCAN_ACTION,
-            "SIMS cannot find the sevadar linked to this QR code",
-            "Find the sevadar by name, then try again.",
-        )
+        raise _sevadar_not_found()
     attendance_status, attendance_started_at = _attendance_status(
         db,
         sevadar_id=credential.sevadar_id,

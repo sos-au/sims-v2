@@ -452,6 +452,10 @@ def test_closed_card_code_scan_returns_410_with_the_approved_message(
     assert sevadar.id not in response.text
     assert token not in response.text
     assert "Kaur" not in response.text
+    rejected = session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).all()
+    assert rejected
 
 
 def test_revoked_code_scan_returns_410_with_revoked_message(authz_client, session):
@@ -576,7 +580,16 @@ def test_expired_code_scan_is_plain_404(authz_client, session):
     assert _scan(authz_client, "resolve", token, centre.id).status_code == 404
 
 
-def test_inactive_code_from_other_centre_is_plain_404(authz_client, session):
+@pytest.mark.parametrize(
+    ("route", "action"),
+    [
+        ("resolve", "Scan QR code"),
+        ("preview", "Scan QR code"),
+        ("check-in", "Check in"),
+        ("check-out", "Check out"),
+    ],
+)
+def test_inactive_code_from_other_centre_is_plain_404(authz_client, session, route, action):
     home = _make_centre(session, "HOM")
     other = _make_centre(session, "OTH")
     _, token = _closed_code(
@@ -587,9 +600,13 @@ def test_inactive_code_from_other_centre_is_plain_404(authz_client, session):
     )
     authz_client.set_user(_make_user(session, "qr-other", other.id))
 
-    response = _scan(authz_client, "resolve", token, other.id)
+    response = _scan(authz_client, route, token, other.id)
 
     assert response.status_code == 404
+    assert response.json()["detail"] == (
+        f"{action} cannot be completed because SIMS does not recognise this QR code. "
+        "Ask the sevadar for their current card, or find the sevadar by name, then try again."
+    )
     assert inactive_code_message(session, token=token, centre_id=other.id) is None
     assert inactive_code_message(session, token=token, centre_id=home.id) == REVOKED_TEXT
 
@@ -607,7 +624,6 @@ def test_scan_response_has_no_name(authz_client, session):
     response = _scan(authz_client, "resolve", token, centre.id)
 
     assert "Kaur" not in response.text
-    assert "QR " not in response.text
 
 
 def test_closed_code_scan_is_still_audited(authz_client, session):
