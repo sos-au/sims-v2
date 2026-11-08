@@ -215,9 +215,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    if bind.dialect.name == "sqlite":
-        # SQLite cannot drop an indexed column; MySQL drops the index with the column.
-        bind.execute(sa.text(f"DROP INDEX {CARD_ID_INDEX}"))
+    op.drop_index(CARD_ID_INDEX, table_name="sevadar")
     op.drop_column("sevadar", "card_id")
     now = utc_now()
     removed_id = permission_id(REMOVED_PERMISSION)

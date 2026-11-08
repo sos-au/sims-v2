@@ -56,8 +56,12 @@ def test_new_sevadar_card_id_is_prefix_plus_six_digits(session: Session) -> None
 
 def test_prefix_comes_from_database_centre_not_person_centre(session: Session) -> None:
     _database_centre(session, _centre(session, "PER", "WA"))
+    person_centre = _centre(session, "MEL", "VIC")
+    sevadar = Sevadar(sangat_id=_person(session, person_centre).id, simsv1_sevadar_id=12)
+    session.add(sevadar)
+    session.commit()
+    assert assign_card_id(session, sevadar=sevadar) == "612"
     assert make_card_id(session, simsv1_sevadar_id=None, human_ref="SVD-PER-000007") == "6000007"
-    assert make_card_id(session, simsv1_sevadar_id=12, human_ref=None) == "612"
 
 
 def test_missing_database_centre_state_raises(session: Session) -> None:
