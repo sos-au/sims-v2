@@ -37,7 +37,6 @@ from app.models.id_card import (
     IdCardTransition,
     PaperPrintRequest,
 )
-from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.services import (
     audit_service,
     card_history,
@@ -461,20 +460,6 @@ def get_card_qr_image(
     detail = id_card_service.get_id_card_detail(db, card_id)
     allowed_centre_ids_for_permission(access, "id_cards.read", detail.centre_id)
     subject = CardSubject(detail.sevadar_first_name, detail.sevadar_last_name, detail.card_id)
-    credential = db.get(QrCredential, detail.qr_credential_id) if detail.qr_credential_id else None
-    if (
-        credential is not None
-        and credential.kind == QrCredentialKind.LEGACY
-        and credential.status == QrCredentialStatus.ACTIVE
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=refusal(
-                "Show QR code",
-                f"{subject.card} is a SIMS v1 card and its code cannot be displayed",
-                "Print the card again to replace it, then try again.",
-            ),
-        )
     item = db.exec(
         select(IdCardBatchItem)
         .join(IdCardBatch, IdCardBatch.id == IdCardBatchItem.batch_id)

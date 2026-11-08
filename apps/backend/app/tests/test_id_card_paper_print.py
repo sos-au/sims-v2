@@ -848,10 +848,27 @@ def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
 
     legacy = authz_client.get(f"{API}/{card_id}/qr-image")
     assert legacy.status_code == 404
-    assert legacy.json()["detail"] == (
-        f"Show QR code cannot be completed because {who} is a SIMS v1 card and its code "
-        "cannot be displayed. Print the card again to replace it, then try again."
+    assert legacy.json()["detail"] == missing.json()["detail"]
+
+
+def test_id_card_qr_image_shows_a_printed_v1_code(authz_client, session: Session, tmp_path) -> None:
+    centre = _make_centre(session, "QRV1")
+    user = _make_user(session, "qr-image-v1")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar, _ = _sevadar_with_v1_code(session, centre.id, "V1Image")
+    rendered = authz_client.post(
+        f"{API}/paper-print", json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]}
     )
+    assert rendered.status_code == 200, rendered.text
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    expected_path = tmp_path / "expected-v1-qr.png"
+    _generate_qr_image(check_in_url(V1_TOKEN), expected_path)
+
+    response = authz_client.get(f"{API}/{card.id}/qr-image")
+
+    assert response.status_code == 200, response.text
+    assert response.content == expected_path.read_bytes()
 
 
 def test_print_without_card_row_is_refused(authz_client, session: Session) -> None:
