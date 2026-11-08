@@ -13,10 +13,15 @@ import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { CardsTable } from "@/components/id-cards/cards-table";
 import { MarkPrintedDialog } from "@/components/id-cards/mark-printed-dialog";
-import { PrintBar } from "@/components/id-cards/print-bar";
+import { PrintBar, type BarDialog } from "@/components/id-cards/print-bar";
+import { BulkTransitionDialog } from "@/components/id-cards/bulk-transition-dialog";
 import { StatusMultiFilter } from "@/components/id-cards/status-multi-filter";
 import { useCardSelection } from "@/components/id-cards/use-card-selection";
-import { downloadIdCardListCsv, useIdCards } from "@/lib/id-cards-api";
+import {
+  downloadIdCardListCsv,
+  printDownloadErrorMessage,
+  useIdCards,
+} from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
@@ -32,7 +37,7 @@ export default function IdCardsPage() {
   const [statuses, setStatuses] = React.useState<string[]>([]);
   const [page, setPage] = React.useState(0);
   const [downloading, setDownloading] = React.useState(false);
-  const [marking, setMarking] = React.useState(false);
+  const [dialog, setDialog] = React.useState<BarDialog | null>(null);
   const selection = useCardSelection();
 
   React.useEffect(() => {
@@ -85,11 +90,14 @@ export default function IdCardsPage() {
           statuses,
         }),
       );
-      feedback.success("ID-card CSV downloaded");
+      feedback.success("The ID card list was downloaded as a CSV file.");
     } catch (error: unknown) {
-      feedback.errorFrom(error, {
-        title: "Could not download ID-card CSV",
-        description: "Try again.",
+      feedback.error({
+        title: "ID card list not downloaded",
+        description: await printDownloadErrorMessage(
+          error,
+          "The ID card list cannot be downloaded because the server did not answer. Check the connection, then try again.",
+        ),
       });
     } finally {
       setDownloading(false);
@@ -141,7 +149,8 @@ export default function IdCardsPage() {
         canPdf={canInCentre("id_cards.print.pdf", centreId)}
         canBadgy={canInCentre("id_cards.print.badgy", centreId)}
         canMark={canInCentre("id_cards.write", centreId)}
-        onMarkPrinted={() => setMarking(true)}
+        canRevoke={canInCentre("id_cards.revoke", centreId)}
+        onOpen={setDialog}
       />
 
       <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
@@ -210,10 +219,19 @@ export default function IdCardsPage() {
         </p>
       </Can>
 
-      {marking && (
+      {dialog === "mark" && (
         <MarkPrintedDialog
           open
-          onOpenChange={(open) => setMarking(open)}
+          onOpenChange={(open) => setDialog(open ? "mark" : null)}
+          cards={selection.cards}
+          onDone={selection.clear}
+        />
+      )}
+      {(dialog === "given" || dialog === "revoke") && (
+        <BulkTransitionDialog
+          kind={dialog === "given" ? "ACTIVE" : "REVOKED"}
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
           cards={selection.cards}
           onDone={selection.clear}
         />

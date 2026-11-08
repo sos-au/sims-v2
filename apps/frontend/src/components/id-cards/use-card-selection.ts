@@ -17,6 +17,12 @@ function sameFacts(a: IdCardRead, b: IdCardRead): boolean {
   );
 }
 
+function droppedNotice(count: number): string {
+  return count === 1
+    ? "1 selected card is no longer current and was removed from the selection."
+    : `${count} selected cards are no longer current and were removed from the selection.`;
+}
+
 type Rows = ReadonlyMap<string, IdCardRead>;
 
 /**
@@ -29,6 +35,7 @@ export function useCardSelection() {
     ReadonlySet<string>
   >(() => new Set());
   const [placeholderReason, setPlaceholderReason] = React.useState("");
+  const [notice, setNotice] = React.useState<string | null>(null);
 
   const drop = React.useCallback((ids: string[]) => {
     setPlaceholderIds((previous) => {
@@ -82,25 +89,32 @@ export function useCardSelection() {
     }
   }
 
-  const refresh = React.useCallback((fresh: IdCardRead[]) => {
-    setRows((previous) => {
-      let changed = false;
-      const next = new Map(previous);
-      for (const card of fresh) {
-        const old = previous.get(card.id);
-        if (old && !sameFacts(old, card)) {
-          next.set(card.id, card);
-          changed = true;
-        }
-      }
-      return changed ? next : previous;
-    });
-  }, []);
+  const refresh = React.useCallback(
+    (fresh: IdCardRead[]) => {
+      const gone = fresh.filter((c) => rows.has(c.id) && !isLiveCard(c));
+      const changed = fresh.filter((c) => {
+        const old = rows.get(c.id);
+        return old && isLiveCard(c) && !sameFacts(old, c);
+      });
+      if (gone.length === 0 && changed.length === 0) return;
+      setRows((previous) => {
+        const next = new Map(previous);
+        gone.forEach((c) => next.delete(c.id));
+        changed.forEach((c) => next.set(c.id, c));
+        return next;
+      });
+      if (gone.length === 0) return;
+      drop(gone.map((c) => c.id));
+      setNotice(droppedNotice(gone.length));
+    },
+    [rows, drop],
+  );
 
   const clear = React.useCallback(() => {
     setRows(new Map());
     setPlaceholderIds(new Set());
     setPlaceholderReason("");
+    setNotice(null);
   }, []);
 
   return {
@@ -109,6 +123,8 @@ export function useCardSelection() {
     placeholderIds,
     placeholderReason,
     setPlaceholderReason,
+    notice,
+    dismissNotice: () => setNotice(null),
     toggle,
     togglePage,
     togglePlaceholder,

@@ -47,7 +47,7 @@ function CardRow({
       <td>
         <input
           type="checkbox"
-          aria-label={`Select ${name}`}
+          aria-label={`Select ${name} (card ${card.card_id})`}
           title={live ? undefined : "Closed cards cannot be selected."}
           disabled={!live}
           checked={selection.has(card.id)}

@@ -16,6 +16,8 @@ const useIdCards = vi.fn();
 const downloadPdf = vi.fn();
 const downloadBadgy = vi.fn();
 const bulkMutate = vi.fn();
+const downloadCsv = vi.fn();
+const failure = vi.fn();
 const success = vi.fn();
 let permissions = new Set<string>();
 let centreId = "centre-1";
@@ -28,7 +30,9 @@ vi.mock("@/lib/id-cards-api", () => ({
   }),
   downloadPaperPrintPdf: (...args: unknown[]) => downloadPdf(...args),
   downloadBadgyPackage: (...args: unknown[]) => downloadBadgy(...args),
-  downloadIdCardListCsv: vi.fn(),
+  downloadIdCardListCsv: (...args: unknown[]) => downloadCsv(...args),
+  printDownloadErrorMessage: async (error: unknown, fallback: string) =>
+    error instanceof Error ? error.message : fallback,
 }));
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
@@ -45,7 +49,10 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
   }),
 }));
 vi.mock("@/lib/feedback", () => ({
-  feedback: { success: (...a: unknown[]) => success(...a), error: vi.fn() },
+  feedback: {
+    success: (...a: unknown[]) => success(...a),
+    error: (...a: unknown[]) => failure(...a),
+  },
 }));
 vi.mock("@/lib/with-totp-step-up", () => ({
   withTotpStepUp: (action: () => Promise<unknown>) => action(),
@@ -109,10 +116,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function bar() {
+  return within(screen.getByRole("region", { name: "Print" }));
+}
+
 function rowCheckbox(name: string) {
   const row = screen.getByText(name).closest("tr");
   if (!row) throw new Error(`no row for ${name}`);
-  return within(row).getByLabelText(`Select ${name}`);
+  return within(row).getByLabelText(new RegExp(`^Select ${name} \\(card `));
 }
 
 describe("ID Cards screen", () => {
@@ -303,5 +314,105 @@ describe("ID Cards screen", () => {
   it("does not repeat the card ID as a SIMS v1 line", () => {
     renderPage();
     expect(screen.queryByText(/SIMS v1 card ID/)).not.toBeInTheDocument();
+  });
+
+  it("offers Given to sevadar and Revoke card and greys them with a reason", async () => {
+    const user = userEvent.setup({ delay: null });
+    permissions.add("id_cards.revoke");
+    renderPage();
+    await user.click(bar().getByRole("button", { name: "Given to sevadar" }));
+    expect(
+      screen.getByText(
+        "Given to sevadar cannot be started because no cards are selected. Select one or more cards, then try again.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revoke card" }));
+    expect(
+      screen.getByText(
+        "Revoke card cannot be started because no cards are selected. Select one or more cards, then try again.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the bulk actions without their permissions", () => {
+    permissions.delete("id_cards.write");
+    renderPage();
+    expect(
+      screen.queryByRole("button", { name: "Revoke card" }),
+    ).not.toBeInTheDocument();
+    expect(
+      bar().queryByRole("button", { name: "Given to sevadar" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("ignores a second PDF click while the download runs", async () => {
+    const user = userEvent.setup({ delay: null });
+    let finish: (value: unknown) => void = () => {};
+    downloadPdf.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderPage();
+    await user.click(rowCheckbox("Person a"));
+    const pdf = screen.getByRole("button", { name: "PDF" });
+    await user.click(pdf);
+    await user.click(pdf);
+    expect(downloadPdf).toHaveBeenCalledTimes(1);
+    expect(pdf).toHaveAttribute("aria-busy", "true");
+    expect(pdf).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText(
+        "Downloading the cards. Wait for the download to finish.",
+      ),
+    ).toBeInTheDocument();
+    finish({ itemCount: 1 });
+    await waitFor(() => expect(pdf).not.toHaveAttribute("aria-busy"));
+  });
+
+  it("removes a card that is no longer live and says so", async () => {
+    const user = userEvent.setup({ delay: null });
+    const view = renderPage();
+    await user.click(rowCheckbox("Person a"));
+    PAGES[0] = [card("a", { status: "REVOKED" }), card("b")];
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <IdCardsPage />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText(
+        "1 selected card is no longer current and was removed from the selection.",
+      ),
+    ).toBeInTheDocument();
+    PAGES[0] = [card("a"), card("b"), card("c", { status: "REVOKED" })];
+  });
+
+  it("says the CSV was downloaded in a plain sentence", async () => {
+    const user = userEvent.setup({ delay: null });
+    permissions.add("id_cards.export");
+    downloadCsv.mockResolvedValue(undefined);
+    renderPage();
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        "The ID card list was downloaded as a CSV file.",
+      ),
+    );
+  });
+
+  it("shows the server message when the CSV fails", async () => {
+    const user = userEvent.setup({ delay: null });
+    permissions.add("id_cards.export");
+    const text =
+      "Download CSV cannot be completed because you cannot export cards. Ask an administrator for access.";
+    downloadCsv.mockRejectedValue(new Error(text));
+    renderPage();
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+    await waitFor(() =>
+      expect(failure).toHaveBeenCalledWith(
+        expect.objectContaining({ description: text }),
+      ),
+    );
   });
 });

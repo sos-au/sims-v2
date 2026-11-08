@@ -2406,7 +2406,7 @@ h2.sec,
 }
 .import-status-trigger {
   width: 210px;
-  min-height: 36px;
+  min-height: 44px;
   border-color: var(--line-strong) !important;
   border-radius: 3px !important;
   background: var(--surface) !important;

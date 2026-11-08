@@ -48,8 +48,11 @@ export function useCardPrint(onPrinted: () => void) {
     "Printing cannot be completed because the server did not answer. Check the connection, then try again.",
   );
   const [password, setPassword] = React.useState<string | null>(null);
+  const running = React.useRef(false);
 
   async function print(format: PrintFormat, body: PaperPrintRequest) {
+    if (running.current) return;
+    running.current = true;
     setPassword(null);
     let meta: Meta = { itemCount: 0 };
     const ok = await run(async () => {
@@ -58,6 +61,8 @@ export function useCardPrint(onPrinted: () => void) {
           ? downloadPaperPrintPdf(body)
           : downloadBadgyPackage(body),
       );
+    }).finally(() => {
+      running.current = false;
     });
     if (!ok) return;
     feedback.success(doneText(format, meta.itemCount));

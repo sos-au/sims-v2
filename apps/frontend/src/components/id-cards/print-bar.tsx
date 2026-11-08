@@ -6,10 +6,13 @@ import { PlaceholderReasonField } from "./placeholder-photo-picker";
 import type { CardSelection } from "./use-card-selection";
 import { printRequest, useCardPrint, type PrintFormat } from "./use-card-print";
 
+export type BarDialog = "mark" | "given" | "revoke";
+
 const NOTHING_SELECTED = "no cards are selected. Select one or more cards";
+const DOWNLOADING = "Downloading the cards. Wait for the download to finish.";
 
 function countText(count: number): string {
-  if (count === 0) return "Choose cards below to print or mark as printed.";
+  if (count === 0) return "Choose cards below to print or change them.";
   return count === 1 ? "1 card selected" : `${count} cards selected`;
 }
 
@@ -19,7 +22,8 @@ type Props = {
   canPdf: boolean;
   canBadgy: boolean;
   canMark: boolean;
-  onMarkPrinted: () => void;
+  canRevoke: boolean;
+  onOpen: (dialog: BarDialog) => void;
 };
 
 function blockedFor(
@@ -39,7 +43,8 @@ export function PrintBar({
   canPdf,
   canBadgy,
   canMark,
-  onMarkPrinted,
+  canRevoke,
+  onOpen,
 }: Props) {
   const { cards, placeholderIds, placeholderReason } = selection;
   const printing = useCardPrint(selection.clear);
@@ -48,38 +53,51 @@ export function PrintBar({
   const needsReason = placeholders > 0 && !placeholderReason.trim();
 
   function start(format: PrintFormat) {
-    if (!centreId) return;
+    if (!centreId || printing.busy) return;
     void printing.print(
       format,
       printRequest(centreId, cards, placeholderIds, placeholderReason),
     );
   }
 
+  function printAction(
+    key: PrintFormat,
+    label: string,
+    task: string,
+  ): GuardedAction {
+    return {
+      key,
+      label,
+      busy: printing.busy,
+      blockedReason: printing.busy
+        ? DOWNLOADING
+        : blockedFor(task, count, needsReason),
+      onAction: () => start(key),
+    };
+  }
+
+  function barAction(
+    key: BarDialog,
+    label: string,
+    task: string,
+  ): GuardedAction {
+    return {
+      key,
+      label,
+      blockedReason: blockedFor(task, count, false),
+      onAction: () => onOpen(key),
+    };
+  }
+
   const actions: GuardedAction[] = [];
-  if (canPdf) {
-    actions.push({
-      key: "pdf",
-      label: "PDF",
-      blockedReason: blockedFor("Print as PDF", count, needsReason),
-      onAction: () => start("pdf"),
-    });
-  }
-  if (canBadgy) {
-    actions.push({
-      key: "badgy",
-      label: "Badgy",
-      blockedReason: blockedFor("Print for Badgy", count, needsReason),
-      onAction: () => start("badgy"),
-    });
-  }
+  if (canPdf) actions.push(printAction("pdf", "PDF", "Print as PDF"));
+  if (canBadgy) actions.push(printAction("badgy", "Badgy", "Print for Badgy"));
   if (canMark) {
-    actions.push({
-      key: "mark",
-      label: "Mark printed",
-      blockedReason: blockedFor("Mark printed", count, false),
-      onAction: onMarkPrinted,
-    });
+    actions.push(barAction("mark", "Mark printed", "Mark printed"));
+    actions.push(barAction("given", "Given to sevadar", "Given to sevadar"));
   }
+  if (canRevoke)
+    actions.push(barAction("revoke", "Revoke card", "Revoke card"));
   actions.push({
     key: "clear",
     label: "Clear selection",
@@ -93,6 +111,13 @@ export function PrintBar({
         {countText(count)}
       </p>
       <GuardedActions actions={actions} />
+      {selection.notice && (
+        <InlineFeedback
+          variant="warning"
+          description={selection.notice}
+          onDismiss={selection.dismissNotice}
+        />
+      )}
       {placeholders > 0 && (
         <PlaceholderReasonField
           value={placeholderReason}

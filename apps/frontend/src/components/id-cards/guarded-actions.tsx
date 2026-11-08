@@ -11,6 +11,8 @@ export type GuardedAction = {
    * note while the screen waits for it. Null when the action is possible.
    */
   blockedReason: string | null | undefined;
+  /** The action is running; the button shows aria-busy. */
+  busy?: boolean;
   onAction: () => void;
 };
 
@@ -26,6 +28,16 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
   );
   const reasonId = (key: string) => `${baseId}-${key}-reason`;
   const blocked = actions.filter((action) => Boolean(action.blockedReason));
+  const stale = Array.from(revealed).filter(
+    (key) => !blocked.some((action) => action.key === key),
+  );
+  if (stale.length > 0) {
+    setRevealed((previous) => {
+      const next = new Set(previous);
+      stale.forEach((key) => next.delete(key));
+      return next;
+    });
+  }
 
   function press(action: GuardedAction) {
     if (!action.blockedReason) {
@@ -47,6 +59,7 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
               type="button"
               className="btn btn-ghost btn-sm"
               aria-disabled={isBlocked ? "true" : undefined}
+              aria-busy={action.busy ? "true" : undefined}
               aria-describedby={shown ? reasonId(action.key) : undefined}
               onClick={() => press(action)}
             >
