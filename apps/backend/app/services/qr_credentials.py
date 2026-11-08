@@ -12,6 +12,7 @@ from sqlalchemy import or_, text
 from sqlmodel import Session, col, select
 
 from app.models.centre import Centre
+from app.models.id_card import IdCard, IdCardStatus
 from app.models.qr_credential import (
     QrCredential,
     QrCredentialKind,
@@ -426,6 +427,47 @@ def resolve_qr_credential(
             )
         return None
     return credential
+
+
+REVOKED_SCAN_MESSAGE = "Card revoked. Please see the admin office for details."
+REPLACED_SCAN_MESSAGE = (
+    "This card has been replaced and is no longer active. Please return it to the admin office."
+)
+_REVOKED_ROW_STATUSES = {IdCardStatus.REVOKED.value, IdCardStatus.RETURNED.value}
+_REPLACED_ROW_STATUSES = {
+    IdCardStatus.DAMAGED_RETURNED.value,
+    IdCardStatus.LOST.value,
+    IdCardStatus.REPLACED.value,
+    IdCardStatus.CANCELLED.value,
+}
+
+
+def inactive_code_message(
+    db: Session, *, token: str, centre_id: str, allow_inactive_sevadar: bool = False
+) -> str | None:
+    """Return the approved scan message for a closed card's code, or None for a plain 404.
+
+    The message carries no personal data, so it is safe to show to anyone who scans.
+    """
+    credential = db.exec(select(QrCredential).where(QrCredential.id_qr_code == token)).first()
+    if credential is None:
+        return None
+    if not _credential_entity_is_resolvable(
+        db,
+        credential=credential,
+        request_centre_id=centre_id,
+        allow_inactive_sevadar=allow_inactive_sevadar,
+    ):
+        return None
+    row_status = db.exec(
+        select(IdCard.status).where(IdCard.qr_credential_id == credential.id).limit(1)
+    ).first()
+    row_value = getattr(row_status, "value", row_status)
+    if row_value in _REVOKED_ROW_STATUSES:
+        return REVOKED_SCAN_MESSAGE
+    if credential.status == QrCredentialStatus.REPLACED or row_value in _REPLACED_ROW_STATUSES:
+        return REPLACED_SCAN_MESSAGE
+    return None
 
 
 def has_revertible_qr_credential(db: Session, sevadar_id: str) -> bool:
