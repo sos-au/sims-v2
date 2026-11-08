@@ -32,7 +32,7 @@ function previewFor(
     person: {
       display_name: "Akashdeep Singh",
       human_ref: "S-7103",
-      simsv1_card_id: "37103",
+      card_id: "37103",
       photo_url: null,
     },
     centre_id: "centre-1",

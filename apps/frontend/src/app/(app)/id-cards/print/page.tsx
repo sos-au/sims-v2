@@ -123,7 +123,7 @@ export default function IdCardPrintPage() {
           c.sevadar_human_ref,
           c.simsv1_sevadar_id,
         ).toLowerCase();
-        const simsv1CardId = (c.simsv1_card_id ?? "").toLowerCase();
+        const simsv1CardId = (c.card_id ?? "").toLowerCase();
         return (
           name.includes(qLower) ||
           ref.includes(qLower) ||
@@ -575,9 +575,9 @@ export default function IdCardPrintPage() {
                               c.simsv1_sevadar_id,
                             )}
                           </div>
-                          {c.simsv1_card_id && (
+                          {c.card_id && (
                             <div className="faint" style={{ fontSize: 11 }}>
-                              SIMS v1 card ID: {c.simsv1_card_id}
+                              SIMS v1 card ID: {c.card_id}
                             </div>
                           )}
                         </div>

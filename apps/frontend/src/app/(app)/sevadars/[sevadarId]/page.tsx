@@ -25,8 +25,8 @@ import { fileUrl } from "@/lib/api";
 import { auditLogHref } from "@/lib/audit-display";
 import {
   downloadSevadarProfilePdf,
-  useRegenerateQrCode,
-  useRevertQrCode,
+  useResetQrCode,
+  useUndoQrReset,
   useSevadar,
   useUpdateSevadar,
   useCertTypeCatalog,
@@ -708,7 +708,7 @@ function Overview({
           />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
-          <Row label="SIMS v1 card ID" value={s.simsv1_card_id ?? "—"} />
+          <Row label="SIMS v1 card ID" value={s.card_id ?? "—"} />
           <Row label="Sangat comments" value={s.comments ?? "—"} />
         </Section>
 
@@ -2361,8 +2361,8 @@ function IdCardPanel({
   name: string;
   centreName: string;
 }) {
-  const regenerate = useRegenerateQrCode(s.id);
-  const revert = useRevertQrCode(s.id);
+  const regenerate = useResetQrCode(s.id);
+  const revert = useUndoQrReset(s.id);
   const { can } = useCurrentUser();
   const canReadCards = can("id_cards.read");
   const canWriteCards = can("id_cards.write");
@@ -2397,7 +2397,9 @@ function IdCardPanel({
 
   async function confirmRegenerate() {
     try {
-      await withTotpStepUp(() => regenerate.mutateAsync());
+      await withTotpStepUp(() =>
+        regenerate.mutateAsync({ reason_code: "OTHER" }),
+      );
       feedback.success("New QR code generated");
     } catch (error) {
       throw error;
@@ -2406,7 +2408,9 @@ function IdCardPanel({
 
   async function handleRevert() {
     try {
-      await withTotpStepUp(() => revert.mutateAsync());
+      await withTotpStepUp(() =>
+        revert.mutateAsync({ confirm_cancel_printed: false }),
+      );
       feedback.success("Reverted to the previous QR code");
     } catch (error) {
       feedback.errorFrom(error, {
@@ -2487,12 +2491,12 @@ function IdCardPanel({
                   marginTop: 3,
                 }}
               >
-                {live?.card_code ??
+                {live?.card_id ??
                   displayReference(s.human_ref, s.simsv1_sevadar_id)}
               </div>
-              {s.simsv1_card_id && (
+              {s.card_id && (
                 <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
-                  SIMS v1 card ID: {s.simsv1_card_id}
+                  SIMS v1 card ID: {s.card_id}
                 </div>
               )}
               <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
@@ -2591,7 +2595,7 @@ function IdCardPanel({
                       }}
                     >
                       <div>
-                        <strong>{card.card_code}</strong>
+                        <strong>{card.card_id}</strong>
                         <span className="faint" style={{ fontSize: 12 }}>
                           {" "}
                           · {card.status} · Issued{" "}

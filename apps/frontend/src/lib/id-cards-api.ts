@@ -9,37 +9,44 @@ import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 import type {
+  CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  IdCardTransition,
   PaperPrintRequest,
 } from "@/lib/api-types";
 
 export type {
+  CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  IdCardTransition,
   PaperPrintRequest,
 };
 
 export interface IdCardFilters {
   centreId?: string | null;
   sevadarId?: string | null;
-  status?: string | null;
+  statuses?: string[];
   q?: string | null;
   limit?: number;
   offset?: number;
 }
 
+// The API reads a repeated `status=A&status=B`, not axios's default `status[]=A`.
+const REPEATED_PARAMS = { indexes: null } as const;
+
 function listParams(p: IdCardFilters) {
   return {
     ...(p.centreId ? { centre_id: p.centreId } : {}),
     ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
-    ...(p.status ? { status: p.status } : {}),
+    ...(p.statuses?.length ? { status: p.statuses } : {}),
     ...(p.q ? { q: p.q } : {}),
     limit: p.limit ?? 100,
     offset: p.offset ?? 0,
@@ -51,7 +58,7 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
     queryKey: queryKeys.idCards.list(
       p.centreId ?? "",
       p.sevadarId ?? "",
-      p.status ?? "",
+      p.statuses ?? [],
       p.q ?? "",
       p.limit ?? 100,
       p.offset ?? 0,
@@ -62,6 +69,7 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
     queryFn: async () => {
       const { data } = await api.get<IdCardListResponse>("/api/v1/id-cards", {
         params: listParams(p),
+        paramsSerializer: REPEATED_PARAMS,
       });
       return data;
     },
@@ -161,6 +169,7 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
   });
 }
 
+// The POST /id-cards route no longer exists; the screen tasks remove this hook.
 export function useIssueIdCard() {
   const qc = useQueryClient();
   return useMutation({
@@ -181,15 +190,7 @@ export function useIssueIdCard() {
 export function useTransitionIdCard(cardId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: {
-      to_status: string;
-      reason?: string | null;
-      comments?: string | null;
-      handover?: {
-        handed_to: "SELF" | "OTHER";
-        handover_details?: string | null;
-      };
-    }) => {
+    mutationFn: async (body: IdCardTransition) => {
       const { data } = await api.post<IdCardDetail>(
         `/api/v1/id-cards/${cardId}/transition`,
         body,
@@ -222,6 +223,7 @@ export function useBulkTransitionIdCards() {
   });
 }
 
+// The replace route no longer exists; the screen tasks remove this hook.
 export function useReplaceIdCard(cardId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -354,16 +356,17 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
 export async function downloadIdCardListCsv(params: {
   centreId?: string | null;
   sevadarId?: string | null;
-  status?: string | null;
+  statuses?: string[];
   q?: string | null;
 }): Promise<void> {
   const res = await api.get("/api/v1/id-cards/export", {
     params: {
       centre_id: params.centreId || undefined,
       sevadar_id: params.sevadarId || undefined,
-      status: params.status || undefined,
+      status: params.statuses?.length ? params.statuses : undefined,
       q: params.q || undefined,
     },
+    paramsSerializer: REPEATED_PARAMS,
     responseType: "blob",
   });
   const cd: string = res.headers["content-disposition"] ?? "";
@@ -378,4 +381,55 @@ export async function downloadIdCardListCsv(params: {
   a.click();
   a.remove();
   window.URL.revokeObjectURL(url);
+}
+
+export function useCardHistory(sevadarId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.idCards.history(sevadarId),
+    enabled: enabled && !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<CardHistory>("/api/v1/id-cards/history", {
+        params: { sevadar_id: sevadarId },
+      });
+      return data;
+    },
+  });
+}
+
+function useCardLifecycle(cardId: string, action: "reinstate" | "issue-new") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { reason: string }) => {
+      const { data } = await api.post<IdCardDetail>(
+        `/api/v1/id-cards/${cardId}/${action}`,
+        body,
+      );
+      return data;
+    },
+    onSuccess: async (data) => {
+      qc.setQueryData(queryKeys.idCards.detail(cardId), data);
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.all,
+          refetchType: "all",
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.detail(cardId) }),
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.history(data.sevadar_id),
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.sevadar(data.sevadar_id) }),
+      ]);
+    },
+  });
+}
+
+/** Put a revoked card back in use. The server's refusal text is left as sent. */
+export function useReinstateCard(cardId: string) {
+  return useCardLifecycle(cardId, "reinstate");
+}
+
+/** Close a revoked card and start a new one for the same sevadar. */
+export function useIssueNewCard(cardId: string) {
+  return useCardLifecycle(cardId, "issue-new");
 }

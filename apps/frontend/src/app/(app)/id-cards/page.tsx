@@ -100,7 +100,7 @@ export default function IdCardsPage() {
     {
       centreId,
       q: debounced || null,
-      status: status || null,
+      statuses: status ? [status] : [],
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     },
@@ -165,7 +165,7 @@ export default function IdCardsPage() {
         downloadIdCardListCsv({
           centreId,
           q: debounced || null,
-          status: status || null,
+          statuses: status ? [status] : [],
         }),
       );
       feedback.success("ID-card CSV downloaded");
@@ -533,10 +533,10 @@ export default function IdCardsPage() {
                       </Link>
                     </td>
                     <td>
-                      <code style={{ fontSize: 12.5 }}>{c.card_code}</code>
-                      {c.simsv1_card_id && (
+                      <code style={{ fontSize: 12.5 }}>{c.card_id}</code>
+                      {c.card_id && (
                         <div className="faint" style={{ fontSize: 11 }}>
-                          SIMS v1 card ID: {c.simsv1_card_id}
+                          SIMS v1 card ID: {c.card_id}
                         </div>
                       )}
                     </td>

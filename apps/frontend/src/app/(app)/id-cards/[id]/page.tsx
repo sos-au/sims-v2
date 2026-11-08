@@ -18,6 +18,7 @@ import {
   useReplaceIdCard,
   useTransitionIdCard,
 } from "@/lib/id-cards-api";
+import type { IdCardStatus } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { auditLogHref } from "@/lib/audit-display";
 import { fileUrl } from "@/lib/api";
@@ -121,7 +122,7 @@ export default function IdCardDetailPage() {
     if (!toStatus) return;
     try {
       await transition.mutateAsync({
-        to_status: toStatus,
+        to_status: toStatus as IdCardStatus,
         reason: reason || null,
         handover:
           toStatus === "ACTIVE"
@@ -171,7 +172,7 @@ export default function IdCardDetailPage() {
         <div style={{ flex: 1 }}>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 750 }}>{name}</h1>
           <div className="faint" style={{ fontSize: 13 }}>
-            <code>{card.card_code}</code>
+            <code>{card.card_id}</code>
             {" · "}
             <Link href={`/sevadars/${card.sevadar_id}`}>Open sevadar</Link>
           </div>
@@ -180,7 +181,7 @@ export default function IdCardDetailPage() {
         {canInCentre("audit.read", card.centre_id) && (
           <Link
             className="btn btn-ghost btn-sm"
-            href={auditLogHref("id_card", card.card_code)}
+            href={auditLogHref("id_card", card.card_id)}
           >
             <Icon name="history" style={{ width: 15, height: 15 }} /> Audit
             trail

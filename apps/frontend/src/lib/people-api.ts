@@ -16,6 +16,8 @@ import { useCentre } from "@/components/centre-context";
 import type {
   CatalogItem,
   LanguageCatalogItem,
+  QrResetRequest,
+  QrResetUndoRequest,
   SevadarDetail,
   SevadarListResponse,
   SevadarUpdate,
@@ -50,6 +52,14 @@ function preserveIssuedQrToken(
 
 function qrTokenKey(sevadarId: string, credentialId: string) {
   return queryKeys.sevadarQrToken(sevadarId, credentialId);
+}
+
+function invalidateCardCaches(qc: QueryClient, sevadarId: string) {
+  qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+  qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
+  qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
+  qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll });
+  qc.invalidateQueries({ queryKey: queryKeys.idCards.history(sevadarId) });
 }
 
 function invalidateSevadarPhotoCaches(
@@ -119,13 +129,14 @@ export function useUpdateSevadar(sevadarId: string) {
   });
 }
 
-/** Issue a new QR check-in token — the old one becomes revertible (one level). */
-export function useRegenerateQrCode(sevadarId: string) {
+/** Reset the QR code for a stated reason; the old code can be undone once. */
+export function useResetQrCode(sevadarId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (body: QrResetRequest) => {
       const { data } = await api.post<SevadarDetail>(
         `/api/v1/sevadars/${sevadarId}/qr-code/regenerate`,
+        body,
       );
       return data;
     },
@@ -140,19 +151,19 @@ export function useRegenerateQrCode(sevadarId: string) {
         );
       }
       qc.setQueryData(queryKeys.sevadar(sevadarId), data);
-      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
+      invalidateCardCaches(qc, sevadarId);
     },
   });
 }
 
-/** Swap back to the QR token held before the last regenerate. */
-export function useRevertQrCode(sevadarId: string) {
+/** Swap back to the QR code held before the last reset. */
+export function useUndoQrReset(sevadarId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (body: QrResetUndoRequest) => {
       const { data } = await api.post<SevadarDetail>(
         `/api/v1/sevadars/${sevadarId}/qr-code/revert`,
+        body,
       );
       return data;
     },
@@ -164,8 +175,7 @@ export function useRevertQrCode(sevadarId: string) {
         queryKeys.sevadar(sevadarId),
         restoredToken ? { ...data, qr_code: restoredToken } : data,
       );
-      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
+      invalidateCardCaches(qc, sevadarId);
     },
   });
 }

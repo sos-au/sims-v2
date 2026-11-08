@@ -39,7 +39,7 @@ const sevadar: Sevadar = {
   photo_url: null,
   role: null,
   seva_continuous_start_date: null,
-  simsv1_card_id: null,
+  card_id: null,
   simsv1_sevadar_id: null,
 };
 

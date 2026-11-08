@@ -137,11 +137,13 @@ export const queryKeys = {
     list: (
       centreId: string,
       sevadarId: string,
-      status: string,
+      statuses: readonly string[],
       q: string,
       limit: number,
       offset: number,
-    ) => ["id-cards", centreId, sevadarId, status, q, limit, offset] as const,
+    ) => ["id-cards", centreId, sevadarId, statuses, q, limit, offset] as const,
+    history: (sevadarId: string | null) =>
+      ["id-card-history", sevadarId] as const,
     detail: (cardId: string | null) => ["id-card", cardId] as const,
     qrImage: (cardId: string | null) => ["id-card-qr-image", cardId] as const,
     detailAll: ["id-card"] as const,
