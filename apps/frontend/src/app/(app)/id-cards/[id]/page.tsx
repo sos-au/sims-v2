@@ -11,6 +11,7 @@ import { Icon } from "@/components/icon";
 import { Avatar, Badge } from "@/components/primitives";
 import { EntryActions } from "@/components/id-cards/entry-actions";
 import { RevokedFlag } from "@/components/id-cards/revoked-flag";
+import { serverMessage } from "@/components/id-cards/server-message";
 import {
   useCardHistory,
   useIdCard,
@@ -25,7 +26,7 @@ import {
 } from "@/lib/id-card-labels";
 import { auditLogHref } from "@/lib/audit-display";
 import { fileUrl } from "@/lib/api";
-import { formatDisplayDate } from "@/lib/utils";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 
 const FLAG_STATUSES: readonly IdCardStatus[] = ["REVOKED", "RETURNED"];
 
@@ -51,7 +52,7 @@ export default function IdCardDetailPage() {
   const params = useParams<{ id: string }>();
   const { can, canInCentre, isLoading: meLoading } = useCurrentUser();
   const canRead = can("id_cards.read");
-  const { data: card, isLoading, isError } = useIdCard(params.id, canRead);
+  const { data: card, isLoading, error } = useIdCard(params.id, canRead);
 
   if (meLoading || isLoading) {
     return <div className="page fade-in empty">Loading…</div>;
@@ -66,11 +67,14 @@ export default function IdCardDetailPage() {
       </div>
     );
   }
-  if (isError || !card) {
+  if (!card) {
     return (
       <div className="page fade-in">
-        <div className="empty card card-pad">
-          ID card not found.
+        <div className="empty card card-pad" role="alert">
+          {serverMessage(
+            error,
+            "This ID card cannot be shown because the server did not answer. Check the connection, then try again.",
+          )}
           <br />
           <Link href="/id-cards">Back to register</Link>
         </div>
@@ -99,14 +103,14 @@ export default function IdCardDetailPage() {
       <EntrySummary card={card} />
       <ClosedCardNotice
         card={card}
-        canRevoke={can("id_cards.revoke")}
+        canRevoke={canInCentre("id_cards.revoke", card.centre_id)}
         canRead={canRead}
       />
       <PrintedQr card={card} canRead={canRead} />
       <EntryActions
         card={card}
-        canWrite={can("id_cards.write")}
-        canRevoke={can("id_cards.revoke")}
+        canWrite={canInCentre("id_cards.write", card.centre_id)}
+        canRevoke={canInCentre("id_cards.revoke", card.centre_id)}
       />
       <EventHistory card={card} />
     </div>
@@ -243,10 +247,10 @@ function PrintedQr({
       if (qrImageUrl) URL.revokeObjectURL(qrImageUrl);
     };
   }, [qrImageUrl]);
-  const message =
-    qrImage.error instanceof Error
-      ? qrImage.error.message
-      : "Printed QR snapshot is unavailable.";
+  const message = serverMessage(
+    qrImage.error,
+    "The printed QR code cannot be shown because the server did not answer. Check the connection, then try again.",
+  );
   return (
     <section
       className="card card-pad"
@@ -295,7 +299,7 @@ function PrintedQr({
           className="faint"
           style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}
         >
-          This image is reproduced from the card’s print batch snapshot.
+          The QR code exactly as it was printed on this card.
         </p>
       </div>
     </section>
@@ -328,7 +332,7 @@ function EventHistory({ card }: { card: IdCardDetail }) {
             <strong>{eventTypeLabel(ev.event_type)}</strong>
             <span className="faint">
               {" "}
-              · {formatDisplayDate(ev.occurred_at) ?? "—"}
+              · {formatDisplayDateTime(ev.occurred_at) ?? "—"}
             </span>
             {ev.reason ? (
               <div className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>

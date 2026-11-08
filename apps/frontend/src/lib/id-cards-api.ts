@@ -297,7 +297,10 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
     };
   } catch (error) {
     throw new Error(
-      await printDownloadErrorMessage(error, "Paper print failed."),
+      await printDownloadErrorMessage(
+        error,
+        "Print as PDF cannot be completed because the server did not answer. Check the connection, then try again.",
+      ),
     );
   }
 }
@@ -333,7 +336,10 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
     };
   } catch (error) {
     throw new Error(
-      await printDownloadErrorMessage(error, "Badgy print failed."),
+      await printDownloadErrorMessage(
+        error,
+        "Print for Badgy cannot be completed because the server did not answer. Check the connection, then try again.",
+      ),
     );
   }
 }

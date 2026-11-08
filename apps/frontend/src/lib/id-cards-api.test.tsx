@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import axios, { type AxiosRequestConfig } from "axios";
 import api from "@/lib/api";
 import {
+  downloadBadgyPackage,
+  downloadPaperPrintPdf,
   useCardHistory,
   useIdCards,
   useIssueNewCard,
@@ -328,5 +330,26 @@ describe("useUndoQrReset refusal", () => {
     expect(
       client.getQueryState(queryKeys.idCards.history("sev-1"))?.isInvalidated,
     ).toBe(true);
+  });
+});
+
+describe("print downloads without an answer", () => {
+  it.each([
+    [downloadPaperPrintPdf, "Print as PDF"],
+    [downloadBadgyPackage, "Print for Badgy"],
+  ])("names the action and the fix", async (download, action) => {
+    post.mockRejectedValue(
+      Object.assign(new Error("Network Error"), { isAxiosError: true }),
+    );
+
+    await expect(
+      download({
+        centre_id: "centre-1",
+        sevadar_ids: ["sev-1"],
+        require_photo: true,
+      }),
+    ).rejects.toThrow(
+      `${action} cannot be completed because the server did not answer. Check the connection, then try again.`,
+    );
   });
 });

@@ -11,13 +11,16 @@ const reinstateMutate = vi.fn();
 const issueNewMutate = vi.fn();
 const success = vi.fn();
 let permissions = new Set<string>();
+// Permissions held at one centre only; a centre not listed falls back to `permissions`.
+let byCentre: Record<string, Set<string>> = {};
+let qrImage: Record<string, unknown> = { data: undefined, isLoading: false };
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "row-1" }),
 }));
 vi.mock("@/lib/id-cards-api", () => ({
   useIdCard: (...args: unknown[]) => useIdCard(...args),
-  useIdCardQrImage: () => ({ data: undefined, isLoading: false }),
+  useIdCardQrImage: () => qrImage,
   useCardHistory: (...args: unknown[]) => useCardHistory(...args),
   useBulkTransitionIdCards: () => ({
     mutateAsync: bulkMutate,
@@ -30,7 +33,8 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
     isLoading: false,
     can: (permission: string) => permissions.has(permission),
-    canInCentre: (permission: string) => permissions.has(permission),
+    canInCentre: (permission: string, centreId: string | null | undefined) =>
+      ((centreId && byCentre[centreId]) || permissions).has(permission),
   }),
 }));
 vi.mock("@/lib/feedback", () => ({
@@ -101,6 +105,8 @@ function show(card: IdCardDetail, perms: string[] = ALL) {
 }
 
 beforeEach(() => {
+  byCentre = {};
+  qrImage = { data: undefined, isLoading: false };
   useCardHistory.mockReturnValue({ data: history() });
   bulkMutate.mockResolvedValue({});
 });
@@ -300,5 +306,60 @@ describe("revoked card entry", () => {
     expect(link.getAttribute("href")).toBe("/id-cards/row-2");
     expect(screen.queryByRole("button", { name: "Reinstate card" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Issue new card" })).toBeNull();
+  });
+});
+
+describe("entry page hardening", () => {
+  it("hides actions when the role allows them only at another centre", () => {
+    byCentre = { "centre-1": new Set(["id_cards.read"]) };
+    show(detail({ status: "DRAFT" }));
+    expect(screen.queryByRole("button", { name: "Mark printed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Revoke card" })).toBeNull();
+  });
+
+  it("shows the server's reason when the card cannot be shown", () => {
+    const text =
+      "The ID card cannot be shown because it no longer exists. Refresh the page.";
+    permissions = new Set(ALL);
+    useIdCard.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error(text),
+    });
+    render(<IdCardDetailPage />);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("ID card not found.")).toBeNull();
+  });
+
+  it("shows the server's reason when the printed QR cannot be shown", () => {
+    const text =
+      "Show QR code cannot be completed because no QR code has been printed for Jane Smith's card (card 36914). Print the card first, then try again.";
+    qrImage = {
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error(text),
+    };
+    show(detail());
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText(/snapshot/i)).toBeNull();
+  });
+
+  it("shows the date and time of each event", () => {
+    show(
+      detail({
+        events: [
+          {
+            id: "ev-1",
+            id_card_id: "row-1",
+            event_type: "MARKED_PRINTED",
+            source: "UI",
+            occurred_at: "2026-09-01T02:14:00Z",
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText(/01 Sep 2026, 12:14 pm/)).toBeTruthy();
   });
 });
