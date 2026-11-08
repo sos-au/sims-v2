@@ -34,7 +34,6 @@ from app.models.comms import (
     MembershipMode,
     TargetKind,
 )
-from app.models.id_card import IdCard
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, SevaArea
@@ -198,12 +197,9 @@ def window_start(as_of: date, months: int) -> date:
     return date(year, month_index + 1, min(as_of.day, last_day))
 
 
-def _card_number(card_code: str | None, legacy_card_id: str | None) -> int | None:
-    for value in (card_code, legacy_card_id):
-        digits = _NON_DIGITS.sub("", value or "")
-        if digits:
-            return int(digits)
-    return None
+def _card_number(card_id: str | None) -> int | None:
+    digits = _NON_DIGITS.sub("", card_id or "")
+    return int(digits) if digits else None
 
 
 def _descendants(children: dict[str, list[str]], root: str) -> frozenset[str]:
@@ -303,7 +299,7 @@ def _load_people(db: Session, holders: Select[Any]) -> dict[str, _Person]:
             col(Sevadar.sangat_id),
             col(Sevadar.status).label("sevadar_status"),
             col(Sevadar.created_at),
-            col(Sevadar.simsv1_card_id),
+            col(Sevadar.card_id),
             col(Sangat.first_name),
             col(Sangat.last_name),
             col(Sangat.status).label("member_status"),
@@ -311,11 +307,9 @@ def _load_people(db: Session, holders: Select[Any]) -> dict[str, _Person]:
             col(Sangat.mobile),
             col(Sangat.alt_phone),
             col(Centre.code).label("centre_code"),
-            col(IdCard.card_code),
         )
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
         .join(Centre, Centre.id == Sangat.centre_id)
-        .outerjoin(IdCard, and_(IdCard.sevadar_id == Sevadar.id, IdCard.active_key.is_not(None)))
         .where(Sevadar.id.in_(holders))
     ).all()
     return {
@@ -323,7 +317,7 @@ def _load_people(db: Session, holders: Select[Any]) -> dict[str, _Person]:
             sevadar_id=row.sevadar_id,
             sangat_id=row.sangat_id,
             name=f"{row.first_name} {row.last_name}",
-            card_number=_card_number(row.card_code, row.simsv1_card_id),
+            card_number=_card_number(row.card_id),
             created_at=row.created_at,
             mobile=row.mobile,
             alt_phone=row.alt_phone,
