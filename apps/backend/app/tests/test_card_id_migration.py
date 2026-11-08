@@ -286,6 +286,9 @@ def test_upgrade_drops_old_card_storage_and_allows_two_cards(
         with engine.begin() as connection:
             assert "simsv1_card_id" not in _columns(connection, "sevadar")
             assert "card_code" not in _columns(connection, "id_card")
+            assert "id_qr_code" in _columns(connection, "qr_credential")
+            assert "token_digest" not in _columns(connection, "qr_credential")
+            assert "uq_qr_credential_centre_code" in _table_sql(connection, "qr_credential")
             kinds = sorted(
                 connection.execute(
                     text("SELECT identifier_type FROM external_identifier_alias")
@@ -340,6 +343,10 @@ def test_downgrade_restores_old_card_storage(
             assert "uq_id_card_centre_code" in _table_sql(connection, "id_card")
             assert _table_sql(connection, "ix_id_card_card_code")
             assert _table_sql(connection, "ix_sevadar_simsv1_card_id")
+            assert "token_digest" in _columns(connection, "qr_credential")
+            assert "id_qr_code" not in _columns(connection, "qr_credential")
+            assert "uq_qr_credential_centre_digest" in _table_sql(connection, "qr_credential")
+            assert _table_sql(connection, "ix_qr_credential_token_digest")
     finally:
         engine.dispose()
 

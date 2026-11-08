@@ -730,7 +730,7 @@ def main():
                         id=new_id(),
                         sevadar_id=sid,
                         centre_id=centre_id,
-                        token_digest=qr,
+                        id_qr_code=qr,
                         kind=QrCredentialKind.LEGACY,
                         status=QrCredentialStatus.ACTIVE,
                         active_key=sid,

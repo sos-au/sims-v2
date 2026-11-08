@@ -418,7 +418,7 @@ def prepare_print_batch(
                 ).first()
                 if batch_item is not None and batch_item.qr_token_ciphertext:
                     snapshot_token = batch_item.qr_token_ciphertext
-                    if active_credential.token_digest == snapshot_token:
+                    if active_credential.id_qr_code == snapshot_token:
                         reusable_qr_token = snapshot_token
                     else:
                         raise HTTPException(
@@ -431,7 +431,7 @@ def prepare_print_batch(
                 else:
                     # No batch history (e.g. SIMS v1 migrated card) — reuse
                     # the credential token directly for reprinting.
-                    reusable_qr_token = active_credential.token_digest
+                    reusable_qr_token = active_credential.id_qr_code
 
         if reusable_qr_token is None:
             issued_qr = issue_qr_credential(

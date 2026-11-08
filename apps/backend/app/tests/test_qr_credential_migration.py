@@ -92,7 +92,7 @@ def test_qr_migration_hashes_current_and_legacy_tokens(
         event.listen(engine, "connect", configure_sqlite_connection)
         with Session(engine) as session:
             rows = session.execute(
-                text("SELECT kind, status, token_digest, replacement_for_id FROM qr_credential")
+                text("SELECT kind, status, id_qr_code, replacement_for_id FROM qr_credential")
             ).all()
             columns = {row[1] for row in session.execute(text("PRAGMA table_info('sevadar')"))}
             aliases = session.execute(

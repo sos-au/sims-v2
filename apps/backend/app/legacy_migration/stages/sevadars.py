@@ -662,7 +662,7 @@ def _preflight(
                     mark(previous, "global QR token collides")
                 if (
                     session.exec(
-                        select(QrCredential).where(QrCredential.token_digest == token)
+                        select(QrCredential).where(QrCredential.id_qr_code == token)
                     ).first()
                     is not None
                 ):
@@ -1061,7 +1061,7 @@ def migrate_sevadars(
                                 id=str(context.target_id("qr_credential", source_id)),
                                 sevadar_id=target_id,
                                 centre_id=sangat.centre_id,
-                                token_digest=token,
+                                id_qr_code=token,
                                 kind=QrCredentialKind.LEGACY,
                                 status=QrCredentialStatus.ACTIVE,
                                 issued_at=created_at,

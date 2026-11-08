@@ -193,7 +193,7 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
         assert [(row[0], row[1]) for row in sevadars] == [(600, "3600"), (601, "3601")]
 
         qr_rows = connection.execute(
-            "SELECT token_digest, kind, status FROM qr_credential ORDER BY token_digest"
+            "SELECT id_qr_code, kind, status FROM qr_credential ORDER BY id_qr_code"
         ).fetchall()
         assert {row[0] for row in qr_rows} == {
             "synthetic-card-600",
@@ -265,12 +265,12 @@ def test_sevadar_projection_ids_and_raw_qr_tokens_are_deterministic(
         }
     with _connection(first.target_db) as left, _connection(second.target_db) as right:
         left_rows = left.execute(
-            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, card_id, token_digest "
+            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, card_id, id_qr_code "
             "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
             "ORDER BY card_id"
         ).fetchall()
         right_rows = right.execute(
-            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, card_id, token_digest "
+            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, card_id, id_qr_code "
             "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
             "ORDER BY card_id"
         ).fetchall()

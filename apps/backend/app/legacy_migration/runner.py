@@ -687,8 +687,7 @@ def _verify_sevadar_reconciliation(
         )
     duplicate_tokens = connection.execute(
         sa.text(
-            'SELECT "token_digest" FROM "qr_credential" '
-            'GROUP BY "token_digest" HAVING COUNT(*) <> 1'
+            'SELECT "id_qr_code" FROM "qr_credential" GROUP BY "id_qr_code" HAVING COUNT(*) <> 1'
         )
     ).fetchall()
     if duplicate_tokens:
@@ -702,7 +701,7 @@ def _verify_sevadar_reconciliation(
         rows = connection.execute(
             sa.text(
                 'SELECT s."id", s."simsv1_sevadar_id", g."centre_id", '
-                'q."sevadar_id", q."centre_id", q."token_digest", '
+                'q."sevadar_id", q."centre_id", q."id_qr_code", '
                 'q."status", q."kind" '
                 'FROM "sevadar" s '
                 'JOIN "sangat" g ON g."id" = s."sangat_id" '

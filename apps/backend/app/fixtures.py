@@ -1450,7 +1450,7 @@ def _seed_sevadars(
             )
             credential.sevadar_id = sevadar.id
             credential.centre_id = centre_id
-            credential.token_digest = raw_qr_code
+            credential.id_qr_code = raw_qr_code
             credential.kind = QrCredentialKind.LEGACY
             credential.status = QrCredentialStatus.ACTIVE
             credential.active_key = None

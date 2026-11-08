@@ -49,14 +49,14 @@ class QrCredential(AuditBase, table=True):
     __table_args__ = (
         UniqueConstraint(
             "centre_id",
-            "token_digest",
-            name="uq_qr_credential_centre_digest",
+            "id_qr_code",
+            name="uq_qr_credential_centre_code",
         ),
     )
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
-    token_digest: str = Field(max_length=64, nullable=False, index=True)
+    id_qr_code: str = Field(max_length=64, nullable=False, index=True)
     kind: QrCredentialKind = Field(max_length=16, nullable=False, index=True)
     status: QrCredentialStatus = Field(max_length=16, nullable=False, index=True)
     issued_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)

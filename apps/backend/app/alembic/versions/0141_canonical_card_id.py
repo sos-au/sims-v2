@@ -46,6 +46,11 @@ CARD_CODE_INDEX = "ix_id_card_card_code"
 CARD_CODE_UNIQUE = "uq_id_card_centre_code"
 REMOVED_ALIAS_TYPES = ("CARD_NUMBER", "CARD_CODE_DIGEST", "CARD_CODE")
 DRAFT_CARD_NAMESPACE = uuid.UUID("5b0f3c52-8a44-4d0e-9a6b-0141c0de1d01")
+QR_TABLE = "qr_credential"
+QR_VALUE_NAMES = {
+    "upgrade": ("token_digest", "ix_qr_credential_token_digest", "uq_qr_credential_centre_digest"),
+    "downgrade": ("id_qr_code", "ix_qr_credential_id_qr_code", "uq_qr_credential_centre_code"),
+}
 EVENT_TRIGGERS = (
     ("trg_id_card_event_no_update", "UPDATE"),
     ("trg_id_card_event_no_delete", "DELETE"),
@@ -443,6 +448,26 @@ def _restore_old_card_columns(bind: sa.Connection) -> None:
         _restore_card_code(bind)
 
 
+def _rename_qr_value_column(bind: sa.Connection, direction: str) -> None:
+    old_column, old_index, old_unique = QR_VALUE_NAMES[direction]
+    new_column, new_index, new_unique = QR_VALUE_NAMES[
+        "downgrade" if direction == "upgrade" else "upgrade"
+    ]
+    with _sqlite_rebuild_guard(bind):
+        with op.batch_alter_table(QR_TABLE, recreate="auto") as batch_op:
+            batch_op.drop_constraint(old_unique, type_="unique")
+            batch_op.drop_index(old_index)
+            batch_op.alter_column(
+                old_column,
+                new_column_name=new_column,
+                existing_type=sa.String(length=64),
+                existing_nullable=False,
+            )
+        with op.batch_alter_table(QR_TABLE, recreate="auto") as batch_op:
+            batch_op.create_index(new_index, [new_column])
+            batch_op.create_unique_constraint(new_unique, ["centre_id", new_column])
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     op.add_column("sevadar", sa.Column("card_id", sa.String(length=32), nullable=True))
@@ -452,6 +477,7 @@ def upgrade() -> None:
     _log_sevadars_without_card(bind)
     _delete_card_aliases(bind)
     _drop_old_card_columns(bind)
+    _rename_qr_value_column(bind, "upgrade")
     seed_permissions(bind, NEW_PERMISSIONS)
     _copy_grants(bind, "id_cards.write", PRINT_CODES)
     _copy_grants(bind, REMOVED_PERMISSION, ["qr_credential.reset"])
@@ -465,6 +491,7 @@ def downgrade() -> None:
     bind = op.get_bind()
     _delete_draft_cards(bind)
     _restore_old_card_columns(bind)
+    _rename_qr_value_column(bind, "downgrade")
     op.drop_index(CARD_ID_INDEX, table_name="sevadar")
     op.drop_column("sevadar", "card_id")
     now = utc_now()

@@ -51,11 +51,6 @@ def _aware(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def digest_token(token: str) -> str:
-    """Return the token value unchanged for historical callers."""
-    return token
-
-
 def legacy_card_number(token: str) -> str | None:
     """Extract non-secret numeric lookup value from legacy base64 QR tokens."""
     try:
@@ -231,7 +226,7 @@ def issue_qr_credential(
     credential = QrCredential(
         sevadar_id=sevadar_id,
         centre_id=centre_id,
-        token_digest=token,
+        id_qr_code=token,
         kind=QrCredentialKind.OPAQUE,
         status=QrCredentialStatus.ACTIVE,
         active_key=sevadar_id,
@@ -399,7 +394,7 @@ def resolve_qr_credential(
     Tokens are stored and matched exactly. The request centre may be home or an active placement.
     """
     current = _aware(now or utc_now())
-    statement = select(QrCredential).where(QrCredential.token_digest == token)
+    statement = select(QrCredential).where(QrCredential.id_qr_code == token)
     if lock:
         statement = statement.with_for_update()
     credential = db.exec(statement).first()

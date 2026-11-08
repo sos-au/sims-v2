@@ -427,7 +427,7 @@ _REVIEWED_HANDLERS = {
         "phone",
     ),
     ("sevamgmt_sevadar", "status_id"): ("code_lookup:Status", "sevadar", "status"),
-    ("sevamgmt_sevadar", "qr_code"): ("qr_token", "qr_credential", "token_digest"),
+    ("sevamgmt_sevadar", "qr_code"): ("qr_token", "qr_credential", "id_qr_code"),
     ("sevamgmt_sevadar_languages", "codes_id"): (
         "language_lookup",
         "sevadar_language",

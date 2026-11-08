@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import inspect
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
@@ -21,7 +22,6 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.qr_credentials import (
     QrCredentialNotFound,
-    digest_token,
     issue_qr_credential,
     resolve_qr_credential,
     restore_previous_qr_credential,
@@ -91,7 +91,7 @@ def test_new_opaque_qr_tokens_are_stored_raw_and_centre_scoped(session: Session)
 
     stored = session.exec(select(QrCredential)).one()
     assert stored.kind == QrCredentialKind.OPAQUE
-    assert stored.token_digest == issued.token
+    assert stored.id_qr_code == issued.token
     assert (
         resolve_qr_credential(
             session,
@@ -118,7 +118,7 @@ def test_raw_historical_qr_tokens_still_resolve(session: Session, kind: QrCreden
     credential = QrCredential(
         sevadar_id=sevadar.id,
         centre_id=centre.id,
-        token_digest=digest_token(token),
+        id_qr_code=token,
         kind=kind,
         status=QrCredentialStatus.ACTIVE,
         issued_at=utc_now(),
@@ -127,7 +127,7 @@ def test_raw_historical_qr_tokens_still_resolve(session: Session, kind: QrCreden
     session.add(credential)
     session.commit()
     session.refresh(credential)
-    assert credential.token_digest == token
+    assert credential.id_qr_code == token
 
     resolved = resolve_qr_credential(session, token=token, centre_id=centre.id)
 
@@ -375,3 +375,22 @@ def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
     )
     assert revoked.status_code == 200, revoked.text
     assert revoked.json() == {"revoked_count": 1}
+
+
+def test_qr_value_column_is_id_qr_code(session: Session) -> None:
+    columns = {
+        column["name"] for column in inspect(session.get_bind()).get_columns("qr_credential")
+    }
+    assert "id_qr_code" in columns
+    assert "token_digest" not in columns
+
+    centre = _make_centre(session, "RENAMED-QR")
+    sevadar = _make_sevadar(session, centre.id)
+    issued = issue_qr_credential(
+        session, sevadar_id=sevadar.id, centre_id=centre.id, actor_id="test-actor"
+    )
+    session.commit()
+
+    resolved = resolve_qr_credential(session, token=issued.token, centre_id=centre.id)
+    assert resolved is not None
+    assert resolved.id_qr_code == issued.token
