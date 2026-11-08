@@ -4927,6 +4927,65 @@ button.rpt-reg-name:hover {
   font-weight: 600;
   color: var(--field-ink-soft);
 }
+/* Multi-series legend (bar + line) */
+.rpt-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+.rpt-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--field-ink-soft);
+}
+.rpt-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+/* Grouped bar rows */
+.rpt-bar-group {
+  display: grid;
+  gap: 4px;
+}
+.rpt-bar-group-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--field-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rpt-bar-sub {
+  padding-left: 10px;
+}
+.rpt-bar-series-label {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+/* Multi-series pie legend groups */
+.rpt-pie-series-group {
+  border-top: 1px solid var(--field-rule);
+  padding-top: 6px;
+}
+.rpt-pie-series-group:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.rpt-pie-series-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--field-ink-soft);
+  margin-bottom: 4px;
+}
 .rpt-pie {
   display: flex;
   align-items: center;
