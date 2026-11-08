@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_, text
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.models.centre import Centre
 from app.models.qr_credential import (
@@ -182,20 +182,21 @@ def active_qr_credential(db: Session, sevadar_id: str) -> QrCredential | None:
     ).first()
 
 
-def active_opaque_qr_credential(
+def active_qr_credential_for_print(
     db: Session, *, sevadar_id: str, centre_id: str
 ) -> QrCredential | None:
-    """Return current physical-card credential for one centre."""
+    """Return the code to print for one centre: the newest active v1 or v2 code."""
     return db.exec(
         select(QrCredential)
         .where(
             QrCredential.sevadar_id == sevadar_id,
             QrCredential.centre_id == centre_id,
-            QrCredential.kind == QrCredentialKind.OPAQUE,
+            col(QrCredential.kind).in_([QrCredentialKind.OPAQUE, QrCredentialKind.LEGACY]),
             QrCredential.status == QrCredentialStatus.ACTIVE,
             or_(QrCredential.expires_at.is_(None), QrCredential.expires_at > utc_now()),
         )
-        .order_by(QrCredential.issued_at.desc())
+        .order_by(col(QrCredential.issued_at).desc())
+        .limit(1)
     ).first()
 
 

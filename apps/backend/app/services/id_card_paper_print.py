@@ -41,7 +41,7 @@ from app.services.id_card_placeholders import (
     source_for_gender,
 )
 from app.services.qr_credentials import (
-    active_opaque_qr_credential,
+    active_qr_credential_for_print,
     issue_qr_credential,
 )
 from app.services.qr_payload import check_in_url, public_app_origin
@@ -397,7 +397,7 @@ def prepare_print_batch(
                 detail="Selected card photos exceed the batch size limit.",
             )
 
-        active_credential = active_opaque_qr_credential(
+        active_credential = active_qr_credential_for_print(
             db,
             sevadar_id=sevadar_id,
             centre_id=centre_id,

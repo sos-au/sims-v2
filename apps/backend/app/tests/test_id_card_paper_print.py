@@ -12,7 +12,7 @@ import pyzipper
 import qrcode
 from openpyxl import load_workbook
 from PIL import Image, ImageDraw
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
@@ -52,7 +52,12 @@ from app.services.id_card_paper_pdf import (
 from app.services.id_card_paper_print import prepare_print_batch
 from app.services.id_card_placeholders import PLACEHOLDER_FEMALE
 from app.services.pdf_fonts import bundled_pdf_font_paths
-from app.services.qr_credentials import issue_qr_credential
+from app.services.qr_credentials import (
+    active_qr_credential_for_print,
+    issue_qr_credential,
+    resolve_qr_credential,
+    utc_now,
+)
 from app.services.qr_payload import check_in_url
 from app.storage import get_storage
 from app.tests.card_helpers import give_card
@@ -373,6 +378,117 @@ def test_print_reuses_active_card_without_qr_snapshot(authz_client, session: Ses
     assert_no_uuid_in_download(rendered)
     after = session.exec(select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)).all()
     assert [(item.id, item.status) for item in after] == [(item.id, item.status) for item in before]
+
+
+V1_TOKEN = "NjkxNDoyMDIzMDEwMTEwMzAwMA=="
+
+
+def _sevadar_with_v1_code(
+    session: Session, centre_id: str, name: str
+) -> tuple[Sevadar, QrCredential]:
+    sevadar = _make_sevadar_with_photo(session, centre_id, name, with_card=False)
+    legacy = QrCredential(
+        sevadar_id=sevadar.id,
+        centre_id=centre_id,
+        id_qr_code=V1_TOKEN,
+        kind=QrCredentialKind.LEGACY,
+        status=QrCredentialStatus.ACTIVE,
+        issued_at=utc_now(),
+    )
+    session.add(legacy)
+    session.commit()
+    give_card(session, sevadar, centre_id)
+    session.refresh(legacy)
+    return sevadar, legacy
+
+
+def _print_tokens(session: Session, sevadar_id: str) -> list[str | None]:
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar_id)).one()
+    items = session.exec(
+        select(IdCardBatchItem)
+        .where(IdCardBatchItem.card_id == card.id)
+        .order_by(col(IdCardBatchItem.created_at))
+    ).all()
+    return [item.qr_token_ciphertext for item in items]
+
+
+def test_v1_code_is_printed_unchanged(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "V1PR")
+    user = _make_user(session, "v1-print-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar, legacy = _sevadar_with_v1_code(session, centre.id, "V1Print")
+
+    prepared = prepare_print_batch(
+        session, centre_id=centre.id, sevadar_ids=[sevadar.id], actor_id=user.id
+    )
+
+    assert prepared.cards[0].qr_token == V1_TOKEN
+    assert prepared.cards[0].qr_payload == check_in_url(V1_TOKEN)
+    resolved = resolve_qr_credential(session, token=V1_TOKEN, centre_id=centre.id)
+    assert resolved is not None and resolved.id == legacy.id
+    session.refresh(legacy)
+    assert legacy.status == QrCredentialStatus.ACTIVE
+    assert session.exec(
+        select(QrCredential).where(QrCredential.sevadar_id == sevadar.id)
+    ).all() == [legacy]
+
+
+def test_v1_code_reprint_reuses_same_code(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "V1RE")
+    user = _make_user(session, "v1-reprint-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar, _ = _sevadar_with_v1_code(session, centre.id, "V1Reprint")
+    body = {"centre_id": centre.id, "sevadar_ids": [sevadar.id]}
+
+    for _ in range(2):
+        response = authz_client.post(f"{API}/paper-print", json=body)
+        assert response.status_code == 200, response.text
+
+    assert _print_tokens(session, sevadar.id) == [V1_TOKEN, V1_TOKEN]
+
+
+def test_after_reset_new_random_code_is_printed(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "V1RS")
+    user = _make_user(session, "v1-reset-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar, legacy = _sevadar_with_v1_code(session, centre.id, "V1Reset")
+    legacy.status = QrCredentialStatus.REVOKED
+    session.add(legacy)
+    session.commit()
+
+    prepared = prepare_print_batch(
+        session, centre_id=centre.id, sevadar_ids=[sevadar.id], actor_id=user.id
+    )
+
+    assert prepared.cards[0].qr_token != V1_TOKEN
+    active = active_qr_credential_for_print(session, sevadar_id=sevadar.id, centre_id=centre.id)
+    assert active is not None and active.kind == QrCredentialKind.OPAQUE
+    assert active.id_qr_code == prepared.cards[0].qr_token
+
+
+def test_badgy_prints_v1_code_unchanged(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "V1BG")
+    user = _make_user(session, "v1-badgy-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar, _ = _sevadar_with_v1_code(session, centre.id, "V1Badgy")
+
+    response = authz_client.post(
+        f"{API}/badgy-print", json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]}
+    )
+
+    assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        xlsx_name = next(name for name in archive.namelist() if name.endswith("badgy-import.xlsx"))
+        rows = list(
+            load_workbook(BytesIO(archive.read(xlsx_name)), data_only=True).active.iter_rows(
+                values_only=True
+            )
+        )
+    assert rows[1][3] == check_in_url(V1_TOKEN)
 
 
 def test_print_replaces_unbound_active_qr_credential(authz_client, session: Session) -> None:
