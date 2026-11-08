@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import event, text
-from sqlmodel import create_engine
+from sqlmodel import Session, create_engine, select
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.models.identifier_alias import ExternalIdentifierAlias
 from app.tests.test_card_permissions import _alembic
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
@@ -254,11 +255,13 @@ def _prepare_v0140(db_url: str) -> None:
             )
             _seed(connection, "nocard", first="Nocard", v1_card=None, codes=[])
             for alias_id, kind in (
-                ("a-num", "card_number"),
-                ("a-dig", "card_code_digest"),
-                ("a-ref", "human_ref"),
-                ("a-leg", "legacy"),
-                ("a-home", "home_sevadar"),
+                ("a-num", "CARD_NUMBER"),
+                ("a-dig", "CARD_CODE_DIGEST"),
+                ("a-code", "CARD_CODE"),
+                ("a-low", "card_number"),
+                ("a-ref", "HUMAN_REF"),
+                ("a-leg", "LEGACY"),
+                ("a-home", "HOME_SEVADAR"),
             ):
                 _insert_alias(connection, alias_id, kind)
     finally:
@@ -288,9 +291,12 @@ def test_upgrade_drops_old_card_storage_and_allows_two_cards(
                     text("SELECT identifier_type FROM external_identifier_alias")
                 ).scalars()
             )
-            assert kinds == ["home_sevadar", "human_ref", "legacy"]
+            assert kinds == ["HOME_SEVADAR", "HUMAN_REF", "LEGACY"]
             _insert_card(connection, "extra-1", "s-v1")
             _insert_card(connection, "extra-2", "s-v1")
+            with Session(connection) as orm_session:
+                loaded = orm_session.exec(select(ExternalIdentifierAlias)).all()
+            assert len(loaded) == 3
             count = connection.execute(
                 text("SELECT COUNT(*) FROM id_card WHERE sevadar_id = 's-v1'")
             ).scalar_one()

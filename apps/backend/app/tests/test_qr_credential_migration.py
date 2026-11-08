@@ -124,10 +124,7 @@ def test_qr_migration_hashes_current_and_legacy_tokens(
     assert current[3] is not None
     assert "qr_code" not in columns
     assert "previous_qr_code" not in columns
-    assert aliases == [
-        ("CARD_CODE", "current-token"),
-        ("CARD_CODE_DIGEST", _legacy_migration_digest("current-token")),
-    ]
+    assert aliases == []
     assert {
         "trg_sevadar_updated_at",
         "trg_sevadar_updated_at_not_null",

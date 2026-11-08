@@ -44,7 +44,7 @@ V1_UNKNOWN_STATE_PREFIX = "99"
 SIMSV1_CARD_INDEX = "ix_sevadar_simsv1_card_id"
 CARD_CODE_INDEX = "ix_id_card_card_code"
 CARD_CODE_UNIQUE = "uq_id_card_centre_code"
-REMOVED_ALIAS_TYPES = ("card_number", "card_code_digest")
+REMOVED_ALIAS_TYPES = ("CARD_NUMBER", "CARD_CODE_DIGEST", "CARD_CODE")
 DRAFT_CARD_NAMESPACE = uuid.UUID("5b0f3c52-8a44-4d0e-9a6b-0141c0de1d01")
 EVENT_TRIGGERS = (
     ("trg_id_card_event_no_update", "UPDATE"),
@@ -388,7 +388,7 @@ def _sqlite_rebuild_guard(bind: sa.Connection) -> Iterator[None]:
 
 def _delete_card_aliases(bind: sa.Connection) -> None:
     statement = sa.text(
-        "DELETE FROM external_identifier_alias WHERE identifier_type IN :types"
+        "DELETE FROM external_identifier_alias WHERE UPPER(identifier_type) IN :types"
     ).bindparams(sa.bindparam("types", expanding=True))
     bind.execute(statement, {"types": list(REMOVED_ALIAS_TYPES)})
 
