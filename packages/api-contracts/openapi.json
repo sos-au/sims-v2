@@ -8430,6 +8430,10 @@
             ],
             "title": "Database Centre Id"
           },
+          "database_centre_timezone": {
+            "title": "Database Centre Timezone",
+            "type": "string"
+          },
           "email": {
             "anyOf": [
               {
@@ -8527,7 +8531,8 @@
         "required": [
           "id",
           "username",
-          "is_active"
+          "is_active",
+          "database_centre_timezone"
         ],
         "title": "MeResponse",
         "type": "object"

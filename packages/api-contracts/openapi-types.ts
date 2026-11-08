@@ -6283,6 +6283,8 @@ export interface components {
             centre_ids: string[];
             /** Database Centre Id */
             database_centre_id?: string | null;
+            /** Database Centre Timezone */
+            database_centre_timezone: string;
             /** Email */
             email?: string | null;
             /** First Name */
