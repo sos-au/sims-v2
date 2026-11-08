@@ -594,6 +594,8 @@ def _audit_value_cell(field: str | None, value: str | None, zone: ZoneInfo) -> s
         return ""
     try:
         if field in _DATETIME_FIELDS:
+            if len(value.strip()) <= 10:
+                return export_date_or_blank(value)  # no time part: a date, not midnight UTC
             return export_datetime_or_blank(value, zone)
         if field in _DATE_FIELDS:
             return export_date_or_blank(value)

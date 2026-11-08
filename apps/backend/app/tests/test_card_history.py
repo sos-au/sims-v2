@@ -386,6 +386,7 @@ def test_missing_database_centre_row_logs_a_warning(
     # Alembic's fileConfig (run by migration tests earlier in the session) disables
     # existing loggers, so switch this one back on.
     monkeypatch.setattr(display_time.logger, "disabled", False)
+    monkeypatch.setattr(display_time, "_missing_warned", False)
     handler = Capture(level=logging.WARNING)
     display_time.logger.addHandler(handler)
     try:

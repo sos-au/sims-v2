@@ -669,3 +669,16 @@ def test_export_csv_shows_local_times_readable_filters_and_keeps_json_iso(
         session, actor_id="actor-1", filters=filters, scoped=None, export_format="json", limit=10
     )
     assert re.search(rb'"generated_at": "\d{4}-\d{2}-\d{2}T[\d:]+Z"', as_json.body)
+
+
+def test_audit_cell_keeps_a_date_only_value_in_a_time_field() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.audit_explorer import _audit_value_cell
+
+    zone = ZoneInfo("Australia/Melbourne")
+
+    assert _audit_value_cell("start_time", "2026-10-12", zone) == "12 Oct 2026"
+    assert _audit_value_cell("start_time", "2026-10-12T09:00:00+00:00", zone) == (
+        "12 Oct 2026 08:00 pm"
+    )

@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 # Fixed table: strftime %b and %p follow the process locale.
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _UTC_ZONE = ZoneInfo("UTC")
+_missing_warned = False
 
 
 def database_time_zone(db: Session) -> ZoneInfo:
@@ -24,9 +25,19 @@ def database_time_zone(db: Session) -> ZoneInfo:
     except DatabaseCentreNotConfigured:
         centre = None
     if centre is None:
-        logger.warning("Display time: the database centre is missing; using UTC")
+        _warn_missing_once()
         return _UTC_ZONE
+    if centre.timezone:
+        return ZoneInfo(centre.timezone)
     return centre_timezone(db, centre.id)
+
+
+def _warn_missing_once() -> None:
+    global _missing_warned
+    if _missing_warned:
+        return
+    _missing_warned = True
+    logger.warning("Display time: the database centre is missing; using UTC")
 
 
 def database_today(db: Session) -> date:
@@ -34,8 +45,14 @@ def database_today(db: Session) -> date:
     return datetime.now(database_time_zone(db)).date()
 
 
-def _date_text(value: date | datetime) -> str:
+def _date_text(value: date) -> str:
     return f"{value.day:02d} {_MONTHS[value.month - 1]} {value.year}"
+
+
+def _calendar_date(value: date) -> date:
+    if isinstance(value, datetime):
+        raise TypeError("A calendar date is required; convert an instant with its zone first")
+    return value
 
 
 def _clock_text(local: datetime) -> str:
@@ -49,9 +66,9 @@ def _local(value: datetime, zone: ZoneInfo) -> datetime:
     return aware.astimezone(zone)
 
 
-def display_date(value: date | datetime) -> str:
+def display_date(value: date) -> str:
     """Screen and PDF text for a calendar date: `12 Oct 2026`. Never shifts it by a zone."""
-    return _date_text(value)
+    return _date_text(_calendar_date(value))
 
 
 def display_datetime(value: datetime, zone: ZoneInfo) -> str:
@@ -62,9 +79,9 @@ def display_datetime(value: datetime, zone: ZoneInfo) -> str:
 
 # Every CSV cell and export header line formats dates through these two
 # functions, so the final export format changes here only.
-def export_date(value: date | datetime) -> str:
+def export_date(value: date) -> str:
     """File text for a calendar date: `12 Oct 2026`."""
-    return _date_text(value)
+    return _date_text(_calendar_date(value))
 
 
 def export_datetime(value: datetime, zone: ZoneInfo) -> str:
@@ -93,6 +110,8 @@ def export_date_or_blank(value: date | datetime | str | None) -> str:
         return ""
     if isinstance(value, str):
         return export_date(date.fromisoformat(value[:10]))
+    if isinstance(value, datetime):
+        return export_date(value.date())  # a date column read back as a datetime
     return export_date(value)
 
 

@@ -123,6 +123,7 @@ def test_database_time_zone_is_utc_with_one_warning_when_unconfigured(
     assert session.exec(select(DatabaseCentre)).first() is None
     # Alembic's fileConfig (run by earlier migration tests) disables existing loggers.
     monkeypatch.setattr(display_time.logger, "disabled", False)
+    monkeypatch.setattr(display_time, "_missing_warned", False)
     with caplog.at_level(logging.WARNING, logger=display_time.__name__):
         zone = database_time_zone(session)
 
@@ -139,3 +140,24 @@ def test_database_today_uses_the_database_zone(
     configure_database_centre(session, centre.id)
 
     assert database_today(session) == datetime.now(ZoneInfo("Pacific/Kiritimati")).date()
+
+
+def test_date_helpers_refuse_an_instant_instead_of_dropping_its_zone() -> None:
+    instant = datetime(2026, 10, 11, 23, 0, tzinfo=UTC)
+
+    with pytest.raises(TypeError):
+        display_date(instant)
+    with pytest.raises(TypeError):
+        export_date(instant)
+
+
+def test_missing_database_centre_warns_once_per_process(
+    session: Session, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(display_time, "_missing_warned", False)
+    monkeypatch.setattr(display_time.logger, "disabled", False)
+    with caplog.at_level(logging.WARNING, logger=display_time.__name__):
+        database_time_zone(session)
+        database_time_zone(session)
+
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
