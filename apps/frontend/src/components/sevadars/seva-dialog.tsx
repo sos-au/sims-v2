@@ -167,7 +167,7 @@ function SevaDialogBody({
   tree: SevaAreaNode[];
 }) {
   const isEdit = !!seva;
-  const { centre, centreId } = useCentre();
+  const { centreId } = useCentre();
   const { data: events = [] } = useEvents(centreId, false, true, 0, 500);
   const create = useCreateSeva(sevadarId);
   const update = useUpdateSeva(sevadarId);

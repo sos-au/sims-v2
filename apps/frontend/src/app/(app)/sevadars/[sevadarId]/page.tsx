@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
-import { useCentre, useDisplayTimeZone } from "@/components/centre-context";
+import { useDisplayTimeZone } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -175,7 +175,6 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>();
-  const { centre, centres } = useCentre();
   const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const router = useRouter();

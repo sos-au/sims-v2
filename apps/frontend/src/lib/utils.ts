@@ -14,7 +14,7 @@ let warnedMissingZone = false;
 /** Set once from the current user's database centre zone; null clears it. */
 export function setDisplayTimeZone(zone: string | null | undefined): void {
   displayTimeZone = zone || null;
-  if (displayTimeZone) warnedMissingZone = false;
+  warnedMissingZone = false;
 }
 
 /** Database centre zone. Falls back to UTC (never the browser zone) and warns once. */

@@ -82,7 +82,7 @@ function BulkAssignBody({
   onAssigned?: () => void;
 }) {
   const qc = useQueryClient();
-  const { centre, centreId, isAllCentres } = useCentre();
+  const { centreId, isAllCentres } = useCentre();
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const { data: events = [] } = useEvents(
     centreId,

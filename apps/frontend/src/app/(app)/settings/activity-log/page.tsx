@@ -13,8 +13,8 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { downloadAuditExport, useAuditLog } from "@/lib/audit-log-api";
-import { displayCorrelation } from "@/lib/audit-display";
-import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
+import { displayCorrelation, formatAuditValue } from "@/lib/audit-display";
+import { formatDisplayDateTime } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
   height: 34,
@@ -213,44 +213,6 @@ const SOURCES = [
 const PAGE_SIZE = 50;
 const MAX_AUDIT_OFFSET = 100_000;
 
-const DATE_FIELDS = new Set([
-  "attendance_date",
-  "confirmed_at",
-  "document_date",
-  "end_date",
-  "expiry_date",
-  "induction_completed_at",
-  "opens_at",
-  "original_waitlisted_at",
-  "seva_continuous_start_date",
-  "start_date",
-  "target_close_at",
-]);
-const DATETIME_FIELDS = new Set([
-  "attempted_at",
-  "created_at",
-  "end_time",
-  "expires_at",
-  "last_attended",
-  "removed_at",
-  "start_time",
-  "updated_at",
-]);
-
-function formatAuditValue(
-  field: string | null | undefined,
-  value: string | null | undefined,
-): string {
-  if (!value) return "—";
-  if (DATETIME_FIELDS.has(field ?? "")) {
-    return formatDisplayDateTime(value) ?? value;
-  }
-  if (DATE_FIELDS.has(field ?? "")) {
-    return formatDisplayDate(value.slice(0, 10)) ?? value;
-  }
-  return value;
-}
-
 function formatEntity(entityType: string, reference?: string | null): string {
   return `${entityType} ${reference ?? "Reference unavailable"}`;
 }
@@ -269,7 +231,7 @@ export default function ActivityLogPage() {
 
 function ActivityLogView() {
   const { can, isLoading: meLoading } = useCurrentUser();
-  const { centre, centres, centreId } = useCentre();
+  const { centreId } = useCentre();
   const search = useSearchParams();
   const scopedEntityType = search.get("entity_type") ?? "";
   const legacyEntityId = search.get("entity_id");

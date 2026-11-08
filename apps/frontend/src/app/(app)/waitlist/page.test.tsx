@@ -65,9 +65,7 @@ vi.mock("@/lib/waitlist-api", () => ({
   useWaitlistEntry: () => ({ data: undefined, isLoading: false }),
 }));
 
-vi.mock("@/lib/utils", () => ({
-  formatDisplayDate: () => "1 Sep 2026",
-}));
+vi.mock("@/lib/utils", async (importOriginal) => importOriginal());
 
 vi.mock("@/lib/with-totp-step-up", () => ({
   withTotpStepUp: (action: () => Promise<void>) => action(),
@@ -96,9 +94,9 @@ const waitlistEntry = {
   allocation: null,
 };
 
-function renderWaitlist() {
+function renderWaitlist(entry: typeof waitlistEntry = waitlistEntry) {
   mocks.useWaitlist.mockReturnValue({
-    data: { total: 1, items: [waitlistEntry], years: [] },
+    data: { total: 1, items: [entry], years: [] },
     isLoading: false,
     isFetching: false,
   });
@@ -126,5 +124,15 @@ describe("Waitlist list", () => {
 
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.getByText("Change waitlist")).toBeInTheDocument();
+  });
+
+  it("shows the date added in the database centre zone, not the browser's", () => {
+    // 07:00 on 1 Nov in Melbourne is 31 Oct in UTC and in Los Angeles.
+    renderWaitlist({
+      ...waitlistEntry,
+      original_waitlisted_at: "2026-10-31T20:00:00Z",
+    });
+
+    expect(screen.getByText("01 Nov 2026")).toBeInTheDocument();
   });
 });
