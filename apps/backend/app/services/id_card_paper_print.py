@@ -452,7 +452,8 @@ def prepare_print_batch(
         db.add(live)
         db.flush()
         card_id = live.id
-        card_code = live.card_code
+        assert sevadar.card_id is not None
+        card_code = sevadar.card_id
         first = (centre_row[3] or "").strip()
         last = (centre_row[4] or "").strip()
         name = f"{first} {last}".strip() or "Sevadar"

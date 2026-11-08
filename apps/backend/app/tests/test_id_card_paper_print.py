@@ -49,6 +49,7 @@ from app.services.id_card_paper_pdf import (
     _square_photo_bytes,
     generate_paper_print_pdf_bytes,
 )
+from app.services.id_card_paper_print import prepare_print_batch
 from app.services.id_card_placeholders import PLACEHOLDER_FEMALE
 from app.services.pdf_fonts import bundled_pdf_font_paths
 from app.services.qr_credentials import issue_qr_credential
@@ -310,6 +311,25 @@ def test_paper_print_reuses_draft_card_qr(authz_client, session: Session) -> Non
     items = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.card_id == card.id)).all()
     assert len(items) == 2
     assert len({item.qr_token_ciphertext for item in items}) == 1
+
+
+def test_prepared_print_card_code_is_the_sevadar_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "CID")
+    user = _make_user(session, "canonical-card-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "Canonical")
+    sevadar.card_id = "3000425"
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    card.card_code = "OLD-CODE"
+    session.add_all([sevadar, card])
+    session.commit()
+
+    prepared = prepare_print_batch(
+        session, centre_id=centre.id, sevadar_ids=[sevadar.id], actor_id=user.id
+    )
+
+    assert [item.card_code for item in prepared.cards] == ["3000425"]
 
 
 def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> None:
