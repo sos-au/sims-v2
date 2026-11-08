@@ -341,7 +341,9 @@ def test_mark_printed_on_closed_row_is_refused(authz_client, session: Session, c
     label = {"REVOKED": "Revoked", "LOST": "Lost"}[closed]
     assert res.json()["detail"] == (
         f"Mark printed cannot be completed because {_their_card(session, card)} is {label}, "
-        "so it is no longer the current card. Mark the current card instead, then try again."
+        "so it is no longer the current card. "
+        f"Open {_name_and_card_id(session, card)[0]}'s profile and mark the current card, "
+        "then try again."
     )
     assert _print_events(session, card.id) == []
     assert _status(session, card.id) == closed
@@ -359,7 +361,7 @@ def test_bulk_with_one_closed_row_writes_nothing(authz_client, session: Session)
     assert res.json()["detail"] == (
         "Mark printed cannot be completed for 1 of the 2 selected cards. "
         f"{_label(session, closed)}: Cancelled. No cards were changed. "
-        "Remove these cards from your selection, then try again."
+        "Remove these cards from your selection. Then try again."
     )
     assert _print_events(session, live.id) == []
     assert _print_events(session, closed.id) == []
@@ -389,7 +391,7 @@ def test_bulk_one_reason_for_all_reprints_none_for_first_prints(
         "Mark printed cannot be completed for 2 of the 3 selected cards. "
         f"{_label(session, again_a)}: reprint needs a reason. "
         f"{_label(session, again_b)}: reprint needs a reason. "
-        "No cards were changed. Choose Damaged or Other as the reprint reason, then try again."
+        "No cards were changed. Choose Damaged or Other as the reprint reason. Then try again."
     )
     assert _print_events(session, first.id) == []
     assert _status(session, first.id) == "DRAFT"
@@ -430,7 +432,7 @@ def test_mark_printed_refuses_non_active_sevadar(authz_client, session: Session)
 
     name = "Paused Holder"
     card_id = _name_and_card_id(session, paused)[1]
-    fix = f"Change {name}'s sevadar status to Active on the profile, then try again."
+    fix = f"Change {name}'s status to Active on the profile, then try again."
     assert single.status_code == 409, single.text
     assert single.json()["detail"] == (
         f"Mark printed cannot be completed because {name} (card {card_id}) is not Active. {fix}"
@@ -439,7 +441,7 @@ def test_mark_printed_refuses_non_active_sevadar(authz_client, session: Session)
     assert bulk.json()["detail"] == (
         "Mark printed cannot be completed for 1 of the 2 selected cards. "
         f"{name} (card {card_id}): not Active. No cards were changed. "
-        "Remove these cards from your selection, then try again."
+        "Remove these cards from your selection. Then try again."
     )
     assert _print_events(session, live.id) == []
     assert _print_events(session, paused.id) == []

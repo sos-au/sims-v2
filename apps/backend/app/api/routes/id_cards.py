@@ -368,7 +368,9 @@ def bulk_transition_cards(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=refusal(
                 id_card_service.action_for_status(body.to_status),
-                "one of the selected cards no longer exists",
+                "this ID card no longer exists"
+                if len(unique_ids) == 1
+                else "one of the selected cards no longer exists",
                 "Refresh the page, then try again.",
             ),
         )

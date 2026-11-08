@@ -5,7 +5,10 @@ Every refusal reads: what failed, why, and what to do next.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 STATUS_LABELS: dict[str, str] = {
     "DRAFT": "Not printed",
@@ -21,6 +24,8 @@ STATUS_LABELS: dict[str, str] = {
 }
 MAX_LISTED_CARDS = 10
 TRY_AGAIN = "then try again"
+NOTHING_CHANGED = "No cards were changed."
+NOTHING_PRINTED = "No cards were printed."
 
 
 def status_label(code: str) -> str:
@@ -67,15 +72,21 @@ class CardSubject:
         return f"{self.possessive} card{suffix}"
 
 
-def bulk_refusal(action: str, problems: list[tuple[str, str]], total: int, fix: str) -> str:
+def bulk_refusal(
+    action: str,
+    problems: list[tuple[str, str]],
+    total: int,
+    fix: str,
+    outcome: str = NOTHING_CHANGED,
+) -> str:
     """List each failing card (at most ten); `problems` holds (label, short reason) pairs."""
     noun = "selected card" if total == 1 else "selected cards"
     listed = " ".join(f"{label}: {reason}." for label, reason in problems[:MAX_LISTED_CARDS])
     extra = len(problems) - MAX_LISTED_CARDS
-    more = f" and {extra} more." if extra > 0 else ""
+    more = f" {extra} more selected cards also have problems." if extra > 0 else ""
     return (
         f"{action} cannot be completed for {len(problems)} of the {total} {noun}. "
-        f"{listed}{more} No cards were changed. {fix}"
+        f"{listed}{more} {outcome} {fix}"
     )
 
 
@@ -104,15 +115,18 @@ class CardProblem(Exception):
         return refusal(action, self.reason, self.fix)
 
 
-def problems_text(action: str, problems: list[CardProblem], total: int) -> str:
-    """Bulk wording for several problems, with the distinct fixes joined into one sentence."""
+def problems_text(
+    action: str, problems: list[CardProblem], total: int, outcome: str = NOTHING_CHANGED
+) -> str:
+    """List wording for several problems; each distinct fix is its own sentence."""
     fixes = list(dict.fromkeys(problem.bulk_fix for problem in problems))
-    fix = f"{', '.join(fixes)}, {TRY_AGAIN}."
+    fix = f"{' '.join(fixes)} Then try again."
     return bulk_refusal(
         action,
         [(problem.subject.label, problem.short) for problem in problems],
         total,
         fix,
+        outcome,
     )
 
 
@@ -125,9 +139,9 @@ def render_problem(action: str, detail: str) -> str:
             "Use Print for Badgy for these cards, or change the name to Latin letters "
             "on the profile, then try again.",
         )
+    logger.warning("%s failed while making the file: %s", action, detail.strip())
     return refusal(
         action,
-        f"of this problem: {detail.strip().rstrip('.')}",
-        "Check the names, photos and centre details on the cards, fix what the problem says, "
-        "then try again. If it keeps happening, ask the system administrator to help.",
+        "SIMS could not make the file",
+        "Ask the system administrator to check the server log, then try again.",
     )

@@ -67,7 +67,7 @@ ACTION_FOR_STATUS: dict[IdCardStatus, str] = {
     IdCardStatus.ACTIVE: "Record handover",
     IdCardStatus.REVOKED: "Revoke card",
 }
-REMOVE_CARDS_FIX = "Remove these cards from your selection"
+REMOVE_CARDS_FIX = "Remove these cards from your selection."
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
@@ -262,7 +262,7 @@ def _locked_card(db: Session, card_id: str, *, action: str) -> IdCard:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=refusal(
-                action, "the card no longer exists", "Refresh the page, then try again."
+                action, "this ID card no longer exists", "Refresh the page, then try again."
             ),
         )
     return card
@@ -354,7 +354,7 @@ def _print_format(
         reason=f"SIMS does not know whether {subject.card} was printed as PDF or for Badgy",
         fix="Choose PDF, Badgy or Not known, then try again.",
         short="print format not known",
-        bulk_fix="Choose PDF, Badgy or Not known",
+        bulk_fix="Choose PDF, Badgy or Not known for these cards.",
     )
 
 
@@ -366,7 +366,7 @@ def _reprint_reason(body: IdCardTransition, subject: CardSubject) -> tuple[str, 
             reason=f"{subject.card} was printed before, so this is a reprint and needs a reason",
             fix="Choose Damaged or Other, then try again.",
             short="reprint needs a reason",
-            bulk_fix="Choose Damaged or Other as the reprint reason",
+            bulk_fix="Choose Damaged or Other as the reprint reason.",
         )
     if body.reprint_reason_code == ReprintReason.DAMAGED:
         return ReprintReason.DAMAGED.value, "Damaged"
@@ -378,7 +378,7 @@ def _reprint_reason(body: IdCardTransition, subject: CardSubject) -> tuple[str, 
             reason="the reprint reason is Other but no reason was typed",
             fix="Type the reason, then try again.",
             short="reprint reason Other has no typed reason",
-            bulk_fix="Type the reprint reason",
+            bulk_fix="Type the reprint reason.",
         )
     return ReprintReason.OTHER.value, text_reason
 
@@ -397,9 +397,9 @@ def _require_active_sevadar(db: Session, *, sevadar_id: str, subject: CardSubjec
         status_code=status.HTTP_409_CONFLICT,
         subject=subject,
         reason=f"{subject.label} is not Active",
-        fix=f"Change {subject.name}'s sevadar status to Active on the profile, then try again.",
+        fix=f"Change {subject.possessive} status to Active on the profile, then try again.",
         short="not Active",
-        bulk_fix="Remove these cards from your selection",
+        bulk_fix=REMOVE_CARDS_FIX,
     )
 
 
@@ -423,7 +423,7 @@ def _print_plan(db: Session, *, card: IdCard, body: IdCardTransition) -> _PrintP
             status_code=status.HTTP_409_CONFLICT,
             subject=subject,
             reason=f"{subject.card} is {label}, so it is no longer the current card",
-            fix="Mark the current card instead, then try again.",
+            fix=f"Open {subject.possessive} profile and mark the current card, then try again.",
             short=label,
             bulk_fix=REMOVE_CARDS_FIX,
         )
@@ -526,7 +526,7 @@ def _transition_problem(card: IdCard, body: IdCardTransition, subject: CardSubje
     if to_status == IdCardStatus.ACTIVE and current == IdCardStatus.DRAFT:
         reason = f"{subject.card} is {label}, and a card must be Printed before it is handed over"
         fix = "Mark the card printed first, then try again."
-        bulk_fix = "Mark these cards printed first"
+        bulk_fix = "Mark these cards printed first."
     else:
         reason = (
             f"{subject.card} is {label}, so it cannot be changed to {status_label(to_status.value)}"
@@ -672,7 +672,9 @@ def _lock_selected_cards(db: Session, card_ids: list[str], *, action: str) -> li
             status_code=status.HTTP_404_NOT_FOUND,
             detail=refusal(
                 action,
-                "one of the selected cards no longer exists",
+                "this ID card no longer exists"
+                if len(card_ids) == 1
+                else "one of the selected cards no longer exists",
                 "Refresh the page, then try again.",
             ),
         )

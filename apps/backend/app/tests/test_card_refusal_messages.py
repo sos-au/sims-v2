@@ -53,7 +53,7 @@ def test_print_names_the_button_pressed_and_the_inactive_sevadar(
     assert res.status_code == 409, res.text
     assert res.json()["detail"] == (
         f"{action} cannot be completed because Paused Print (card {sevadar.card_id}) is "
-        "not Active. Change Paused Print's sevadar status to Active on the profile, "
+        "not Active. Change Paused Print's status to Active on the profile, "
         "then try again."
     )
 
@@ -88,8 +88,8 @@ def test_print_of_two_bad_sevadars_lists_both(authz_client, session: Session) ->
         "Print as PDF cannot be completed for 2 of the 2 selected cards. "
         f"FirstBad Print (card {first.card_id}): no profile photo. "
         f"SecondBad Print (card {second.card_id}): no profile photo. "
-        "No cards were changed. Add photos on the profiles, or choose placeholder photos, "
-        "then try again."
+        "No cards were printed. Add photos on the profiles, or choose placeholder photos. "
+        "Then try again."
     )
 
 
@@ -202,7 +202,7 @@ def test_revoke_without_permission_and_bulk_revoke_of_closed_card(
     assert bulk.json()["detail"] == (
         "Revoke card cannot be completed for 1 of the 2 selected cards. "
         f"Shut Holder (card {_card_id(session, closed)}): Lost. No cards were changed. "
-        "Remove these cards from your selection, then try again."
+        "Remove these cards from your selection. Then try again."
     )
 
 
@@ -246,5 +246,43 @@ def test_qr_reset_for_missing_sevadar(authz_client, session: Session) -> None:
     assert res.status_code == 404, res.text
     assert res.json()["detail"] == (
         "Reset QR code cannot be completed because the sevadar no longer exists. "
+        "Refresh the page, then try again."
+    )
+
+
+def test_print_one_failing_card_among_many_uses_the_list_wording(
+    authz_client, session: Session
+) -> None:
+    centre = _admin(authz_client, session, "PNM")
+    good = _make_sevadar_with_photo(session, centre.id, "Fine")
+    paused = _make_sevadar_with_photo(session, centre.id, "Paused")
+    paused.status = SevadarStatus.ON_BREAK
+    session.add(paused)
+    session.commit()
+
+    res = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [good.id, paused.id]},
+    )
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == (
+        "Print as PDF cannot be completed for 1 of the 2 selected cards. "
+        f"Paused Print (card {paused.card_id}): not Active. No cards were printed. "
+        "Remove these cards from your selection. Then try again."
+    )
+
+
+def test_single_card_missing_says_this_card(authz_client, session: Session) -> None:
+    _admin(authz_client, session, "NF1")
+
+    res = authz_client.post(
+        f"{API}/bulk-transition",
+        json={"card_ids": ["no-such-card"], "to_status": "PRINTED", "print_format": "PDF"},
+    )
+
+    assert res.status_code == 404, res.text
+    assert res.json()["detail"] == (
+        "Mark printed cannot be completed because this ID card no longer exists. "
         "Refresh the page, then try again."
     )

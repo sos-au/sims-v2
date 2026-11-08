@@ -31,6 +31,7 @@ from app.models.id_card import (
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.card_messages import (
+    NOTHING_PRINTED,
     CardProblem,
     CardSubject,
     problems_text,
@@ -288,7 +289,7 @@ def _other_centre(db: Session, subject: CardSubject, centre_row_id: str) -> Card
         f"{subject.possessive} card belongs to another centre ({name})",
         "Switch to that centre, then try again.",
         f"belongs to another centre ({name})",
-        "Switch to that centre",
+        "Switch to that centre.",
     )
 
 
@@ -308,7 +309,7 @@ def _live_card_or_refuse(
             f"{subject.name} has no card ID yet",
             f"Ask the system administrator to add {subject.possessive} card ID, then try again.",
             "has no card ID yet",
-            "Ask the system administrator to add the missing card IDs",
+            "Ask the system administrator to add the missing card IDs.",
         )
     live = next((card for card in cards if card.active_key == sevadar.id), None)
     if live is None:
@@ -320,7 +321,7 @@ def _live_card_or_refuse(
             f"Open {subject.possessive} profile and choose Reinstate card or Issue new card, "
             "then try again.",
             label,
-            "Reinstate or reissue these cards on their profiles",
+            "Reinstate or reissue these cards on their profiles.",
         )
     if live.centre_id != centre_id:
         raise _other_centre(db, subject, live.centre_id)
@@ -336,7 +337,7 @@ def _check_selected(db: Session, sevadar_id: str, centre_id: str) -> _Eligible:
         "a selected sevadar no longer exists",
         "Refresh the page, then try again.",
         "no longer exists",
-        "Refresh the page",
+        "Refresh the page.",
     )
     if sevadar is None:
         raise missing
@@ -359,24 +360,24 @@ def _check_selected(db: Session, sevadar_id: str, centre_id: str) -> _Eligible:
             status.HTTP_409_CONFLICT,
             subject,
             f"{subject.label} is not Active",
-            f"Change {subject.name}'s sevadar status to Active on the profile, then try again.",
+            f"Change {subject.possessive} status to Active on the profile, then try again.",
             "not Active",
-            "Remove these cards from your selection",
+            "Remove these cards from your selection.",
         )
     live = _live_card_or_refuse(db, sevadar, centre_id, subject)
     return _Eligible(sevadar=sevadar, centre_row=centre_row, live=live, subject=subject)
 
 
 def _print_refusal(action: str, problems: list[CardProblem], total: int) -> HTTPException:
-    """One problem reads as a single refusal; several read as a list of cards."""
-    if len(problems) == 1:
+    """One selected card reads as a single refusal; several read as a list of cards."""
+    if total == 1:
         return HTTPException(
             status_code=problems[0].status_code, detail=problems[0].single_text(action)
         )
     conflict = any(p.status_code == status.HTTP_409_CONFLICT for p in problems)
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT if conflict else problems[0].status_code,
-        detail=problems_text(action, problems, total),
+        detail=problems_text(action, problems, total, NOTHING_PRINTED),
     )
 
 
@@ -582,7 +583,7 @@ def prepare_print_batch(
                             "photo cannot be used",
                             f"Remove the placeholder choice for {subject.name}, then try again.",
                             "already has a profile photo",
-                            "Remove the placeholder choice for these sevadars",
+                            "Remove the placeholder choice for these sevadars.",
                         )
                     ],
                     len(ordered_ids),
@@ -609,7 +610,7 @@ def prepare_print_batch(
                     f"{subject.label} has no profile photo",
                     "Add a photo on the profile, or choose a placeholder photo, then try again.",
                     "no profile photo",
-                    "Add photos on the profiles, or choose placeholder photos",
+                    "Add photos on the profiles, or choose placeholder photos.",
                 )
             )
             continue
