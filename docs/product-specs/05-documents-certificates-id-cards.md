@@ -74,6 +74,62 @@ access.
     `SVD-{number}-{typecode}-v{NN}.{ext}` on single-file download — Package 3.
     Document/certificate bulk zip export deferred (Product 2026-08-07).
 
+## Target Behaviour: Canonical Card ID and Card Lifecycle
+
+Owner: [Decision 040](../decisions/040-canonical-card-id-and-card-lifecycle.md),
+accepted 2026-11-08 on owner approval. Delivery: [Plan 32](../exec-plans/active/32-canonical-card-id.md).
+None of this is implemented until Plan 32 records evidence. Until then the
+"Implemented today" items above stay true, including the manual "Issue ID card"
+step and the separate `/id-cards/print` page. Where Decision 040 differs from them,
+Decision 040 governs the target.
+
+- Card ID: the backend makes it with the profile in every create path except hosted
+  guests. v1 sevadars use state prefix plus v1 number. New sevadars use state prefix
+  plus the six-digit reference number. The prefix comes from the database centre's
+  state, with no `99` fallback. One field, `sevadar.card_id`, is unique and never
+  changes. Card rows hold no copy of it, and card-number alias rows are deleted.
+- QR codes: one row per code in `qr_credential`, value column `id_qr_code`, one active
+  code per sevadar. v1 codes are reprinted as they are until a QR reset or "Issue new
+  card".
+- Card rows: one card ID with one QR code. Current statuses are Not printed, Printed
+  and Given to sevadar. Closed statuses are Revoked, Card damaged and returned, Lost,
+  Replaced and Cancelled. Old Damaged rows stay current. Old Returned and Revoked rows
+  offer only "Issue new card".
+- Printing: a reprint is PDF or Badgy on selected rows, with the same row, card ID and
+  current code. Downloading does not count. "Mark printed" records format, first print
+  or reprint, same or new code, and a required reason for a reprint. Only Active
+  sevadars can be printed. The ID Cards screen has a multi-choice card-status filter
+  with no default and selection across pages. `/id-cards/print` is removed.
+- QR reset needs a reason (Card damaged and returned, Card lost, or Other with text).
+  "Undo QR reset" is always allowed and asks for confirmation when the new card was
+  already printed or given out.
+- Revoke needs a reason. The profile then offers "Reinstate card" (only while no newer
+  row exists) and "Issue new card".
+- Scan messages carry no personal data. Revoked: "Card revoked. Please see the admin
+  office for details." Replaced: "This card has been replaced and is no longer active.
+  Please return it to the admin office."
+- History: the ID and QR section lists every print, reprint, reset, undo, revoke,
+  reinstate and new card with reason, actor and date and time in the database centre's
+  time zone, plus a plain summary. Imported v1 prints read "Printed (format not
+  known)".
+- Existing data: group A (no card, no v1 card ID) stays empty and is fixed outside the
+  repository. The v1 value wins over a differing card row. `99` prefixes and duplicates
+  are left empty and logged. Every sevadar with a card ID and no card row gets a Not
+  printed row.
+
+Permissions:
+
+| Code | Covers | Upgrade grant |
+|---|---|---|
+| `id_cards.print.pdf` (new) | Print ID cards as PDF | roles with `id_cards.write` |
+| `id_cards.print.badgy` (new) | Print ID cards for Badgy | roles with `id_cards.write` |
+| `id_cards.placeholder_photo.approve` | Print with a placeholder photo | unchanged |
+| `qr_credential.reset` (new) | Reset a QR code; undo a reset | roles with `qr_credential.write` |
+| `id_cards.revoke` | Revoke, reinstate, issue new card | unchanged |
+| `id_cards.write` | Mark printed; record handover | unchanged |
+
+Creating a sevadar needs `sevadar.write`. `qr_credential.write` is deleted.
+
 ## Scope
 
 - Document type catalogue with allowed MIME types, size, page and expiry rules.
@@ -262,7 +318,9 @@ Owning plans: [08](../exec-plans/active/08-media-documents-reporting-runtime.md)
 (named documents, certificate evidence — Review);
 [22](../exec-plans/active/22-card-eligibility-and-paper-printing.md) (PVC/paper
 profiles after Decision 027); [19](../exec-plans/active/19-mobile-wallet-id-cards.md)
-(optional wallet).
+(optional wallet);
+[32](../exec-plans/active/32-canonical-card-id.md) (canonical card ID and card
+lifecycle, Decision 040).
 
 1. Add typed document metadata, storage interfaces and backend capability tests
    (foundation shipped; Plan 09b extends versions/requirements).
