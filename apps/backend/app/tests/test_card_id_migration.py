@@ -385,3 +385,31 @@ def test_downgrade_skips_unique_constraint_when_codes_repeat(
         assert any("uq_id_card_centre_code" in r.getMessage() for r in caplog.records)
     finally:
         engine.dispose()
+
+
+def test_upgrade_names_each_sevadar_left_without_a_card_row(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'rowless.db'}"
+    _alembic(db_url, "upgrade", "0140_comms_management")
+    engine = _open(db_url)
+    try:
+        with engine.begin() as connection:
+            _insert_centre(connection)
+            _seed(connection, "taken", first="Taken", v1_card="40000", codes=[])
+            _seed(connection, "holder", first="Holder", v1_card="41000", codes=["40000"])
+
+        with caplog.at_level(logging.WARNING, logger="alembic.0141"):
+            _alembic(db_url, "upgrade", "0141_canonical_card_id")
+
+        with engine.connect() as connection:
+            assert _card_ids(connection) == {"s-taken": "40000", "s-holder": "41000"}
+            rows = connection.execute(text("SELECT sevadar_id FROM id_card")).scalars().all()
+            assert rows == ["s-holder"]
+        logged = [r.getMessage() for r in caplog.records if r.name == "alembic.0141"]
+        rowless = [line for line in logged if "no card row" in line]
+        assert len(rowless) == 1
+        assert "Taken" in rowless[0] and "s-taken" in rowless[0] and "40000" in rowless[0]
+    finally:
+        engine.dispose()

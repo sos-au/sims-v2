@@ -302,7 +302,7 @@ def _live_card_or_refuse(
         .order_by(col(IdCard.issued_at).desc())
         .limit(50)
     ).all()
-    if sevadar.card_id is None or not cards:
+    if sevadar.card_id is None:
         raise _problem(
             status.HTTP_409_CONFLICT,
             subject,
@@ -310,6 +310,17 @@ def _live_card_or_refuse(
             f"Ask the system administrator to add {subject.possessive} card ID, then try again.",
             "has no card ID yet",
             "Ask the system administrator to add the missing card IDs.",
+        )
+    if not cards:
+        # No screen can make the row; migration 0141 logs each such sevadar by name.
+        raise _problem(
+            status.HTTP_409_CONFLICT,
+            subject,
+            f"{subject.label} has a card ID but no card record",
+            "Ask the system administrator to add the card record for "
+            f"{subject.name}, then try again.",
+            "has a card ID but no card record",
+            "Ask the system administrator to add the missing card records.",
         )
     live = next((card for card in cards if card.active_key == sevadar.id), None)
     if live is None:

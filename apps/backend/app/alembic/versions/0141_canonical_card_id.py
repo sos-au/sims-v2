@@ -119,15 +119,21 @@ def _set_description(bind: sa.Connection, code: str, description: str) -> None:
     )
 
 
+# The columns _who() reads, for a query over `sevadar s JOIN sangat p`.
+WHO_COLUMNS = (
+    "s.id, p.first_name, p.last_name, ("
+    "SELECT a.external_id FROM external_identifier_alias a "
+    "WHERE a.entity_type = 'sevadar' AND a.entity_uuid = s.id "
+    "AND a.identifier_type IN ('HUMAN_REF', 'human_ref') "
+    "AND a.valid_to IS NULL LIMIT 1) AS human_ref"
+)
+
+
 def _sevadar_batch(bind: sa.Connection, after_id: str) -> list[sa.Row]:
     return list(
         bind.execute(
             sa.text(
-                "SELECT s.id, s.simsv1_card_id, p.first_name, p.last_name, ("
-                "SELECT a.external_id FROM external_identifier_alias a "
-                "WHERE a.entity_type = 'sevadar' AND a.entity_uuid = s.id "
-                "AND a.identifier_type IN ('HUMAN_REF', 'human_ref') "
-                "AND a.valid_to IS NULL LIMIT 1) AS human_ref "
+                f"SELECT {WHO_COLUMNS}, s.simsv1_card_id "
                 "FROM sevadar s JOIN sangat p ON p.id = s.sangat_id "
                 "WHERE s.id > :after ORDER BY s.id LIMIT :limit"
             ),
@@ -303,16 +309,26 @@ def _create_draft_cards(bind: sa.Connection) -> None:
 
 
 def _log_sevadars_without_card(bind: sa.Connection) -> None:
-    count = bind.execute(
+    """Name each sevadar who cannot print: no screen can add the missing card row."""
+    rows = bind.execute(
         sa.text(
-            "SELECT COUNT(*) FROM sevadar s WHERE s.card_id IS NOT NULL AND NOT EXISTS ("
-            "SELECT 1 FROM id_card c WHERE c.sevadar_id = s.id)"
-        )
-    ).scalar_one()
-    if count:
+            f"SELECT {WHO_COLUMNS}, s.card_id FROM sevadar s JOIN sangat p ON p.id = s.sangat_id "
+            "WHERE s.card_id IS NOT NULL AND NOT EXISTS ("
+            "SELECT 1 FROM id_card c WHERE c.sevadar_id = s.id) ORDER BY s.id LIMIT :limit"
+        ),
+        {"limit": LOG_LIMIT + 1},
+    ).all()
+    for row in rows[:LOG_LIMIT]:
         logger.warning(
-            "%d sevadars have a card ID but no card row (the code is held by another card)",
-            count,
+            "Sevadar %s: card ID %s has no card row because another card holds that code; "
+            "the card cannot be printed until a card row is added",
+            _who(row),
+            row.card_id,
+        )
+    if len(rows) > LOG_LIMIT:
+        logger.warning(
+            "More sevadars have a card ID but no card row; only the first %d are named",
+            LOG_LIMIT,
         )
 
 

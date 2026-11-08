@@ -891,6 +891,32 @@ def test_print_without_card_row_is_refused(authz_client, session: Session) -> No
     assert session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).all() == []
 
 
+def test_print_with_card_id_but_no_card_row_asks_the_administrator(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "NOROW")
+    user = _make_user(session, "no-row-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "Rowless", with_card=False)
+    sevadar.card_id = "48123"
+    session.add(sevadar)
+    session.commit()
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert rendered.status_code == 409, rendered.text
+    assert rendered.json()["detail"] == (
+        "Print as PDF cannot be completed because Rowless Print (card 48123) has a card ID "
+        "but no card record. Ask the system administrator to add the card record for "
+        "Rowless Print, then try again."
+    )
+    assert session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).all() == []
+
+
 def test_print_refuses_sevadar_whose_card_is_revoked(authz_client, session: Session) -> None:
     centre = _make_centre(session, "REVOKED")
     user = _make_user(session, "revoked-card-admin")
