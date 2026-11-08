@@ -55,6 +55,14 @@ EVENT_TRIGGERS = (
     ("trg_id_card_event_no_update", "UPDATE"),
     ("trg_id_card_event_no_delete", "DELETE"),
 )
+EVENT_TABLE = "id_card_event"
+PRINT_EVENT_COLUMNS = (
+    ("print_format", sa.String(length=16)),
+    ("same_qr_code", sa.Boolean()),
+    ("reason_code", sa.String(length=32)),
+    ("from_status", sa.String(length=32)),
+    ("qr_credential_id", sa.String(length=36)),
+)
 
 
 def _copy_grants(bind: sa.Connection, from_code: str, to_codes: list[str]) -> None:
@@ -468,6 +476,16 @@ def _rename_qr_value_column(bind: sa.Connection, direction: str) -> None:
             batch_op.create_unique_constraint(new_unique, ["centre_id", new_column])
 
 
+def _add_print_event_columns() -> None:
+    for name, column_type in PRINT_EVENT_COLUMNS:
+        op.add_column(EVENT_TABLE, sa.Column(name, column_type, nullable=True))
+
+
+def _drop_print_event_columns() -> None:
+    for name, _ in reversed(PRINT_EVENT_COLUMNS):
+        op.drop_column(EVENT_TABLE, name)
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     op.add_column("sevadar", sa.Column("card_id", sa.String(length=32), nullable=True))
@@ -478,6 +496,7 @@ def upgrade() -> None:
     _delete_card_aliases(bind)
     _drop_old_card_columns(bind)
     _rename_qr_value_column(bind, "upgrade")
+    _add_print_event_columns()
     seed_permissions(bind, NEW_PERMISSIONS)
     _copy_grants(bind, "id_cards.write", PRINT_CODES)
     _copy_grants(bind, REMOVED_PERMISSION, ["qr_credential.reset"])
@@ -489,6 +508,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    _drop_print_event_columns()
     _delete_draft_cards(bind)
     _restore_old_card_columns(bind)
     _rename_qr_value_column(bind, "downgrade")

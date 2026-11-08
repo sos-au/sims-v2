@@ -14,6 +14,13 @@ from app.models.identifier_alias import ExternalIdentifierAlias
 from app.tests.test_card_permissions import _alembic
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
+PRINT_EVENT_COLUMNS = {
+    "print_format",
+    "same_qr_code",
+    "reason_code",
+    "from_status",
+    "qr_credential_id",
+}
 
 
 def _seed(connection, key: str, *, first: str, v1_card: str | None, codes: list[str]) -> None:
@@ -289,6 +296,7 @@ def test_upgrade_drops_old_card_storage_and_allows_two_cards(
             assert "id_qr_code" in _columns(connection, "qr_credential")
             assert "token_digest" not in _columns(connection, "qr_credential")
             assert "uq_qr_credential_centre_code" in _table_sql(connection, "qr_credential")
+            assert PRINT_EVENT_COLUMNS <= _columns(connection, "id_card_event")
             kinds = sorted(
                 connection.execute(
                     text("SELECT identifier_type FROM external_identifier_alias")
@@ -347,6 +355,9 @@ def test_downgrade_restores_old_card_storage(
             assert "id_qr_code" not in _columns(connection, "qr_credential")
             assert "uq_qr_credential_centre_digest" in _table_sql(connection, "qr_credential")
             assert _table_sql(connection, "ix_qr_credential_token_digest")
+            assert not PRINT_EVENT_COLUMNS & _columns(connection, "id_card_event")
+            assert _table_sql(connection, "trg_id_card_event_no_update")
+            assert _table_sql(connection, "trg_id_card_event_no_delete")
     finally:
         engine.dispose()
 

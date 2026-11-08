@@ -21,6 +21,10 @@ class IdCardStatus(str, Enum):
     DAMAGED = "DAMAGED"
     REVOKED = "REVOKED"
     RETURNED = "RETURNED"
+    DAMAGED_RETURNED = "DAMAGED_RETURNED"
+    LOST = "LOST"
+    REPLACED = "REPLACED"
+    CANCELLED = "CANCELLED"
 
 
 class IdCardHandoverTo(str, Enum):
@@ -36,6 +40,22 @@ class IdCardEventType(str, Enum):
     RETURNED = "RETURNED"
     DAMAGED = "DAMAGED"
     COMMENT = "COMMENT"
+    REPRINTED = "REPRINTED"
+    QR_RESET = "QR_RESET"
+    QR_RESET_UNDONE = "QR_RESET_UNDONE"
+    REINSTATED = "REINSTATED"
+    NEW_CARD_ISSUED = "NEW_CARD_ISSUED"
+
+
+class PrintFormat(str, Enum):
+    PDF = "PDF"
+    BADGY = "BADGY"
+    UNKNOWN = "UNKNOWN"
+
+
+class ReprintReason(str, Enum):
+    DAMAGED = "DAMAGED"
+    OTHER = "OTHER"
 
 
 class IdCardEventSource(str, Enum):
@@ -113,6 +133,11 @@ class IdCardEvent(AuditBase, table=True):
     reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
     occurred_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
     evidence_ref: Optional[str] = Field(default=None, max_length=255, nullable=True)
+    print_format: Optional[str] = Field(default=None, sa_column=Column(String(16), nullable=True))
+    same_qr_code: Optional[bool] = Field(default=None, nullable=True)
+    reason_code: Optional[str] = Field(default=None, sa_column=Column(String(32), nullable=True))
+    from_status: Optional[str] = Field(default=None, sa_column=Column(String(32), nullable=True))
+    qr_credential_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +161,9 @@ class IdCardTransition(SQLModel):
     reason: Optional[str] = Field(default=None, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
     comments: Optional[str] = Field(default=None, max_length=2000)
+    print_format: Optional[PrintFormat] = None
+    reprint_reason_code: Optional[ReprintReason] = None
+    reprint_reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class IdCardBulkTransition(SQLModel):
@@ -146,6 +174,9 @@ class IdCardBulkTransition(SQLModel):
     to_status: IdCardStatus
     reason: str = Field(min_length=1, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
+    print_format: Optional[PrintFormat] = None
+    reprint_reason_code: Optional[ReprintReason] = None
+    reprint_reason: Optional[str] = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def validate_bulk_status(self) -> "IdCardBulkTransition":
