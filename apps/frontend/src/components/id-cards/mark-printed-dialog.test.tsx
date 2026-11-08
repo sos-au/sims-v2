@@ -159,4 +159,59 @@ describe("MarkPrintedDialog", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
     expect(onDone).not.toHaveBeenCalled();
   });
+
+  it("asks no reason for a reset card and says SIMS records it", async () => {
+    const user = userEvent.setup({ delay: null });
+    mutate.mockResolvedValue({});
+    open([
+      card("1", { printed_before: true, auto_reprint_reason: "Card lost" }),
+    ]);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 card was replaced by a QR reset or a new card. SIMS records that reason for it: Card lost.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mark printed" }));
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({
+        card_ids: ["1"],
+        to_status: "PRINTED",
+      }),
+    );
+  });
+
+  it("asks one reason for the other reprints when cards are mixed", async () => {
+    const user = userEvent.setup({ delay: null });
+    mutate.mockResolvedValue({});
+    open([
+      card("1", { printed_before: true, auto_reprint_reason: "Card lost" }),
+      card("2", {
+        printed_before: true,
+        auto_reprint_reason: "New card issued: Moved centre",
+      }),
+      card("3", { printed_before: true }),
+      card("4"),
+    ]);
+    expect(
+      screen.getByText(
+        "2 cards were replaced by a QR reset or a new card. SIMS records that reason for them.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Why is 1 card printed again?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The reason applies to the other reprints only."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Damaged" }));
+    await user.click(screen.getByRole("button", { name: "Mark printed" }));
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({
+        card_ids: ["1", "2", "3", "4"],
+        to_status: "PRINTED",
+        reprint_reason_code: "DAMAGED",
+      }),
+    );
+  });
 });

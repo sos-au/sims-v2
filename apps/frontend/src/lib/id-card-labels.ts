@@ -66,8 +66,9 @@ function codeLabel(item: HistoryItem): string | null {
   ) {
     return QR_RESET_REASON_LABEL[code as keyof typeof QR_RESET_REASON_LABEL];
   }
+  // A reprint stores its reason text; SIMS writes a fuller one after a reset.
   if (item.event_type === "REPRINTED")
-    return REPRINT_REASON_LABEL[code] ?? null;
+    return item.reason?.trim() || (REPRINT_REASON_LABEL[code] ?? null);
   return null;
 }
 

@@ -88,6 +88,34 @@ describe("historySentence", () => {
     );
   });
 
+  it("shows the reason SIMS recorded for the first print after a reset", () => {
+    const reprint = { event_type: "REPRINTED", print_format: "PDF" } as const;
+    expect(
+      historySentence(
+        item({
+          ...reprint,
+          same_qr_code: false,
+          reason_code: "OTHER",
+          reason: "Card lost",
+        }),
+      ),
+    ).toBe(
+      "Reprinted (PDF) using a new QR code by Jane Smith. Reason: Card lost.",
+    );
+    expect(
+      historySentence(
+        item({
+          ...reprint,
+          same_qr_code: false,
+          reason_code: "DAMAGED",
+          reason: "Card damaged and returned",
+        }),
+      ),
+    ).toBe(
+      "Reprinted (PDF) using a new QR code by Jane Smith. Reason: Card damaged and returned.",
+    );
+  });
+
   it("uses the reset reason label, or the typed reason for Other", () => {
     expect(
       historySentence(

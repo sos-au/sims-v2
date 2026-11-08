@@ -61,6 +61,22 @@ export function noDownloadPrompt(missing: number, total: number): string {
   return `${who} Choose how they were printed.`;
 }
 
+/** A reprint the operator must explain; SIMS explains the others itself. */
+function needsReprintReason(card: IdCardRead): boolean {
+  return card.printed_before && !card.auto_reprint_reason;
+}
+
+export function autoReasonNote(cards: IdCardRead[]): string | null {
+  const automatic = cards.filter(
+    (card) => card.printed_before && card.auto_reprint_reason,
+  );
+  if (automatic.length === 0) return null;
+  if (automatic.length === 1) {
+    return `1 card was replaced by a QR reset or a new card. SIMS records that reason for it: ${automatic[0].auto_reprint_reason}.`;
+  }
+  return `${automatic.length} cards were replaced by a QR reset or a new card. SIMS records that reason for them.`;
+}
+
 function reprintPrompt(count: number): string {
   return count === 1
     ? "Why is 1 card printed again?"
@@ -89,7 +105,7 @@ function requestFor(
     }
     body.print_format = answers.format;
   }
-  if (!cards.some((card) => card.printed_before)) return body;
+  if (!cards.some(needsReprintReason)) return body;
   if (!answers.code) {
     return "Mark printed cannot be completed because no reprint reason is chosen. Choose Damaged or Other, then try again.";
   }
@@ -152,7 +168,8 @@ function MarkPrintedForm({
     "Mark printed cannot be completed because the server did not answer. Check the connection, then try again.",
   );
   const missing = cards.filter((card) => !card.download_format).length;
-  const reprints = cards.filter((card) => card.printed_before).length;
+  const reprints = cards.filter(needsReprintReason).length;
+  const autoNote = autoReasonNote(cards);
 
   function change(next: Partial<Answers>) {
     setAnswers((previous) => ({ ...previous, ...next }));
@@ -194,12 +211,19 @@ function MarkPrintedForm({
           disabled={submitting}
         />
       )}
+      {autoNote && (
+        <p className="m-0 text-sm text-[var(--ink-soft)]">{autoNote}</p>
+      )}
       {reprints > 0 && (
         <>
           <ChoiceGroup
             name={`${baseId}-reprint`}
             legend={reprintPrompt(reprints)}
-            note="The reason applies to the reprints only."
+            note={
+              autoNote
+                ? "The reason applies to the other reprints only."
+                : "The reason applies to the reprints only."
+            }
             options={REPRINT_CODES}
             value={answers.code}
             onChange={(code) => change({ code })}
