@@ -1,7 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
-const DISPLAY_LOCALE = "en-AU";
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATETIME_WITHOUT_ZONE =
   /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
@@ -135,9 +134,49 @@ export function toUtcNaiveDateTime(
   return candidate.toISOString().slice(0, 19);
 }
 
+// Fixed tables so browser ICU data (for example "Sept" in en-AU) cannot change
+// the text. They match the server exports, which spreadsheets recognise.
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+const LONG_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
+function clockText(parts: Record<string, number>): string {
+  const hour12 = parts.hour % 12 || 12;
+  return `${pad2(hour12)}:${pad2(parts.minute)} ${parts.hour < 12 ? "am" : "pm"}`;
+}
+
+type DateStyle = "short" | "long" | "datetime" | "time";
+
 function formatDateValue(
   value: DateValue,
-  formatOptions: Intl.DateTimeFormatOptions,
+  style: DateStyle,
   timeZone?: string,
 ): string | null {
   if (!value) return null;
@@ -145,18 +184,17 @@ function formatDateValue(
   const parsed = parseDateValue(value);
   if (!parsed) return null;
 
-  const options = {
-    ...formatOptions,
-    timeZone: parsed.dateOnly ? "UTC" : timeZone || getDisplayTimeZone(),
-  };
-  try {
-    return new Intl.DateTimeFormat(DISPLAY_LOCALE, options).format(parsed.date);
-  } catch {
-    return new Intl.DateTimeFormat(DISPLAY_LOCALE, {
-      ...options,
-      timeZone: "UTC",
-    }).format(parsed.date);
+  const parts = dateTimeParts(
+    parsed.date,
+    parsed.dateOnly ? "UTC" : timeZone || getDisplayTimeZone(),
+  );
+  const month = parts.month - 1;
+  if (style === "time") return clockText(parts);
+  if (style === "long") {
+    return `${parts.day} ${LONG_MONTHS[month]} ${parts.year}`;
   }
+  const date = `${pad2(parts.day)} ${SHORT_MONTHS[month]} ${parts.year}`;
+  return style === "datetime" ? `${date}, ${clockText(parts)}` : date;
 }
 
 /** Written-month UI dates (02 Aug 2026), never numeric. API/storage values remain ISO. */
@@ -164,51 +202,28 @@ export function formatDisplayDate(
   value: DateValue,
   timeZone?: string,
 ): string | null {
-  return formatDateValue(
-    value,
-    { day: "2-digit", month: "short", year: "numeric" },
-    timeZone,
-  );
+  return formatDateValue(value, "short", timeZone);
 }
 
 export function formatDisplayDateLong(
   value: DateValue,
   timeZone?: string,
 ): string | null {
-  return formatDateValue(
-    value,
-    { day: "numeric", month: "long", year: "numeric" },
-    timeZone,
-  );
+  return formatDateValue(value, "long", timeZone);
 }
 
 export function formatDisplayDateTime(
   value: DateValue,
   timeZone?: string,
 ): string | null {
-  return formatDateValue(
-    value,
-    {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    },
-    timeZone,
-  );
+  return formatDateValue(value, "datetime", timeZone);
 }
 
 export function formatDisplayTime(
   value: DateValue,
   timeZone?: string,
 ): string | null {
-  return formatDateValue(
-    value,
-    { hour: "2-digit", minute: "2-digit", hour12: true },
-    timeZone,
-  );
+  return formatDateValue(value, "time", timeZone);
 }
 
 export function cn(...inputs: ClassValue[]) {

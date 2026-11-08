@@ -123,3 +123,66 @@ describe("display time zone default", () => {
     expect(getDisplayTimeZone()).toBe("Australia/Perth");
   });
 });
+
+describe("fixed month names", () => {
+  afterEach(() => {
+    setDisplayTimeZone(null);
+    vi.restoreAllMocks();
+  });
+
+  it("writes September as Sep (short) and September (long)", () => {
+    expect(formatDisplayDate("2026-09-01")).toBe("01 Sep 2026");
+    expect(formatDisplayDateLong("2026-09-01")).toBe("1 September 2026");
+    expect(formatDisplayDateTime("2026-09-01T14:14:00Z", "UTC")).toBe(
+      "01 Sep 2026, 02:14 pm",
+    );
+  });
+
+  it("shows midnight as 12:00 am and noon as 12:00 pm", () => {
+    expect(formatDisplayTime("2026-08-02T00:00:00Z", "UTC")).toBe("12:00 am");
+    expect(formatDisplayTime("2026-08-02T12:00:00Z", "UTC")).toBe("12:00 pm");
+    expect(formatDisplayDateTime("2026-08-02T00:05:00Z", "UTC")).toBe(
+      "02 Aug 2026, 12:05 am",
+    );
+  });
+
+  it("covers every month with the table names", () => {
+    const short = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
+    short.forEach((name, index) => {
+      const month = String(index + 1).padStart(2, "0");
+      expect(formatDisplayDate(`2026-${month}-09`)).toBe(`09 ${name} 2026`);
+    });
+  });
+
+  it("never asks ICU for month names", () => {
+    const real = Intl.DateTimeFormat;
+    const requested: Array<string | undefined> = [];
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
+      locale?: string | string[],
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      requested.push(options?.month);
+      return new real(locale, options);
+    } as unknown as typeof Intl.DateTimeFormat);
+    expect(formatDisplayDate("2026-09-01")).toBe("01 Sep 2026");
+    expect(formatDisplayDateLong("2026-09-01")).toBe("1 September 2026");
+    expect(formatDisplayDateTime("2026-09-01T14:14:00Z", "UTC")).toBe(
+      "01 Sep 2026, 02:14 pm",
+    );
+    expect(requested.length).toBeGreaterThan(0);
+    expect(requested.every((month) => month === "2-digit")).toBe(true);
+  });
+});
