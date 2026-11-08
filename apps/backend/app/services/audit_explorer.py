@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_, text
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.sql import full_name_expr
 from app.core.time import as_utc, utc_now
@@ -62,6 +62,7 @@ CSV_COLUMNS = (
 class AuditQueryFilters:
     entity_type: str | None = None
     entity_id: str | None = None
+    entity_ids: tuple[str, ...] = ()
     entity_reference: str | None = None
     entity_reference_not_found: bool = False
     centre_id: str | None = None
@@ -103,11 +104,10 @@ def freeze_filter_scope(
     else:
         centres = sorted(scoped_centre_references)
     entity_reference = filters.entity_reference
-    if entity_reference is None and filters.entity_id:
+    first_id = filters.entity_id or (filters.entity_ids[0] if filters.entity_ids else None)
+    if entity_reference is None and first_id:
         entity_reference = (
-            "Reference unavailable"
-            if _UUID_RE.search(filters.entity_id)
-            else "[INTERNAL_REFERENCE]"
+            "Reference unavailable" if _UUID_RE.search(first_id) else "[INTERNAL_REFERENCE]"
         )
     return {
         "entity_type": filters.entity_type,
@@ -150,6 +150,10 @@ def build_where(
     elif filters.entity_id:
         where.append("a.entity_id = :eid")
         params["eid"] = filters.entity_id
+    elif filters.entity_ids:
+        names = [f":eid{i}" for i in range(len(filters.entity_ids))]
+        where.append(f"a.entity_id IN ({','.join(names)})")
+        params.update(zip((n[1:] for n in names), filters.entity_ids, strict=True))
     if filters.event_class:
         where.append("a.event_class = :eclass")
         params["eclass"] = filters.event_class
@@ -234,6 +238,28 @@ def centre_reference_map_for_rows(db: Session, rows: list[Any]) -> dict[str, str
         row[0]: row[1]
         for row in db.exec(select(Centre.id, Centre.name).where(Centre.id.in_(centre_ids))).all()
     }
+
+
+ID_CARD_MATCH_LIMIT = 200
+
+
+def id_card_ids_for_reference(
+    db: Session,
+    *,
+    reference: str,
+    centre_id: str | None = None,
+    scoped_centre_ids: set[str] | None = None,
+) -> tuple[str, ...]:
+    """Return every card row (live and closed) of the sevadar holding this card ID."""
+    query = (
+        select(IdCard.id)
+        .join(Sevadar, col(Sevadar.id) == col(IdCard.sevadar_id))
+        .where(Sevadar.card_id == reference.strip())
+    )
+    scope = scoped_centre_ids if centre_id is None else {centre_id}
+    if scope is not None:
+        query = query.where(IdCard.centre_id.in_(scope))
+    return tuple(db.exec(query.order_by(col(IdCard.id)).limit(ID_CARD_MATCH_LIMIT)).all())
 
 
 def entity_id_for_reference(
@@ -360,7 +386,7 @@ def entity_id_for_reference(
     if entity_type in {None, "id_card"}:
         card_query = (
             select(IdCard.id)
-            .join(Sevadar, Sevadar.id == IdCard.sevadar_id)  # type: ignore[arg-type]
+            .join(Sevadar, col(Sevadar.id) == col(IdCard.sevadar_id))
             .where(Sevadar.card_id == cleaned)
         )
         card_scope = scoped_centre_ids if centre_id is None else {centre_id}
@@ -477,7 +503,12 @@ def _database_snapshot_at(db: Session, value: datetime) -> datetime:
 
 def is_investigative_list(filters: AuditQueryFilters) -> bool:
     """Selective access evidence: entity-targeted or correlation lookups only."""
-    return bool(filters.entity_id or filters.entity_reference or filters.correlation_id)
+    return bool(
+        filters.entity_id
+        or filters.entity_ids
+        or filters.entity_reference
+        or filters.correlation_id
+    )
 
 
 def record_list_access(

@@ -31,6 +31,7 @@ from app.services.audit_explorer import (
     entity_id_for_reference,
     entity_references_for_rows,
     export_audit_evidence,
+    id_card_ids_for_reference,
     query_audit_rows,
     record_list_access,
     row_to_read,
@@ -168,27 +169,35 @@ def _resolved_entity_id(
     entity_reference: str | None,
     centre_id: str | None,
     scoped_centre_ids: set[str] | None,
-) -> str | None:
+) -> tuple[str, ...]:
     if entity_reference is None:
-        return entity_id
+        return (entity_id,) if entity_id else ()
     if not entity_reference.strip():
-        return None
-    return (
-        entity_id_for_reference(
+        return ()
+    single = entity_id_for_reference(
+        db,
+        entity_type=entity_type,
+        reference=entity_reference,
+        centre_id=centre_id,
+        scoped_centre_ids=scoped_centre_ids,
+    )
+    if single:
+        return (single,)
+    if entity_type in {None, "id_card"}:
+        return id_card_ids_for_reference(
             db,
-            entity_type=entity_type,
             reference=entity_reference,
             centre_id=centre_id,
             scoped_centre_ids=scoped_centre_ids,
         )
-        or "__audit_reference_not_found__"
-    )
+    return ()
 
 
 def _filters(
     *,
     entity_type: str | None,
     entity_id: str | None,
+    entity_ids: tuple[str, ...],
     entity_reference: str | None,
     entity_reference_not_found: bool,
     centre_id: str | None,
@@ -201,6 +210,7 @@ def _filters(
     return AuditQueryFilters(
         entity_type=entity_type,
         entity_id=entity_id,
+        entity_ids=entity_ids,
         entity_reference=entity_reference,
         entity_reference_not_found=entity_reference_not_found,
         centre_id=centre_id,
@@ -273,7 +283,7 @@ def list_audit_log(
         second_precision=db.get_bind().dialect.name == "mysql",
     )
 
-    resolved_entity_id = _resolved_entity_id(
+    resolved_entity_ids = _resolved_entity_id(
         db,
         entity_type=query.entity_type,
         entity_id=None,
@@ -283,11 +293,10 @@ def list_audit_log(
     )
     filters = _filters(
         entity_type=query.entity_type,
-        entity_id=resolved_entity_id,
+        entity_id=resolved_entity_ids[0] if len(resolved_entity_ids) == 1 else None,
+        entity_ids=resolved_entity_ids if len(resolved_entity_ids) > 1 else (),
         entity_reference=query.entity_reference,
-        entity_reference_not_found=(
-            query.entity_reference is not None and resolved_entity_id is None
-        ),
+        entity_reference_not_found=(query.entity_reference is not None and not resolved_entity_ids),
         centre_id=query.centre_id,
         centre_reference=(
             db.get(Centre, requested_centre_id).name if requested_centre_id else None
@@ -382,7 +391,7 @@ def export_audit_log(
             coalesce_key=f"scope:{_scope_digest(requested_centre_id)}",
         )
         raise
-    resolved_entity_id = _resolved_entity_id(
+    resolved_entity_ids = _resolved_entity_id(
         db,
         entity_type=query.entity_type,
         entity_id=None,
@@ -392,11 +401,10 @@ def export_audit_log(
     )
     filters = _filters(
         entity_type=query.entity_type,
-        entity_id=resolved_entity_id,
+        entity_id=resolved_entity_ids[0] if len(resolved_entity_ids) == 1 else None,
+        entity_ids=resolved_entity_ids if len(resolved_entity_ids) > 1 else (),
         entity_reference=query.entity_reference,
-        entity_reference_not_found=(
-            query.entity_reference is not None and resolved_entity_id is None
-        ),
+        entity_reference_not_found=(query.entity_reference is not None and not resolved_entity_ids),
         centre_id=query.centre_id,
         centre_reference=(
             db.get(Centre, requested_centre_id).name if requested_centre_id else None

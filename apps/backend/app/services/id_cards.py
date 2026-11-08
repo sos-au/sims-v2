@@ -188,7 +188,6 @@ def create_initial_card(
     card = IdCard(
         centre_id=centre_id,
         sevadar_id=sevadar.id,
-        card_code=sevadar.card_id,
         status=IdCardStatus.DRAFT,
         issued_at=utc_now(),
         qr_credential_id=_initial_qr_credential_id(db, sevadar_id=sevadar.id),

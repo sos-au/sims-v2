@@ -593,3 +593,34 @@ def test_id_card_reference_resolves_through_the_sevadar_card_id(session: Session
         )
         is None
     )
+
+
+def test_id_card_reference_matches_every_card_row_of_the_sevadar(session: Session) -> None:
+    from app.models.id_card import IdCard, IdCardStatus
+    from app.services.audit_explorer import id_card_ids_for_reference
+    from app.tests.card_helpers import make_sevadar_with_card
+
+    centre = Centre(name="Two Card Centre", code="TCC", state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.commit()
+    sevadar, first = make_sevadar_with_card(session, centre, simsv1_sevadar_id=5151)
+    second = IdCard(
+        centre_id=centre.id,
+        sevadar_id=sevadar.id,
+        status=IdCardStatus.PRINTED,
+        issued_at=first.issued_at,
+    )
+    session.add(second)
+    session.commit()
+    assert sevadar.card_id
+
+    found = id_card_ids_for_reference(
+        session, reference=sevadar.card_id, scoped_centre_ids={centre.id}
+    )
+
+    assert set(found) == {first.id, second.id}
+    assert (
+        id_card_ids_for_reference(session, reference=sevadar.card_id, scoped_centre_ids=set()) == ()
+    )
