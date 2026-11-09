@@ -36,7 +36,7 @@ from app.services.card_lifecycle_rules import (
 from app.services.card_messages import full_name
 from app.services.display_time import database_time_zone
 from app.services.id_card_paper_print import card_return_address, get_approved_template
-from app.services.id_cards import card_subject
+from app.services.id_cards import action_for_status, card_subject, sevadar_active_problem
 
 logger = logging.getLogger(__name__)
 MAX_HISTORY_ITEMS = 200
@@ -218,12 +218,15 @@ def card_history(db: Session, sevadar_id: str) -> CardHistoryRead:
     centre_id, code = current if current else (None, None)
     reset = reset_refusal(db, sevadar_id, subject)
     undo = undo_refusal(db, sevadar_id, subject)
+    inactive = sevadar_active_problem(db, sevadar_id, subject)
+    mark_action = action_for_status(IdCardStatus.PRINTED)
     return CardHistoryRead(
         time_zone=database_time_zone(db).key,
         counts=_counts(db, sevadar_id),
         items=_items(db, sevadar_id),
         reset_qr_blocked_reason=refusal_text(RESET_ACTION, reset) if reset else None,
         undo_qr_reset_blocked_reason=refusal_text(UNDO_ACTION, undo) if undo else None,
+        mark_printed_blocked_reason=inactive.single_text(mark_action) if inactive else None,
         last_used_at=_last_used_at(db, code, sevadar_id),
         card_face=_card_face(db, sevadar_id, centre_id),
     )

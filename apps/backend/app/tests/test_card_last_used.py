@@ -14,7 +14,8 @@ from app.models.attendance import SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.id_card import IdCard
-from app.models.sevadar import Sevadar
+from app.models.sangat import Sangat, SangatStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.id_card_paper_print import card_return_address, get_approved_template
 from app.services.qr_credentials import issue_qr_credential
 from app.tests.card_helpers import make_sevadar_with_card
@@ -192,3 +193,34 @@ def test_card_face_keeps_the_label_when_the_address_is_missing(
     face = _face(authz_client, sevadar)
 
     assert face["return_address"] == ["If lost/found, please return to:", "", ""]
+
+
+def _history_body(authz_client, sevadar: Sevadar) -> dict[str, object]:
+    res = authz_client.get(f"{API}/id-cards/history", params={"sevadar_id": sevadar.id})
+    assert res.status_code == 200, res.text
+    body: dict[str, object] = res.json()
+    return body
+
+
+def test_mark_printed_blocked_reason_names_an_inactive_member_or_sevadar(
+    authz_client, session: Session
+) -> None:
+    _, sevadar, _ = _setup(authz_client, session, "LU9")
+    assert _history_body(authz_client, sevadar)["mark_printed_blocked_reason"] is None
+    expected = (
+        "Mark printed cannot be completed because Card Holder (card {card}) is not Active. "
+        "Change Card Holder's status to Active on the profile, then try again."
+    ).format(card=sevadar.card_id)
+
+    sevadar.status = SevadarStatus.ON_BREAK
+    session.add(sevadar)
+    session.commit()
+    assert _history_body(authz_client, sevadar)["mark_printed_blocked_reason"] == expected
+
+    sevadar.status = SevadarStatus.ACTIVE
+    sangat = session.get(Sangat, sevadar.sangat_id)
+    assert sangat is not None
+    sangat.status = SangatStatus.INACTIVE
+    session.add_all([sevadar, sangat])
+    session.commit()
+    assert _history_body(authz_client, sevadar)["mark_printed_blocked_reason"] == expected

@@ -20,7 +20,7 @@ from app.models.id_card import (
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -650,3 +650,24 @@ def test_bulk_reason_applies_only_to_reprints_without_an_automatic_reason(
         again.id: ("REPRINTED", "DAMAGED", "Damaged"),
         first.id: ("MARKED_PRINTED", None, None),
     }
+
+
+def test_mark_printed_refuses_member_who_is_not_active(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRM")
+    sevadar, card = make_sevadar_with_card(
+        session, centre, first_name="Left", last_name="Member", simsv1_sevadar_id=5310
+    )
+    sangat = session.get(Sangat, sevadar.sangat_id)
+    assert sangat is not None
+    sangat.status = SangatStatus.LEFT_COUNTRY
+    session.add(sangat)
+    session.commit()
+
+    res = _mark(authz_client, card.id, print_format="PDF")
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == (
+        f"Mark printed cannot be completed because {_label(session, card)} is not Active. "
+        "Change Left Member's status to Active on the profile, then try again."
+    )
+    assert _print_events(session, card.id) == []

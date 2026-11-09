@@ -122,6 +122,22 @@ class CardProblem(Exception):
         return refusal(action, self.reason, self.fix)
 
 
+def active_problem(
+    subject: CardSubject, member_status: str | None, sevadar_status: str | None
+) -> CardProblem | None:
+    """Printing and Mark printed both need an Active member and an Active sevadar."""
+    if member_status == "ACTIVE" and sevadar_status == "Active":
+        return None
+    return CardProblem(
+        status_code=409,
+        subject=subject,
+        reason=f"{subject.label} is not Active",
+        fix=f"Change {subject.possessive} status to Active on the profile, then try again.",
+        short="not Active",
+        bulk_fix="Remove these cards from your selection.",
+    )
+
+
 def problems_text(
     action: str, problems: list[CardProblem], total: int, outcome: str = NOTHING_CHANGED
 ) -> str:

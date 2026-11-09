@@ -33,6 +33,7 @@ from app.services.card_messages import (
     NOTHING_PRINTED,
     CardProblem,
     CardSubject,
+    active_problem,
     problems_text,
     refusal,
     render_problem,
@@ -379,15 +380,9 @@ def _check_selected(db: Session, sevadar_id: str, centre_id: str) -> _Eligible:
     subject = CardSubject(centre_row[3], centre_row[4], sevadar.card_id)
     if centre_row[0] != centre_id:
         raise _other_centre(db, subject, centre_row[0])
-    if centre_row[1] != "ACTIVE" or sevadar.status.value != "Active":
-        raise _problem(
-            status.HTTP_409_CONFLICT,
-            subject,
-            f"{subject.label} is not Active",
-            f"Change {subject.possessive} status to Active on the profile, then try again.",
-            "not Active",
-            "Remove these cards from your selection.",
-        )
+    inactive = active_problem(subject, centre_row[1], sevadar.status.value)
+    if inactive is not None:
+        raise inactive
     live = _live_card_or_refuse(db, sevadar, centre_id, subject)
     return _Eligible(sevadar=sevadar, centre_row=centre_row, live=live, subject=subject)
 

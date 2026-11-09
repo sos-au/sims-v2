@@ -33,11 +33,13 @@ from app.models.id_card import (
     ReprintReason,
 )
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
+from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.card_messages import (
     CardProblem,
     CardSubject,
+    active_problem,
     problems_text,
     refusal,
     status_label,
@@ -584,17 +586,20 @@ def _same_qr_code(previous: _PreviousPrint | None, current: str | None) -> bool 
     return previous.qr_credential_id == current
 
 
-def _require_active_sevadar(db: Session, *, sevadar_id: str, subject: CardSubject) -> None:
-    sevadar_status = db.exec(select(Sevadar.status).where(Sevadar.id == sevadar_id)).first()
-    if sevadar_status == SevadarStatus.ACTIVE:
-        return
-    raise CardProblem(
-        status_code=status.HTTP_409_CONFLICT,
-        subject=subject,
-        reason=f"{subject.label} is not Active",
-        fix=f"Change {subject.possessive} status to Active on the profile, then try again.",
-        short="not Active",
-        bulk_fix=REMOVE_CARDS_FIX,
+def sevadar_active_problem(
+    db: Session, sevadar_id: str, subject: CardSubject
+) -> CardProblem | None:
+    """Why Mark printed is refused for this sevadar's status, the same rule printing uses."""
+    row = db.exec(
+        select(Sangat.status, Sevadar.status)
+        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        .where(Sevadar.id == sevadar_id)
+    ).first()
+    member, sevadar = (row[0], row[1]) if row else (None, None)
+    return active_problem(
+        subject,
+        member.value if member is not None else None,
+        sevadar.value if sevadar is not None else None,
     )
 
 
@@ -622,7 +627,9 @@ def _print_plan(db: Session, *, card: IdCard, body: IdCardTransition) -> _PrintP
             short=label,
             bulk_fix=REMOVE_CARDS_FIX,
         )
-    _require_active_sevadar(db, sevadar_id=card.sevadar_id, subject=subject)
+    inactive = sevadar_active_problem(db, card.sevadar_id, subject)
+    if inactive is not None:
+        raise inactive
     print_format = _print_format(db, card_id=card.id, requested=body.print_format, subject=subject)
     previous = _previous_print(db, sevadar_id=card.sevadar_id)
     reason = (body.reason or "").strip() or None

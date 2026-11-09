@@ -414,6 +414,7 @@ class CardHistoryRead(SQLModel):
     items: list[CardHistoryItem]
     reset_qr_blocked_reason: Optional[str] = None
     undo_qr_reset_blocked_reason: Optional[str] = None
+    mark_printed_blocked_reason: Optional[str] = None
     # The newest accepted QR check-in or check-out with the current card's code.
     last_used_at: Optional[datetime] = None
     card_face: CardFaceRead
