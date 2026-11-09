@@ -39,7 +39,7 @@ import { IdCardView } from "./id-card-view";
 
 type PanelSevadar = Pick<
   SevadarDetail,
-  "id" | "card_id" | "centre_id" | "photo_url" | "status"
+  "id" | "card_id" | "centre_id" | "photo_url"
 >;
 type CardsQuery = ReturnType<typeof useAllIdCards>;
 type HistoryQuery = ReturnType<typeof useCardHistory>;
@@ -154,7 +154,7 @@ function CardDetailsColumn({
           card={current}
           canWrite={canInCentre("id_cards.write", current.centre_id)}
           canRevoke={canInCentre("id_cards.revoke", current.centre_id)}
-          sevadarStatus={s.status}
+          markPrintedBlocked={history?.mark_printed_blocked_reason}
         />
       )}
       {current && <CardDetails card={current} timeZone={history?.time_zone} />}

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CardHistory, IdCardRead, SevadarDetail } from "@/lib/api-types";
+import type { CardHistory, IdCardRead } from "@/lib/api-types";
 import { IdCardPanel } from "./id-card-panel";
 
 const useAllIdCards = vi.fn();
@@ -135,10 +135,7 @@ function setData(cards: IdCardRead[], data: CardHistory = history()) {
   });
 }
 
-function renderPanel(
-  cardId: string | null = "336914",
-  status: SevadarDetail["status"] = "Active",
-) {
+function renderPanel(cardId: string | null = "336914") {
   render(
     <IdCardPanel
       s={{
@@ -146,7 +143,6 @@ function renderPanel(
         card_id: cardId,
         centre_id: "centre-1",
         photo_url: null,
-        status,
       }}
       name="Jane Smith"
     />,
@@ -530,7 +526,7 @@ describe("IdCardPanel single-card steps", () => {
     ["DRAFT", ["Mark printed", "Revoke card"]],
     ["PRINTED", ["Given to sevadar", "Revoke card"]],
     ["ACTIVE", ["Revoke card"]],
-    ["DAMAGED", ["Revoke card"]],
+    ["DAMAGED", ["Mark printed", "Revoke card"]],
     ["REVOKED", []],
     ["LOST", []],
   ] as const)("offers the steps for a %s card", (status, expected) => {
@@ -543,7 +539,7 @@ describe("IdCardPanel single-card steps", () => {
     permissions = new Set(["id_cards.read", "id_cards.revoke"]);
     setData([card({ status: "DRAFT" })]);
     renderPanel();
-    expect(stepButtons()).toEqual(["Revoke card"]);
+    expect(stepButtons()).toEqual([]);
     cleanup();
 
     permissions = new Set(["id_cards.read", "id_cards.write"]);
@@ -559,10 +555,13 @@ describe("IdCardPanel single-card steps", () => {
     expect(stepButtons()).toEqual([]);
   });
 
-  it("greys Mark printed for a sevadar who is not Active and calls nothing", async () => {
+  it("greys Mark printed with the server's reason and calls nothing", async () => {
     const user = userEvent.setup({ delay: null });
-    setData([card({ status: "DRAFT" })]);
-    renderPanel("336914", "On Break");
+    setData(
+      [card({ status: "DRAFT" })],
+      history({ mark_printed_blocked_reason: NOT_ACTIVE }),
+    );
+    renderPanel();
 
     const mark = screen.getByRole("button", { name: "Mark printed" });
     expect(mark).toHaveAttribute("aria-disabled", "true");
@@ -574,6 +573,29 @@ describe("IdCardPanel single-card steps", () => {
     expect(
       screen.getByRole("button", { name: "Revoke card" }),
     ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("leaves Mark printed to the server when it sends no reason", () => {
+    setData([card({ status: "DRAFT" })], history());
+    renderPanel();
+    expect(
+      screen.getByRole("button", { name: "Mark printed" }),
+    ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("asks the reprint reason when an old Damaged card is marked printed", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([
+      card({ status: "DAMAGED", printed_before: true, download_format: "PDF" }),
+    ]);
+    renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "Mark printed" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        "Why is 1 card printed again?",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("marks the card printed through the dialog", async () => {

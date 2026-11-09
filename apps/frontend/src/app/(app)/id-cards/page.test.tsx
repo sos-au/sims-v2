@@ -371,6 +371,22 @@ describe("ID Cards screen", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers Revoke card only with both revoke and write access", () => {
+    permissions.add("id_cards.revoke");
+    permissions.delete("id_cards.write");
+    renderPage();
+    expect(
+      bar().queryByRole("button", { name: "Revoke card" }),
+    ).not.toBeInTheDocument();
+    cleanup();
+
+    permissions.add("id_cards.write");
+    renderPage();
+    expect(
+      bar().getByRole("button", { name: "Revoke card" }),
+    ).toBeInTheDocument();
+  });
+
   it("hides the bulk actions without their permissions", () => {
     permissions.delete("id_cards.write");
     renderPage();

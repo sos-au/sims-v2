@@ -1,50 +1,32 @@
 "use client";
 
 import * as React from "react";
-import type { IdCardRead, SevadarDetail } from "@/lib/api-types";
+import type { IdCardRead } from "@/lib/api-types";
 import { LIVE_ID_CARD_STATUSES } from "@/lib/id-card-labels";
 import { BulkTransitionDialog, type BulkKind } from "./bulk-transition-dialog";
 import { GuardedActions, type GuardedAction } from "./guarded-actions";
 import { MarkPrintedDialog } from "./mark-printed-dialog";
 
 type Step = "PRINTED" | BulkKind;
-type SevadarStatus = SevadarDetail["status"];
 
 export const REVOKE_EXPLANATION =
   "Revoking turns off this card's QR code at check-in. The sevadar keeps the same card ID. You can reinstate the card or issue a new card later.";
 
 const GROUP = "Change status";
-
-/**
- * The server refuses Mark printed for a sevadar who is not Active. The card
- * rows carry no reason for it, so the screen repeats the server's own words.
- */
-export function markPrintedBlockedReason(
-  card: Pick<
-    IdCardRead,
-    "sevadar_first_name" | "sevadar_last_name" | "card_id"
-  >,
-  sevadarStatus: SevadarStatus | null | undefined,
-): string | null {
-  if (!sevadarStatus || sevadarStatus === "Active") return null;
-  const name =
-    [card.sevadar_first_name, card.sevadar_last_name]
-      .map((part) => (part ?? "").trim())
-      .filter(Boolean)
-      .join(" ") || "This sevadar";
-  const label = card.card_id
-    ? `${name} (card ${card.card_id})`
-    : `${name} (no card ID yet)`;
-  return `Mark printed cannot be completed because ${label} is not Active. Change ${name}'s status to Active on the profile, then try again.`;
-}
+// The server sets these to Printed; a later status keeps its own on a reprint.
+const MARK_PRINTED_FROM: readonly IdCardRead["status"][] = ["DRAFT", "DAMAGED"];
 
 function stepActions(
   card: IdCardRead,
   rights: { canWrite: boolean; canRevoke: boolean },
-  markBlocked: string | null,
+  markBlocked: string | null | undefined,
   open: (step: Step) => void,
 ): GuardedAction[] {
-  const step = (key: Step, label: string, blocked: string | null = null) => ({
+  const step = (
+    key: Step,
+    label: string,
+    blocked: string | null | undefined = null,
+  ) => ({
     key,
     label,
     group: GROUP,
@@ -52,13 +34,15 @@ function stepActions(
     onAction: () => open(key),
   });
   const actions: GuardedAction[] = [];
-  if (rights.canWrite && card.status === "DRAFT") {
+  if (rights.canWrite && MARK_PRINTED_FROM.includes(card.status)) {
     actions.push(step("PRINTED", "Mark printed", markBlocked));
   }
   if (rights.canWrite && card.status === "PRINTED") {
     actions.push(step("ACTIVE", "Given to sevadar"));
   }
-  if (rights.canRevoke && LIVE_ID_CARD_STATUSES.includes(card.status)) {
+  // The status route needs write access as well as revoke access.
+  const canRevoke = rights.canRevoke && rights.canWrite;
+  if (canRevoke && LIVE_ID_CARD_STATUSES.includes(card.status)) {
     actions.push(step("REVOKED", "Revoke card"));
   }
   return actions;
@@ -69,19 +53,19 @@ export function CardSteps({
   card,
   canWrite,
   canRevoke,
-  sevadarStatus,
+  markPrintedBlocked,
 }: {
   card: IdCardRead;
   canWrite: boolean;
   canRevoke: boolean;
-  sevadarStatus: SevadarStatus | null | undefined;
+  /** The server's reason Mark printed is refused now, from the card history. */
+  markPrintedBlocked: string | null | undefined;
 }) {
   const [open, setOpen] = React.useState<Step | null>(null);
-  const markBlocked = markPrintedBlockedReason(card, sevadarStatus);
   const actions = stepActions(
     card,
     { canWrite, canRevoke },
-    markBlocked,
+    markPrintedBlocked,
     setOpen,
   );
   if (actions.length === 0) return null;

@@ -155,7 +155,10 @@ export default function IdCardsPage() {
         canPdf={canInCentre("id_cards.print.pdf", centreId)}
         canBadgy={canInCentre("id_cards.print.badgy", centreId)}
         canMark={canInCentre("id_cards.write", centreId)}
-        canRevoke={canInCentre("id_cards.revoke", centreId)}
+        canRevoke={
+          canInCentre("id_cards.revoke", centreId) &&
+          canInCentre("id_cards.write", centreId)
+        }
         onOpen={setDialog}
       />
 
