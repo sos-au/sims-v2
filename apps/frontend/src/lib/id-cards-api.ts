@@ -157,29 +157,6 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
   });
 }
 
-export function useTransitionIdCard(cardId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: IdCardTransition) => {
-      const { data } = await api.post<IdCardDetail>(
-        `/api/v1/id-cards/${cardId}/transition`,
-        body,
-      );
-      return data;
-    },
-    onSuccess: async (data) => {
-      await qc.invalidateQueries({
-        queryKey: queryKeys.idCards.all,
-        refetchType: "all",
-      });
-      void qc.invalidateQueries({
-        queryKey: queryKeys.idCards.history(data.sevadar_id),
-      });
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
-    },
-  });
-}
-
 export function useBulkTransitionIdCards() {
   const qc = useQueryClient();
   return useMutation({
@@ -192,17 +169,12 @@ export function useBulkTransitionIdCards() {
     },
     onSuccess: async (data) => {
       const items = data?.items ?? [];
-      // The entry page reads its own keys, which do not start with "id-cards".
-      for (const card of items) {
-        qc.setQueryData(queryKeys.idCards.detail(card.id), card);
-      }
       const sevadarIds = new Set(items.map((card) => card.sevadar_id));
       await Promise.all([
         qc.invalidateQueries({
           queryKey: queryKeys.idCards.all,
           refetchType: "all",
         }),
-        qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll }),
         qc.invalidateQueries({ queryKey: queryKeys.idCards.qrImageAll }),
         qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll }),
         ...[...sevadarIds].map((id) =>
@@ -386,14 +358,11 @@ function useCardLifecycle(cardId: string, action: "reinstate" | "issue-new") {
       return data;
     },
     onSuccess: async (data) => {
-      // issue-new returns the new card, so the old card is only refetched.
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
       await Promise.all([
         qc.invalidateQueries({
           queryKey: queryKeys.idCards.all,
           refetchType: "all",
         }),
-        qc.invalidateQueries({ queryKey: queryKeys.idCards.detail(cardId) }),
         qc.invalidateQueries({
           queryKey: queryKeys.idCards.history(data.sevadar_id),
         }),

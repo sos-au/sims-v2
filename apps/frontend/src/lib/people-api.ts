@@ -39,7 +39,6 @@ function invalidateCardCaches(qc: QueryClient, sevadarId: string) {
   qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
   qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
   qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-  qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll });
   qc.invalidateQueries({ queryKey: queryKeys.idCards.history(sevadarId) });
 }
 
@@ -58,7 +57,6 @@ function invalidateSevadarPhotoCaches(
   qc.invalidateQueries({ queryKey: queryKeys.rotation.all });
   qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
   qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-  qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll });
 }
 
 function mergeSevadarPhotoResponse(

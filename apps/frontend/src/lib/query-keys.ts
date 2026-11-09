@@ -143,10 +143,8 @@ export const queryKeys = {
     historyAll: ["id-card-history"] as const,
     history: (sevadarId: string | null) =>
       ["id-card-history", sevadarId] as const,
-    detail: (cardId: string | null) => ["id-card", cardId] as const,
     qrImage: (cardId: string | null) => ["id-card-qr-image", cardId] as const,
     qrImageAll: ["id-card-qr-image"] as const,
-    detailAll: ["id-card"] as const,
   },
 
   attendance: {

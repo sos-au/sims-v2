@@ -12,7 +12,6 @@ import {
   useIssueNewCard,
   useBulkTransitionIdCards,
   useReinstateCard,
-  useTransitionIdCard,
 } from "@/lib/id-cards-api";
 import { useResetQrCode, useUndoQrReset } from "@/lib/people-api";
 import { queryKeys } from "@/lib/query-keys";
@@ -98,39 +97,6 @@ describe("useIdCards status filter", () => {
   });
 });
 
-describe("useTransitionIdCard", () => {
-  it("invalidates the sevadar's card history", async () => {
-    post.mockResolvedValue({ data: { id: "card-1", sevadar_id: "sev-1" } });
-    const { result, invalidatedKeys } = setup(() =>
-      useTransitionIdCard("card-1"),
-    );
-
-    await result.current.mutateAsync({ to_status: "ACTIVE" });
-
-    expect(invalidatedKeys()).toContainEqual(
-      queryKeys.idCards.history("sev-1"),
-    );
-  });
-
-  it("passes print_format and reprint reasons through unchanged", async () => {
-    post.mockResolvedValue({ data: { id: "card-1", sevadar_id: "sev-1" } });
-    const { result } = setup(() => useTransitionIdCard("card-1"));
-    const body = {
-      to_status: "PRINTED" as const,
-      print_format: "PDF" as const,
-      reprint_reason_code: "DAMAGED" as const,
-      reprint_reason: "Torn corner",
-    };
-
-    await result.current.mutateAsync(body);
-
-    expect(post).toHaveBeenCalledWith(
-      "/api/v1/id-cards/card-1/transition",
-      body,
-    );
-  });
-});
-
 describe("useBulkTransitionIdCards", () => {
   it("invalidates every card history", async () => {
     post.mockResolvedValue({ data: {} });
@@ -160,7 +126,6 @@ describe.each([
     });
     const keys = invalidatedKeys();
     expect(keys).toContainEqual(queryKeys.idCards.all);
-    expect(keys).toContainEqual(queryKeys.idCards.detail("card-1"));
     expect(keys).toContainEqual(queryKeys.idCards.history("sev-1"));
     expect(keys).toContainEqual(queryKeys.sevadar("sev-1"));
   });
@@ -174,25 +139,6 @@ describe.each([
     await expect(
       result.current.mutateAsync({ reason: "x" }),
     ).rejects.toMatchObject({ response: { data: { detail } } });
-  });
-});
-
-describe("useIssueNewCard cache", () => {
-  it("stores the new card under its own id and leaves the old card alone", async () => {
-    post.mockResolvedValue({ data: { id: "card-new", sevadar_id: "sev-1" } });
-    const { result, client } = setup(() => useIssueNewCard("card-old"));
-    const oldCard = { id: "card-old", sevadar_id: "sev-1" };
-    client.setQueryData(queryKeys.idCards.detail("card-old"), oldCard);
-
-    await result.current.mutateAsync({ reason: "Card lost" });
-
-    expect(client.getQueryData(queryKeys.idCards.detail("card-new"))).toEqual({
-      id: "card-new",
-      sevadar_id: "sev-1",
-    });
-    expect(client.getQueryData(queryKeys.idCards.detail("card-old"))).toEqual(
-      oldCard,
-    );
   });
 });
 
@@ -212,7 +158,6 @@ describe("useResetQrCode", () => {
     );
     const keys = invalidatedKeys();
     expect(keys).toContainEqual(queryKeys.idCards.all);
-    expect(keys).toContainEqual(queryKeys.idCards.detailAll);
     expect(keys).toContainEqual(queryKeys.idCards.history("sev-1"));
     expect(keys).toContainEqual(queryKeys.sevadar("sev-1"));
   });
@@ -242,7 +187,6 @@ describe("useUndoQrReset", () => {
     });
     const keys = invalidatedKeys();
     expect(keys).toContainEqual(queryKeys.idCards.all);
-    expect(keys).toContainEqual(queryKeys.idCards.detailAll);
     expect(keys).toContainEqual(queryKeys.idCards.history("sev-1"));
     expect(keys).toContainEqual(queryKeys.sevadar("sev-1"));
   });
@@ -258,19 +202,14 @@ describe("useUndoQrReset", () => {
   });
 });
 
-describe("card caches after a change on the entry page", () => {
-  it("shows the new state of the card, its QR and the profile after a bulk change", async () => {
+describe("card caches after a status change", () => {
+  it("refreshes the card's QR and the profile after a bulk change", async () => {
     post.mockResolvedValue({
       data: {
         items: [{ id: "card-1", sevadar_id: "sev-1", status: "PRINTED" }],
       },
     });
     const { result, client } = setup(() => useBulkTransitionIdCards());
-    client.setQueryData(queryKeys.idCards.detail("card-1"), {
-      id: "card-1",
-      sevadar_id: "sev-1",
-      status: "DRAFT",
-    });
     client.setQueryData(queryKeys.idCards.qrImage("card-1"), "old image");
     client.setQueryData(queryKeys.sevadar("sev-1"), { id: "sev-1" });
 
@@ -280,13 +219,7 @@ describe("card caches after a change on the entry page", () => {
       print_format: "PDF",
     });
 
-    expect(client.getQueryData(queryKeys.idCards.detail("card-1"))).toEqual({
-      id: "card-1",
-      sevadar_id: "sev-1",
-      status: "PRINTED",
-    });
     for (const key of [
-      queryKeys.idCards.detail("card-1"),
       queryKeys.idCards.qrImage("card-1"),
       queryKeys.sevadar("sev-1"),
     ]) {
