@@ -671,3 +671,36 @@ def test_mark_printed_refuses_member_who_is_not_active(authz_client, session: Se
         "Change Left Member's status to Active on the profile, then try again."
     )
     assert _print_events(session, card.id) == []
+
+
+def test_bulk_with_one_card_reads_as_a_single_refusal(authz_client, session: Session) -> None:
+    centre = _signed_in(authz_client, session, "PRS")
+    _, paused = make_sevadar_with_card(
+        session,
+        centre,
+        first_name="Paused",
+        last_name="Single",
+        simsv1_sevadar_id=5311,
+        status=SevadarStatus.ON_BREAK,
+    )
+    _, draft = make_sevadar_with_card(
+        session, centre, first_name="Draft", last_name="Single", simsv1_sevadar_id=5312
+    )
+
+    mark = _bulk_mark(authz_client, [paused.id], print_format="PDF")
+    given = authz_client.post(
+        f"{API}/bulk-transition",
+        json={"card_ids": [draft.id], "to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
+    )
+
+    assert mark.status_code == 409, mark.text
+    assert mark.json()["detail"] == (
+        f"Mark printed cannot be completed because {_label(session, paused)} is not Active. "
+        "Change Paused Single's status to Active on the profile, then try again."
+    )
+    assert given.status_code == 409, given.text
+    assert given.json()["detail"] == (
+        f"Given to sevadar cannot be completed because {_their_card(session, draft)} is "
+        "Not printed, and a card must be Printed before it is handed over. "
+        "Mark the card printed first, then try again."
+    )

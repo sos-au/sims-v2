@@ -893,6 +893,9 @@ def _check_bulk(
     action = action_for_status(body.to_status)
     cards = _lock_selected_cards(db, card_ids, action=action)
     problems = _bulk_problems(db, cards, body)
+    if problems and len(card_ids) == 1:
+        problem = problems[0]
+        raise HTTPException(status_code=problem.status_code, detail=problem.single_text(action))
     if problems:
         code = (
             status.HTTP_409_CONFLICT
