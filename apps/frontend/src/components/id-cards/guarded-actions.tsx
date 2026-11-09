@@ -15,6 +15,8 @@ export type GuardedAction = {
   busy?: boolean;
   /** Visible group label; actions with the same label sit together. */
   group?: string;
+  /** A destructive action gets a quiet danger outline. */
+  tone?: "danger";
   onAction: () => void;
 };
 
@@ -94,7 +96,7 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
       <button
         key={action.key}
         type="button"
-        className="btn btn-ghost btn-sm"
+        className={`btn btn-ghost btn-sm${action.tone === "danger" ? " btn-quiet-danger" : ""}`}
         aria-disabled={isBlocked ? "true" : undefined}
         aria-busy={action.busy ? "true" : undefined}
         aria-describedby={shown ? reasonId(action.key) : undefined}

@@ -178,6 +178,9 @@ describe("ID Cards screen", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["Mark printed", "Given to sevadar", "Revoke card"]);
+    expect(
+      within(change).getByRole("button", { name: "Revoke card" }),
+    ).toHaveClass("btn-quiet-danger");
     const selectionGroup = bar().getByRole("group", { name: "Selection" });
     expect(
       within(selectionGroup)

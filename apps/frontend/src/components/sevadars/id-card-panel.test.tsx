@@ -1032,6 +1032,17 @@ describe("IdCardPanel finish", () => {
     expect(headings(columns[1])).toEqual(["Card history"]);
   });
 
+  it("marks Revoke card with a quiet danger outline", () => {
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+    expect(screen.getByRole("button", { name: "Revoke card" })).toHaveClass(
+      "btn-quiet-danger",
+    );
+    expect(screen.getByRole("button", { name: "Add comment" })).not.toHaveClass(
+      "btn-quiet-danger",
+    );
+  });
+
   it("offers no Show QR code for a card that is not printed", () => {
     setData([card({ status: "DRAFT" })]);
     renderPanel();

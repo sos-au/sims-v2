@@ -58,3 +58,35 @@ describe("GuardedActions layout", () => {
     expect(more).not.toContainElement(a);
   });
 });
+
+describe("GuardedActions tone", () => {
+  it("gives a danger action a quiet danger outline", () => {
+    render(
+      <GuardedActions
+        actions={[
+          {
+            key: "keep",
+            label: "Keep",
+            blockedReason: null,
+            onAction: () => {},
+          },
+          {
+            key: "end",
+            label: "End",
+            tone: "danger",
+            blockedReason: null,
+            onAction: () => {},
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "End" })).toHaveClass(
+      "btn",
+      "btn-ghost",
+      "btn-quiet-danger",
+    );
+    expect(screen.getByRole("button", { name: "Keep" })).not.toHaveClass(
+      "btn-quiet-danger",
+    );
+  });
+});

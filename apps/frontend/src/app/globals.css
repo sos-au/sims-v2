@@ -3452,6 +3452,16 @@ h2.sec,
   flex-wrap: wrap;
   gap: 8px;
 }
+/* A destructive action reads apart from its quiet neighbours. */
+.btn.btn-quiet-danger {
+  border-color: color-mix(in oklch, var(--danger) 45%, var(--line-strong));
+  color: color-mix(in oklch, var(--danger) 80%, var(--ink));
+}
+.btn.btn-quiet-danger:not([aria-disabled="true"]):hover {
+  border-color: color-mix(in oklch, var(--danger) 70%, var(--line-strong));
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 85%, var(--ink));
+}
 .id-card-flag {
   display: grid;
   gap: 4px;

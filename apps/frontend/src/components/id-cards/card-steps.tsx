@@ -25,10 +25,11 @@ function stepActions(
     key: Step,
     label: string,
     blocked: string | null | undefined = null,
-  ) => ({
+  ): GuardedAction => ({
     key,
     label,
     blockedReason: blocked,
+    tone: key === "REVOKED" ? "danger" : undefined,
     onAction: () => open(key),
   });
   const actions: GuardedAction[] = [];

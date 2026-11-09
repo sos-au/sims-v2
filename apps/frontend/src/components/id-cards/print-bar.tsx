@@ -92,6 +92,7 @@ export function PrintBar({
       key,
       label,
       group: "Change status",
+      tone: key === "revoke" ? "danger" : undefined,
       blockedReason: blockedFor(task, count, false),
       onAction: () => onOpen(key),
     };
