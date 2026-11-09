@@ -9,6 +9,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, and_, func, not_, text, union_all
 from sqlmodel import Session, col, select
 
+from app.core.time import as_utc
 from app.models.attendance import SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
@@ -201,6 +202,9 @@ def _last_used_at(db: Session, code: str | None, sevadar_id: str) -> datetime | 
     check_ins = select(func.max(used_at).label("used_at")).where(
         SevadarAttendance.sevadar_id == sevadar_id,
         SevadarAttendance.card_reference == code,
+        col(SevadarAttendance.deleted_at).is_(None),
+        col(SevadarAttendance.void_reason).is_(None),
+        col(SevadarAttendance.superseded_by_id).is_(None),
     )
     check_outs = select(func.max(col(AuditLog.created_at)).label("used_at")).where(
         AuditLog.entity_type == "qr_credential",
@@ -209,7 +213,7 @@ def _last_used_at(db: Session, code: str | None, sevadar_id: str) -> datetime | 
     )
     uses = union_all(check_ins, check_outs).subquery()
     latest: datetime | None = db.exec(select(func.max(uses.c.used_at))).one()
-    return latest
+    return as_utc(latest) if latest is not None else None
 
 
 def card_history(db: Session, sevadar_id: str) -> CardHistoryRead:

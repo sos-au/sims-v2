@@ -224,3 +224,32 @@ def test_mark_printed_blocked_reason_names_an_inactive_member_or_sevadar(
     session.add_all([sevadar, sangat])
     session.commit()
     assert _history_body(authz_client, sevadar)["mark_printed_blocked_reason"] == expected
+
+
+def test_voided_or_deleted_check_in_is_not_counted(authz_client, session: Session) -> None:
+    centre_id, sevadar, token = _setup(authz_client, session, "LU10")
+    assert _scan(authz_client, "check-in", centre_id, token).status_code == 201
+    row = session.exec(
+        select(SevadarAttendance).where(SevadarAttendance.sevadar_id == sevadar.id)
+    ).one()
+
+    row.void_reason = "Scanned the wrong card"
+    session.add(row)
+    session.commit()
+    assert _last_used(authz_client, sevadar) is None
+
+    row.void_reason = None
+    row.deleted_at = utc_now()
+    session.add(row)
+    session.commit()
+    assert _last_used(authz_client, sevadar) is None
+
+
+def test_last_used_carries_the_utc_zone(authz_client, session: Session) -> None:
+    centre_id, sevadar, token = _setup(authz_client, session, "LU11")
+    assert _scan(authz_client, "check-in", centre_id, token).status_code == 201
+
+    value = _history_body(authz_client, sevadar)["last_used_at"]
+
+    assert isinstance(value, str)
+    assert value.endswith(("Z", "+00:00")), value
