@@ -4374,6 +4374,18 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * CardFaceRead
+         * @description What the paper card prints, so the profile draws the same card.
+         */
+        CardFaceRead: {
+            /** Centre Name */
+            centre_name: string;
+            /** Return Address */
+            return_address: string[];
+            /** Sos Label */
+            sos_label: string;
+        };
         /** CardHistoryCounts */
         CardHistoryCounts: {
             /**
@@ -4430,9 +4442,12 @@ export interface components {
         };
         /** CardHistoryRead */
         CardHistoryRead: {
+            card_face: components["schemas"]["CardFaceRead"];
             counts: components["schemas"]["CardHistoryCounts"];
             /** Items */
             items: components["schemas"]["CardHistoryItem"][];
+            /** Last Used At */
+            last_used_at?: string | null;
             /** Reset Qr Blocked Reason */
             reset_qr_blocked_reason?: string | null;
             /** Time Zone */

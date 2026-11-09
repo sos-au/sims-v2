@@ -1993,6 +1993,33 @@
         "title": "CallerRef",
         "type": "object"
       },
+      "CardFaceRead": {
+        "description": "What the paper card prints, so the profile draws the same card.",
+        "properties": {
+          "centre_name": {
+            "title": "Centre Name",
+            "type": "string"
+          },
+          "return_address": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Return Address",
+            "type": "array"
+          },
+          "sos_label": {
+            "title": "Sos Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sos_label",
+          "centre_name",
+          "return_address"
+        ],
+        "title": "CardFaceRead",
+        "type": "object"
+      },
       "CardHistoryCounts": {
         "properties": {
           "new_card_issued": {
@@ -2109,6 +2136,9 @@
       },
       "CardHistoryRead": {
         "properties": {
+          "card_face": {
+            "$ref": "#/components/schemas/CardFaceRead"
+          },
           "counts": {
             "$ref": "#/components/schemas/CardHistoryCounts"
           },
@@ -2118,6 +2148,18 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
           },
           "reset_qr_blocked_reason": {
             "anyOf": [
@@ -2149,7 +2191,8 @@
         "required": [
           "time_zone",
           "counts",
-          "items"
+          "items",
+          "card_face"
         ],
         "title": "CardHistoryRead",
         "type": "object"
