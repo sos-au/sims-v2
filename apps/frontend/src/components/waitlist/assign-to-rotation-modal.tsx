@@ -29,6 +29,9 @@ const ROLE_OPTIONS = [
   { value: "CHAIRMAN", label: "Chairman" },
   { value: "REPRESENTATIVE", label: "Representative" },
   { value: "THIRD_INCHARGE", label: "Third Incharge" },
+  { value: "SECONDARY", label: "Secondary" },
+  { value: "SECONDARY_BEFORE", label: "Secondary (Before)" },
+  { value: "SECONDARY_AFTER", label: "Secondary (After)" },
 ];
 
 export function AssignToRotationModal({

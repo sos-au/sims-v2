@@ -44,6 +44,9 @@ SevaRoleFilter = Literal[
     "CHAIRMAN",
     "REPRESENTATIVE",
     "THIRD_INCHARGE",
+    "SECONDARY",
+    "SECONDARY_BEFORE",
+    "SECONDARY_AFTER",
 ]
 
 

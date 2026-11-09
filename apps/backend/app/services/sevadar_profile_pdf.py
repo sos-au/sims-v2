@@ -43,6 +43,9 @@ ROLE_LABEL: dict[str, str] = {
     "CHAIRMAN": "Chairman",
     "REPRESENTATIVE": "Representative",
     "THIRD_INCHARGE": "Third Incharge",
+    "SECONDARY": "Secondary",
+    "SECONDARY_BEFORE": "Secondary (Before)",
+    "SECONDARY_AFTER": "Secondary (After)",
 }
 
 STATE_LABEL: dict[str, str] = {

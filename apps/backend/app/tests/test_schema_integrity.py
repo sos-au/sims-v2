@@ -70,6 +70,9 @@ def test_live_domain_values_match_approved_contract() -> None:
         "CHAIRMAN",
         "REPRESENTATIVE",
         "THIRD_INCHARGE",
+        "SECONDARY",
+        "SECONDARY_BEFORE",
+        "SECONDARY_AFTER",
     }
     assert {value.value for value in SangatStatus} == {
         "ACTIVE",
