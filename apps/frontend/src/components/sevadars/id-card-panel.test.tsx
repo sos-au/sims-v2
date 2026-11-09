@@ -396,8 +396,11 @@ describe("IdCardPanel edge cases", () => {
     expect(screen.getAllByText("Revoked").length).toBeGreaterThan(0);
     expect(screen.queryByText("Cancelled")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open register entry" }),
+      screen.getByRole("link", { name: "View card details" }),
     ).toHaveAttribute("href", "/id-cards/row-1");
+    expect(
+      screen.getByRole("link", { name: "Go to ID Cards" }),
+    ).toHaveAttribute("href", "/id-cards");
   });
 
   it("hides card actions when the role allows them only at another centre", () => {

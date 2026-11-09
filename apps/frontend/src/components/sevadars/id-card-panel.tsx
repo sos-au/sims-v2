@@ -211,11 +211,11 @@ function CardLinks({ current }: { current: IdCardRead | null }) {
     <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}>
       {current && (
         <Link className="btn btn-ghost btn-sm" href={`/id-cards/${current.id}`}>
-          Open register entry
+          View card details
         </Link>
       )}
       <Link className="btn btn-ghost btn-sm" href="/id-cards">
-        All ID cards
+        Go to ID Cards
       </Link>
     </div>
   );
