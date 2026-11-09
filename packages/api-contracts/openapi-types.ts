@@ -4448,6 +4448,8 @@ export interface components {
             items: components["schemas"]["CardHistoryItem"][];
             /** Last Used At */
             last_used_at?: string | null;
+            /** Mark Printed Blocked Reason */
+            mark_printed_blocked_reason?: string | null;
             /** Reset Qr Blocked Reason */
             reset_qr_blocked_reason?: string | null;
             /** Time Zone */

@@ -2161,6 +2161,17 @@
             ],
             "title": "Last Used At"
           },
+          "mark_printed_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Printed Blocked Reason"
+          },
           "reset_qr_blocked_reason": {
             "anyOf": [
               {
