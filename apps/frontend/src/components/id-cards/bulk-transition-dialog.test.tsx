@@ -50,22 +50,16 @@ afterEach(() => {
 });
 
 describe("BulkTransitionDialog", () => {
-  it("needs a reason for Given to sevadar and sends SELF handover", async () => {
+  it("sends Given to sevadar with a SELF handover and no reason", async () => {
     const user = userEvent.setup({ delay: null });
     mutate.mockResolvedValue({});
     const onDone = open("ACTIVE");
-    await user.click(screen.getByRole("button", { name: "Given to sevadar" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Given to sevadar cannot be completed because the reason is empty. Type the reason, then try again.",
-    );
-    expect(mutate).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText("Reason"), "Collected at the desk");
+    expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Given to sevadar" }));
     await waitFor(() =>
       expect(mutate).toHaveBeenCalledWith({
         card_ids: ["1", "2"],
         to_status: "ACTIVE",
-        reason: "Collected at the desk",
         handover: { handed_to: "SELF", handover_details: null },
       }),
     );
@@ -79,7 +73,6 @@ describe("BulkTransitionDialog", () => {
     const user = userEvent.setup({ delay: null });
     mutate.mockResolvedValue({});
     open("ACTIVE");
-    await user.type(screen.getByLabelText("Reason"), "Desk handover");
     await user.click(screen.getByRole("radio", { name: "Someone else" }));
     await user.click(screen.getByRole("button", { name: "Given to sevadar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -93,7 +86,6 @@ describe("BulkTransitionDialog", () => {
       expect(mutate).toHaveBeenCalledWith({
         card_ids: ["1", "2"],
         to_status: "ACTIVE",
-        reason: "Desk handover",
         handover: { handed_to: "OTHER", handover_details: "Her husband" },
       }),
     );

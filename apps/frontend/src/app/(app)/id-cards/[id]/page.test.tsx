@@ -191,19 +191,18 @@ describe("card entry page", () => {
     expect(within(dialog).queryByText(/no recorded download/)).toBeNull();
   });
 
-  it("gives a printed card to the sevadar with a handover and a reason", async () => {
+  it("gives a printed card to the sevadar with a handover and no reason", async () => {
     const user = userEvent.setup();
     show(detail({ status: "PRINTED" }));
     await user.click(screen.getByRole("button", { name: "Given to sevadar" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByRole("textbox"), "Collected at desk");
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
     await user.click(
       within(dialog).getByRole("button", { name: "Given to sevadar" }),
     );
     expect(bulkMutate).toHaveBeenCalledWith({
       card_ids: ["row-1"],
       to_status: "ACTIVE",
-      reason: "Collected at desk",
       handover: { handed_to: "SELF", handover_details: null },
     });
     expect(success).toHaveBeenCalledWith(

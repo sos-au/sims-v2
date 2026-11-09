@@ -74,15 +74,14 @@ function requestFor(
 ): IdCardBulkTransition | string {
   const task = TEXT[kind].task;
   const reason = answers.reason.trim();
-  if (!reason) {
+  if (kind === "REVOKED" && !reason) {
     return `${task} cannot be completed because the reason is empty. Type the reason, then try again.`;
   }
   const body: IdCardBulkTransition = {
     card_ids: cards.map((card) => card.id),
     to_status: kind,
-    reason,
   };
-  if (kind === "REVOKED") return body;
+  if (kind === "REVOKED") return { ...body, reason };
   const details = answers.details.trim();
   if (answers.handedTo === "OTHER" && !details) {
     return `${task} cannot be completed because who collected the card is empty. Type who collected the card, then try again.`;
@@ -187,12 +186,14 @@ function BulkForm({
           />
         </div>
       )}
-      <ReasonField
-        id={`${baseId}-reason`}
-        value={answers.reason}
-        onChange={(reason) => change({ reason })}
-        disabled={submitting}
-      />
+      {kind === "REVOKED" && (
+        <ReasonField
+          id={`${baseId}-reason`}
+          value={answers.reason}
+          onChange={(reason) => change({ reason })}
+          disabled={submitting}
+        />
+      )}
       {message && <InlineFeedback variant="error" description={message} />}
       <DialogFooter>
         <Button
