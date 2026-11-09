@@ -3452,6 +3452,11 @@ h2.sec,
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Controls on the ID screens keep the 13px floor. */
+.guarded-actions .btn-sm,
+.id-card-links .btn-sm {
+  font-size: 13px;
+}
 /* A destructive action reads apart from its quiet neighbours. */
 .btn.btn-quiet-danger {
   border-color: color-mix(in oklch, var(--danger) 45%, var(--line-strong));
