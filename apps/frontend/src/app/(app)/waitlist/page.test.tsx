@@ -140,7 +140,16 @@ describe("Waitlist list", () => {
     renderWaitlist({ ...waitlistEntry, transport_mode: "PUBLIC" });
 
     expect(screen.getByText("Public transport")).toBeInTheDocument();
+    expect(screen.getByText("Public transport").closest("td")).toHaveClass(
+      "whitespace-nowrap",
+    );
     expect(screen.queryByText("PUBLIC")).not.toBeInTheDocument();
+  });
+
+  it("says 1 result, not 1 results", () => {
+    renderWaitlist();
+
+    expect(screen.getByText("1 result")).toBeInTheDocument();
   });
 
   it("keeps dates on one line and the table in its scroll area", () => {

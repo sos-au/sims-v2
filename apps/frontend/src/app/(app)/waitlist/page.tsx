@@ -350,7 +350,7 @@ export default function WaitlistPage() {
           Clear All
         </button>
         <span className="muted list-toolbar-results">
-          {total.toLocaleString()} results
+          {total === 1 ? "1 result" : `${total.toLocaleString()} results`}
         </span>
       </div>
 
@@ -573,7 +573,7 @@ export default function WaitlistPage() {
                       </span>
                     </td>
                     <td>
-                      <div className="row" style={{ gap: 10 }}>
+                      <div className="row" style={{ gap: 8 }}>
                         <Avatar
                           name={name}
                           size={30}
@@ -593,8 +593,16 @@ export default function WaitlistPage() {
                               {name}
                             </b>
                             <GenderTag g={w.gender} />
+                            {/* Wraps under a long cycle name rather than widening the table. */}
                             {w.allocation && (
-                              <Badge kind="indigo" style={{ fontSize: 10.5 }}>
+                              <Badge
+                                kind="indigo"
+                                style={{
+                                  fontSize: 10.5,
+                                  paddingInline: 8,
+                                  whiteSpace: "normal",
+                                }}
+                              >
                                 <span
                                   title={`${w.allocation.cycle_status} · ${w.allocation.cycle_name}`}
                                 >
@@ -643,7 +651,7 @@ export default function WaitlistPage() {
                         <Badge kind="gray">No</Badge>
                       )}
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       <span style={{ fontSize: 13 }}>
                         {w.transport_mode
                           ? (TRANSPORT_LABEL[w.transport_mode] ??
