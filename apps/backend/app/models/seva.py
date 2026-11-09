@@ -23,6 +23,10 @@ class SevaRole(str, Enum):
     CHAIRMAN = "CHAIRMAN"
     REPRESENTATIVE = "REPRESENTATIVE"
     THIRD_INCHARGE = "THIRD_INCHARGE"
+    # Tour secondary sevadar roles (legacy SECSEV / SECSEVB / SECSEVA).
+    SECONDARY = "SECONDARY"
+    SECONDARY_BEFORE = "SECONDARY_BEFORE"
+    SECONDARY_AFTER = "SECONDARY_AFTER"
 
 
 class SevaStatus(str, Enum):

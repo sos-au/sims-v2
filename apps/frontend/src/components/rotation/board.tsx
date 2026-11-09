@@ -184,6 +184,9 @@ const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "CHAIRMAN", label: "Chairman" },
   { value: "REPRESENTATIVE", label: "Representative" },
   { value: "THIRD_INCHARGE", label: "Third Incharge" },
+  { value: "SECONDARY", label: "Secondary" },
+  { value: "SECONDARY_BEFORE", label: "Secondary (Before)" },
+  { value: "SECONDARY_AFTER", label: "Secondary (After)" },
 ];
 
 // Seniority order keeps leadership at the top without changing rotation allocation.
@@ -200,6 +203,9 @@ const ROLE_RANK: Record<string, number> = {
   REPRESENTATIVE: 9,
   RELIEF_SEVADAR: 10,
   SEVADAR: 11,
+  SECONDARY: 12,
+  SECONDARY_BEFORE: 13,
+  SECONDARY_AFTER: 14,
 };
 const roleRank = (p: RotationProposal) =>
   ROLE_RANK[p.proposed_role ?? p.role ?? ""] ?? 4;

@@ -373,7 +373,18 @@ def map_seva_role(fv):
         "SEVADAR": SevaRole.SEVADAR,
         "HSEVADR": SevaRole.HEAD_SEVADAR,
         "2ND_INC": SevaRole.SECOND_INCHARGE,
+        "3rd_INC": SevaRole.THIRD_INCHARGE,
         "RELISVDR": SevaRole.RELIEF_SEVADAR,
+        "ASSI": SevaRole.ASSISTANT_SECRETARY,
+        "TREA": SevaRole.TREASURER,
+        "CONV": SevaRole.CONVENOR,
+        "SECR": SevaRole.SECRETARY,
+        "NATITRS": SevaRole.NATIONAL_TREASURER,
+        "CHAIR": SevaRole.CHAIRMAN,
+        "REPR": SevaRole.REPRESENTATIVE,
+        "SECSEV": SevaRole.SECONDARY,
+        "SECSEVB": SevaRole.SECONDARY_BEFORE,
+        "SECSEVA": SevaRole.SECONDARY_AFTER,
         "EXTCNTR": SevaRole.SEVADAR,
     }.get(fv, SevaRole.SEVADAR)
 
