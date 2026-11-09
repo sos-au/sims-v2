@@ -5192,7 +5192,7 @@ h2.sec,
   top: 0;
   bottom: 0;
   z-index: 3;
-  width: 18px;
+  width: 28px;
   content: "";
   opacity: 0;
   pointer-events: none;
@@ -5200,11 +5200,11 @@ h2.sec,
 }
 .scroll-cue::before {
   left: 0;
-  box-shadow: inset 14px 0 12px -12px oklch(0.3 0.02 262 / 0.24);
+  box-shadow: inset 20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
 }
 .scroll-cue::after {
   right: 0;
-  box-shadow: inset -14px 0 12px -12px oklch(0.3 0.02 262 / 0.24);
+  box-shadow: inset -20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
 }
 .scroll-cue[data-more-start]::before,
 .scroll-cue[data-more-end]::after {
