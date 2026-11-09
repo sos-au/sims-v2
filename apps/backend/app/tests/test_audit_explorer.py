@@ -766,7 +766,7 @@ def test_list_shows_plain_labels_and_references(session: Session, client) -> Non
     assert card_item["action_label"] == "Card status changed"
     assert card_item["entity_label"] == "ID card"
     assert card_item["class_label"] == "Change to records"
-    assert card_item["source_label"] == "Screen"
+    assert card_item["source_label"] == "SIMS app"
     assert card_item["field_label"] == "Status"
     assert card_item["old_display"] == "Not printed"
     assert card_item["new_display"] == "Lost"
@@ -792,7 +792,7 @@ def test_filter_options_carry_labels_and_codes(session: Session, client) -> None
     assert {"value": "id_card", "label": "ID card"} in body["entity_types"]
     assert {"value": "DOMAIN_CHANGE", "label": "Change to records"} in body["event_classes"]
     assert {"value": "id_card.revoke", "label": "Card revoked"} in body["actions"]
-    assert {"value": "API", "label": "Screen"} in body["sources"]
+    assert {"value": "API", "label": "SIMS app"} in body["sources"]
     labels = [option["label"] for option in body["actions"]]
     assert labels == sorted(labels)
     assert len(labels) == len(set(labels))
@@ -805,3 +805,91 @@ def test_filter_options_need_the_audit_permission(session: Session, client) -> N
     response = client.get(f"{API}/audit-log/filter-options", headers={"X-CSRF-Token": csrf})
 
     assert response.status_code == 403
+
+
+def test_search_matches_a_sevadar_name_and_the_screen_card_text(session: Session, client) -> None:
+    centre, sevadar, card = _card_audit_setup(session)
+    admin = _make_user(session, "audit.search.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="id_card.transition",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="status",
+        old_value="DRAFT",
+        new_value="PRINTED",
+    )
+    record_registered(
+        session,
+        action="sevadar.update",
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+    )
+    session.commit()
+    csrf = _login(client, admin.username)
+
+    def search(text: str, **extra: str) -> list[str]:
+        response = client.get(
+            f"{API}/audit-log",
+            params={"entity_reference": text, **extra},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 200, response.text
+        return [item["entity_type"] for item in response.json()["items"]]
+
+    assert sorted(search("jane smith")) == ["id_card", "sevadar"]
+    assert sorted(search("SMITH")) == ["id_card", "sevadar"]
+    assert search("jane", entity_type="id_card") == ["id_card"]
+    assert search(f"card {sevadar.card_id} · Jane Smith") == ["id_card"]
+    assert search("nobody here") == []
+
+
+def test_list_and_csv_name_internal_ids_in_values(session: Session, client) -> None:
+    centre, _, _ = _card_audit_setup(session)
+    admin = _make_user(session, "audit.ids.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    stray = "123e4567-e89b-12d3-a456-426614174000"
+    record_registered(
+        session,
+        action="centre.update",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="parent_centre_id",
+        new_value=centre.id,
+    )
+    record_registered(
+        session,
+        action="centre.update",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="note",
+        new_value=stray,
+    )
+    session.commit()
+    csrf = _login(client, admin.username)
+
+    response = client.get(
+        f"{API}/audit-log",
+        params={"action": "centre.update"},
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    shown = {i["field"]: i["new_display"] for i in response.json()["items"]}
+    assert shown == {"parent_centre_id": "Label Centre", "note": "Internal reference"}
+    assert centre.id not in response.text and stray not in response.text
+    exported = client.get(
+        f"{API}/audit-log/export",
+        params={"action": "centre.update", "format": "csv"},
+        headers={"X-CSRF-Token": csrf},
+    ).text
+    assert "Label Centre" in exported and "Internal reference" in exported
+    assert stray not in exported

@@ -53,7 +53,7 @@ def test_every_event_class_and_source_has_a_plain_label() -> None:
     }
     assert {s.value: source_label(s.value) for s in AuditSource} == {
         "UNKNOWN": "Not recorded",
-        "API": "Screen",
+        "API": "SIMS app",
         "IMPORT": "Import",
         "SYSTEM": "System",
         "MIGRATION": "Data migration",
@@ -106,14 +106,16 @@ def test_display_values_are_plain_words() -> None:
 
     assert show("id_card", "status", "DRAFT") == "Not printed"
     assert show("id_card", "status", "DAMAGED_RETURNED") == "Card damaged and returned"
-    assert show("sevadar", "status", "ACTIVE") == "Active"
+    assert show("sevadar", "status", "ACTIVE") == "ACTIVE"
     assert show("id_card", "handed_over_to", "SELF") == "The sevadar"
-    assert show("id_card", "handed_over_to", "OTHER") == "Another person"
+    assert show("id_card", "handed_over_to", "OTHER") == "Someone else"
+    assert show("id_card", "handed_to", "SELF") == "The sevadar"
+    assert show("id_card", "handed_to", "OTHER") == "Someone else"
     assert show(None, "is_active", "True") == "Yes"
     assert show(None, "is_active", "false") == "No"
     assert show(None, "note", None) == ""
     assert show(None, "token", "[REDACTED]") == "Hidden for security"
-    assert show(None, "reference", "[INTERNAL_REFERENCE]") == "internal reference hidden"
+    assert show(None, "reference", "[INTERNAL_REFERENCE]") == "Internal reference"
     assert show(None, "stage", "IN_REVIEW") == "In Review"
     assert show("centre", "state", "VIC") == "VIC"
     assert show(None, "start_time", "2026-10-12T04:14:00+00:00") == "12 Oct 2026, 03:14 pm"
@@ -122,7 +124,7 @@ def test_display_values_are_plain_words() -> None:
     assert show(None, "start_time", "2026-10-12") == "12 Oct 2026"
     assert show(None, "languages", "['Hindi', 'Punjabi']") == "Hindi, Punjabi"
     assert show(None, "export", "{'status': 'ACTIVE', 'is_active': True, 'note': None}") == (
-        "Status: Active; Active: Yes"
+        "Status: ACTIVE; Active: Yes"
     )
 
 
@@ -266,7 +268,7 @@ def test_csv_says_the_same_words_as_the_screen(session: Session) -> None:
     assert data["Record"] == f"card {sevadar.card_id} · Jane Smith"
     assert data["Action"] == "Card status changed"
     assert data["Kind of activity"] == "Change to records"
-    assert data["Source"] == "Screen"
+    assert data["Source"] == "SIMS app"
     assert data["Field"] == "Status"
     assert (data["Old value"], data["New value"]) == ("Printed", "Lost")
     assert data["Reason"] == "Card lost"
@@ -307,3 +309,72 @@ def test_json_export_keeps_codes_and_has_no_plain_word_fields(session: Session) 
     assert item["event_class"] == "DOMAIN_CHANGE"
     assert (item["old_value"], item["new_value"]) == ("PRINTED", "LOST")
     assert not {"action_label", "old_display", "reason_display"} & set(item)
+
+
+@pytest.mark.unit
+def test_all_caps_free_text_stays_as_stored() -> None:
+    assert display_value("sangat", "last_name", "SMITH", ZONE) == "SMITH"
+    assert display_value("sangat", "note", "DO NOT CALL", ZONE) == "DO NOT CALL"
+    assert display_value("waitlist_entry", "status", "WAITING", ZONE) == "WAITING"
+    assert display_value("rotation_cycle", "stage", "IN_REVIEW", ZONE) == "In Review"
+    assert display_value("id_card", "status", "LOST", ZONE) == "Lost"
+    assert display_value(None, "source", "API", ZONE) == "SIMS app"
+    assert display_value(None, "event_class", "CONFIG", ZONE) == "Setting change"
+
+
+@pytest.mark.unit
+def test_unknown_internal_ids_show_as_internal_reference() -> None:
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+    assert display_value(None, "note", uuid, ZONE) == "Internal reference"
+    assert display_value(None, "note", f"linked:{uuid}", ZONE) == "linked:Internal reference"
+    assert display_value(None, "centre_id", uuid, ZONE, ids={uuid: "Melbourne"}) == "Melbourne"
+
+
+@pytest.mark.integration
+def test_page_ids_resolve_to_names_with_one_query_per_kind(session: Session) -> None:
+    from types import SimpleNamespace
+
+    from app.services.audit_explorer import value_ids_for_rows
+
+    centre = _make_centre(session)
+    sevadars = []
+    for index in range(20):
+        sevadar, card = make_sevadar_with_card(
+            session, centre, first_name=f"Person{index}", simsv1_sevadar_id=9000 + index
+        )
+        sevadars.append((sevadar, card))
+    session.commit()
+
+    centre_id = centre.id
+    ident = [(s.id, c.id, s.card_id) for s, c in sevadars]
+
+    def rows_for(count: int) -> list[object]:
+        rows: list[object] = []
+        for sevadar_id, card_id, _ in ident[:count]:
+            for field, value, entity in (
+                ("centre_id", centre_id, "sevadar"),
+                ("sevadar_id", sevadar_id, "qr_credential"),
+                ("replaced_by_id", card_id, "id_card"),
+            ):
+                rows.append(
+                    SimpleNamespace(
+                        field=field, old_value=None, new_value=value, entity_type=entity
+                    )
+                )
+        return rows
+
+    counts, stop = _statement_counter(session)
+    try:
+        value_ids_for_rows(session, rows_for(2))
+        small = counts["n"]
+        counts["n"] = 0
+        names = value_ids_for_rows(session, rows_for(20))
+        large = counts["n"]
+    finally:
+        stop()
+
+    assert large == small
+    assert large <= 5
+    assert names[centre_id] == "Ref Centre"
+    assert names[ident[0][0]].startswith("Person0 Holder (")
+    assert names[ident[0][1]] == f"card {ident[0][2]}"

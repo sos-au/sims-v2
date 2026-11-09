@@ -33,12 +33,15 @@ from app.services.audit_explorer import (
     AuditQueryFilters,
     centre_reference_map_for_rows,
     entity_id_for_reference,
+    entity_ids_for_name,
     entity_references_for_rows,
     export_audit_evidence,
     id_card_ids_for_reference,
     query_audit_rows,
     record_list_access,
+    reference_from_screen_text,
     row_to_plain,
+    value_ids_for_rows,
 )
 from app.services.audit_labels import filter_options
 from app.services.audit_registry import (
@@ -180,6 +183,7 @@ def _resolved_entity_id(
         return (entity_id,) if entity_id else ()
     if not entity_reference.strip():
         return ()
+    entity_reference = reference_from_screen_text(entity_reference)
     single = entity_id_for_reference(
         db,
         entity_type=entity_type,
@@ -189,14 +193,25 @@ def _resolved_entity_id(
     )
     if single:
         return (single,)
-    if entity_type in {None, "id_card"}:
-        return id_card_ids_for_reference(
+    cards = (
+        id_card_ids_for_reference(
             db,
             reference=entity_reference,
             centre_id=centre_id,
             scoped_centre_ids=scoped_centre_ids,
         )
-    return ()
+        if entity_type in {None, "id_card"}
+        else ()
+    )
+    if cards:
+        return cards
+    return entity_ids_for_name(
+        db,
+        name=entity_reference,
+        entity_type=entity_type,
+        centre_id=centre_id,
+        scoped_centre_ids=scoped_centre_ids,
+    )
 
 
 def _filters(
@@ -343,12 +358,14 @@ def list_audit_log(
     entity_references = entity_references_for_rows(db, rows)
     centre_references = centre_reference_map_for_rows(db, rows)
     zone = database_time_zone(db)
+    value_ids = value_ids_for_rows(db, rows)
     return AuditLogListResponse(
         total=total,
         items=[
             row_to_plain(
                 row,
                 zone=zone,
+                ids=value_ids,
                 entity_reference=entity_references.get((row.entity_type, row.entity_id)),
                 centre_reference=centre_references.get(row.centre_id),
             )

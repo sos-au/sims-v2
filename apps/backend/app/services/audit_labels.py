@@ -10,12 +10,13 @@ import ast
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.services.audit_registry import ACTION_CATALOG
-from app.services.card_messages import STATUS_LABELS
+from app.services.card_messages import HANDOVER_LABELS, STATUS_LABELS
 from app.services.display_time import (
     display_date,
     display_datetime,
@@ -33,7 +34,7 @@ CLASS_LABELS: dict[str, str] = {
 
 SOURCE_LABELS: dict[str, str] = {
     "UNKNOWN": "Not recorded",
-    "API": "Screen",
+    "API": "SIMS app",
     "IMPORT": "Import",
     "SYSTEM": "System",
     "MIGRATION": "Data migration",
@@ -42,7 +43,7 @@ SOURCE_LABELS: dict[str, str] = {
 
 NO_REFERENCE = "No reference recorded"
 HIDDEN_VALUE = "Hidden for security"
-INTERNAL_REFERENCE_TEXT = "internal reference hidden"
+INTERNAL_REFERENCE_TEXT = "Internal reference"
 
 ENTITY_LABELS: dict[str, str] = {
     "allocation_report_export": "Allocation report export",
@@ -434,19 +435,17 @@ FIELD_LABELS: dict[str, str] = {
 
 # Card statuses are the only status codes with a fixed meaning across the app.
 _CARD_STATUS_ENTITIES = frozenset({"id_card"})
-_HANDOVER_VALUES = {"SELF": "The sevadar", "OTHER": "Another person"}
-_HANDOVER_FIELDS = frozenset({"handed_over_to", "handover_to", "handover"})
-# Short upper-case words that are names or formats, not codes.
-_KEEP_UPPER = frozenset(
-    {"PDF", "CSV", "JSON", "WWCC", "EOI", "QR", "MFA", "TOTP", "API", "ID", "UTC"}
-    | {"VIC", "NSW", "QLD", "SA", "WA", "TAS", "NT", "ACT"}
-)
+_HANDOVER_FIELDS = frozenset({"handed_to", "handed_over_to", "handover_to", "handover"})
+_STATUS_FIELDS = frozenset({"status", "from_status", "to_status"})
 _ENUM_CODE = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ISO_DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 _INTERNAL_REFERENCE = "[INTERNAL_REFERENCE]"
 _PLACEHOLDER = re.compile(r"^\[[A-Z_]+\]$")
 _MAX_DEPTH = 3
+_UUID_RE = re.compile(
+    r"(?i)(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])"
+)
 
 
 def words_from_code(code: str) -> str:
@@ -569,51 +568,71 @@ def _temporal_text(field: str | None, value: str, zone: ZoneInfo, *, export: boo
     return None
 
 
-def _scalar_text(
-    entity_type: str | None, field: str | None, value: str, zone: ZoneInfo, *, export: bool
-) -> str:
+@dataclass(frozen=True)
+class _Context:
+    entity_type: str | None
+    zone: ZoneInfo
+    export: bool
+    ids: Mapping[str, str]
+
+
+def _known_code_text(ctx: _Context, field: str | None, text: str) -> str | None:
+    """Plain words for a value that is a known code for its field, else None."""
+    if field in _HANDOVER_FIELDS and text in HANDOVER_LABELS:
+        return HANDOVER_LABELS[text]
+    if ctx.entity_type in _CARD_STATUS_ENTITIES and field in _STATUS_FIELDS:
+        return STATUS_LABELS.get(text)
+    if field == "source":
+        return SOURCE_LABELS.get(text)
+    if field == "event_class":
+        return CLASS_LABELS.get(text)
+    return None
+
+
+def _scalar_text(ctx: _Context, field: str | None, value: str) -> str:
     text = value.strip()
     if text == "[REDACTED]":
         return HIDDEN_VALUE
-    temporal = _temporal_text(field, text, zone, export=export)
+    if _UUID_RE.fullmatch(text):
+        return ctx.ids.get(text, INTERNAL_REFERENCE_TEXT)
+    temporal = _temporal_text(field, text, ctx.zone, export=ctx.export)
     if temporal is not None:
         return temporal
-    if field in _HANDOVER_FIELDS and text in _HANDOVER_VALUES:
-        return _HANDOVER_VALUES[text]
-    if entity_type in _CARD_STATUS_ENTITIES and text in STATUS_LABELS:
-        return STATUS_LABELS[text]
+    known = _known_code_text(ctx, field, text)
+    if known is not None:
+        return known
     if text in {"True", "False", "true", "false"}:
         return "Yes" if text.lower() == "true" else "No"
-    if _ENUM_CODE.match(text) and text not in _KEEP_UPPER:
+    if "_" in text and _ENUM_CODE.match(text):
         return words_from_code(text)
-    return value.replace(_INTERNAL_REFERENCE, INTERNAL_REFERENCE_TEXT)
+    return _UUID_RE.sub(
+        INTERNAL_REFERENCE_TEXT, value.replace(_INTERNAL_REFERENCE, INTERNAL_REFERENCE_TEXT)
+    )
 
 
-def _item_text(
-    entity_type: str | None, field: str | None, item: Any, zone: ZoneInfo, depth: int, export: bool
-) -> str:
+def _item_text(ctx: _Context, field: str | None, item: Any, depth: int) -> str:
     if item is None:
         return ""
     if isinstance(item, bool):
         return "Yes" if item else "No"
     if isinstance(item, datetime):
-        return _datetime_text(item, zone, export=export)
+        return _datetime_text(item, ctx.zone, export=ctx.export)
     if isinstance(item, date):
-        return _date_text(item, export=export)
+        return _date_text(item, export=ctx.export)
     if isinstance(item, Mapping):
         if depth >= _MAX_DEPTH:
             return ""
         parts = [
             f"{field_label(str(key))}: {text}"
             for key, inner in item.items()
-            if (text := _item_text(entity_type, str(key), inner, zone, depth + 1, export))
+            if (text := _item_text(ctx, str(key), inner, depth + 1))
         ]
         return "; ".join(parts)
     if isinstance(item, list | tuple):
         if depth >= _MAX_DEPTH:
             return ""
-        return ", ".join(_item_text(entity_type, field, i, zone, depth + 1, export) for i in item)
-    return _scalar_text(entity_type, field, str(item), zone, export=export)
+        return ", ".join(_item_text(ctx, field, i, depth + 1) for i in item)
+    return _scalar_text(ctx, field, str(item))
 
 
 def display_value(
@@ -623,20 +642,25 @@ def display_value(
     zone: ZoneInfo,
     *,
     export: bool = False,
+    ids: Mapping[str, str] | None = None,
 ) -> str:
-    """Plain text for a stored audit value, for the screen (`export=False`) or a file."""
+    """Plain text for a stored audit value, for the screen (`export=False`) or a file.
+
+    `ids` names the internal IDs of the page; any other ID shows as "Internal reference".
+    """
     if value is None or not value.strip():
         return ""
+    ctx = _Context(entity_type, zone, export, ids or {})
     stripped = value.strip()
     if _PLACEHOLDER.match(stripped):
-        return _scalar_text(entity_type, field, stripped, zone, export=export)
+        return _scalar_text(ctx, field, stripped)
     parsed = _structured(value)
     if parsed is not None:
-        return _item_text(entity_type, field, parsed, zone, 0, export)
+        return _item_text(ctx, field, parsed, 0)
     if stripped.startswith(("{", "[")):
         # Cut off at the storage limit: drop the Python punctuation, keep the words.
         return re.sub(r"\s+", " ", re.sub(r"[{}\[\]'\"]", "", stripped)).strip()
-    return _scalar_text(entity_type, field, value, zone, export=export)
+    return _scalar_text(ctx, field, value)
 
 
 def filter_options() -> dict[str, list[dict[str, str]]]:

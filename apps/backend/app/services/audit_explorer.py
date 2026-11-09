@@ -8,12 +8,13 @@ import io
 import json
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, text
+from sqlalchemy import func, or_, text
 from sqlmodel import Session, col, select
 
 from app.core.sql import full_name_expr
@@ -249,6 +250,74 @@ def _add_sevadar_names(
             references[("sevadar", sevadar_id)] = joined
 
 
+_CENTRE_ID_FIELDS = frozenset({"centre_id", "owner_centre_id", "parent_centre_id"})
+_SEVADAR_ID_FIELDS = frozenset({"sevadar_id", "home_sevadar_id"})
+_CARD_ID_FIELDS = frozenset({"id_card_id", "card_id", "replaced_by_id", "replaced_card_id"})
+
+
+def _ids_in_fields(
+    rows: list[Any], entity_types: set[str] | None, fields: frozenset[str]
+) -> list[str]:
+    found: set[str] = set()
+    for row in rows:
+        if row.field not in fields:
+            continue
+        if entity_types is not None and row.entity_type not in entity_types:
+            continue
+        for value in (row.old_value, row.new_value):
+            if value and _UUID_RE.fullmatch(value.strip()):
+                found.add(value.strip())
+    return sorted(found)
+
+
+def value_ids_for_rows(db: Session, rows: list[Any]) -> dict[str, str]:
+    """Names for the internal IDs held in the page's values: one query per kind."""
+    names: dict[str, str] = {}
+    centre_ids = _ids_in_fields(rows, None, _CENTRE_ID_FIELDS)
+    if centre_ids:
+        names.update(
+            {
+                row[0]: row[1]
+                for row in db.exec(
+                    select(Centre.id, Centre.name)
+                    .where(col(Centre.id).in_(centre_ids))
+                    .limit(len(centre_ids))
+                ).all()
+            }
+        )
+    sevadar_ids = _ids_in_fields(rows, None, _SEVADAR_ID_FIELDS)
+    if sevadar_ids:
+        names.update(_sevadar_value_names(db, sevadar_ids))
+    card_ids = _ids_in_fields(rows, {"id_card"}, _CARD_ID_FIELDS)
+    if card_ids:
+        card_rows = db.exec(
+            select(IdCard.id, Sevadar.card_id)
+            .join(Sevadar, col(Sevadar.id) == col(IdCard.sevadar_id))
+            .where(col(IdCard.id).in_(card_ids))
+            .limit(len(card_ids))
+        ).all()
+        names.update({row[0]: f"card {row[1]}" for row in card_rows if row[1]})
+    return names
+
+
+def _sevadar_value_names(db: Session, sevadar_ids: list[str]) -> dict[str, str]:
+    people = db.exec(
+        select(Sevadar.id, Sangat.first_name, Sangat.last_name)
+        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        .where(col(Sevadar.id).in_(sevadar_ids))
+        .limit(len(sevadar_ids))
+    ).all()
+    refs = current_human_references(db, entity_type="sevadar", entity_uuids=sevadar_ids)
+    names: dict[str, str] = {}
+    for sevadar_id, first_name, last_name in people:
+        name = _person_name(first_name, last_name)
+        ref = refs.get(sevadar_id)
+        text_value = f"{name} ({ref})" if name and ref else name or ref
+        if text_value:
+            names[sevadar_id] = text_value
+    return names
+
+
 def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, str], str]:
     """Human references for a page of rows, at most one query per entity type."""
     references = _legacy_entity_references(db, rows)
@@ -348,6 +417,57 @@ def id_card_ids_for_reference(
     if scope is not None:
         query = query.where(IdCard.centre_id.in_(scope))
     return tuple(db.exec(query.order_by(col(IdCard.id)).limit(ID_CARD_MATCH_LIMIT)).all())
+
+
+_CARD_TEXT_RE = re.compile(r"^card\s+(\S+?)\s*(?:·.*)?$", re.IGNORECASE)
+NAME_SEVADAR_LIMIT = 50
+NAME_ROW_LIMIT = 200
+
+
+def reference_from_screen_text(reference: str) -> str:
+    """The card ID inside a screen reference such as `card 36914 · Jane Smith`."""
+    match = _CARD_TEXT_RE.match(reference.strip())
+    return match.group(1) if match else reference.strip()
+
+
+def entity_ids_for_name(
+    db: Session,
+    *,
+    name: str,
+    entity_type: str | None,
+    centre_id: str | None = None,
+    scoped_centre_ids: set[str] | None = None,
+) -> tuple[str, ...]:
+    """Sevadar, card and QR code rows of the sevadars whose name holds every typed word."""
+    if entity_type not in {None, "sevadar", "id_card", "qr_credential"}:
+        return ()
+    tokens = [token.lower() for token in name.split()[:4] if len(token) >= 2]
+    if not tokens:
+        return ()
+    query = select(Sevadar.id).join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+    for token in tokens:
+        query = query.where(
+            or_(
+                func.lower(col(Sangat.first_name)).contains(token, autoescape=True),
+                func.lower(col(Sangat.last_name)).contains(token, autoescape=True),
+            )
+        )
+    scope = scoped_centre_ids if centre_id is None else {centre_id}
+    if scope is not None:
+        query = query.where(col(Sangat.centre_id).in_(scope))
+    sevadar_ids = db.exec(query.order_by(col(Sevadar.id)).limit(NAME_SEVADAR_LIMIT)).all()
+    if not sevadar_ids:
+        return ()
+    found: list[str] = []
+    if entity_type in {None, "sevadar"}:
+        found.extend(sevadar_ids)
+    if entity_type in {None, "id_card"}:
+        card_query = select(IdCard.id).where(col(IdCard.sevadar_id).in_(sevadar_ids))
+        found.extend(db.exec(card_query.order_by(col(IdCard.id)).limit(NAME_ROW_LIMIT)).all())
+    if entity_type in {None, "qr_credential"}:
+        qr_query = select(QrCredential.id).where(col(QrCredential.sevadar_id).in_(sevadar_ids))
+        found.extend(db.exec(qr_query.order_by(col(QrCredential.id)).limit(NAME_ROW_LIMIT)).all())
+    return tuple(found)
 
 
 def entity_id_for_reference(
@@ -532,9 +652,16 @@ def row_to_plain(
     zone: ZoneInfo,
     entity_reference: str | None = None,
     centre_reference: str | None = None,
+    ids: Mapping[str, str] | None = None,
+    export: bool = False,
 ) -> AuditLogRead:
-    """The row as the screen and the CSV show it: codes plus plain words."""
+    """The row as the screen (or the CSV, with `export`) shows it: codes plus plain words."""
     item = row_to_read(row, entity_reference=entity_reference, centre_reference=centre_reference)
+
+    def shown(stored: Any) -> str:
+        value = redact_value(row.field, stored)  # the ID-hiding of row_to_read is not wanted here
+        return display_value(row.entity_type, row.field, value, zone, export=export, ids=ids)
+
     return item.model_copy(
         update={
             "entity_reference": entity_reference or NO_REFERENCE,
@@ -543,8 +670,8 @@ def row_to_plain(
             "class_label": class_label(item.event_class),
             "source_label": source_label(item.source),
             "field_label": field_label(item.field),
-            "old_display": display_value(item.entity_type, item.field, item.old_value, zone),
-            "new_display": display_value(item.entity_type, item.field, item.new_value, zone),
+            "old_display": shown(row.old_value),
+            "new_display": shown(row.new_value),
             "reason_display": reason_text(item.reason),
         }
     )
@@ -663,9 +790,6 @@ def record_list_access(
 
 
 def _csv_row(item: AuditLogRead, zone: ZoneInfo) -> list[object]:
-    def value(stored: str | None) -> str:
-        return display_value(item.entity_type, item.field, stored, zone, export=True)
-
     return [
         export_datetime(item.created_at, zone),
         item.entity_label or "",
@@ -674,8 +798,8 @@ def _csv_row(item: AuditLogRead, zone: ZoneInfo) -> list[object]:
         item.class_label or "",
         item.source_label or "",
         item.field_label or "",
-        value(item.old_value),
-        value(item.new_value),
+        item.old_display or "",
+        item.new_display or "",
         item.reason_display or "",
         item.correlation_id or "",
         item.subject_version if item.subject_version is not None else "",
@@ -732,6 +856,7 @@ def _export_items(
     zone: ZoneInfo,
     entity_references: dict[tuple[str, str], str],
     centre_references: dict[str, str],
+    ids: Mapping[str, str],
 ) -> list[AuditLogRead]:
     """CSV rows carry plain words; JSON rows stay machine data (codes only)."""
     items: list[AuditLogRead] = []
@@ -740,7 +865,14 @@ def _export_items(
         centre = centre_references.get(row.centre_id)
         if export_format == "csv":
             items.append(
-                row_to_plain(row, zone=zone, entity_reference=reference, centre_reference=centre)
+                row_to_plain(
+                    row,
+                    zone=zone,
+                    entity_reference=reference,
+                    centre_reference=centre,
+                    ids=ids,
+                    export=True,
+                )
             )
         else:
             items.append(row_to_read(row, entity_reference=reference, centre_reference=centre))
@@ -792,7 +924,8 @@ def export_audit_evidence(
     entity_references = entity_references_for_rows(db, rows)
     centre_references = centre_reference_map_for_rows(db, rows)
     zone = database_time_zone(db)
-    items = _export_items(rows, export_format, zone, entity_references, centre_references)
+    ids = value_ids_for_rows(db, rows) if export_format == "csv" else {}
+    items = _export_items(rows, export_format, zone, entity_references, centre_references, ids)
     draft_manifest = {
         "generated_at": generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "classification": CLASSIFICATION,
