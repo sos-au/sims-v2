@@ -3435,9 +3435,8 @@ h2.sec,
   gap: 4px;
   margin-top: 14px;
   padding: 12px 14px;
-  border: 1px solid color-mix(in oklch, var(--warn) 55%, var(--line-strong));
-  border-radius: 9px;
-  background: var(--warn-tint);
+  border: 1px solid;
+  border-radius: 10px;
   color: var(--ink);
 }
 .id-card-flag h3 {
@@ -3447,10 +3446,29 @@ h2.sec,
 }
 .id-card-flag p {
   margin: 0;
-  color: var(--ink-soft);
   font-size: 13.5px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+.id-card-flag--danger {
+  border-color: color-mix(in oklch, var(--danger) 40%, var(--line-strong));
+  background: var(--danger-tint);
+}
+.id-card-flag--danger h3 {
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-flag--danger p {
+  color: color-mix(in oklch, var(--danger) 25%, var(--ink-soft));
+}
+.id-card-flag--warning {
+  border-color: color-mix(in oklch, var(--warn) 55%, var(--line-strong));
+  background: var(--warn-tint);
+}
+.id-card-flag--warning h3 {
+  color: var(--gold-tint-ink);
+}
+.id-card-flag--warning p {
+  color: color-mix(in oklch, var(--gold-tint-ink) 55%, var(--ink-soft));
 }
 .id-card-flag .guarded-actions {
   margin-top: 8px;

@@ -882,3 +882,29 @@ describe("IdCardPanel card comment", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("IdCardPanel flag tone", () => {
+  beforeEach(() => {
+    permissions = new Set(ALL_PERMISSIONS);
+    byCentre = {};
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("draws a revoked flag in red and a returned flag in amber", () => {
+    setData([card({ status: "REVOKED" })], history({ items: [REVOKED_ITEM] }));
+    renderPanel();
+    const revoked = screen.getByRole("region", { name: "Card revoked" });
+    expect(revoked).toHaveClass("id-card-flag", "id-card-flag--danger");
+    expect(revoked).not.toHaveClass("id-card-flag--warning");
+    cleanup();
+
+    setData([card({ status: "RETURNED" })]);
+    renderPanel();
+    const returned = screen.getByRole("region", { name: "Card returned" });
+    expect(returned).toHaveClass("id-card-flag", "id-card-flag--warning");
+    expect(returned).not.toHaveClass("id-card-flag--danger");
+  });
+});

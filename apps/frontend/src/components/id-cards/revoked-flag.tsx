@@ -44,8 +44,13 @@ export function RevokedFlag({
     setOpen(true);
   }
 
+  // Same tone as the status tag: red for Revoked, amber for Returned.
+  const tone = card.status === "REVOKED" ? "danger" : "warning";
   return (
-    <section className="id-card-flag" aria-labelledby={headingId}>
+    <section
+      className={`id-card-flag id-card-flag--${tone}`}
+      aria-labelledby={headingId}
+    >
       <h3 id={headingId}>Card {label.toLowerCase()}</h3>
       {closed && history && (
         <FlagDetails item={closed} label={label} timeZone={history.time_zone} />
