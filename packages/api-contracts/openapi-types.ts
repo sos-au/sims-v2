@@ -1027,6 +1027,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment On Cards */
+        post: operations["comment_on_cards_api_v1_id_cards_comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards/export": {
         parameters: {
             query?: never;
@@ -1095,6 +1112,23 @@ export interface paths {
         get: operations["get_card_api_v1_id_cards__card_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/{card_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment On Card */
+        post: operations["comment_on_card_api_v1_id_cards__card_id__comments_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4373,6 +4407,18 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** CardBulkCommentRequest */
+        CardBulkCommentRequest: {
+            /** Card Ids */
+            card_ids: string[];
+            /** Comment */
+            comment: string;
+        };
+        /** CardCommentRequest */
+        CardCommentRequest: {
+            /** Comment */
+            comment: string;
         };
         /**
          * CardFaceRead
@@ -11741,6 +11787,39 @@ export interface operations {
             };
         };
     };
+    comment_on_cards_api_v1_id_cards_comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardBulkCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardBulkTransitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_id_cards_csv_api_v1_id_cards_export_get: {
         parameters: {
             query?: {
@@ -11851,6 +11930,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    comment_on_card_api_v1_id_cards__card_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardCommentRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

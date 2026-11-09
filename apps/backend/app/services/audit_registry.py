@@ -693,6 +693,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Physical ID card status transition",
         ),
         _action(
+            "id_card.comment",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Comment added to a physical ID card",
+        ),
+        _action(
             "id_card.qr_reset",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
@@ -1625,6 +1631,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.id_cards:transition_id_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.transition", "id_card.revoke"),
+    ),
+    CoverageEntry(
+        site="app.services.card_comments:_write_comment",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.comment",),
     ),
     CoverageEntry(
         site="app.services.id_card_paper_print:render_paper_print",

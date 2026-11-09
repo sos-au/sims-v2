@@ -23,6 +23,8 @@ from app.api.deps import (
 )
 from app.models.centre import Centre
 from app.models.id_card import (
+    CardBulkCommentRequest,
+    CardCommentRequest,
     CardHistoryRead,
     CardLifecycleRequest,
     IdCard,
@@ -39,6 +41,7 @@ from app.models.id_card import (
 )
 from app.services import (
     audit_service,
+    card_comments,
     card_history,
     card_revocation,
     id_card_badgy,
@@ -420,6 +423,50 @@ def bulk_transition_cards(
         source=IdCardEventSource.UI,
     )
     return IdCardBulkTransitionResponse(items=details)
+
+
+@router.post(
+    "/comments",
+    response_model=IdCardBulkTransitionResponse,
+    dependencies=[Depends(require_permission("id_cards.write"))],
+)
+def comment_on_cards(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: CardBulkCommentRequest,
+) -> IdCardBulkTransitionResponse:
+    details = card_comments.add_comments(
+        db,
+        access=access,
+        card_ids=body.card_ids,
+        comment=body.comment,
+        actor_id=current_user.id,
+    )
+    return IdCardBulkTransitionResponse(items=details)
+
+
+@router.post(
+    "/{card_id}/comments",
+    response_model=IdCardDetail,
+    dependencies=[Depends(require_permission("id_cards.write"))],
+)
+def comment_on_card(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    card_id: str,
+    body: CardCommentRequest,
+) -> IdCardDetail:
+    return card_comments.add_comments(
+        db,
+        access=access,
+        card_ids=[card_id],
+        comment=body.comment,
+        actor_id=current_user.id,
+    )[0]
 
 
 @router.get(

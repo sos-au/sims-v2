@@ -164,6 +164,17 @@ class CardLifecycleRequest(SQLModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
+class CardCommentRequest(SQLModel):
+    comment: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class CardBulkCommentRequest(CardCommentRequest):
+    card_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] = Field(
+        min_length=1,
+        max_length=500,
+    )
+
+
 class IdCardHandoverBody(SQLModel):
     handed_to: IdCardHandoverTo
     handover_details: Optional[str] = Field(default=None, max_length=255)

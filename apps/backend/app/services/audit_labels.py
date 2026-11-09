@@ -240,6 +240,7 @@ ACTION_LABELS: dict[str, str] = {
     "id_cards.export.denied": "ID card list export refused",
     "id_card.issue": "Card created",
     "id_card.transition": "Card status changed",
+    "id_card.comment": "Card comment added",
     "id_card.qr_reset": "QR code reset",
     "id_card.qr_reset_undo": "QR code reset undone",
     "id_card.reinstate": "Card reinstated",
