@@ -3242,12 +3242,8 @@ h2.sec,
 .guarded-actions__buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-}
-.guarded-actions__buttons {
   align-items: flex-end;
-  row-gap: 12px;
-  column-gap: 20px;
+  gap: 12px 20px;
 }
 .guarded-actions__group {
   display: grid;
