@@ -125,20 +125,6 @@ export function useAllIdCards(
   });
 }
 
-export function useIdCard(cardId: string | null, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.idCards.detail(cardId),
-    enabled: enabled && !!cardId,
-    staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
-      const { data } = await api.get<IdCardDetail>(
-        `/api/v1/id-cards/${cardId}`,
-      );
-      return data;
-    },
-  });
-}
-
 export function useIdCardQrImage(cardId: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.idCards.qrImage(cardId),

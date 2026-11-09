@@ -175,20 +175,6 @@ export function historySummary(counts: HistoryCounts): string {
     : "This card has not been printed yet.";
 }
 
-const EVENT_LABEL: Record<string, string> = {
-  ...FIXED_ACTION,
-  MARKED_PRINTED: "Printed",
-  REPRINTED: "Reprinted",
-  RETURNED: "Returned",
-  DAMAGED: "Damaged",
-  COMMENT: "Comment added",
-};
-
-/** A plain name for a card event type; the entry page never shows the code. */
-export function eventTypeLabel(eventType: string): string {
-  return EVENT_LABEL[eventType] ?? "Card updated";
-}
-
 export function handoverLabel(handedTo: string | null | undefined): string {
   if (handedTo === "SELF") return "The sevadar";
   if (handedTo === "OTHER") return "Someone else";

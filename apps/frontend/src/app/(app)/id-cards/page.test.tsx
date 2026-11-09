@@ -343,6 +343,16 @@ describe("ID Cards screen", () => {
     expect(screen.queryByText(/SIMS v1 card ID/)).not.toBeInTheDocument();
   });
 
+  it("opens the sevadar's profile on the ID Card tab from a row", () => {
+    renderPage();
+    const row = screen.getByText("Person a").closest("tr");
+    if (!row) throw new Error("no row for Person a");
+    expect(within(row).getByRole("link")).toHaveAttribute(
+      "href",
+      "/sevadars/sev-a?tab=ID%20Card",
+    );
+  });
+
   it("offers Given to sevadar and Revoke card and greys them with a reason", async () => {
     const user = userEvent.setup({ delay: null });
     permissions.add("id_cards.revoke");

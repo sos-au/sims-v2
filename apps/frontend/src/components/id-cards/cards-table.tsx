@@ -12,6 +12,11 @@ import { isLiveCard, type CardSelection } from "./use-card-selection";
 
 const FORMAT_LABEL: Record<string, string> = { PDF: "PDF", BADGY: "Badgy" };
 
+/** The sevadar's profile, opened on the ID Card tab: the one place for the card. */
+function profileCardHref(sevadarId: string): string {
+  return `/sevadars/${sevadarId}?tab=${encodeURIComponent("ID Card")}`;
+}
+
 function statusKind(
   status: string,
 ): "ok" | "warn" | "danger" | "gray" | "indigo" {
@@ -55,7 +60,10 @@ function CardRow({
         />
       </td>
       <td>
-        <Link href={`/id-cards/${card.id}`} className="id-card-person">
+        <Link
+          href={profileCardHref(card.sevadar_id)}
+          className="id-card-person"
+        >
           <Avatar name={name} size={30} square src={fileUrl(card.photo_url)} />
           <div>
             <div className="id-card-person__name">{name}</div>
