@@ -578,6 +578,7 @@ def build_seva_export(
         event_id=event_id,
         limit=limit,
     )
+    shown_filters = dict(filter_scope)
     filter_scope = {
         **filter_scope,
         "generated_at": generated_at.astimezone(UTC).isoformat(),
@@ -600,7 +601,7 @@ def build_seva_export(
             report,
             generation_id=generation_id,
             generated_label=export_generated(db, generated_at),
-            filter_text=filter_text(db, filter_scope),
+            filter_text=filter_text(db, shown_filters),
         )
         checksum = hashlib.sha256(body).hexdigest()
     except Exception:

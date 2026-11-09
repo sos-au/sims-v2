@@ -19,7 +19,10 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.tests.card_helpers import make_sevadar_with_card
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import (
+    assert_no_iso_stamp_in_header_rows,
+    assert_no_uuid_in_download,
+)
 
 API = "/api/v1/id-cards/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -214,5 +217,6 @@ def test_id_card_export_shows_local_issue_time_and_card_status_labels_in_filters
     header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "Card ID")
     data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
     assert data["Issued"] == "15 Mar 2026 08:00 pm"
+    assert_no_iso_stamp_in_header_rows(rows)
     filters = next(r for r in rows if r and r[0] == "# Filters")
     assert "Status: Not printed, Printed" in filters[1]

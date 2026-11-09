@@ -58,3 +58,15 @@ def assert_no_uuid_in_download(response) -> None:
     header_bytes = "\n".join(f"{key}:{value}" for key, value in response.headers.items()).encode()
     _assert_bytes_has_no_uuid(header_bytes)
     _assert_payload_has_no_uuid(response.content, response.headers.get("content-type", ""))
+
+
+ISO_STAMP_RE = re.compile(r"T\d\d:\d\d|\+00:00|\d\d:\d\d:\d\dZ|\d{4}-\d{2}-\d{2}")
+
+
+def assert_no_iso_stamp_in_header_rows(rows: list[list[str]]) -> None:
+    """Every `# ...` line at the top of a CSV export must use the written date format."""
+    header = [row for row in rows if row and row[0].startswith("#")]
+    assert header, "export has no header lines"
+    for row in header:
+        for cell in row:
+            assert ISO_STAMP_RE.search(cell) is None, f"ISO stamp in header line: {row}"

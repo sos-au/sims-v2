@@ -1,8 +1,10 @@
 """Readable filter lines for the top of export files."""
 
+import re
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
@@ -33,6 +35,9 @@ _LABELS = {
     "limit": "Row limit",
     "row_count": "Rows in file",
     "limit_reached": "Row limit reached",
+    "checksum_sha256": "Checksum (SHA-256)",
+    "total_rows": "Total rows",
+    "stream_expires_at": "Stream expires at",
 }
 _DATE_KEYS = frozenset({"from", "to", "date_from", "date_to", "as_of"})
 _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -54,6 +59,32 @@ def _date_text(value: str) -> str:
         return value
 
 
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ISO_DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
+
+
+def _temporal_text(zone: ZoneInfo, value: Any) -> str | None:
+    """Written text for any date or datetime value, or None for other values."""
+    if isinstance(value, datetime):
+        return export_datetime(value, zone)
+    if isinstance(value, date):
+        return export_date(value)
+    if not isinstance(value, str):
+        return None
+    try:
+        if _ISO_DATETIME.match(value):
+            return export_datetime(datetime.fromisoformat(value), zone)
+        if _ISO_DATE.match(value):
+            return export_date(date.fromisoformat(value))
+    except ValueError:
+        return None
+    return None
+
+
+def looks_temporal(value: str) -> bool:
+    return bool(_ISO_DATETIME.match(value) or _ISO_DATE.match(value))
+
+
 def _selection_text(value: Mapping[str, Any]) -> str:
     return (
         f"{value.get('requested_count', 0)} requested, "
@@ -65,11 +96,9 @@ def _selection_text(value: Mapping[str, Any]) -> str:
 def _scalar_text(db: Session, key: str, value: Any, value_labels: Mapping[str, str] | None) -> str:
     if isinstance(value, bool):
         return "Yes" if value else "No"
-    if key == "snapshot_at" and isinstance(value, str):
-        try:
-            return export_datetime(datetime.fromisoformat(value), database_time_zone(db))
-        except ValueError:
-            return value
+    temporal = _temporal_text(database_time_zone(db), value)
+    if temporal is not None:
+        return temporal
     if key in _DATE_KEYS and isinstance(value, str):
         return _date_text(value)
     if key == "event_type_id" and isinstance(value, str):
@@ -116,3 +145,29 @@ def filter_text(
 ) -> str:
     """One line for the `# Filters` row of an export file."""
     return "; ".join(describe_filters(db, scope, value_labels=value_labels)) or "None"
+
+
+_MAX_DEPTH = 3
+
+
+def readable_value(value: Any, zone: ZoneInfo, *, depth: int = 0) -> str:
+    """Plain text for a structured audit value: `Key: value; Key: value`, no Python syntax."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    temporal = _temporal_text(zone, value)
+    if temporal is not None:
+        return temporal
+    if depth >= _MAX_DEPTH:
+        return str(value)
+    if isinstance(value, Mapping):
+        parts = [
+            f"{_label(str(key))}: {text_value}"
+            for key, item in value.items()
+            if (text_value := readable_value(item, zone, depth=depth + 1))
+        ]
+        return "; ".join(parts)
+    if isinstance(value, list | tuple):
+        return ", ".join(readable_value(item, zone, depth=depth + 1) for item in value)
+    return str(value)

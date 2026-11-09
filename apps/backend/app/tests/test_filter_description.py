@@ -102,3 +102,27 @@ def test_filter_text_joins_parts_and_says_none_when_empty(session: Session, cent
         "Centre: Melbourne; Row limit: 5"
     )
     assert filter_text(session, {"search": None}) == "None"
+
+
+def test_any_date_or_datetime_value_is_written_never_an_iso_stamp(
+    session: Session, centre: Centre
+) -> None:
+    from datetime import UTC, date, datetime
+
+    scope = {
+        "generated_at": "2026-11-09T00:28:03.447650+00:00",
+        "closes": datetime(2026, 11, 9, 1, 0, tzinfo=UTC),
+        "opened_on": date(2026, 10, 1),
+        "other_day": "2026-10-02",
+        "some_list": ["2026-10-03", "2026-10-04T05:00:00Z"],
+    }
+
+    text = filter_text(session, scope)
+
+    assert "T0" not in text
+    assert "+00:00" not in text
+    assert "09 Nov 2026 11:28 am" in text
+    assert "Closes: 09 Nov 2026 12:00 pm" in text
+    assert "Opened on: 01 Oct 2026" in text
+    assert "Other day: 02 Oct 2026" in text
+    assert "Some list: 03 Oct 2026, 04 Oct 2026 04:00 pm" in text

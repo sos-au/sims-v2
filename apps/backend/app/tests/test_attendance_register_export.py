@@ -19,6 +19,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_no_iso_stamp_in_header_rows
 
 API = "/api/v1/attendance/register/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -243,6 +244,7 @@ def test_register_export_shows_local_times_and_a_written_generated_line(
     assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", generated[1])
     assert not any(r and r[0] == "# generated_at" for r in rows)
     assert not any(r and r[0] == "# filter_scope" for r in rows)
+    assert_no_iso_stamp_in_header_rows(rows)
     filters = next(r for r in rows if r and r[0] == "# Filters")
     assert f"Centre: {centre.name}" in filters[1]
     assert "Centres: " in filters[1]

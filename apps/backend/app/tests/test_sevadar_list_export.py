@@ -20,7 +20,10 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import (
+    assert_no_iso_stamp_in_header_rows,
+    assert_no_uuid_in_download,
+)
 
 API = "/api/v1/sevadars/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -240,6 +243,7 @@ def test_sevadar_list_writes_in_seva_since_as_a_written_date(
     data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
     assert data["In seva since"] == "02 Aug 2019"
     assert any(r and r[0] == "# Generated" for r in rows)
+    assert_no_iso_stamp_in_header_rows(rows)
     filters = next(r for r in rows if r and r[0] == "# Filters")
     assert filters[1].startswith("Centres: ")
     assert f"Centre: {centre.name}" in filters[1]

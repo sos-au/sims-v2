@@ -21,7 +21,10 @@ from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, Sev
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import seva_report as seva_report_service
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import (
+    assert_no_iso_stamp_in_header_rows,
+    assert_no_uuid_in_download,
+)
 
 API = "/api/v1/reports/seva"
 EXPORT = f"{API}/export"
@@ -378,6 +381,10 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     text = body.decode("utf-8")
+    assert_no_iso_stamp_in_header_rows(list(csv.reader(io.StringIO(text))))
+    filter_line = next(line for line in text.splitlines() if line.startswith("# Filters"))
+    assert "Generated at" not in filter_line
+    assert "Stream expires" not in filter_line
     reader = csv.reader(io.StringIO(text))
     rows = [r for r in reader if r and not r[0].startswith("#")]
     # Skip Centre/Date preamble rows — find header with S.No
