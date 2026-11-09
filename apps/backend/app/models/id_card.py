@@ -400,9 +400,20 @@ class CardHistoryItem(SQLModel):
     card_status: IdCardStatus
 
 
+class CardFaceRead(SQLModel):
+    """What the paper card prints, so the profile draws the same card."""
+
+    sos_label: str
+    centre_name: str
+    return_address: list[str]
+
+
 class CardHistoryRead(SQLModel):
     time_zone: str
     counts: CardHistoryCounts
     items: list[CardHistoryItem]
     reset_qr_blocked_reason: Optional[str] = None
     undo_qr_reset_blocked_reason: Optional[str] = None
+    # The newest accepted QR check-in or check-out with the current card's code.
+    last_used_at: Optional[datetime] = None
+    card_face: CardFaceRead

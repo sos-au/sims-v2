@@ -93,6 +93,17 @@ def _centre_state_value(centre: Centre) -> str | None:
     return centre.state.value if hasattr(centre.state, "value") else str(centre.state)
 
 
+def card_return_address(centre: Centre, template: ApprovedTemplate) -> list[str]:
+    """The three return-address lines a card prints for this centre."""
+    return return_address_for_centre(
+        label=template.return_address_label,
+        street_address=centre.street_address,
+        suburb=centre.suburb,
+        state=_centre_state_value(centre),
+        postcode=centre.postcode,
+    )
+
+
 def get_approved_template() -> ApprovedTemplate:
     """Return the finalised card layout without a database query."""
     return APPROVED_TEMPLATE
@@ -482,13 +493,7 @@ def _check_centre(db: Session, centre_id: str, template: ApprovedTemplate, actio
             )
         )
     try:
-        return_address_for_centre(
-            label=template.return_address_label,
-            street_address=centre.street_address,
-            suburb=centre.suburb,
-            state=_centre_state_value(centre),
-            postcode=centre.postcode,
-        )
+        card_return_address(centre, template)
     except ValueError as exc:
         raise _unprocessable(
             refusal(
@@ -837,13 +842,7 @@ def render_paper_print(
         for card in prepared.cards
     ]
     try:
-        addr = return_address_for_centre(
-            label=prepared.template.return_address_label,
-            street_address=prepared.centre.street_address,
-            suburb=prepared.centre.suburb,
-            state=_centre_state_value(prepared.centre),
-            postcode=prepared.centre.postcode,
-        )
+        addr = card_return_address(prepared.centre, prepared.template)
         pdf_bytes = generate_paper_print_pdf_bytes(
             render_inputs,
             return_address_lines=addr,

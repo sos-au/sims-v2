@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, func, not_, text
+from sqlalchemy import ColumnElement, and_, func, not_, text, union_all
 from sqlmodel import Session, col, select
 
+from app.models.attendance import SevadarAttendance
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.id_card import (
+    LIVE_ID_CARD_STATUSES,
+    CardFaceRead,
     CardHistoryCounts,
     CardHistoryItem,
     CardHistoryRead,
@@ -30,10 +35,12 @@ from app.services.card_lifecycle_rules import (
 )
 from app.services.card_messages import full_name
 from app.services.display_time import database_time_zone
+from app.services.id_card_paper_print import card_return_address, get_approved_template
 from app.services.id_cards import card_subject
 
 logger = logging.getLogger(__name__)
 MAX_HISTORY_ITEMS = 200
+QR_CHECK_OUT_ACTION = "qr_credential.check_out"
 PRINT_EVENTS = (IdCardEventType.MARKED_PRINTED.value, IdCardEventType.REPRINTED.value)
 # These events are written once for each of two card rows. Only the row that closed
 # carries a from_status, so that one stands for the whole occurrence.
@@ -147,8 +154,68 @@ def _item(event: IdCardEvent, card_status: IdCardStatus, names: dict[str, str]) 
     )
 
 
+def _current_card(db: Session, sevadar_id: str) -> tuple[str, str | None] | None:
+    """Centre and code of the card the profile shows: the live card, else the newest
+    card not cancelled. Same order as the card list: issued newest first."""
+    live = col(IdCard.status).in_([s.value for s in LIVE_ID_CARD_STATUSES])
+    not_cancelled = col(IdCard.status) != IdCardStatus.CANCELLED.value
+    picks: tuple[ColumnElement[bool], ...] = (live, not_cancelled)
+    for pick in picks:
+        row = db.exec(
+            select(IdCard.centre_id, IdCard.qr_credential_id)
+            .where(IdCard.sevadar_id == sevadar_id, pick)
+            .order_by(col(IdCard.issued_at).desc(), col(IdCard.id))
+            .limit(1)
+        ).first()
+        if row is not None:
+            return row[0], row[1]
+    return None
+
+
+def _card_face(db: Session, sevadar_id: str, centre_id: str | None) -> CardFaceRead:
+    """The printed text, from the same template and address lines the PDF uses."""
+    template = get_approved_template()
+    centre = db.get(Centre, centre_id) if centre_id else None
+    if centre is None:
+        centre = sevadar_centre(db, sevadar_id)
+    try:
+        address = card_return_address(centre, template)
+    except ValueError:
+        # Printing refuses this centre with its own message; the screen keeps the label.
+        logger.debug("Centre %s has no complete return address", centre.id)
+        address = [template.return_address_label, "", ""]
+    return CardFaceRead(
+        sos_label=template.sos_label, centre_name=centre.name, return_address=address
+    )
+
+
+def _last_used_at(db: Session, code: str | None, sevadar_id: str) -> datetime | None:
+    """The newest accepted QR check-in or check-out with the current card's code.
+
+    A check-in and a lookup scan write the same audit action, so check-ins come
+    from the attendance rows, which keep the code's id; check-outs are audited.
+    """
+    if code is None:
+        return None
+    used_at = func.coalesce(col(SevadarAttendance.event_time), col(SevadarAttendance.recorded_at))
+    check_ins = select(func.max(used_at).label("used_at")).where(
+        SevadarAttendance.sevadar_id == sevadar_id,
+        SevadarAttendance.card_reference == code,
+    )
+    check_outs = select(func.max(col(AuditLog.created_at)).label("used_at")).where(
+        AuditLog.entity_type == "qr_credential",
+        AuditLog.entity_id == code,
+        AuditLog.action == QR_CHECK_OUT_ACTION,
+    )
+    uses = union_all(check_ins, check_outs).subquery()
+    latest: datetime | None = db.exec(select(func.max(uses.c.used_at))).one()
+    return latest
+
+
 def card_history(db: Session, sevadar_id: str) -> CardHistoryRead:
     subject = card_subject(db, sevadar_id)
+    current = _current_card(db, sevadar_id)
+    centre_id, code = current if current else (None, None)
     reset = reset_refusal(db, sevadar_id, subject)
     undo = undo_refusal(db, sevadar_id, subject)
     return CardHistoryRead(
@@ -157,4 +224,6 @@ def card_history(db: Session, sevadar_id: str) -> CardHistoryRead:
         items=_items(db, sevadar_id),
         reset_qr_blocked_reason=refusal_text(RESET_ACTION, reset) if reset else None,
         undo_qr_reset_blocked_reason=refusal_text(UNDO_ACTION, undo) if undo else None,
+        last_used_at=_last_used_at(db, code, sevadar_id),
+        card_face=_card_face(db, sevadar_id, centre_id),
     )
