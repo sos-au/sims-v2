@@ -957,8 +957,18 @@ def get_id_card_detail(db: Session, card_id: str) -> IdCardDetail:
     return IdCardDetail(**base.model_dump(), events=[_event_read(e) for e in events])
 
 
+_NEWEST_CARD_WHERE = (
+    "c.id = (SELECT c2.id FROM id_card c2 WHERE c2.sevadar_id = c.sevadar_id "
+    "ORDER BY (c2.active_key IS NOT NULL) DESC, c2.issued_at DESC, "
+    "c2.created_at DESC, c2.id DESC LIMIT 1)"
+)
+
+
 def card_status_where(
-    statuses: Sequence[str] | None, *, active_sevadars_only: bool
+    statuses: Sequence[str] | None,
+    *,
+    active_sevadars_only: bool,
+    one_row_per_sevadar: bool = False,
 ) -> tuple[list[str], dict[str, str]]:
     """Card-status and Active-sevadar filters shared by the card list and its CSV export.
 
@@ -974,6 +984,8 @@ def card_status_where(
     if active_sevadars_only:
         where.append("sd.status = :active_sevadar")
         params["active_sevadar"] = SevadarStatus.ACTIVE.value
+    if one_row_per_sevadar and not unique:
+        where.append(_NEWEST_CARD_WHERE)
     return where, params
 
 
@@ -1006,6 +1018,7 @@ def _list_where(
     status_where, status_params = card_status_where(
         [value.value for value in statuses or []],
         active_sevadars_only=active_sevadars_only,
+        one_row_per_sevadar=sevadar_id is None,
     )
     where.extend(status_where)
     params.update(status_params)

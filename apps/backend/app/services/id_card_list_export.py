@@ -143,7 +143,9 @@ def build_id_card_export_rows(
         where.append("c.sevadar_id = :sevadar_id")
         params["sevadar_id"] = sevadar_id
     status_where, status_params = card_status_where(
-        statuses, active_sevadars_only=active_sevadars_only
+        statuses,
+        active_sevadars_only=active_sevadars_only,
+        one_row_per_sevadar=sevadar_id is None,
     )
     where.extend(status_where)
     params.update(status_params)
