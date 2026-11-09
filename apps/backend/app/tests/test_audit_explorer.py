@@ -29,6 +29,7 @@ from app.services.audit_explorer import (
 from app.services.audit_service import record_registered
 from app.services.identifiers import create_external_alias
 from app.services.local_auth import ensure_local_credential
+from app.tests.export_assertions import assert_no_iso_stamp_in_header_rows
 
 API = "/api/v1"
 PASSWORD = "valid passphrase 123"
@@ -657,6 +658,7 @@ def test_export_csv_shows_local_times_readable_filters_and_keeps_json_iso(
 
     generated = next(r for r in rows if r and r[0] == "# Generated")
     assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", generated[1])
+    assert_no_iso_stamp_in_header_rows(rows)
     assert any(r and r[0] == "# Filters" for r in rows)
     assert not any(r and r[0] == "# filter_scope" for r in rows)
     header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "created_at")
@@ -682,3 +684,26 @@ def test_audit_cell_keeps_a_date_only_value_in_a_time_field() -> None:
     assert _audit_value_cell("start_time", "2026-10-12T09:00:00+00:00", zone) == (
         "12 Oct 2026 08:00 pm"
     )
+
+
+def test_audit_cell_writes_structured_values_as_plain_text() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.audit_explorer import _audit_value_cell
+
+    zone = ZoneInfo("Australia/Melbourne")
+    stored = (
+        "{'centres': ['Melbourne', 'Sydney'], 'category': None, 'limit_reached': False, "
+        "'initiated': True, 'generated_at': '2026-11-09T00:28:03.447650+00:00', "
+        "'from': '2026-10-01', 'row_count': 2}"
+    )
+
+    cell = _audit_value_cell("export", stored, zone)
+
+    assert cell == (
+        "Centres: Melbourne, Sydney; Row limit reached: No; Initiated: Yes; "
+        "Generated at: 09 Nov 2026 11:28 am; From: 01 Oct 2026; Rows in file: 2"
+    )
+    assert _audit_value_cell("export", '{"a_list": ["x", null, true]}', zone) == "A list: x, , Yes"
+    assert _audit_value_cell("note", "{not a dict", zone) == "{not a dict"
+    assert _audit_value_cell("note", "2026-10-12T09:00:00+00:00", zone) == "12 Oct 2026 08:00 pm"

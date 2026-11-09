@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import csv
 import hashlib
 import io
@@ -38,7 +39,7 @@ from app.services.display_time import (
     export_datetime_or_blank,
     file_stamp,
 )
-from app.services.filter_description import filter_text
+from app.services.filter_description import filter_text, looks_temporal, readable_value
 from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
@@ -588,10 +589,28 @@ _DATETIME_FIELDS = frozenset(
 )
 
 
+def _structured_value(value: str) -> dict[Any, Any] | list[Any] | None:
+    """Parse a stored dict or list value (JSON or Python text); None for anything else."""
+    stripped = value.strip()
+    if not stripped.startswith(("{", "[")):
+        return None
+    try:
+        parsed = json.loads(stripped)
+    except ValueError:
+        try:
+            parsed = ast.literal_eval(stripped)
+        except ValueError, SyntaxError, MemoryError, RecursionError:
+            return None
+    return parsed if isinstance(parsed, dict | list) else None
+
+
 def _audit_value_cell(field: str | None, value: str | None, zone: ZoneInfo) -> str:
-    """Show date and time fields the way the activity log screen does; others unchanged."""
+    """Show date and time fields the way the activity log screen does; structured values as text."""
     if not value:
         return ""
+    structured = _structured_value(value)
+    if structured is not None:
+        return readable_value(structured, zone)
     try:
         if field in _DATETIME_FIELDS:
             if len(value.strip()) <= 10:
@@ -601,7 +620,7 @@ def _audit_value_cell(field: str | None, value: str | None, zone: ZoneInfo) -> s
             return export_date_or_blank(value)
     except ValueError:
         return value  # free text stored in a date field keeps its recorded form
-    return value
+    return readable_value(value.strip(), zone) if looks_temporal(value.strip()) else value
 
 
 def render_csv(
