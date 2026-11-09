@@ -135,7 +135,9 @@ the database as it was, with its triggers. The downgrade restores structure and 
 values it can (`simsv1_card_id` for v1 rows, `id_card.card_code` from `card_id`). It
 deletes only untouched Not printed rows from the upgrade and keeps every used row and
 its history. Deleted alias rows are not restored. The previous version works without
-them because it calculates the card ID.
+them because it calculates the card ID. The downgrade also restores the
+`id_cards.export` permission row, but not its role grants: no record of the holders
+is kept, so an administrator must grant it again by hand.
 
 ## Final Evidence
 
