@@ -70,6 +70,7 @@ export function PrintBar({
     return {
       key,
       label,
+      group: "Print",
       busy: printing.busy,
       blockedReason: printing.busy
         ? DOWNLOADING
@@ -88,14 +89,16 @@ export function PrintBar({
     return {
       key,
       label,
+      group: "Change status",
       blockedReason: blockedFor(task, count, false),
       onAction: () => onOpen(key),
     };
   }
 
   const actions: GuardedAction[] = [];
-  if (canPdf) actions.push(printAction("pdf", "PDF", "Print as PDF"));
-  if (canBadgy) actions.push(printAction("badgy", "Badgy", "Print for Badgy"));
+  if (canPdf) actions.push(printAction("pdf", "Print as PDF", "Print as PDF"));
+  if (canBadgy)
+    actions.push(printAction("badgy", "Print for Badgy", "Print for Badgy"));
   if (canMark) {
     actions.push(barAction("mark", "Mark printed", "Mark printed"));
     actions.push(barAction("given", "Given to sevadar", "Given to sevadar"));
@@ -110,7 +113,10 @@ export function PrintBar({
   });
 
   return (
-    <section className="card card-pad id-card-print-bar" aria-label="Print">
+    <section
+      className="card card-pad id-card-print-bar"
+      aria-label="Selected cards"
+    >
       <p className="id-card-print-bar__count" aria-live="polite">
         {countText(count)}
       </p>

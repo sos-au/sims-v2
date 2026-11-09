@@ -124,7 +124,7 @@ afterEach(() => {
 });
 
 function bar() {
-  return within(screen.getByRole("region", { name: "Print" }));
+  return within(screen.getByRole("region", { name: "Selected cards" }));
 }
 
 function rowCheckbox(name: string) {
@@ -155,16 +155,38 @@ describe("ID Cards screen", () => {
   it("shows the print buttons only with their permissions", () => {
     permissions.delete("id_cards.print.badgy");
     renderPage();
-    expect(screen.getByRole("button", { name: "PDF" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Badgy" }),
+      screen.getByRole("button", { name: "Print as PDF" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Print for Badgy" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("groups the bar into Print and Change status", () => {
+    permissions.add("id_cards.revoke");
+    renderPage();
+    const print = bar().getByRole("group", { name: "Print" });
+    expect(
+      within(print)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Print as PDF", "Print for Badgy"]);
+    const change = bar().getByRole("group", { name: "Change status" });
+    expect(
+      within(change)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Mark printed", "Given to sevadar", "Revoke card"]);
+    expect(
+      bar().getByRole("button", { name: "Clear selection" }),
+    ).toBeInTheDocument();
   });
 
   it("explains a print click with nothing selected and calls nothing", async () => {
     const user = userEvent.setup({ delay: null });
     renderPage();
-    const pdf = screen.getByRole("button", { name: "PDF" });
+    const pdf = screen.getByRole("button", { name: "Print as PDF" });
     expect(pdf).toHaveAttribute("aria-disabled", "true");
     await user.click(pdf);
     expect(
@@ -172,7 +194,7 @@ describe("ID Cards screen", () => {
         "Print as PDF cannot be started because no cards are selected. Select one or more cards, then try again.",
       ),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Badgy" }));
+    await user.click(screen.getByRole("button", { name: "Print for Badgy" }));
     expect(
       screen.getByText(
         "Print for Badgy cannot be started because no cards are selected. Select one or more cards, then try again.",
@@ -230,7 +252,7 @@ describe("ID Cards screen", () => {
     renderPage();
     await user.click(rowCheckbox("Person a"));
     await user.click(rowCheckbox("Person b"));
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Print as PDF" }));
     await waitFor(() =>
       expect(downloadPdf).toHaveBeenCalledWith({
         centre_id: "centre-1",
@@ -249,7 +271,7 @@ describe("ID Cards screen", () => {
     downloadPdf.mockRejectedValue(new Error(text));
     renderPage();
     await user.click(rowCheckbox("Person a"));
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Print as PDF" }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(rowCheckbox("Person a")).toBeChecked();
   });
@@ -267,7 +289,7 @@ describe("ID Cards screen", () => {
       screen.getByLabelText("Use gender-based placeholder for Person a"),
     );
     expect(rowCheckbox("Person a")).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Print as PDF" }));
     expect(
       screen.getByText(
         "Print as PDF cannot be started because placeholder photos need a reason. Type the reason, then try again.",
@@ -278,7 +300,7 @@ describe("ID Cards screen", () => {
       screen.getByLabelText(/Reason for using placeholder photos/),
       "Photo not taken yet",
     );
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Print as PDF" }));
     await waitFor(() =>
       expect(downloadPdf).toHaveBeenCalledWith({
         centre_id: "centre-1",
@@ -360,7 +382,7 @@ describe("ID Cards screen", () => {
     );
     renderPage();
     await user.click(rowCheckbox("Person a"));
-    const pdf = screen.getByRole("button", { name: "PDF" });
+    const pdf = screen.getByRole("button", { name: "Print as PDF" });
     await user.click(pdf);
     await user.click(pdf);
     expect(downloadPdf).toHaveBeenCalledTimes(1);
@@ -428,11 +450,11 @@ describe("ID Cards screen", () => {
     renderPage();
     expect(
       screen.getByText(
-        "Cards of Active sevadars at all centres. Print them, then mark them as printed.",
+        "Cards of Active sevadars at all centres. Print them, then mark them as printed. Each sevadar shows once. Choose a status to see every card with that status.",
       ),
     ).toBeInTheDocument();
     await user.click(rowCheckbox("Person a"));
-    const pdf = bar().getByRole("button", { name: "PDF" });
+    const pdf = bar().getByRole("button", { name: "Print as PDF" });
     expect(pdf).toHaveAttribute("aria-disabled", "true");
     await user.click(pdf);
     expect(

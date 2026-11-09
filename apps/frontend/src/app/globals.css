@@ -2963,6 +2963,26 @@ h2.sec,
   flex-wrap: wrap;
   gap: 8px;
 }
+.guarded-actions__buttons {
+  align-items: flex-end;
+  row-gap: 12px;
+  column-gap: 20px;
+}
+.guarded-actions__group {
+  display: grid;
+  gap: 4px;
+}
+.guarded-actions__group-label {
+  color: var(--field-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.guarded-actions__group-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 /* Greyed but still focusable: pressing it shows why the action is blocked. */
 .btn[aria-disabled="true"] {
   opacity: 0.55;

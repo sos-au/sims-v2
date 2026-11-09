@@ -13,8 +13,47 @@ export type GuardedAction = {
   blockedReason: string | null | undefined;
   /** The action is running; the button shows aria-busy. */
   busy?: boolean;
+  /** Visible group label; actions with the same label sit together. */
+  group?: string;
   onAction: () => void;
 };
+
+type Section = { label: string | undefined; actions: GuardedAction[] };
+
+function groupActions(actions: GuardedAction[]): Section[] {
+  const sections: Section[] = [];
+  for (const action of actions) {
+    const last = sections.at(-1);
+    if (last && last.label === action.group && action.group) {
+      last.actions.push(action);
+    } else {
+      sections.push({ label: action.group, actions: [action] });
+    }
+  }
+  return sections;
+}
+
+function GroupSection({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  const labelId = React.useId();
+  return (
+    <div
+      className="guarded-actions__group"
+      role="group"
+      aria-labelledby={labelId}
+    >
+      <span id={labelId} className="guarded-actions__group-label">
+        {label}
+      </span>
+      <div className="guarded-actions__group-buttons">{children}</div>
+    </div>
+  );
+}
 
 /**
  * Action buttons that stay visible and focusable when the server says no.
@@ -47,27 +86,37 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
     setRevealed((previous) => new Set(previous).add(action.key));
   }
 
+  function renderButton(action: GuardedAction) {
+    const isBlocked = Boolean(action.blockedReason);
+    const shown = isBlocked && revealed.has(action.key);
+    return (
+      <button
+        key={action.key}
+        type="button"
+        className="btn btn-ghost btn-sm"
+        aria-disabled={isBlocked ? "true" : undefined}
+        aria-busy={action.busy ? "true" : undefined}
+        aria-describedby={shown ? reasonId(action.key) : undefined}
+        onClick={() => press(action)}
+      >
+        {action.label}
+        {isBlocked && <InfoIcon aria-hidden="true" />}
+      </button>
+    );
+  }
+
   return (
     <div className="guarded-actions">
       <div className="guarded-actions__buttons">
-        {actions.map((action) => {
-          const isBlocked = Boolean(action.blockedReason);
-          const shown = isBlocked && revealed.has(action.key);
-          return (
-            <button
-              key={action.key}
-              type="button"
-              className="btn btn-ghost btn-sm"
-              aria-disabled={isBlocked ? "true" : undefined}
-              aria-busy={action.busy ? "true" : undefined}
-              aria-describedby={shown ? reasonId(action.key) : undefined}
-              onClick={() => press(action)}
-            >
-              {action.label}
-              {isBlocked && <InfoIcon aria-hidden="true" />}
-            </button>
-          );
-        })}
+        {groupActions(actions).map((section) =>
+          section.label ? (
+            <GroupSection key={section.label} label={section.label}>
+              {section.actions.map(renderButton)}
+            </GroupSection>
+          ) : (
+            section.actions.map(renderButton)
+          ),
+        )}
       </div>
       {blocked.map((action) => (
         <div

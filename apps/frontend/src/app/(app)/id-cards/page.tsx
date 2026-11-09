@@ -132,7 +132,8 @@ export default function IdCardsPage() {
           <h1 className="title">ID Cards</h1>
           <p className="subtitle">
             Cards of Active sevadars at {scopeName}. Print them, then mark them
-            as printed.
+            as printed. Each sevadar shows once. Choose a status to see every
+            card with that status.
           </p>
         </div>
         <Can permission="id_cards.export" centreId={centreId}>
