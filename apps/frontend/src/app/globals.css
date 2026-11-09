@@ -3398,6 +3398,12 @@ h2.sec,
     width: 100%;
   }
 }
+/* Same code style as the CARD column of the ID Cards table. */
+.id-card-details__code {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .id-card-details__meta {
   display: block;
   margin-top: 2px;

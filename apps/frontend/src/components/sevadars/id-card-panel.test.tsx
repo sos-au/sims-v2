@@ -176,7 +176,10 @@ describe("IdCardPanel", () => {
   it("shows card id without issue button", () => {
     setData([card()]);
     renderPanel();
-    expect(screen.getByText("336914")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("figure", { name: "Back" })).getByText("336914"),
+    ).toBeInTheDocument();
+    expect(detailValue("Card ID")).toBe("336914");
     expect(screen.getByText("Not printed yet")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /issue id card/i }),
@@ -1005,6 +1008,17 @@ describe("IdCardPanel finish", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("names the card ID first in Card details, in the table's code style", () => {
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    const terms = screen
+      .getAllByRole("term")
+      .map((term) => term.textContent ?? "");
+    expect(terms[0]).toBe("Card ID");
+    const value = screen.getByText("336914", { selector: "code" });
+    expect(value).toHaveClass("id-card-details__code");
   });
 
   it("offers no Show QR code for a card that is not printed", () => {

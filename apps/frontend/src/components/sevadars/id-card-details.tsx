@@ -8,7 +8,12 @@ import { formatDisplayDate } from "@/lib/utils";
 
 type DetailsCard = Pick<
   IdCardRead,
-  "issued_at" | "handed_to" | "handover_details" | "handed_over_at" | "comments"
+  | "card_id"
+  | "issued_at"
+  | "handed_to"
+  | "handover_details"
+  | "handed_over_at"
+  | "comments"
 >;
 
 function collectedBy(card: DetailsCard, timeZone: string | undefined): string {
@@ -46,7 +51,7 @@ function CommentValue({
   );
 }
 
-/** Who collected the card and when, and the card's latest comment. */
+/** The card ID, who collected the card and when, and its latest comment. */
 export function CardDetails({
   card,
   history,
@@ -58,6 +63,17 @@ export function CardDetails({
   const timeZone = history?.time_zone;
   return (
     <dl className="id-card-details">
+      {/* The printed ID is small on the card drawing; here it reads at full size. */}
+      <div>
+        <dt>Card ID</dt>
+        <dd>
+          {card.card_id ? (
+            <code className="id-card-details__code">{card.card_id}</code>
+          ) : (
+            "No card ID yet"
+          )}
+        </dd>
+      </div>
       <div>
         <dt>Issued</dt>
         <dd>{formatDisplayDate(card.issued_at, timeZone) ?? "Not recorded"}</dd>
