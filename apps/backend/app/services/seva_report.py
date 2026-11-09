@@ -20,6 +20,7 @@ from sqlmodel import Session, SQLModel
 from app.models.base import new_uuid
 from app.models.sangat import TitleEnum
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import display_date, export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
@@ -465,11 +466,11 @@ def render_seva_report_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS seva report"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
-    writer.writerow(["# row_count", report.summary.row_count])
-    writer.writerow(["# total_count", report.summary.total_count])
-    writer.writerow(["# truncated", str(report.summary.truncated).lower()])
+    writer.writerow(["# Rows in file", report.summary.row_count])
+    writer.writerow(["# Total rows", report.summary.total_count])
+    writer.writerow(["# Row limit reached", "Yes" if report.summary.truncated else "No"])
     writer.writerow([])
 
     centres = sorted({row.centre_name for row in report.rows if row.centre_name})
@@ -486,7 +487,7 @@ def render_seva_report_csv(
     for row in report.rows:
         cells: list[Any] = [
             row.serial_no,
-            csv_neutralise(row.title),
+            csv_neutralise(plain_code("title", row.title)),
             csv_neutralise(row.first_name),
             csv_neutralise(row.last_name),
             csv_neutralise(row.centre_name),
@@ -494,7 +495,7 @@ def render_seva_report_csv(
             csv_neutralise(row.category_name),
             csv_neutralise(row.area_name),
             csv_neutralise(row.team_name),
-            csv_neutralise(row.role),
+            csv_neutralise(plain_code("role", row.role)),
             csv_neutralise(row.in_seva_since),
             csv_neutralise(row.mobile),
             csv_neutralise(row.email),

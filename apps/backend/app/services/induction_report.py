@@ -21,6 +21,7 @@ from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.code_labels import plain_code
 from app.services.display_time import database_today, export_date_or_blank
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
@@ -38,7 +39,7 @@ CSV_COLUMNS = (
     "Centre",
     "First name",
     "Last name",
-    "SIMSv1_Sevadar_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "Status",
     "Induction completed",
@@ -273,8 +274,8 @@ def render_induction_report_csv(
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
                 row.card_id or "",
-                row.status,
-                "1" if row.induction_completed else "0",
+                plain_code("status", row.status),
+                "Yes" if row.induction_completed else "No",
                 export_date_or_blank(row.induction_completed_at),
             ]
         )

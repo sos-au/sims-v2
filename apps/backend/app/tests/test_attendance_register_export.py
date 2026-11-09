@@ -19,7 +19,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_iso_stamp_in_header_rows
+from app.tests.export_assertions import assert_no_iso_stamp_in_header_rows, assert_plain_words
 
 API = "/api/v1/attendance/register/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -134,6 +134,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     text = body.decode("utf-8")
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
+    assert_plain_words(all_rows, heading_first_cell="Sevadar ID")
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("# ")]
     header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Sevadar ID")
@@ -143,7 +144,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert "Centre" in csv_headers
     assert csv_headers[:7] == [
         "Sevadar ID",
-        "SIMSv1_Sevadar_ID",
+        "SIMS v1 Sevadar ID",
         "Card ID",
         "First Name",
         "Last Name",
@@ -154,10 +155,10 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert len(rows) == 2
     by_name = {r[3]: r for r in rows}
     assert by_name["'=Asha"][5] == centre.name
-    assert by_name["'=Asha"][10] == "CLOSED"
+    assert by_name["'=Asha"][10] == "Closed"
     assert by_name["'=Asha"][11] == "180"
     assert by_name["'=Asha"][15] == "'+late"
-    assert by_name["Beta"][10] == "OPEN"
+    assert by_name["Beta"][10] == "Open"
     assert by_name["Beta"][2] == "3000425"
     assert other_sd.id not in text
     assert alpha.id not in text
@@ -247,7 +248,7 @@ def test_register_export_shows_local_times_and_a_written_generated_line(
     assert_no_iso_stamp_in_header_rows(rows)
     filters = next(r for r in rows if r and r[0] == "# Filters")
     assert f"Centre: {centre.name}" in filters[1]
-    assert "Centres: " in filters[1]
+    assert "Centres: " not in filters[1]
     assert centre.id not in filters[1]
     header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "Sevadar ID")
     header = rows[header_idx]

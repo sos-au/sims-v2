@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.code_labels import classification_text
 from app.services.display_time import export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
@@ -231,7 +232,7 @@ def render_family_list_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS family list export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)

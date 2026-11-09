@@ -23,6 +23,7 @@ from app.models.user import User, UserCentreRole
 from app.tests.export_assertions import (
     assert_no_iso_stamp_in_header_rows,
     assert_no_uuid_in_download,
+    assert_plain_words,
 )
 
 API = "/api/v1/sevadars/export"
@@ -169,12 +170,13 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     text = body.decode("utf-8")
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
+    assert_plain_words(all_rows, heading_first_cell="SIMS v1 Sevadar ID")
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMSv1_Sevadar_ID")
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMS v1 Sevadar ID")
     header = data_rows[header_idx]
     assert header == [
-        "SIMSv1_Sevadar_ID",
+        "SIMS v1 Sevadar ID",
         "Card ID",
         "First Name",
         "Last Name",
@@ -201,7 +203,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert rows[0][10].upper() == "PROPERTY"
     assert rows[0][11].upper() == "KITCHEN"
     assert rows[0][12] == "Dishwash"
-    assert rows[0][8] == "RELIEF_SEVADAR"
+    assert rows[0][8] == "Relief sevadar"
     assert beta.id not in {r[-1] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.export")).all()
@@ -239,12 +241,12 @@ def test_sevadar_list_writes_in_seva_since_as_a_written_date(
 
     assert resp.status_code == 200, resp.text
     rows = list(csv.reader(io.StringIO(resp.text)))
-    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "SIMSv1_Sevadar_ID")
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "SIMS v1 Sevadar ID")
     data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
     assert data["In seva since"] == "02 Aug 2019"
     assert any(r and r[0] == "# Generated" for r in rows)
     assert_no_iso_stamp_in_header_rows(rows)
     filters = next(r for r in rows if r and r[0] == "# Filters")
-    assert filters[1].startswith("Centres: ")
+    assert not filters[1].startswith("Centres: ")
     assert f"Centre: {centre.name}" in filters[1]
     assert "Row limit: 10000" in filters[1]

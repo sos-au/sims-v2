@@ -16,11 +16,14 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.sql import duration_minutes_expr
 from app.models.base import new_uuid
+from app.models.id_card import IdCard
+from app.models.sevadar import Sevadar
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import (
     database_time_zone,
     export_date_or_blank,
@@ -46,7 +49,7 @@ _INTERNAL_UUID_GLOBAL = re.compile(
 )
 CSV_COLUMNS = [
     "Sevadar ID",
-    "SIMSv1_Sevadar_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "First Name",
     "Last Name",
@@ -73,10 +76,36 @@ def csv_neutralise(value: Any) -> str:
     return text_value
 
 
-def _safe_card_reference(value: str | None) -> str | None:
-    if value is None:
-        return None
-    return _INTERNAL_UUID_GLOBAL.sub("Unavailable", value)
+MANUAL_ENTRY_TEXT = "Manual entry"
+_LOOKUP_CHUNK = 500
+
+
+def _scanned_card_ids(db: Session, references: set[str]) -> dict[str, str]:
+    """Card ID of the sevadar for each scanned code (code, then card row, then sevadar)."""
+    found: dict[str, str] = {}
+    codes = sorted(references)
+    for start in range(0, len(codes), _LOOKUP_CHUNK):
+        chunk = codes[start : start + _LOOKUP_CHUNK]
+        rows = db.exec(
+            select(IdCard.qr_credential_id, Sevadar.card_id)
+            .join(Sevadar, Sevadar.id == IdCard.sevadar_id)  # type: ignore[arg-type]
+            .where(IdCard.qr_credential_id.in_(chunk))  # type: ignore[union-attr]
+            .limit(_LOOKUP_CHUNK * 4)
+        ).all()
+        for credential_id, card_id in rows:
+            if credential_id and card_id:
+                found[str(credential_id)] = str(card_id)
+    return found
+
+
+def _card_reference_text(
+    reference: str | None, capture_method: str | None, card_ids: dict[str, str]
+) -> str:
+    if reference is not None:
+        if _INTERNAL_UUID_GLOBAL.fullmatch(reference):
+            return card_ids.get(reference, "")
+        return reference
+    return MANUAL_ENTRY_TEXT if capture_method == "MANUAL_ENTRY" else ""
 
 
 @dataclass(frozen=True)
@@ -243,6 +272,9 @@ def build_attendance_register_export_rows(
         db, entity_type="sevadar", entity_uuids=[r.sevadar_id for r in raw_rows]
     )
     zone = database_time_zone(db)
+    card_ids = _scanned_card_ids(
+        db, {r.card_reference for r in raw_rows if r.card_reference is not None}
+    )
     rows: list[AttendanceRegisterExportRow] = []
     for r in raw_rows:
         end = export_datetime_or_blank(r.end_time, zone)
@@ -258,11 +290,11 @@ def build_attendance_register_export_rows(
                 business_day=export_date_or_blank(r.business_day),
                 start=export_datetime_or_blank(r.start_time, zone),
                 end=end,
-                status="CLOSED" if end else "OPEN",
+                status=plain_code("status", "CLOSED" if end else "OPEN"),
                 duration_minutes=str(int(r.dur)) if r.dur is not None else "",
-                source=str(r.source) if r.source is not None else "",
-                capture_method=str(r.capture_method) if r.capture_method is not None else "",
-                card_reference=_safe_card_reference(r.card_reference),
+                source=plain_code("source", r.source),
+                capture_method=plain_code("capture_method", r.capture_method),
+                card_reference=_card_reference_text(r.card_reference, r.capture_method, card_ids),
                 manual_reason=r.manual_reason,
             )
         )
@@ -280,7 +312,7 @@ def render_attendance_register_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS attendance register export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)

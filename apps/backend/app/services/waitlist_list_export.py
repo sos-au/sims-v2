@@ -25,6 +25,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
@@ -346,7 +347,7 @@ def render_waitlist_list_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS waitlist list export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
@@ -357,14 +358,14 @@ def render_waitlist_list_csv(
                 csv_neutralise(row.sangat_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 csv_neutralise(row.birth_year if row.birth_year is not None else ""),
                 csv_neutralise(row.suburb),
                 csv_neutralise(row.centre_name),
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("status", row.status)),
                 _yes_no(row.wednesday_available),
                 _yes_no(row.is_available),
-                csv_neutralise(row.transport),
+                csv_neutralise(plain_code("transport_mode", row.transport)),
                 csv_neutralise(row.caller),
                 row.contact_tries,
                 csv_neutralise(row.added),

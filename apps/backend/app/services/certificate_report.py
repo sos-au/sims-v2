@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import CertificateType
 from app.services import audit_service
+from app.services.code_labels import plain_code
 from app.services.display_time import database_today, export_date_or_blank
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
@@ -45,7 +46,7 @@ CSV_COLUMNS = (
     "Centre",
     "First name",
     "Last name",
-    "SIMSv1_Sevadar_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "Status",
     "Certificate type name",
@@ -367,7 +368,7 @@ def render_certificate_report_csv(
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
                 row.card_id or "",
-                row.status,
+                plain_code("status", row.status),
                 row.certificate_type_name or "",
                 row.id_number or "",
                 export_date_or_blank(row.expiry_date),

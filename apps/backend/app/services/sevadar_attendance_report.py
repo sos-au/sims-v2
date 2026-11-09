@@ -22,6 +22,7 @@ from app.core.sql import concat_expr, iso_weekday_expr
 from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import database_today, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, seva_area_path
@@ -43,7 +44,7 @@ CSV_COLUMNS = (
     "Gender",
     "Attendance count",
     "Status",
-    "SIMSv1_Sevadar_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "Seva areas",
     "Seva sub areas",
@@ -430,7 +431,7 @@ def render_attendance_report_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sevadar attendance report"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
@@ -444,9 +445,9 @@ def render_attendance_report_csv(
                 csv_neutralise(row.suburb),
                 csv_neutralise(row.postcode),
                 row.age if row.age is not None else "",
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 row.attendance_count,
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("status", row.status)),
                 csv_neutralise(row.simsv1_sevadar_id),
                 csv_neutralise(row.card_id),
                 csv_neutralise(row.seva_areas),

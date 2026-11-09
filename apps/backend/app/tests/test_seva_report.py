@@ -24,6 +24,7 @@ from app.services import seva_report as seva_report_service
 from app.tests.export_assertions import (
     assert_no_iso_stamp_in_header_rows,
     assert_no_uuid_in_download,
+    assert_plain_words,
 )
 
 API = "/api/v1/reports/seva"
@@ -384,7 +385,12 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     assert_no_iso_stamp_in_header_rows(list(csv.reader(io.StringIO(text))))
     filter_line = next(line for line in text.splitlines() if line.startswith("# Filters"))
     assert "Generated at" not in filter_line
+    header_keys = [line.split(",")[0] for line in text.splitlines() if line.startswith("# ")]
+    assert "# Rows in file" in header_keys
+    assert "# Total rows" in header_keys
+    assert "# Row limit reached" in header_keys
     assert "Stream expires" not in filter_line
+    assert_plain_words(list(csv.reader(io.StringIO(text))), heading_first_cell="S.No")
     reader = csv.reader(io.StringIO(text))
     rows = [r for r in reader if r and not r[0].startswith("#")]
     # Skip Centre/Date preamble rows — find header with S.No

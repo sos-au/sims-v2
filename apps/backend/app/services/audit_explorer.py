@@ -43,6 +43,7 @@ from app.services.audit_labels import (
     source_label,
 )
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
+from app.services.code_labels import classification_text
 from app.services.display_time import (
     database_time_zone,
     export_datetime,
@@ -822,7 +823,7 @@ def render_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS audit evidence export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# Classification", manifest["classification"]])
+    writer.writerow(["# Classification", classification_text(manifest["classification"])])
     writer.writerow(["# Filters", filter_text])
     writer.writerow(["# Rows in file", manifest["row_count"]])
     writer.writerow(["# Rows matching the filters", manifest["matched_row_count"]])

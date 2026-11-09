@@ -17,6 +17,13 @@ from zoneinfo import ZoneInfo
 
 from app.services.audit_registry import ACTION_CATALOG
 from app.services.card_messages import HANDOVER_LABELS, STATUS_LABELS
+from app.services.code_labels import (
+    ENUM_CODE,
+    FIELD_VALUE_LABELS,
+    KEEP_UPPER,
+    is_code_field,
+    sentence_from_code,
+)
 from app.services.display_time import (
     display_date,
     display_datetime,
@@ -435,7 +442,6 @@ FIELD_LABELS: dict[str, str] = {
 _CARD_STATUS_ENTITIES = frozenset({"id_card"})
 _HANDOVER_FIELDS = frozenset({"handed_to", "handed_over_to", "handover_to", "handover"})
 _STATUS_FIELDS = frozenset({"status", "from_status", "to_status"})
-_ENUM_CODE = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ISO_DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 _INTERNAL_REFERENCE = "[INTERNAL_REFERENCE]"
@@ -574,28 +580,6 @@ class _Context:
     ids: Mapping[str, str]
 
 
-_CODE_FIELD_NAMES = frozenset(
-    {"status", "state", "kind", "type", "role", "source", "classification"}
-    | {"outcome", "result", "mode", "format", "level", "category"}
-)
-# Names and formats that are written in capitals on purpose.
-_KEEP_UPPER = frozenset(
-    {"PDF", "CSV", "JSON", "WWCC", "EOI", "QR", "MFA", "TOTP", "API", "ID", "UTC"}
-    | {"VIC", "NSW", "QLD", "SA", "WA", "TAS", "NT", "ACT"}
-)
-_CODE_FIELD_ENDINGS = ("_status", "_type", "_kind", "_code", "_mode", "_format")
-
-
-def _is_code_field(field: str | None) -> bool:
-    name = field or ""
-    return name in _CODE_FIELD_NAMES or name.endswith(_CODE_FIELD_ENDINGS)
-
-
-def sentence_from_code(code: str) -> str:
-    """`ON_HOLD` as `On hold`."""
-    return re.sub(r"[._\s]+", " ", code).strip().capitalize()
-
-
 def _known_code_text(ctx: _Context, field: str | None, text: str) -> str | None:
     """Plain words for a value that is a known code for its field, else None."""
     if field in _HANDOVER_FIELDS and text in HANDOVER_LABELS:
@@ -603,10 +587,10 @@ def _known_code_text(ctx: _Context, field: str | None, text: str) -> str | None:
     if ctx.entity_type in _CARD_STATUS_ENTITIES and field in _STATUS_FIELDS:
         return STATUS_LABELS.get(text)
     if field == "source":
-        return SOURCE_LABELS.get(text)
+        return SOURCE_LABELS.get(text) or FIELD_VALUE_LABELS["source"].get(text)
     if field == "event_class":
         return CLASS_LABELS.get(text)
-    return None
+    return FIELD_VALUE_LABELS.get(field or "", {}).get(text)
 
 
 def _scalar_text(ctx: _Context, field: str | None, value: str) -> str:
@@ -623,9 +607,9 @@ def _scalar_text(ctx: _Context, field: str | None, value: str) -> str:
         return known
     if text in {"True", "False", "true", "false"}:
         return "Yes" if text.lower() == "true" else "No"
-    if _ENUM_CODE.match(text) and text not in _KEEP_UPPER and _is_code_field(field):
+    if ENUM_CODE.match(text) and text not in KEEP_UPPER and is_code_field(field):
         return sentence_from_code(text)
-    if "_" in text and _ENUM_CODE.match(text):
+    if "_" in text and ENUM_CODE.match(text):
         return words_from_code(text)
     return _UUID_RE.sub(
         INTERNAL_REFERENCE_TEXT, value.replace(_INTERNAL_REFERENCE, INTERNAL_REFERENCE_TEXT)

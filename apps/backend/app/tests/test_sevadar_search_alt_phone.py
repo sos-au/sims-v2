@@ -187,7 +187,7 @@ def test_export_search_matches_alt_phone(authz_client, session: Session) -> None
 
     rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8"))))
     data_rows = [r for r in rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMSv1_Sevadar_ID")
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMS v1 Sevadar ID")
     body_rows = data_rows[header_idx + 1 :]
 
     # The trailing id column masks an unallocated human reference, so the row is

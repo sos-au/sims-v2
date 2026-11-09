@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.seva_area import SevaArea
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
@@ -39,7 +40,7 @@ _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 CSV_COLUMNS = [
     "Sevadar ID",
-    "SIMSv1_Sevadar_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "First Name",
     "Last Name",
@@ -512,7 +513,7 @@ def render_seva_assignment_list_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS seva assignment list export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
@@ -528,8 +529,8 @@ def render_seva_assignment_list_csv(
                 csv_neutralise(row.category),
                 csv_neutralise(row.area),
                 csv_neutralise(row.sub_area),
-                csv_neutralise(row.role),
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("role", row.role)),
+                csv_neutralise(plain_code("status", row.status)),
                 csv_neutralise(row.start_date),
                 csv_neutralise(row.end_date),
                 csv_neutralise(row.event_name),

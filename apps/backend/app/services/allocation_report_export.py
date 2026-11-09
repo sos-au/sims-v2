@@ -23,6 +23,7 @@ from app.services.allocation_report import (
     AllocationReportResponse,
     build_allocation_report,
 )
+from app.services.code_labels import classification_text
 from app.services.display_time import export_generated, file_stamp
 from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
 from app.services.filter_description import filter_text
@@ -98,7 +99,7 @@ def render_allocation_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS allocation-gap report"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
@@ -120,7 +121,7 @@ def render_allocation_csv(
     writer.writerow(
         [
             "",
-            "TOTAL",
+            "Total",
             "",
             "",
             "",

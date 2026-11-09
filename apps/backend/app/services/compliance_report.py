@@ -21,6 +21,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import CertificateType
 from app.services import audit_service
+from app.services.code_labels import plain_code
 from app.services.display_time import database_today, export_date, export_date_or_blank
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -553,7 +554,7 @@ def build_compliance_csv(
             "Centre",
             "First name",
             "Last name",
-            "SIMSv1_Sevadar_ID",
+            "SIMS v1 Sevadar ID",
             "Card ID",
             "Status",
             "Induction completed",
@@ -567,7 +568,7 @@ def build_compliance_csv(
     for row in report.induction_rows:
         write_row(
             [
-                "induction",
+                "Induction",
                 display_reference(
                     human_references.get(("sevadar", row.sevadar_id)) if human_references else None,
                     row.simsv1_sevadar_id,
@@ -580,8 +581,8 @@ def build_compliance_csv(
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
                 row.card_id or "",
-                row.status,
-                "1" if row.induction_completed else "0",
+                plain_code("status", row.status),
+                "Yes" if row.induction_completed else "No",
                 export_date_or_blank(row.induction_completed_at),
                 "",
                 "",
@@ -592,7 +593,7 @@ def build_compliance_csv(
     for cert_row in report.certificate_rows:
         write_row(
             [
-                "certificate",
+                "Certificate",
                 display_reference(
                     human_references.get(("sevadar", cert_row.sevadar_id))
                     if human_references
@@ -609,7 +610,7 @@ def build_compliance_csv(
                 cert_row.last_name or "",
                 cert_row.simsv1_sevadar_id if cert_row.simsv1_sevadar_id is not None else "",
                 cert_row.card_id or "",
-                cert_row.status,
+                plain_code("status", cert_row.status),
                 "",
                 "",
                 cert_row.certificate_type_name or "",
@@ -621,20 +622,20 @@ def build_compliance_csv(
     write_row([])
     write_row(["Filters", filter_text])
     write_row([])
-    write_row(["summary_key", "value"])
+    write_row(["Summary item", "Value"])
     s = report.summary
     for key, value in (
-        ("as_of", export_date(s.as_of)),
-        ("certificate_type", certificate_type_name),
-        ("lead_days", s.lead_days),
-        ("induction_incomplete", s.induction_incomplete),
-        ("induction_complete_no_date", s.induction_complete_no_date),
-        ("induction_complete", s.induction_complete),
-        ("certificate_expired", s.certificate_expired),
-        ("certificate_expiring", s.certificate_expiring),
-        ("certificate_valid", s.certificate_valid),
-        ("certificate_missing", s.certificate_missing),
-        ("certificate_none", s.certificate_none),
+        ("As of", export_date(s.as_of)),
+        ("Certificate type", certificate_type_name),
+        ("Lead days", s.lead_days),
+        ("Induction incomplete", s.induction_incomplete),
+        ("Induction complete, no date", s.induction_complete_no_date),
+        ("Induction complete", s.induction_complete),
+        ("Certificates expired", s.certificate_expired),
+        ("Certificates expiring", s.certificate_expiring),
+        ("Certificates valid", s.certificate_valid),
+        ("Certificates missing", s.certificate_missing),
+        ("Certificates with no expiry date", s.certificate_none),
     ):
         write_row([key, value])
     return buf.getvalue().encode("utf-8")

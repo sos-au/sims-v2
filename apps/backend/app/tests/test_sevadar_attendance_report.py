@@ -22,6 +22,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import EmergencyContact, Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_plain_words
 
 API = "/api/v1/reports/attendance"
 EXPORT = f"{API}/export"
@@ -310,6 +311,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
     text = body.decode("utf-8")
     assert "'=Asha" in text or "Asha" in text
     reader = csv.reader(io.StringIO(text))
+    assert_plain_words(list(csv.reader(io.StringIO(text))), heading_first_cell="Sevadar name")
     rows = [r for r in reader if r and not r[0].startswith("#")]
     assert rows[0] == [
         "Sevadar name",
@@ -322,7 +324,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
         "Gender",
         "Attendance count",
         "Status",
-        "SIMSv1_Sevadar_ID",
+        "SIMS v1 Sevadar ID",
         "Card ID",
         "Seva areas",
         "Seva sub areas",

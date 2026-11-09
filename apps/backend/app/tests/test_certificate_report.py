@@ -17,7 +17,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import assert_no_uuid_in_download, assert_plain_words
 
 API = "/api/v1/reports/certificates"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -266,6 +266,7 @@ def test_certificate_export_uses_public_labels(authz_client, session: Session) -
     assert_no_uuid_in_download(response)
     rows = list(csv.reader(io.StringIO(response.text)))
     assert rows[0][3] == "Centre"
+    assert_plain_words(rows, classification=None, heading_first_cell="Sevadar")
     assert "Melbourne Regional Centre" in response.text
     assert "Working With Children Check" in response.text
     assert centre.id not in response.text

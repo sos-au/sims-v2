@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from sqlmodel import Session, select
 
 from app.models.seva_area import EventType
+from app.services.code_labels import FIELD_VALUE_LABELS, is_code_field, plain_code
 from app.services.display_time import database_time_zone, export_date, export_datetime
 from app.services.export_presentation import UNAVAILABLE
 
@@ -39,6 +40,7 @@ _LABELS = {
     "total_rows": "Total rows",
     "stream_expires_at": "Stream expires at",
 }
+_CODE_FILTER_KEYS = frozenset({"gender", "title", "role"})
 _DATE_KEYS = frozenset({"from", "to", "date_from", "date_to", "as_of"})
 _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
@@ -106,7 +108,12 @@ def _scalar_text(db: Session, key: str, value: Any, value_labels: Mapping[str, s
     if key == "weekday" and isinstance(value, int) and 1 <= value <= 7:
         return _WEEKDAYS[value - 1]
     text_value = str(value)
-    return (value_labels or {}).get(text_value, text_value)
+    labelled = (value_labels or {}).get(text_value)
+    if labelled is not None:
+        return labelled
+    if key in _CODE_FILTER_KEYS or is_code_field(key) or key in FIELD_VALUE_LABELS:
+        return plain_code(key, text_value)
+    return text_value
 
 
 def _value_text(
@@ -122,6 +129,16 @@ def _value_text(
     return _scalar_text(db, key, value, value_labels)
 
 
+def _drop_repeated_centre(parts: list[str]) -> list[str]:
+    """`Centres: X; Centre: X` says one thing twice; keep `Centre: X`."""
+    singles = {part.removeprefix("Centre: ") for part in parts if part.startswith("Centre: ")}
+    return [
+        p
+        for p in parts
+        if not (p.startswith("Centres: ") and p.removeprefix("Centres: ") in singles)
+    ]
+
+
 def describe_filters(
     db: Session,
     scope: Mapping[str, Any],
@@ -134,7 +151,7 @@ def describe_filters(
         text_value = _value_text(db, key, value, (value_labels or {}).get(key))
         if text_value is not None:
             parts.append(f"{_label(key)}: {text_value}")
-    return parts
+    return _drop_repeated_centre(parts)
 
 
 def filter_text(

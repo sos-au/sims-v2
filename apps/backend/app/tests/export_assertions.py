@@ -70,3 +70,24 @@ def assert_no_iso_stamp_in_header_rows(rows: list[list[str]]) -> None:
     for row in header:
         for cell in row:
             assert ISO_STAMP_RE.search(cell) is None, f"ISO stamp in header line: {row}"
+
+
+_CODE_CELL_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+
+
+def assert_plain_words(
+    rows: list[list[str]], *, classification: str | None = "Temporary", heading_first_cell: str
+) -> None:
+    """Header lines, column headings and cells hold plain words, no codes or snake_case keys."""
+    for row in rows:
+        if row and row[0].startswith("# "):
+            key = row[0][2:]
+            assert "_" not in key, f"machine key in header line: {row}"
+            assert key[:1].isupper(), f"header key is not written as words: {row}"
+    if classification is not None:
+        assert ["# Classification", classification] in rows
+    heading = next(row for row in rows if row and row[0] == heading_first_cell)
+    assert all("_" not in cell for cell in heading), f"underscore in heading: {heading}"
+    for row in rows:
+        for cell in row:
+            assert _CODE_CELL_RE.match(cell) is None, f"code in cell: {row}"

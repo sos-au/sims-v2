@@ -20,7 +20,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import assert_no_uuid_in_download, assert_plain_words
 
 API = "/api/v1/seva/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -191,12 +191,13 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     text = body.decode("utf-8")
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
+    assert_plain_words(all_rows, heading_first_cell="Sevadar ID")
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("# ")]
     header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Sevadar ID")
     assert data_rows[header_idx][:6] == [
         "Sevadar ID",
-        "SIMSv1_Sevadar_ID",
+        "SIMS v1 Sevadar ID",
         "Card ID",
         "First Name",
         "Last Name",
@@ -208,11 +209,11 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][6].upper() == "PROPERTY"
     assert by_name["'=Asha"][7].upper() == "KITCHEN"
     assert by_name["'=Asha"][8] == "Dishwash"
-    assert by_name["'=Asha"][9] == "RELIEF_SEVADAR"
-    assert by_name["'=Asha"][10] == "ACTIVE"
+    assert by_name["'=Asha"][9] == "Relief sevadar"
+    assert by_name["'=Asha"][10] == "Active"
     assert by_name["'=Asha"][13] == "Weekly"
     assert by_name["'=Asha"][14] == "'+note"
-    assert by_name["Beta"][10] == "CLOSED"
+    assert by_name["Beta"][10] == "Closed"
     assert by_name["Beta"][2] == "3000425"
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "seva.export")).all()

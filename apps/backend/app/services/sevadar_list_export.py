@@ -25,6 +25,7 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, EventType, SevaAre
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
+from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import database_today, export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope, seva_area_path
@@ -40,7 +41,7 @@ EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 CSV_COLUMNS = [
-    "SIMSv1_Sevadar_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "First Name",
     "Last Name",
@@ -379,7 +380,7 @@ def render_sevadar_list_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sevadar list export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
     writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
@@ -390,11 +391,11 @@ def render_sevadar_list_csv(
                 csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 csv_neutralise(row.mobile),
                 csv_neutralise(row.email),
-                csv_neutralise(row.status),
-                csv_neutralise(row.role),
+                csv_neutralise(plain_code("status", row.status)),
+                csv_neutralise(plain_code("role", row.role)),
                 csv_neutralise(row.centre_name),
                 csv_neutralise(row.category),
                 csv_neutralise(row.area),
