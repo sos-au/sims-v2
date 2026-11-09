@@ -77,17 +77,13 @@ def _centre_for_sevadar(target: sqlite3.Connection, sevadar_id: str) -> tuple[st
 
 
 def _regular_satsang_type(target: sqlite3.Connection) -> str:
-    row = target.execute(
-        "SELECT id FROM event_type WHERE code = 'regular_satsang'"
-    ).fetchone()
+    row = target.execute("SELECT id FROM event_type WHERE code = 'regular_satsang'").fetchone()
     if row is None:
         raise RuntimeError("event_type regular_satsang is missing")
     return str(row[0])
 
 
-def _regular_satsang_event(
-    target: sqlite3.Connection, *, centre_id: str, centre_name: str
-) -> str:
+def _regular_satsang_event(target: sqlite3.Connection, *, centre_id: str, centre_name: str) -> str:
     row = target.execute(
         """
         SELECT e.id FROM event e
@@ -126,9 +122,7 @@ def _ensure_local_committee(
     event_type_id: str,
 ) -> tuple[str, bool]:
     """Return Local Committee leaf id; create Satsang category + leaf if missing."""
-    existing = _find_local_committee(
-        target, centre_id=centre_id, event_type_id=event_type_id
-    )
+    existing = _find_local_committee(target, centre_id=centre_id, event_type_id=event_type_id)
     if existing is not None:
         return existing, False
 
@@ -218,9 +212,7 @@ def run(*, legacy_db: Path, target_db: Path, apply: bool) -> int:
             continue
 
         centre_id, centre_code, centre_name = _centre_for_sevadar(target, sevadar_id)
-        event_id = _regular_satsang_event(
-            target, centre_id=centre_id, centre_name=centre_name
-        )
+        event_id = _regular_satsang_event(target, centre_id=centre_id, centre_name=centre_name)
         leaf_id, created = _ensure_local_committee(
             target, centre_id=centre_id, event_type_id=event_type_id
         )
