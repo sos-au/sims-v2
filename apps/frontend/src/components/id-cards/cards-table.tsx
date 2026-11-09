@@ -74,8 +74,11 @@ function CardRow({
       </td>
       <td>
         <code style={{ fontSize: 12.5 }}>{card.card_id}</code>
+        <div className="faint id-cards-issued-inline">
+          Issued {formatDisplayDate(card.issued_at) ?? "—"}
+        </div>
       </td>
-      <td className="faint" style={{ fontSize: 13 }}>
+      <td className="faint id-cards-col-issued" style={{ fontSize: 13 }}>
         {formatDisplayDate(card.issued_at) ?? "—"}
       </td>
       <td>
@@ -106,7 +109,7 @@ export function CardsTable({
   const allOn = live.length > 0 && live.every((c) => selection.has(c.id));
   return (
     <div className="card" style={{ overflow: "hidden" }}>
-      <table className="tbl">
+      <table className="tbl id-cards-tbl">
         <thead>
           <tr>
             <th style={{ width: 40 }}>
@@ -120,7 +123,7 @@ export function CardsTable({
             </th>
             <th>Sevadar</th>
             <th>Card</th>
-            <th>Issued</th>
+            <th className="id-cards-col-issued">Issued</th>
             <th>Status</th>
           </tr>
         </thead>
