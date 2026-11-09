@@ -298,6 +298,8 @@ def test_upgrade_drops_old_card_storage_and_allows_two_cards(
             assert "token_digest" not in _columns(connection, "qr_credential")
             assert "uq_qr_credential_centre_code" in _table_sql(connection, "qr_credential")
             assert PRINT_EVENT_COLUMNS <= _columns(connection, "id_card_event")
+            assert "reason VARCHAR(2000)" in _table_sql(connection, "id_card_event")
+            assert _table_sql(connection, "trg_id_card_event_no_update")
             kinds = sorted(
                 connection.execute(
                     text("SELECT identifier_type FROM external_identifier_alias")
@@ -357,6 +359,7 @@ def test_downgrade_restores_old_card_storage(
             assert "uq_qr_credential_centre_digest" in _table_sql(connection, "qr_credential")
             assert _table_sql(connection, "ix_qr_credential_token_digest")
             assert not PRINT_EVENT_COLUMNS & _columns(connection, "id_card_event")
+            assert "reason VARCHAR(500)" in _table_sql(connection, "id_card_event")
             assert _table_sql(connection, "trg_id_card_event_no_update")
             assert _table_sql(connection, "trg_id_card_event_no_delete")
     finally:

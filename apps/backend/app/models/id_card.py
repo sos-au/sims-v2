@@ -130,7 +130,7 @@ class IdCardEvent(AuditBase, table=True):
         default=IdCardEventSource.API,
         sa_column=Column(String(16), nullable=False),
     )
-    reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
+    reason: Optional[str] = Field(default=None, max_length=2000, nullable=True)
     occurred_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
     evidence_ref: Optional[str] = Field(default=None, max_length=255, nullable=True)
     print_format: Optional[str] = Field(default=None, sa_column=Column(String(16), nullable=True))

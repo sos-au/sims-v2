@@ -121,7 +121,7 @@ def test_bulk_missing_card_changes_nothing(authz_client, session: Session) -> No
     assert res.status_code == 404
     assert res.json()["detail"] == (
         "Add comment cannot be completed because one of the selected cards no longer exists. "
-        "Refresh the page, then try again."
+        "Refresh the page, then try again. No cards were changed."
     )
     assert _comment_events(session, card.id) == []
 
@@ -213,3 +213,23 @@ def test_audit_row_records_old_and_new(authz_client, session: Session) -> None:
     ).all()
     assert [(r.field, r.new_value) for r in rows] == [("comments", "One"), ("comments", "Two")]
     assert rows[1].old_value == "One"
+
+
+def test_full_length_comment_is_stored_and_read_back(authz_client, session: Session) -> None:
+    _, cards = _cards(authz_client, session, "CME", count=2)
+    text = "a" * 2000
+
+    one = authz_client.post(f"{API}/{cards[0].id}/comments", json={"comment": text})
+    many = authz_client.post(
+        f"{API}/comments", json={"card_ids": [c.id for c in cards], "comment": text[:-1] + "b"}
+    )
+
+    assert one.status_code == 200, one.text
+    assert one.json()["comments"] == text
+    assert [e.reason for e in _comment_events(session, cards[0].id)][0] == text
+    assert many.status_code == 200, many.text
+    assert [i["comments"] for i in many.json()["items"]] == [text[:-1] + "b"] * 2
+    assert [e.reason for e in _comment_events(session, cards[1].id)] == [text[:-1] + "b"]
+    history = authz_client.get(f"{API}/history", params={"sevadar_id": cards[1].sevadar_id})
+    reasons = [i["reason"] for i in history.json()["items"] if i["event_type"] == "COMMENT"]
+    assert reasons == [text[:-1] + "b"]

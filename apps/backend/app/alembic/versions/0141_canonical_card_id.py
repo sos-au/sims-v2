@@ -1,5 +1,9 @@
 """Canonical card ID: split card permissions and add sevadar.card_id.
 
+The upgrade also deletes the id_cards.export permission and its role grants (the ID card
+CSV export was removed). A downgrade restores the permission row but not its grants,
+because no record of the holders is kept. An administrator must grant it again by hand.
+
 Revision ID: 0141_canonical_card_id
 Revises: 0140_comms_management
 """
@@ -58,6 +62,8 @@ EVENT_TRIGGERS = (
     ("trg_id_card_event_no_delete", "DELETE"),
 )
 EVENT_TABLE = "id_card_event"
+# A card comment of up to 2000 characters is stored as the event reason.
+EVENT_REASON_LENGTH = {"upgrade": 2000, "downgrade": 500}
 # Downgrade only: the code before 0141 cannot read these values, so a kept row gets
 # the nearest older one.
 NEW_CARD_STATUSES = ("CANCELLED", "LOST", "DAMAGED_RETURNED", "REPLACED")
@@ -558,6 +564,18 @@ def _add_print_event_columns() -> None:
         op.add_column(EVENT_TABLE, sa.Column(name, column_type, nullable=True))
 
 
+def _set_event_reason_length(bind: sa.Connection, direction: str) -> None:
+    old, new = (
+        EVENT_REASON_LENGTH["downgrade" if direction == "upgrade" else "upgrade"],
+        EVENT_REASON_LENGTH[direction],
+    )
+    with _sqlite_rebuild_guard(bind):
+        with op.batch_alter_table(EVENT_TABLE, recreate="always") as batch_op:
+            batch_op.alter_column(
+                "reason", existing_type=sa.String(length=old), type_=sa.String(length=new)
+            )
+
+
 def _drop_print_event_columns() -> None:
     for name, _ in reversed(PRINT_EVENT_COLUMNS):
         op.drop_column(EVENT_TABLE, name)
@@ -585,6 +603,7 @@ def _upgrade(bind: sa.Connection) -> None:
     _drop_old_card_columns(bind)
     _rename_qr_value_column(bind, "upgrade")
     _add_print_event_columns()
+    _set_event_reason_length(bind, "upgrade")
     seed_permissions(bind, NEW_PERMISSIONS)
     _copy_grants(bind, "id_cards.write", PRINT_CODES)
     _copy_grants(bind, REMOVED_PERMISSION, ["qr_credential.reset"])
@@ -598,6 +617,7 @@ def _downgrade(bind: sa.Connection) -> None:
     _delete_draft_cards(bind)
     _map_new_card_values(bind)
     _drop_print_event_columns()
+    _set_event_reason_length(bind, "downgrade")
     _restore_old_card_columns(bind)
     _rename_qr_value_column(bind, "downgrade")
     op.drop_index(CARD_ID_INDEX, table_name="sevadar")
