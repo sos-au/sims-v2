@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Avatar, Badge } from "@/components/primitives";
+import { ScrollCue } from "@/components/scroll-cue";
 import type { IdCardRead } from "@/lib/api-types";
 import { fileUrl } from "@/lib/api";
 import { displayReference } from "@/lib/id-display";
@@ -114,35 +115,37 @@ export function CardsTable({
   const allOn = live.length > 0 && live.every((c) => selection.has(c.id));
   return (
     <div className="card" style={{ overflow: "hidden" }}>
-      <table className="tbl id-cards-tbl">
-        <thead>
-          <tr>
-            <th style={{ width: 40 }}>
-              <input
-                type="checkbox"
-                aria-label="Select every open card on this page"
-                checked={allOn}
-                disabled={live.length === 0}
-                onChange={() => selection.togglePage(items)}
+      <ScrollCue>
+        <table className="tbl id-cards-tbl">
+          <thead>
+            <tr>
+              <th style={{ width: 40 }}>
+                <input
+                  type="checkbox"
+                  aria-label="Select every open card on this page"
+                  checked={allOn}
+                  disabled={live.length === 0}
+                  onChange={() => selection.togglePage(items)}
+                />
+              </th>
+              <th>Sevadar</th>
+              <th>Card</th>
+              <th>Issued</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((card) => (
+              <CardRow
+                key={card.id}
+                card={card}
+                selection={selection}
+                canPlaceholder={canPlaceholder}
               />
-            </th>
-            <th>Sevadar</th>
-            <th>Card</th>
-            <th>Issued</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((card) => (
-            <CardRow
-              key={card.id}
-              card={card}
-              selection={selection}
-              canPlaceholder={canPlaceholder}
-            />
-          ))}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </ScrollCue>
     </div>
   );
 }

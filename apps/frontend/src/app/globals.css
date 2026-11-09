@@ -5126,3 +5126,44 @@ h2.sec,
   margin: 0;
   font-size: 12px;
 }
+
+/* A wide table scrolls sideways inside its card. A soft shade shows on the
+   edge that has more columns past it, so people can see the table goes on
+   (ScrollCue). */
+.scroll-cue {
+  position: relative;
+}
+.scroll-cue__viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.scroll-cue::before,
+.scroll-cue::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 18px;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+.scroll-cue::before {
+  left: 0;
+  box-shadow: inset 14px 0 12px -12px oklch(0.3 0.02 262 / 0.24);
+}
+.scroll-cue::after {
+  right: 0;
+  box-shadow: inset -14px 0 12px -12px oklch(0.3 0.02 262 / 0.24);
+}
+.scroll-cue[data-more-start]::before,
+.scroll-cue[data-more-end]::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue::before,
+  .scroll-cue::after {
+    transition: none;
+  }
+}
