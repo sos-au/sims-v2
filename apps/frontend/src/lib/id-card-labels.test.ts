@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  cardStatusTag,
+  handoverLabel,
   historyRow,
   historySentence,
   historySummary,
@@ -210,5 +212,34 @@ describe("historySummary", () => {
 
   it("says the card is not printed yet when every count is zero", () => {
     expect(historySummary(ZERO)).toBe("This card has not been printed yet.");
+  });
+});
+
+describe("cardStatusTag", () => {
+  it.each([
+    ["DRAFT", "Not printed yet", "grey", false],
+    ["PRINTED", "Printed, not given yet", "blue", false],
+    ["ACTIVE", "In use", "green", false],
+    ["DAMAGED", "Damaged", "amber", false],
+    ["REVOKED", "Revoked", "red", true],
+    ["LOST", "No longer in use: Lost", "amber", true],
+    [
+      "DAMAGED_RETURNED",
+      "No longer in use: Card damaged and returned",
+      "amber",
+      true,
+    ],
+    ["REPLACED", "No longer in use: Replaced", "amber", true],
+    ["CANCELLED", "No longer in use: Cancelled", "amber", true],
+    ["RETURNED", "No longer in use: Returned", "amber", true],
+  ] as const)("tags %s in plain words", (status, text, tone, outOfUse) => {
+    expect(cardStatusTag(status)).toEqual({ text, tone, outOfUse });
+  });
+});
+
+describe("handoverLabel", () => {
+  it("names who collected the card in plain words", () => {
+    expect(handoverLabel("SELF")).toBe("The sevadar");
+    expect(handoverLabel("OTHER")).toBe("Someone else");
   });
 });

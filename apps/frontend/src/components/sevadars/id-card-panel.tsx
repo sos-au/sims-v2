@@ -1,52 +1,52 @@
 "use client";
 
 /**
- * The profile's ID and QR section: the card face with its card ID, the
- * revoked-card flag, QR reset controls and the plain card history. Every
- * blocked action shows the server's own reason; the backend enforces the rules.
+ * The profile's ID and QR section, the one place for a sevadar's card: the
+ * card drawn as it prints, the single-card steps, who collected the card, its
+ * comments, the revoked-card flag, QR reset controls and the plain card
+ * history. Every blocked action shows the server's own reason; the backend
+ * enforces the rules.
  */
 import * as React from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
-import { Avatar, Badge, type BadgeKind } from "@/components/primitives";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { CardSteps } from "@/components/id-cards/card-steps";
 import { GuardedActions } from "@/components/id-cards/guarded-actions";
 import { RevokedFlag } from "@/components/id-cards/revoked-flag";
 import { QrResetDialog } from "@/components/id-cards/qr-reset-dialog";
 import { serverMessage } from "@/components/id-cards/server-message";
 import { UndoQrResetDialog } from "@/components/id-cards/undo-qr-reset-dialog";
-import { fileUrl } from "@/lib/api";
 import type {
   CardHistory,
   IdCardRead,
   IdCardStatus,
   SevadarDetail,
 } from "@/lib/api-types";
+import { auditLogHref } from "@/lib/audit-display";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
   LIVE_ID_CARD_STATUSES,
+  cardStatusTag,
   historySentence,
   historySummary,
   historyWhen,
-  idCardStatusLabel,
+  type CardStatusTag,
 } from "@/lib/id-card-labels";
 import { useAllIdCards, useCardHistory } from "@/lib/id-cards-api";
+import { CardDetails } from "./id-card-details";
+import { IdCardView } from "./id-card-view";
 
 type PanelSevadar = Pick<
   SevadarDetail,
-  "id" | "card_id" | "centre_id" | "photo_url" | "current_seva"
+  "id" | "card_id" | "centre_id" | "photo_url" | "status"
 >;
-type HistoryItem = CardHistory["items"][number];
+type CardsQuery = ReturnType<typeof useAllIdCards>;
+type HistoryQuery = ReturnType<typeof useCardHistory>;
 
-const BADGE_KIND: Partial<Record<IdCardStatus, BadgeKind>> = {
-  DRAFT: "indigo",
-  PRINTED: "indigo",
-  DAMAGED: "indigo",
-  ACTIVE: "ok",
-  REVOKED: "warn",
-  RETURNED: "warn",
-};
 const FLAG_STATUSES: readonly IdCardStatus[] = ["REVOKED", "RETURNED"];
+const CARD_VIEW_FAILED =
+  "The card cannot be shown because the server did not answer. Reload the page, then try again.";
 
 function isLive(card: IdCardRead) {
   return LIVE_ID_CARD_STATUSES.includes(card.status);
@@ -56,71 +56,60 @@ function isFlagCard(card: IdCardRead) {
   return FLAG_STATUSES.includes(card.status) && !card.replaced_by_id;
 }
 
-type CardBadge = { label: string; kind: BadgeKind };
-
-function badgeFor(
-  canReadCards: boolean,
-  cardsQuery: { isLoading: boolean; isError: boolean },
-  current: IdCardRead | null,
-): CardBadge {
-  if (!canReadCards) return { label: "—", kind: "gray" };
-  if (cardsQuery.isLoading) return { label: "…", kind: "gray" };
-  if (cardsQuery.isError) return { label: "Unavailable", kind: "gray" };
-  if (!current) return { label: "No card", kind: "gray" };
-  return {
-    label: idCardStatusLabel(current.status),
-    kind: BADGE_KIND[current.status] ?? "gray",
-  };
-}
-
-export function IdCardPanel({
-  s,
-  name,
-  centreName,
-}: {
-  s: PanelSevadar;
-  name: string;
-  centreName: string;
-}) {
-  const { canInCentre } = useCurrentUser();
-  const canReadCards = canInCentre("id_cards.read", s.centre_id);
-  const cardsQuery = useAllIdCards({ sevadarId: s.id }, canReadCards);
-  const historyQuery = useCardHistory(s.id, canReadCards);
-  const cards = cardsQuery.data ?? [];
-  // The list comes newest first, so find() picks the newest match. Undo QR
-  // reset leaves a newer Cancelled row that was never the operator's card.
+/** The list comes newest first, so find() picks the newest match. */
+function pickCards(cards: IdCardRead[]) {
   const live = cards.find(isLive) ?? null;
+  // Undo QR reset leaves a newer Cancelled row that was never the operator's card.
   const newest = cards.find((card) => card.status !== "CANCELLED") ?? null;
   // Only the newest card can carry the flag; an older revoke is history.
   const flagCard = !live && newest && isFlagCard(newest) ? newest : null;
-  const current = live ?? newest;
-  const history = historyQuery.data ?? null;
-  const detailsLoading = historyQuery.isLoading || cardsQuery.isLoading;
-  const badge = badgeFor(canReadCards, cardsQuery, current);
+  return { live, flagCard, current: live ?? newest };
+}
+
+function plainTag(text: string): CardStatusTag {
+  return { text, tone: "grey", outOfUse: false };
+}
+
+function tagFor(cardsQuery: CardsQuery, current: IdCardRead | null) {
+  if (cardsQuery.isError) return plainTag("Card status not available");
+  if (!current) return plainTag("No card");
+  return cardStatusTag(current.status);
+}
+
+export function IdCardPanel({ s, name }: { s: PanelSevadar; name: string }) {
+  const { canInCentre } = useCurrentUser();
+  const canReadCards = canInCentre("id_cards.read", s.centre_id);
+  const canReset = canInCentre("qr_credential.reset", s.centre_id);
+  const cardsQuery = useAllIdCards({ sevadarId: s.id }, canReadCards);
+  const historyQuery = useCardHistory(s.id, canReadCards);
+  const picks = pickCards(cardsQuery.data ?? []);
 
   return (
     <div className="sevadar-profile-grid id-card-panel">
-      <PanelSection title="ID Card">
-        <CardFace s={s} name={name} centreName={centreName} badge={badge} />
-        {flagCard && (
-          <RevokedFlag
-            card={flagCard}
-            history={history}
-            sevadarName={name}
-            canRevoke={canInCentre("id_cards.revoke", flagCard.centre_id)}
+      {canReadCards && (
+        <PanelSection title="ID Card" className="id-card-panel__card">
+          <CardViewArea
+            s={s}
+            name={name}
+            current={picks.current}
+            cardsQuery={cardsQuery}
+            historyQuery={historyQuery}
           />
-        )}
-        {canReadCards && <CardLinks current={current} />}
-        {canInCentre("qr_credential.reset", s.centre_id) && (
-          <QrActions
-            sevadarId={s.id}
-            sevadarName={name}
-            history={history}
-            loading={detailsLoading}
-            currentStatus={live?.status ?? null}
+        </PanelSection>
+      )}
+      {(canReadCards || canReset) && (
+        <PanelSection title="Card details">
+          <CardDetailsColumn
+            s={s}
+            name={name}
+            picks={picks}
+            canReadCards={canReadCards}
+            canReset={canReset}
+            loading={historyQuery.isLoading || cardsQuery.isLoading}
+            history={historyQuery.data ?? null}
           />
-        )}
-      </PanelSection>
+        </PanelSection>
+      )}
       {canReadCards && (
         <PanelSection title="Card history">
           <CardHistoryList query={historyQuery} />
@@ -130,15 +119,81 @@ export function IdCardPanel({
   );
 }
 
+function CardDetailsColumn({
+  s,
+  name,
+  picks: { live, flagCard, current },
+  canReadCards,
+  canReset,
+  loading,
+  history,
+}: {
+  s: PanelSevadar;
+  name: string;
+  picks: ReturnType<typeof pickCards>;
+  canReadCards: boolean;
+  canReset: boolean;
+  loading: boolean;
+  history: CardHistory | null;
+}) {
+  const { canInCentre } = useCurrentUser();
+  const cardCentre = current?.centre_id ?? s.centre_id;
+  const cardId = current?.card_id ?? s.card_id ?? null;
+  return (
+    <>
+      {flagCard && (
+        <RevokedFlag
+          card={flagCard}
+          history={history}
+          sevadarName={name}
+          canRevoke={canInCentre("id_cards.revoke", flagCard.centre_id)}
+        />
+      )}
+      {current && (
+        <CardSteps
+          card={current}
+          canWrite={canInCentre("id_cards.write", current.centre_id)}
+          canRevoke={canInCentre("id_cards.revoke", current.centre_id)}
+          sevadarStatus={s.status}
+        />
+      )}
+      {current && <CardDetails card={current} timeZone={history?.time_zone} />}
+      {canReset && (
+        <QrActions
+          sevadarId={s.id}
+          sevadarName={name}
+          history={history}
+          loading={loading}
+          currentStatus={live?.status ?? null}
+        />
+      )}
+      {canReadCards && (
+        <CardLinks
+          activityHref={
+            cardId && canInCentre("audit.read", cardCentre)
+              ? auditLogHref("id_card", cardId)
+              : null
+          }
+        />
+      )}
+    </>
+  );
+}
+
 function PanelSection({
   title,
+  className,
   children,
 }: {
   title: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="sevadar-profile-section" style={{ marginBottom: 22 }}>
+    <div
+      className={`sevadar-profile-section${className ? ` ${className}` : ""}`}
+      style={{ marginBottom: 22 }}
+    >
       <div
         className="row sevadar-profile-section-heading"
         style={{ justifyContent: "space-between", marginBottom: 11 }}
@@ -152,71 +207,63 @@ function PanelSection({
   );
 }
 
-const CARD_SOFT_INK = "oklch(0.8 0.02 262)";
-
-function CardFace({
+function CardViewArea({
   s,
   name,
-  centreName,
-  badge,
+  current,
+  cardsQuery,
+  historyQuery,
 }: {
   s: PanelSevadar;
   name: string;
-  centreName: string;
-  badge: CardBadge;
+  current: IdCardRead | null;
+  cardsQuery: CardsQuery;
+  historyQuery: HistoryQuery;
 }) {
+  const { canInCentre } = useCurrentUser();
+  if (cardsQuery.isLoading || historyQuery.isLoading) {
+    return <p className="faint">Loading the card…</p>;
+  }
+  const history = historyQuery.data;
+  if (!history) {
+    return (
+      <InlineFeedback
+        variant="error"
+        description={serverMessage(historyQuery.error, CARD_VIEW_FAILED)}
+      />
+    );
+  }
   return (
-    <div className="id-card-face">
-      <div className="id-card-face__head">
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>SIMS</div>
-          <div style={{ fontSize: 10.5, color: "oklch(0.75 0.03 262)" }}>
-            RSSB Australia · Sevadar
-          </div>
-        </div>
-        <Badge kind={badge.kind}>
-          <Icon name="id" /> {badge.label}
-        </Badge>
-      </div>
-      <div className="row" style={{ gap: 14, padding: "6px 18px 20px" }}>
-        <Avatar
-          name={name}
-          size={62}
-          square
-          src={fileUrl(s.photo_url)}
-          tone="brand"
-        />
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 17 }}>{name}</div>
-          <div style={{ fontSize: 12, color: CARD_SOFT_INK, marginTop: 3 }}>
-            {s.card_id ? (
-              <>
-                Card ID <span className="id-card-face__id">{s.card_id}</span>
-              </>
-            ) : (
-              "No card ID yet"
-            )}
-          </div>
-          <div style={{ fontSize: 12, color: CARD_SOFT_INK }}>
-            {centreName} · {s.current_seva?.category ?? "Sevadar"}
-          </div>
-        </div>
-      </div>
-    </div>
+    <IdCardView
+      name={name}
+      cardId={current?.card_id ?? s.card_id ?? null}
+      photoUrl={current?.photo_url ?? s.photo_url}
+      printed={history.card_face}
+      tag={tagFor(cardsQuery, current)}
+      lastUsed={
+        current
+          ? { at: history.last_used_at ?? null, timeZone: history.time_zone }
+          : undefined
+      }
+      qrCard={current}
+      canShowQr={
+        current ? canInCentre("id_cards.read", current.centre_id) : false
+      }
+    />
   );
 }
 
-function CardLinks({ current }: { current: IdCardRead | null }) {
+function CardLinks({ activityHref }: { activityHref: string | null }) {
   return (
-    <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-      {current && (
-        <Link className="btn btn-ghost btn-sm" href={`/id-cards/${current.id}`}>
-          View card details
-        </Link>
-      )}
+    <div className="id-card-links">
       <Link className="btn btn-ghost btn-sm" href="/id-cards">
         Go to ID Cards
       </Link>
+      {activityHref && (
+        <Link className="btn btn-ghost btn-sm" href={activityHref}>
+          <Icon name="history" aria-hidden="true" /> Card activity log
+        </Link>
+      )}
     </div>
   );
 }

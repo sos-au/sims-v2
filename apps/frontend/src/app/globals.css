@@ -2907,24 +2907,305 @@ h2.sec,
 }
 
 /* Profile ID and QR section. */
-.id-card-face {
-  overflow: hidden;
-  border-radius: 16px;
-  background: oklch(0.32 0.035 262);
-  box-shadow: var(--shadow);
-  color: #ffffff;
+.id-card-panel__card {
+  grid-column: 1 / -1;
 }
-.id-card-face__head {
+/* The card slot that draw_card prints (apps/backend/app/services/
+   id_card_paper_pdf.py): front on the left, back on the right. Each face is
+   half the slot, 85.532 x 56.183 mm; --mm turns the PDF millimetres into
+   screen size, so every position below is a value from that file. */
+.id-card-view {
+  container: card-view / inline-size;
+  display: grid;
+  gap: 12px;
+}
+.id-card-view__slot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 780px;
+}
+.id-card-view__side {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.id-card-view__figure {
+  min-width: 0;
+  margin: 0;
+}
+.id-card-view__under {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 18px;
+  gap: 8px;
+  min-height: 32px;
+}
+/* Keeps the QR button off the Back caption when the faces sit side by side. */
+.id-card-view__side:first-child .id-card-view__under {
+  padding-right: 12px;
+}
+.id-card-view__caption {
+  color: var(--field-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.id-card-face {
+  --mm: calc(100cqw / 85.532);
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 85.532 / 56.183;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: var(--field-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  transition:
+    filter 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.id-card-face--back {
+  border-left: 0;
+}
+.id-card-face > span {
+  position: absolute;
+  white-space: nowrap;
+}
+.id-card-face__centre {
+  top: calc(var(--mm) * 9.929);
+  left: calc(var(--mm) * 32.147);
+  font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
+  line-height: calc(var(--mm) * 5.63);
+}
+/* Centred over the centre name, 1.05 mm left, as the PDF draws it. */
+.id-card-face__role {
+  position: absolute;
+  top: calc(var(--mm) * -6.537);
+  left: 50%;
+  transform: translateX(calc(-50% - var(--mm) * 1.05));
+  font-size: calc(var(--mm) * 6.35);
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7);
+}
+.id-card-face__photo,
+.id-card-face__qr {
+  display: grid;
+  width: calc(var(--mm) * 24.059);
+  aspect-ratio: 1;
+}
+.id-card-face__photo {
+  top: calc(var(--mm) * 19.327);
+  left: calc(var(--mm) * 3.725);
+  overflow: hidden;
+  border: max(1px, calc(var(--mm) * 0.2)) solid var(--line-strong);
+}
+.id-card-face__photo img,
+.id-card-face__qr img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.id-card-face__photo img {
+  object-fit: contain;
+}
+.id-card-face__qr img {
+  image-rendering: pixelated;
+}
+.id-card-face__photo--none,
+.id-card-face__qr-cover {
+  place-items: center;
+  background: var(--paper-2);
+  color: var(--field-ink-soft);
+  font-size: max(10px, calc(var(--mm) * 2.469));
+  font-weight: 600;
+  white-space: normal;
+  text-align: center;
+}
+.id-card-face__qr {
+  top: calc(var(--mm) * 19.874);
+  left: calc(var(--mm) * 55.336);
+}
+.id-card-face__qr-cover {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px dashed var(--line-strong);
+  line-height: 1.15;
+}
+.id-card-face__qr-cover svg {
+  width: max(14px, calc(var(--mm) * 6));
+  height: max(14px, calc(var(--mm) * 6));
+}
+.id-card-face__name {
+  top: calc(var(--mm) * 46.386);
+  left: calc(var(--mm) * 24.703);
+  max-width: calc(var(--mm) * 60.3);
+  overflow: hidden;
+  font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 5);
+  text-overflow: ellipsis;
 }
 .id-card-face__id {
-  color: #ffffff;
+  top: calc(var(--mm) * 2.392);
+  left: calc(var(--mm) * 45.569);
+  max-width: calc(var(--mm) * 37.963);
+  overflow: hidden;
+  font-size: calc(var(--mm) * 5.306 * var(--fit, 1));
   font-weight: 700;
+  line-height: calc(var(--mm) * 7);
+  text-overflow: ellipsis;
+}
+.id-card-face__return {
+  display: grid;
+  grid-template-rows: repeat(3, calc(var(--mm) * 7.931));
+  top: calc(var(--mm) * 26.752);
+  left: calc(var(--mm) * 14.557);
+  width: calc(var(--mm) * 59.855);
+  height: calc(var(--mm) * 25.794);
+  padding-top: calc(var(--mm) * 1);
+  border: max(1px, calc(var(--mm) * 0.35)) solid var(--ink);
+  border-radius: calc(var(--mm) * 3.764);
+}
+.id-card-face__return > span {
+  overflow: hidden;
+  padding-inline: calc(var(--mm) * 1);
+  font-size: calc(var(--mm) * 3.542 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7.931);
+  text-align: center;
+  text-overflow: ellipsis;
+}
+/* A card that no longer works at check-in must not look like a working one. */
+.id-card-view--out-of-use .id-card-face {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+@container card-view (max-width: 520px) {
+  .id-card-view__slot {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .id-card-face--back {
+    border-left: 1px solid var(--line-strong);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .id-card-face {
+    transition: none;
+  }
+}
+.id-card-view__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  max-width: 780px;
+}
+.id-card-view__used {
+  color: var(--field-ink-soft);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+}
+.id-card-view__reveal svg {
+  width: 15px;
+  height: 15px;
+}
+.id-card-view > .feedback-inline {
+  max-width: 780px;
+  margin: 0;
+}
+.id-card-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.id-card-tag--grey {
+  border-color: var(--line-strong);
+  background: var(--paper-2);
+  color: var(--ink-soft);
+}
+.id-card-tag--blue {
+  border-color: color-mix(in oklch, var(--indigo) 30%, var(--indigo-tint));
+  background: var(--indigo-tint);
+  color: var(--indigo-700);
+}
+.id-card-tag--green {
+  border-color: color-mix(in oklch, var(--ok) 35%, var(--ok-tint));
+  background: var(--ok-tint);
+  color: color-mix(in oklch, var(--ok) 70%, var(--ink));
+}
+.id-card-tag--amber {
+  border-color: color-mix(in oklch, var(--warn) 50%, var(--warn-tint));
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+}
+.id-card-tag--red {
+  border-color: color-mix(in oklch, var(--danger) 35%, var(--danger-tint));
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-steps {
+  display: grid;
+  gap: 8px;
+}
+.id-card-steps__note {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* Same label and value rhythm as the profile's record rows. */
+.id-card-details {
+  margin: 14px 0 0;
+}
+.id-card-details > div {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--field-rule);
+}
+.id-card-details dt {
+  flex-shrink: 0;
+  width: 150px;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+}
+.id-card-details dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .id-card-details > div {
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    padding: 10px 0;
+  }
+  .id-card-details dt {
+    width: 100%;
+  }
+}
+.id-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.id-card-links svg {
+  width: 15px;
+  height: 15px;
 }
 .id-card-flag {
   display: grid;

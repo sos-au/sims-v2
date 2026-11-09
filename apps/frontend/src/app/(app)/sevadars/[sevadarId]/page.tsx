@@ -506,9 +506,7 @@ export default function SevadarProfilePage() {
             missingRequired={s.missing_required_documents ?? []}
           />
         )}
-        {tab === "ID Card" && (
-          <IdCardPanel s={s} name={name} centreName={centreName} />
-        )}
+        {tab === "ID Card" && <IdCardPanel s={s} name={name} />}
       </div>
       <PersonDeleteDialog
         open={showDelete}

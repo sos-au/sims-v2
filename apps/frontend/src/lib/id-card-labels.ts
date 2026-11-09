@@ -28,6 +28,35 @@ export const LIVE_ID_CARD_STATUSES: readonly IdCardStatus[] = [
   "DAMAGED",
 ];
 
+export type CardTagTone = "grey" | "blue" | "green" | "amber" | "red";
+export type CardStatusTag = {
+  text: string;
+  tone: CardTagTone;
+  /** The card no longer works at check-in, so the card view is greyed. */
+  outOfUse: boolean;
+};
+
+const LIVE_TAGS: Partial<Record<IdCardStatus, [string, CardTagTone]>> = {
+  DRAFT: ["Not printed yet", "grey"],
+  PRINTED: ["Printed, not given yet", "blue"],
+  ACTIVE: ["In use", "green"],
+  DAMAGED: ["Damaged", "amber"],
+};
+
+/** The plain tag shown under the card view for the card's status. */
+export function cardStatusTag(status: IdCardStatus): CardStatusTag {
+  const live = LIVE_TAGS[status];
+  if (live) return { text: live[0], tone: live[1], outOfUse: false };
+  if (status === "REVOKED") {
+    return { text: "Revoked", tone: "red", outOfUse: true };
+  }
+  return {
+    text: `No longer in use: ${idCardStatusLabel(status)}`,
+    tone: "amber",
+    outOfUse: true,
+  };
+}
+
 export const QR_RESET_REASON_LABEL = {
   CARD_DAMAGED_RETURNED: "Card damaged and returned",
   CARD_LOST: "Card lost",

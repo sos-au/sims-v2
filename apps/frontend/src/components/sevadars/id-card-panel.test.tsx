@@ -1,11 +1,14 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CardHistory, IdCardRead } from "@/lib/api-types";
+import type { CardHistory, IdCardRead, SevadarDetail } from "@/lib/api-types";
 import { IdCardPanel } from "./id-card-panel";
 
 const useAllIdCards = vi.fn();
 const useCardHistory = vi.fn();
+const useIdCardQrImage = vi.fn();
+const bulkMutate = vi.fn();
+const success = vi.fn();
 const reinstateMutate = vi.fn();
 const issueNewMutate = vi.fn();
 const resetMutate = vi.fn();
@@ -17,6 +20,11 @@ let byCentre: Record<string, Set<string>> = {};
 vi.mock("@/lib/id-cards-api", () => ({
   useAllIdCards: (...args: unknown[]) => useAllIdCards(...args),
   useCardHistory: (...args: unknown[]) => useCardHistory(...args),
+  useIdCardQrImage: (...args: unknown[]) => useIdCardQrImage(...args),
+  useBulkTransitionIdCards: () => ({
+    mutateAsync: bulkMutate,
+    isPending: false,
+  }),
   useReinstateCard: () => ({ mutateAsync: reinstateMutate, isPending: false }),
   useIssueNewCard: () => ({ mutateAsync: issueNewMutate, isPending: false }),
 }));
@@ -34,7 +42,9 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
   }),
 }));
 
-vi.mock("@/lib/feedback", () => ({ feedback: { success: vi.fn() } }));
+vi.mock("@/lib/feedback", () => ({
+  feedback: { success: (...a: unknown[]) => success(...a) },
+}));
 
 vi.mock("@/lib/api", () => ({
   default: {},
@@ -67,6 +77,8 @@ function card(overrides: Partial<IdCardRead> = {}): IdCardRead {
     card_id: "336914",
     centre_id: "centre-1",
     sevadar_id: "sev-1",
+    sevadar_first_name: "Jane",
+    sevadar_last_name: "Smith",
     status: "DRAFT",
     issued_at: "2026-10-01T00:00:00Z",
     can_reinstate: false,
@@ -74,6 +86,7 @@ function card(overrides: Partial<IdCardRead> = {}): IdCardRead {
     reinstate_blocked_reason: null,
     issue_new_blocked_reason: null,
     printed_before: false,
+    download_format: null,
     replaced_by_id: null,
     replaces_id: null,
     ...overrides,
@@ -87,11 +100,28 @@ function history(overrides: Partial<CardHistory> = {}): CardHistory {
     items: [],
     reset_qr_blocked_reason: null,
     undo_qr_reset_blocked_reason: null,
+    last_used_at: null,
+    card_face: {
+      sos_label: "SOS",
+      centre_name: "Melbourne",
+      return_address: [
+        "If lost/found, please return to:",
+        "1 Main Street",
+        "Carlton VIC 3053",
+      ],
+    },
     ...overrides,
   };
 }
 
 function setData(cards: IdCardRead[], data: CardHistory = history()) {
+  useIdCardQrImage.mockReturnValue({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    error: null,
+  });
+  bulkMutate.mockResolvedValue({ items: [] });
   useAllIdCards.mockReturnValue({
     data: cards,
     isLoading: false,
@@ -105,7 +135,10 @@ function setData(cards: IdCardRead[], data: CardHistory = history()) {
   });
 }
 
-function renderPanel(cardId: string | null = "336914") {
+function renderPanel(
+  cardId: string | null = "336914",
+  status: SevadarDetail["status"] = "Active",
+) {
   render(
     <IdCardPanel
       s={{
@@ -113,10 +146,9 @@ function renderPanel(cardId: string | null = "336914") {
         card_id: cardId,
         centre_id: "centre-1",
         photo_url: null,
-        current_seva: null,
+        status,
       }}
       name="Jane Smith"
-      centreName="Melbourne"
     />,
   );
 }
@@ -147,7 +179,7 @@ describe("IdCardPanel", () => {
     setData([card()]);
     renderPanel();
     expect(screen.getByText("336914")).toBeInTheDocument();
-    expect(screen.getByText("Not printed")).toBeInTheDocument();
+    expect(screen.getByText("Not printed yet")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /issue id card/i }),
     ).not.toBeInTheDocument();
@@ -396,8 +428,8 @@ describe("IdCardPanel edge cases", () => {
     expect(screen.getAllByText("Revoked").length).toBeGreaterThan(0);
     expect(screen.queryByText("Cancelled")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "View card details" }),
-    ).toHaveAttribute("href", "/id-cards/row-1");
+      screen.queryByRole("link", { name: "View card details" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Go to ID Cards" }),
     ).toHaveAttribute("href", "/id-cards");
@@ -468,5 +500,290 @@ describe("IdCardPanel edge cases", () => {
         name: "Reset the QR code for Jane Smith?",
       }),
     ).toBeInTheDocument();
+  });
+});
+
+const STEP_NAMES = ["Mark printed", "Given to sevadar", "Revoke card"];
+const WRITE_AND_REVOKE = [...ALL_PERMISSIONS, "id_cards.write"];
+const NOT_ACTIVE =
+  "Mark printed cannot be completed because Jane Smith (card 336914) is not Active. Change Jane Smith's status to Active on the profile, then try again.";
+
+function stepButtons() {
+  return screen
+    .queryAllByRole("button")
+    .map((button) => button.textContent?.trim() ?? "")
+    .filter((name) => STEP_NAMES.includes(name));
+}
+
+describe("IdCardPanel single-card steps", () => {
+  beforeEach(() => {
+    permissions = new Set(WRITE_AND_REVOKE);
+    byCentre = {};
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ["DRAFT", ["Mark printed", "Revoke card"]],
+    ["PRINTED", ["Given to sevadar", "Revoke card"]],
+    ["ACTIVE", ["Revoke card"]],
+    ["DAMAGED", ["Revoke card"]],
+    ["REVOKED", []],
+    ["LOST", []],
+  ] as const)("offers the steps for a %s card", (status, expected) => {
+    setData([card({ status })]);
+    renderPanel();
+    expect(stepButtons()).toEqual(expected);
+  });
+
+  it("offers each step only with its permission", () => {
+    permissions = new Set(["id_cards.read", "id_cards.revoke"]);
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+    expect(stepButtons()).toEqual(["Revoke card"]);
+    cleanup();
+
+    permissions = new Set(["id_cards.read", "id_cards.write"]);
+    setData([card({ status: "PRINTED" })]);
+    renderPanel();
+    expect(stepButtons()).toEqual(["Given to sevadar"]);
+  });
+
+  it("hides the steps when the role allows them only at another centre", () => {
+    byCentre = { "centre-1": new Set(["id_cards.read"]) };
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+    expect(stepButtons()).toEqual([]);
+  });
+
+  it("greys Mark printed for a sevadar who is not Active and calls nothing", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([card({ status: "DRAFT" })]);
+    renderPanel("336914", "On Break");
+
+    const mark = screen.getByRole("button", { name: "Mark printed" });
+    expect(mark).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText(NOT_ACTIVE)).not.toBeInTheDocument();
+    await user.click(mark);
+    expect(screen.getByText(NOT_ACTIVE)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bulkMutate).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Revoke card" }),
+    ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("marks the card printed through the dialog", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "Mark printed" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByLabelText("PDF"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark printed" }),
+    );
+    expect(bulkMutate).toHaveBeenCalledWith({
+      card_ids: ["row-1"],
+      to_status: "PRINTED",
+      print_format: "PDF",
+    });
+    expect(success).toHaveBeenCalledWith(
+      "Jane Smith's card (card 336914) is marked as printed.",
+    );
+  });
+
+  it("records who collected a printed card", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([card({ status: "PRINTED" })]);
+    renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "Given to sevadar" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Given to sevadar" }),
+    );
+    expect(bulkMutate).toHaveBeenCalledWith({
+      card_ids: ["row-1"],
+      to_status: "ACTIVE",
+      handover: { handed_to: "SELF", handover_details: null },
+    });
+    expect(success).toHaveBeenCalledWith(
+      "Jane Smith's card (card 336914) is marked as given to the sevadar.",
+    );
+  });
+
+  it("revokes the card with a reason and explains revoking", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+
+    expect(
+      screen.getByText(
+        "Revoking turns off this card's QR code at check-in. The sevadar keeps the same card ID. You can reinstate the card or issue a new card later.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revoke card" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox"), "Card was lost");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Revoke card" }),
+    );
+    expect(bulkMutate).toHaveBeenCalledWith({
+      card_ids: ["row-1"],
+      to_status: "REVOKED",
+      reason: "Card was lost",
+    });
+    expect(success).toHaveBeenCalledWith(
+      "Jane Smith's card (card 336914) is revoked.",
+    );
+  });
+});
+
+function detailValue(term: string) {
+  const dt = screen.getByText(term, { selector: "dt" });
+  return dt.nextElementSibling?.textContent ?? "";
+}
+
+describe("IdCardPanel card details", () => {
+  beforeEach(() => {
+    permissions = new Set(ALL_PERMISSIONS);
+    byCentre = {};
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("says the sevadar collected the card and when", () => {
+    setData([
+      card({
+        status: "ACTIVE",
+        handed_to: "SELF",
+        handed_over_at: "2026-10-12T03:14:00Z",
+      }),
+    ]);
+    renderPanel();
+    expect(detailValue("Collected by")).toBe("The sevadar · 12 Oct 2026");
+  });
+
+  it("names someone else who collected the card", () => {
+    setData([
+      card({
+        status: "ACTIVE",
+        handed_to: "OTHER",
+        handover_details: "Ravi Kumar, her brother",
+        handed_over_at: "2026-10-12T15:30:00Z",
+      }),
+    ]);
+    renderPanel();
+    expect(detailValue("Collected by")).toBe(
+      "Someone else (Ravi Kumar, her brother) · 13 Oct 2026",
+    );
+  });
+
+  it("says nothing is recorded before the handover", () => {
+    setData([card({ status: "PRINTED" })]);
+    renderPanel();
+    expect(detailValue("Collected by")).toBe("Not recorded");
+  });
+
+  it("shows the card's comments, or says there are none", () => {
+    setData([card({ status: "ACTIVE", comments: "Photo taken again" })]);
+    renderPanel();
+    expect(detailValue("Comments")).toBe("Photo taken again");
+    cleanup();
+
+    setData([card({ status: "ACTIVE", comments: null })]);
+    renderPanel();
+    expect(detailValue("Comments")).toBe("No comments");
+  });
+
+  it("shows when the card was issued", () => {
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    expect(detailValue("Issued")).toBe("01 Oct 2026");
+  });
+
+  it("tags the current card under the card view", () => {
+    setData([card({ status: "PRINTED" })]);
+    renderPanel();
+    expect(screen.getByText("Printed, not given yet")).toHaveClass(
+      "id-card-tag--blue",
+    );
+  });
+
+  it("greys the card view for a revoked card", () => {
+    setData([card({ status: "REVOKED" })], history({ items: [REVOKED_ITEM] }));
+    renderPanel();
+    expect(
+      screen.getByText("Revoked", { selector: ".id-card-tag" }),
+    ).toHaveClass("id-card-tag--red");
+    expect(
+      screen.getByRole("figure", { name: "Front" }).closest(".id-card-view"),
+    ).toHaveClass("id-card-view--out-of-use");
+  });
+
+  it("offers Show QR code only with read access at the card's centre", () => {
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    expect(
+      screen.getByRole("button", { name: "Show QR code" }),
+    ).toBeInTheDocument();
+    cleanup();
+
+    byCentre = { "centre-2": new Set() };
+    setData([card({ status: "ACTIVE", centre_id: "centre-2" })]);
+    renderPanel();
+    expect(
+      screen.queryByRole("button", { name: "Show QR code" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("draws the card with the printed text the server sends", () => {
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    const front = within(screen.getByRole("figure", { name: "Front" }));
+    expect(front.getByText("SOS")).toBeInTheDocument();
+    expect(front.getByText("Melbourne")).toBeInTheDocument();
+    const back = within(screen.getByRole("figure", { name: "Back" }));
+    expect(back.getByText("336914")).toBeInTheDocument();
+    expect(
+      back.getByText("If lost/found, please return to:"),
+    ).toBeInTheDocument();
+    expect(back.getByText("1 Main Street")).toBeInTheDocument();
+    expect(back.getByText("Carlton VIC 3053")).toBeInTheDocument();
+  });
+
+  it("says when the card was last used, or that it is not used yet", () => {
+    setData(
+      [card({ status: "ACTIVE" })],
+      history({ last_used_at: "2026-11-08T07:42:00Z" }),
+    );
+    renderPanel();
+    expect(
+      screen.getByText("Last used: 08 Nov 2026, 06:42 pm"),
+    ).toBeInTheDocument();
+    cleanup();
+
+    setData([card({ status: "ACTIVE" })], history({ last_used_at: null }));
+    renderPanel();
+    expect(screen.getByText("Not used yet")).toBeInTheDocument();
+  });
+
+  it("drops the card details link and keeps the way to ID Cards", () => {
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    expect(
+      screen.queryByRole("link", { name: "View card details" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Go to ID Cards" }),
+    ).toHaveAttribute("href", "/id-cards");
   });
 });
