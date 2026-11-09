@@ -47,7 +47,6 @@ def test_privileged_matrix_covers_user_role_and_export(monkeypatch):
         "family.export",
         "waitlist.export",
         "seva.export",
-        "id_cards.export",
         "attendance.export",
         "rotation.export",
         "sangat_attendance.export",

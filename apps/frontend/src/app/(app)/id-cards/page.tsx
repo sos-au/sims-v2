@@ -5,8 +5,6 @@
  * downloads and Mark printed for cards chosen on any page.
  */
 import * as React from "react";
-import { feedback } from "@/lib/feedback";
-import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
@@ -17,13 +15,8 @@ import { BulkTransitionDialog } from "@/components/id-cards/bulk-transition-dial
 import { serverMessage } from "@/components/id-cards/server-message";
 import { StatusMultiFilter } from "@/components/id-cards/status-multi-filter";
 import { useCardSelection } from "@/components/id-cards/use-card-selection";
-import {
-  downloadIdCardListCsv,
-  printDownloadErrorMessage,
-  useIdCards,
-} from "@/lib/id-cards-api";
+import { useIdCards } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 const PAGE_SIZE = 50;
 
@@ -36,7 +29,6 @@ export default function IdCardsPage() {
   const [debounced, setDebounced] = React.useState("");
   const [statuses, setStatuses] = React.useState<string[]>([]);
   const [page, setPage] = React.useState(0);
-  const [downloading, setDownloading] = React.useState(false);
   const [dialog, setDialog] = React.useState<BarDialog | null>(null);
   const selection = useCardSelection();
 
@@ -80,30 +72,6 @@ export default function IdCardsPage() {
   const { refresh } = selection;
   React.useEffect(() => refresh(items), [items, refresh]);
 
-  async function handleDownloadCsv() {
-    setDownloading(true);
-    try {
-      await withTotpStepUp(() =>
-        downloadIdCardListCsv({
-          centreId,
-          q: debounced || null,
-          statuses,
-        }),
-      );
-      feedback.success("The ID card list was downloaded as a CSV file.");
-    } catch (error: unknown) {
-      feedback.error({
-        title: "ID card list not downloaded",
-        description: await printDownloadErrorMessage(
-          error,
-          "The ID card list cannot be downloaded because the server did not answer. Check the connection, then try again.",
-        ),
-      });
-    } finally {
-      setDownloading(false);
-    }
-  }
-
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -136,17 +104,6 @@ export default function IdCardsPage() {
             card with that status.
           </p>
         </div>
-        <Can permission="id_cards.export" centreId={centreId}>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={handleDownloadCsv}
-            disabled={downloading}
-          >
-            <Icon name="download" style={{ width: 14, height: 14 }} />
-            {downloading ? "Downloading…" : "Download CSV"}
-          </button>
-        </Can>
       </div>
 
       <PrintBar

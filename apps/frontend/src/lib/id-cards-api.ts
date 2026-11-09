@@ -302,37 +302,6 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
   }
 }
 
-/** Download ID-card register rows matching list filters (Spec 10 EXP-06). */
-export async function downloadIdCardListCsv(params: {
-  centreId?: string | null;
-  sevadarId?: string | null;
-  statuses?: string[];
-  q?: string | null;
-}): Promise<void> {
-  const res = await api.get("/api/v1/id-cards/export", {
-    params: {
-      centre_id: params.centreId || undefined,
-      sevadar_id: params.sevadarId || undefined,
-      status: params.statuses?.length ? params.statuses : undefined,
-      q: params.q || undefined,
-    },
-    paramsSerializer: REPEATED_PARAMS,
-    responseType: "blob",
-  });
-  const cd: string = res.headers["content-disposition"] ?? "";
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-  const filename =
-    (match && decodeURIComponent(match[1])) || "id_card_list.csv";
-  const url = window.URL.createObjectURL(res.data as Blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.URL.revokeObjectURL(url);
-}
-
 export function useCardHistory(sevadarId: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.idCards.history(sevadarId),

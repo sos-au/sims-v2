@@ -1044,26 +1044,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/id-cards/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export Id Cards Csv
-         * @description Export ID-card register rows matching list filters (Spec 10 EXP-06).
-         */
-        get: operations["export_id_cards_csv_api_v1_id_cards_export_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/id-cards/history": {
         parameters: {
             query?: never;
@@ -11807,42 +11787,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdCardBulkTransitionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_id_cards_csv_api_v1_id_cards_export_get: {
-        parameters: {
-            query?: {
-                centre_id?: string | null;
-                sevadar_id?: string | null;
-                status?: components["schemas"]["IdCardStatus"][] | null;
-                q?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV ID-card register changelist export */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                    "text/csv": string;
                 };
             };
             /** @description Validation Error */

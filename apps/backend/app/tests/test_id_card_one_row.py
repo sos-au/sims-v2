@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -101,15 +99,3 @@ def test_profile_path_returns_all_cards(authz_client, session: Session) -> None:
     centre, live_sd, _, _, _, _ = _world(authz_client, session)
     body = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": live_sd.id}).json()
     assert body["total"] == 4
-
-
-def test_csv_follows_the_same_rule(authz_client, session: Session) -> None:
-    centre, _, _, _, _, _ = _world(authz_client, session)
-
-    def data_rows(params: dict[str, str]) -> list[list[str]]:
-        text = authz_client.get(f"{API}/export", params=params).text
-        lines = [r for r in csv.reader(io.StringIO(text)) if r and not r[0].startswith("#")]
-        return lines[1:]
-
-    assert len(data_rows({"centre_id": centre.id})) == 2
-    assert len(data_rows({"centre_id": centre.id, "status": "LOST"})) == 3

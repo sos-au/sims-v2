@@ -113,7 +113,6 @@ PERMISSIONS: dict[str, str] = {
         "Print ID cards with a placeholder photo when the profile has no photo"
     ),
     "id_cards.revoke": "Revoke an ID card, reinstate a revoked card, or issue a new card",
-    "id_cards.export": "Export the physical ID-card register CSV",
     "id_cards.template.write": "Create centre-scoped ID-card template versions",
     "id_cards.template.approve": "Approve centre-scoped ID-card template versions",
     "tour.read": "View Master Tour cycles and source status",
@@ -202,7 +201,6 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "id_cards.print.badgy",
     "qr_credential.reset",
     "id_cards.placeholder_photo.approve",
-    "id_cards.export",
     "id_cards.template.write",
     "id_cards.template.approve",
     "tour.manage",

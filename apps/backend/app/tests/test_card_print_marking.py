@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import io
-
 import pytest
 from sqlmodel import Session, col, select
 
@@ -439,12 +436,6 @@ def test_bulk_reason_is_optional_for_print_and_handover_only(
     assert _status(session, card.id) == "ACTIVE"
 
 
-def _csv_names(body: bytes) -> set[str]:
-    rows = [r for r in csv.reader(io.StringIO(body.decode("utf-8"))) if r and r[0][:1] != "#"]
-    header = next(i for i, r in enumerate(rows) if r[0] == "Card ID")
-    return {r[3] for r in rows[header + 1 :]}
-
-
 def test_list_filters_several_statuses_and_hides_non_active(authz_client, session: Session) -> None:
     centre = _signed_in(authz_client, session, "PRL")
     _, draft = make_sevadar_with_card(session, centre, first_name="Draft", simsv1_sevadar_id=5201)
@@ -467,15 +458,12 @@ def test_list_filters_several_statuses_and_hides_non_active(authz_client, sessio
     listed = authz_client.get(API, params=two)
     every = authz_client.get(API, params={"centre_id": centre.id})
     profile = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": paused_sd.id})
-    exported = authz_client.get(f"{API}/export", params=two)
 
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 2
     assert {item["id"] for item in listed.json()["items"]} == {draft.id, printed.id}
     assert {item["id"] for item in every.json()["items"]} == {draft.id, printed.id, given.id}
     assert [item["id"] for item in profile.json()["items"]] == [paused.id]
-    assert exported.status_code == 200, exported.text
-    assert _csv_names(exported.content) == {"Draft", "Printed"}
     paused_record = session.get(Sevadar, paused_sd.id)
     assert paused_record is not None and paused_record.status == SevadarStatus.ON_BREAK
 

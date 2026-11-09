@@ -54,7 +54,6 @@ DOWNLOAD_ENDPOINTS = {
     "audit_csv",
     "audit_json",
     "family_list",
-    "id_card_list",
     "id_card_paper",
     "id_card_badgy",
     "allocation_report",
@@ -83,7 +82,6 @@ EXPECTED_DOWNLOAD_ROUTES = {
     "audit_csv": ("GET", f"{API}/audit-log/export"),
     "audit_json": ("GET", f"{API}/audit-log/export"),
     "family_list": ("GET", f"{API}/families/export"),
-    "id_card_list": ("GET", f"{API}/id-cards/export"),
     "id_card_paper": ("POST", f"{API}/id-cards/paper-print"),
     "id_card_badgy": ("POST", f"{API}/id-cards/badgy-print"),
     "allocation_report": ("GET", f"{API}/reports/allocation/export"),
@@ -416,10 +414,6 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
         ),
         "family_list": ExportCase(
             lambda c: c.get(f"{API}/families/export", params=report_params), (centre, person)
-        ),
-        "id_card_list": ExportCase(
-            lambda c: c.get(f"{API}/id-cards/export", params=report_params),
-            (*first_last, centre, public_ref),
         ),
         "id_card_paper": ExportCase(
             lambda c: c.post(

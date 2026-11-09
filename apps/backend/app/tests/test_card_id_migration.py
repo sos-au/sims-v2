@@ -11,6 +11,7 @@ from sqlmodel import Session, create_engine, select
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.identifier_alias import ExternalIdentifierAlias
+from app.models.role_enum import permission_id
 from app.tests.test_card_permissions import _alembic
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
@@ -603,5 +604,54 @@ def test_failed_downgrade_leaves_the_database_at_0141(
         with engine.begin() as connection:
             connection.execute(text("DROP TRIGGER trg_test_late_failure"))
         _alembic(db_url, "downgrade", "0140_comms_management")
+    finally:
+        engine.dispose()
+
+
+def _export_rows(connection) -> tuple[int, int]:
+    permissions = connection.execute(
+        text("SELECT COUNT(*) FROM permission WHERE code = 'id_cards.export'")
+    ).scalar_one()
+    grants = connection.execute(
+        text(
+            "SELECT COUNT(*) FROM role_permission WHERE permission_id IN "
+            "(SELECT id FROM permission WHERE code = 'id_cards.export')"
+        )
+    ).scalar_one()
+    return permissions, grants
+
+
+def test_upgrade_deletes_the_export_permission_and_downgrade_restores_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
+    db_url = f"sqlite:///{tmp_path / 'export.db'}"
+    _alembic(db_url, "upgrade", "0140_comms_management")
+    engine = _open(db_url)
+    try:
+        with engine.begin() as connection:
+            pid = permission_id("id_cards.export")
+            connection.execute(
+                text(
+                    "INSERT INTO permission (id, code, module, description, created_at, "
+                    "updated_at) VALUES (:id, 'id_cards.export', 'id_cards', 'Export', "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"id": pid},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO role_permission (role_id, permission_id) "
+                    "SELECT id, :pid FROM role LIMIT 1"
+                ),
+                {"pid": pid},
+            )
+            assert _export_rows(connection) == (1, 1)
+        _alembic(db_url, "upgrade", "0141_canonical_card_id")
+        with engine.connect() as connection:
+            assert _export_rows(connection) == (0, 0)
+        _alembic(db_url, "downgrade", "0140_comms_management")
+        with engine.connect() as connection:
+            assert _export_rows(connection) == (1, 0)
     finally:
         engine.dispose()

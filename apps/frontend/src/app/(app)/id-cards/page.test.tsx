@@ -16,7 +16,6 @@ const useIdCards = vi.fn();
 const downloadPdf = vi.fn();
 const downloadBadgy = vi.fn();
 const bulkMutate = vi.fn();
-const downloadCsv = vi.fn();
 const failure = vi.fn();
 const success = vi.fn();
 let permissions = new Set<string>();
@@ -31,7 +30,6 @@ vi.mock("@/lib/id-cards-api", () => ({
   }),
   downloadPaperPrintPdf: (...args: unknown[]) => downloadPdf(...args),
   downloadBadgyPackage: (...args: unknown[]) => downloadBadgy(...args),
-  downloadIdCardListCsv: (...args: unknown[]) => downloadCsv(...args),
   printDownloadErrorMessage: async (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : fallback,
 }));
@@ -440,34 +438,6 @@ describe("ID Cards screen", () => {
         "1 selected card is no longer current and was removed from the selection.",
       ),
     ).toBeInTheDocument();
-  });
-
-  it("says the CSV was downloaded in a plain sentence", async () => {
-    const user = userEvent.setup({ delay: null });
-    permissions.add("id_cards.export");
-    downloadCsv.mockResolvedValue(undefined);
-    renderPage();
-    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
-    await waitFor(() =>
-      expect(success).toHaveBeenCalledWith(
-        "The ID card list was downloaded as a CSV file.",
-      ),
-    );
-  });
-
-  it("shows the server message when the CSV fails", async () => {
-    const user = userEvent.setup({ delay: null });
-    permissions.add("id_cards.export");
-    const text =
-      "Download CSV cannot be completed because you cannot export cards. Ask an administrator for access.";
-    downloadCsv.mockRejectedValue(new Error(text));
-    renderPage();
-    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
-    await waitFor(() =>
-      expect(failure).toHaveBeenCalledWith(
-        expect.objectContaining({ description: text }),
-      ),
-    );
   });
 
   it("explains that printing needs one centre when All centres is chosen", async () => {

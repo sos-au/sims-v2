@@ -29,6 +29,8 @@ logger = logging.getLogger("alembic.0141")
 NEW_PERMISSIONS = ["id_cards.print.pdf", "id_cards.print.badgy", "qr_credential.reset"]
 REMOVED_PERMISSION = "qr_credential.write"
 REMOVED_DESCRIPTION = "Issue, replace and revoke QR credentials"
+EXPORT_PERMISSION = "id_cards.export"
+EXPORT_DESCRIPTION = "Export the physical ID-card register CSV"
 PRINT_CODES = ["id_cards.print.pdf", "id_cards.print.badgy"]
 OLD_DESCRIPTIONS = {
     "id_cards.write": "Issue and update physical ID cards (distribution/handover)",
@@ -587,7 +589,7 @@ def _upgrade(bind: sa.Connection) -> None:
     _copy_grants(bind, "id_cards.write", PRINT_CODES)
     _copy_grants(bind, REMOVED_PERMISSION, ["qr_credential.reset"])
     _log_roles_losing_qr_access(bind)
-    _delete_permissions(bind, [REMOVED_PERMISSION])
+    _delete_permissions(bind, [REMOVED_PERMISSION, EXPORT_PERMISSION])
     for code in OLD_DESCRIPTIONS:
         _set_description(bind, code, PERMISSIONS[code])
 
@@ -601,6 +603,7 @@ def _downgrade(bind: sa.Connection) -> None:
     op.drop_index(CARD_ID_INDEX, table_name="sevadar")
     op.drop_column("sevadar", "card_id")
     _restore_removed_permission(bind)
+    _restore_export_permission(bind)
     _delete_permissions(bind, NEW_PERMISSIONS)
     for code, description in OLD_DESCRIPTIONS.items():
         _set_description(bind, code, description)
@@ -631,4 +634,22 @@ def _restore_removed_permission(bind: sa.Connection) -> None:
             "WHERE x.role_id = rp.role_id AND x.permission_id = :old_id)"
         ),
         {"old_id": removed_id, "reset_id": permission_id("qr_credential.reset")},
+    )
+
+
+def _restore_export_permission(bind: sa.Connection) -> None:
+    # The grants cannot be rebuilt: upgrade deleted them and the role list is not kept.
+    now = utc_now()
+    bind.execute(
+        sa.text(
+            "INSERT INTO permission (id, code, module, description, created_at, updated_at) "
+            "SELECT :id, :code, 'id_cards', :description, :now, :now "
+            "WHERE NOT EXISTS (SELECT 1 FROM permission WHERE id = :id)"
+        ),
+        {
+            "id": permission_id(EXPORT_PERMISSION),
+            "code": EXPORT_PERMISSION,
+            "description": EXPORT_DESCRIPTION,
+            "now": now,
+        },
     )

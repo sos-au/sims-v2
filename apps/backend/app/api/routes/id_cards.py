@@ -13,15 +13,12 @@ from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
-    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
     allowed_centre_ids_for_permission,
     require_permission,
-    require_totp_assurance,
 )
-from app.models.centre import Centre
 from app.models.id_card import (
     CardBulkCommentRequest,
     CardCommentRequest,
@@ -49,12 +46,6 @@ from app.services import (
 )
 from app.services import id_cards as id_card_service
 from app.services.card_messages import CardSubject, refusal, render_problem
-from app.services.export_presentation import public_export_headers
-from app.services.id_card_list_export import (
-    build_id_card_list_export,
-    freeze_filter_scope,
-    record_export_denied,
-)
 from app.services.id_card_paper_pdf import _generate_qr_image
 
 router = APIRouter(prefix="/id-cards", tags=["id-cards"])
@@ -67,14 +58,6 @@ class IdCardListFilters(BaseModel):
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
-
-
-class IdCardExportFilters(BaseModel):
-    centre_id: str | None = Field(default=None, max_length=36)
-    sevadar_id: str | None = Field(default=None, max_length=36)
-    status: list[IdCardStatus] | None = Field(default=None, max_length=len(IdCardStatus))
-    q: str | None = Field(default=None, max_length=100)
-    limit: int = Field(default=10000, ge=1, le=10000)
 
 
 @router.post(
@@ -255,125 +238,6 @@ def get_card_history(
     centre = card_history.sevadar_centre(db, query.sevadar_id)
     card_history.require_history_access(access, centre)
     return card_history.card_history(db, query.sevadar_id)
-
-
-@router.get(
-    "/export",
-    responses={
-        200: {
-            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
-            "description": "CSV ID-card register changelist export",
-        }
-    },
-)
-def export_id_cards_csv(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    auth_session: CurrentAuthSession,
-    filters: Annotated[IdCardExportFilters, Query()],
-) -> Response:
-    """Export ID-card register rows matching list filters (Spec 10 EXP-06)."""
-    filter_kwargs = {
-        "centre_id": filters.centre_id,
-        "sevadar_id": filters.sevadar_id,
-        "statuses": [value.value for value in filters.status] if filters.status else None,
-        "q": filters.q,
-        "limit": filters.limit,
-        "active_sevadars_only": filters.sevadar_id is None,
-    }
-    freeze_kwargs = {**filter_kwargs}
-    try:
-        scoped = allowed_centre_ids_for_permission(access, "id_cards.export", filters.centre_id)
-    except HTTPException:
-        audit_centres = (
-            {filters.centre_id}
-            if filters.centre_id is not None
-            else (None if access.is_national else set(access.centre_ids))
-        )
-        record_export_denied(
-            db,
-            actor_id=current_user.id,
-            centre_id=(
-                filters.centre_id
-                if filters.centre_id is not None and db.get(Centre, filters.centre_id) is not None
-                else None
-            ),
-            filter_scope=freeze_filter_scope(
-                db,
-                allowed_centres=audit_centres,
-                **freeze_kwargs,
-            ),
-            reason="id_cards.export",
-        )
-        raise
-
-    if filters.centre_id is not None and db.get(Centre, filters.centre_id) is None:
-        record_export_denied(
-            db,
-            actor_id=current_user.id,
-            centre_id=None,
-            filter_scope=freeze_filter_scope(
-                db,
-                allowed_centres={filters.centre_id},
-                **freeze_kwargs,
-            ),
-            reason="invalid_centre",
-        )
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=refusal(
-                "Export ID cards",
-                "the selected centre no longer exists",
-                "Refresh the page, choose a centre, then try again.",
-            ),
-        )
-
-    def record_totp_denial() -> None:
-        record_export_denied(
-            db,
-            actor_id=current_user.id,
-            centre_id=filters.centre_id,
-            filter_scope=freeze_filter_scope(
-                db,
-                allowed_centres=None if scoped is None else set(scoped),
-                **freeze_kwargs,
-            ),
-            reason="totp_assurance",
-        )
-
-    require_totp_assurance(
-        auth_session,
-        permission="id_cards.export",
-        on_denied=record_totp_denial,
-    )
-
-    allowed = None if scoped is None else set(scoped)
-    try:
-        result = build_id_card_list_export(
-            db,
-            actor_id=current_user.id,
-            allowed_centres=allowed,
-            centre_id_for_audit=filters.centre_id,
-            **filter_kwargs,
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=render_problem("Export ID cards", str(exc)),
-        ) from exc
-
-    return Response(
-        content=result.body,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            **public_export_headers(result),
-            "Cache-Control": "no-store",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
-    )
 
 
 @router.post(
