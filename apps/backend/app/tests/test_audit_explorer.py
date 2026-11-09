@@ -212,7 +212,7 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
     )
     assert legacy_response.status_code == 200, legacy_response.text
     legacy_item = legacy_response.json()["items"][0]
-    assert legacy_item["entity_reference"] == "#42"
+    assert legacy_item["entity_reference"] == "#42 · Reference Kaur"
     assert sevadar.id not in legacy_response.text
 
 
@@ -351,8 +351,8 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert manifest["checksum_sha256"] == checksum
     assert manifest["row_count"] >= 1
     assert b"mfa.enrol" in csv_resp.content
-    assert b"# matched_row_count" in csv_resp.content
-    assert b"# truncated" in csv_resp.content
+    assert b"# Rows matching the filters" in csv_resp.content
+    assert b"# Cut off at the row limit" in csv_resp.content
 
     json_resp = client.get(
         f"{API}/audit-log/export",
@@ -430,7 +430,7 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
         export_format="csv",
         limit=10,
     )
-    assert b"[REDACTED]" in result.body
+    assert b"Hidden for security" in result.body
     assert b"plaintext-secret" not in result.body
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
 
@@ -661,10 +661,10 @@ def test_export_csv_shows_local_times_readable_filters_and_keeps_json_iso(
     assert_no_iso_stamp_in_header_rows(rows)
     assert any(r and r[0] == "# Filters" for r in rows)
     assert not any(r and r[0] == "# filter_scope" for r in rows)
-    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "created_at")
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "When")
     data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
-    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", data["created_at"])
-    assert data["new_value"] == "15 Mar 2026 08:00 pm"
+    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", data["When"])
+    assert data["New value"] == "15 Mar 2026 08:00 pm"
     assert re.fullmatch(r"audit_evidence_\d{4}-\d{2}-\d{2}_\d{4}\.csv", result.filename)
 
     as_json = export_audit_evidence(
@@ -676,12 +676,12 @@ def test_export_csv_shows_local_times_readable_filters_and_keeps_json_iso(
 def test_audit_cell_keeps_a_date_only_value_in_a_time_field() -> None:
     from zoneinfo import ZoneInfo
 
-    from app.services.audit_explorer import _audit_value_cell
+    from app.services.audit_labels import display_value
 
     zone = ZoneInfo("Australia/Melbourne")
 
-    assert _audit_value_cell("start_time", "2026-10-12", zone) == "12 Oct 2026"
-    assert _audit_value_cell("start_time", "2026-10-12T09:00:00+00:00", zone) == (
+    assert display_value(None, "start_time", "2026-10-12", zone, export=True) == "12 Oct 2026"
+    assert display_value(None, "start_time", "2026-10-12T09:00:00+00:00", zone, export=True) == (
         "12 Oct 2026 08:00 pm"
     )
 
@@ -689,7 +689,7 @@ def test_audit_cell_keeps_a_date_only_value_in_a_time_field() -> None:
 def test_audit_cell_writes_structured_values_as_plain_text() -> None:
     from zoneinfo import ZoneInfo
 
-    from app.services.audit_explorer import _audit_value_cell
+    from app.services.audit_labels import display_value
 
     zone = ZoneInfo("Australia/Melbourne")
     stored = (
@@ -698,12 +698,110 @@ def test_audit_cell_writes_structured_values_as_plain_text() -> None:
         "'from': '2026-10-01', 'row_count': 2}"
     )
 
-    cell = _audit_value_cell("export", stored, zone)
+    cell = display_value(None, "export", stored, zone, export=True)
 
     assert cell == (
         "Centres: Melbourne, Sydney; Row limit reached: No; Initiated: Yes; "
         "Generated at: 09 Nov 2026 11:28 am; From: 01 Oct 2026; Rows in file: 2"
     )
-    assert _audit_value_cell("export", '{"a_list": ["x", null, true]}', zone) == "A list: x, , Yes"
-    assert _audit_value_cell("note", "{not a dict", zone) == "{not a dict"
-    assert _audit_value_cell("note", "2026-10-12T09:00:00+00:00", zone) == "12 Oct 2026 08:00 pm"
+    assert (
+        display_value(None, "export", '{"a_list": ["x", null, true]}', zone, export=True)
+        == "A list: x, , Yes"
+    )
+    assert display_value(None, "note", "{not a dict", zone, export=True) == "not a dict"
+    assert (
+        display_value(None, "note", "2026-10-12T09:00:00+00:00", zone, export=True)
+        == "12 Oct 2026 08:00 pm"
+    )
+
+
+def _card_audit_setup(session: Session):
+    from app.tests.card_helpers import make_sevadar_with_card
+
+    centre = Centre(name="Label Centre", code="LBL", state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.commit()
+    sevadar, card = make_sevadar_with_card(
+        session, centre, first_name="Jane", last_name="Smith", simsv1_sevadar_id=7001
+    )
+    session.commit()
+    return centre, sevadar, card
+
+
+def test_list_shows_plain_labels_and_references(session: Session, client) -> None:
+    centre, sevadar, card = _card_audit_setup(session)
+    admin = _make_user(session, "audit.plain.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="id_card.transition",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="status",
+        old_value="DRAFT",
+        new_value="LOST",
+    )
+    record_registered(
+        session,
+        action="attendance.record",
+        entity_type="sevadar_attendance",
+        entity_id="not-a-uuid",
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="start_time",
+        new_value="2026-10-12T04:14:00+00:00",
+    )
+    session.commit()
+
+    csrf = _login(client, admin.username)
+    response = client.get(f"{API}/audit-log", params={"limit": 50}, headers={"X-CSRF-Token": csrf})
+
+    assert response.status_code == 200, response.text
+    items = response.json()["items"]
+    card_item = next(i for i in items if i["action"] == "id_card.transition")
+    assert card_item["action_label"] == "Card status changed"
+    assert card_item["entity_label"] == "ID card"
+    assert card_item["class_label"] == "Change to records"
+    assert card_item["source_label"] == "Screen"
+    assert card_item["field_label"] == "Status"
+    assert card_item["old_display"] == "Not printed"
+    assert card_item["new_display"] == "Lost"
+    assert card_item["entity_reference"] == f"card {sevadar.card_id} · Jane Smith"
+    assert card_item["action"] == "id_card.transition"
+    assert card_item["old_value"] == "DRAFT"
+    attendance = next(i for i in items if i["action"] == "attendance.record")
+    assert attendance["field_label"] == "Check-in time"
+    assert attendance["new_display"] == "12 Oct 2026, 03:14 pm"
+    assert attendance["entity_reference"] == "No reference recorded"
+    assert "Reference unavailable" not in response.text
+
+
+def test_filter_options_carry_labels_and_codes(session: Session, client) -> None:
+    admin = _make_user(session, "audit.options.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    csrf = _login(client, admin.username)
+
+    response = client.get(f"{API}/audit-log/filter-options", headers={"X-CSRF-Token": csrf})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert {"value": "id_card", "label": "ID card"} in body["entity_types"]
+    assert {"value": "DOMAIN_CHANGE", "label": "Change to records"} in body["event_classes"]
+    assert {"value": "id_card.revoke", "label": "Card revoked"} in body["actions"]
+    assert {"value": "API", "label": "Screen"} in body["sources"]
+    labels = [option["label"] for option in body["actions"]]
+    assert labels == sorted(labels)
+    assert len(labels) == len(set(labels))
+
+
+def test_filter_options_need_the_audit_permission(session: Session, client) -> None:
+    user = _make_user(session, "audit.options.nobody")
+    csrf = _login(client, user.username)
+
+    response = client.get(f"{API}/audit-log/filter-options", headers={"X-CSRF-Token": csrf})
+
+    assert response.status_code == 403

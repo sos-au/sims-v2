@@ -23,7 +23,11 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
 )
 from app.core.time import as_utc, utc_now
-from app.models.audit_log import AuditDenialCoalesce, AuditLogListResponse
+from app.models.audit_log import (
+    AuditDenialCoalesce,
+    AuditFilterOptions,
+    AuditLogListResponse,
+)
 from app.models.centre import Centre
 from app.services.audit_explorer import (
     AuditQueryFilters,
@@ -34,14 +38,16 @@ from app.services.audit_explorer import (
     id_card_ids_for_reference,
     query_audit_rows,
     record_list_access,
-    row_to_read,
+    row_to_plain,
 )
+from app.services.audit_labels import filter_options
 from app.services.audit_registry import (
     AUDIT_LIST_DEFAULT_LIMIT,
     AUDIT_LIST_MAX_LIMIT,
     AUDIT_LIST_MAX_OFFSET,
 )
 from app.services.audit_service import record_registered
+from app.services.display_time import database_time_zone
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
@@ -223,6 +229,16 @@ def _filters(
 
 
 @router.get(
+    "/filter-options",
+    response_model=AuditFilterOptions,
+    dependencies=[Depends(_require_audit_permission("audit.read", "audit.log.list.denied"))],
+)
+def audit_filter_options() -> dict[str, list[dict[str, str]]]:
+    """Plain-word choices for the activity log filters."""
+    return filter_options()
+
+
+@router.get(
     "",
     response_model=AuditLogListResponse,
     dependencies=[Depends(_require_audit_permission("audit.read", "audit.log.list.denied"))],
@@ -326,11 +342,13 @@ def list_audit_log(
     )
     entity_references = entity_references_for_rows(db, rows)
     centre_references = centre_reference_map_for_rows(db, rows)
+    zone = database_time_zone(db)
     return AuditLogListResponse(
         total=total,
         items=[
-            row_to_read(
+            row_to_plain(
                 row,
+                zone=zone,
                 entity_reference=entity_references.get((row.entity_type, row.entity_id)),
                 centre_reference=centre_references.get(row.centre_id),
             )

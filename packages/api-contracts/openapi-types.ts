@@ -242,6 +242,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-log/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit Filter Options
+         * @description Plain-word choices for the activity log filters.
+         */
+        get: operations["audit_filter_options_api_v1_audit_log_filter_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/csrf": {
         parameters: {
             query?: never;
@@ -4133,6 +4153,24 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** AuditFilterOption */
+        AuditFilterOption: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /** AuditFilterOptions */
+        AuditFilterOptions: {
+            /** Actions */
+            actions: components["schemas"]["AuditFilterOption"][];
+            /** Entity Types */
+            entity_types: components["schemas"]["AuditFilterOption"][];
+            /** Event Classes */
+            event_classes: components["schemas"]["AuditFilterOption"][];
+            /** Sources */
+            sources: components["schemas"]["AuditFilterOption"][];
+        };
         /** AuditLogListResponse */
         AuditLogListResponse: {
             /** Items */
@@ -4149,10 +4187,14 @@ export interface components {
         AuditLogRead: {
             /** Action */
             action: string;
+            /** Action Label */
+            action_label?: string | null;
             /** Actor Name */
             actor_name?: string | null;
             /** Centre Reference */
             centre_reference?: string | null;
+            /** Class Label */
+            class_label?: string | null;
             /** Correlation Id */
             correlation_id?: string | null;
             /**
@@ -4160,6 +4202,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Entity Label */
+            entity_label?: string | null;
             /** Entity Reference */
             entity_reference?: string | null;
             /** Entity Type */
@@ -4168,12 +4212,20 @@ export interface components {
             event_class: string;
             /** Field */
             field?: string | null;
+            /** Field Label */
+            field_label?: string | null;
+            /** New Display */
+            new_display?: string | null;
             /** New Value */
             new_value?: string | null;
+            /** Old Display */
+            old_display?: string | null;
             /** Old Value */
             old_value?: string | null;
             /** Reason */
             reason?: string | null;
+            /** Reason Display */
+            reason_display?: string | null;
             /**
              * Redaction Policy
              * @default default-v1
@@ -4183,6 +4235,8 @@ export interface components {
             schema_version: number;
             /** Source */
             source: string;
+            /** Source Label */
+            source_label?: string | null;
             /** Subject Version */
             subject_version?: number | null;
         };
@@ -9885,6 +9939,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audit_filter_options_api_v1_audit_log_filter_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFilterOptions"];
                 };
             };
         };

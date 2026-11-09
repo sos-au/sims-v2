@@ -1320,6 +1320,64 @@
         "title": "AttendanceVoidRequest",
         "type": "object"
       },
+      "AuditFilterOption": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "AuditFilterOption",
+        "type": "object"
+      },
+      "AuditFilterOptions": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "entity_types": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Entity Types",
+            "type": "array"
+          },
+          "event_classes": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Event Classes",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entity_types",
+          "event_classes",
+          "actions",
+          "sources"
+        ],
+        "title": "AuditFilterOptions",
+        "type": "object"
+      },
       "AuditLogListResponse": {
         "properties": {
           "items": {
@@ -1353,6 +1411,17 @@
             "title": "Action",
             "type": "string"
           },
+          "action_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Label"
+          },
           "actor_name": {
             "anyOf": [
               {
@@ -1375,6 +1444,17 @@
             ],
             "title": "Centre Reference"
           },
+          "class_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Label"
+          },
           "correlation_id": {
             "anyOf": [
               {
@@ -1390,6 +1470,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "entity_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Label"
           },
           "entity_reference": {
             "anyOf": [
@@ -1421,6 +1512,28 @@
             ],
             "title": "Field"
           },
+          "field_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Label"
+          },
+          "new_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Display"
+          },
           "new_value": {
             "anyOf": [
               {
@@ -1431,6 +1544,17 @@
               }
             ],
             "title": "New Value"
+          },
+          "old_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Display"
           },
           "old_value": {
             "anyOf": [
@@ -1454,6 +1578,17 @@
             ],
             "title": "Reason"
           },
+          "reason_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Display"
+          },
           "redaction_policy": {
             "default": "default-v1",
             "title": "Redaction Policy",
@@ -1466,6 +1601,17 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
           },
           "subject_version": {
             "anyOf": [
@@ -20686,6 +20832,28 @@
           }
         },
         "summary": "Export Audit Log",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/audit-log/filter-options": {
+      "get": {
+        "description": "Plain-word choices for the activity log filters.",
+        "operationId": "audit_filter_options_api_v1_audit_log_filter_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFilterOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Audit Filter Options",
         "tags": [
           "audit"
         ]

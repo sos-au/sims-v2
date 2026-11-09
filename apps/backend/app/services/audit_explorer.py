@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import csv
 import hashlib
 import io
@@ -19,11 +18,12 @@ from sqlmodel import Session, col, select
 
 from app.core.sql import full_name_expr
 from app.core.time import as_utc, utc_now
-from app.models.audit_log import AuditLogRead
+from app.models.audit_log import PLAIN_LABEL_FIELDS, AuditLogRead
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.id_card import IdCard
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+from app.models.qr_credential import QrCredential
 from app.models.rotation import RotationCycle
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
@@ -31,15 +31,23 @@ from app.models.user import User
 from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services import audit_service
 from app.services.audit_contract import redact_reason, redact_value
+from app.services.audit_labels import (
+    NO_REFERENCE,
+    action_label,
+    class_label,
+    display_value,
+    entity_label,
+    field_label,
+    reason_text,
+    source_label,
+)
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
 from app.services.display_time import (
     database_time_zone,
-    export_date_or_blank,
     export_datetime,
-    export_datetime_or_blank,
     file_stamp,
 )
-from app.services.filter_description import filter_text, looks_temporal, readable_value
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
@@ -49,22 +57,22 @@ _UUID_RE = re.compile(
 )
 
 CSV_COLUMNS = (
-    "created_at",
-    "entity_type",
-    "entity_reference",
-    "action",
-    "event_class",
-    "source",
-    "field",
-    "old_value",
-    "new_value",
-    "reason",
-    "correlation_id",
-    "subject_version",
-    "redaction_policy",
-    "centre_reference",
-    "actor_name",
-    "schema_version",
+    "When",
+    "Record type",
+    "Record",
+    "Action",
+    "Kind of activity",
+    "Source",
+    "Field",
+    "Old value",
+    "New value",
+    "Reason",
+    "Correlation reference",
+    "Subject version",
+    "Redaction policy",
+    "Centre",
+    "Done by",
+    "Schema version",
 )
 
 
@@ -179,7 +187,77 @@ def build_where(
     return " AND ".join(where), params
 
 
+def _person_name(first_name: str | None, last_name: str | None) -> str:
+    return f"{(first_name or '').strip()} {(last_name or '').strip()}".strip()
+
+
+def _card_text(card_id: str | None, name: str) -> str | None:
+    if card_id and name:
+        return f"card {card_id} · {name}"
+    if card_id:
+        return f"card {card_id}"
+    return name or None
+
+
+def _qr_text(card_id: str | None, name: str) -> str | None:
+    if name and card_id:
+        return f"{name} (card {card_id})"
+    return name or (f"card {card_id}" if card_id else None)
+
+
+def _card_family_references(db: Session, rows: list[Any]) -> dict[tuple[str, str], str]:
+    """Card and QR code references with the sevadar's name: one query per entity type."""
+    found: dict[tuple[str, str], str] = {}
+    for entity_type, model, text_for in (
+        ("id_card", IdCard, _card_text),
+        ("qr_credential", QrCredential, _qr_text),
+    ):
+        ids = list({row.entity_id for row in rows if row.entity_type == entity_type})
+        if not ids:
+            continue
+        query = (
+            select(model.id, Sevadar.card_id, Sangat.first_name, Sangat.last_name)
+            .join(Sevadar, col(Sevadar.id) == col(model.sevadar_id))
+            .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .where(col(model.id).in_(ids))
+            .limit(len(ids))
+        )
+        for entity_id, card_id, first_name, last_name in db.exec(query).all():
+            text_value = text_for(card_id, _person_name(first_name, last_name))
+            if text_value:
+                found[(entity_type, entity_id)] = text_value
+    return found
+
+
+def _add_sevadar_names(
+    db: Session, rows: list[Any], references: dict[tuple[str, str], str]
+) -> None:
+    ids = list({row.entity_id for row in rows if row.entity_type == "sevadar"})
+    if not ids:
+        return
+    query = (
+        select(Sevadar.id, Sangat.first_name, Sangat.last_name)
+        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        .where(col(Sevadar.id).in_(ids))
+        .limit(len(ids))
+    )
+    for sevadar_id, first_name, last_name in db.exec(query).all():
+        name = _person_name(first_name, last_name)
+        reference = references.get(("sevadar", sevadar_id))
+        joined = " · ".join(part for part in (reference, name) if part)
+        if joined:
+            references[("sevadar", sevadar_id)] = joined
+
+
 def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, str], str]:
+    """Human references for a page of rows, at most one query per entity type."""
+    references = _legacy_entity_references(db, rows)
+    _add_sevadar_names(db, rows, references)
+    references.update(_card_family_references(db, rows))
+    return references
+
+
+def _legacy_entity_references(db: Session, rows: list[Any]) -> dict[tuple[str, str], str]:
     references: dict[tuple[str, str], str] = {}
     for entity_type in ("sangat", "family", "sevadar"):
         entity_ids = list({row.entity_id for row in rows if row.entity_type == entity_type})
@@ -448,6 +526,30 @@ def row_to_read(
     )
 
 
+def row_to_plain(
+    row: Any,
+    *,
+    zone: ZoneInfo,
+    entity_reference: str | None = None,
+    centre_reference: str | None = None,
+) -> AuditLogRead:
+    """The row as the screen and the CSV show it: codes plus plain words."""
+    item = row_to_read(row, entity_reference=entity_reference, centre_reference=centre_reference)
+    return item.model_copy(
+        update={
+            "entity_reference": entity_reference or NO_REFERENCE,
+            "action_label": action_label(item.action),
+            "entity_label": entity_label(item.entity_type),
+            "class_label": class_label(item.event_class),
+            "source_label": source_label(item.source),
+            "field_label": field_label(item.field),
+            "old_display": display_value(item.entity_type, item.field, item.old_value, zone),
+            "new_display": display_value(item.entity_type, item.field, item.new_value, zone),
+            "reason_display": reason_text(item.reason),
+        }
+    )
+
+
 def _redact_internal_uuid(value: str | None) -> str | None:
     if value is None:
         return None
@@ -560,67 +662,28 @@ def record_list_access(
     db.commit()
 
 
-_DATE_FIELDS = frozenset(
-    {
-        "attendance_date",
-        "confirmed_at",
-        "document_date",
-        "end_date",
-        "expiry_date",
-        "induction_completed_at",
-        "opens_at",
-        "original_waitlisted_at",
-        "seva_continuous_start_date",
-        "start_date",
-        "target_close_at",
-    }
-)
-_DATETIME_FIELDS = frozenset(
-    {
-        "attempted_at",
-        "created_at",
-        "end_time",
-        "expires_at",
-        "last_attended",
-        "removed_at",
-        "start_time",
-        "updated_at",
-    }
-)
+def _csv_row(item: AuditLogRead, zone: ZoneInfo) -> list[object]:
+    def value(stored: str | None) -> str:
+        return display_value(item.entity_type, item.field, stored, zone, export=True)
 
-
-def _structured_value(value: str) -> dict[Any, Any] | list[Any] | None:
-    """Parse a stored dict or list value (JSON or Python text); None for anything else."""
-    stripped = value.strip()
-    if not stripped.startswith(("{", "[")):
-        return None
-    try:
-        parsed = json.loads(stripped)
-    except ValueError:
-        try:
-            parsed = ast.literal_eval(stripped)
-        except ValueError, SyntaxError, MemoryError, RecursionError:
-            return None
-    return parsed if isinstance(parsed, dict | list) else None
-
-
-def _audit_value_cell(field: str | None, value: str | None, zone: ZoneInfo) -> str:
-    """Show date and time fields the way the activity log screen does; structured values as text."""
-    if not value:
-        return ""
-    structured = _structured_value(value)
-    if structured is not None:
-        return readable_value(structured, zone)
-    try:
-        if field in _DATETIME_FIELDS:
-            if len(value.strip()) <= 10:
-                return export_date_or_blank(value)  # no time part: a date, not midnight UTC
-            return export_datetime_or_blank(value, zone)
-        if field in _DATE_FIELDS:
-            return export_date_or_blank(value)
-    except ValueError:
-        return value  # free text stored in a date field keeps its recorded form
-    return readable_value(value.strip(), zone) if looks_temporal(value.strip()) else value
+    return [
+        export_datetime(item.created_at, zone),
+        item.entity_label or "",
+        item.entity_reference or "",
+        item.action_label or "",
+        item.class_label or "",
+        item.source_label or "",
+        item.field_label or "",
+        value(item.old_value),
+        value(item.new_value),
+        item.reason_display or "",
+        item.correlation_id or "",
+        item.subject_version if item.subject_version is not None else "",
+        item.redaction_policy,
+        item.centre_reference or "",
+        item.actor_name or "",
+        item.schema_version,
+    ]
 
 
 def render_csv(
@@ -635,34 +698,15 @@ def render_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS audit evidence export"])
     writer.writerow(["# Generated", generated_label])
-    writer.writerow(["# classification", manifest["classification"]])
+    writer.writerow(["# Classification", manifest["classification"]])
     writer.writerow(["# Filters", filter_text])
-    writer.writerow(["# row_count", manifest["row_count"]])
-    writer.writerow(["# matched_row_count", manifest["matched_row_count"]])
-    writer.writerow(["# truncated", str(manifest["truncated"]).lower()])
+    writer.writerow(["# Rows in file", manifest["row_count"]])
+    writer.writerow(["# Rows matching the filters", manifest["matched_row_count"]])
+    writer.writerow(["# Cut off at the row limit", "Yes" if manifest["truncated"] else "No"])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
     for item in items:
-        writer.writerow(
-            [
-                export_datetime(item.created_at, zone),
-                csv_neutralise(item.entity_type),
-                csv_neutralise(item.entity_reference or ""),
-                csv_neutralise(item.action),
-                csv_neutralise(item.event_class),
-                csv_neutralise(item.source),
-                csv_neutralise(item.field or ""),
-                csv_neutralise(_audit_value_cell(item.field, item.old_value, zone)),
-                csv_neutralise(_audit_value_cell(item.field, item.new_value, zone)),
-                csv_neutralise(item.reason or ""),
-                csv_neutralise(item.correlation_id or ""),
-                csv_neutralise(item.subject_version if item.subject_version is not None else ""),
-                csv_neutralise(item.redaction_policy),
-                csv_neutralise(item.centre_reference or ""),
-                csv_neutralise(item.actor_name or ""),
-                csv_neutralise(item.schema_version),
-            ]
-        )
+        writer.writerow([csv_neutralise(cell) for cell in _csv_row(item, zone)])
     return buf.getvalue().encode("utf-8")
 
 
@@ -682,10 +726,31 @@ def csv_neutralise(value: object) -> str:
     return text_value
 
 
+def _export_items(
+    rows: list[Any],
+    export_format: str,
+    zone: ZoneInfo,
+    entity_references: dict[tuple[str, str], str],
+    centre_references: dict[str, str],
+) -> list[AuditLogRead]:
+    """CSV rows carry plain words; JSON rows stay machine data (codes only)."""
+    items: list[AuditLogRead] = []
+    for row in rows:
+        reference = entity_references.get((row.entity_type, row.entity_id))
+        centre = centre_references.get(row.centre_id)
+        if export_format == "csv":
+            items.append(
+                row_to_plain(row, zone=zone, entity_reference=reference, centre_reference=centre)
+            )
+        else:
+            items.append(row_to_read(row, entity_reference=reference, centre_reference=centre))
+    return items
+
+
 def render_json(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
     payload = {
         "manifest": manifest,
-        "items": [item.model_dump(mode="json") for item in items],
+        "items": [item.model_dump(mode="json", exclude=PLAIN_LABEL_FIELDS) for item in items],
     }
     return (json.dumps(payload, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
@@ -726,14 +791,8 @@ def export_audit_evidence(
     )
     entity_references = entity_references_for_rows(db, rows)
     centre_references = centre_reference_map_for_rows(db, rows)
-    items = [
-        row_to_read(
-            row,
-            entity_reference=entity_references.get((row.entity_type, row.entity_id)),
-            centre_reference=centre_references.get(row.centre_id),
-        )
-        for row in rows
-    ]
+    zone = database_time_zone(db)
+    items = _export_items(rows, export_format, zone, entity_references, centre_references)
     draft_manifest = {
         "generated_at": generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "classification": CLASSIFICATION,
@@ -745,7 +804,6 @@ def export_audit_evidence(
         "redaction": "read-time redact_value/redact_reason",
     }
     if export_format == "csv":
-        zone = database_time_zone(db)
         body = render_csv(
             items,
             manifest=draft_manifest,
