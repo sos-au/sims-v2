@@ -2932,18 +2932,52 @@ h2.sec,
 .id-card-view__side {
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 .id-card-view__figure {
   min-width: 0;
   margin: 0;
 }
+/* Front or Back, and under the QR column the Hide QR code button. */
+.id-card-view__under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
 .id-card-view__caption {
   color: var(--field-ink-soft);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
+}
+.id-card-view__hide {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  /* Right edge on the QR column: 6.137 of the face's 85.532 mm. */
+  margin-right: 7.175%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--field-teal-dark);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: text-decoration-color 140ms ease-out;
+}
+.id-card-view__hide:hover {
+  text-decoration-color: currentColor;
+}
+.id-card-view__hide:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
 }
 /* A printed card: card-stock white, a fine edge, the CR80 corner radius
    (3.18 mm across the width and the height) and a soft lift off the page. */
@@ -3054,8 +3088,8 @@ h2.sec,
   text-overflow: ellipsis;
 }
 
-/* The QR box is its own control: covered, it asks to show the code; shown,
-   the whole box hides it again and a small badge says so. */
+/* The QR box is its own control while covered. Once shown, nothing sits on
+   the code: Hide QR code is on the caption line under the QR column. */
 .id-card-face__qr {
   top: calc(var(--mm) * 19.874);
   left: calc(var(--mm) * 55.336);
@@ -3071,7 +3105,8 @@ h2.sec,
     var(--field-teal)
   );
 }
-.id-card-face__qr[data-state="locked"] {
+.id-card-face__qr[data-state="locked"],
+.id-card-face__qr[data-state="unprinted"] {
   background: var(--paper-2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -3080,28 +3115,29 @@ h2.sec,
   box-shadow: none;
 }
 .id-card-face__qr[data-state="error"] {
-  background: var(--indigo-tint);
+  background: var(--danger-tint);
   box-shadow: inset 0 0 0 1px
-    color-mix(in oklch, var(--indigo) 30%, transparent);
+    color-mix(in oklch, var(--danger) 35%, transparent);
 }
-.id-card-face__qr-cover,
-.id-card-face__qr-problem {
+.id-card-face__qr[data-state="error"]:hover {
+  background: color-mix(in oklch, var(--danger-tint) 88%, var(--danger));
+}
+.id-card-face__qr-cover {
   position: absolute;
   inset: 0;
   display: grid;
   place-content: center;
   justify-items: center;
-}
-.id-card-face__qr-cover {
   gap: max(2px, calc(var(--mm) * 0.9));
   padding: 3px;
-  white-space: normal;
   clip-path: inset(0 round calc(var(--mm) * 0.8));
   color: var(--field-teal-dark);
-  font-size: clamp(12px, calc(var(--mm) * 3), 13.5px);
+  font-size: clamp(13px, calc(var(--mm) * 3.2), 14px);
   font-weight: 600;
-  line-height: 1.12;
+  line-height: 1.1;
   text-align: center;
+  text-wrap: balance;
+  white-space: normal;
   transition:
     opacity 200ms var(--id-card-ease),
     filter 200ms var(--id-card-ease),
@@ -3112,14 +3148,29 @@ h2.sec,
   width: clamp(15px, calc(var(--mm) * 5.2), 22px);
   height: clamp(15px, calc(var(--mm) * 5.2), 22px);
 }
-.id-card-face__qr[data-state="locked"] .id-card-face__qr-cover {
+/* The small box takes the short words; a large face (a phone) all of them. */
+.id-card-face__qr-label--long {
+  display: none;
+}
+@container (min-width: 300px) {
+  .id-card-face__qr-label--short {
+    display: none;
+  }
+  .id-card-face__qr-label--long {
+    display: inline;
+  }
+}
+.id-card-face__qr[data-state="locked"] .id-card-face__qr-cover,
+.id-card-face__qr[data-state="unprinted"] .id-card-face__qr-cover {
   color: var(--ink-soft);
+}
+.id-card-face__qr[data-state="error"] .id-card-face__qr-cover {
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
 }
 .id-card-face__qr[data-state="covered"]:active .id-card-face__qr-cover {
   transform: scale(0.96);
 }
-.id-card-face__qr[data-state="shown"] .id-card-face__qr-cover,
-.id-card-face__qr[data-state="error"] .id-card-face__qr-cover {
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-cover {
   opacity: 0;
   filter: blur(3px);
   transform: scale(0.94);
@@ -3153,13 +3204,6 @@ h2.sec,
     transform: none;
   }
 }
-.id-card-face__qr-problem {
-  color: var(--indigo);
-}
-.id-card-face__qr-problem svg {
-  width: clamp(16px, calc(var(--mm) * 5.6), 24px);
-  height: clamp(16px, calc(var(--mm) * 5.6), 24px);
-}
 .id-card-face__qr-spinner {
   animation: id-card-qr-spin 900ms linear infinite;
 }
@@ -3178,81 +3222,21 @@ h2.sec,
   border: 0;
   border-radius: inherit;
   background: transparent;
-  color: var(--field-teal-dark);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .id-card-face__qr-toggle[aria-disabled="true"] {
   cursor: progress;
 }
-.id-card-face__qr-toggle:focus-visible {
-  outline: 3px solid var(--field-teal-dark);
+/* A shown code gets a ring on hover and focus, never a mark on it. */
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-toggle:hover {
+  outline: 2px solid color-mix(in oklch, var(--field-teal) 55%, transparent);
   outline-offset: 2px;
 }
-.id-card-face__qr-badge {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0;
-  border-radius: 999px;
-  background: var(--field-surface);
-  box-shadow:
-    0 0 0 1px oklch(0.3 0.02 262 / 0.16),
-    0 1px 3px oklch(0.3 0.02 262 / 0.2);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  animation: id-card-qr-badge-in 220ms var(--id-card-ease) 140ms both;
-}
-.id-card-face__qr-badge svg {
-  flex: 0 0 auto;
-  width: 11px;
-  height: 11px;
-}
-/* At rest the badge is an eye-off mark that keeps most of the code clear;
-   the word joins it on hover and on keyboard focus. */
-.id-card-face__qr-badge-text {
-  display: none;
-}
-.id-card-face__qr-toggle:focus-visible .id-card-face__qr-badge {
-  padding: 0 7px 0 5px;
-}
-.id-card-face__qr-toggle:focus-visible .id-card-face__qr-badge-text {
-  display: inline;
-}
-@media (hover: hover) {
-  .id-card-face__qr-toggle:hover .id-card-face__qr-badge {
-    padding: 0 7px 0 5px;
-  }
-  .id-card-face__qr-toggle:hover .id-card-face__qr-badge-text {
-    display: inline;
-  }
-}
-@keyframes id-card-qr-badge-in {
-  from {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-}
-/* A large face (stacked on a phone) gets a larger mark. */
-@container (min-width: 300px) {
-  .id-card-face__qr-badge {
-    right: 4px;
-    bottom: 4px;
-    min-width: 22px;
-    height: 22px;
-    font-size: 13px;
-  }
-  .id-card-face__qr-badge svg {
-    width: 13px;
-    height: 13px;
-  }
+.id-card-face__qr-toggle:focus-visible,
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-toggle:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
 }
 
 /* A card that no longer works at check-in must not look like a working one.
@@ -3273,7 +3257,8 @@ h2.sec,
 .id-card-view--out-of-use .id-card-face__qr-cover {
   color: var(--ink-soft);
 }
-.id-card-view--out-of-use .id-card-face__qr:not([data-state="shown"]) {
+.id-card-view--out-of-use .id-card-face__qr[data-state="covered"],
+.id-card-view--out-of-use .id-card-face__qr[data-state="loading"] {
   background: var(--paper-2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -3290,11 +3275,10 @@ h2.sec,
   .id-card-face__qr,
   .id-card-face__qr-cover,
   .id-card-face__qr[data-state="shown"] .id-card-face__qr-cover,
-  .id-card-face__qr[data-state="error"] .id-card-face__qr-cover {
+  .id-card-view__hide {
     transition: none;
   }
   .id-card-face__qr-image,
-  .id-card-face__qr-badge,
   .id-card-face__qr-spinner {
     animation: none;
   }

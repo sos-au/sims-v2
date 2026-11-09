@@ -13,7 +13,13 @@ import { fileUrl } from "@/lib/api";
 import type { CardHistory } from "@/lib/api-types";
 import type { CardStatusTag } from "@/lib/id-card-labels";
 import { formatDisplayDateTime } from "@/lib/utils";
-import { QrBox, useQrReveal, type QrCard, type QrReveal } from "./id-card-qr";
+import {
+  QrBox,
+  QrHideButton,
+  useQrReveal,
+  type QrCard,
+  type QrReveal,
+} from "./id-card-qr";
 
 export type PrintedText = CardHistory["card_face"];
 type LastUsed = { at: string | null | undefined; timeZone: string };
@@ -94,7 +100,10 @@ function CardFront({
           </span>
         </div>
       </figure>
-      <Caption id={captionId}>Front</Caption>
+      <div className="id-card-view__under">
+        <Caption id={captionId}>Front</Caption>
+        <QrHideButton reveal={reveal} />
+      </div>
     </div>
   );
 }
@@ -129,7 +138,9 @@ function CardBack({
           </span>
         </div>
       </figure>
-      <Caption id={captionId}>Back</Caption>
+      <div className="id-card-view__under">
+        <Caption id={captionId}>Back</Caption>
+      </div>
     </div>
   );
 }
@@ -194,8 +205,11 @@ export function IdCardView({
         )}
         <LastUsedLine lastUsed={lastUsed} />
       </div>
-      {reveal.error && (
-        <InlineFeedback variant="info" description={reveal.error} />
+      {reveal.message && (
+        <InlineFeedback
+          variant={reveal.message.tone}
+          description={reveal.message.text}
+        />
       )}
     </div>
   );

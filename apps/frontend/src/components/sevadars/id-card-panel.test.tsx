@@ -996,3 +996,27 @@ describe("IdCardPanel action layout", () => {
     ]);
   });
 });
+
+describe("IdCardPanel finish", () => {
+  beforeEach(() => {
+    permissions = new Set([...WRITE_AND_REVOKE, "audit.read"]);
+    byCentre = {};
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("offers no Show QR code for a card that is not printed", () => {
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+    expect(
+      screen.queryByRole("button", { name: "Show QR code" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "QR code not shown because the card is not printed yet",
+      }),
+    ).toBeInTheDocument();
+  });
+});

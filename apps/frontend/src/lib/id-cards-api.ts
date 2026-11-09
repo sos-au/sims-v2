@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { QrImageError } from "@/lib/qr-image-error";
 import { queryKeys } from "@/lib/query-keys";
 import type {
   CardBulkCommentRequest,
@@ -150,7 +151,7 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
             parsed = null;
           }
           if (typeof parsed?.detail === "string") {
-            throw new Error(parsed.detail);
+            throw new QrImageError(parsed.detail, error.response.status);
           }
         }
         throw error;

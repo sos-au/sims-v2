@@ -2,18 +2,24 @@
 
 /**
  * The printed QR code on the card view. It stays covered until the operator
- * asks for it; the server records each time it is shown. The box itself is
- * the control, so the same button keeps focus while the cover turns into
- * the code and back.
+ * asks for it; the server records each time it is shown. The covered box is
+ * the control. Once shown, nothing sits on the code: the Hide QR code button
+ * on the caption line under the front face covers it again.
  */
 import * as React from "react";
 import Image from "next/image";
-import { InfoIcon, Loader2Icon } from "lucide-react";
+import { Loader2Icon } from "lucide-react";
 import { Icon } from "@/components/icon";
-import { serverMessage } from "@/components/id-cards/server-message";
+import type { IdCardStatus } from "@/lib/api-types";
 import { useIdCardQrImage } from "@/lib/id-cards-api";
+import { QrImageError } from "@/lib/qr-image-error";
 
-export type QrCard = { id: string; card_id?: string | null };
+export type QrCard = {
+  id: string;
+  card_id?: string | null;
+  status?: IdCardStatus;
+  download_format?: string | null;
+};
 
 const QR_FAILED =
   "Show QR code cannot be completed because the server did not answer. Check the connection, then try again.";
@@ -39,33 +45,66 @@ function useBlobDataUrl(blob: Blob | undefined): string | null {
   return read && read.blob === blob ? read.url : null;
 }
 
-/** locked: the role may not see the code, or there is no card to show it for. */
-export type QrState = "locked" | "covered" | "loading" | "shown" | "error";
+/**
+ * locked: the role may not see the code, or there is no card.
+ * unprinted: no QR code was printed for the card, so there is nothing to show.
+ */
+export type QrState =
+  "locked" | "unprinted" | "covered" | "loading" | "shown" | "error";
+
+export type QrMessage = { text: string; tone: "info" | "error" };
 
 export type QrReveal = {
   boxId: string;
   state: QrState;
-  toggle: () => void;
+  /** The box button: show, hide or try again, by state. */
+  press: () => void;
+  /** The caption-line button; focus goes back to the box. */
+  hide: () => void;
   src: string | null;
-  error: string | null;
+  message: QrMessage | null;
   /** What the box says to a screen reader after the last change. */
   announcement: string;
 };
 
+type QrQuery = ReturnType<typeof useIdCardQrImage>;
+
+// The server keeps a QR code only for a card that was downloaded for print.
+function neverPrinted(card: QrCard): boolean {
+  return card.status === "DRAFT" && !card.download_format;
+}
+
+function isNotPrintedRefusal(error: unknown): boolean {
+  return error instanceof QrImageError && error.status === 404;
+}
+
 function qrState(
-  allowed: boolean,
+  card: QrCard | null,
+  canShow: boolean,
   shown: boolean,
-  failed: boolean,
+  qr: QrQuery,
   src: string | null,
 ): QrState {
-  if (!allowed) return "locked";
+  if (!canShow || !card) return "locked";
+  if (neverPrinted(card)) return "unprinted";
   if (!shown) return "covered";
-  if (failed) return "error";
+  if (qr.isError && isNotPrintedRefusal(qr.error)) return "unprinted";
+  if (qr.isError && !qr.isFetching) return "error";
   return src ? "shown" : "loading";
+}
+
+function qrMessage(state: QrState, qr: QrQuery): QrMessage | null {
+  if (!qr.isError) return null;
+  // Only a server refusal carries a plain sentence; a lost connection does not.
+  const text = qr.error instanceof QrImageError ? qr.error.message : QR_FAILED;
+  if (state === "error") return { text, tone: "error" };
+  if (state === "unprinted") return { text, tone: "info" };
+  return null;
 }
 
 const ANNOUNCEMENTS: Record<QrState, string> = {
   locked: "",
+  unprinted: "",
   covered: "",
   loading: "Loading QR code.",
   shown: "QR code shown.",
@@ -77,59 +116,99 @@ export function useQrReveal(card: QrCard | null, canShow: boolean): QrReveal {
   // Kept per card, so a new card after a reset starts covered again.
   const [shownFor, setShownFor] = React.useState<string | null>(null);
   const [hidden, setHidden] = React.useState(false);
-  const allowed = canShow && card !== null;
-  const shown = allowed && shownFor === card.id;
+  const shown =
+    canShow && card !== null && !neverPrinted(card) && shownFor === card.id;
   const qr = useIdCardQrImage(card?.id ?? null, shown);
   const src = useBlobDataUrl(shown ? qr.data : undefined);
-  const state = qrState(
-    allowed,
-    shown,
-    shown && qr.isError,
-    shown ? src : null,
-  );
+  const state = qrState(card, canShow, shown, qr, src);
+  const setShown = (next: boolean) => {
+    setHidden(!next);
+    setShownFor(next && card ? card.id : null);
+  };
   return {
     boxId,
     state,
-    toggle: () => {
-      if (state === "loading" || !card) return;
-      setHidden(shown);
-      setShownFor(shown ? null : card.id);
+    press: () => {
+      if (state === "covered") setShown(true);
+      if (state === "shown") setShown(false);
+      if (state === "error") void qr.refetch();
+    },
+    hide: () => {
+      setShown(false);
+      // The box button stays mounted, so focus can move before the re-render.
+      document
+        .getElementById(boxId)
+        ?.querySelector<HTMLButtonElement>("button")
+        ?.focus();
     },
     src: state === "shown" ? src : null,
-    error: state === "error" ? serverMessage(qr.error, QR_FAILED) : null,
+    message: shown ? qrMessage(state, qr) : null,
     announcement:
       state === "covered" && hidden ? "QR code hidden." : ANNOUNCEMENTS[state],
   };
 }
 
-const BUTTON_NAME: Record<Exclude<QrState, "locked">, string> = {
+type CoverState = Exclude<QrState, "shown">;
+
+// The short words fit the small box at 13px; a large face has room for all.
+const LABELS: Record<CoverState, { short: string; long: string }> = {
+  locked: { short: "Hidden", long: "QR code hidden" },
+  unprinted: { short: "Not printed", long: "Not printed" },
+  covered: { short: "Show", long: "Show QR code" },
+  loading: { short: "Loading", long: "Loading QR code" },
+  error: { short: "Try again", long: "Try again" },
+};
+
+const BUTTON_NAME: Record<Exclude<QrState, "locked" | "unprinted">, string> = {
   covered: "Show QR code",
   loading: "Loading QR code",
   shown: "Hide QR code",
-  error: "Hide QR code",
+  error: "Try again to show the QR code",
 };
 
-function CoverContent({ state }: { state: QrState }) {
+function boxName(state: QrState): string | undefined {
+  if (state === "locked") return "QR code hidden";
+  if (state === "unprinted") {
+    return "QR code not shown because the card is not printed yet";
+  }
+  return undefined;
+}
+
+function CoverIcon({ state }: { state: CoverState }) {
   if (state === "loading") {
     return (
-      <>
-        <Loader2Icon className="id-card-face__qr-spinner" aria-hidden="true" />
-        <span>Loading</span>
-      </>
+      <Loader2Icon className="id-card-face__qr-spinner" aria-hidden="true" />
     );
   }
   return (
+    <Icon name={state === "error" ? "warning" : "qr"} aria-hidden="true" />
+  );
+}
+
+function CoverContent({ state }: { state: CoverState }) {
+  const { short, long } = LABELS[state];
+  return (
     <>
-      <Icon name="qr" aria-hidden="true" />
-      {/* "QR code" stays on one line when the small box wraps the label. */}
-      <span>{state === "locked" ? "QR code hidden" : "Show QR\u00a0code"}</span>
+      <CoverIcon state={state} />
+      {short === long ? (
+        <span className="id-card-face__qr-label">{short}</span>
+      ) : (
+        <>
+          <span className="id-card-face__qr-label id-card-face__qr-label--short">
+            {short}
+          </span>
+          <span className="id-card-face__qr-label id-card-face__qr-label--long">
+            {long}
+          </span>
+        </>
+      )}
     </>
   );
 }
 
 export function QrBox({ reveal, alt }: { reveal: QrReveal; alt: string }) {
   const { state } = reveal;
-  const revealed = state === "shown" || state === "error";
+  const name = boxName(state);
   return (
     <span id={reveal.boxId} className="id-card-face__qr" data-state={state}>
       {reveal.src && (
@@ -142,20 +221,16 @@ export function QrBox({ reveal, alt }: { reveal: QrReveal; alt: string }) {
           unoptimized
         />
       )}
-      {state === "error" && (
-        <span className="id-card-face__qr-problem">
-          <InfoIcon aria-hidden="true" />
-          <span className="sr-only">QR code not shown</span>
-        </span>
-      )}
-      {/* The button names the covered state; only the locked cover is read. */}
+      {/* The box button names the other states; a box with no button is an image. */}
       <span
         className="id-card-face__qr-cover"
-        aria-hidden={state === "locked" ? undefined : "true"}
+        role={name ? "img" : undefined}
+        aria-label={name}
+        aria-hidden={name ? undefined : "true"}
       >
-        <CoverContent state={revealed ? "covered" : state} />
+        <CoverContent state={state === "shown" ? "covered" : state} />
       </span>
-      {state !== "locked" && (
+      {state !== "locked" && state !== "unprinted" && (
         <button
           type="button"
           className="id-card-face__qr-toggle"
@@ -163,19 +238,29 @@ export function QrBox({ reveal, alt }: { reveal: QrReveal; alt: string }) {
           aria-controls={reveal.boxId}
           aria-busy={state === "loading" ? "true" : undefined}
           aria-disabled={state === "loading" ? "true" : undefined}
-          onClick={reveal.toggle}
-        >
-          {revealed && (
-            <span className="id-card-face__qr-badge" aria-hidden="true">
-              <Icon name="eyeOff" />
-              <span className="id-card-face__qr-badge-text">Hide</span>
-            </span>
-          )}
-        </button>
+          // The caption-line button is the tab stop for Hide; this one keeps focus.
+          tabIndex={state === "shown" ? -1 : undefined}
+          onClick={reveal.press}
+        />
       )}
       <span className="sr-only" role="status">
         {reveal.announcement}
       </span>
     </span>
+  );
+}
+
+/** Hide QR code on the caption line, under the QR column, never over the code. */
+export function QrHideButton({ reveal }: { reveal: QrReveal }) {
+  if (reveal.state !== "shown") return null;
+  return (
+    <button
+      type="button"
+      className="id-card-view__hide"
+      aria-controls={reveal.boxId}
+      onClick={reveal.hide}
+    >
+      Hide QR code
+    </button>
   );
 }

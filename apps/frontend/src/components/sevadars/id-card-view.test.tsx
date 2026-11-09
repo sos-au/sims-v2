@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IdCardStatus } from "@/lib/api-types";
 import { cardStatusTag, type CardStatusTag } from "@/lib/id-card-labels";
+import { QrImageError } from "@/lib/qr-image-error";
 import { IdCardView } from "./id-card-view";
 
 const useIdCardQrImage = vi.fn();
@@ -28,15 +29,29 @@ const PRINTED = {
   return_address: ADDRESS,
 };
 
+const refetch = vi.fn();
+
 function idle() {
-  return { data: undefined, isLoading: false, isError: false, error: null };
+  return {
+    data: undefined,
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    error: null,
+    refetch,
+  };
 }
 
 type ShowOptions = {
   tag?: CardStatusTag | null;
   canShowQr?: boolean;
   photoUrl?: string | null;
-  qrCard?: { id: string; card_id?: string | null } | null;
+  qrCard?: {
+    id: string;
+    card_id?: string | null;
+    status?: IdCardStatus;
+    download_format?: string | null;
+  } | null;
   lastUsed?: { at: string | null; timeZone: string };
 };
 
@@ -196,11 +211,29 @@ function qrBox() {
   return box;
 }
 
+function boxButton() {
+  const button = qrBox().querySelector<HTMLButtonElement>("button");
+  if (!button) throw new Error("no button in the QR box");
+  return button;
+}
+
+function captionHide() {
+  return (
+    screen
+      .queryAllByRole("button", { name: "Hide QR code" })
+      .find((button) => !qrBox().contains(button)) ?? null
+  );
+}
+
 function withQrImage() {
   useIdCardQrImage.mockReturnValue({
     ...idle(),
     data: new Blob(["png"], { type: "image/png" }),
   });
+}
+
+function never(enabled: boolean) {
+  return useIdCardQrImage.mock.calls.every((call) => call[1] === enabled);
 }
 
 describe("IdCardView QR code", () => {
@@ -214,26 +247,19 @@ describe("IdCardView QR code", () => {
 
   it("puts Show QR code inside the covered QR box and asks for nothing yet", () => {
     show();
-    const box = within(qrBox());
-    expect(box.getByRole("button", { name: "Show QR code" })).toHaveAttribute(
-      "aria-controls",
-      qrBox().id,
-    );
-    expect(box.getByText("Show QR code")).toBeInTheDocument();
+    expect(boxButton()).toHaveAccessibleName("Show QR code");
+    expect(boxButton()).toHaveAttribute("aria-controls", qrBox().id);
+    expect(qrBox()).toHaveTextContent("Show");
     expect(qrBox()).toHaveAttribute("data-state", "covered");
     expect(useIdCardQrImage).toHaveBeenCalled();
-    expect(useIdCardQrImage.mock.calls.every((call) => call[1] === false)).toBe(
-      true,
-    );
+    expect(never(false)).toBe(true);
   });
 
-  it("replaces the cover with the QR code in the box and keeps focus there", async () => {
+  it("shows the code with nothing over it and hides it from the caption line", async () => {
     const user = userEvent.setup({ delay: null });
     show();
     withQrImage();
-    const button = within(qrBox()).getByRole("button", {
-      name: "Show QR code",
-    });
+    const button = boxButton();
     await user.click(button);
     expect(useIdCardQrImage).toHaveBeenLastCalledWith("row-1", true);
     const image = await within(qrBox()).findByRole("img", {
@@ -242,19 +268,24 @@ describe("IdCardView QR code", () => {
     expect(image.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
     expect(qrBox()).toHaveAttribute("data-state", "shown");
     expect(button).toHaveAccessibleName("Hide QR code");
-    expect(within(qrBox()).getByText("Hide")).toBeInTheDocument();
+    expect(button).toBeEmptyDOMElement();
     expect(button).toHaveFocus();
+    expect(qrBox().querySelector(".id-card-face__qr-badge")).toBeNull();
     expect(within(qrBox()).getByRole("status")).toHaveTextContent(
       "QR code shown.",
     );
 
-    await user.click(button);
-    expect(
-      within(qrBox()).queryByRole("img", { name: /Check-in QR code/ }),
-    ).not.toBeInTheDocument();
+    const hide = captionHide();
+    expect(hide).not.toBeNull();
+    expect(qrBox()).not.toContainElement(hide);
+    expect(hide).toHaveTextContent("Hide QR code");
+    expect(hide?.closest(".id-card-view__under")).toHaveTextContent("Front");
+
+    await user.click(hide as HTMLElement);
     expect(qrBox()).toHaveAttribute("data-state", "covered");
-    expect(button).toHaveAccessibleName("Show QR code");
-    expect(button).toHaveFocus();
+    expect(boxButton()).toHaveAccessibleName("Show QR code");
+    expect(boxButton()).toHaveFocus();
+    expect(captionHide()).toBeNull();
     expect(within(qrBox()).getByRole("status")).toHaveTextContent(
       "QR code hidden.",
     );
@@ -265,37 +296,105 @@ describe("IdCardView QR code", () => {
     show();
     withQrImage();
     await user.tab();
-    const button = within(qrBox()).getByRole("button", {
-      name: "Show QR code",
-    });
+    const button = boxButton();
     expect(button).toHaveFocus();
     await user.keyboard("{Enter}");
     await within(qrBox()).findByRole("img", { name: /Check-in QR code/ });
     expect(button).toHaveFocus();
-    await user.keyboard(" ");
-    expect(button).toHaveAccessibleName("Show QR code");
-    expect(button).toHaveFocus();
+    await user.tab();
+    expect(captionHide()).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(boxButton()).toHaveAccessibleName("Show QR code");
+    expect(boxButton()).toHaveFocus();
   });
 
   it("shows the loading state inside the box", async () => {
     const user = userEvent.setup({ delay: null });
     show();
     useIdCardQrImage.mockReturnValue({ ...idle(), isLoading: true });
-    await user.click(
-      within(qrBox()).getByRole("button", { name: "Show QR code" }),
-    );
-    const button = within(qrBox()).getByRole("button", {
-      name: "Loading QR code",
-    });
+    await user.click(boxButton());
+    const button = boxButton();
+    expect(button).toHaveAccessibleName("Loading QR code");
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(qrBox()).toHaveAttribute("data-state", "loading");
-    expect(within(qrBox()).getByText("Loading")).toBeInTheDocument();
+    expect(qrBox()).toHaveTextContent("Loading");
     expect(within(qrBox()).getByRole("status")).toHaveTextContent(
       "Loading QR code.",
     );
     await user.click(button);
     expect(qrBox()).toHaveAttribute("data-state", "loading");
+    expect(captionHide()).toBeNull();
+  });
+
+  it("offers nothing to press for a card that is not printed", () => {
+    show({
+      tag: cardStatusTag("DRAFT"),
+      qrCard: { id: "row-1", card_id: "336914", status: "DRAFT" },
+    });
+    expect(qrBox()).toHaveAttribute("data-state", "unprinted");
+    expect(qrBox().querySelector("button")).toBeNull();
+    expect(
+      within(front()).getByRole("img", {
+        name: "QR code not shown because the card is not printed yet",
+      }),
+    ).toBeInTheDocument();
+    expect(qrBox()).toHaveTextContent("Not printed");
+    expect(never(false)).toBe(true);
+  });
+
+  it("offers Show QR code for a card downloaded but not marked printed", () => {
+    show({
+      tag: cardStatusTag("DRAFT"),
+      qrCard: {
+        id: "row-1",
+        card_id: "336914",
+        status: "DRAFT",
+        download_format: "PDF",
+      },
+    });
+    expect(boxButton()).toHaveAccessibleName("Show QR code");
+  });
+
+  it("says in plain words when the server has no printed QR code", async () => {
+    const user = userEvent.setup({ delay: null });
+    show();
+    useIdCardQrImage.mockReturnValue({
+      ...idle(),
+      isError: true,
+      error: new QrImageError(NO_QR, 404),
+    });
+    await user.click(boxButton());
+    expect(screen.getByText(NO_QR).closest(".feedback-inline")).toHaveClass(
+      "feedback-inline--info",
+    );
+    expect(qrBox()).toHaveAttribute("data-state", "unprinted");
+    expect(qrBox().querySelector("button")).toBeNull();
+    expect(
+      within(front()).queryByRole("img", { name: /Check-in QR code/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers Try again in the box when the code could not be loaded", async () => {
+    const user = userEvent.setup({ delay: null });
+    const failure =
+      "Show QR code cannot be completed because the server did not answer. Check the connection, then try again.";
+    show();
+    useIdCardQrImage.mockReturnValue({
+      ...idle(),
+      isError: true,
+      error: new Error(failure),
+    });
+    await user.click(boxButton());
+    expect(qrBox()).toHaveAttribute("data-state", "error");
+    expect(qrBox()).toHaveTextContent("Try again");
+    expect(boxButton()).toHaveAccessibleName("Try again to show the QR code");
+    expect(screen.getByText(failure).closest(".feedback-inline")).toHaveClass(
+      "feedback-inline--error",
+    );
+    expect(captionHide()).toBeNull();
+    await user.click(boxButton());
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("offers no Show QR code without the permission", () => {
@@ -303,11 +402,11 @@ describe("IdCardView QR code", () => {
     expect(
       screen.queryByRole("button", { name: "Show QR code" }),
     ).not.toBeInTheDocument();
-    expect(within(front()).getByText("QR code hidden")).toBeInTheDocument();
+    expect(
+      within(front()).getByRole("img", { name: "QR code hidden" }),
+    ).toBeInTheDocument();
     expect(qrBox()).toHaveAttribute("data-state", "locked");
-    expect(useIdCardQrImage.mock.calls.every((call) => call[1] === false)).toBe(
-      true,
-    );
+    expect(never(false)).toBe(true);
   });
 
   it("offers no Show QR code when there is no card", () => {
@@ -315,32 +414,6 @@ describe("IdCardView QR code", () => {
     expect(
       screen.queryByRole("button", { name: "Show QR code" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("says in plain words when no QR code was printed yet", async () => {
-    const user = userEvent.setup({ delay: null });
-    show();
-    useIdCardQrImage.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: true,
-      error: new Error(NO_QR),
-    });
-    await user.click(screen.getByRole("button", { name: "Show QR code" }));
-    expect(screen.getByText(NO_QR)).toBeInTheDocument();
-    expect(
-      within(front()).queryByRole("img", { name: /Check-in QR code/ }),
-    ).not.toBeInTheDocument();
-    expect(qrBox()).toHaveAttribute("data-state", "error");
-    expect(within(qrBox()).getByText("QR code not shown")).toHaveClass(
-      "sr-only",
-    );
-
-    await user.click(
-      within(qrBox()).getByRole("button", { name: "Hide QR code" }),
-    );
-    expect(screen.queryByText(NO_QR)).not.toBeInTheDocument();
-    expect(qrBox()).toHaveAttribute("data-state", "covered");
   });
 
   it("changes the QR box at once when motion is reduced", () => {
@@ -355,11 +428,11 @@ describe("IdCardView QR code", () => {
     for (const selector of [
       ".id-card-face__qr-image",
       ".id-card-face__qr-cover",
-      ".id-card-face__qr-badge",
       ".id-card-face__qr-spinner",
     ]) {
       expect(css).toContain(selector);
       expect(reduced).toContain(selector);
     }
+    expect(css).not.toContain(".id-card-face__qr-badge");
   });
 });
