@@ -576,6 +576,28 @@ class _Context:
     ids: Mapping[str, str]
 
 
+_CODE_FIELD_NAMES = frozenset(
+    {"status", "state", "kind", "type", "role", "source", "classification"}
+    | {"outcome", "result", "mode", "format", "level", "category"}
+)
+# Names and formats that are written in capitals on purpose.
+_KEEP_UPPER = frozenset(
+    {"PDF", "CSV", "JSON", "WWCC", "EOI", "QR", "MFA", "TOTP", "API", "ID", "UTC"}
+    | {"VIC", "NSW", "QLD", "SA", "WA", "TAS", "NT", "ACT"}
+)
+_CODE_FIELD_ENDINGS = ("_status", "_type", "_kind", "_code", "_mode", "_format")
+
+
+def _is_code_field(field: str | None) -> bool:
+    name = field or ""
+    return name in _CODE_FIELD_NAMES or name.endswith(_CODE_FIELD_ENDINGS)
+
+
+def sentence_from_code(code: str) -> str:
+    """`ON_HOLD` as `On hold`."""
+    return re.sub(r"[._\s]+", " ", code).strip().capitalize()
+
+
 def _known_code_text(ctx: _Context, field: str | None, text: str) -> str | None:
     """Plain words for a value that is a known code for its field, else None."""
     if field in _HANDOVER_FIELDS and text in HANDOVER_LABELS:
@@ -603,6 +625,8 @@ def _scalar_text(ctx: _Context, field: str | None, value: str) -> str:
         return known
     if text in {"True", "False", "true", "false"}:
         return "Yes" if text.lower() == "true" else "No"
+    if _ENUM_CODE.match(text) and text not in _KEEP_UPPER and _is_code_field(field):
+        return sentence_from_code(text)
     if "_" in text and _ENUM_CODE.match(text):
         return words_from_code(text)
     return _UUID_RE.sub(

@@ -106,7 +106,7 @@ def test_display_values_are_plain_words() -> None:
 
     assert show("id_card", "status", "DRAFT") == "Not printed"
     assert show("id_card", "status", "DAMAGED_RETURNED") == "Card damaged and returned"
-    assert show("sevadar", "status", "ACTIVE") == "ACTIVE"
+    assert show("sevadar", "status", "ACTIVE") == "Active"
     assert show("id_card", "handed_over_to", "SELF") == "The sevadar"
     assert show("id_card", "handed_over_to", "OTHER") == "Someone else"
     assert show("id_card", "handed_to", "SELF") == "The sevadar"
@@ -124,7 +124,7 @@ def test_display_values_are_plain_words() -> None:
     assert show(None, "start_time", "2026-10-12") == "12 Oct 2026"
     assert show(None, "languages", "['Hindi', 'Punjabi']") == "Hindi, Punjabi"
     assert show(None, "export", "{'status': 'ACTIVE', 'is_active': True, 'note': None}") == (
-        "Status: ACTIVE; Active: Yes"
+        "Status: Active; Active: Yes"
     )
 
 
@@ -315,7 +315,7 @@ def test_json_export_keeps_codes_and_has_no_plain_word_fields(session: Session) 
 def test_all_caps_free_text_stays_as_stored() -> None:
     assert display_value("sangat", "last_name", "SMITH", ZONE) == "SMITH"
     assert display_value("sangat", "note", "DO NOT CALL", ZONE) == "DO NOT CALL"
-    assert display_value("waitlist_entry", "status", "WAITING", ZONE) == "WAITING"
+    assert display_value("waitlist_entry", "status", "WAITING", ZONE) == "Waiting"
     assert display_value("rotation_cycle", "stage", "IN_REVIEW", ZONE) == "In Review"
     assert display_value("id_card", "status", "LOST", ZONE) == "Lost"
     assert display_value(None, "source", "API", ZONE) == "SIMS app"
@@ -378,3 +378,14 @@ def test_page_ids_resolve_to_names_with_one_query_per_kind(session: Session) -> 
     assert names[centre_id] == "Ref Centre"
     assert names[ident[0][0]].startswith("Person0 Holder (")
     assert names[ident[0][1]] == f"card {ident[0][2]}"
+
+
+@pytest.mark.unit
+def test_code_fields_become_words_and_free_text_stays() -> None:
+    assert display_value("seva", "status", "ON_HOLD", ZONE) == "On hold"
+    assert display_value("rotation_proposal", "proposal_status", "FINALISED", ZONE) == "Finalised"
+    assert display_value("thing", "output_format", "BADGY", ZONE) == "Badgy"
+    assert display_value("thing", "widget_code", "RED_ALERT", ZONE) == "Red alert"
+    assert display_value("sangat", "first_name", "SMITH", ZONE) == "SMITH"
+    assert display_value("sangat", "reason", "WAITING", ZONE) == "WAITING"
+    assert display_value("sangat", "address", "ON_HOLD", ZONE) == "On Hold"
