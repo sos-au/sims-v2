@@ -4541,29 +4541,9 @@ h2.sec,
   color: var(--indigo);
   font-weight: 600;
 }
-.id-cards-issued-inline {
-  display: none;
-  font-size: 11.5px;
-  margin-top: 2px;
-}
-/* Phone: no horizontal scroll, so Status stays on screen. Issued moves under the card ID. */
-@media (max-width: 640px) {
-  .card:has(.tbl) .tbl.id-cards-tbl {
-    min-width: 0;
-  }
-  .id-cards-tbl .id-cards-col-issued {
-    display: none;
-  }
-  .id-cards-tbl .id-cards-issued-inline {
-    display: block;
-  }
-  .id-cards-tbl thead th,
-  .id-cards-tbl tbody td {
-    padding-inline: 8px;
-  }
-  .id-cards-tbl code {
-    white-space: nowrap;
-  }
+/* On phones the card scrolls sideways (global .tbl rule, 640px minimum); keep the card ID whole. */
+.id-cards-tbl code {
+  white-space: nowrap;
 }
 .id-card-placeholder-option {
   display: flex;
