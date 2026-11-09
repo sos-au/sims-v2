@@ -69,7 +69,7 @@ FORMAT_FOR_OUTPUT: dict[IdCardOutputFormat, PrintFormat] = {
 }
 ACTION_FOR_STATUS: dict[IdCardStatus, str] = {
     IdCardStatus.PRINTED: "Mark printed",
-    IdCardStatus.ACTIVE: "Record handover",
+    IdCardStatus.ACTIVE: "Given to sevadar",
     IdCardStatus.REVOKED: "Revoke card",
 }
 REMOVE_CARDS_FIX = "Remove these cards from your selection."
@@ -680,7 +680,7 @@ def _mark_printed(
 
 
 def _check_handover(body: IdCardTransition) -> None:
-    action = "Record handover"
+    action = "Given to sevadar"
     if body.handover is None:
         raise _unprocessable(
             refusal(

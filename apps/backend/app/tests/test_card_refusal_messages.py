@@ -124,7 +124,7 @@ def test_handover_of_unprinted_card_says_to_print_first(authz_client, session: S
 
     assert res.status_code == 409, res.text
     assert res.json()["detail"] == (
-        f"Record handover cannot be completed because Early Holder's card "
+        f"Given to sevadar cannot be completed because Early Holder's card "
         f"(card {sevadar_card_id}) is Not printed, and a card must be Printed before it is "
         "handed over. Mark the card printed first, then try again."
     )
@@ -153,11 +153,11 @@ def test_handover_without_details_and_revoke_without_reason(authz_client, sessio
     no_reason = authz_client.post(f"{API}/{card.id}/transition", json={"to_status": "REVOKED"})
 
     assert missing.json()["detail"] == (
-        "Record handover cannot be completed because it is not recorded who received the "
+        "Given to sevadar cannot be completed because it is not recorded who received the "
         "card. Choose who received the card, then try again."
     )
     assert other.json()["detail"] == (
-        "Record handover cannot be completed because the card was given to Other but nobody "
+        "Given to sevadar cannot be completed because the card was given to Other but nobody "
         "was named. Type who received the card, then try again."
     )
     assert no_reason.json()["detail"] == (
@@ -204,6 +204,22 @@ def test_revoke_without_permission_and_bulk_revoke_of_closed_card(
         f"Shut Holder (card {_card_id(session, closed)}): Lost. No cards were changed. "
         "Remove these cards from your selection. Then try again."
     )
+
+
+def test_bulk_handover_of_unprinted_card_uses_the_button_name(
+    authz_client, session: Session
+) -> None:
+    centre = _admin(authz_client, session, "BHD")
+    _, card = make_sevadar_with_card(session, centre, first_name="Early")
+
+    res = authz_client.post(
+        f"{API}/bulk-transition",
+        json={"card_ids": [card.id], "to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
+    )
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"].startswith("Given to sevadar cannot be completed")
+    assert "Record handover" not in res.json()["detail"]
 
 
 def test_missing_card_says_it_no_longer_exists(authz_client, session: Session) -> None:

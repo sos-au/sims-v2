@@ -411,7 +411,9 @@ def test_mark_printed_refuses_non_active_sevadar(authz_client, session: Session)
     assert _status(session, live.id) == "DRAFT"
 
 
-def test_bulk_reason_is_optional_only_for_print(authz_client, session: Session) -> None:
+def test_bulk_reason_is_optional_for_print_and_handover_only(
+    authz_client, session: Session
+) -> None:
     centre = _signed_in(authz_client, session, "PRQ")
     _, card = make_sevadar_with_card(session, centre)
 
@@ -431,9 +433,10 @@ def test_bulk_reason_is_optional_only_for_print(authz_client, session: Session) 
     assert printed.status_code == 200, printed.text
     [ev] = _print_events(session, card.id)
     assert ev.reason is None
-    for res in (handover, revoke, blank_revoke):
+    assert handover.status_code == 200, handover.text
+    for res in (revoke, blank_revoke):
         assert res.status_code == 422, res.text
-    assert _status(session, card.id) == "PRINTED"
+    assert _status(session, card.id) == "ACTIVE"
 
 
 def _csv_names(body: bytes) -> set[str]:
