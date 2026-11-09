@@ -24,7 +24,8 @@ function groupActions(actions: GuardedAction[]): Section[] {
   const sections: Section[] = [];
   for (const action of actions) {
     const last = sections.at(-1);
-    if (last && last.label === action.group && action.group) {
+    // Consecutive actions with the same label, or with none, share one row.
+    if (last && last.label === action.group) {
       last.actions.push(action);
     } else {
       sections.push({ label: action.group, actions: [action] });
@@ -108,13 +109,18 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
   return (
     <div className="guarded-actions">
       <div className="guarded-actions__buttons">
-        {groupActions(actions).map((section) =>
+        {groupActions(actions).map((section, index) =>
           section.label ? (
             <GroupSection key={section.label} label={section.label}>
               {section.actions.map(renderButton)}
             </GroupSection>
           ) : (
-            section.actions.map(renderButton)
+            <div
+              key={`row-${index}`}
+              className="guarded-actions__group-buttons"
+            >
+              {section.actions.map(renderButton)}
+            </div>
           ),
         )}
       </div>

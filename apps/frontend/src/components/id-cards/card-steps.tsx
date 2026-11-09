@@ -12,7 +12,6 @@ type Step = "PRINTED" | BulkKind;
 export const REVOKE_EXPLANATION =
   "Revoking turns off this card's QR code at check-in. The sevadar keeps the same card ID. You can reinstate the card or issue a new card later.";
 
-const GROUP = "Change status";
 // The server sets these to Printed; a later status keeps its own on a reprint.
 const MARK_PRINTED_FROM: readonly IdCardRead["status"][] = ["DRAFT", "DAMAGED"];
 
@@ -29,7 +28,6 @@ function stepActions(
   ) => ({
     key,
     label,
-    group: GROUP,
     blockedReason: blocked,
     onAction: () => open(key),
   });
@@ -48,26 +46,32 @@ function stepActions(
   return actions;
 }
 
-/** Mark printed, Given to sevadar and Revoke card for one sevadar's card. */
+/**
+ * Mark printed, Given to sevadar and Revoke card for one sevadar's card, then
+ * any other card actions that share the same row of buttons.
+ */
 export function CardSteps({
   card,
   canWrite,
   canRevoke,
   markPrintedBlocked,
+  extraActions = [],
 }: {
   card: IdCardRead;
   canWrite: boolean;
   canRevoke: boolean;
   /** The server's reason Mark printed is refused now, from the card history. */
   markPrintedBlocked: string | null | undefined;
+  extraActions?: GuardedAction[];
 }) {
   const [open, setOpen] = React.useState<Step | null>(null);
-  const actions = stepActions(
+  const steps = stepActions(
     card,
     { canWrite, canRevoke },
     markPrintedBlocked,
     setOpen,
   );
+  const actions = [...steps, ...extraActions];
   if (actions.length === 0) return null;
   const close = (next: boolean) => {
     if (!next) setOpen(null);
@@ -75,7 +79,7 @@ export function CardSteps({
   return (
     <div className="id-card-steps">
       <GuardedActions actions={actions} />
-      {actions.some((action) => action.key === "REVOKED") && (
+      {steps.some((action) => action.key === "REVOKED") && (
         <p className="id-card-steps__note">{REVOKE_EXPLANATION}</p>
       )}
       <MarkPrintedDialog

@@ -428,9 +428,10 @@ describe("IdCardPanel edge cases", () => {
     expect(
       screen.queryByRole("link", { name: "View card details" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Go to ID Cards" }),
-    ).toHaveAttribute("href", "/id-cards");
+    expect(screen.getByRole("link", { name: "ID Cards" })).toHaveAttribute(
+      "href",
+      "/id-cards",
+    );
   });
 
   it("hides card actions when the role allows them only at another centre", () => {
@@ -806,9 +807,10 @@ describe("IdCardPanel card details", () => {
     expect(
       screen.queryByRole("link", { name: "View card details" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Go to ID Cards" }),
-    ).toHaveAttribute("href", "/id-cards");
+    expect(screen.getByRole("link", { name: "ID Cards" })).toHaveAttribute(
+      "href",
+      "/id-cards",
+    );
   });
 });
 
@@ -906,5 +908,91 @@ describe("IdCardPanel flag tone", () => {
     const returned = screen.getByRole("region", { name: "Card returned" });
     expect(returned).toHaveClass("id-card-flag", "id-card-flag--warning");
     expect(returned).not.toHaveClass("id-card-flag--danger");
+  });
+});
+
+function controlNames(row: HTMLElement) {
+  return Array.from(row.querySelectorAll("button, a")).map(
+    (control) => control.textContent?.trim() ?? "",
+  );
+}
+
+describe("IdCardPanel action layout", () => {
+  beforeEach(() => {
+    permissions = new Set([...WRITE_AND_REVOKE, "audit.read"]);
+    byCentre = {};
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("puts every card action in labelled rows on one grid", () => {
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+    const cardRow = screen.getByRole("group", { name: "Card" });
+    const qrRow = screen.getByRole("group", { name: "QR code" });
+    const goRow = screen.getByRole("group", { name: "Go to" });
+    expect(controlNames(cardRow)).toEqual([
+      "Mark printed",
+      "Revoke card",
+      "Add comment",
+    ]);
+    expect(controlNames(qrRow)).toEqual(["Reset QR code", "Undo QR reset"]);
+    expect(controlNames(goRow)).toEqual(["ID Cards", "Card activity log"]);
+    expect(
+      within(goRow).getByRole("link", { name: "ID Cards" }),
+    ).toHaveAttribute("href", "/id-cards");
+    const grid = cardRow.parentElement;
+    expect(grid).toHaveClass("id-card-actions");
+    expect(qrRow.parentElement).toBe(grid);
+    expect(goRow.parentElement).toBe(grid);
+    expect(
+      screen.queryByRole("group", { name: "Change status" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the revoke explanation under the Card row", () => {
+    setData([card({ status: "PRINTED" })]);
+    renderPanel();
+    const cardRow = screen.getByRole("group", { name: "Card" });
+    expect(controlNames(cardRow)).toEqual([
+      "Given to sevadar",
+      "Revoke card",
+      "Add comment",
+    ]);
+    expect(
+      within(cardRow).getByText(/^Revoking turns off this card's QR code/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a greyed action's reason inside its own row", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData(
+      [card({ status: "PRINTED" })],
+      history({ undo_qr_reset_blocked_reason: UNDO_BLOCKED }),
+    );
+    renderPanel();
+    const qrRow = screen.getByRole("group", { name: "QR code" });
+    const undo = within(qrRow).getByRole("button", { name: "Undo QR reset" });
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    await user.click(undo);
+    expect(within(qrRow).getByText(UNDO_BLOCKED)).toBeInTheDocument();
+    expect(undoMutate).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a row the role has nothing in", () => {
+    permissions = new Set(["id_cards.read"]);
+    setData([card({ status: "DRAFT" })]);
+    renderPanel();
+    expect(
+      screen.queryByRole("group", { name: "Card" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "QR code" }),
+    ).not.toBeInTheDocument();
+    expect(controlNames(screen.getByRole("group", { name: "Go to" }))).toEqual([
+      "ID Cards",
+    ]);
   });
 });

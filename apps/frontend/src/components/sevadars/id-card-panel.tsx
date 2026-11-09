@@ -9,7 +9,6 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { Icon } from "@/components/icon";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { CardSteps } from "@/components/id-cards/card-steps";
 import { CommentDialog } from "@/components/id-cards/comment-dialog";
@@ -138,8 +137,6 @@ function CardDetailsColumn({
   history: CardHistory | null;
 }) {
   const { canInCentre } = useCurrentUser();
-  const cardCentre = current?.centre_id ?? s.centre_id;
-  const cardId = current?.card_id ?? s.card_id ?? null;
   return (
     <>
       {flagCard && (
@@ -150,40 +147,81 @@ function CardDetailsColumn({
           canRevoke={canInCentre("id_cards.revoke", flagCard.centre_id)}
         />
       )}
-      {current && (
-        <CardSteps
-          card={current}
-          canWrite={canInCentre("id_cards.write", current.centre_id)}
-          canRevoke={canInCentre("id_cards.revoke", current.centre_id)}
+      {current && <CardDetails card={current} history={history} />}
+      <CardActionGrid
+        s={s}
+        name={name}
+        live={live}
+        current={current}
+        canReadCards={canReadCards}
+        canReset={canReset}
+        loading={loading}
+        history={history}
+      />
+    </>
+  );
+}
+
+/** Card, QR code and Go to rows; a row the role has nothing in is left out. */
+function CardActionGrid({
+  s,
+  name,
+  live,
+  current,
+  canReadCards,
+  canReset,
+  loading,
+  history,
+}: {
+  s: PanelSevadar;
+  name: string;
+  live: IdCardRead | null;
+  current: IdCardRead | null;
+  canReadCards: boolean;
+  canReset: boolean;
+  loading: boolean;
+  history: CardHistory | null;
+}) {
+  const { canInCentre } = useCurrentUser();
+  const cardCentre = current?.centre_id ?? s.centre_id;
+  const cardId = current?.card_id ?? s.card_id ?? null;
+  const writable =
+    current && canInCentre("id_cards.write", current.centre_id)
+      ? current
+      : null;
+  if (!writable && !canReset && !canReadCards) return null;
+  return (
+    <div className="id-card-actions">
+      {writable && (
+        <CardActions
+          card={writable}
+          canRevoke={canInCentre("id_cards.revoke", writable.centre_id)}
           markPrintedBlocked={history?.mark_printed_blocked_reason}
         />
       )}
-      {current && <CardDetails card={current} history={history} />}
-      {current && (
-        <CommentAction
-          card={current}
-          canWrite={canInCentre("id_cards.write", current.centre_id)}
-        />
-      )}
       {canReset && (
-        <QrActions
-          sevadarId={s.id}
-          sevadarName={name}
-          history={history}
-          loading={loading}
-          currentStatus={live?.status ?? null}
-        />
+        <ActionRow label="QR code">
+          <QrActions
+            sevadarId={s.id}
+            sevadarName={name}
+            history={history}
+            loading={loading}
+            currentStatus={live?.status ?? null}
+          />
+        </ActionRow>
       )}
       {canReadCards && (
-        <CardLinks
-          activityHref={
-            cardId && canInCentre("audit.read", cardCentre)
-              ? auditLogHref("id_card", cardId)
-              : null
-          }
-        />
+        <ActionRow label="Go to">
+          <CardLinks
+            activityHref={
+              cardId && canInCentre("audit.read", cardCentre)
+                ? auditLogHref("id_card", cardId)
+                : null
+            }
+          />
+        </ActionRow>
       )}
-    </>
+    </div>
   );
 }
 
@@ -260,34 +298,63 @@ function CardViewArea({
   );
 }
 
-function CommentAction({
+/** One labelled row of the actions grid; the label column lines up with the details list. */
+function ActionRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  const labelId = React.useId();
+  return (
+    <div
+      className="id-card-actions__row"
+      role="group"
+      aria-labelledby={labelId}
+    >
+      <span id={labelId} className="id-card-actions__label">
+        {label}
+      </span>
+      <div className="id-card-actions__controls">{children}</div>
+    </div>
+  );
+}
+
+/** The single-card steps and Add comment share one row and one button rhythm. */
+function CardActions({
   card,
-  canWrite,
+  canRevoke,
+  markPrintedBlocked,
 }: {
   card: IdCardRead;
-  canWrite: boolean;
+  canRevoke: boolean;
+  markPrintedBlocked: string | null | undefined;
 }) {
-  const [open, setOpen] = React.useState(false);
-  if (!canWrite) return null;
+  const [commentOpen, setCommentOpen] = React.useState(false);
   return (
-    <div className="id-card-comment-action">
-      <GuardedActions
-        actions={[
+    <ActionRow label="Card">
+      <CardSteps
+        card={card}
+        canWrite
+        canRevoke={canRevoke}
+        markPrintedBlocked={markPrintedBlocked}
+        extraActions={[
           {
             key: "comment",
             label: "Add comment",
             blockedReason: null,
-            onAction: () => setOpen(true),
+            onAction: () => setCommentOpen(true),
           },
         ]}
       />
       <CommentDialog
-        open={open}
-        onOpenChange={setOpen}
+        open={commentOpen}
+        onOpenChange={setCommentOpen}
         cards={[card]}
         onDone={() => undefined}
       />
-    </div>
+    </ActionRow>
   );
 }
 
@@ -295,11 +362,11 @@ function CardLinks({ activityHref }: { activityHref: string | null }) {
   return (
     <div className="id-card-links">
       <Link className="btn btn-ghost btn-sm" href="/id-cards">
-        Go to ID Cards
+        ID Cards
       </Link>
       {activityHref && (
         <Link className="btn btn-ghost btn-sm" href={activityHref}>
-          <Icon name="history" aria-hidden="true" /> Card activity log
+          Card activity log
         </Link>
       )}
     </div>
@@ -328,7 +395,7 @@ function QrActions({
     if (!open) setDialog(null);
   };
   return (
-    <div className="id-card-qr-actions">
+    <>
       <GuardedActions
         actions={[
           {
@@ -362,7 +429,7 @@ function QrActions({
         sevadarName={sevadarName}
         currentStatus={currentStatus}
       />
-    </div>
+    </>
   );
 }
 

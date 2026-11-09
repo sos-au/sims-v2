@@ -3378,13 +3378,17 @@ h2.sec,
 }
 /* Same label and value rhythm as the profile's record rows. */
 .id-card-details {
-  margin: 14px 0 0;
+  margin: 0;
 }
 .id-card-details > div {
   display: flex;
   gap: 12px;
   padding: 9px 0;
   border-bottom: 1px solid var(--field-rule);
+}
+/* The first row lines up with the history column's first line. */
+.id-card-details > div:first-child {
+  padding-top: 0;
 }
 .id-card-details dt {
   flex-shrink: 0;
@@ -3417,23 +3421,43 @@ h2.sec,
   font-size: 12.5px;
   font-weight: 400;
 }
-.id-card-comment-action {
-  margin-top: 12px;
+/* Card, QR code and Go to rows on the details list's own label column. */
+.id-card-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+.id-card-actions__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+}
+.id-card-actions__label {
+  color: var(--field-ink-soft);
+  font-size: 13px;
+}
+.id-card-actions__controls {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .id-card-actions {
+    gap: 16px;
+  }
+  .id-card-actions__row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
 }
 .id-card-links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
-}
-.id-card-links svg {
-  width: 15px;
-  height: 15px;
 }
 .id-card-flag {
   display: grid;
   gap: 4px;
-  margin-top: 14px;
+  margin: 0 0 14px;
   padding: 12px 14px;
   border: 1px solid;
   border-radius: 10px;
@@ -3472,9 +3496,6 @@ h2.sec,
 }
 .id-card-flag .guarded-actions {
   margin-top: 8px;
-}
-.id-card-qr-actions {
-  margin-top: 12px;
 }
 .id-card-panel .btn:focus-visible {
   outline: 3px solid var(--field-teal-dark);
