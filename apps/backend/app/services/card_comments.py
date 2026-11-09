@@ -9,7 +9,7 @@ from app.models.centre import Centre
 from app.models.id_card import IdCard, IdCardDetail, IdCardEventSource, IdCardEventType
 from app.services import audit_service
 from app.services.auth import EffectiveAccess
-from app.services.card_messages import bulk_refusal, refusal
+from app.services.card_messages import NOTHING_CHANGED, bulk_refusal, refusal
 from app.services.card_messages import sevadar_label as label_for
 from app.services.id_cards import _append_event, card_subject, get_id_card_detail
 
@@ -25,7 +25,9 @@ def _missing(total: int) -> HTTPException:
             "this ID card no longer exists"
             if total == 1
             else "one of the selected cards no longer exists",
-            "Refresh the page, then try again.",
+            "Refresh the page, then try again."
+            if total == 1
+            else f"Refresh the page, then try again. {NOTHING_CHANGED}",
         ),
     )
 
