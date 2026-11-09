@@ -1021,6 +1021,17 @@ describe("IdCardPanel finish", () => {
     expect(value).toHaveClass("id-card-details__code");
   });
 
+  it("puts the card and its details in one column and the history in the other", () => {
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    const columns = document.querySelectorAll(".id-card-panel__column");
+    expect(columns).toHaveLength(2);
+    const headings = (column: Element) =>
+      Array.from(column.querySelectorAll("h2")).map((h) => h.textContent);
+    expect(headings(columns[0])).toEqual(["ID Card", "Card details"]);
+    expect(headings(columns[1])).toEqual(["Card history"]);
+  });
+
   it("offers no Show QR code for a card that is not printed", () => {
     setData([card({ status: "DRAFT" })]);
     renderPanel();

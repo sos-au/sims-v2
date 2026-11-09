@@ -84,36 +84,41 @@ export function IdCardPanel({ s, name }: { s: PanelSevadar; name: string }) {
   const historyQuery = useCardHistory(s.id, canReadCards);
   const picks = pickCards(cardsQuery.data ?? []);
 
+  // The card and what can be done with it on the left; its history on the right.
   return (
     <div className="sevadar-profile-grid id-card-panel">
+      <div className="id-card-panel__column">
+        {canReadCards && (
+          <PanelSection title="ID Card" className="id-card-panel__card">
+            <CardViewArea
+              s={s}
+              name={name}
+              current={picks.current}
+              cardsQuery={cardsQuery}
+              historyQuery={historyQuery}
+            />
+          </PanelSection>
+        )}
+        {(canReadCards || canReset) && (
+          <PanelSection title="Card details">
+            <CardDetailsColumn
+              s={s}
+              name={name}
+              picks={picks}
+              canReadCards={canReadCards}
+              canReset={canReset}
+              loading={historyQuery.isLoading || cardsQuery.isLoading}
+              history={historyQuery.data ?? null}
+            />
+          </PanelSection>
+        )}
+      </div>
       {canReadCards && (
-        <PanelSection title="ID Card" className="id-card-panel__card">
-          <CardViewArea
-            s={s}
-            name={name}
-            current={picks.current}
-            cardsQuery={cardsQuery}
-            historyQuery={historyQuery}
-          />
-        </PanelSection>
-      )}
-      {(canReadCards || canReset) && (
-        <PanelSection title="Card details">
-          <CardDetailsColumn
-            s={s}
-            name={name}
-            picks={picks}
-            canReadCards={canReadCards}
-            canReset={canReset}
-            loading={historyQuery.isLoading || cardsQuery.isLoading}
-            history={historyQuery.data ?? null}
-          />
-        </PanelSection>
-      )}
-      {canReadCards && (
-        <PanelSection title="Card history">
-          <CardHistoryList query={historyQuery} />
-        </PanelSection>
+        <div className="id-card-panel__column">
+          <PanelSection title="Card history">
+            <CardHistoryList query={historyQuery} />
+          </PanelSection>
+        </div>
       )}
     </div>
   );
@@ -237,7 +242,6 @@ function PanelSection({
   return (
     <div
       className={`sevadar-profile-section${className ? ` ${className}` : ""}`}
-      style={{ marginBottom: 22 }}
     >
       <div
         className="row sevadar-profile-section-heading"

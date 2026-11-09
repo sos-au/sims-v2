@@ -2907,8 +2907,16 @@ h2.sec,
 }
 
 /* Profile ID and QR section. */
-.id-card-panel__card {
-  grid-column: 1 / -1;
+/* The card and its details in one column, its history in the other. */
+.id-card-panel__column {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+  min-width: 0;
+}
+/* Stacked on a phone, the history keeps the same 32px section gap. */
+.field-sheet-profile .id-card-panel.sevadar-profile-grid {
+  row-gap: 32px;
 }
 /* The two faces draw_card prints (apps/backend/app/services/
    id_card_paper_pdf.py), each 85.532 x 56.183 mm and drawn as its own card.
