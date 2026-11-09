@@ -27,9 +27,3 @@ export function auditLogHref(
 export function displayCell(value?: string | null): string {
   return value && value.trim() ? value : "—";
 }
-
-/** Name for a record type code that the server's option list does not carry. */
-export function plainRecordName(code: string): string {
-  const words = code.replace(/_/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}

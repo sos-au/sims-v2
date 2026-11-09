@@ -3,7 +3,6 @@ import {
   auditLogHref,
   displayCorrelation,
   displayCell,
-  plainRecordName,
 } from "@/lib/audit-display";
 
 describe("audit display values", () => {
@@ -35,9 +34,5 @@ describe("audit cell text", () => {
     expect(displayCell("Not printed")).toBe("Not printed");
     expect(displayCell("")).toBe("—");
     expect(displayCell(null)).toBe("—");
-  });
-
-  it("makes a plain name from a record type code", () => {
-    expect(plainRecordName("gift_basket")).toBe("Gift basket");
   });
 });

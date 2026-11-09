@@ -47,7 +47,7 @@ const item = {
   action_label: "Card status changed",
   entity_label: "ID card",
   class_label: "Change to records",
-  source_label: "Screen",
+  source_label: "SIMS app",
   field_label: "Status",
   old_display: "Not printed",
   new_display: "Lost",
@@ -65,7 +65,7 @@ beforeEach(() => {
       entity_types: [{ value: "id_card", label: "ID card" }],
       event_classes: [{ value: "DOMAIN_CHANGE", label: "Change to records" }],
       actions: [{ value: "id_card.revoke", label: "Card revoked" }],
-      sources: [{ value: "API", label: "Screen" }],
+      sources: [{ value: "API", label: "SIMS app" }],
     },
   });
 });
@@ -82,7 +82,7 @@ describe("ActivityLogPage", () => {
       "card 36914 · Jane Smith",
       "Card status changed",
       "Change to records",
-      "Screen",
+      "SIMS app",
       "Status",
       "Not printed",
       "Lost",
@@ -118,7 +118,7 @@ describe("ActivityLogPage", () => {
     expect(option).toHaveValue("DOMAIN_CHANGE");
     expect(
       within(screen.getByLabelText("Filter by source")).getByRole("option", {
-        name: "Screen",
+        name: "SIMS app",
       }),
     ).toHaveValue("API");
     expect(

@@ -295,6 +295,7 @@ export const queryKeys = {
       limit: number,
     ) => ["events", centreId, includeInactive, offset, limit] as const,
   },
+  auditFilterOptions: ["audit-log", "filter-options"] as const,
   auditLog: (
     centreId: string,
     entityType: string,

@@ -17,11 +17,7 @@ import {
   useAuditFilterOptions,
   useAuditLog,
 } from "@/lib/audit-log-api";
-import {
-  displayCell,
-  displayCorrelation,
-  plainRecordName,
-} from "@/lib/audit-display";
+import { displayCell, displayCorrelation } from "@/lib/audit-display";
 import { formatDisplayDateTime } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
@@ -102,8 +98,6 @@ function ActivityLogView() {
     !meLoading && can("audit.read") && !hasLegacyScope,
   ).data;
   const entityOptions = filterOptions?.entity_types ?? [];
-  const entityName = (code: string) =>
-    entityOptions.find((o) => o.value === code)?.label ?? plainRecordName(code);
 
   const { data, isError, isLoading } = useAuditLog({
     centreId: auditCentreId,
@@ -178,6 +172,10 @@ function ActivityLogView() {
   }
 
   const items = data?.items ?? [];
+  const scopedName =
+    entityOptions.find((o) => o.value === scopedEntityType)?.label ??
+    items[0]?.entity_label ??
+    "record";
   const total = data?.total ?? 0;
   const page = Math.floor(offset / PAGE_SIZE) + 1;
   const pageCount = Math.max(
@@ -221,7 +219,7 @@ function ActivityLogView() {
           </h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             {isRecordScoped
-              ? `Change history for this ${entityName(scopedEntityType)} record`
+              ? `Change history for this ${scopedName === "record" ? "record" : `${scopedName} record`}`
               : "Site-scoped change history with redacted evidence export"}
           </p>
         </div>
@@ -277,12 +275,11 @@ function ActivityLogView() {
             }}
           >
             <span style={{ fontSize: 13 }}>
-              Showing history for{" "}
-              <strong>{entityName(scopedEntityType)}</strong>{" "}
+              Showing history for <strong>{scopedName}</strong>{" "}
               <span className="faint">
                 {items[0]?.entity_reference ??
                   scopedEntityReference ??
-                  "Reference unavailable"}
+                  "No reference recorded"}
               </span>
             </span>
             <Link
@@ -352,8 +349,8 @@ function ActivityLogView() {
           </select>
           <input
             type="text"
-            aria-label="Filter by human reference"
-            placeholder="Filter by human reference"
+            aria-label="Search by card ID, name or reference"
+            placeholder="Card ID, name or reference"
             style={{ ...inputStyle, width: 260 }}
             value={entityReference}
             maxLength={255}

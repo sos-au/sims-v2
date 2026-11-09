@@ -125,7 +125,7 @@ export async function downloadAuditExport(
 
 export function useAuditFilterOptions(enabled = true) {
   return useQuery({
-    queryKey: ["audit-log", "filter-options"] as const,
+    queryKey: queryKeys.auditFilterOptions,
     enabled,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
