@@ -4744,6 +4744,10 @@ h2.sec,
 .qr-check-in-surface .qr-check-in-heading + .feedback-inline {
   margin-top: 12px;
 }
+/* The status block is centred; the alert reads from its icon. */
+.qr-check-in-surface .feedback-inline {
+  text-align: start;
+}
 .qr-check-in-surface .qr-check-in-status-detail {
   font-size: 16px;
 }

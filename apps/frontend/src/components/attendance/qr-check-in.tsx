@@ -634,7 +634,7 @@ function OutcomeCard({
           <InlineFeedback variant="error" description={message} />
           <p
             className="qr-check-in-status-detail"
-            style={{ margin: "6px 0 0" }}
+            style={{ margin: "12px 0 0" }}
           >
             Please check with office
           </p>
