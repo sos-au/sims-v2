@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   auditLogHref,
   displayCorrelation,
-  formatAuditValue,
+  displayCell,
+  plainRecordName,
 } from "@/lib/audit-display";
-import { setDisplayTimeZone } from "@/lib/utils";
 
 describe("audit display values", () => {
   it("hides canonical UUID correlation values", () => {
@@ -30,27 +30,14 @@ describe("audit display values", () => {
   });
 });
 
-describe("formatAuditValue dates", () => {
-  beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
-  afterEach(() => setDisplayTimeZone(null));
-
-  it("shows the database centre date for a timestamp field", () => {
-    // 09:00 in Melbourne on 3 Aug is still 2 Aug in UTC.
-    expect(formatAuditValue("confirmed_at", "2026-08-02T23:00:00Z")).toBe(
-      "03 Aug 2026",
-    );
-    expect(formatAuditValue("opens_at", "2026-08-02 23:00:00")).toBe(
-      "03 Aug 2026",
-    );
+describe("audit cell text", () => {
+  it("shows server text, or a dash when it is empty", () => {
+    expect(displayCell("Not printed")).toBe("Not printed");
+    expect(displayCell("")).toBe("—");
+    expect(displayCell(null)).toBe("—");
   });
 
-  it("keeps a date-only value on its calendar date", () => {
-    expect(formatAuditValue("start_date", "2026-08-02")).toBe("02 Aug 2026");
-  });
-
-  it("shows date-time fields in the database centre zone", () => {
-    expect(formatAuditValue("created_at", "2026-08-02T23:00:00Z")).toBe(
-      "03 Aug 2026, 09:00 am",
-    );
+  it("makes a plain name from a record type code", () => {
+    expect(plainRecordName("gift_basket")).toBe("Gift basket");
   });
 });

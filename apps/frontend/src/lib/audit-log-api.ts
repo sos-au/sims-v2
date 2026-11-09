@@ -7,7 +7,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-import type { AuditLogListResponse } from "@/lib/api-types";
+import type { AuditFilterOptions, AuditLogListResponse } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -121,4 +121,18 @@ export async function downloadAuditExport(
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+export function useAuditFilterOptions(enabled = true) {
+  return useQuery({
+    queryKey: ["audit-log", "filter-options"] as const,
+    enabled,
+    staleTime: CACHE_POLICY.reference,
+    queryFn: async () => {
+      const { data } = await api.get<AuditFilterOptions>(
+        "/api/v1/audit-log/filter-options",
+      );
+      return data;
+    },
+  });
 }

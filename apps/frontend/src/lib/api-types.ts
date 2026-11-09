@@ -105,6 +105,7 @@ export type SangatAttendanceListResponse =
   ApiSchema<"SangatAttendanceListResponse">;
 export type AuditLogEntry = ApiSchema<"AuditLogRead">;
 export type AuditLogListResponse = ApiSchema<"AuditLogListResponse">;
+export type AuditFilterOptions = ApiSchema<"AuditFilterOptions">;
 export type CurrentUser = ApiSchema<"MeResponse">;
 export type IdentifierSearchResult = ApiSchema<"IdentifierSearchResult">;
 export type IdentifierSearchResponse = ApiSchema<"IdentifierSearchResponse">;
