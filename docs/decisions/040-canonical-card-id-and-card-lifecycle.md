@@ -321,8 +321,8 @@ without them, because it falls back to calculating the card ID.
   after an undone reset, and no revoke of a Returned row).
 - Messages: `test_card_refusal_messages.py`, `test_card_messages.py` and
   `test_id_card_paper_print.py` (the standard, and the card ID without a card row).
-- Dates and exports: `test_display_time.py`, `test_filter_description.py` and
-  `test_id_card_list_export.py`.
+- Dates and exports: `test_display_time.py` and `test_filter_description.py`.
+- Comments: `test_card_comments.py` (one card, many cards, any status, history, audit).
 - Scan messages: `test_qr_credentials.py` and `test_qr_check_out.py` (exact copy, no
   personal data, unresolvable centre gives a plain 404).
 - History: `test_card_history.py` (counts, order, actor, imported v1 events).
@@ -336,3 +336,4 @@ without them, because it falls back to calculating the card ID.
 | 2026-11-08 | Accepted. Supersedes in part Decisions 006 (v1 QR codes on new prints), 020 (identifier source labels and card-number aliases) and 021 (card statuses and replacement). | Owner approval on 2026-11-08. |
 | 2026-11-09 | Records the owner's later decisions as shipped: the message standard, greyed buttons with the server's reason, the card rules for reinstate and new card, restored bulk actions, typed reasons in audit rows and the narrowed personal-data rule, the database centre time zone and written-month dates on every screen and export, readable export header lines, the automatic reprint reason after a reset or new card, revoke only from a current status, no raw QR code in the browser, and the atomic 0141 migration. | Owner rulings 32-56 on 2026-11-08 and 2026-11-09; final review fix wave. |
 | 2026-11-09 | The app-wide date and time display rule moved to the Decision 013 amendment of 2026-11-09; ruling 21d points to it. The downgrade maps new card statuses and event types to the nearest older values. | Owner ruling 58; final re-review. |
+| 2026-11-09 | Owner added card comments for one card or many (the one `id_card.comments` column, a COMMENT event for each, audit action `id_card.comment`) and removed the ID card CSV export (EXP-06, the `id_cards.export` permission and its audit actions; migration 0141 deletes the permission). | Owner decisions on 2026-11-09. |

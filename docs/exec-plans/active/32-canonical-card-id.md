@@ -64,6 +64,9 @@ Each line gives the task, its outcome and its commits on `feat/canonical-card-id
   ruling 56. See Final Evidence.
 - [x] Final re-review (2026-11-09): all 24 items addressed; residual fixes N1-N3 and
   owner ruling 58 (`3843eb89..` branch head).
+- [x] Task 22: card comments for one card or many (owner, 2026-11-09).
+- [x] Task 23: ID card CSV export removed (owner, 2026-11-09); migration 0141 deletes
+  the `id_cards.export` permission.
 - [ ] Full delivery gate (Docker build, browser harness, npm audit), push and pull
   request.
 
