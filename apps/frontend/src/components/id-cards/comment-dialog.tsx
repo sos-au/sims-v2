@@ -32,6 +32,7 @@ export function commentSuccessText(cards: IdCardRead[]): string {
     const name = [only.sevadar_first_name, only.sevadar_last_name]
       .filter(Boolean)
       .join(" ");
+    if (!name) return "A comment was added to this card.";
     return `A comment was added to ${name}'s card (card ${only.card_id}).`;
   }
   return `A comment was added to ${cards.length} cards.`;

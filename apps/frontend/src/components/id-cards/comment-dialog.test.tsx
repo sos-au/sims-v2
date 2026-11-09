@@ -94,6 +94,17 @@ describe("CommentDialog", () => {
     );
   });
 
+  it("says this card when the sevadar has no name", async () => {
+    const user = userEvent.setup({ delay: null });
+    mutate.mockResolvedValue({});
+    open([{ ...card("1"), sevadar_first_name: null, sevadar_last_name: null }]);
+    await user.type(screen.getByLabelText("Comment"), "Note");
+    await user.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith("A comment was added to this card."),
+    );
+  });
+
   it("shows the server message as it is and keeps the dialog open", async () => {
     const user = userEvent.setup({ delay: null });
     const text =
