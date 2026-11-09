@@ -2967,6 +2967,12 @@ h2.sec,
 .id-card-face--back {
   border-left: 0;
 }
+/* The PDF name cell (NAME_CELL_W) runs past the fold, so a long name may
+   cross onto the back, as it prints. */
+.id-card-face--front {
+  z-index: 1;
+  overflow: visible;
+}
 .id-card-face > span {
   position: absolute;
   white-space: nowrap;
@@ -3040,7 +3046,7 @@ h2.sec,
 .id-card-face__name {
   top: calc(var(--mm) * 46.386);
   left: calc(var(--mm) * 24.703);
-  max-width: calc(var(--mm) * 60.3);
+  max-width: calc(var(--mm) * 79.386);
   overflow: hidden;
   font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
   font-weight: 700;
@@ -3090,6 +3096,14 @@ h2.sec,
   .id-card-face--back {
     border-left: 1px solid var(--line-strong);
   }
+  /* Stacked, the front stands alone, so the name stays on it. */
+  .id-card-face--front {
+    overflow: hidden;
+  }
+  .id-card-face__name {
+    max-width: calc(var(--mm) * 60.3);
+    font-size: calc(var(--mm) * 4.953 * var(--fit-narrow, 1));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .id-card-face {
@@ -3104,9 +3118,14 @@ h2.sec,
   max-width: 780px;
 }
 .id-card-view__used {
-  color: var(--field-ink-soft);
+  display: grid;
+  gap: 1px;
+  color: var(--field-ink);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+.id-card-view__used-hint {
+  color: var(--field-ink-soft);
 }
 .id-card-view__reveal svg {
   width: 15px;

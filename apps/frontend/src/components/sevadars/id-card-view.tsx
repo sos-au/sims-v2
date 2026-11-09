@@ -32,9 +32,16 @@ const RETURN_LINES = 3;
  * of characters that fit at full size; the ellipsis in globals.css is the
  * last guard.
  */
-function fit(text: string, fullSizeChars: number, floor: number) {
+function fit(
+  text: string,
+  fullSizeChars: number,
+  floor: number,
+  property = "--fit",
+) {
   const scale = Math.min(1, fullSizeChars / Math.max(text.length, 1));
-  return { "--fit": Math.max(floor, scale).toFixed(3) } as React.CSSProperties;
+  return {
+    [property]: Math.max(floor, scale).toFixed(3),
+  } as React.CSSProperties;
 }
 
 function Caption({ id, children }: { id: string; children: React.ReactNode }) {
@@ -95,7 +102,13 @@ function CardFront({
           </span>
           <CardPhoto src={fileUrl(photoUrl)} name={name} />
           <QrTile reveal={reveal} alt={qrAlt} />
-          <span className="id-card-face__name" style={fit(name, 22, 0.57)}>
+          <span
+            className="id-card-face__name"
+            style={{
+              ...fit(name, 29, 0.57),
+              ...fit(name, 22, 0.57, "--fit-narrow"),
+            }}
+          >
             {name}
           </span>
         </div>
@@ -151,11 +164,11 @@ function LastUsedLine({ lastUsed }: { lastUsed: LastUsed | undefined }) {
     ? formatDisplayDateTime(lastUsed.at, lastUsed.timeZone)
     : null;
   return (
-    <span
-      className="id-card-view__used"
-      title="Last check-in or check-out with this card"
-    >
-      {when ? `Last used: ${when}` : "Not used yet"}
+    <span className="id-card-view__used">
+      <span>{when ? `Last used: ${when}` : "Not used yet"}</span>
+      <span className="id-card-view__used-hint">
+        Last check-in or check-out with this card.
+      </span>
     </span>
   );
 }

@@ -167,11 +167,10 @@ describe("IdCardView last used", () => {
     show({
       lastUsed: { at: "2026-11-08T07:42:00Z", timeZone: "Australia/Melbourne" },
     });
-    const line = screen.getByText("Last used: 08 Nov 2026, 06:42 pm");
-    expect(line).toHaveAttribute(
-      "title",
-      "Last check-in or check-out with this card",
-    );
+    expect(screen.getByText("Last used: 08 Nov 2026, 06:42 pm")).toBeVisible();
+    expect(
+      screen.getByText("Last check-in or check-out with this card."),
+    ).toBeVisible();
   });
 
   it("says the card is not used yet", () => {
