@@ -3531,6 +3531,17 @@ h2.sec,
 .id-card-flag .guarded-actions {
   margin-top: 8px;
 }
+/* A blocked reason inside the coloured flag reads as a plain note. */
+.id-card-flag .guarded-actions__reason > .feedback-inline {
+  border-color: var(--line);
+  background: var(--field-surface);
+}
+.id-card-flag .guarded-actions__reason .feedback-inline__icon {
+  color: var(--ink-soft);
+}
+.id-card-flag .guarded-actions__reason .feedback-inline__description {
+  color: var(--ink);
+}
 .id-card-panel .btn:focus-visible {
   outline: 3px solid var(--field-teal-dark);
   outline-offset: 2px;
