@@ -3467,14 +3467,35 @@ h2.sec,
   background: var(--danger-tint);
   color: color-mix(in oklch, var(--danger) 85%, var(--ink));
 }
+/* Heading on the actions' label column, the rest on their value column:
+   135px plus the 15px padding and edge is the 150px label column. */
 .id-card-flag {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 135px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
   margin: 0 0 14px;
   padding: 12px 14px;
   border: 1px solid;
   border-radius: 10px;
   color: var(--ink);
+}
+.id-card-flag > h3 {
+  grid-row: 1;
+  grid-column: 1;
+}
+.id-card-flag > :not(h3) {
+  grid-column: 2;
+}
+@media (max-width: 860px) {
+  .id-card-flag {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .id-card-flag > h3,
+  .id-card-flag > :not(h3) {
+    grid-row: auto;
+    grid-column: 1;
+  }
 }
 .id-card-flag h3 {
   margin: 0;
