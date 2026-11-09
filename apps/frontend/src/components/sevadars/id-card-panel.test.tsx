@@ -13,6 +13,7 @@ const reinstateMutate = vi.fn();
 const issueNewMutate = vi.fn();
 const resetMutate = vi.fn();
 const undoMutate = vi.fn();
+const commentMutate = vi.fn();
 let permissions = new Set<string>();
 // Permissions held at one centre only; a centre not listed falls back to `permissions`.
 let byCentre: Record<string, Set<string>> = {};
@@ -26,6 +27,7 @@ vi.mock("@/lib/id-cards-api", () => ({
     isPending: false,
   }),
   useReinstateCard: () => ({ mutateAsync: reinstateMutate, isPending: false }),
+  useAddCardComments: () => ({ mutateAsync: commentMutate, isPending: false }),
   useIssueNewCard: () => ({ mutateAsync: issueNewMutate, isPending: false }),
 }));
 
@@ -718,12 +720,12 @@ describe("IdCardPanel card details", () => {
   it("shows the card's comments, or says there are none", () => {
     setData([card({ status: "ACTIVE", comments: "Photo taken again" })]);
     renderPanel();
-    expect(detailValue("Comments")).toBe("Photo taken again");
+    expect(detailValue("Comment")).toBe("Photo taken again");
     cleanup();
 
     setData([card({ status: "ACTIVE", comments: null })]);
     renderPanel();
-    expect(detailValue("Comments")).toBe("No comments");
+    expect(detailValue("Comment")).toBe("No comment yet");
   });
 
   it("shows when the card was issued", () => {
@@ -807,5 +809,76 @@ describe("IdCardPanel card details", () => {
     expect(
       screen.getByRole("link", { name: "Go to ID Cards" }),
     ).toHaveAttribute("href", "/id-cards");
+  });
+});
+
+describe("IdCardPanel card comment", () => {
+  beforeEach(() => {
+    permissions = new Set([...ALL_PERMISSIONS, "id_cards.write"]);
+    byCentre = {};
+    commentMutate.mockResolvedValue({});
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("shows who added the latest comment and when", () => {
+    setData(
+      [card({ status: "ACTIVE", comments: "Photo is old" })],
+      history({
+        items: [
+          {
+            occurred_at: "2026-10-12T03:14:00Z",
+            event_type: "COMMENT",
+            actor_name: "Ravi Kumar",
+            reason: "Photo is old",
+            card_status: "ACTIVE",
+          } as CardHistory["items"][number],
+        ],
+      }),
+    );
+    renderPanel();
+    expect(detailValue("Comment")).toBe(
+      "Photo is oldAdded by Ravi Kumar on 12 Oct 2026, 02:14 pm",
+    );
+  });
+
+  it("shows the text alone when no comment event matches it", () => {
+    setData([card({ status: "ACTIVE", comments: "From the old system" })]);
+    renderPanel();
+    expect(detailValue("Comment")).toBe("From the old system");
+  });
+
+  it("adds a comment from the profile", async () => {
+    const user = userEvent.setup({ delay: null });
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    await user.click(screen.getByRole("button", { name: "Add comment" }));
+    await user.type(
+      screen.getByLabelText("Comment", { selector: "textarea" }),
+      "Re-photo",
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Add comment",
+      }),
+    );
+    expect(commentMutate).toHaveBeenCalledWith({
+      card_ids: ["row-1"],
+      comment: "Re-photo",
+    });
+    expect(success).toHaveBeenCalledWith(
+      "A comment was added to Jane Smith's card (card 336914).",
+    );
+  });
+
+  it("hides Add comment without write access", () => {
+    permissions = new Set(ALL_PERMISSIONS);
+    setData([card({ status: "ACTIVE" })]);
+    renderPanel();
+    expect(
+      screen.queryByRole("button", { name: "Add comment" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,9 @@
-import type { IdCardRead } from "@/lib/api-types";
-import { handoverLabel } from "@/lib/id-card-labels";
+import type { CardHistory, IdCardRead } from "@/lib/api-types";
+import {
+  handoverLabel,
+  historyWhen,
+  latestCommentEvent,
+} from "@/lib/id-card-labels";
 import { formatDisplayDate } from "@/lib/utils";
 
 type DetailsCard = Pick<
@@ -18,15 +22,40 @@ function collectedBy(card: DetailsCard, timeZone: string | undefined): string {
   return when ? `${who} · ${when}` : who;
 }
 
-/** Who collected the card and when, and the card's comments. */
+function CommentValue({
+  comment,
+  history,
+}: {
+  comment: string | null | undefined;
+  history: CardHistory | null | undefined;
+}) {
+  const text = comment?.trim();
+  if (!text) return <>No comment yet</>;
+  const event = latestCommentEvent(history?.items ?? [], text);
+  const who = event?.actor_name?.trim();
+  return (
+    <>
+      {text}
+      {event && history && (
+        <span className="id-card-details__meta">
+          {who ? `Added by ${who} on ` : "Added on "}
+          {historyWhen(event.occurred_at, history.time_zone)}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Who collected the card and when, and the card's latest comment. */
 export function CardDetails({
   card,
-  timeZone,
+  history,
 }: {
   card: DetailsCard;
-  /** The database centre's zone from the card history; the app zone until it loads. */
-  timeZone: string | undefined;
+  /** The database centre's zone and the comment's author come from the card history. */
+  history: CardHistory | null | undefined;
 }) {
+  const timeZone = history?.time_zone;
   return (
     <dl className="id-card-details">
       <div>
@@ -38,8 +67,10 @@ export function CardDetails({
         <dd>{collectedBy(card, timeZone)}</dd>
       </div>
       <div>
-        <dt>Comments</dt>
-        <dd>{card.comments?.trim() || "No comments"}</dd>
+        <dt>Comment</dt>
+        <dd>
+          <CommentValue comment={card.comments} history={history} />
+        </dd>
       </div>
     </dl>
   );

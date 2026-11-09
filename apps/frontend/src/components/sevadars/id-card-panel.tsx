@@ -12,6 +12,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { CardSteps } from "@/components/id-cards/card-steps";
+import { CommentDialog } from "@/components/id-cards/comment-dialog";
 import { GuardedActions } from "@/components/id-cards/guarded-actions";
 import { RevokedFlag } from "@/components/id-cards/revoked-flag";
 import { QrResetDialog } from "@/components/id-cards/qr-reset-dialog";
@@ -157,7 +158,13 @@ function CardDetailsColumn({
           markPrintedBlocked={history?.mark_printed_blocked_reason}
         />
       )}
-      {current && <CardDetails card={current} timeZone={history?.time_zone} />}
+      {current && <CardDetails card={current} history={history} />}
+      {current && (
+        <CommentAction
+          card={current}
+          canWrite={canInCentre("id_cards.write", current.centre_id)}
+        />
+      )}
       {canReset && (
         <QrActions
           sevadarId={s.id}
@@ -250,6 +257,37 @@ function CardViewArea({
         current ? canInCentre("id_cards.read", current.centre_id) : false
       }
     />
+  );
+}
+
+function CommentAction({
+  card,
+  canWrite,
+}: {
+  card: IdCardRead;
+  canWrite: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  if (!canWrite) return null;
+  return (
+    <div className="id-card-comment-action">
+      <GuardedActions
+        actions={[
+          {
+            key: "comment",
+            label: "Add comment",
+            blockedReason: null,
+            onAction: () => setOpen(true),
+          },
+        ]}
+      />
+      <CommentDialog
+        open={open}
+        onOpenChange={setOpen}
+        cards={[card]}
+        onDone={() => undefined}
+      />
+    </div>
   );
 }
 

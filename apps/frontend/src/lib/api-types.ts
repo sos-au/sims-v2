@@ -172,6 +172,7 @@ export type IdCardDetail = ApiSchema<"IdCardDetail">;
 export type IdCardListResponse = ApiSchema<"IdCardListResponse">;
 export type IdCardTransition = ApiSchema<"IdCardTransition">;
 export type IdCardBulkTransition = ApiSchema<"IdCardBulkTransition">;
+export type CardBulkCommentRequest = ApiSchema<"CardBulkCommentRequest">;
 export type IdCardBulkTransitionResponse =
   ApiSchema<"IdCardBulkTransitionResponse">;
 export type PaperPrintRequest = ApiSchema<"PaperPrintRequest">;

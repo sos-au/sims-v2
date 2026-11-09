@@ -16,6 +16,7 @@ const useIdCards = vi.fn();
 const downloadPdf = vi.fn();
 const downloadBadgy = vi.fn();
 const bulkMutate = vi.fn();
+const commentMutate = vi.fn();
 const failure = vi.fn();
 const success = vi.fn();
 let permissions = new Set<string>();
@@ -28,6 +29,7 @@ vi.mock("@/lib/id-cards-api", () => ({
     mutateAsync: bulkMutate,
     isPending: false,
   }),
+  useAddCardComments: () => ({ mutateAsync: commentMutate, isPending: false }),
   downloadPaperPrintPdf: (...args: unknown[]) => downloadPdf(...args),
   downloadBadgyPackage: (...args: unknown[]) => downloadBadgy(...args),
   printDownloadErrorMessage: async (error: unknown, fallback: string) =>
@@ -383,6 +385,46 @@ describe("ID Cards screen", () => {
     expect(
       bar().getByRole("button", { name: "Revoke card" }),
     ).toBeInTheDocument();
+  });
+
+  it("greys Add comment with the reason until cards are selected", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    const button = bar().getByRole("button", { name: "Add comment" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await user.click(button);
+    expect(
+      screen.getByText(
+        "Add comment cannot be started because no cards are selected. Select one or more cards, then try again.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("adds one comment to every selected card", async () => {
+    const user = userEvent.setup({ delay: null });
+    commentMutate.mockResolvedValue({ items: [] });
+    renderPage();
+    await user.click(rowCheckbox("Person a"));
+    await user.click(rowCheckbox("Person b"));
+    await user.click(bar().getByRole("button", { name: "Add comment" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText("Comment"), "Reprint soon");
+    await user.click(dialog.getByRole("button", { name: "Add comment" }));
+    await waitFor(() =>
+      expect(commentMutate).toHaveBeenCalledWith({
+        card_ids: ["a", "b"],
+        comment: "Reprint soon",
+      }),
+    );
+    expect(success).toHaveBeenCalledWith("A comment was added to 2 cards.");
+  });
+
+  it("hides Add comment without write access", () => {
+    permissions.delete("id_cards.write");
+    renderPage();
+    expect(
+      bar().queryByRole("button", { name: "Add comment" }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides the bulk actions without their permissions", () => {

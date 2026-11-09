@@ -9,6 +9,7 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { CardsTable } from "@/components/id-cards/cards-table";
+import { CommentDialog } from "@/components/id-cards/comment-dialog";
 import { MarkPrintedDialog } from "@/components/id-cards/mark-printed-dialog";
 import { PrintBar, type BarDialog } from "@/components/id-cards/print-bar";
 import { BulkTransitionDialog } from "@/components/id-cards/bulk-transition-dialog";
@@ -116,6 +117,7 @@ export default function IdCardsPage() {
           canInCentre("id_cards.revoke", centreId) &&
           canInCentre("id_cards.write", centreId)
         }
+        canComment={canInCentre("id_cards.write", centreId)}
         onOpen={setDialog}
       />
 
@@ -184,6 +186,14 @@ export default function IdCardsPage() {
         style={{ marginTop: 16 }}
       />
 
+      {dialog === "comment" && (
+        <CommentDialog
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          cards={selection.cards}
+          onDone={selection.clear}
+        />
+      )}
       {dialog === "mark" && (
         <MarkPrintedDialog
           open

@@ -3216,6 +3216,16 @@ h2.sec,
     width: 100%;
   }
 }
+.id-card-details__meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.id-card-comment-action {
+  margin-top: 12px;
+}
 .id-card-links {
   display: flex;
   flex-wrap: wrap;

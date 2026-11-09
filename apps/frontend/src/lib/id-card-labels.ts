@@ -137,8 +137,36 @@ function endSentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
+function commentSentence(item: HistoryItem): string {
+  const actor = item.actor_name?.trim();
+  const text = item.reason?.trim();
+  const head = actor ? `Comment added by ${actor}` : "Comment added";
+  return text ? `${head}: ${endSentence(text)}` : `${head}.`;
+}
+
+/**
+ * The newest comment event that carries this text: who added the card's latest
+ * comment and when. A comment from the import has no event, so this is null.
+ */
+export function latestCommentEvent(
+  items: readonly HistoryItem[],
+  comment: string | null | undefined,
+): HistoryItem | null {
+  const text = comment?.trim();
+  if (!text) return null;
+  const matches = items.filter(
+    (item) => item.event_type === "COMMENT" && item.reason?.trim() === text,
+  );
+  return matches.reduce<HistoryItem | null>(
+    (newest, item) =>
+      !newest || item.occurred_at > newest.occurred_at ? item : newest,
+    null,
+  );
+}
+
 /** One plain sentence for a history row, without its date. */
 export function historySentence(item: HistoryItem): string {
+  if (item.event_type === "COMMENT") return commentSentence(item);
   const actor = item.actor_name?.trim();
   const action = actor ? `${actionText(item)} by ${actor}` : actionText(item);
   const reason = reasonText(item);

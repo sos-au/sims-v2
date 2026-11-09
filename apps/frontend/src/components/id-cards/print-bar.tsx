@@ -6,7 +6,7 @@ import { PlaceholderReasonField } from "./placeholder-photo-picker";
 import type { CardSelection } from "./use-card-selection";
 import { printRequest, useCardPrint, type PrintFormat } from "./use-card-print";
 
-export type BarDialog = "mark" | "given" | "revoke";
+export type BarDialog = "mark" | "given" | "revoke" | "comment";
 
 const NOTHING_SELECTED = "no cards are selected. Select one or more cards";
 const NO_CENTRE =
@@ -25,6 +25,7 @@ type Props = {
   canBadgy: boolean;
   canMark: boolean;
   canRevoke: boolean;
+  canComment: boolean;
   onOpen: (dialog: BarDialog) => void;
 };
 
@@ -46,6 +47,7 @@ export function PrintBar({
   canBadgy,
   canMark,
   canRevoke,
+  canComment,
   onOpen,
 }: Props) {
   const { cards, placeholderIds, placeholderReason } = selection;
@@ -105,6 +107,15 @@ export function PrintBar({
   }
   if (canRevoke)
     actions.push(barAction("revoke", "Revoke card", "Revoke card"));
+  if (canComment) {
+    actions.push({
+      key: "comment",
+      label: "Add comment",
+      group: "Notes",
+      blockedReason: blockedFor("Add comment", count, false),
+      onAction: () => onOpen("comment"),
+    });
+  }
   actions.push({
     key: "clear",
     label: "Clear selection",

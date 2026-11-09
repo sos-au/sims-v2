@@ -177,8 +177,8 @@ describe("historySentence", () => {
       "Status set to Returned by Jane Smith.",
     );
     expect(
-      historySentence(item({ event_type: "COMMENT", card_status: "LOST" })),
-    ).toBe("Status set to Lost by Jane Smith.");
+      historySentence(item({ event_type: "DAMAGED", card_status: "LOST" })),
+    ).toBe("Status set to Damaged by Jane Smith.");
   });
 });
 
@@ -241,5 +241,32 @@ describe("handoverLabel", () => {
   it("names who collected the card in plain words", () => {
     expect(handoverLabel("SELF")).toBe("The sevadar");
     expect(handoverLabel("OTHER")).toBe("Someone else");
+  });
+});
+
+describe("comment rows", () => {
+  it("names who added the comment and quotes the text", () => {
+    expect(
+      historySentence(
+        item({
+          event_type: "COMMENT",
+          reason: "Photo is old",
+          card_status: "ACTIVE",
+        }),
+      ),
+    ).toBe("Comment added by Jane Smith: Photo is old.");
+  });
+
+  it("does not double the full stop and copes with no name", () => {
+    expect(
+      historySentence(
+        item({
+          event_type: "COMMENT",
+          actor_name: null,
+          reason: "Done.",
+          card_status: "ACTIVE",
+        }),
+      ),
+    ).toBe("Comment added: Done.");
   });
 });

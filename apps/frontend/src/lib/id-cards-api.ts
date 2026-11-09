@@ -9,6 +9,7 @@ import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 import type {
+  CardBulkCommentRequest,
   CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
@@ -21,6 +22,7 @@ import type {
 } from "@/lib/api-types";
 
 export type {
+  CardBulkCommentRequest,
   CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
@@ -176,6 +178,40 @@ export function useBulkTransitionIdCards() {
           refetchType: "all",
         }),
         qc.invalidateQueries({ queryKey: queryKeys.idCards.qrImageAll }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll }),
+        ...[...sevadarIds].map((id) =>
+          qc.invalidateQueries({ queryKey: queryKeys.sevadar(id) }),
+        ),
+      ]);
+    },
+  });
+}
+
+/** One card uses its own route; several cards go in one request. */
+export function useAddCardComments() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CardBulkCommentRequest) => {
+      if (body.card_ids.length === 1) {
+        const { data } = await api.post<IdCardDetail>(
+          `/api/v1/id-cards/${body.card_ids[0]}/comments`,
+          { comment: body.comment },
+        );
+        return [data];
+      }
+      const { data } = await api.post<IdCardBulkTransitionResponse>(
+        "/api/v1/id-cards/comments",
+        body,
+      );
+      return data.items;
+    },
+    onSuccess: async (items) => {
+      const sevadarIds = new Set(items.map((card) => card.sevadar_id));
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.all,
+          refetchType: "all",
+        }),
         qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll }),
         ...[...sevadarIds].map((id) =>
           qc.invalidateQueries({ queryKey: queryKeys.sevadar(id) }),
