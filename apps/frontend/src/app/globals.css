@@ -5167,3 +5167,9 @@ h2.sec,
     transition: none;
   }
 }
+
+/* Eleven waitlist columns fit a 1440px screen with slightly closer cells. */
+.tbl.waitlist-tbl thead th,
+.tbl.waitlist-tbl tbody td {
+  padding-inline: 12px;
+}

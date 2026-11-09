@@ -135,4 +135,19 @@ describe("Waitlist list", () => {
 
     expect(screen.getByText("01 Nov 2026")).toBeInTheDocument();
   });
+
+  it("names the transport in plain words", () => {
+    renderWaitlist({ ...waitlistEntry, transport_mode: "PUBLIC" });
+
+    expect(screen.getByText("Public transport")).toBeInTheDocument();
+    expect(screen.queryByText("PUBLIC")).not.toBeInTheDocument();
+  });
+
+  it("keeps dates on one line and the table in its scroll area", () => {
+    renderWaitlist();
+
+    const added = screen.getByText("01 Sep 2026");
+    expect(added.closest("td")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("table").closest(".scroll-cue")).not.toBeNull();
+  });
 });
