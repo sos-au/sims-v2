@@ -178,9 +178,12 @@ describe("ID Cards screen", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["Mark printed", "Given to sevadar", "Revoke card"]);
+    const selectionGroup = bar().getByRole("group", { name: "Selection" });
     expect(
-      bar().getByRole("button", { name: "Clear selection" }),
-    ).toBeInTheDocument();
+      within(selectionGroup)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Clear selection"]);
   });
 
   it("explains a print click with nothing selected and calls nothing", async () => {

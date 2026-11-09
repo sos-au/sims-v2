@@ -119,6 +119,7 @@ export function PrintBar({
   actions.push({
     key: "clear",
     label: "Clear selection",
+    group: "Selection",
     blockedReason: count === 0 ? "There is no selection to clear." : null,
     onAction: selection.clear,
   });
