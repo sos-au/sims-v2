@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * The sevadar's card drawn like the printed card slot: the front on the left,
- * the back on the right, the status in plain words underneath, and a greyed
- * look for a card that no longer works at check-in. Element positions follow
- * draw_card in apps/backend/app/services/id_card_paper_pdf.py (see globals.css).
+ * The sevadar's card drawn like the printed card: the front and the back as
+ * two card faces, the status in plain words underneath, and a greyed look for
+ * a card that no longer works at check-in. Element positions follow draw_card
+ * in apps/backend/app/services/id_card_paper_pdf.py (see globals.css).
  */
 import * as React from "react";
 import Image from "next/image";
@@ -13,13 +13,7 @@ import { fileUrl } from "@/lib/api";
 import type { CardHistory } from "@/lib/api-types";
 import type { CardStatusTag } from "@/lib/id-card-labels";
 import { formatDisplayDateTime } from "@/lib/utils";
-import {
-  QrTile,
-  QrToggle,
-  useQrReveal,
-  type QrCard,
-  type QrReveal,
-} from "./id-card-qr";
+import { QrBox, useQrReveal, type QrCard, type QrReveal } from "./id-card-qr";
 
 export type PrintedText = CardHistory["card_face"];
 type LastUsed = { at: string | null | undefined; timeZone: string };
@@ -32,16 +26,9 @@ const RETURN_LINES = 3;
  * of characters that fit at full size; the ellipsis in globals.css is the
  * last guard.
  */
-function fit(
-  text: string,
-  fullSizeChars: number,
-  floor: number,
-  property = "--fit",
-) {
+function fit(text: string, fullSizeChars: number, floor: number) {
   const scale = Math.min(1, fullSizeChars / Math.max(text.length, 1));
-  return {
-    [property]: Math.max(floor, scale).toFixed(3),
-  } as React.CSSProperties;
+  return { "--fit": Math.max(floor, scale).toFixed(3) } as React.CSSProperties;
 }
 
 function Caption({ id, children }: { id: string; children: React.ReactNode }) {
@@ -101,22 +88,13 @@ function CardFront({
             {printed.centre_name}
           </span>
           <CardPhoto src={fileUrl(photoUrl)} name={name} />
-          <QrTile reveal={reveal} alt={qrAlt} />
-          <span
-            className="id-card-face__name"
-            style={{
-              ...fit(name, 29, 0.57),
-              ...fit(name, 22, 0.57, "--fit-narrow"),
-            }}
-          >
+          <QrBox reveal={reveal} alt={qrAlt} />
+          <span className="id-card-face__name" style={fit(name, 22, 0.57)}>
             {name}
           </span>
         </div>
       </figure>
-      <div className="id-card-view__under">
-        <Caption id={captionId}>Front</Caption>
-        <QrToggle reveal={reveal} />
-      </div>
+      <Caption id={captionId}>Front</Caption>
     </div>
   );
 }
@@ -151,9 +129,7 @@ function CardBack({
           </span>
         </div>
       </figure>
-      <div className="id-card-view__under">
-        <Caption id={captionId}>Back</Caption>
-      </div>
+      <Caption id={captionId}>Back</Caption>
     </div>
   );
 }
