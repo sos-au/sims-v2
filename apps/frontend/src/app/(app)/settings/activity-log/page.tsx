@@ -6,6 +6,7 @@
  * Bounded, site-scoped audit explorer with selective access evidence on
  * investigative queries and redacted CSV/JSON export (Plan 10 Package 4).
  */
+import { ScrollCue } from "@/components/scroll-cue";
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -376,64 +377,68 @@ function ActivityLogView() {
         </div>
       </div>
 
-      <div className="card" style={{ overflowX: "auto" }}>
-        <table className="tbl" style={{ minWidth: 640 }}>
-          <thead>
-            <tr>
-              <th style={{ whiteSpace: "nowrap", minWidth: 170 }}>When</th>
-              <th>Record</th>
-              <th>Action</th>
-              <th>Kind</th>
-              <th>Source</th>
-              <th>Field</th>
-              <th>Old</th>
-              <th>New</th>
-              <th>Reason</th>
-              <th>Reference code</th>
-              <th>By</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && (
+      {/* Eleven columns need about 1500px to read on one or two lines each; on
+          a narrower screen the table scrolls inside its card. */}
+      <div className="card" style={{ overflow: "hidden" }}>
+        <ScrollCue>
+          <table className="tbl" style={{ minWidth: 1500 }}>
+            <thead>
               <tr>
-                <td colSpan={11} className="faint" style={{ padding: 16 }}>
-                  Loading…
-                </td>
+                <th style={{ whiteSpace: "nowrap", minWidth: 170 }}>When</th>
+                <th style={{ minWidth: 170 }}>Record</th>
+                <th style={{ minWidth: 190 }}>Action</th>
+                <th style={{ minWidth: 140 }}>Kind</th>
+                <th style={{ minWidth: 100 }}>Source</th>
+                <th style={{ minWidth: 120 }}>Field</th>
+                <th style={{ minWidth: 150 }}>Old</th>
+                <th style={{ minWidth: 170 }}>New</th>
+                <th style={{ minWidth: 150 }}>Reason</th>
+                <th style={{ minWidth: 130 }}>Reference code</th>
+                <th style={{ minWidth: 120 }}>By</th>
               </tr>
-            )}
-            {!isLoading && !isError && items.length === 0 && (
-              <tr>
-                <td colSpan={11} className="faint" style={{ padding: 16 }}>
-                  No activity recorded yet.
-                </td>
-              </tr>
-            )}
-            {items.map((it, index) => (
-              <tr key={`${it.created_at}-${index}`}>
-                <td className="faint" style={{ whiteSpace: "nowrap" }}>
-                  {formatDisplayDateTime(it.created_at) ?? "—"}
-                </td>
-                <td>
-                  <div>{displayCell(it.entity_label)}</div>
-                  <div className="faint" style={{ fontSize: 12 }}>
-                    {displayCell(it.entity_reference)}
-                  </div>
-                </td>
-                <td>{displayCell(it.action_label)}</td>
-                <td className="faint">{displayCell(it.class_label)}</td>
-                <td className="faint">{displayCell(it.source_label)}</td>
-                <td>{displayCell(it.field_label)}</td>
-                <td className="faint">{displayCell(it.old_display)}</td>
-                <td>{displayCell(it.new_display)}</td>
-                <td className="faint">{displayCell(it.reason_display)}</td>
-                <td className="faint">
-                  {displayCorrelation(it.correlation_id)}
-                </td>
-                <td>{it.actor_name || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr>
+                  <td colSpan={11} className="faint" style={{ padding: 16 }}>
+                    Loading…
+                  </td>
+                </tr>
+              )}
+              {!isLoading && !isError && items.length === 0 && (
+                <tr>
+                  <td colSpan={11} className="faint" style={{ padding: 16 }}>
+                    No activity recorded yet.
+                  </td>
+                </tr>
+              )}
+              {items.map((it, index) => (
+                <tr key={`${it.created_at}-${index}`}>
+                  <td className="faint" style={{ whiteSpace: "nowrap" }}>
+                    {formatDisplayDateTime(it.created_at) ?? "—"}
+                  </td>
+                  <td>
+                    <div>{displayCell(it.entity_label)}</div>
+                    <div className="faint" style={{ fontSize: 12 }}>
+                      {displayCell(it.entity_reference)}
+                    </div>
+                  </td>
+                  <td>{displayCell(it.action_label)}</td>
+                  <td className="faint">{displayCell(it.class_label)}</td>
+                  <td className="faint">{displayCell(it.source_label)}</td>
+                  <td>{displayCell(it.field_label)}</td>
+                  <td className="faint">{displayCell(it.old_display)}</td>
+                  <td>{displayCell(it.new_display)}</td>
+                  <td className="faint">{displayCell(it.reason_display)}</td>
+                  <td className="faint">
+                    {displayCorrelation(it.correlation_id)}
+                  </td>
+                  <td>{it.actor_name || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollCue>
       </div>
 
       {offsetLimitReached && (

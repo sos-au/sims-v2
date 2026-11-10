@@ -108,6 +108,15 @@ describe("ActivityLogPage", () => {
     expect(when.style.whiteSpace).toBe("nowrap");
   });
 
+  it("scrolls inside its card at a width where each column reads", () => {
+    const { container } = render(<ActivityLogPage />);
+    const table = container.querySelector("table")!;
+    expect(table.closest(".scroll-cue__viewport")).not.toBeNull();
+    expect(Number.parseInt(table.style.minWidth, 10)).toBeGreaterThanOrEqual(
+      1400,
+    );
+  });
+
   it("labels the filters and keeps their values as codes", () => {
     render(<ActivityLogPage />);
 
