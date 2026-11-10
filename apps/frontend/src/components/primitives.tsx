@@ -330,6 +330,9 @@ const ROLE_LABELS: Record<string, string> = {
   CHAIRMAN: "Chairman",
   REPRESENTATIVE: "Representative",
   THIRD_INCHARGE: "Third Incharge",
+  SECONDARY: "Secondary",
+  SECONDARY_BEFORE: "Secondary (Before)",
+  SECONDARY_AFTER: "Secondary (After)",
 };
 
 export function roleLabel(role: string | null | undefined): string {

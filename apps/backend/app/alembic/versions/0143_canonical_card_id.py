@@ -4,8 +4,8 @@ The upgrade also deletes the id_cards.export permission and its role grants (the
 CSV export was removed). A downgrade restores the permission row but not its grants,
 because no record of the holders is kept. An administrator must grant it again by hand.
 
-Revision ID: 0141_canonical_card_id
-Revises: 0140_comms_management
+Revision ID: 0143_canonical_card_id
+Revises: 0142_restore_seva_triggers
 """
 
 from __future__ import annotations
@@ -23,12 +23,12 @@ from app.core.time import utc_now
 from app.models.role_enum import PERMISSIONS, permission_id
 from app.services.auth import seed_permissions
 
-revision = "0141_canonical_card_id"
-down_revision = "0140_comms_management"
+revision = "0143_canonical_card_id"
+down_revision = "0142_restore_seva_triggers"
 branch_labels = None
 depends_on = None
 
-logger = logging.getLogger("alembic.0141")
+logger = logging.getLogger("alembic.0143")
 
 NEW_PERMISSIONS = ["id_cards.print.pdf", "id_cards.print.badgy", "qr_credential.reset"]
 REMOVED_PERMISSION = "qr_credential.write"
@@ -64,7 +64,7 @@ EVENT_TRIGGERS = (
 EVENT_TABLE = "id_card_event"
 # A card comment of up to 2000 characters is stored as the event reason.
 EVENT_REASON_LENGTH = {"upgrade": 2000, "downgrade": 500}
-# Downgrade only: the code before 0141 cannot read these values, so a kept row gets
+# Downgrade only: the code before 0143 cannot read these values, so a kept row gets
 # the nearest older one.
 NEW_CARD_STATUSES = ("CANCELLED", "LOST", "DAMAGED_RETURNED", "REPLACED")
 OLD_EVENT_FOR_NEW = {
@@ -441,7 +441,7 @@ def _sqlite_atomic(bind: sa.Connection) -> Iterator[None]:
                 yield
                 added = _foreign_key_problems(bind) - before
                 if added:
-                    raise RuntimeError(f"0141 left rows that point at missing rows: {dict(added)}")
+                    raise RuntimeError(f"0143 left rows that point at missing rows: {dict(added)}")
             except BaseException:
                 # Some errors (a full disk, for example) make SQLite roll back by itself.
                 if bind.connection.driver_connection.in_transaction:

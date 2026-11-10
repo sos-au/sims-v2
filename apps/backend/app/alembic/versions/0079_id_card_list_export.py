@@ -1,7 +1,7 @@
 """ID-card register list export permission (Spec 10 EXP-06), later removed.
 
 The export and its permission were removed by the owner on 2026-11-09, so this step
-seeds nothing. Revision 0141 deletes the permission from databases that still hold it.
+seeds nothing. Revision 0143 deletes the permission from databases that still hold it.
 
 Revision ID: 0079_id_card_list_export
 Revises: 0078_seva_assignment_list_export

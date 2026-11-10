@@ -324,7 +324,7 @@ def _live_card_or_refuse(
             "Ask the system administrator to add the missing card IDs.",
         )
     if not cards:
-        # No screen can make the row; migration 0141 logs each such sevadar by name.
+        # No screen can make the row; migration 0143 logs each such sevadar by name.
         raise _problem(
             status.HTTP_409_CONFLICT,
             subject,

@@ -7895,7 +7895,7 @@ export interface components {
          * SevaRole
          * @enum {string}
          */
-        SevaRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE";
+        SevaRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE" | "SECONDARY" | "SECONDARY_BEFORE" | "SECONDARY_AFTER";
         /**
          * SevaStatus
          * @enum {string}
@@ -13338,7 +13338,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
-                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE") | null;
+                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE" | "SECONDARY" | "SECONDARY_BEFORE" | "SECONDARY_AFTER") | null;
                 event_id?: string | null;
                 limit?: number;
             };
@@ -13375,7 +13375,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
-                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE") | null;
+                role?: ("SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE" | "SECONDARY" | "SECONDARY_BEFORE" | "SECONDARY_AFTER") | null;
                 event_id?: string | null;
                 limit?: number;
             };

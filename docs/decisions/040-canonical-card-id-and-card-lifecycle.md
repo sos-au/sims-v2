@@ -280,7 +280,7 @@ Decision 027 request workflow; kiosk hardware.
 
 ## Migration Impact
 
-Migration `0141_canonical_card_id` (one revision, after `0140_comms_management`):
+Migration `0143_canonical_card_id` (one revision, after `0142_restore_seva_triggers`):
 
 1. Add `sevadar.card_id` (string, unique, empty allowed for group A).
 2. Fill it from `simsv1_card_id`, else from the sevadar's existing card row. Skip and
@@ -331,7 +331,7 @@ without them, because it falls back to calculating the card ID.
   left empty and logged, downgrade values, alias rows deleted).
 - Migration after use: `test_card_id_migration.py` (upgrade, reset, undo, revoke,
   issue new and a print mark, then downgrade and upgrade again; a late failure leaves
-  the database at 0141 with its triggers; each sevadar without a card row is named).
+  the database at 0143 with its triggers; each sevadar without a card row is named).
 - Card rows: `test_initial_card.py` (a Not printed row with every profile, issue route
   gone, deletion not blocked).
 - QR column and v1 codes: `test_qr_credentials.py`, `test_qr_credential_migration.py`
@@ -358,7 +358,8 @@ without them, because it falls back to calculating the card ID.
 | Date | Change | Source |
 |---|---|---|
 | 2026-11-08 | Accepted. Supersedes in part Decisions 006 (v1 QR codes on new prints), 020 (identifier source labels and card-number aliases) and 021 (card statuses and replacement). | Owner approval on 2026-11-08. |
-| 2026-11-09 | Records the owner's later decisions as shipped: the message standard, greyed buttons with the server's reason, the card rules for reinstate and new card, restored bulk actions, typed reasons in audit rows and the narrowed personal-data rule, the database centre time zone and written-month dates on every screen and export, readable export header lines, the automatic reprint reason after a reset or new card, revoke only from a current status, no raw QR code in the browser, and the atomic 0141 migration. | Owner rulings 32-56 on 2026-11-08 and 2026-11-09; final review fix wave. |
+| 2026-11-09 | Records the owner's later decisions as shipped: the message standard, greyed buttons with the server's reason, the card rules for reinstate and new card, restored bulk actions, typed reasons in audit rows and the narrowed personal-data rule, the database centre time zone and written-month dates on every screen and export, readable export header lines, the automatic reprint reason after a reset or new card, revoke only from a current status, no raw QR code in the browser, and the atomic 0143 migration. | Owner rulings 32-56 on 2026-11-08 and 2026-11-09; final review fix wave. |
 | 2026-11-09 | The app-wide date and time display rule moved to the Decision 013 amendment of 2026-11-09; ruling 21d points to it. The downgrade maps new card statuses and event types to the nearest older values. | Owner ruling 58; final re-review. |
-| 2026-11-09 | Owner added card comments for one card or many (the one `id_card.comments` column, a COMMENT event for each, audit action `id_card.comment`) and removed the ID card CSV export (EXP-06, the `id_cards.export` permission and its audit actions; migration 0141 deletes the permission). | Owner decisions on 2026-11-09. |
+| 2026-11-09 | Owner added card comments for one card or many (the one `id_card.comments` column, a COMMENT event for each, audit action `id_card.comment`) and removed the ID card CSV export (EXP-06, the `id_cards.export` permission and its audit actions; migration 0143 deletes the permission). | Owner decisions on 2026-11-09. |
 | 2026-11-10 | Records the finished card screens: the profile ID section is the single card place and the card page is gone (ruling 28); comments on cards (ruling 29); one row per Active sevadar on the ID Cards list (ruling 31); the print and status actions in two groups; plain labels in the activity log and in every CSV export (ruling 33). Date and time display stays with Decision 013 (ruling 21d). | Owner rulings 60-75 on 2026-11-09 and 2026-11-10. |
+| 2026-11-10 | The migration is renumbered to `0143_canonical_card_id` and follows `0142_restore_seva_triggers`. develop merged `0141_seva_secondary_roles` (PR #337) and `0142_restore_seva_triggers` (PR #338) before this change was pushed. No behaviour change. | Owner, 2026-11-10 |

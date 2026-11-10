@@ -36,7 +36,7 @@ Each line gives the task, its outcome and its commits on `feat/canonical-card-id
   alias rows) (`0190af78..a4baa642`).
 - [x] Task 7: QR value column renamed to `id_qr_code` (`a4baa642..05678572`).
 - [x] Task 8: v1 QR codes reprinted as they are (`05678572..0e58232f`).
-- [x] Task 8b: migration 0141 made SQLite only, on the owner's scope ruling
+- [x] Task 8b: migration 0143 made SQLite only, on the owner's scope ruling
   (`a83e1ebd..f2280359`).
 - [x] Task 9: card statuses and "Mark printed" with format and reprint reason
   (`0e58232f..a83e1ebd`).
@@ -65,7 +65,7 @@ Each line gives the task, its outcome and its commits on `feat/canonical-card-id
 - [x] Final re-review (2026-11-09): all 24 items addressed; residual fixes N1-N3 and
   owner ruling 58 (`3843eb89..` branch head).
 - [x] Task 22: card comments for one card or many (owner, 2026-11-09).
-- [x] Task 23: ID card CSV export removed (owner, 2026-11-09); migration 0141 deletes
+- [x] Task 23: ID card CSV export removed (owner, 2026-11-09); migration 0143 deletes
   the `id_cards.export` permission.
 - [x] Task 19: the ID Cards list shows one row per Active sevadar by default (the live
   card, or the newest card when none is live); choosing statuses lists every matching
@@ -112,7 +112,7 @@ Tick a checkpoint only when its evidence exists.
 
 | Date | Decision | Reason | Consequence |
 |---|---|---|---|
-| 2026-11-08 | One migration, `0141_canonical_card_id`, is built up across the tasks. | It stays unpublished until the single push, so one revision is safe. | Each task that changes a table extends `upgrade()` and `downgrade()`. |
+| 2026-11-08 | One migration, `0143_canonical_card_id`, is built up across the tasks. | It stays unpublished until the single push, so one revision is safe. | Each task that changes a table extends `upgrade()` and `downgrade()`. |
 | 2026-11-08 | Group A sevadars keep an empty card ID. | The Melbourne data fix is a separate local task outside the repository. | The lead asks the owner before touching that database. |
 | 2026-11-08 | SQLite is the only database in scope. | Owner ruling: the current deployment is SQLite. | No MySQL code, branches or tests in this change (Task 8b). |
 | 2026-11-08 | Every refusal follows one message standard and the screens show it word for word. | Owner: messages must say what failed, why and how to fix it, with no internal words. | Task 9b and later tasks; Decision 040 ruling 21a. |
@@ -125,6 +125,7 @@ Tick a checkpoint only when its evidence exists.
 | 2026-11-09 | The profile ID section is the single card place; the card page and the ID card CSV export are removed; comments work on one card or many. | Owner rulings 68-71. | Tasks 21-23; Decision 040 rulings 28-30. |
 | 2026-11-09 | The ID Cards list shows one row per Active sevadar by default; the activity log and every export use plain words. | Owner rulings 62-65 and 73. | Tasks 19-20 and the export fix; Decision 040 rulings 31 and 33. |
 | 2026-11-09 | The first print of a card made by a QR reset or "Issue new card" records the reason from that event and does not ask. | Owner ruling 56. | `auto_reprint_reason` on card rows; Decision 040 ruling 13. |
+| 2026-11-10 | The card ID migration is renumbered from 0141 to `0143_canonical_card_id` and now follows `0142_restore_seva_triggers`. | develop merged `0141_seva_secondary_roles` (PR #337) and `0142_restore_seva_triggers` (PR #338) before this branch was pushed; merged migration IDs never change, and this one was never published (owner decision). | Databases upgrade 0140, 0141 seva roles, 0142 seva triggers, 0143 card ID in one chain. |
 
 ## Non-goals
 
@@ -136,7 +137,7 @@ Decision 027 request workflow; kiosk hardware; removing the legacy migration scr
 
 - Rules, permissions, statuses, scan copy and migration steps are in Decision 040.
   This plan holds no rule of its own.
-- Migration `0141_canonical_card_id` follows `0140_comms_management`.
+- Migration `0143_canonical_card_id` follows `0142_restore_seva_triggers`.
 - Frontend changes are designed and built through the `sims-v2:impeccable` skill.
 - Every new route uses a Pydantic request model, a centre-scoped permission check, a
   registered audit action and a `CoverageEntry`.
@@ -202,7 +203,7 @@ npm audit, push and pull request) is still open.
   working, so revoke still turns off every working code of the sevadar, and revoke is
   now allowed only from a current status.
 - Residual risk: group A sevadars have no card ID until the Melbourne local fix;
-  centre moves are out of scope; Alembic records the version just after 0141 commits,
+  centre moves are out of scope; Alembic records the version just after 0143 commits,
   the same short window as other autocommit-block migrations.
 - Follow-up (own PRs after this one):
   - Fold `id_card_batch` and `id_card_batch_item` into `id_card_event` as Downloaded

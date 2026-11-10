@@ -13920,7 +13920,10 @@
           "NATIONAL_TREASURER",
           "CHAIRMAN",
           "REPRESENTATIVE",
-          "THIRD_INCHARGE"
+          "THIRD_INCHARGE",
+          "SECONDARY",
+          "SECONDARY_BEFORE",
+          "SECONDARY_AFTER"
         ],
         "title": "SevaRole",
         "type": "string"
@@ -26812,7 +26815,10 @@
                     "NATIONAL_TREASURER",
                     "CHAIRMAN",
                     "REPRESENTATIVE",
-                    "THIRD_INCHARGE"
+                    "THIRD_INCHARGE",
+                    "SECONDARY",
+                    "SECONDARY_BEFORE",
+                    "SECONDARY_AFTER"
                   ],
                   "type": "string"
                 },
@@ -26972,7 +26978,10 @@
                     "NATIONAL_TREASURER",
                     "CHAIRMAN",
                     "REPRESENTATIVE",
-                    "THIRD_INCHARGE"
+                    "THIRD_INCHARGE",
+                    "SECONDARY",
+                    "SECONDARY_BEFORE",
+                    "SECONDARY_AFTER"
                   ],
                   "type": "string"
                 },

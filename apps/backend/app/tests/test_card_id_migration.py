@@ -1,4 +1,4 @@
-"""Migration 0141 fills sevadar.card_id from v1 values and card rows."""
+"""Migration 0143 fills sevadar.card_id from v1 values and card rows."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def test_upgrade_fills_card_ids_and_logs_conflicts(
 ) -> None:
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'ids.db'}"
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     try:
@@ -92,8 +92,8 @@ def test_upgrade_fills_card_ids_and_logs_conflicts(
                 )
             )
 
-        with caplog.at_level(logging.WARNING, logger="alembic.0141"):
-            _alembic(db_url, "upgrade", "0141_canonical_card_id")
+        with caplog.at_level(logging.WARNING, logger="alembic.0143"):
+            _alembic(db_url, "upgrade", "0143_canonical_card_id")
 
         with engine.connect() as connection:
             assert _card_ids(connection) == {
@@ -106,7 +106,7 @@ def test_upgrade_fills_card_ids_and_logs_conflicts(
                 "s-mixed": None,
                 "s-none": None,
             }
-        logged = [r.getMessage() for r in caplog.records if r.name == "alembic.0141"]
+        logged = [r.getMessage() for r in caplog.records if r.name == "alembic.0143"]
         text_log = "\n".join(logged)
         assert "Nine" in text_log and "s-n99" in text_log
         assert "Dupa" in text_log and "Dupb" in text_log and "SVD-MEL-000009" in text_log
@@ -114,7 +114,7 @@ def test_upgrade_fills_card_ids_and_logs_conflicts(
         assert "Mixed" in text_log and "s-mixed" in text_log
         assert "Vee" not in text_log and "Vtwo" not in text_log
 
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
         with engine.connect() as connection:
             columns = {row[1] for row in connection.execute(text("PRAGMA table_info(sevadar)"))}
             assert "card_id" not in columns
@@ -138,7 +138,7 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
 ) -> None:
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'drafts.db'}"
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     try:
@@ -157,7 +157,7 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
                 )
             )
 
-        _alembic(db_url, "upgrade", "0141_canonical_card_id")
+        _alembic(db_url, "upgrade", "0143_canonical_card_id")
 
         with engine.connect() as connection:
             rows = connection.execute(
@@ -209,7 +209,7 @@ def test_migration_creates_draft_rows_for_existing_sevadars(
                 {"card": printed_card},
             )
 
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
         with engine.connect() as connection:
             left = connection.execute(text("SELECT sevadar_id FROM id_card")).scalars().all()
             assert sorted(left) == ["s-owned", "s-printed"]
@@ -252,7 +252,7 @@ def _table_sql(connection, name: str) -> str:
 
 
 def _prepare_v0140(db_url: str) -> None:
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     try:
         with engine.begin() as connection:
@@ -288,7 +288,7 @@ def test_upgrade_drops_old_card_storage_and_allows_two_cards(
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'drop.db'}"
     _prepare_v0140(db_url)
-    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    _alembic(db_url, "upgrade", "0143_canonical_card_id")
     engine = _open(db_url)
     try:
         with engine.begin() as connection:
@@ -325,13 +325,13 @@ def test_downgrade_restores_old_card_storage(
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'down.db'}"
     _prepare_v0140(db_url)
-    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    _alembic(db_url, "upgrade", "0143_canonical_card_id")
     engine = _open(db_url)
     try:
         with engine.begin() as connection:
             _insert_card(connection, "extra-v1", "s-v1")
             _insert_card(connection, "extra-nocard", "s-nocard")
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
         with engine.connect() as connection:
             assert "card_id" not in _columns(connection, "sevadar")
             assert (
@@ -372,14 +372,14 @@ def test_downgrade_skips_unique_constraint_when_codes_repeat(
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'dup.db'}"
     _prepare_v0140(db_url)
-    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    _alembic(db_url, "upgrade", "0143_canonical_card_id")
     engine = _open(db_url)
     try:
         with engine.begin() as connection:
             _insert_card(connection, "extra-1", "s-v1")
             _insert_card(connection, "extra-2", "s-v1")
-        with caplog.at_level(logging.WARNING, logger="alembic.0141"):
-            _alembic(db_url, "downgrade", "0140_comms_management")
+        with caplog.at_level(logging.WARNING, logger="alembic.0143"):
+            _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
         with engine.connect() as connection:
             codes = connection.execute(
                 text("SELECT card_code FROM id_card WHERE sevadar_id = 's-v1'")
@@ -396,7 +396,7 @@ def test_upgrade_names_each_sevadar_left_without_a_card_row(
 ) -> None:
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'rowless.db'}"
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = _open(db_url)
     try:
         with engine.begin() as connection:
@@ -404,14 +404,14 @@ def test_upgrade_names_each_sevadar_left_without_a_card_row(
             _seed(connection, "taken", first="Taken", v1_card="40000", codes=[])
             _seed(connection, "holder", first="Holder", v1_card="41000", codes=["40000"])
 
-        with caplog.at_level(logging.WARNING, logger="alembic.0141"):
-            _alembic(db_url, "upgrade", "0141_canonical_card_id")
+        with caplog.at_level(logging.WARNING, logger="alembic.0143"):
+            _alembic(db_url, "upgrade", "0143_canonical_card_id")
 
         with engine.connect() as connection:
             assert _card_ids(connection) == {"s-taken": "40000", "s-holder": "41000"}
             rows = connection.execute(text("SELECT sevadar_id FROM id_card")).scalars().all()
             assert rows == ["s-holder"]
-        logged = [r.getMessage() for r in caplog.records if r.name == "alembic.0141"]
+        logged = [r.getMessage() for r in caplog.records if r.name == "alembic.0143"]
         rowless = [line for line in logged if "no card row" in line]
         assert len(rowless) == 1
         assert "Taken" in rowless[0] and "s-taken" in rowless[0] and "40000" in rowless[0]
@@ -420,7 +420,7 @@ def test_upgrade_names_each_sevadar_left_without_a_card_row(
 
 
 EVENT_TRIGGER_NAMES = {"trg_id_card_event_no_update", "trg_id_card_event_no_delete"}
-# The values the code before 0141 can read.
+# The values the code before 0143 can read.
 OLD_CARD_STATUSES = {"DRAFT", "PRINTED", "ACTIVE", "DAMAGED", "REVOKED", "RETURNED"}
 OLD_EVENT_TYPES = {
     "ISSUED",
@@ -488,7 +488,7 @@ def _use_cards_after_upgrade(engine) -> None:
 
 
 def _prepare_used_database(db_url: str):
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = _open(db_url)
     with engine.begin() as connection:
         _insert_centre(connection)
@@ -509,7 +509,7 @@ def _prepare_used_database(db_url: str):
                 "'s-use', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             )
         )
-    _alembic(db_url, "upgrade", "0141_canonical_card_id")
+    _alembic(db_url, "upgrade", "0143_canonical_card_id")
     _use_cards_after_upgrade(engine)
     return engine
 
@@ -521,11 +521,11 @@ def test_downgrade_after_use_keeps_used_rows_and_upgrades_again(
     db_url = f"sqlite:///{tmp_path / 'used.db'}"
     engine = _prepare_used_database(db_url)
     try:
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
 
         with engine.connect() as connection:
             version = connection.execute(text("SELECT version_num FROM alembic_version"))
-            assert version.scalar_one() == "0140_comms_management"
+            assert version.scalar_one() == "0142_restore_seva_triggers"
             assert EVENT_TRIGGER_NAMES <= _event_triggers(connection)
             rows = connection.execute(
                 text(
@@ -556,7 +556,7 @@ def test_downgrade_after_use_keeps_used_rows_and_upgrades_again(
             assert sorted(printed_events) == ["ISSUED", "MARKED_PRINTED"]
             assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
 
-        _alembic(db_url, "upgrade", "0141_canonical_card_id")
+        _alembic(db_url, "upgrade", "0143_canonical_card_id")
 
         with engine.connect() as connection:
             assert _card_ids(connection) == {
@@ -573,7 +573,7 @@ def test_downgrade_after_use_keeps_used_rows_and_upgrades_again(
         engine.dispose()
 
 
-def test_failed_downgrade_leaves_the_database_at_0141(
+def test_failed_downgrade_leaves_the_database_at_0143(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
@@ -592,11 +592,11 @@ def test_failed_downgrade_leaves_the_database_at_0141(
             )
 
         with pytest.raises(Exception, match="late failure"):
-            _alembic(db_url, "downgrade", "0140_comms_management")
+            _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
 
         with engine.connect() as connection:
             version = connection.execute(text("SELECT version_num FROM alembic_version"))
-            assert version.scalar_one() == "0141_canonical_card_id"
+            assert version.scalar_one() == "0143_canonical_card_id"
             assert "card_id" in _columns(connection, "sevadar")
             assert "card_code" not in _columns(connection, "id_card")
             assert "id_qr_code" in _columns(connection, "qr_credential")
@@ -606,7 +606,7 @@ def test_failed_downgrade_leaves_the_database_at_0141(
             assert after == before
         with engine.begin() as connection:
             connection.execute(text("DROP TRIGGER trg_test_late_failure"))
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
     finally:
         engine.dispose()
 
@@ -629,7 +629,7 @@ def test_upgrade_deletes_the_export_permission_and_downgrade_restores_it(
 ) -> None:
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'export.db'}"
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = _open(db_url)
     try:
         with engine.begin() as connection:
@@ -650,10 +650,10 @@ def test_upgrade_deletes_the_export_permission_and_downgrade_restores_it(
                 {"pid": pid},
             )
             assert _export_rows(connection) == (1, 1)
-        _alembic(db_url, "upgrade", "0141_canonical_card_id")
+        _alembic(db_url, "upgrade", "0143_canonical_card_id")
         with engine.connect() as connection:
             assert _export_rows(connection) == (0, 0)
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
         with engine.connect() as connection:
             assert _export_rows(connection) == (1, 0)
     finally:

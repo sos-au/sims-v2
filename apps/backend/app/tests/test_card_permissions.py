@@ -167,7 +167,7 @@ def _insert_role(connection, name: str, codes: list[str]) -> None:
 
 def _ensure_legacy_permission(connection) -> None:
     # Fresh databases seed permissions from the current catalogue, which no longer
-    # lists the deleted code; databases that predate 0141 still hold it.
+    # lists the deleted code; databases that predate 0143 still hold it.
     connection.execute(
         text(
             "INSERT OR IGNORE INTO permission (id, code, module, description, created_at, "
@@ -204,7 +204,7 @@ def test_migration_copies_role_grants(
     # alembic's env.py calls fileConfig, which resets handlers and hides the log records.
     monkeypatch.setattr("logging.config.fileConfig", lambda *args, **kwargs: None)
     db_url = f"sqlite:///{tmp_path / 'cards.db'}"
-    _alembic(db_url, "upgrade", "0140_comms_management")
+    _alembic(db_url, "upgrade", "0142_restore_seva_triggers")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     try:
@@ -224,9 +224,9 @@ def test_migration_copies_role_grants(
             _insert_role(connection, "Plain", ["sevadar.read"])
         old_links = _legacy_qr_links(engine)
 
-        with caplog.at_level(logging.WARNING, logger="alembic.0141"):
-            _alembic(db_url, "upgrade", "0141_canonical_card_id")
-        records = [r for r in caplog.records if r.name == "alembic.0141"]
+        with caplog.at_level(logging.WARNING, logger="alembic.0143"):
+            _alembic(db_url, "upgrade", "0143_canonical_card_id")
+        records = [r for r in caplog.records if r.name == "alembic.0143"]
         assert records
         assert all(r.levelno == logging.WARNING for r in records)
         logged = " ".join(r.getMessage() for r in records)
@@ -248,7 +248,7 @@ def test_migration_copies_role_grants(
                 ).scalar_one()
                 assert description == PERMISSIONS[code]
 
-        _alembic(db_url, "downgrade", "0140_comms_management")
+        _alembic(db_url, "downgrade", "0142_restore_seva_triggers")
         with engine.connect() as connection:
             assert not NEW_CODES & _permission_codes(connection)
             assert "qr_credential.write" in _permission_codes(connection)
