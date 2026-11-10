@@ -32,6 +32,7 @@ import {
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
+import { useActiveTabInView } from "@/lib/hooks/use-active-tab-in-view";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { Can } from "@/components/can";
 import {
@@ -187,6 +188,9 @@ export default function SevadarProfilePage() {
     ? (tabParam as Tab)
     : "Overview";
   const [tab, setTab] = React.useState<Tab>(initialTab);
+  // On a phone the tab strip scrolls sideways; keep the open tab in sight.
+  const tabListRef = React.useRef<HTMLDivElement>(null);
+  useActiveTabInView(tabListRef, s ? tab : null);
   const [exportingPdf, setExportingPdf] = React.useState(false);
 
   // Context-aware back link: pages that link here (e.g. the waitlist detail) can
@@ -436,6 +440,7 @@ export default function SevadarProfilePage() {
             </div>
           </div>
           <div
+            ref={tabListRef}
             className="tabs sevadar-profile-tabs"
             role="tablist"
             aria-label="Sevadar profile sections"
