@@ -27,11 +27,13 @@ from app.services.audit_explorer import (
 )
 from app.services.audit_labels import (
     ACTION_LABELS,
+    REASON_LABELS,
     action_label,
     class_label,
     display_value,
     entity_label,
     field_label,
+    reason_text,
     redaction_policy_label,
     source_label,
 )
@@ -275,7 +277,7 @@ def test_csv_says_the_same_words_as_the_screen(session: Session) -> None:
         field="status",
         old_value="PRINTED",
         new_value="LOST",
-        reason="card_lost",
+        reason="card_retired",
     )
     session.commit()
 
@@ -298,7 +300,7 @@ def test_csv_says_the_same_words_as_the_screen(session: Session) -> None:
     assert data["Source"] == "SIMS app"
     assert data["Field"] == "Status"
     assert (data["Old value"], data["New value"]) == ("Printed", "Lost")
-    assert data["Reason"] == "Card lost"
+    assert data["Reason"] == "Card taken out of use"
     assert data["Redaction policy"] == "Standard"
     text = result.body.decode("utf-8")
     for code in ("DOMAIN_CHANGE", "id_card.", "PRINTED", "'"):
@@ -417,3 +419,27 @@ def test_code_fields_become_words_and_free_text_stays() -> None:
     assert display_value("sangat", "first_name", "SMITH", ZONE) == "SMITH"
     assert display_value("sangat", "reason", "WAITING", ZONE) == "WAITING"
     assert display_value("sangat", "address", "ON_HOLD", ZONE) == "On Hold"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("code", "words"), sorted(REASON_LABELS.items()))
+def test_system_reason_codes_read_as_plain_words(code: str, words: str) -> None:
+    assert reason_text(code) == words
+    assert reason_text(f"  {code} ") == words
+
+
+@pytest.mark.unit
+def test_named_reason_examples() -> None:
+    assert reason_text("accepted") == "Accepted"
+    assert reason_text("rejected") == "Refused"
+    assert reason_text("sevadar_not_found") == "Sevadar not found"
+    assert reason_text("totp_assurance") == "Second sign-in step needed"
+    assert reason_text("card_retired") == "Card taken out of use"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "typed", ["Card lost at the gate", "card_lost", "lost", "Accepted", "ACCEPTED", "rejected!"]
+)
+def test_typed_and_unknown_reasons_stay_as_stored(typed: str) -> None:
+    assert reason_text(typed) == typed

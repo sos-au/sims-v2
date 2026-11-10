@@ -504,18 +504,63 @@ def action_label(code: str) -> str:
     return words_from_code(code)
 
 
-_REASON_CODE = re.compile(r"^[a-z][a-z0-9]*(?:[_.][a-z0-9]+)+$")
+REASON_LABELS: dict[str, str] = {
+    "accepted": "Accepted",
+    "rejected": "Refused",
+    "allowed": "Allowed",
+    "archive_bound": "Archive still in use",
+    "archive_failed": "Archive could not be made",
+    "audit_evidence_export": "Activity log export",
+    "bootstrap": "First set-up",
+    "card_retired": "Card taken out of use",
+    "check_in_failed": "Check-in failed",
+    "check_in_rejected": "Check-in refused",
+    "check_out_failed": "Check-out failed",
+    "check_out_rejected": "Check-out refused",
+    "default_role": "Default role given",
+    "expired": "Expired",
+    "final_admin_blocked": "Last administrator cannot be removed",
+    "final_admin_expiring_blocked": "Last administrator cannot be set to expire",
+    "final_centre_password_admin_blocked": "Last centre password administrator cannot be removed",
+    "final_national_admin_blocked": "Last national administrator cannot be removed",
+    "future_target_outside_scope": "Person is outside your scope",
+    "generation_failed": "File could not be made",
+    "invalid_centre": "Centre not valid",
+    "manual_revoke": "Revoked by hand",
+    "missing_permission": "Permission missing",
+    "missing_role_assign_permission": "Permission to give this role is missing",
+    "not_found": "Not found",
+    "outside_centre_scope": "Outside your centres",
+    "permission_ceiling": "Role is above your permissions",
+    "privileged_assurance": "Second sign-in step needed for a high-level role",
+    "reinstated": "Card put back in use",
+    "restored_previous": "Earlier QR code restored",
+    "review_required": "Review needed",
+    "role_owner_scope": "Role belongs to another centre",
+    "sangat_off_waitlist": "Taken off the waitlist",
+    "sangat_on_waitlist": "Put on the waitlist",
+    "sangat_on_waitlist_revive": "Put back on the waitlist",
+    "self_assign_blocked": "You cannot give a role to yourself",
+    "self_deactivation_blocked": "You cannot deactivate yourself",
+    "self_revoke_blocked": "You cannot remove your own role",
+    "sevadar_not_found": "Sevadar not found",
+    "source_changed": "List changed before the export",
+    "storage_error": "File storage error",
+    "target_inactive": "User is not active",
+    "target_outside_scope": "Person is outside your scope",
+    "totp_assurance": "Second sign-in step needed",
+}
 
 
 def reason_text(reason: str | None) -> str:
-    """A stored reason as plain words; typed reasons stay as typed."""
+    """A stored reason as plain words.
+
+    Only exact system codes are reworded. Typed reasons stay as typed.
+    """
     if not reason or not reason.strip():
         return ""
     text = reason.strip()
-    if _REASON_CODE.match(text):
-        words = re.sub(r"[_.]+", " ", text)
-        return words[:1].upper() + words[1:]
-    return text
+    return REASON_LABELS.get(text, text)
 
 
 def _structured(value: str) -> dict[Any, Any] | list[Any] | None:
