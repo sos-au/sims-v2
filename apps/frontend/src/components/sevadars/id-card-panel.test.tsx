@@ -801,7 +801,7 @@ describe("IdCardPanel card details", () => {
 
     setData([card({ status: "ACTIVE" })], history({ last_used_at: null }));
     renderPanel();
-    expect(screen.getByText("Not used yet")).toBeInTheDocument();
+    expect(screen.getByText("Last used: not yet")).toBeInTheDocument();
   });
 
   it("drops the card details link and keeps the way to ID Cards", () => {

@@ -152,7 +152,7 @@ function LastUsedLine({ lastUsed }: { lastUsed: LastUsed | undefined }) {
     : null;
   return (
     <span className="id-card-view__used">
-      <span>{when ? `Last used: ${when}` : "Not used yet"}</span>
+      <span>{`Last used: ${when ?? "not yet"}`}</span>
       <span className="id-card-view__used-hint">
         Last check-in or check-out with this card.
       </span>

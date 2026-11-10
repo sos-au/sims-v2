@@ -194,14 +194,13 @@ describe("IdCardView last used", () => {
 
   it("says the card is not used yet", () => {
     show({ lastUsed: { at: null, timeZone: "Australia/Melbourne" } });
-    expect(screen.getByText("Not used yet")).toBeInTheDocument();
+    expect(screen.getByText("Last used: not yet")).toBeInTheDocument();
+    expect(screen.queryByText("Not used yet")).not.toBeInTheDocument();
   });
 
   it("leaves the line out when it is not known", () => {
     show();
-    expect(
-      screen.queryByText(/Last used|Not used yet/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last used/)).not.toBeInTheDocument();
   });
 });
 
