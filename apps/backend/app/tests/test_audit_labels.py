@@ -32,6 +32,7 @@ from app.services.audit_labels import (
     display_value,
     entity_label,
     field_label,
+    redaction_policy_label,
     source_label,
 )
 from app.services.audit_registry import ACTION_CATALOG
@@ -126,6 +127,32 @@ def test_display_values_are_plain_words() -> None:
     assert show(None, "export", "{'status': 'ACTIVE', 'is_active': True, 'note': None}") == (
         "Status: Active; Active: Yes"
     )
+
+
+@pytest.mark.unit
+def test_print_batch_values_use_plain_labels() -> None:
+    stored = (
+        "{'format': 'PAPER_PDF', 'items': 1, 'placeholder_count': 1, "
+        "'placeholder_sources': ['PLACEHOLDER_FEMALE'], 'template_key': 'PERMANENT'}"
+    )
+    assert display_value("id_card_batch", "output_format", stored, ZONE, export=True) == (
+        "Format: Paper (PDF); Cards in batch: 1; Placeholder photos used: 1; "
+        "Placeholder photo: Female placeholder; Card template: Permanent card"
+    )
+    badgy = (
+        "{'format': 'BADGY_XLSX', "
+        "'placeholder_sources': ['PLACEHOLDER_MALE', 'PLACEHOLDER_NEUTRAL']}"
+    )
+    assert display_value("id_card_batch", "output_format", badgy, ZONE) == (
+        "Format: Badgy (Excel); Placeholder photo: Male placeholder, Neutral placeholder"
+    )
+
+
+@pytest.mark.unit
+def test_redaction_policies_have_plain_labels() -> None:
+    assert redaction_policy_label("default-v1") == "Standard"
+    assert redaction_policy_label("security-v2") == "Security"
+    assert redaction_policy_label("other-v3") == "other-v3"
 
 
 @pytest.mark.unit
@@ -272,6 +299,7 @@ def test_csv_says_the_same_words_as_the_screen(session: Session) -> None:
     assert data["Field"] == "Status"
     assert (data["Old value"], data["New value"]) == ("Printed", "Lost")
     assert data["Reason"] == "Card lost"
+    assert data["Redaction policy"] == "Standard"
     text = result.body.decode("utf-8")
     for code in ("DOMAIN_CHANGE", "id_card.", "PRINTED", "'"):
         assert code not in text.split("# Filters", 1)[1].split("\n", 1)[1], code

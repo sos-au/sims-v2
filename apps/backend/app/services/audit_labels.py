@@ -405,6 +405,13 @@ FIELD_LABELS: dict[str, str] = {
     "output_format": "Print format",
     "output_checksum": "File checksum",
     "checksum": "File checksum",
+    "items": "Cards in batch",
+    "template_key": "Card template",
+    "template_version": "Card template version",
+    "template_hash": "Card template checksum",
+    "placeholder_count": "Placeholder photos used",
+    "placeholder_sources": "Placeholder photo",
+    "skipped_missing_photo": "Cards skipped, no photo",
     "filter_digest": "Search checksum",
     "filter_scope": "Filters used",
     "key_id": "Key",
@@ -455,6 +462,13 @@ _UUID_RE = re.compile(
 def words_from_code(code: str) -> str:
     """Title-cased words from a dotted or snake_case code."""
     return " ".join(part.capitalize() for part in re.split(r"[._\s]+", code) if part)
+
+
+REDACTION_POLICY_LABELS = {"default-v1": "Standard", "security-v2": "Security"}
+
+
+def redaction_policy_label(code: str) -> str:
+    return REDACTION_POLICY_LABELS.get(code) or code
 
 
 def class_label(code: str) -> str:

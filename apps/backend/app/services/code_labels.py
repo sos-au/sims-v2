@@ -34,6 +34,13 @@ FIELD_VALUE_LABELS: dict[str, dict[str, str]] = {
         "COMPLETE_NO_DATE": "Complete, no date",
         "NONE": "No expiry date",
     },
+    "format": {"PAPER_PDF": "Paper (PDF)", "BADGY_XLSX": "Badgy (Excel)"},
+    "template_key": {"PERMANENT": "Permanent card", "TEMPORARY": "Temporary card"},
+    "placeholder_sources": {
+        "PLACEHOLDER_MALE": "Male placeholder",
+        "PLACEHOLDER_FEMALE": "Female placeholder",
+        "PLACEHOLDER_NEUTRAL": "Neutral placeholder",
+    },
     "transport_mode": {
         "OWN_CAR": "Own car",
         "PUBLIC": "Public transport",

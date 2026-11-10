@@ -40,6 +40,7 @@ from app.services.audit_labels import (
     entity_label,
     field_label,
     reason_text,
+    redaction_policy_label,
     source_label,
 )
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
@@ -804,7 +805,7 @@ def _csv_row(item: AuditLogRead, zone: ZoneInfo) -> list[object]:
         item.reason_display or "",
         item.correlation_id or "",
         item.subject_version if item.subject_version is not None else "",
-        item.redaction_policy,
+        redaction_policy_label(item.redaction_policy),
         item.centre_reference or "",
         item.actor_name or "",
         item.schema_version,
