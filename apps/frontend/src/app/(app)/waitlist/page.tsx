@@ -593,24 +593,29 @@ export default function WaitlistPage() {
                               {name}
                             </b>
                             <GenderTag g={w.gender} />
-                            {/* Wraps under a long cycle name rather than widening the table. */}
-                            {w.allocation && (
-                              <Badge
-                                kind="indigo"
-                                style={{
-                                  fontSize: 10.5,
-                                  paddingInline: 8,
-                                  whiteSpace: "normal",
-                                }}
-                              >
-                                <span
-                                  title={`${w.allocation.cycle_status} · ${w.allocation.cycle_name}`}
-                                >
-                                  Already in {w.allocation.cycle_name}
-                                </span>
-                              </Badge>
-                            )}
                           </div>
+                          {/* Its own line under the name, at the 13px floor; a
+                              long cycle name wraps instead of widening the table. */}
+                          {w.allocation && (
+                            <Badge
+                              kind="indigo"
+                              style={{
+                                maxWidth: "100%",
+                                margin: "3px 0 2px",
+                                padding: "2px 8px",
+                                borderRadius: 8,
+                                fontSize: 13,
+                                lineHeight: 1.3,
+                                whiteSpace: "normal",
+                              }}
+                            >
+                              <span
+                                title={`${w.allocation.cycle_status} · ${w.allocation.cycle_name}`}
+                              >
+                                Already in {w.allocation.cycle_name}
+                              </span>
+                            </Badge>
+                          )}
                           <div className="faint" style={{ fontSize: 11 }}>
                             {w.birth_year ? `${w.birth_year} · ` : ""}
                             {w.assigned_caller ?? "Unassigned"}

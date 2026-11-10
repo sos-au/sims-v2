@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WaitlistPage from "./page";
@@ -33,7 +33,17 @@ vi.mock("@/components/icon", () => ({
 
 vi.mock("@/components/primitives", () => ({
   Avatar: () => null,
-  Badge: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Badge: ({
+    children,
+    style,
+  }: {
+    children: ReactNode;
+    style?: CSSProperties;
+  }) => (
+    <span className="badge" style={style}>
+      {children}
+    </span>
+  ),
   Field: ({ children }: { children: ReactNode }) => <>{children}</>,
   GenderTag: () => null,
   fullName: (firstName: string, lastName: string) => `${firstName} ${lastName}`,
@@ -144,6 +154,23 @@ describe("Waitlist list", () => {
       "whitespace-nowrap",
     );
     expect(screen.queryByText("PUBLIC")).not.toBeInTheDocument();
+  });
+
+  it("shows the cycle badge under the name at the 13px floor", () => {
+    renderWaitlist({
+      ...waitlistEntry,
+      allocation: {
+        cycle_name: "Melbourne Satsang 2026",
+        cycle_status: "ACTIVE",
+      },
+    } as unknown as typeof waitlistEntry);
+
+    const badge = screen
+      .getByText("Already in Melbourne Satsang 2026")
+      .closest(".badge");
+    expect(badge).toHaveStyle({ fontSize: "13px", whiteSpace: "normal" });
+    expect(badge?.parentElement).toHaveTextContent(/^Aditi Shah/);
+    expect(badge?.previousElementSibling).toHaveTextContent("Aditi Shah");
   });
 
   it("says 1 result, not 1 results", () => {
