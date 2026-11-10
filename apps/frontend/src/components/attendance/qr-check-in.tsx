@@ -91,19 +91,27 @@ type Outcome =
       record: AttendanceRecord;
     }
   | { kind: "cancelled"; action: "checkin" | "checkout" }
-  | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
+  | {
+      kind: "error";
+      message: string;
+      retryable: boolean;
+      notFound?: boolean;
+      fromServer: boolean;
+    };
 
 // 404 and 410 are final answers: the server's sentence is shown as sent.
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
   const status = apiStatus(error);
   const notFound = status === 404 || status === 410;
+  const message = notFound
+    ? serverMessage(error, fallback)
+    : apiDetail(error, fallback);
   return {
     kind: "error",
-    message: notFound
-      ? serverMessage(error, fallback)
-      : apiDetail(error, fallback),
+    message,
     retryable: !notFound,
     notFound,
+    fromServer: message !== fallback,
   };
 }
 
@@ -632,12 +640,14 @@ function OutcomeCard({
             {title}
           </h1>
           <InlineFeedback variant="error" description={message} />
-          <p
-            className="qr-check-in-status-detail"
-            style={{ margin: "12px 0 0" }}
-          >
-            Please check with office
-          </p>
+          {!outcome.fromServer && (
+            <p
+              className="qr-check-in-status-detail"
+              style={{ margin: "12px 0 0" }}
+            >
+              Please check with office
+            </p>
+          )}
         </div>
       ) : (
         <div

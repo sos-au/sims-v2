@@ -290,6 +290,20 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
+  it("adds the generic office line only when the server sent no message", async () => {
+    const user = userEvent.setup({ delay: null });
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError(new Error("network"));
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(screen.getByText("Please check with office")).toBeVisible();
+  });
+
   it("maps a check-in 404 to the not-found terminal state", async () => {
     const user = userEvent.setup({ delay: null });
     resolveWith(previewFor());
@@ -318,7 +332,7 @@ describe("QrCheckIn", () => {
         "Check in cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
       ),
     ).toBeVisible();
-    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(screen.queryByText("Please check with office")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Scan next" }),
     ).not.toBeInTheDocument();
@@ -395,7 +409,7 @@ describe("QrCheckIn", () => {
         "Check out cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
       ),
     ).toBeVisible();
-    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(screen.queryByText("Please check with office")).toBeNull();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Retry" }),
