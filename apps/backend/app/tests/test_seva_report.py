@@ -216,8 +216,8 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     assert row["first_name"] == "Asha"
     assert row["last_name"] == "Worker"
     assert row["suburb"] == "Richmond"
-    assert row["category_name"].upper() == "PROPERTY"
-    assert row["area_name"].upper() == "KITCHEN"
+    assert row["category_name"] == "Property"
+    assert row["area_name"] == "Kitchen"
     assert row["team_name"] == "Dishwash"
     assert row["role"] == "RELIEF_SEVADAR"
     assert row["in_seva_since"] == "01 Mar 2020"
@@ -415,11 +415,13 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     assert "First Aid Expiry" in header
     data = rows[header_idx + 1]
     assert data[2].startswith("'") or not data[2].startswith("=")
+    assert (data[header.index("Category")], data[header.index("Seva Area")]) == (
+        "Property",
+        "Kitchen",
+    )
     assert "'=CMD" in text or data[header.index("First Aid")].startswith("'")
     assert centre.name in text
     assert event.name in text
-    assert "PROPERTY" in text
-    assert "KITCHEN" in text
     assert "Dishwash" in text
     for identifier in (centre.id, event.id, cat.id, area.id, leaf.id):
         assert identifier not in text

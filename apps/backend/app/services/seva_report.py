@@ -346,8 +346,8 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
     """Return category, area, team names and ids from leaf/parent/grand depths."""
     if r.leaf_depth == 2:
         return (
-            (r.grand_name or "").upper(),
-            (r.parent_name or "").upper(),
+            (r.grand_name or ""),
+            (r.parent_name or ""),
             r.leaf_name or "",
             r.grand_id,
             r.parent_id,
@@ -355,8 +355,8 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
         )
     if r.leaf_depth == 1:
         return (
-            (r.parent_name or "").upper(),
-            (r.leaf_name or "").upper(),
+            (r.parent_name or ""),
+            (r.leaf_name or ""),
             r.leaf_name or "",
             r.parent_id,
             r.leaf_id,
@@ -364,8 +364,8 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
         )
     # depth 0 category leaf assignment (unusual)
     return (
-        (r.leaf_name or "").upper(),
-        (r.leaf_name or "").upper(),
+        (r.leaf_name or ""),
+        (r.leaf_name or ""),
         r.leaf_name or "",
         r.leaf_id,
         None,
