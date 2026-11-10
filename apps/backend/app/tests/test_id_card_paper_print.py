@@ -62,6 +62,8 @@ from app.services.qr_payload import check_in_url
 from app.storage import get_storage
 from app.tests.card_helpers import give_card
 from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.test_card_qr_reset import _reset
+from app.tests.test_card_qr_reset import _setup as _reset_setup
 
 _V1_IDS = itertools.count(9001)
 API = "/api/v1/id-cards"
@@ -771,84 +773,131 @@ def test_centre_scoped_write_permission_cannot_cross_centres(
     assert response.status_code == 403, response.text
 
 
-def test_id_card_qr_image_uses_batch_snapshot_and_audits(
+def _expected_qr_png(tmp_path, token: str) -> bytes:
+    path = tmp_path / f"expected-{token[:8]}.png"
+    _generate_qr_image(check_in_url(token), path)
+    return path.read_bytes()
+
+
+def _sevadar_with_own_code(
+    session: Session, centre_id: str, user_id: str, name: str
+) -> tuple[Sevadar, IdCard]:
+    sevadar = _make_sevadar_with_photo(session, centre_id, name, with_card=False)
+    issue_qr_credential(session, sevadar_id=sevadar.id, centre_id=centre_id, actor_id=user_id)
+    session.commit()
+    return sevadar, give_card(session, sevadar, centre_id)
+
+
+def _qr_audits(session: Session, card_id: str) -> list[AuditLog]:
+    return list(
+        session.exec(
+            select(AuditLog).where(
+                AuditLog.action == "id_card.qr_image.read", AuditLog.entity_id == card_id
+            )
+        ).all()
+    )
+
+
+def test_id_card_qr_image_shows_the_own_code_before_and_after_print(
     authz_client, session: Session, tmp_path
 ) -> None:
     centre = _make_centre(session, "QRIMG")
     user = _make_user(session, "qr-image-admin")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sevadar = _make_sevadar_with_photo(session, centre.id, "QrImage")
+    sevadar, card = _sevadar_with_own_code(session, centre.id, user.id, "QrImage")
+    credential = session.get(QrCredential, card.qr_credential_id)
+    assert credential is not None
+    expected = _expected_qr_png(tmp_path, credential.id_qr_code)
+
+    before = authz_client.get(f"{API}/{card.id}/qr-image")
+
+    assert before.status_code == 200, before.text
+    assert before.headers["content-type"].startswith("image/png")
+    assert before.headers["cache-control"] == "no-store"
+    assert before.content == expected
+    with Image.open(BytesIO(before.content)) as image:
+        assert image.mode == "RGB"
+    assert len(_qr_audits(session, card.id)) == 1
 
     rendered = authz_client.post(
-        f"{API}/paper-print",
-        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+        f"{API}/paper-print", json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]}
     )
     assert rendered.status_code == 200, rendered.text
-    batch = session.exec(
-        select(IdCardBatch).where(
-            IdCardBatch.batch_number == rendered.headers["x-id-card-batch-number"]
-        )
+    after = authz_client.get(f"{API}/{card.id}/qr-image")
+
+    assert after.status_code == 200, after.text
+    assert after.content == expected
+    audits = _qr_audits(session, card.id)
+    assert len(audits) == 2
+    assert all(credential.id_qr_code not in (a.old_value, a.new_value) for a in audits)
+
+
+def test_id_card_qr_image_shows_the_new_code_after_a_qr_reset(
+    authz_client, session: Session, tmp_path
+) -> None:
+    _, sevadar, old_card, old_credential = _reset_setup(authz_client, session, "QRRST")
+    old_png = authz_client.get(f"{API}/{old_card.id}/qr-image")
+    assert old_png.status_code == 200, old_png.text
+    assert old_png.content == _expected_qr_png(tmp_path, old_credential.id_qr_code)
+
+    assert _reset(authz_client, sevadar).status_code == 200
+    session.expire_all()
+    new_card = session.exec(
+        select(IdCard).where(IdCard.sevadar_id == sevadar.id, IdCard.id != old_card.id)
     ).one()
-    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
-    item = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)).one()
-    expected_payload = check_in_url(item.qr_token_ciphertext or "")
-    expected_path = tmp_path / "expected-qr.png"
-    _generate_qr_image(expected_payload, expected_path)
+    new_credential = session.get(QrCredential, new_card.qr_credential_id)
+    assert new_credential is not None
+    assert new_credential.id_qr_code != old_credential.id_qr_code
+
+    response = authz_client.get(f"{API}/{new_card.id}/qr-image")
+
+    assert response.status_code == 200, response.text
+    assert response.content == _expected_qr_png(tmp_path, new_credential.id_qr_code)
+    assert len(_qr_audits(session, new_card.id)) == 1
+
+
+def test_id_card_qr_image_needs_read_at_the_card_centre(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "QRDENY")
+    owner = _make_user(session, "qr-image-owner")
+    _assign(session, owner, centre.id)
+    authz_client.set_user(owner)
+    _, card = _sevadar_with_own_code(session, centre.id, owner.id, "QrDeny")
+    other = _make_centre(session, "QRDENX")
+    user = _make_user(session, "qr-image-outsider")
+    _assign(session, user, other.id)
+    authz_client.set_user(user)
 
     response = authz_client.get(f"{API}/{card.id}/qr-image")
 
-    assert response.status_code == 200, response.text
-    assert response.headers["content-type"].startswith("image/png")
-    assert response.headers["cache-control"] == "no-store"
-    assert response.content == expected_path.read_bytes()
-    with Image.open(BytesIO(response.content)) as image:
-        assert image.mode == "RGB"
-    audits = session.exec(
-        select(AuditLog).where(
-            AuditLog.action == "id_card.qr_image.read",
-            AuditLog.entity_id == card.id,
-        )
-    ).all()
-    assert len(audits) == 1
-    assert item.qr_token_ciphertext not in (audits[0].old_value, audits[0].new_value)
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == (
+        "Show QR code cannot be completed because your role does not allow you to see "
+        f"ID cards at {centre.name}. Ask your administrator for access, then try again."
+    )
+    assert _qr_audits(session, card.id) == []
 
 
-def test_id_card_qr_image_reports_missing_and_legacy_snapshots(
-    authz_client, session: Session
-) -> None:
-    centre = _make_centre(session, "QRERR")
-    user = _make_user(session, "qr-image-errors")
+def test_id_card_qr_image_reports_a_card_without_a_code(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "QRNONE")
+    user = _make_user(session, "qr-image-none")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sevadar = _make_sevadar_with_photo(session, centre.id, "QrErrors", with_card=False)
-    issue_qr_credential(
-        session,
-        sevadar_id=sevadar.id,
-        centre_id=centre.id,
-        actor_id=user.id,
-    )
-    session.commit()
+    sevadar = _make_sevadar_with_photo(session, centre.id, "QrNone", with_card=False)
     card = give_card(session, sevadar, centre.id)
-    card_id = card.id
-
-    missing = authz_client.get(f"{API}/{card_id}/qr-image")
-    assert missing.status_code == 404
-    who = f"QrErrors Print's card (card {sevadar.card_id})"
-    assert missing.json()["detail"] == (
-        f"Show QR code cannot be completed because no QR code has been printed for {who}. "
-        "Print the card first, then try again."
-    )
-
-    credential = session.get(QrCredential, card.qr_credential_id)
-    assert credential is not None
-    credential.kind = QrCredentialKind.LEGACY
-    session.add(credential)
+    card.qr_credential_id = None
+    session.add(card)
     session.commit()
 
-    legacy = authz_client.get(f"{API}/{card_id}/qr-image")
-    assert legacy.status_code == 404
-    assert legacy.json()["detail"] == missing.json()["detail"]
+    response = authz_client.get(f"{API}/{card.id}/qr-image")
+
+    assert response.status_code == 404, response.text
+    who = f"QrNone Print's card (card {sevadar.card_id})"
+    assert response.json()["detail"] == (
+        f"Show QR code cannot be completed because {who} has no QR code yet. "
+        "Ask the system administrator to check this sevadar's card."
+    )
+    assert _qr_audits(session, card.id) == []
 
 
 def test_id_card_qr_image_shows_a_printed_v1_code(authz_client, session: Session, tmp_path) -> None:

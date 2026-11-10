@@ -9,7 +9,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
@@ -19,14 +18,13 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
     require_permission,
 )
+from app.models.centre import Centre
 from app.models.id_card import (
     CardBulkCommentRequest,
     CardCommentRequest,
     CardHistoryRead,
     CardLifecycleRequest,
     IdCard,
-    IdCardBatch,
-    IdCardBatchItem,
     IdCardBulkTransition,
     IdCardBulkTransitionResponse,
     IdCardDetail,
@@ -36,6 +34,7 @@ from app.models.id_card import (
     IdCardTransition,
     PaperPrintRequest,
 )
+from app.models.qr_credential import QrCredential
 from app.services import (
     audit_service,
     card_comments,
@@ -349,17 +348,39 @@ def get_card(
     return detail
 
 
+def _require_qr_image_access(db: SessionDep, access: CurrentAccess, centre_id: str) -> None:
+    if access.can_access_centre(centre_id) and "id_cards.read" in access.permissions_for(centre_id):
+        return
+    centre = db.get(Centre, centre_id)
+    where = centre.name if centre else "this centre"
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=refusal(
+            "Show QR code",
+            f"your role does not allow you to see ID cards at {where}",
+            "Ask your administrator for access, then try again.",
+        ),
+    )
+
+
 @router.get(
     "/{card_id}/qr-image",
     response_class=Response,
+    summary="Show the card's own QR code image",
+    description=(
+        "Returns the QR code image of the card's current QR code, whether or not the card "
+        "has been printed. Needs `id_cards.read` at the card's centre. Every call writes an "
+        "`id_card.qr_image.read` audit row. The response is never cached. Returns 404 when "
+        "the card has no QR code."
+    ),
     responses={
         200: {
             "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
-            "description": "Printed QR snapshot image",
+            "description": "QR code image of the card's current QR code",
         },
-        404: {"description": "Card or printed QR snapshot not found"},
+        403: {"description": "The role cannot see ID cards at the card's centre"},
+        404: {"description": "Card not found, or the card has no QR code"},
     },
-    dependencies=[Depends(require_permission("id_cards.read"))],
 )
 def get_card_qr_image(
     *,
@@ -369,31 +390,19 @@ def get_card_qr_image(
     card_id: str,
 ) -> Response:
     detail = id_card_service.get_id_card_detail(db, card_id)
-    allowed_centre_ids_for_permission(access, "id_cards.read", detail.centre_id)
+    _require_qr_image_access(db, access, detail.centre_id)
     subject = CardSubject(detail.sevadar_first_name, detail.sevadar_last_name, detail.card_id)
-    item = db.exec(
-        select(IdCardBatchItem)
-        .join(IdCardBatch, IdCardBatch.id == IdCardBatchItem.batch_id)
-        .where(
-            IdCardBatchItem.card_id == detail.id,
-            IdCardBatch.centre_id == detail.centre_id,
-        )
-        .order_by(
-            IdCardBatch.created_at.desc(),
-            IdCardBatchItem.created_at.desc(),
-            IdCardBatchItem.print_order.desc(),
-        )
-    ).first()
-    if item is None or not item.qr_token_ciphertext:
+    credential = db.get(QrCredential, detail.qr_credential_id) if detail.qr_credential_id else None
+    if credential is None or not credential.id_qr_code:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=refusal(
                 "Show QR code",
-                f"no QR code has been printed for {subject.card}",
-                "Print the card first, then try again.",
+                f"{subject.card} has no QR code yet",
+                "Ask the system administrator to check this sevadar's card.",
             ),
         )
-    payload = id_card_paper_print.qr_payload_from_snapshot(item.qr_token_ciphertext)
+    payload = id_card_paper_print.qr_payload_from_snapshot(credential.id_qr_code)
     with TemporaryDirectory() as directory:
         path = Path(directory) / "qr.png"
         _generate_qr_image(payload, path)

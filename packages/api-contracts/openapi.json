@@ -23905,6 +23905,7 @@
     },
     "/api/v1/id-cards/{card_id}/qr-image": {
       "get": {
+        "description": "Returns the QR code image of the card's current QR code, whether or not the card has been printed. Needs `id_cards.read` at the card's centre. Every call writes an `id_card.qr_image.read` audit row. The response is never cached. Returns 404 when the card has no QR code.",
         "operationId": "get_card_qr_image_api_v1_id_cards__card_id__qr_image_get",
         "parameters": [
           {
@@ -23927,10 +23928,13 @@
                 }
               }
             },
-            "description": "Printed QR snapshot image"
+            "description": "QR code image of the card's current QR code"
+          },
+          "403": {
+            "description": "The role cannot see ID cards at the card's centre"
           },
           "404": {
-            "description": "Card or printed QR snapshot not found"
+            "description": "Card not found, or the card has no QR code"
           },
           "422": {
             "content": {
@@ -23943,7 +23947,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Card Qr Image",
+        "summary": "Show the card's own QR code image",
         "tags": [
           "id-cards"
         ]

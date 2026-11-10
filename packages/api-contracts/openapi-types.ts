@@ -1139,7 +1139,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Card Qr Image */
+        /**
+         * Show the card's own QR code image
+         * @description Returns the QR code image of the card's current QR code, whether or not the card has been printed. Needs `id_cards.read` at the card's centre. Every call writes an `id_card.qr_image.read` audit row. The response is never cached. Returns 404 when the card has no QR code.
+         */
         get: operations["get_card_qr_image_api_v1_id_cards__card_id__qr_image_get"];
         put?: never;
         post?: never;
@@ -11976,7 +11979,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Printed QR snapshot image */
+            /** @description QR code image of the card's current QR code */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11985,7 +11988,14 @@ export interface operations {
                     "image/png": string;
                 };
             };
-            /** @description Card or printed QR snapshot not found */
+            /** @description The role cannot see ID cards at the card's centre */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Card not found, or the card has no QR code */
             404: {
                 headers: {
                     [name: string]: unknown;
