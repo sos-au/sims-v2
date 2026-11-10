@@ -150,6 +150,7 @@ def validate_source(repo_root: Path, source_sha: str) -> None:
             "--",
             "apps/backend",
             "apps/frontend",
+            "apps/kiosk",
             "packaging",
             "packages",
             "scripts",
@@ -455,7 +456,9 @@ def validate_package_layout(package_dir: Path, target: str, include_docs: bool) 
     expected = {
         "backend",
         "frontend",
+        "kiosk",
         "node",
+        "Readme.txt",
         start_name,
         stop_name,
         "release-metadata.json",
@@ -473,6 +476,9 @@ def validate_package_layout(package_dir: Path, target: str, include_docs: bool) 
         package_dir / "backend" / "sims-config.env",
         package_dir / "frontend" / "server.js",
         package_dir / "frontend" / "log-wrapper.js",
+        package_dir / "kiosk" / "config.py",
+        package_dir / "kiosk" / "scanner.py",
+        package_dir / "Readme.txt",
         package_dir / "node" / ("node.exe" if TARGETS[target]["os"] == "windows" else "bin/node"),
         package_dir / start_name,
         package_dir / stop_name,
@@ -1101,6 +1107,8 @@ def build(args: argparse.Namespace) -> Path | None:
     )
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
     write_frontend_log_wrapper(package_dir)
+    copy_tree(repo_root / "apps/kiosk", package_dir / "kiosk")
+    shutil.copyfile(repo_root / "packaging/desktop/Readme.txt", package_dir / "Readme.txt")
     extract_node(download_node(args.target, args.node_cache), args.target, package_dir / "node")
     write_package_metadata(
         package_dir,
@@ -1114,6 +1122,8 @@ def build(args: argparse.Namespace) -> Path | None:
     write_state_config_template(package_dir)
     if getattr(args, "include_docs", False):
         copy_tree(repo_root / "packaging/desktop", package_dir / "docs")
+        # Readme.txt already sits at the package root for operators.
+        (package_dir / "docs" / "Readme.txt").unlink()
     validate_package_layout(package_dir, args.target, getattr(args, "include_docs", False))
     if args.stage_only:
         return None

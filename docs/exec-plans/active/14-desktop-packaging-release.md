@@ -32,6 +32,9 @@ Implementation baseline now present:
 - Deterministic archive, SBOM, checksum and provenance manifest generation.
 - Release manifest verification and byte-preserving RC promotion checks.
 - Unsigned internal development workflow and signed RC workflow hooks.
+- Package root carries `kiosk/` (copy of `apps/kiosk`) and `Readme.txt` (copy of
+  `packaging/desktop/Readme.txt`) beside `backend/` and `frontend/`; build layout
+  check and release manifest verification require both.
 
 ## Discoveries
 
