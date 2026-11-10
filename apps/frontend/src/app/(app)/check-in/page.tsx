@@ -13,16 +13,7 @@ export default async function CheckInPage({
   const from = Array.isArray(params.from) ? params.from[0] : params.from;
   const kioskMode = from === "kiosk";
   return (
-    <div
-      className="qr-check-in-route fade-in"
-      style={{
-        height: "100dvh",
-        padding: "12px 16px",
-        display: "flex",
-        flexDirection: "column",
-        minHeight: 0,
-      }}
-    >
+    <div className="page qr-check-in-route fade-in">
       <QrCheckIn initialToken={token} kioskMode={kioskMode} />
     </div>
   );
