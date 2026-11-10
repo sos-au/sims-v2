@@ -174,8 +174,8 @@ means the previous Django system.
        Other) go into the audit row through `redact_reason`. QR codes may appear in
        audit values, but no code adds them.
      - The browser never receives a raw QR code: create, registration and reset
-       return only the code's record ID. The entry page shows the printed QR image
-       from the print batch, including for a SIMS v1 card.
+       return only the code's record ID. The profile ID section shows the QR image
+       only after "Show QR code", including for a SIMS v1 card (ruling 28).
 
 ### Dates and times
 
@@ -226,6 +226,30 @@ means the previous Django system.
     the sevadar, with the internal ID and sevadar number, and holds no QR code.
 27. Every sevadar with a `card_id` and no card row gets a Not printed card row. A
     never-printed card does not block or complicate person deletion.
+
+### Card screens, comments and exports
+
+28. The profile ID section is the single place for a card. It shows the card front
+    and back as the PDF prints them, a coloured status tag, a greyed card when the
+    card is not in use, the QR code covered until "Show QR code", Last used, Collected
+    by, comments and the single-card steps (Mark printed, Given to sevadar, Revoke
+    card). The separate card page is removed, with no redirect. Rows on ID Cards open
+    the profile ID section. The browser reads the QR image under the same permission
+    and audit rule as before.
+29. Comments go on cards, one at a time from the profile ID section or for many from
+    the ID Cards selection bar. There is one comment column, `id_card.comments`
+    (up to 2000 characters), and the SIMS v1 import writes into it. Each comment adds
+    a COMMENT event and shows in the card history.
+30. The ID card CSV export is removed (owner, 2026-11-09). The ID Cards screen and
+    the profile ID section cover the need.
+31. With no status filter, the ID Cards list shows one row per Active sevadar: the
+    live card, or the newest card when none is live. Choosing statuses shows every
+    matching record.
+32. Reinstate and "Issue new card" need an Active sevadar. This is also the reason
+    shown when either button is greyed.
+33. The activity log shows plain labels for actions, entities, sources, fields and
+    values, local times, and a reference such as the card ID or the sevadar's name.
+    Free text stays as stored. Every CSV export uses the same plain words.
 
 ### Non-goals
 
@@ -337,3 +361,4 @@ without them, because it falls back to calculating the card ID.
 | 2026-11-09 | Records the owner's later decisions as shipped: the message standard, greyed buttons with the server's reason, the card rules for reinstate and new card, restored bulk actions, typed reasons in audit rows and the narrowed personal-data rule, the database centre time zone and written-month dates on every screen and export, readable export header lines, the automatic reprint reason after a reset or new card, revoke only from a current status, no raw QR code in the browser, and the atomic 0141 migration. | Owner rulings 32-56 on 2026-11-08 and 2026-11-09; final review fix wave. |
 | 2026-11-09 | The app-wide date and time display rule moved to the Decision 013 amendment of 2026-11-09; ruling 21d points to it. The downgrade maps new card statuses and event types to the nearest older values. | Owner ruling 58; final re-review. |
 | 2026-11-09 | Owner added card comments for one card or many (the one `id_card.comments` column, a COMMENT event for each, audit action `id_card.comment`) and removed the ID card CSV export (EXP-06, the `id_cards.export` permission and its audit actions; migration 0141 deletes the permission). | Owner decisions on 2026-11-09. |
+| 2026-11-10 | Records the finished card screens: the profile ID section is the single card place and the card page is gone (ruling 28); comments on cards (ruling 29); one row per Active sevadar on the ID Cards list (ruling 31); the print and status actions in two groups; plain labels in the activity log and in every CSV export (ruling 33). Date and time display stays with Decision 013 (ruling 21d). | Owner rulings 60-75 on 2026-11-09 and 2026-11-10. |

@@ -67,8 +67,44 @@ Each line gives the task, its outcome and its commits on `feat/canonical-card-id
 - [x] Task 22: card comments for one card or many (owner, 2026-11-09).
 - [x] Task 23: ID card CSV export removed (owner, 2026-11-09); migration 0141 deletes
   the `id_cards.export` permission.
+- [x] Task 19: the ID Cards list shows one row per Active sevadar by default (the live
+  card, or the newest card when none is live); choosing statuses lists every matching
+  record for a deep dive. The selection bar has two groups: Print (Print as PDF, Print
+  for Badgy) and Change status (Mark printed, Given to sevadar, Revoke card). Handover
+  reads "Given to sevadar" and needs no reason in bulk (`a589c031..32957c17`).
+- [x] Task 20: the activity log shows plain labels for actions, entities, sources,
+  fields and values, local times, and a reference (card ID, sevadar name and
+  reference) instead of "Reference unavailable"; the source API reads "SIMS app";
+  free text stays as stored (`32957c17..b0e2a1dd`).
+- [x] Task 21: the profile ID section is the single place for a card. It shows the
+  card front and back from the PDF layout, a coloured status tag, a greyed card when
+  not in use, the QR code covered until "Show QR code", Last used, Collected by,
+  comments and the single-card steps (Mark printed, Given to sevadar, Revoke card).
+  The separate card page is removed, with no redirect. Server-written reasons and step
+  rules replace text that was copied into the frontend (`b0e2a1dd..6fc6cd3e`).
+- [x] Tasks 22 and 23: card comments for one card or many; ID card CSV export removed
+  (`6fc6cd3e..8d0ae63a`). Fix round: bulk 404 says nothing changed, comments of 2000
+  characters are stored, success text needs no name, and the grant-loss note is in
+  Recovery.
+- [x] Final gate 2 (QA, 8d0ae63a): backend 1963 passed, contract and docs checks,
+  frontend lint, format, typecheck, tests and build, Docker build and harness 24 of 24
+  passed. The old ID card CSV route returns 404 or 405.
+- [x] Export fix (`400e4941`): every CSV export uses plain words. Code values go
+  through one shared label function. Header lines read "# Classification", "# Rows in
+  file" and "# Total rows". Headings carry no underscores, and the Filters line has no
+  duplicates. The attendance register shows the card ID linked to the scanned code, or
+  "Manual entry".
+- [x] Task 24: card view and action layout polish (`400e4941..86074889`). The card
+  view is about half its first size, with rounded corners and a shadow. "Show QR code"
+  sits inside the QR box and a transition replaces the cover with the code. A shown
+  code is never covered. Profile card actions sit on one aligned grid. Also fixed: the
+  waitlist table at 1440 px, the revoked flag in red, check-in refusal spacing, the
+  phone table scroll cue, the card ID in Card details, 13 px controls, "Last used: not
+  yet", and the open tab kept in view on phones. A finish review found six must-fix
+  items; all are fixed.
 - [ ] Full delivery gate (Docker build, browser harness, npm audit), push and pull
-  request.
+  request. Repeat the backend suite with `-n auto` first: one run showed a flaky legacy
+  mapping test that did not repeat in three runs.
 
 Tick a checkpoint only when its evidence exists.
 
@@ -86,6 +122,8 @@ Tick a checkpoint only when its evidence exists.
 | 2026-11-09 | Written-month dates and the database centre's time zone on every screen and export; readable `# Generated` and `# Filters` export lines; machine data stays ISO/UTC. | Owner rulings 49-53. | Tasks 16b-16d; the full rule is the Decision 013 amendment of 2026-11-09 (owner ruling 58); Decision 040 ruling 21d points to it. |
 | 2026-11-09 | Bulk "Given to sevadar" and bulk "Revoke card" stay on the ID Cards screen. | Owner ruling 54: they were removed by mistake. | Restored in Task 16. |
 | 2026-11-09 | One final fix wave fixes every review finding. | Owner ruling 55. | Fix commits after `4c819e64`. |
+| 2026-11-09 | The profile ID section is the single card place; the card page and the ID card CSV export are removed; comments work on one card or many. | Owner rulings 68-71. | Tasks 21-23; Decision 040 rulings 28-30. |
+| 2026-11-09 | The ID Cards list shows one row per Active sevadar by default; the activity log and every export use plain words. | Owner rulings 62-65 and 73. | Tasks 19-20 and the export fix; Decision 040 rulings 31 and 33. |
 | 2026-11-09 | The first print of a card made by a QR reset or "Issue new card" records the reason from that event and does not ask. | Owner ruling 56. | `auto_reprint_reason` on card rows; Decision 040 ruling 13. |
 
 ## Non-goals
@@ -125,7 +163,7 @@ Decision 027 request workflow; kiosk hardware; removing the legacy migration scr
   repository root. Expected: `PASS: documentation validated at docs`.
 - Frontend, in `apps/frontend`: `npm run lint`, `npm run format`,
   `npm run typecheck` and the touched component tests.
-- Browser: ID Cards screen, profile ID and QR section and register entry page, through
+- Browser: ID Cards screen, profile ID and QR section (card view, comments and single-card steps), through
   the browser harness.
 
 ## Recovery
@@ -166,5 +204,13 @@ npm audit, push and pull request) is still open.
 - Residual risk: group A sevadars have no card ID until the Melbourne local fix;
   centre moves are out of scope; Alembic records the version just after 0141 commits,
   the same short window as other autocommit-block migrations.
-- Follow-up: the app-wide message PR (shared "Requires permission" text), removal of
-  `migrate_legacy.py` and `migrate_attendance.py`, and hosted guests.
+- Follow-up (own PRs after this one):
+  - Fold `id_card_batch` and `id_card_batch_item` into `id_card_event` as Downloaded
+    records. This is the next PR. The owner approved it.
+  - Fix `GET /sevadars/{id}/attendance/today`, which returns 422 on profile loads. QA
+    found it. This branch did not cause it; the route last changed on 2026-09-11.
+  - Capitalise names on entry forms.
+  - Check the 13 px typography floor across the app. The waitlist caller line is 11 px.
+  - The app-wide messages PR (shared "Requires permission" text).
+  - Remove `migrate_legacy.py` and `migrate_attendance.py`.
+  - Hosted guests.

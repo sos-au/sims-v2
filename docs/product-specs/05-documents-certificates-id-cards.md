@@ -101,6 +101,19 @@ Decision 040 differs from older text in this spec, Decision 040 governs.
   or reprint, same or new code, and a required reason for a reprint. Only Active
   sevadars can be printed. The ID Cards screen has a multi-choice card-status filter
   with no default and selection across pages. `/id-cards/print` is removed.
+- ID Cards screen: with no status filter it shows one row per Active sevadar, with
+  the live card or, if none, the newest card. Choosing statuses shows every matching
+  record. The selection bar has two groups: Print ("Print as PDF", "Print for
+  Badgy") and Change status ("Mark printed", "Given to sevadar", "Revoke card"),
+  then "Clear selection". A row opens the profile ID section. There is no separate
+  card page and no ID card CSV export.
+- Profile ID section: the single place for a card. It shows the card front and back as
+  the PDF prints them, a coloured status tag, a greyed card when not in use, the QR
+  code covered until "Show QR code", Last used, Collected by, comments and the
+  single-card steps. "Add comment" works for one card here and for many cards on the
+  ID Cards screen. One comment column holds them, including SIMS v1 comments.
+- Activity log and exports: the activity log shows plain labels, local times and a
+  reference (card ID or sevadar name). Every CSV export uses plain words, not codes.
 - The first print of a card made by a QR reset or "Issue new card" counts as a
   reprint, but SIMS records the reset or new-card reason itself and does not ask.
 - QR reset needs a reason (Card damaged and returned, Card lost, or Other with text).
