@@ -34,6 +34,15 @@ const inputStyle: React.CSSProperties = {
 const PAGE_SIZE = 50;
 const MAX_AUDIT_OFFSET = 100_000;
 
+function clampedCell(value: string | null | undefined) {
+  const text = displayCell(value);
+  return (
+    <span className="activity-log-cell" title={text}>
+      {text}
+    </span>
+  );
+}
+
 export default function ActivityLogPage() {
   const search = useSearchParams();
   // A record's "History" / "Audit trail" link lands here with
@@ -377,24 +386,24 @@ function ActivityLogView() {
         </div>
       </div>
 
-      {/* Eleven columns need about 1500px to read on one or two lines each; on
-          a narrower screen the table scrolls inside its card. */}
+      {/* Eleven columns fit a 1440px screen; on a narrower one the table
+          scrolls inside its card (see .activity-log-tbl). */}
       <div className="card" style={{ overflow: "hidden" }}>
         <ScrollCue>
-          <table className="tbl" style={{ minWidth: 1500 }}>
+          <table className="tbl activity-log-tbl">
             <thead>
               <tr>
-                <th style={{ whiteSpace: "nowrap", minWidth: 170 }}>When</th>
-                <th style={{ minWidth: 170 }}>Record</th>
-                <th style={{ minWidth: 190 }}>Action</th>
-                <th style={{ minWidth: 140 }}>Kind</th>
-                <th style={{ minWidth: 100 }}>Source</th>
-                <th style={{ minWidth: 120 }}>Field</th>
-                <th style={{ minWidth: 150 }}>Old</th>
-                <th style={{ minWidth: 170 }}>New</th>
-                <th style={{ minWidth: 150 }}>Reason</th>
-                <th style={{ minWidth: 130 }}>Reference code</th>
-                <th style={{ minWidth: 120 }}>By</th>
+                <th style={{ whiteSpace: "nowrap", minWidth: 150 }}>When</th>
+                <th>Record</th>
+                <th>Action</th>
+                <th>Kind</th>
+                <th>Source</th>
+                <th>Field</th>
+                <th>Old</th>
+                <th>New</th>
+                <th>Reason</th>
+                <th>Reference code</th>
+                <th>By</th>
               </tr>
             </thead>
             <tbody>
@@ -427,9 +436,9 @@ function ActivityLogView() {
                   <td className="faint">{displayCell(it.class_label)}</td>
                   <td className="faint">{displayCell(it.source_label)}</td>
                   <td>{displayCell(it.field_label)}</td>
-                  <td className="faint">{displayCell(it.old_display)}</td>
-                  <td>{displayCell(it.new_display)}</td>
-                  <td className="faint">{displayCell(it.reason_display)}</td>
+                  <td className="faint">{clampedCell(it.old_display)}</td>
+                  <td>{clampedCell(it.new_display)}</td>
+                  <td className="faint">{clampedCell(it.reason_display)}</td>
                   <td className="faint">
                     {displayCorrelation(it.correlation_id)}
                   </td>

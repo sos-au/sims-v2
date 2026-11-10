@@ -112,9 +112,7 @@ describe("ActivityLogPage", () => {
     const { container } = render(<ActivityLogPage />);
     const table = container.querySelector("table")!;
     expect(table.closest(".scroll-cue__viewport")).not.toBeNull();
-    expect(Number.parseInt(table.style.minWidth, 10)).toBeGreaterThanOrEqual(
-      1400,
-    );
+    expect(table.classList.contains("activity-log-tbl")).toBe(true);
   });
 
   it("labels the filters and keeps their values as codes", () => {

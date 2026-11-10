@@ -5244,3 +5244,54 @@ h2.sec,
 .tbl.waitlist-tbl tbody td {
   padding-inline: 12px;
 }
+
+/* Activity log: eleven columns fit a desktop card; below that the table keeps a
+   width where each column reads in one or two lines and scrolls (ScrollCue). */
+.activity-log-tbl {
+  min-width: 1040px;
+}
+.activity-log-tbl thead th,
+.activity-log-tbl tbody td {
+  padding-inline: 9px;
+}
+.activity-log-tbl th:nth-child(2) {
+  min-width: 115px;
+}
+.activity-log-tbl th:nth-child(3) {
+  min-width: 120px;
+}
+.activity-log-tbl th:nth-child(4) {
+  min-width: 88px;
+}
+.activity-log-tbl th:nth-child(6) {
+  min-width: 72px;
+}
+.activity-log-cell {
+  max-width: 160px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+@media (max-width: 1000px) {
+  .activity-log-tbl {
+    min-width: 1500px;
+  }
+  .activity-log-tbl th:nth-child(2) {
+    min-width: 170px;
+  }
+  .activity-log-tbl th:nth-child(3) {
+    min-width: 190px;
+  }
+  .activity-log-tbl th:nth-child(4) {
+    min-width: 140px;
+  }
+  .activity-log-tbl th:nth-child(7),
+  .activity-log-tbl th:nth-child(9) {
+    min-width: 150px;
+  }
+  .activity-log-tbl th:nth-child(8) {
+    min-width: 170px;
+  }
+}
