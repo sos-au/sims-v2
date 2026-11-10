@@ -3143,7 +3143,7 @@ h2.sec,
   place-content: center;
   justify-items: center;
   gap: max(2px, calc(var(--mm) * 0.9));
-  padding: 3px;
+  padding: 5px;
   clip-path: inset(0 round calc(var(--mm) * 0.8));
   color: var(--field-teal-dark);
   font-size: clamp(13px, calc(var(--mm) * 3.2), 14px);
@@ -3162,9 +3162,16 @@ h2.sec,
   width: clamp(15px, calc(var(--mm) * 5.2), 22px);
   height: clamp(15px, calc(var(--mm) * 5.2), 22px);
 }
-/* The small box takes the short words; a large face (a phone) all of them. */
+/* The small box takes the short words; a large face (a phone) all of them.
+   Not printed is two centred lines with no icon in the small box. */
 .id-card-face__qr-label--long {
   display: none;
+}
+.id-card-face__qr[data-state="unprinted"] svg {
+  display: none;
+}
+.id-card-face__qr[data-state="unprinted"] .id-card-face__qr-label {
+  line-height: 1.2;
 }
 @container (min-width: 300px) {
   .id-card-face__qr-label--short {
@@ -3172,6 +3179,12 @@ h2.sec,
   }
   .id-card-face__qr-label--long {
     display: inline;
+  }
+  .id-card-face__qr[data-state="unprinted"] svg {
+    display: block;
+  }
+  .id-card-face__qr-label {
+    white-space: nowrap;
   }
 }
 .id-card-face__qr[data-state="locked"] .id-card-face__qr-cover,

@@ -155,8 +155,9 @@ const LABELS: Record<CoverState, { short: string; long: string }> = {
   locked: { short: "Hidden", long: "QR code hidden" },
   unprinted: { short: "Not printed", long: "Not printed" },
   covered: { short: "Show", long: "Show QR code" },
-  loading: { short: "Loading", long: "Loading QR code" },
-  error: { short: "Try again", long: "Try again" },
+  // "Loading QR code" fills a phone box edge to edge; the button name says it.
+  loading: { short: "Loading", long: "Loading" },
+  error: { short: "Retry", long: "Try again" },
 };
 
 const BUTTON_NAME: Record<Exclude<QrState, "locked" | "unprinted">, string> = {

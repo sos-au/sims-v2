@@ -387,6 +387,8 @@ describe("IdCardView QR code", () => {
     });
     await user.click(boxButton());
     expect(qrBox()).toHaveAttribute("data-state", "error");
+    // The small box says Retry; a large face (a phone) says Try again.
+    expect(qrBox()).toHaveTextContent("Retry");
     expect(qrBox()).toHaveTextContent("Try again");
     expect(boxButton()).toHaveAccessibleName("Try again to show the QR code");
     expect(screen.getByText(failure).closest(".feedback-inline")).toHaveClass(
@@ -434,5 +436,20 @@ describe("IdCardView QR code", () => {
       expect(reduced).toContain(selector);
     }
     expect(css).not.toContain(".id-card-face__qr-badge");
+  });
+
+  it("drops the icon from Not printed in the small box only", () => {
+    const css = readFileSync(
+      path.resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const hide = css.indexOf(
+      '.id-card-face__qr[data-state="unprinted"] svg {\n  display: none;',
+    );
+    const wide = css.indexOf("@container (min-width: 300px)", hide);
+    expect(hide).toBeGreaterThan(-1);
+    expect(css.slice(wide, css.indexOf("\n}\n", wide))).toContain(
+      '.id-card-face__qr[data-state="unprinted"] svg',
+    );
   });
 });
