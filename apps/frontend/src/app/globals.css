@@ -3120,7 +3120,7 @@ h2.sec,
   );
 }
 .id-card-face__qr[data-state="locked"],
-.id-card-face__qr[data-state="unprinted"] {
+.id-card-face__qr[data-state="none"] {
   background: var(--paper-2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -3163,14 +3163,14 @@ h2.sec,
   height: clamp(15px, calc(var(--mm) * 5.2), 22px);
 }
 /* The small box takes the short words; a large face (a phone) all of them.
-   Not printed is two centred lines with no icon in the small box. */
+   No QR code yet is two centred lines with no icon in the small box. */
 .id-card-face__qr-label--long {
   display: none;
 }
-.id-card-face__qr[data-state="unprinted"] svg {
+.id-card-face__qr[data-state="none"] svg {
   display: none;
 }
-.id-card-face__qr[data-state="unprinted"] .id-card-face__qr-label {
+.id-card-face__qr[data-state="none"] .id-card-face__qr-label {
   line-height: 1.2;
 }
 @container (min-width: 300px) {
@@ -3180,7 +3180,7 @@ h2.sec,
   .id-card-face__qr-label--long {
     display: inline;
   }
-  .id-card-face__qr[data-state="unprinted"] svg {
+  .id-card-face__qr[data-state="none"] svg {
     display: block;
   }
   .id-card-face__qr-label {
@@ -3188,7 +3188,7 @@ h2.sec,
   }
 }
 .id-card-face__qr[data-state="locked"] .id-card-face__qr-cover,
-.id-card-face__qr[data-state="unprinted"] .id-card-face__qr-cover {
+.id-card-face__qr[data-state="none"] .id-card-face__qr-cover {
   color: var(--ink-soft);
 }
 .id-card-face__qr[data-state="error"] .id-card-face__qr-cover {
@@ -3285,6 +3285,14 @@ h2.sec,
 .id-card-view--out-of-use .id-card-face__qr[data-state="loading"] {
   background: var(--paper-2);
   box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* A card not printed yet is a draft: a dashed edge and lighter stock on the
+   same card surface. It stays in full colour, unlike a closed card. */
+.id-card-view--draft .id-card-face {
+  border: 1px dashed oklch(0.3 0.02 262 / 0.4);
+  background: color-mix(in oklch, var(--field-surface) 55%, var(--paper));
+  box-shadow: var(--id-card-shadow-flat);
 }
 
 /* Stacked on a phone, each face fills the width. */

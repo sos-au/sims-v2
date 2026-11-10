@@ -50,7 +50,7 @@ type ShowOptions = {
     id: string;
     card_id?: string | null;
     status?: IdCardStatus;
-    download_format?: string | null;
+    qr_credential_id?: string | null;
   } | null;
   lastUsed?: { at: string | null; timeZone: string };
 };
@@ -326,33 +326,59 @@ describe("IdCardView QR code", () => {
     expect(captionHide()).toBeNull();
   });
 
-  it("offers nothing to press for a card that is not printed", () => {
-    show({
-      tag: cardStatusTag("DRAFT"),
-      qrCard: { id: "row-1", card_id: "336914", status: "DRAFT" },
-    });
-    expect(qrBox()).toHaveAttribute("data-state", "unprinted");
-    expect(qrBox().querySelector("button")).toBeNull();
-    expect(
-      within(front()).getByRole("img", {
-        name: "QR code not shown because the card is not printed yet",
-      }),
-    ).toBeInTheDocument();
-    expect(qrBox()).toHaveTextContent("Not printed");
-    expect(never(false)).toBe(true);
-  });
-
-  it("offers Show QR code for a card downloaded but not marked printed", () => {
+  it("offers Show QR code for a card that is not printed", () => {
     show({
       tag: cardStatusTag("DRAFT"),
       qrCard: {
         id: "row-1",
         card_id: "336914",
         status: "DRAFT",
-        download_format: "PDF",
+        qr_credential_id: "code-1",
       },
     });
+    expect(qrBox()).toHaveAttribute("data-state", "covered");
     expect(boxButton()).toHaveAccessibleName("Show QR code");
+    expect(qrBox()).not.toHaveTextContent("Not printed");
+  });
+
+  it("says No QR code yet, with the reason, for a card with no code", () => {
+    show({
+      qrCard: { id: "row-1", card_id: "336914", qr_credential_id: null },
+    });
+    expect(qrBox()).toHaveAttribute("data-state", "none");
+    expect(qrBox().querySelector("button")).toBeNull();
+    expect(
+      within(front()).getByRole("img", {
+        name: /^No QR code yet because this card has no QR code\. Ask the system administrator/,
+      }),
+    ).toBeInTheDocument();
+    expect(qrBox()).toHaveTextContent("No QR code yet");
+    expect(never(false)).toBe(true);
+  });
+
+  it("gives only a Not printed card the draft look", () => {
+    const cases: [IdCardStatus, boolean][] = [
+      ["DRAFT", true],
+      ["PRINTED", false],
+      ["ACTIVE", false],
+      ["REVOKED", false],
+    ];
+    for (const [status, draft] of cases) {
+      const { container, unmount } = render(
+        <IdCardView
+          name="Jane Smith"
+          cardId="336914"
+          photoUrl={null}
+          printed={PRINTED}
+          tag={cardStatusTag(status)}
+          qrCard={{ id: "row-1", card_id: "336914", status }}
+          canShowQr
+        />,
+      );
+      const view = container.querySelector(".id-card-view");
+      expect(view?.classList.contains("id-card-view--draft")).toBe(draft);
+      unmount();
+    }
   });
 
   it("says in plain words when the server has no printed QR code", async () => {
@@ -367,7 +393,7 @@ describe("IdCardView QR code", () => {
     expect(screen.getByText(NO_QR).closest(".feedback-inline")).toHaveClass(
       "feedback-inline--info",
     );
-    expect(qrBox()).toHaveAttribute("data-state", "unprinted");
+    expect(qrBox()).toHaveAttribute("data-state", "none");
     expect(qrBox().querySelector("button")).toBeNull();
     expect(
       within(front()).queryByRole("img", { name: /Check-in QR code/ }),
@@ -437,18 +463,18 @@ describe("IdCardView QR code", () => {
     expect(css).not.toContain(".id-card-face__qr-badge");
   });
 
-  it("drops the icon from Not printed in the small box only", () => {
+  it("drops the icon from No QR code yet in the small box only", () => {
     const css = readFileSync(
       path.resolve(process.cwd(), "src/app/globals.css"),
       "utf8",
     );
     const hide = css.indexOf(
-      '.id-card-face__qr[data-state="unprinted"] svg {\n  display: none;',
+      '.id-card-face__qr[data-state="none"] svg {\n  display: none;',
     );
     const wide = css.indexOf("@container (min-width: 300px)", hide);
     expect(hide).toBeGreaterThan(-1);
     expect(css.slice(wide, css.indexOf("\n}\n", wide))).toContain(
-      '.id-card-face__qr[data-state="unprinted"] svg',
+      '.id-card-face__qr[data-state="none"] svg',
     );
   });
 });

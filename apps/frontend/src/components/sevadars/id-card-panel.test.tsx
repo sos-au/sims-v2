@@ -1043,16 +1043,21 @@ describe("IdCardPanel finish", () => {
     );
   });
 
-  it("offers no Show QR code for a card that is not printed", () => {
-    setData([card({ status: "DRAFT" })]);
+  it("offers Show QR code for a card that is not printed", () => {
+    setData([card({ status: "DRAFT", qr_credential_id: "code-1" })]);
+    renderPanel();
+    expect(
+      screen.getByRole("button", { name: "Show QR code" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Not printed")).not.toBeInTheDocument();
+  });
+
+  it("says No QR code yet for a card with no QR code", () => {
+    setData([card({ status: "DRAFT", qr_credential_id: null })]);
     renderPanel();
     expect(
       screen.queryByRole("button", { name: "Show QR code" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("img", {
-        name: "QR code not shown because the card is not printed yet",
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No QR code yet")).toBeInTheDocument();
   });
 });

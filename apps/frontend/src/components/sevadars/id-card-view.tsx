@@ -183,9 +183,10 @@ export function IdCardView({
   const reveal = useQrReveal(qrCard, canShowQr);
   const who = cardId ? `${name} (card ${cardId})` : name;
   const outOfUse = tag?.outOfUse ?? false;
+  const draft = qrCard?.status === "DRAFT";
   return (
     <div
-      className={`id-card-view${outOfUse ? " id-card-view--out-of-use" : ""}`}
+      className={`id-card-view${outOfUse ? " id-card-view--out-of-use" : ""}${draft ? " id-card-view--draft" : ""}`}
     >
       <div className="id-card-view__slot">
         <CardFront
