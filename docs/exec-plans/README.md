@@ -65,6 +65,7 @@ them into the required sequence.
 | Offline in-app notification task inbox | [23](active/23-notification-task-inbox.md) |
 | Bounded bulk selection and profile/card operations | [30](completed/30-bulk-selection-and-profile-operations.md) (Completed) |
 | Backdated attendance review and approval | [31](active/31-backdated-attendance-review.md) (Draft) |
+| Canonical card ID and card lifecycle | [32](active/32-canonical-card-id.md) (Approved) |
 Plans 21-23 remain Draft and non-blocking for v1 parity. ACS/SES delivery and digital
 forms are outside Plan 23; Product may promote approved in-app task work separately.
 
