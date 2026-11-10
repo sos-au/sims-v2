@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
+import { useDisplayTimeZone } from "@/components/centre-context";
 import { useAssignRole, useRevokeRole, useUserRoles } from "@/lib/roles-api";
 import {
   formatDisplayDate,
@@ -83,6 +84,7 @@ export function RoleAssignmentDialog({
     error,
     refetch,
   } = useUserRoles(open ? user.id : undefined);
+  const assignmentTimeZone = useDisplayTimeZone();
   const assign = useAssignRole(user.id);
   const revoke = useRevokeRole(user.id);
   const [now, setNow] = React.useState(() => Date.now());
@@ -132,11 +134,8 @@ export function RoleAssignmentDialog({
     !isLoading &&
     !isError &&
     !assign.isPending;
-  const minimumStart = getTodayIsoDate(
-    needsCentre ? selectedCentre?.timezone : "UTC",
-  );
+  const minimumStart = getTodayIsoDate(assignmentTimeZone);
   const minimumExpiry = validFrom || minimumStart;
-  const assignmentTimeZone = needsCentre ? selectedCentre?.timezone : "UTC";
   const maximumExpiry = maximumExpiryDate(minimumExpiry, assignmentTimeZone);
 
   function submit(event: React.FormEvent) {
@@ -159,17 +158,10 @@ export function RoleAssignmentDialog({
         centre_id: needsCentre ? centreId : null,
         valid_from:
           validFrom && validFrom !== minimumStart
-            ? toUtcNaiveDateTime(
-                validFrom,
-                needsCentre ? selectedCentre?.timezone : "UTC",
-                false,
-              )
+            ? toUtcNaiveDateTime(validFrom, assignmentTimeZone, false)
             : null,
         expires_at: expiresAt
-          ? toUtcNaiveDateTime(
-              expiresAt,
-              needsCentre ? selectedCentre?.timezone : "UTC",
-            )
+          ? toUtcNaiveDateTime(expiresAt, assignmentTimeZone)
           : null,
         reason: reason.trim(),
       },
@@ -283,24 +275,12 @@ export function RoleAssignmentDialog({
                       : (assignment.centre_name ?? "Centre scope not set")}
                     {assignment.expires_at
                       ? ` · expires ${
-                          formatDisplayDate(
-                            assignment.expires_at,
-                            centres.find(
-                              (item) => item.id === assignment.centre_id,
-                            )?.timezone ??
-                              (assignment.is_national ? "UTC" : undefined),
-                          ) ?? "—"
+                          formatDisplayDate(assignment.expires_at) ?? "—"
                         }`
                       : " · no expiry"}
                     {assignment.valid_from
                       ? ` · starts ${
-                          formatDisplayDate(
-                            assignment.valid_from,
-                            centres.find(
-                              (item) => item.id === assignment.centre_id,
-                            )?.timezone ??
-                              (assignment.is_national ? "UTC" : undefined),
-                          ) ?? "—"
+                          formatDisplayDate(assignment.valid_from) ?? "—"
                         }`
                       : ""}
                   </p>
@@ -400,8 +380,8 @@ export function RoleAssignmentDialog({
               onChange={(event) => setValidFrom(event.target.value)}
             />
             <p className="text-[13px] text-muted-foreground">
-              Use a future date for scheduled access. Time uses selected centre
-              timezone.
+              Use a future date for scheduled access. Time uses the time zone of
+              the database centre.
             </p>
           </div>
           <div className="space-y-2">

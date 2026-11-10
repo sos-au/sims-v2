@@ -44,6 +44,7 @@ from app.models.sevadar_document import (
 )
 from app.services import audit_service
 from app.services.catalogue_codes import generate_document_type_code
+from app.services.display_time import database_today
 from app.services.files import ingest_document, soft_delete_file
 
 router = APIRouter(tags=["sevadar-documents"])
@@ -354,7 +355,7 @@ def sevadar_document_checklist(
         ),
         {"cid": centre_id},
     ).all()
-    today = date.today()
+    today = database_today(db)
     items: list[DocumentChecklistItem] = []
     for dt in types:
         active = db.execute(

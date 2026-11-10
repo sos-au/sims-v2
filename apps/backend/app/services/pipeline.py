@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 
 from sqlalchemy import text
@@ -11,9 +10,14 @@ from sqlmodel import Session, select
 
 from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
+from app.models.id_card import IdCardEventSource
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.card_ids import assign_card_id_for_request
+from app.services.display_time import database_today
+from app.services.id_cards import create_initial_card
+from app.services.identifiers import allocate_human_reference_for_request
 
 
 class PipelineError(ValueError):
@@ -243,6 +247,22 @@ def create_pipeline_for_sangat(
         )
         db.add(sevadar)
         db.flush()
+        allocate_human_reference_for_request(
+            db,
+            entity_type="sevadar",
+            entity_uuid=sevadar.id,
+            centre_id=centre_id,
+            writer_id=f"api:{actor_id}",
+            created_by=actor_id,
+        )
+        assign_card_id_for_request(db, sevadar=sevadar)
+        create_initial_card(
+            db,
+            sevadar=sevadar,
+            centre_id=centre_id,
+            actor_id=actor_id,
+            source=IdCardEventSource.API,
+        )
         return sevadar
     if sevadar.status is SevadarStatus.BLOCKED:
         raise BlockedSevadarError("Blocked Sevadar cannot be converted to Pipeline.")
@@ -367,7 +387,7 @@ def missing_application_fields(db: Session, sevadar_id: str) -> list[str]:
             missing.append("Birth year")
         return missing
 
-    if date.today().year - birth_year < 14:
+    if database_today(db).year - birth_year < 14:
         parent = db.execute(
             text(
                 "SELECT 1 FROM emergency_contact WHERE sevadar_id = :sid "

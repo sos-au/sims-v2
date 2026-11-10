@@ -21,7 +21,11 @@ from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, Sev
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import seva_report as seva_report_service
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import (
+    assert_no_iso_stamp_in_header_rows,
+    assert_no_uuid_in_download,
+    assert_plain_words,
+)
 
 API = "/api/v1/reports/seva"
 EXPORT = f"{API}/export"
@@ -212,11 +216,11 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     assert row["first_name"] == "Asha"
     assert row["last_name"] == "Worker"
     assert row["suburb"] == "Richmond"
-    assert row["category_name"].upper() == "PROPERTY"
-    assert row["area_name"].upper() == "KITCHEN"
+    assert row["category_name"] == "Property"
+    assert row["area_name"] == "Kitchen"
     assert row["team_name"] == "Dishwash"
     assert row["role"] == "RELIEF_SEVADAR"
-    assert row["in_seva_since"] == "1 March 2020"
+    assert row["in_seva_since"] == "01 Mar 2020"
     assert row["mobile"] == "0400123456"
     assert row["email"] == "worker@example.com"
     certs = row["certificates"]
@@ -378,6 +382,15 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
     assert resp.headers["X-Classification"] == "TRANSIENT"
     text = body.decode("utf-8")
+    assert_no_iso_stamp_in_header_rows(list(csv.reader(io.StringIO(text))))
+    filter_line = next(line for line in text.splitlines() if line.startswith("# Filters"))
+    assert "Generated at" not in filter_line
+    header_keys = [line.split(",")[0] for line in text.splitlines() if line.startswith("# ")]
+    assert "# Rows in file" in header_keys
+    assert "# Total rows" in header_keys
+    assert "# Row limit reached" in header_keys
+    assert "Stream expires" not in filter_line
+    assert_plain_words(list(csv.reader(io.StringIO(text))), heading_first_cell="S.No")
     reader = csv.reader(io.StringIO(text))
     rows = [r for r in reader if r and not r[0].startswith("#")]
     # Skip Centre/Date preamble rows — find header with S.No
@@ -402,15 +415,17 @@ def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: S
     assert "First Aid Expiry" in header
     data = rows[header_idx + 1]
     assert data[2].startswith("'") or not data[2].startswith("=")
+    assert (data[header.index("Category")], data[header.index("Seva Area")]) == (
+        "Property",
+        "Kitchen",
+    )
     assert "'=CMD" in text or data[header.index("First Aid")].startswith("'")
     assert centre.name in text
     assert event.name in text
-    assert "PROPERTY" in text
-    assert "KITCHEN" in text
     assert "Dishwash" in text
     for identifier in (centre.id, event.id, cat.id, area.id, leaf.id):
         assert identifier not in text
-    assert data[header.index("First Aid Expiry")] in {"2/1/2028", "02/01/2028"}
+    assert data[header.index("First Aid Expiry")] == "02 Jan 2028"
 
     audits = session.exec(
         select(AuditLog).where(

@@ -17,7 +17,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import assert_no_uuid_in_download, assert_plain_words
 
 API = "/api/v1/reports/induction"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -53,6 +53,7 @@ def _make_sevadar(
     induction_completed: bool = False,
     induction_completed_at: date | None = None,
     mobile: str | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -68,6 +69,7 @@ def _make_sevadar(
         status=SevadarStatus.ACTIVE,
         induction_completed=induction_completed,
         induction_completed_at=induction_completed_at,
+        card_id=card_id,
     )
     session.add(sd)
     session.commit()
@@ -189,6 +191,7 @@ def test_induction_export_uses_public_labels(authz_client, session: Session) -> 
     assert_no_uuid_in_download(response)
     rows = list(csv.reader(io.StringIO(response.text)))
     assert rows[0][3] == "Centre"
+    assert_plain_words(rows, classification=None, heading_first_cell="Sevadar")
     assert "Melbourne Regional Centre" in response.text
     assert centre.id not in response.text
     assert certificate_type.id not in response.text
@@ -196,3 +199,32 @@ def test_induction_export_uses_public_labels(authz_client, session: Session) -> 
     assert scope["centres"] == ["Melbourne Regional Centre"]
     assert scope["selected_centre"] == "Melbourne Regional Centre"
     assert not any(key.endswith("_id") for key in scope)
+
+
+def test_induction_report_shows_new_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "IND5")
+    user = _make_user(session, "induction-card-id")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _make_sevadar(session, centre.id, "Newcomer", card_id="3000425")
+
+    body = authz_client.get(API, params={"centre_id": centre.id}).json()
+    assert body["rows"][0]["card_id"] == "3000425"
+    assert "simsv1_card_id" not in body["rows"][0]
+
+    export = authz_client.get(f"{API}/export", params={"centre_id": centre.id})
+    rows = [r for r in csv.reader(io.StringIO(export.text)) if r and not r[0].startswith("#")]
+    assert "Card ID" in rows[0]
+    assert rows[1][rows[0].index("Card ID")] == "3000425"
+
+
+def test_report_without_a_centre_uses_the_database_centre_day(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import induction_report
+
+    monkeypatch.setattr(induction_report, "database_today", lambda db: date(2031, 1, 1))
+
+    report = induction_report.build_induction_report(session, allowed_centres=None)
+
+    assert report.summary.as_of == date(2031, 1, 1)

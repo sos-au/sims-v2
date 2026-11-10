@@ -119,6 +119,7 @@ def test_me_returns_roles_permissions_and_centres(client, session, configure_dat
     assert data["centre_ids"] == [centre.id]
     assert data["is_national"] is False
     assert data["database_centre_id"] == centre.id
+    assert data["database_centre_timezone"] == centre.timezone
     assert "sevadar.write" in data["permissions"]
 
 

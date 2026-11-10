@@ -28,7 +28,6 @@ import os
 import re
 import sys
 from collections import defaultdict
-from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -94,19 +93,14 @@ def build_number_to_sevadar(
     """
     rows = db.execute(
         text(
-            "SELECT alias.external_id, s.id, m.first_name, m.last_name, "
+            "SELECT s.simsv1_sevadar_id, s.id, m.first_name, m.last_name, "
             "c.code, c.name "
-            "FROM external_identifier_alias alias "
-            "JOIN sevadar s ON s.id = alias.entity_uuid "
+            "FROM sevadar s "
             "JOIN sangat m ON m.id = s.sangat_id "
             "JOIN centre c ON c.id = m.centre_id "
-            "WHERE alias.entity_type = 'sevadar' "
-            "AND alias.identifier_type = 'CARD_NUMBER' "
-            "AND s.deleted_at IS NULL "
-            "AND alias.valid_from <= :now "
-            "AND (alias.valid_to IS NULL OR alias.valid_to > :now)"
-        ),
-        {"now": datetime.now(UTC)},
+            "WHERE s.simsv1_sevadar_id IS NOT NULL "
+            "AND s.deleted_at IS NULL"
+        )
     ).all()
     out: dict[tuple[str, int], tuple[str, str]] = {}
     collisions: set[tuple[str, int]] = set()

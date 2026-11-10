@@ -187,8 +187,7 @@ export function Sidebar({
     if (href === "/") return pathname === "/";
     // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
     if (href === "/reports") return pathname === "/reports";
-    if (href === "/id-cards")
-      return pathname === "/id-cards" || pathname.startsWith("/id-cards/");
+    if (href === "/id-cards") return pathname === "/id-cards";
     return pathname === href || pathname.startsWith(href + "/");
   };
 

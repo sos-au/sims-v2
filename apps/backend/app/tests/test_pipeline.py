@@ -6,6 +6,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
@@ -25,13 +26,19 @@ def test_counts_as_sevadar_excludes_pipeline_status() -> None:
 
 
 def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session):
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
     sangat = Sangat(
         centre_id=centre.id, first_name="Amrita", last_name="Singh", gender=GenderEnum.FEMALE
     )
     session.add(sangat)
+    user = User(username="pipeline-creator", email="pipeline-creator@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
     session.commit()
 
     sevadar = create_pipeline_for_sangat(
@@ -40,7 +47,7 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
         centre.id,
         1990,
         "Engineer",
-        "actor-id",
+        user.id,
     )
 
     stored = session.exec(select(Sevadar).where(Sevadar.id == sevadar.id)).one()
@@ -55,9 +62,10 @@ def test_waitlist_conversion_changes_only_default_queue(session: Session):
     from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
     from app.services.pipeline import apply_waitlist_checkbox
 
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
     sangat = Sangat(
         centre_id=centre.id,
         first_name="Amrita",
@@ -119,7 +127,7 @@ def test_under_fourteen_pipeline_requires_parent_contact(session: Session):
     from app.models.sevadar import EmergencyContact, EmergencyContactRelationship
     from app.services.pipeline import is_full_application_complete
 
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.flush()
     sangat = Sangat(
@@ -229,7 +237,7 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
 def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session):
     from app.models.waitlist import WaitlistType
 
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     candidate = Sangat(
         centre_id=centre.id,
         first_name="Existing",
@@ -280,7 +288,7 @@ def test_reused_sangat_preserves_existing_email_without_waitlist_email(
 ):
     from app.models.waitlist import WaitlistType
 
-    centre = Centre(name="Melbourne", code="MEL")
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
     candidate = Sangat(
         centre_id=centre.id,
         first_name="Existing",

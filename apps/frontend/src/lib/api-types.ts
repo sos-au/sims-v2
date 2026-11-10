@@ -105,6 +105,7 @@ export type SangatAttendanceListResponse =
   ApiSchema<"SangatAttendanceListResponse">;
 export type AuditLogEntry = ApiSchema<"AuditLogRead">;
 export type AuditLogListResponse = ApiSchema<"AuditLogListResponse">;
+export type AuditFilterOptions = ApiSchema<"AuditFilterOptions">;
 export type CurrentUser = ApiSchema<"MeResponse">;
 export type IdentifierSearchResult = ApiSchema<"IdentifierSearchResult">;
 export type IdentifierSearchResponse = ApiSchema<"IdentifierSearchResponse">;
@@ -165,13 +166,18 @@ export type CertificateReportResponse = ApiSchema<"CertificateReportResponse">;
 export type CertificateReportRow = ApiSchema<"CertificateReportRow">;
 export type CertificateReportSummary = ApiSchema<"CertificateReportSummary">;
 export type IdCardStatus = ApiSchema<"IdCardStatus">;
+export type CardHistory = ApiSchema<"CardHistoryRead">;
 export type IdCardRead = ApiSchema<"IdCardRead">;
 export type IdCardDetail = ApiSchema<"IdCardDetail">;
 export type IdCardListResponse = ApiSchema<"IdCardListResponse">;
-export type IdCardCreate = ApiSchema<"IdCardCreate">;
 export type IdCardTransition = ApiSchema<"IdCardTransition">;
 export type IdCardBulkTransition = ApiSchema<"IdCardBulkTransition">;
+export type CardBulkCommentRequest = ApiSchema<"CardBulkCommentRequest">;
+export type IdCardBulkTransitionResponse =
+  ApiSchema<"IdCardBulkTransitionResponse">;
 export type PaperPrintRequest = ApiSchema<"PaperPrintRequest">;
+export type QrResetRequest = ApiSchema<"QrResetRequest">;
+export type QrResetUndoRequest = ApiSchema<"QrResetUndoRequest">;
 export type SevaDemandRow = ApiSchema<"SevaDemandRead">;
 export type SevaDemandCreate = ApiSchema<"SevaDemandCreate">;
 export type SevaDemandUpdate = ApiSchema<"SevaDemandUpdate">;

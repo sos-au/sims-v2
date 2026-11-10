@@ -1,10 +1,11 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AttendanceRecord,
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
+import { setDisplayTimeZone } from "@/lib/utils";
 import { QrCheckIn } from "./qr-check-in";
 
 const previewMutate = vi.fn();
@@ -32,7 +33,7 @@ function previewFor(
     person: {
       display_name: "Akashdeep Singh",
       human_ref: "S-7103",
-      simsv1_card_id: "37103",
+      card_id: "37103",
       photo_url: null,
     },
     centre_id: "centre-1",
@@ -79,8 +80,11 @@ async function waitForPreviewResolution() {
   await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
 }
 
+beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
+
 afterEach(() => {
   cleanup();
+  setDisplayTimeZone(null);
   previewMutate.mockReset();
   checkInMutate.mockReset();
   checkOutMutate.mockReset();
@@ -214,6 +218,21 @@ describe("QrCheckIn", () => {
     );
   });
 
+  it("shows the check-in time in the database centre zone", async () => {
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        attendance_started_at: "2026-09-10T03:00:00Z",
+        centre_timezone: "Australia/Perth",
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    await waitForPreviewResolution();
+    expect(screen.getByText(/Checked in at 01:00 pm/)).toBeVisible();
+  });
+
   it("posts checkout for an open attendance session and shows the result", async () => {
     const user = userEvent.setup({ delay: null });
     resolveWith(
@@ -271,13 +290,33 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
+  it("adds the generic office line only when the server sent no message", async () => {
+    const user = userEvent.setup({ delay: null });
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError(new Error("network"));
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(screen.getByText("Please check with office")).toBeVisible();
+  });
+
   it("maps a check-in 404 to the not-found terminal state", async () => {
     const user = userEvent.setup({ delay: null });
     resolveWith(previewFor());
     checkInMutate.mockImplementationOnce((_body, options) => {
       options.onError({
         isAxiosError: true,
-        response: { status: 404, data: { detail: "QR credential not found" } },
+        response: {
+          status: 404,
+          data: {
+            detail:
+              "Check in cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+          },
+        },
       });
     });
 
@@ -288,12 +327,55 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
-    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Check in cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText("Please check with office")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Scan next" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the server text for a 410 on check-in and offers no retry", async () => {
+    const user = userEvent.setup({ delay: null });
+    const detail =
+      "Check-in cannot be completed because this QR code was replaced. Ask the sevadar to use the new card, or see the office.";
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: { status: 410, data: { detail } },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(screen.getByText(detail)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
+  });
+
+  it("shows the server text for a 410 on the preview and offers no retry", async () => {
+    const detail =
+      "Check-in cannot be completed because this QR code was turned off. See the office.";
+    previewMutate.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 410, data: { detail } },
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+
+    expect(await screen.findByText(detail)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Retry" }),
     ).not.toBeInTheDocument();
@@ -305,7 +387,13 @@ describe("QrCheckIn", () => {
     checkOutMutate.mockImplementationOnce((_body, options) => {
       options.onError({
         isAxiosError: true,
-        response: { status: 404, data: { detail: "QR credential not found" } },
+        response: {
+          status: 404,
+          data: {
+            detail:
+              "Check out cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+          },
+        },
       });
     });
 
@@ -316,8 +404,12 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "Attendance not recorded" }),
     ).toBeVisible();
-    expect(screen.getByText(/Sevadar not found/)).toBeVisible();
-    expect(screen.getByText("Please check with office")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Check out cannot be completed because SIMS does not recognise this QR code. Ask the sevadar for their current card, or find the sevadar by name, then try again.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText("Please check with office")).toBeNull();
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Retry" }),

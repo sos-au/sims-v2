@@ -7,39 +7,50 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
+import { QrImageError } from "@/lib/qr-image-error";
 import { queryKeys } from "@/lib/query-keys";
 import type {
+  CardBulkCommentRequest,
+  CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
+  IdCardBulkTransitionResponse,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  IdCardTransition,
   PaperPrintRequest,
 } from "@/lib/api-types";
 
 export type {
+  CardBulkCommentRequest,
+  CardHistory,
   IdCardDetail,
   IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  IdCardTransition,
   PaperPrintRequest,
 };
 
 export interface IdCardFilters {
   centreId?: string | null;
   sevadarId?: string | null;
-  status?: string | null;
+  statuses?: string[];
   q?: string | null;
   limit?: number;
   offset?: number;
 }
 
+// The API reads a repeated `status=A&status=B`, not axios's default `status[]=A`.
+const REPEATED_PARAMS = { indexes: null } as const;
+
 function listParams(p: IdCardFilters) {
   return {
     ...(p.centreId ? { centre_id: p.centreId } : {}),
     ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
-    ...(p.status ? { status: p.status } : {}),
+    ...(p.statuses?.length ? { status: p.statuses } : {}),
     ...(p.q ? { q: p.q } : {}),
     limit: p.limit ?? 100,
     offset: p.offset ?? 0,
@@ -51,7 +62,7 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
     queryKey: queryKeys.idCards.list(
       p.centreId ?? "",
       p.sevadarId ?? "",
-      p.status ?? "",
+      p.statuses ?? [],
       p.q ?? "",
       p.limit ?? 100,
       p.offset ?? 0,
@@ -62,6 +73,7 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
     queryFn: async () => {
       const { data } = await api.get<IdCardListResponse>("/api/v1/id-cards", {
         params: listParams(p),
+        paramsSerializer: REPEATED_PARAMS,
       });
       return data;
     },
@@ -69,16 +81,16 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
 }
 
 /**
- * All ID cards matching a centre or Sevadar filter, optionally narrowed to one
- * status. Callers needing the complete set rather than one page — e.g. Paper
- * Print or a profile's card history — use this hook. The list endpoint caps
+ * All ID cards matching a centre or Sevadar filter, optionally narrowed to
+ * several statuses. Callers needing the complete set rather than one page, such
+ * as a profile's card history, use this hook. The list endpoint caps
  * `limit` at 500 per page, so this loops pages until exhausted.
  */
 export function useAllIdCards(
   p: {
     centreId?: string | null;
     sevadarId?: string | null;
-    status?: string | null;
+    statuses?: string[];
   },
   enabled = true,
 ) {
@@ -89,7 +101,7 @@ export function useAllIdCards(
       "full",
       p.centreId ?? "",
       p.sevadarId ?? "",
-      p.status ?? "",
+      p.statuses ?? [],
     ],
     enabled: enabled && (!!p.centreId || !!p.sevadarId),
     staleTime: CACHE_POLICY.operational,
@@ -101,30 +113,17 @@ export function useAllIdCards(
           params: {
             ...(p.centreId ? { centre_id: p.centreId } : {}),
             ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
-            ...(p.status ? { status: p.status } : {}),
+            ...(p.statuses?.length ? { status: p.statuses } : {}),
             limit: PAGE,
             offset,
           },
+          paramsSerializer: REPEATED_PARAMS,
         });
         items.push(...data.items);
         offset += PAGE;
         if (data.items.length < PAGE || offset >= data.total) break;
       }
       return items;
-    },
-  });
-}
-
-export function useIdCard(cardId: string | null, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.idCards.detail(cardId),
-    enabled: enabled && !!cardId,
-    staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
-      const { data } = await api.get<IdCardDetail>(
-        `/api/v1/id-cards/${cardId}`,
-      );
-      return data;
     },
   });
 }
@@ -152,7 +151,7 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
             parsed = null;
           }
           if (typeof parsed?.detail === "string") {
-            throw new Error(parsed.detail);
+            throw new QrImageError(parsed.detail, error.response.status);
           }
         }
         throw error;
@@ -161,80 +160,64 @@ export function useIdCardQrImage(cardId: string | null, enabled = true) {
   });
 }
 
-export function useIssueIdCard() {
+export function useBulkTransitionIdCards() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: {
-      sevadar_id: string;
-      comments?: string | null;
-    }) => {
-      const { data } = await api.post<IdCardDetail>("/api/v1/id-cards", body);
-      return data;
-    },
-    onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
-    },
-  });
-}
-
-export function useTransitionIdCard(cardId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: {
-      to_status: string;
-      reason?: string | null;
-      comments?: string | null;
-      handover?: {
-        handed_to: "SELF" | "OTHER";
-        handover_details?: string | null;
-      };
-    }) => {
-      const { data } = await api.post<IdCardDetail>(
-        `/api/v1/id-cards/${cardId}/transition`,
+    mutationFn: async (body: IdCardBulkTransition) => {
+      const { data } = await api.post<IdCardBulkTransitionResponse>(
+        "/api/v1/id-cards/bulk-transition",
         body,
       );
       return data;
     },
     onSuccess: async (data) => {
-      await qc.invalidateQueries({
-        queryKey: queryKeys.idCards.all,
-        refetchType: "all",
-      });
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
+      const items = data?.items ?? [];
+      const sevadarIds = new Set(items.map((card) => card.sevadar_id));
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.all,
+          refetchType: "all",
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.qrImageAll }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll }),
+        ...[...sevadarIds].map((id) =>
+          qc.invalidateQueries({ queryKey: queryKeys.sevadar(id) }),
+        ),
+      ]);
     },
   });
 }
 
-export function useBulkTransitionIdCards() {
+/** One card uses its own route; several cards go in one request. */
+export function useAddCardComments() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: IdCardBulkTransition) => {
-      const { data } = await api.post("/api/v1/id-cards/bulk-transition", body);
-      return data;
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({
-        queryKey: queryKeys.idCards.all,
-        refetchType: "all",
-      });
-    },
-  });
-}
-
-export function useReplaceIdCard(cardId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body?: { comments?: string | null }) => {
-      const { data } = await api.post<IdCardDetail>(
-        `/api/v1/id-cards/${cardId}/replace`,
-        body ?? {},
+    mutationFn: async (body: CardBulkCommentRequest) => {
+      if (body.card_ids.length === 1) {
+        const { data } = await api.post<IdCardDetail>(
+          `/api/v1/id-cards/${body.card_ids[0]}/comments`,
+          { comment: body.comment },
+        );
+        return [data];
+      }
+      const { data } = await api.post<IdCardBulkTransitionResponse>(
+        "/api/v1/id-cards/comments",
+        body,
       );
-      return data;
+      return data.items;
     },
-    onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
-      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
+    onSuccess: async (items) => {
+      const sevadarIds = new Set(items.map((card) => card.sevadar_id));
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.all,
+          refetchType: "all",
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.idCards.historyAll }),
+        ...[...sevadarIds].map((id) =>
+          qc.invalidateQueries({ queryKey: queryKeys.sevadar(id) }),
+        ),
+      ]);
     },
   });
 }
@@ -309,7 +292,10 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
     };
   } catch (error) {
     throw new Error(
-      await printDownloadErrorMessage(error, "Paper print failed."),
+      await printDownloadErrorMessage(
+        error,
+        "Print as PDF cannot be completed because the server did not answer. Check the connection, then try again.",
+      ),
     );
   }
 }
@@ -345,37 +331,59 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
     };
   } catch (error) {
     throw new Error(
-      await printDownloadErrorMessage(error, "Badgy print failed."),
+      await printDownloadErrorMessage(
+        error,
+        "Print for Badgy cannot be completed because the server did not answer. Check the connection, then try again.",
+      ),
     );
   }
 }
 
-/** Download ID-card register rows matching list filters (Spec 10 EXP-06). */
-export async function downloadIdCardListCsv(params: {
-  centreId?: string | null;
-  sevadarId?: string | null;
-  status?: string | null;
-  q?: string | null;
-}): Promise<void> {
-  const res = await api.get("/api/v1/id-cards/export", {
-    params: {
-      centre_id: params.centreId || undefined,
-      sevadar_id: params.sevadarId || undefined,
-      status: params.status || undefined,
-      q: params.q || undefined,
+export function useCardHistory(sevadarId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.idCards.history(sevadarId),
+    enabled: enabled && !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<CardHistory>("/api/v1/id-cards/history", {
+        params: { sevadar_id: sevadarId },
+      });
+      return data;
     },
-    responseType: "blob",
   });
-  const cd: string = res.headers["content-disposition"] ?? "";
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-  const filename =
-    (match && decodeURIComponent(match[1])) || "id_card_list.csv";
-  const url = window.URL.createObjectURL(res.data as Blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.URL.revokeObjectURL(url);
+}
+
+function useCardLifecycle(cardId: string, action: "reinstate" | "issue-new") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { reason: string }) => {
+      const { data } = await api.post<IdCardDetail>(
+        `/api/v1/id-cards/${cardId}/${action}`,
+        body,
+      );
+      return data;
+    },
+    onSuccess: async (data) => {
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.all,
+          refetchType: "all",
+        }),
+        qc.invalidateQueries({
+          queryKey: queryKeys.idCards.history(data.sevadar_id),
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.sevadar(data.sevadar_id) }),
+      ]);
+    },
+  });
+}
+
+/** Put a revoked card back in use. The server's refusal text is left as sent. */
+export function useReinstateCard(cardId: string) {
+  return useCardLifecycle(cardId, "reinstate");
+}
+
+/** Close a revoked card and start a new one for the same sevadar. */
+export function useIssueNewCard(cardId: string) {
+  return useCardLifecycle(cardId, "issue-new");
 }

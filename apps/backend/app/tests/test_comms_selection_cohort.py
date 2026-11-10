@@ -13,7 +13,6 @@ from app.core.time import utc_now
 from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre, CentreHierarchyRole
 from app.models.comms import CommsAudience, CommsListEntry, ListKind, MembershipMode, TargetKind
-from app.models.id_card import IdCard, IdCardStatus
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
@@ -128,7 +127,7 @@ class _World:
         self.session.add(sangat)
         self.session.flush()
         self._next_card += 1
-        sevadar = Sevadar(sangat_id=sangat.id, status=status, simsv1_card_id=f"V{self._next_card}")
+        sevadar = Sevadar(sangat_id=sangat.id, status=status, card_id=f"V{self._next_card}")
         self.session.add(sevadar)
         self.session.flush()
         for area in areas:
@@ -452,16 +451,8 @@ def test_untimed_rows_capped_with_true_total(session: Session, world: _World) ->
 
 def test_status_and_centre_filters(session: Session, world: _World) -> None:
     kept = world.sevadar("Kept", world.pool)
-    session.add(
-        IdCard(
-            centre_id=world.centre.id,
-            sevadar_id=kept.id,
-            card_code="VIC-0042",
-            status=IdCardStatus.ACTIVE,
-            active_key=kept.id,
-            issued_at=datetime(2026, 1, 1, 12, 0, 0),
-        )
-    )
+    kept.card_id = "VIC-0042"
+    session.add(kept)
     session.commit()
     on_break = world.sevadar("On Break", world.pool, status=SevadarStatus.ON_BREAK)
     opted_out = world.sevadar("Opted Out", world.pool, member_status=SangatStatus.OPTOUT)

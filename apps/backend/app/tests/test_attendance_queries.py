@@ -222,3 +222,49 @@ def test_attendance_history_filters_by_date_range(migrated_session: Session) -> 
     assert none_in_range.items == []
     assert none_in_range.total == 0
     assert none_in_range.summary.total_sessions == 3
+
+
+def test_dashboard_counts_a_late_night_check_in_in_the_local_month(
+    migrated_session: Session,
+) -> None:
+    session = migrated_session
+    centre = Centre(name="Melbourne", code="MEM", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Month", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    session.add(sevadar)
+    session.flush()
+    # 09:00 on 1 October in Melbourne (UTC+10) is 23:00 on 30 September in UTC.
+    utc_start = datetime(2026, 9, 30, 23, 0)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=sevadar.id,
+            centre_id=centre.id,
+            start_time=utc_start,
+            event_time=utc_start,
+            business_day=date(2026, 10, 1),
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+
+    dashboard = attendance_dashboard(
+        db=session,
+        current_user=None,
+        access=_attendance_access(centre.id),
+        centre_id=centre.id,
+        date_from=None,
+        date_to=None,
+        seva_area_id=None,
+        sevadar_id=None,
+        category=None,
+        top=20,
+    )
+
+    assert [(m.month, m.sessions) for m in dashboard.by_month] == [("2026-10", 1)]
+    assert dashboard.by_sevadar[0].months == {"2026-10": 1}

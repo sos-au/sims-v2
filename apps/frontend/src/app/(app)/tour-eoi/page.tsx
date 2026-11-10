@@ -19,7 +19,6 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { Badge, roleLabel } from "@/components/primitives";
 import { Can } from "@/components/can";
-import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -51,7 +50,6 @@ import {
   ATTENDANCE_OP_OPTS,
   AVAILABILITY_OPTS,
   DEFAULT_CENTRE_NAME,
-  DEFAULT_TIME_ZONE,
   EOI_SEGMENTS,
   GENDER_OPTS,
   MATCH_OPTS,
@@ -92,13 +90,7 @@ const DANGER_INK = "oklch(0.46 0.14 25)";
 const WARN_INK = "oklch(0.46 0.12 60)";
 
 /** One compact line under the page title; errors and warnings get their own line. */
-function SyncLine({
-  status,
-  timeZone,
-}: {
-  status: TourEoiStatus;
-  timeZone: string;
-}) {
+function SyncLine({ status }: { status: TourEoiStatus }) {
   const badge = syncBadge(status);
   const run = status.last_run;
   return (
@@ -111,7 +103,7 @@ function SyncLine({
         <Badge kind={badge.kind}>{badge.label}</Badge>
         <span className="muted">
           {status.last_success_at
-            ? `Last synced ${formatCentreDateTime(status.last_success_at, timeZone)}`
+            ? `Last synced ${formatCentreDateTime(status.last_success_at)}`
             : "No successful sync yet"}
           {" · "}
           {autoSyncLabel(status)}
@@ -121,8 +113,7 @@ function SyncLine({
       {run && run.status === "FAILED" && (
         <div style={{ fontSize: 12.5, color: DANGER_INK }}>
           Last attempt ({runTriggerLabel(run)},{" "}
-          {formatCentreDateTime(run.finished_at ?? run.started_at, timeZone)})
-          failed
+          {formatCentreDateTime(run.finished_at ?? run.started_at)}) failed
           {status.consecutive_failures > 1 &&
             ` — ${status.consecutive_failures} failures in a row`}
           {run.error && (
@@ -420,26 +411,20 @@ function LastTourSeva({
   );
 }
 
-function EoiCell({
-  sub,
-  timeZone,
-}: {
-  sub: TourEoiRowSubmission | null | undefined;
-  timeZone: string;
-}) {
+function EoiCell({ sub }: { sub: TourEoiRowSubmission | null | undefined }) {
   if (!sub) return <Badge kind="warn">Not submitted</Badge>;
   const match = matchMeta(sub.match_status);
   return (
     <div className="col" style={{ gap: 3, alignItems: "flex-start" }}>
       <span
-        title={`Submitted ${formatCentreDateTime(sub.remote_submitted_at, timeZone)}`}
+        title={`Submitted ${formatCentreDateTime(sub.remote_submitted_at)}`}
       >
         <Badge kind="ok">
           <Icon name="check" /> Submitted
         </Badge>
       </span>
       <span className="faint" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>
-        {formatCentreDate(sub.remote_submitted_at, timeZone)}
+        {formatCentreDate(sub.remote_submitted_at)}
         {wasEdited(sub) && " · edited"}
       </span>
       {sub.match_status !== "MATCHED" && (
@@ -633,7 +618,6 @@ function EmptyRow({
 
 export default function TourEoiPage() {
   const { can, hasRole, isLoading: meLoading } = useCurrentUser();
-  const { centres } = useCentre();
   const allowed = hasRole("NATIONAL_ADMIN") && can("tour_eoi.read");
   const [view, setView] = React.useState<"list" | "areas">("list");
   const [q, setQ] = React.useState("");
@@ -742,11 +726,9 @@ export default function TourEoiPage() {
   );
   const filterQuestions = questions.filter((question) => question.active);
   const neverSynced = !!status && !status.last_success_at;
-  // The backend fixes the EOI centre; show its own name and wall-clock time.
+  // The backend fixes the EOI centre; show its own name.
   const eoiCentre = shown?.centre ?? coverage.data?.centre;
   const centreName = eoiCentre?.name ?? DEFAULT_CENTRE_NAME;
-  const timeZone =
-    centres.find((c) => c.id === eoiCentre?.id)?.timezone ?? DEFAULT_TIME_ZONE;
 
   const areaOptions = React.useMemo(
     () =>
@@ -864,7 +846,7 @@ export default function TourEoiPage() {
           <div className="eyebrow">{centreName} · Tour EOIs</div>
           <h1 className="title">{centreName} tour EOIs</h1>
           {status ? (
-            <SyncLine status={status} timeZone={timeZone} />
+            <SyncLine status={status} />
           ) : (
             <p className="subtitle">
               Sevadars and their tour expressions of interest
@@ -937,7 +919,7 @@ export default function TourEoiPage() {
                 }}
               />
               {status.last_success_at
-                ? `Data may be out of date — last successful sync ${formatCentreDateTime(status.last_success_at, timeZone)}`
+                ? `Data may be out of date — last successful sync ${formatCentreDateTime(status.last_success_at)}`
                 : "Data may be out of date — no successful sync yet"}
             </div>
           )}
@@ -1415,7 +1397,7 @@ export default function TourEoiPage() {
                               )}
                             </td>
                             <td>
-                              <EoiCell sub={sub} timeZone={timeZone} />
+                              <EoiCell sub={sub} />
                             </td>
                             <td style={{ maxWidth: 300 }}>
                               {sub ? (
@@ -1496,10 +1478,9 @@ export default function TourEoiPage() {
                                         · submitted{" "}
                                         {formatCentreDateTime(
                                           sub.remote_submitted_at,
-                                          timeZone,
                                         )}
                                         {wasEdited(sub) &&
-                                          ` · updated ${formatCentreDateTime(sub.remote_updated_at, timeZone)}`}
+                                          ` · updated ${formatCentreDateTime(sub.remote_updated_at)}`}
                                       </span>
                                     )}
                                   </b>

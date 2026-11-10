@@ -85,7 +85,7 @@ function BulkAssignBody({
   onAssigned?: () => void;
 }) {
   const qc = useQueryClient();
-  const { centre, centreId, isAllCentres } = useCentre();
+  const { centreId, isAllCentres } = useCentre();
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const { data: events = [] } = useEvents(
     centreId,
@@ -95,7 +95,7 @@ function BulkAssignBody({
     500,
     isAllCentres,
   );
-  const today = getTodayIsoDate(centre?.timezone);
+  const today = getTodayIsoDate();
 
   const [eventId, setEventId] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");

@@ -124,12 +124,7 @@ export default function AttendancePage() {
     router.replace(qs ? `/attendance?${qs}` : "/attendance", { scroll: false });
   }, [preset, customFrom, customTo, router]);
 
-  const { from, to } = presetRange(
-    preset,
-    customFrom,
-    customTo,
-    centre?.timezone,
-  );
+  const { from, to } = presetRange(preset, customFrom, customTo);
   const invalidRange =
     preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
 
@@ -200,7 +195,7 @@ export default function AttendancePage() {
     enabled: !invalidRange,
   });
 
-  const todayIso = getTodayIsoDate(centre?.timezone);
+  const todayIso = getTodayIsoDate();
   const { data: todayData } = useAttendanceDashboard({
     centreId,
     allCentres: isAllCentres,
@@ -380,7 +375,7 @@ export default function AttendancePage() {
       />
 
       <Can permission="attendance.write" centreId={centreId}>
-        <ManualAttendance centreId={centreId} timeZone={centre?.timezone} />
+        <ManualAttendance centreId={centreId} />
       </Can>
 
       <hr

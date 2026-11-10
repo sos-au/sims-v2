@@ -704,10 +704,7 @@ function BulkFinishDialog({
   count: number;
   onConfirm: (endDate: string) => Promise<boolean>;
 }) {
-  const { centre } = useCentre();
-  const [endDate, setEndDate] = React.useState(() =>
-    getTodayIsoDate(centre?.timezone),
-  );
+  const [endDate, setEndDate] = React.useState(() => getTodayIsoDate());
   const [running, setRunning] = React.useState(false);
 
   return (

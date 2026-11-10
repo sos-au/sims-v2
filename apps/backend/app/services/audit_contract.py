@@ -31,6 +31,7 @@ _REDACTED_FIELDS = frozenset(
         "password_hash",
         "token",
         "token_digest",
+        "id_qr_code",
         "csrf_token",
         "access_token",
         "secret",

@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
-import { useCentre } from "@/components/centre-context";
+import { useDisplayTimeZone } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -25,8 +25,6 @@ import { fileUrl } from "@/lib/api";
 import { auditLogHref } from "@/lib/audit-display";
 import {
   downloadSevadarProfilePdf,
-  useRegenerateQrCode,
-  useRevertQrCode,
   useSevadar,
   useUpdateSevadar,
   useCertTypeCatalog,
@@ -34,7 +32,7 @@ import {
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
-import { useAllIdCards, useIdCard, useIssueIdCard } from "@/lib/id-cards-api";
+import { useActiveTabInView } from "@/lib/hooks/use-active-tab-in-view";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { Can } from "@/components/can";
 import {
@@ -82,6 +80,7 @@ import {
 } from "@/components/sevadars/headshot-editor";
 import PersonDeleteDialog from "@/components/person-delete-dialog";
 import { CertificateVerifyToggle } from "@/components/sevadars/certificate-verify-toggle";
+import { IdCardPanel } from "@/components/sevadars/id-card-panel";
 import type {
   AttendanceRecord,
   CertItem,
@@ -177,7 +176,6 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>();
-  const { centre, centres } = useCentre();
   const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const router = useRouter();
@@ -190,6 +188,9 @@ export default function SevadarProfilePage() {
     ? (tabParam as Tab)
     : "Overview";
   const [tab, setTab] = React.useState<Tab>(initialTab);
+  // On a phone the tab strip scrolls sideways; keep the open tab in sight.
+  const tabListRef = React.useRef<HTMLDivElement>(null);
+  useActiveTabInView(tabListRef, s ? tab : null);
   const [exportingPdf, setExportingPdf] = React.useState(false);
 
   // Context-aware back link: pages that link here (e.g. the waitlist detail) can
@@ -242,9 +243,6 @@ export default function SevadarProfilePage() {
     Boolean(s.centre_id) && s.profile_kind !== "HOSTED_GUEST";
   const visibleTabs = TABS.filter((t) => t !== "Placements" || showPlacements);
   const centreName = s.centre_name ?? "";
-  const displayTimeZone =
-    centres.find((item) => item.id === s.centre_id)?.timezone ??
-    centre?.timezone;
   const name = fullName(s.first_name, s.last_name);
   const canExportProfile = canInCentre("sevadar.profile.export", s.centre_id);
   const canWrite = canInCentre("sevadar.write", s.centre_id);
@@ -442,6 +440,7 @@ export default function SevadarProfilePage() {
             </div>
           </div>
           <div
+            ref={tabListRef}
             className="tabs sevadar-profile-tabs"
             role="tablist"
             aria-label="Sevadar profile sections"
@@ -482,7 +481,6 @@ export default function SevadarProfilePage() {
           <Overview
             s={s}
             centreName={centreName}
-            timeZone={displayTimeZone}
             onGoPlacements={() => setTab("Placements")}
           />
         )}
@@ -495,9 +493,7 @@ export default function SevadarProfilePage() {
             canWrite={canWrite}
           />
         )}
-        {tab === "Seva history" && (
-          <SevaHistory sevadarId={s.id} timeZone={displayTimeZone} />
-        )}
+        {tab === "Seva history" && <SevaHistory sevadarId={s.id} />}
         {tab === "Placements" && showPlacements && s.centre_id && (
           <PlacementsSection
             sevadarId={s.id}
@@ -506,11 +502,7 @@ export default function SevadarProfilePage() {
           />
         )}
         {tab === "Attendance" && s.centre_id && (
-          <Attendance
-            sevadarId={s.id}
-            centreId={s.centre_id}
-            timeZone={displayTimeZone}
-          />
+          <Attendance sevadarId={s.id} centreId={s.centre_id} />
         )}
         {tab === "Documents" && (
           <Documents
@@ -519,9 +511,7 @@ export default function SevadarProfilePage() {
             missingRequired={s.missing_required_documents ?? []}
           />
         )}
-        {tab === "ID Card" && (
-          <IdCardPanel s={s} name={name} centreName={centreName} />
-        )}
+        {tab === "ID Card" && <IdCardPanel s={s} name={name} />}
       </div>
       <PersonDeleteDialog
         open={showDelete}
@@ -665,16 +655,14 @@ function contactPreferenceLabel(value: string | null | undefined): string {
 function Overview({
   s,
   centreName,
-  timeZone,
   onGoPlacements,
 }: {
   s: SevadarDetail;
   centreName: string;
-  timeZone?: string;
   onGoPlacements: () => void;
 }) {
   const age = s.birth_year
-    ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
+    ? Number(getTodayIsoDate().slice(0, 4)) - s.birth_year
     : null;
   return (
     <div className="sevadar-profile-grid">
@@ -708,7 +696,6 @@ function Overview({
           />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
-          <Row label="SIMS v1 card ID" value={s.simsv1_card_id ?? "—"} />
           <Row label="Sangat comments" value={s.comments ?? "—"} />
         </Section>
 
@@ -739,7 +726,7 @@ function Overview({
             value={
               s.induction_completed
                 ? s.induction_completed_at
-                  ? `Yes · ${formatDisplayDate(s.induction_completed_at, timeZone) ?? "—"}`
+                  ? `Yes · ${formatDisplayDate(s.induction_completed_at) ?? "—"}`
                   : "Yes"
                 : "No"
             }
@@ -1369,7 +1356,6 @@ const GAP_TOLERANCE_MS = 60 * 24 * 3600 * 1000; // ignore gaps under ~2 months (
  */
 function computeGaps(
   history: SevaRecord[],
-  timeZone?: string,
 ): Map<SevaRecord, { from: Date; to: Date }> {
   const dated = history.filter((h) => h.start_date);
   const asc = [...dated].sort(
@@ -1377,7 +1363,7 @@ function computeGaps(
       new Date(`${a.start_date}T00:00:00Z`).getTime() -
       new Date(`${b.start_date}T00:00:00Z`).getTime(),
   );
-  const now = new Date(`${getTodayIsoDate(timeZone)}T00:00:00Z`);
+  const now = new Date(`${getTodayIsoDate()}T00:00:00Z`);
   const gaps = new Map<SevaRecord, { from: Date; to: Date }>();
   let coverageEnd: Date | null = null;
   for (const e of asc) {
@@ -1400,20 +1386,14 @@ function computeGaps(
  * Finish + Edit; closed/past entries get Edit. Add/Edit/Finish open dialogs
  * that mutate and invalidate, refreshing both this list and the profile.
  */
-function SevaHistory({
-  sevadarId,
-  timeZone,
-}: {
-  sevadarId: string;
-  timeZone?: string;
-}) {
+function SevaHistory({ sevadarId }: { sevadarId: string }) {
   const { data: list, isLoading } = useSevaList(sevadarId);
   const [addOpen, setAddOpen] = React.useState(false);
   const [editSeva, setEditSeva] = React.useState<SevaRecord | null>(null);
   const [finishSeva, setFinishSeva] = React.useState<SevaRecord | null>(null);
 
   const history = list ?? [];
-  const gaps = computeGaps(history, timeZone);
+  const gaps = computeGaps(history);
 
   const addButton = (
     <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
@@ -1580,21 +1560,18 @@ function SevaHistory({
         open={addOpen}
         onOpenChange={setAddOpen}
         sevadarId={sevadarId}
-        timeZone={timeZone}
       />
       <SevaDialog
         open={!!editSeva}
         onOpenChange={(v) => !v && setEditSeva(null)}
         sevadarId={sevadarId}
         seva={editSeva}
-        timeZone={timeZone}
       />
       <FinishSevaDialog
         open={!!finishSeva}
         onOpenChange={(v) => !v && setFinishSeva(null)}
         sevadarId={sevadarId}
         seva={finishSeva}
-        timeZone={timeZone}
       />
     </Section>
   );
@@ -1651,7 +1628,7 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
 
 function toAttendanceInputParts(
   value: string | null | undefined,
-  timeZone?: string,
+  timeZone: string,
 ): { date: string; time: string } {
   if (!value) return { date: "", time: "12:00" };
   const normalised = value.includes("T") ? value : `${value}T00:00:00`;
@@ -1666,7 +1643,7 @@ function toAttendanceInputParts(
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   }).formatToParts(parsed);
   const read = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
@@ -1679,18 +1656,21 @@ function toAttendanceInputParts(
 function AttendanceRow({
   record,
   sevadarId,
-  timeZone,
   canVoid,
   canCorrect,
 }: {
   record: AttendanceRecord;
   sevadarId: string;
-  timeZone?: string;
   canVoid: boolean;
   canCorrect: boolean;
 }) {
   const voidMutation = useVoidAttendance(sevadarId);
   const correctMutation = useCorrectAttendance(sevadarId);
+  // The server reads a corrected time in the zone of the centre that recorded
+  // the attendance (attendance.py correct_attendance). The record does not name
+  // that centre, so the database centre zone is used, which is the same zone in
+  // a single-state deployment.
+  const timeZone = useDisplayTimeZone();
   const [mode, setMode] = React.useState<"none" | "void" | "correct">("none");
   const [reason, setReason] = React.useState("");
   const startParts = React.useMemo(
@@ -1789,12 +1769,12 @@ function AttendanceRow({
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
-            {formatDisplayDate(record.start_time, timeZone) ?? "—"}
+            {formatDisplayDate(record.start_time) ?? "—"}
           </div>
           <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-            {formatDisplayTime(record.start_time, timeZone) ?? ""}
+            {formatDisplayTime(record.start_time) ?? ""}
             {record.end_time
-              ? ` – ${formatDisplayTime(record.end_time, timeZone) ?? ""}`
+              ? ` – ${formatDisplayTime(record.end_time) ?? ""}`
               : ""}
             {dur ? ` · ${dur}` : ""}
             {record.seva_area ? ` · ${record.seva_area}` : ""}
@@ -1961,17 +1941,15 @@ function AttendanceRow({
 function Attendance({
   sevadarId,
   centreId,
-  timeZone,
 }: {
   sevadarId: string;
   centreId: string;
-  timeZone?: string;
 }) {
   const { canInCentre } = useCurrentUser();
   const [preset, setPreset] = React.useState<Preset>("all");
   const [customFrom, setCustomFrom] = React.useState("");
   const [customTo, setCustomTo] = React.useState("");
-  const { from, to } = presetRange(preset, customFrom, customTo, timeZone);
+  const { from, to } = presetRange(preset, customFrom, customTo);
   // A backwards custom range would ask the API for an empty window; hold the
   // last result instead of flashing "no attendance" while the operator types.
   const invalidRange =
@@ -2057,7 +2035,7 @@ function Attendance({
           label="Last attended"
           value={
             summary?.last_attended
-              ? (formatDisplayDate(summary.last_attended, timeZone) ?? "—")
+              ? (formatDisplayDate(summary.last_attended) ?? "—")
               : "—"
           }
         />
@@ -2083,7 +2061,6 @@ function Attendance({
               key={a.id}
               record={a}
               sevadarId={sevadarId}
-              timeZone={timeZone}
               canVoid={canVoid}
               canCorrect={canCorrect}
             />
@@ -2349,356 +2326,5 @@ function Documents({
         onConfirm={confirmDelete}
       />
     </>
-  );
-}
-
-function IdCardPanel({
-  s,
-  name,
-  centreName,
-}: {
-  s: SevadarDetail;
-  name: string;
-  centreName: string;
-}) {
-  const regenerate = useRegenerateQrCode(s.id);
-  const revert = useRevertQrCode(s.id);
-  const { can } = useCurrentUser();
-  const canReadCards = can("id_cards.read");
-  const canWriteCards = can("id_cards.write");
-  const {
-    data: historyCards,
-    isLoading: cardLoading,
-    isError: cardError,
-  } = useAllIdCards({ sevadarId: s.id }, canReadCards);
-  const cards = historyCards ?? [];
-  const live =
-    cards.find((card) =>
-      ["DRAFT", "PRINTED", "ACTIVE", "DAMAGED"].includes(card.status),
-    ) ?? null;
-  const [expandedHistoryId, setExpandedHistoryId] = React.useState<
-    string | null
-  >(null);
-  const selectedHistoryId = cards.some((card) => card.id === expandedHistoryId)
-    ? expandedHistoryId
-    : null;
-  const {
-    data: selectedCardDetail,
-    isLoading: historyEventsLoading,
-    isError: historyEventsError,
-  } = useIdCard(selectedHistoryId, canReadCards);
-  const issue = useIssueIdCard();
-  const [regenerateConfirmOpen, setRegenerateConfirmOpen] =
-    React.useState(false);
-
-  function handleRegenerate() {
-    setRegenerateConfirmOpen(true);
-  }
-
-  async function confirmRegenerate() {
-    try {
-      await withTotpStepUp(() => regenerate.mutateAsync());
-      feedback.success("New QR code generated");
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  async function handleRevert() {
-    try {
-      await withTotpStepUp(() => revert.mutateAsync());
-      feedback.success("Reverted to the previous QR code");
-    } catch (error) {
-      feedback.errorFrom(error, {
-        title: "Could not revert QR code",
-        description: "Try again.",
-      });
-    }
-  }
-
-  function handleIssue() {
-    issue.mutate(
-      { sevadar_id: s.id },
-      {
-        onSuccess: () => feedback.success("ID card issued into the register"),
-        onError: () =>
-          feedback.error(
-            "Could not issue ID card (live card may already exist)",
-          ),
-      },
-    );
-  }
-
-  const statusLabel = live
-    ? live.status
-    : canReadCards
-      ? cardLoading
-        ? "…"
-        : cardError
-          ? "Unavailable"
-          : "No card"
-      : "—";
-  const badgeKind = live?.status === "ACTIVE" ? "ok" : live ? "indigo" : "gray";
-
-  return (
-    <div className="sevadar-profile-grid">
-      <Section title="ID Card">
-        <div
-          style={{
-            borderRadius: 16,
-            overflow: "hidden",
-            boxShadow: "var(--shadow)",
-            background: "oklch(0.32 0.035 262)",
-            color: "white",
-          }}
-        >
-          <div
-            style={{
-              padding: "16px 18px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 15 }}>SIMS</div>
-              <div style={{ fontSize: 10.5, color: "oklch(0.75 0.03 262)" }}>
-                RSSB Australia · Sevadar
-              </div>
-            </div>
-            <Badge kind={badgeKind}>
-              <Icon name="id" /> {statusLabel}
-            </Badge>
-          </div>
-          <div className="row" style={{ gap: 14, padding: "6px 18px 20px" }}>
-            <Avatar
-              name={name}
-              size={62}
-              square
-              src={fileUrl(s.photo_url)}
-              tone="brand"
-            />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 17 }}>{name}</div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "oklch(0.8 0.02 262)",
-                  marginTop: 3,
-                }}
-              >
-                {live?.card_code ??
-                  displayReference(s.human_ref, s.simsv1_sevadar_id)}
-              </div>
-              {s.simsv1_card_id && (
-                <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
-                  SIMS v1 card ID: {s.simsv1_card_id}
-                </div>
-              )}
-              <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
-                {centreName} · {s.current_seva?.category ?? "Sevadar"}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div
-          className="row"
-          style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}
-        >
-          {live && canReadCards && (
-            <Link
-              className="btn btn-ghost btn-sm"
-              href={`/id-cards/${live.id}`}
-            >
-              Open register entry
-            </Link>
-          )}
-          {!live && canWriteCards && (
-            <button
-              className="btn btn-primary btn-sm"
-              type="button"
-              onClick={handleIssue}
-              disabled={issue.isPending || cardLoading || cardError}
-            >
-              {issue.isPending ? "Issuing…" : "Issue ID card"}
-            </button>
-          )}
-          {canReadCards && (
-            <Link className="btn btn-ghost btn-sm" href="/id-cards">
-              All ID cards
-            </Link>
-          )}
-        </div>
-        <div
-          className="row"
-          style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}
-        >
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={handleRegenerate}
-            disabled={regenerate.isPending}
-          >
-            <Icon name="rotation" />{" "}
-            {regenerate.isPending ? "Generating…" : "Regenerate QR"}
-          </button>
-          {s.has_previous_qr_code && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={handleRevert}
-              disabled={revert.isPending}
-            >
-              {revert.isPending ? "Reverting…" : "Revert QR"}
-            </button>
-          )}
-        </div>
-      </Section>
-      {canReadCards && (
-        <Section title="Card history">
-          {cardLoading && <p className="faint">Loading ID-card history…</p>}
-          {cardError && (
-            <p style={{ color: "var(--discont)" }}>
-              Could not load ID-card history.
-            </p>
-          )}
-          {!cardLoading && !cardError && cards.length === 0 && (
-            <p className="faint">No ID-card history recorded.</p>
-          )}
-          {cards.length > 0 && (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-              {cards.map((card, index) => {
-                const showEvents = selectedHistoryId === card.id;
-                const events =
-                  selectedCardDetail?.id === card.id
-                    ? selectedCardDetail.events
-                    : [];
-                return (
-                  <li
-                    key={card.id}
-                    style={{
-                      padding: "10px 0",
-                      borderBottom:
-                        index === cards.length - 1
-                          ? "none"
-                          : "1px solid var(--line-soft)",
-                    }}
-                  >
-                    <div
-                      className="row"
-                      style={{
-                        justifyContent: "space-between",
-                        gap: 10,
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <div>
-                        <strong>{card.card_code}</strong>
-                        <span className="faint" style={{ fontSize: 12 }}>
-                          {" "}
-                          · {card.status} · Issued{" "}
-                          {formatDisplayDate(card.issued_at.slice(0, 10)) ??
-                            "—"}
-                        </span>
-                      </div>
-                      <div className="row" style={{ gap: 6 }}>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          type="button"
-                          aria-expanded={showEvents}
-                          aria-controls={`id-card-events-${card.id}`}
-                          onClick={() =>
-                            setExpandedHistoryId((previous) =>
-                              previous === card.id ? null : card.id,
-                            )
-                          }
-                        >
-                          {showEvents ? "Hide events" : "Show events"}
-                        </button>
-                        <Link
-                          className="btn btn-ghost btn-sm"
-                          href={`/id-cards/${card.id}`}
-                        >
-                          Register entry
-                        </Link>
-                      </div>
-                    </div>
-                    {showEvents && (
-                      <div
-                        id={`id-card-events-${card.id}`}
-                        style={{ marginTop: 8 }}
-                      >
-                        {historyEventsLoading && (
-                          <p className="faint">Loading card events…</p>
-                        )}
-                        {historyEventsError && (
-                          <p style={{ color: "var(--discont)" }}>
-                            Could not load card events.
-                          </p>
-                        )}
-                        {!historyEventsLoading &&
-                          !historyEventsError &&
-                          events.length === 0 && (
-                            <p className="faint">No events recorded.</p>
-                          )}
-                        {events.length > 0 && (
-                          <ul
-                            style={{
-                              listStyle: "none",
-                              padding: 0,
-                              margin: 0,
-                            }}
-                          >
-                            {events.map((event, eventIndex) => (
-                              <li
-                                key={event.id}
-                                style={{
-                                  padding: "8px 0",
-                                  borderBottom:
-                                    eventIndex === events.length - 1
-                                      ? "none"
-                                      : "1px solid var(--line-soft)",
-                                  fontSize: 13,
-                                }}
-                              >
-                                <strong>{event.event_type}</strong>
-                                <span className="faint">
-                                  {" "}
-                                  ·{" "}
-                                  {formatDisplayDate(
-                                    event.occurred_at.slice(0, 10),
-                                  ) ?? "—"}{" "}
-                                  · {event.source}
-                                </span>
-                                {event.reason && (
-                                  <div
-                                    className="faint"
-                                    style={{ fontSize: 11.5, marginTop: 2 }}
-                                  >
-                                    {event.reason}
-                                  </div>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Section>
-      )}
-      <ConfirmDialog
-        open={regenerateConfirmOpen}
-        onOpenChange={setRegenerateConfirmOpen}
-        title="Generate a new QR code?"
-        description="The old QR code will stop working. You can revert once."
-        confirmLabel="Generate QR code"
-        destructive
-        pending={regenerate.isPending}
-        onConfirm={confirmRegenerate}
-      />
-    </div>
   );
 }

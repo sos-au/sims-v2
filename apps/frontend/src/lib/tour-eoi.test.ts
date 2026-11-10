@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setDisplayTimeZone } from "@/lib/utils";
 import type {
   TourEoiQuestion,
   TourEoiRun,
@@ -95,6 +96,8 @@ function row(overrides: Partial<TourEoiSevadarRow> = {}): TourEoiSevadarRow {
   };
 }
 
+afterEach(() => setDisplayTimeZone(null));
+
 describe("attendanceBounds", () => {
   it("filters nothing without an operator or a number", () => {
     expect(attendanceBounds("", "5", "")).toEqual({});
@@ -170,21 +173,19 @@ describe("datetimes", () => {
     expect(parseUtc(null)).toBeNull();
   });
 
-  it("formats in the EOI centre's zone, defaulting to Melbourne", () => {
-    const melbourne = formatCentreDateTime("2026-10-18T03:00:00Z");
-    expect(melbourne).toMatch(/^18 Oct 2026, 2:00\s?pm AEDT$/);
-    expect(
-      formatCentreDateTime("2026-10-18T03:00:00Z", "Australia/Perth"),
-    ).toMatch(/^18 Oct 2026, 11:00\s?am AWST$/);
-    expect(formatCentreDate("2026-10-17T14:30:00Z")).toBe("18 Oct 2026");
-    expect(formatCentreDate("2026-10-17T14:30:00Z", "Australia/Perth")).toBe(
-      "17 Oct 2026",
+  it("formats in the database centre zone with the shared written-month format", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatCentreDateTime("2026-10-18T03:00:00Z")).toBe(
+      "18 Oct 2026, 02:00 pm",
     );
+    expect(formatCentreDate("2026-10-17T14:30:00Z")).toBe("18 Oct 2026");
+    expect(formatCentreDate("2026-10-05T00:00:00Z")).toBe("05 Oct 2026");
   });
 
-  it("falls back to Melbourne for an unknown zone and dashes empty values", () => {
-    expect(formatCentreDateTime("2026-10-18T03:00:00Z", "Not/AZone")).toBe(
-      formatCentreDateTime("2026-10-18T03:00:00Z"),
+  it("reads an offset-less value as UTC and dashes empty values", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatCentreDateTime("2026-10-18T03:00:00")).toBe(
+      "18 Oct 2026, 02:00 pm",
     );
     expect(formatCentreDateTime(null)).toBe("—");
     expect(formatCentreDate(undefined)).toBe("—");

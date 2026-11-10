@@ -22,3 +22,8 @@ export function auditLogHref(
   if (entityReference) params.set("entity_reference", entityReference);
   return `/settings/activity-log?${params.toString()}`;
 }
+
+/** Server-written display text, or a dash when the cell is empty. */
+export function displayCell(value?: string | null): string {
+  return value && value.trim() ? value : "—";
+}

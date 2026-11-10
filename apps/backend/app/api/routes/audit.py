@@ -23,24 +23,34 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
 )
 from app.core.time import as_utc, utc_now
-from app.models.audit_log import AuditDenialCoalesce, AuditLogListResponse
+from app.models.audit_log import (
+    AuditDenialCoalesce,
+    AuditFilterOptions,
+    AuditLogListResponse,
+)
 from app.models.centre import Centre
 from app.services.audit_explorer import (
     AuditQueryFilters,
     centre_reference_map_for_rows,
     entity_id_for_reference,
+    entity_ids_for_name,
     entity_references_for_rows,
     export_audit_evidence,
+    id_card_ids_for_reference,
     query_audit_rows,
     record_list_access,
-    row_to_read,
+    reference_from_screen_text,
+    row_to_plain,
+    value_ids_for_rows,
 )
+from app.services.audit_labels import filter_options
 from app.services.audit_registry import (
     AUDIT_LIST_DEFAULT_LIMIT,
     AUDIT_LIST_MAX_LIMIT,
     AUDIT_LIST_MAX_OFFSET,
 )
 from app.services.audit_service import record_registered
+from app.services.display_time import database_time_zone
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
@@ -168,20 +178,39 @@ def _resolved_entity_id(
     entity_reference: str | None,
     centre_id: str | None,
     scoped_centre_ids: set[str] | None,
-) -> str | None:
+) -> tuple[str, ...]:
     if entity_reference is None:
-        return entity_id
+        return (entity_id,) if entity_id else ()
     if not entity_reference.strip():
-        return None
-    return (
-        entity_id_for_reference(
+        return ()
+    entity_reference = reference_from_screen_text(entity_reference)
+    single = entity_id_for_reference(
+        db,
+        entity_type=entity_type,
+        reference=entity_reference,
+        centre_id=centre_id,
+        scoped_centre_ids=scoped_centre_ids,
+    )
+    if single:
+        return (single,)
+    cards = (
+        id_card_ids_for_reference(
             db,
-            entity_type=entity_type,
             reference=entity_reference,
             centre_id=centre_id,
             scoped_centre_ids=scoped_centre_ids,
         )
-        or "__audit_reference_not_found__"
+        if entity_type in {None, "id_card"}
+        else ()
+    )
+    if cards:
+        return cards
+    return entity_ids_for_name(
+        db,
+        name=entity_reference,
+        entity_type=entity_type,
+        centre_id=centre_id,
+        scoped_centre_ids=scoped_centre_ids,
     )
 
 
@@ -189,6 +218,7 @@ def _filters(
     *,
     entity_type: str | None,
     entity_id: str | None,
+    entity_ids: tuple[str, ...],
     entity_reference: str | None,
     entity_reference_not_found: bool,
     centre_id: str | None,
@@ -201,6 +231,7 @@ def _filters(
     return AuditQueryFilters(
         entity_type=entity_type,
         entity_id=entity_id,
+        entity_ids=entity_ids,
         entity_reference=entity_reference,
         entity_reference_not_found=entity_reference_not_found,
         centre_id=centre_id,
@@ -210,6 +241,16 @@ def _filters(
         source=source,
         correlation_id=correlation_id,
     )
+
+
+@router.get(
+    "/filter-options",
+    response_model=AuditFilterOptions,
+    dependencies=[Depends(_require_audit_permission("audit.read", "audit.log.list.denied"))],
+)
+def audit_filter_options() -> dict[str, list[dict[str, str]]]:
+    """Plain-word choices for the activity log filters."""
+    return filter_options()
 
 
 @router.get(
@@ -273,7 +314,7 @@ def list_audit_log(
         second_precision=db.get_bind().dialect.name == "mysql",
     )
 
-    resolved_entity_id = _resolved_entity_id(
+    resolved_entity_ids = _resolved_entity_id(
         db,
         entity_type=query.entity_type,
         entity_id=None,
@@ -283,11 +324,10 @@ def list_audit_log(
     )
     filters = _filters(
         entity_type=query.entity_type,
-        entity_id=resolved_entity_id,
+        entity_id=resolved_entity_ids[0] if len(resolved_entity_ids) == 1 else None,
+        entity_ids=resolved_entity_ids if len(resolved_entity_ids) > 1 else (),
         entity_reference=query.entity_reference,
-        entity_reference_not_found=(
-            query.entity_reference is not None and resolved_entity_id is None
-        ),
+        entity_reference_not_found=(query.entity_reference is not None and not resolved_entity_ids),
         centre_id=query.centre_id,
         centre_reference=(
             db.get(Centre, requested_centre_id).name if requested_centre_id else None
@@ -317,11 +357,15 @@ def list_audit_log(
     )
     entity_references = entity_references_for_rows(db, rows)
     centre_references = centre_reference_map_for_rows(db, rows)
+    zone = database_time_zone(db)
+    value_ids = value_ids_for_rows(db, rows)
     return AuditLogListResponse(
         total=total,
         items=[
-            row_to_read(
+            row_to_plain(
                 row,
+                zone=zone,
+                ids=value_ids,
                 entity_reference=entity_references.get((row.entity_type, row.entity_id)),
                 centre_reference=centre_references.get(row.centre_id),
             )
@@ -382,7 +426,7 @@ def export_audit_log(
             coalesce_key=f"scope:{_scope_digest(requested_centre_id)}",
         )
         raise
-    resolved_entity_id = _resolved_entity_id(
+    resolved_entity_ids = _resolved_entity_id(
         db,
         entity_type=query.entity_type,
         entity_id=None,
@@ -392,11 +436,10 @@ def export_audit_log(
     )
     filters = _filters(
         entity_type=query.entity_type,
-        entity_id=resolved_entity_id,
+        entity_id=resolved_entity_ids[0] if len(resolved_entity_ids) == 1 else None,
+        entity_ids=resolved_entity_ids if len(resolved_entity_ids) > 1 else (),
         entity_reference=query.entity_reference,
-        entity_reference_not_found=(
-            query.entity_reference is not None and resolved_entity_id is None
-        ),
+        entity_reference_not_found=(query.entity_reference is not None and not resolved_entity_ids),
         centre_id=query.centre_id,
         centre_reference=(
             db.get(Centre, requested_centre_id).name if requested_centre_id else None

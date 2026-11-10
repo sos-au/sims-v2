@@ -87,6 +87,7 @@ def test_migration_creates_tables_seeds_permissions_and_round_trips(
     assert _shape(db_url) == (TABLES, expected_links)
 
     # Dropping the tables drops their indexes; dropping one alone first breaks MySQL.
+    _alembic(db_url, "downgrade", "0138_tour_eoi_mirror")
     with monkeypatch.context() as patch:
         patch.setattr(op, "drop_index", _refuse_drop_index)
         _alembic(db_url, "downgrade", "0136_live_seva_centre_move_guards")

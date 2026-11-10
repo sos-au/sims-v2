@@ -271,14 +271,14 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
     }
 
 
-def test_demo_seed_derives_simsv1_card_id_from_centre_state(session: Session):
+def test_demo_seed_derives_card_id_from_centre_state(session: Session):
     seed_demo_data(session)
     sevadar = session.exec(
         select(Sevadar).where(Sevadar.sangat_id == sangat_fixture_id("synthetic-02"))
     ).one()
 
     assert sevadar.simsv1_sevadar_id == 9102
-    assert sevadar.simsv1_card_id == "39102"
+    assert sevadar.card_id == "39102"
 
 
 def test_additional_profiles_reject_removed_year_field():

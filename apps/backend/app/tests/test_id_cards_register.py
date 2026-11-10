@@ -1,4 +1,4 @@
-"""Physical ID-card register — issue, transition, replace (Plan 08 Package 2a)."""
+"""Physical ID-card register — list, transition, handover (Plan 08 Package 2a)."""
 
 from __future__ import annotations
 
@@ -8,12 +8,10 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.id_card import IdCard, IdCardStatus
-from app.models.qr_credential import QrCredential, QrCredentialKind
 from app.models.role_enum import Role
-from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.card_helpers import make_sevadar_with_card
 
 API = "/api/v1/id-cards"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -45,74 +43,57 @@ def _assign(
     session.commit()
 
 
-def _make_sevadar(
-    session: Session,
-    centre_id: str,
-    first_name: str = "Card",
-    simsv1_sevadar_id: int = 4242,
-) -> Sevadar:
-    sangat = Sangat(
-        centre_id=centre_id, first_name=first_name, last_name="Holder", gender=GenderEnum.FEMALE
-    )
-    session.add(sangat)
-    session.flush()
-    sd = Sevadar(
-        sangat_id=sangat.id,
-        status=SevadarStatus.ACTIVE,
-        simsv1_sevadar_id=simsv1_sevadar_id,
-    )
-    session.add(sd)
-    session.commit()
-    session.refresh(sd)
-    return sd
-
-
-def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
+def test_new_profile_card_is_listed_and_live(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session)
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id)
+    sd, card = make_sevadar_with_card(session, centre)
 
-    created = authz_client.post(
-        API,
-        json={
-            "sevadar_id": sd.id,
-            "comments": "first issue",
-        },
-    )
-    assert created.status_code == 201, created.text
-    body = created.json()
+    detail = authz_client.get(f"{API}/{card.id}")
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
     assert body["status"] == "DRAFT"
-    assert body["card_code"] == "34242"
-    assert body["qr_credential_id"]
-    qr = session.get(QrCredential, body["qr_credential_id"])
-    assert qr is not None
-    assert qr.centre_id == centre.id
-    assert qr.kind == QrCredentialKind.OPAQUE
+    assert body["card_id"] == sd.card_id
+    assert "card_code" not in body
+    assert "simsv1_card_id" not in body
     assert body["sevadar_first_name"] == "Card"
-    assert any(e["event_type"] == "ISSUED" for e in body["events"])
+    assert [e["event_type"] for e in body["events"]] == ["ISSUED"]
     listed = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": sd.id})
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 1
+    live = session.exec(select(IdCard).where(IdCard.active_key == sd.id)).all()
+    assert [c.id for c in live] == [card.id]
 
-    conflict = authz_client.post(API, json={"sevadar_id": sd.id})
-    assert conflict.status_code == 409, conflict.text
 
-    collision_sd = _make_sevadar(session, centre.id, "Collision")
-    qr_count = len(session.exec(select(QrCredential)).all())
-    collision = authz_client.post(API, json={"sevadar_id": collision_sd.id})
-    assert collision.status_code == 409, collision.text
-    assert collision.json()["detail"] == "Card code already exists."
-    assert len(session.exec(select(QrCredential)).all()) == qr_count
+def test_list_search_matches_new_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "SRC")
+    user = _make_user(session, "card-search-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sd, card = make_sevadar_with_card(session, centre, simsv1_sevadar_id=None)
+    sd.card_id = "3000425"
+    session.add(sd)
+    session.commit()
 
-    blank_qr_sd = _make_sevadar(session, centre.id, "BlankQr", simsv1_sevadar_id=4243)
-    blank_qr = authz_client.post(
-        API,
-        json={"sevadar_id": blank_qr_sd.id, "qr_credential_id": ""},
-    )
-    assert blank_qr.status_code == 201, blank_qr.text
-    assert blank_qr.json()["qr_credential_id"]
+    resp = authz_client.get(API, params={"centre_id": centre.id, "q": "3000425"})
+
+    assert resp.status_code == 200, resp.text
+    assert [item["id"] for item in resp.json()["items"]] == [card.id]
+    assert resp.json()["items"][0]["card_id"] == "3000425"
+
+
+def test_list_search_ignores_idc_alias_of_v1_sevadar_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "ALI")
+    user = _make_user(session, "card-alias-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    make_sevadar_with_card(session, centre, simsv1_sevadar_id=4242)
+
+    resp = authz_client.get(API, params={"centre_id": centre.id, "q": "IDC-4242"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["items"] == []
 
 
 def test_national_scope_lists_all_centres_without_filters(authz_client, session: Session) -> None:
@@ -126,9 +107,9 @@ def test_national_scope_lists_all_centres_without_filters(authz_client, session:
         admin = _make_user(session, f"idcard-admin-{centre.code.lower()}")
         _assign(session, admin, centre.id)
         authz_client.set_user(admin)
-        sd = _make_sevadar(session, centre.id, centre.code, simsv1_sevadar_id=v1_id)
-        created = authz_client.post(API, json={"sevadar_id": sd.id})
-        assert created.status_code == 201, created.text
+        sd, _ = make_sevadar_with_card(
+            session, centre, first_name=centre.code, simsv1_sevadar_id=v1_id
+        )
         issued[sd.id] = centre.id
 
     national = _make_user(session, "idcard-national")
@@ -142,67 +123,32 @@ def test_national_scope_lists_all_centres_without_filters(authz_client, session:
     assert {item["sevadar_id"]: item["centre_id"] for item in body["items"]} == issued
 
 
-def test_generated_card_code_collision_is_database_wide(authz_client, session: Session) -> None:
-    database_centre = _make_centre(session, "MEL")
-    other_centre = Centre(name="Centre SYD", code="SYD", state="NSW")
-    session.add(other_centre)
-    session.commit()
-    first_user = _make_user(session, "idcard-cross-centre-first")
-    _assign(session, first_user, database_centre.id)
-    first = _make_sevadar(session, database_centre.id, "First", simsv1_sevadar_id=4242)
-    authz_client.set_user(first_user)
-    first_response = authz_client.post(API, json={"sevadar_id": first.id})
-    assert first_response.status_code == 201, first_response.text
-    second_user = _make_user(session, "idcard-cross-centre-second")
-    _assign(session, second_user, other_centre.id)
-    second = _make_sevadar(session, other_centre.id, "Second", simsv1_sevadar_id=4242)
-    authz_client.set_user(second_user)
-    qr_count = len(session.exec(select(QrCredential)).all())
-    card_count = len(session.exec(select(IdCard)).all())
-
-    collision = authz_client.post(API, json={"sevadar_id": second.id})
-
-    assert collision.status_code == 409, collision.text
-    assert collision.json()["detail"] == "Card code already exists."
-    assert len(session.exec(select(QrCredential)).all()) == qr_count
-    assert len(session.exec(select(IdCard)).all()) == card_count
-
-
-def test_issue_without_v1_identity_uses_human_reference_sequence(
-    authz_client, session: Session
-) -> None:
+def test_profile_without_v1_identity_uses_human_reference_sequence(session: Session) -> None:
     centre = _make_centre(session, "MEL")
-    user = _make_user(session, "idcard-human-ref")
-    _assign(session, user, centre.id)
-    authz_client.set_user(user)
-    sevadar = _make_sevadar(session, centre.id, "NoV1", simsv1_sevadar_id=None)
 
-    response = authz_client.post(API, json={"sevadar_id": sevadar.id})
+    sevadar, _ = make_sevadar_with_card(session, centre, first_name="NoV1", simsv1_sevadar_id=None)
 
-    assert response.status_code == 201, response.text
-    assert response.json()["card_code"] == "3000001"
+    assert sevadar.card_id == "3000001"
 
 
-def test_distribution_handover_and_replace(authz_client, session: Session) -> None:
+def test_distribution_and_handover(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SYD")
     user = _make_user(session, "idcard-ops")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id, "Handover")
+    sd, card = make_sevadar_with_card(session, centre, first_name="Handover")
+    card_id = card.id
 
-    issued = authz_client.post(API, json={"sevadar_id": sd.id})
-    assert issued.status_code == 201, issued.text
-    card_id = issued.json()["id"]
-
-    for to_status, payload in [
-        ("PRINTED", {}),
+    steps: list[tuple[str, dict[str, object]]] = [
+        ("PRINTED", {"print_format": "PDF"}),
         (
             "ACTIVE",
             {
                 "handover": {"handed_to": "SELF"},
             },
         ),
-    ]:
+    ]
+    for to_status, payload in steps:
         res = authz_client.post(
             f"{API}/{card_id}/transition",
             json={"to_status": to_status, **payload},
@@ -213,13 +159,6 @@ def test_distribution_handover_and_replace(authz_client, session: Session) -> No
     active = authz_client.get(f"{API}/{card_id}")
     assert active.json()["handed_to"] == "SELF"
     assert active.json()["handed_over_at"] is not None
-
-    replaced = authz_client.post(f"{API}/{card_id}/replace", json={})
-    assert replaced.status_code == 409, replaced.text
-    assert replaced.json()["detail"] == "Card code already exists."
-    old = authz_client.get(f"{API}/{card_id}")
-    assert old.json()["status"] == "ACTIVE"
-    assert old.json()["replaced_by_id"] is None
 
     live = session.exec(select(IdCard).where(IdCard.active_key == sd.id)).all()
     assert len(live) == 1
@@ -232,13 +171,14 @@ def test_revoke_requires_permission(authz_client, session: Session) -> None:
     coord = _make_user(session, "idcard-coord")
     _assign(session, admin, centre.id, Role.CENTRE_ADMIN)
     _assign(session, coord, centre.id, Role.COORDINATOR)
-    sd = _make_sevadar(session, centre.id, "Revoke")
+    _, card = make_sevadar_with_card(session, centre, first_name="Revoke")
+    card_id = card.id
 
     authz_client.set_user(admin)
-    issued = authz_client.post(API, json={"sevadar_id": sd.id})
-    card_id = issued.json()["id"]
     for to_status in ("PRINTED",):
-        authz_client.post(f"{API}/{card_id}/transition", json={"to_status": to_status})
+        authz_client.post(
+            f"{API}/{card_id}/transition", json={"to_status": to_status, "print_format": "PDF"}
+        )
     authz_client.post(
         f"{API}/{card_id}/transition",
         json={"to_status": "ACTIVE", "handover": {"handed_to": "SELF"}},
@@ -266,12 +206,10 @@ def test_exceptional_transition_requires_reason(authz_client, session: Session) 
     user = _make_user(session, "idcard-reason")
     _assign(session, user, centre.id)
     authz_client.set_user(user)
-    sd = _make_sevadar(session, centre.id, "Reason")
+    _, card = make_sevadar_with_card(session, centre, first_name="Reason")
 
-    issued = authz_client.post(API, json={"sevadar_id": sd.id})
-    assert issued.status_code == 201, issued.text
     denied = authz_client.post(
-        f"{API}/{issued.json()['id']}/transition",
+        f"{API}/{card.id}/transition",
         json={"to_status": "REVOKED"},
     )
     assert denied.status_code == 422, denied.text
@@ -284,10 +222,10 @@ def test_bulk_revoke_updates_register_rows(authz_client, session: Session) -> No
     authz_client.set_user(user)
     cards = []
     for simsv1_id, name in ((4242, "First"), (4243, "Second")):
-        sevadar = _make_sevadar(session, centre.id, name, simsv1_sevadar_id=simsv1_id)
-        response = authz_client.post(API, json={"sevadar_id": sevadar.id})
-        assert response.status_code == 201, response.text
-        cards.append(response.json()["id"])
+        _, card = make_sevadar_with_card(
+            session, centre, first_name=name, simsv1_sevadar_id=simsv1_id
+        )
+        cards.append(card.id)
 
     changed = authz_client.post(
         f"{API}/bulk-transition",
@@ -315,12 +253,8 @@ def test_bulk_print_and_handover_require_write_without_revoke(
     coordinator = _make_user(session, "idcard-bulk-coordinator")
     _assign(session, admin, centre.id, Role.CENTRE_ADMIN)
     _assign(session, coordinator, centre.id, Role.COORDINATOR)
-    sevadar = _make_sevadar(session, centre.id, "Bulk handover")
-
-    authz_client.set_user(admin)
-    issued = authz_client.post(API, json={"sevadar_id": sevadar.id})
-    assert issued.status_code == 201, issued.text
-    card_id = issued.json()["id"]
+    _, card = make_sevadar_with_card(session, centre, first_name="Bulk handover")
+    card_id = card.id
 
     authz_client.set_user(coordinator)
     printed = authz_client.post(
@@ -328,6 +262,7 @@ def test_bulk_print_and_handover_require_write_without_revoke(
         json={
             "card_ids": [card_id],
             "to_status": "PRINTED",
+            "print_format": "PDF",
             "reason": "Print completed.",
         },
     )

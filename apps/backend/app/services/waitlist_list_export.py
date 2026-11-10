@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
@@ -26,6 +25,8 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
+from app.services.display_time import export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -34,6 +35,7 @@ from app.services.export_presentation import (
     user_name,
     waitlist_type_name,
 )
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
 
@@ -326,7 +328,7 @@ def build_waitlist_export_rows(
                 if entry.assigned_caller_id
                 else None,
                 contact_tries=contact_counts.get(entry.id, 0),
-                added=entry.original_waitlisted_at.isoformat(),
+                added=export_date(entry.original_waitlisted_at),
                 rotation_cycle=allocation_lookup.get(entry.id),
                 notes=entry.notes,
             )
@@ -338,15 +340,15 @@ def render_waitlist_list_csv(
     rows: list[WaitlistExportRow],
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS waitlist list export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
-    writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Generated", generated_label])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
@@ -356,14 +358,14 @@ def render_waitlist_list_csv(
                 csv_neutralise(row.sangat_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 csv_neutralise(row.birth_year if row.birth_year is not None else ""),
                 csv_neutralise(row.suburb),
                 csv_neutralise(row.centre_name),
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("status", row.status)),
                 _yes_no(row.wednesday_available),
                 _yes_no(row.is_available),
-                csv_neutralise(row.transport),
+                csv_neutralise(plain_code("transport_mode", row.transport)),
                 csv_neutralise(row.caller),
                 row.contact_tries,
                 csv_neutralise(row.added),
@@ -450,8 +452,8 @@ def build_waitlist_list_export(
     body = render_waitlist_list_csv(
         rows,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

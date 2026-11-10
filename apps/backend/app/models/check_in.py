@@ -78,7 +78,7 @@ class CheckInPersonRead(SQLModel):
     display_name: str
     human_ref: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
+    card_id: Optional[str] = None
     photo_url: Optional[str] = None
 
 

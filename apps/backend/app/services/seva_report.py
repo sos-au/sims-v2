@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -21,8 +20,11 @@ from sqlmodel import Session, SQLModel
 from app.models.base import new_uuid
 from app.models.sangat import TitleEnum
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
+from app.services.display_time import display_date, export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
+from app.services.filter_description import filter_text
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -139,15 +141,14 @@ def format_in_seva_since(start: date | datetime | str | None) -> str:
     start_date = _as_date(start)
     if start_date is None:
         return "NA"
-    return f"{start_date.day} {start_date.strftime('%B %Y')}"
+    return display_date(start_date)
 
 
 def format_cert_expiry(expiry: date | datetime | str | None) -> str:
-    """v1-style day/month/year without leading zeros."""
     expiry_date = _as_date(expiry)
     if expiry_date is None:
         return ""
-    return f"{expiry_date.day}/{expiry_date.month}/{expiry_date.year}"
+    return export_date(expiry_date)
 
 
 def freeze_filter_scope(
@@ -345,8 +346,8 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
     """Return category, area, team names and ids from leaf/parent/grand depths."""
     if r.leaf_depth == 2:
         return (
-            (r.grand_name or "").upper(),
-            (r.parent_name or "").upper(),
+            (r.grand_name or ""),
+            (r.parent_name or ""),
             r.leaf_name or "",
             r.grand_id,
             r.parent_id,
@@ -354,8 +355,8 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
         )
     if r.leaf_depth == 1:
         return (
-            (r.parent_name or "").upper(),
-            (r.leaf_name or "").upper(),
+            (r.parent_name or ""),
+            (r.leaf_name or ""),
             r.leaf_name or "",
             r.parent_id,
             r.leaf_id,
@@ -363,8 +364,8 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
         )
     # depth 0 category leaf assignment (unusual)
     return (
-        (r.leaf_name or "").upper(),
-        (r.leaf_name or "").upper(),
+        (r.leaf_name or ""),
+        (r.leaf_name or ""),
         r.leaf_name or "",
         r.leaf_id,
         None,
@@ -458,23 +459,23 @@ def render_seva_report_csv(
     report: SevaReportResponse,
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS seva report"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
-    writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
-    writer.writerow(["# row_count", report.summary.row_count])
-    writer.writerow(["# total_count", report.summary.total_count])
-    writer.writerow(["# truncated", str(report.summary.truncated).lower()])
+    writer.writerow(["# Generated", generated_label])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
+    writer.writerow(["# Filters", filter_text])
+    writer.writerow(["# Rows in file", report.summary.row_count])
+    writer.writerow(["# Total rows", report.summary.total_count])
+    writer.writerow(["# Row limit reached", "Yes" if report.summary.truncated else "No"])
     writer.writerow([])
 
     centres = sorted({row.centre_name for row in report.rows if row.centre_name})
     writer.writerow(["Centre", csv_neutralise(", ".join(centres))])
-    writer.writerow(["Date", generated_at.astimezone(UTC).strftime("%d-%m-%Y %H:%M")])
+    writer.writerow(["Date", generated_label])
     writer.writerow([])
 
     header = list(BASE_CSV_COLUMNS)
@@ -486,7 +487,7 @@ def render_seva_report_csv(
     for row in report.rows:
         cells: list[Any] = [
             row.serial_no,
-            csv_neutralise(row.title),
+            csv_neutralise(plain_code("title", row.title)),
             csv_neutralise(row.first_name),
             csv_neutralise(row.last_name),
             csv_neutralise(row.centre_name),
@@ -494,7 +495,7 @@ def render_seva_report_csv(
             csv_neutralise(row.category_name),
             csv_neutralise(row.area_name),
             csv_neutralise(row.team_name),
-            csv_neutralise(row.role),
+            csv_neutralise(plain_code("role", row.role)),
             csv_neutralise(row.in_seva_since),
             csv_neutralise(row.mobile),
             csv_neutralise(row.email),
@@ -578,6 +579,7 @@ def build_seva_export(
         event_id=event_id,
         limit=limit,
     )
+    shown_filters = dict(filter_scope)
     filter_scope = {
         **filter_scope,
         "generated_at": generated_at.astimezone(UTC).isoformat(),
@@ -599,8 +601,8 @@ def build_seva_export(
         body = render_seva_report_csv(
             report,
             generation_id=generation_id,
-            generated_at=generated_at,
-            filter_scope=filter_scope,
+            generated_label=export_generated(db, generated_at),
+            filter_text=filter_text(db, shown_filters),
         )
         checksum = hashlib.sha256(body).hexdigest()
     except Exception:

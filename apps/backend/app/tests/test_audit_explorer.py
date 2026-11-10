@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 from app.api.routes.audit import _stable_snapshot_at
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.database_centre import DatabaseCentre
 from app.models.identifier_alias import IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
@@ -28,6 +29,7 @@ from app.services.audit_explorer import (
 from app.services.audit_service import record_registered
 from app.services.identifiers import create_external_alias
 from app.services.local_auth import ensure_local_credential
+from app.tests.export_assertions import assert_no_iso_stamp_in_header_rows
 
 API = "/api/v1"
 PASSWORD = "valid passphrase 123"
@@ -210,7 +212,7 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
     )
     assert legacy_response.status_code == 200, legacy_response.text
     legacy_item = legacy_response.json()["items"][0]
-    assert legacy_item["entity_reference"] == "#42"
+    assert legacy_item["entity_reference"] == "#42 · Reference Kaur"
     assert sevadar.id not in legacy_response.text
 
 
@@ -349,8 +351,8 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert manifest["checksum_sha256"] == checksum
     assert manifest["row_count"] >= 1
     assert b"mfa.enrol" in csv_resp.content
-    assert b"# matched_row_count" in csv_resp.content
-    assert b"# truncated" in csv_resp.content
+    assert b"# Rows matching the filters" in csv_resp.content
+    assert b"# Cut off at the row limit" in csv_resp.content
 
     json_resp = client.get(
         f"{API}/audit-log/export",
@@ -428,7 +430,7 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
         export_format="csv",
         limit=10,
     )
-    assert b"[REDACTED]" in result.body
+    assert b"Hidden for security" in result.body
     assert b"plaintext-secret" not in result.body
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
 
@@ -563,3 +565,331 @@ def test_export_csv_neutralises_formula_cells_after_whitespace(session: Session)
     )
 
     assert b"'\t =1+1" in result.body
+
+
+def test_id_card_reference_resolves_through_the_sevadar_card_id(session: Session) -> None:
+    from app.tests.card_helpers import make_sevadar_with_card
+
+    centre = Centre(name="Card Search Centre", code="CSC", state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.commit()
+    sevadar, card = make_sevadar_with_card(session, centre, simsv1_sevadar_id=4242)
+    session.commit()
+
+    assert sevadar.card_id
+    assert (
+        entity_id_for_reference(
+            session,
+            entity_type="id_card",
+            reference=sevadar.card_id,
+            scoped_centre_ids={centre.id},
+        )
+        == card.id
+    )
+    assert (
+        entity_id_for_reference(
+            session, entity_type="id_card", reference=sevadar.card_id, scoped_centre_ids=set()
+        )
+        is None
+    )
+
+
+def test_id_card_reference_matches_every_card_row_of_the_sevadar(session: Session) -> None:
+    from app.models.id_card import IdCard, IdCardStatus
+    from app.services.audit_explorer import id_card_ids_for_reference
+    from app.tests.card_helpers import make_sevadar_with_card
+
+    centre = Centre(name="Two Card Centre", code="TCC", state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.commit()
+    sevadar, first = make_sevadar_with_card(session, centre, simsv1_sevadar_id=5151)
+    second = IdCard(
+        centre_id=centre.id,
+        sevadar_id=sevadar.id,
+        status=IdCardStatus.PRINTED,
+        issued_at=first.issued_at,
+    )
+    session.add(second)
+    session.commit()
+    assert sevadar.card_id
+
+    found = id_card_ids_for_reference(
+        session, reference=sevadar.card_id, scoped_centre_ids={centre.id}
+    )
+
+    assert set(found) == {first.id, second.id}
+    assert (
+        id_card_ids_for_reference(session, reference=sevadar.card_id, scoped_centre_ids=set()) == ()
+    )
+
+
+def test_export_csv_shows_local_times_readable_filters_and_keeps_json_iso(
+    session: Session,
+) -> None:
+    import csv
+    import io
+    import re
+
+    centre = Centre(name="Melbourne", code="MLX", state="VIC")
+    session.add(centre)
+    session.commit()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    _add_actor(session)
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-local",
+        actor_id="actor-1",
+        field="expires_at",
+        new_value="2026-03-15T09:00:00+00:00",
+    )
+    session.commit()
+    filters = AuditQueryFilters(entity_id="factor-local")
+
+    result = export_audit_evidence(
+        session, actor_id="actor-1", filters=filters, scoped=None, export_format="csv", limit=10
+    )
+    rows = list(csv.reader(io.StringIO(result.body.decode("utf-8"))))
+
+    generated = next(r for r in rows if r and r[0] == "# Generated")
+    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", generated[1])
+    assert_no_iso_stamp_in_header_rows(rows)
+    assert any(r and r[0] == "# Filters" for r in rows)
+    assert not any(r and r[0] == "# filter_scope" for r in rows)
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "When")
+    data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
+    assert re.fullmatch(r"\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} (am|pm)", data["When"])
+    assert data["New value"] == "15 Mar 2026 08:00 pm"
+    assert re.fullmatch(r"audit_evidence_\d{4}-\d{2}-\d{2}_\d{4}\.csv", result.filename)
+
+    as_json = export_audit_evidence(
+        session, actor_id="actor-1", filters=filters, scoped=None, export_format="json", limit=10
+    )
+    assert re.search(rb'"generated_at": "\d{4}-\d{2}-\d{2}T[\d:]+Z"', as_json.body)
+
+
+def test_audit_cell_keeps_a_date_only_value_in_a_time_field() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.audit_labels import display_value
+
+    zone = ZoneInfo("Australia/Melbourne")
+
+    assert display_value(None, "start_time", "2026-10-12", zone, export=True) == "12 Oct 2026"
+    assert display_value(None, "start_time", "2026-10-12T09:00:00+00:00", zone, export=True) == (
+        "12 Oct 2026 08:00 pm"
+    )
+
+
+def test_audit_cell_writes_structured_values_as_plain_text() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.audit_labels import display_value
+
+    zone = ZoneInfo("Australia/Melbourne")
+    stored = (
+        "{'centres': ['Melbourne', 'Sydney'], 'category': None, 'limit_reached': False, "
+        "'initiated': True, 'generated_at': '2026-11-09T00:28:03.447650+00:00', "
+        "'from': '2026-10-01', 'row_count': 2}"
+    )
+
+    cell = display_value(None, "export", stored, zone, export=True)
+
+    assert cell == (
+        "Centres: Melbourne, Sydney; Row limit reached: No; Initiated: Yes; "
+        "Generated at: 09 Nov 2026 11:28 am; From: 01 Oct 2026; Rows in file: 2"
+    )
+    assert (
+        display_value(None, "export", '{"a_list": ["x", null, true]}', zone, export=True)
+        == "A list: x, , Yes"
+    )
+    assert display_value(None, "note", "{not a dict", zone, export=True) == "not a dict"
+    assert (
+        display_value(None, "note", "2026-10-12T09:00:00+00:00", zone, export=True)
+        == "12 Oct 2026 08:00 pm"
+    )
+
+
+def _card_audit_setup(session: Session):
+    from app.tests.card_helpers import make_sevadar_with_card
+
+    centre = Centre(name="Label Centre", code="LBL", state="VIC")
+    session.add(centre)
+    session.flush()
+    session.add(DatabaseCentre(centre_id=centre.id))
+    session.commit()
+    sevadar, card = make_sevadar_with_card(
+        session, centre, first_name="Jane", last_name="Smith", simsv1_sevadar_id=7001
+    )
+    session.commit()
+    return centre, sevadar, card
+
+
+def test_list_shows_plain_labels_and_references(session: Session, client) -> None:
+    centre, sevadar, card = _card_audit_setup(session)
+    admin = _make_user(session, "audit.plain.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="id_card.transition",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="status",
+        old_value="DRAFT",
+        new_value="LOST",
+    )
+    record_registered(
+        session,
+        action="attendance.record",
+        entity_type="sevadar_attendance",
+        entity_id="not-a-uuid",
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="start_time",
+        new_value="2026-10-12T04:14:00+00:00",
+    )
+    session.commit()
+
+    csrf = _login(client, admin.username)
+    response = client.get(f"{API}/audit-log", params={"limit": 50}, headers={"X-CSRF-Token": csrf})
+
+    assert response.status_code == 200, response.text
+    items = response.json()["items"]
+    card_item = next(i for i in items if i["action"] == "id_card.transition")
+    assert card_item["action_label"] == "Card status changed"
+    assert card_item["entity_label"] == "ID card"
+    assert card_item["class_label"] == "Change to records"
+    assert card_item["source_label"] == "SIMS app"
+    assert card_item["field_label"] == "Status"
+    assert card_item["old_display"] == "Not printed"
+    assert card_item["new_display"] == "Lost"
+    assert card_item["entity_reference"] == f"card {sevadar.card_id} · Jane Smith"
+    assert card_item["action"] == "id_card.transition"
+    assert card_item["old_value"] == "DRAFT"
+    attendance = next(i for i in items if i["action"] == "attendance.record")
+    assert attendance["field_label"] == "Check-in time"
+    assert attendance["new_display"] == "12 Oct 2026, 03:14 pm"
+    assert attendance["entity_reference"] == "No reference recorded"
+    assert "Reference unavailable" not in response.text
+
+
+def test_filter_options_carry_labels_and_codes(session: Session, client) -> None:
+    admin = _make_user(session, "audit.options.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    csrf = _login(client, admin.username)
+
+    response = client.get(f"{API}/audit-log/filter-options", headers={"X-CSRF-Token": csrf})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert {"value": "id_card", "label": "ID card"} in body["entity_types"]
+    assert {"value": "DOMAIN_CHANGE", "label": "Change to records"} in body["event_classes"]
+    assert {"value": "id_card.revoke", "label": "Card revoked"} in body["actions"]
+    assert {"value": "API", "label": "SIMS app"} in body["sources"]
+    labels = [option["label"] for option in body["actions"]]
+    assert labels == sorted(labels)
+    assert len(labels) == len(set(labels))
+
+
+def test_filter_options_need_the_audit_permission(session: Session, client) -> None:
+    user = _make_user(session, "audit.options.nobody")
+    csrf = _login(client, user.username)
+
+    response = client.get(f"{API}/audit-log/filter-options", headers={"X-CSRF-Token": csrf})
+
+    assert response.status_code == 403
+
+
+def test_search_matches_a_sevadar_name_and_the_screen_card_text(session: Session, client) -> None:
+    centre, sevadar, card = _card_audit_setup(session)
+    admin = _make_user(session, "audit.search.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="id_card.transition",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="status",
+        old_value="DRAFT",
+        new_value="PRINTED",
+    )
+    record_registered(
+        session,
+        action="sevadar.update",
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+    )
+    session.commit()
+    csrf = _login(client, admin.username)
+
+    def search(text: str, **extra: str) -> list[str]:
+        response = client.get(
+            f"{API}/audit-log",
+            params={"entity_reference": text, **extra},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 200, response.text
+        return [item["entity_type"] for item in response.json()["items"]]
+
+    assert sorted(search("jane smith")) == ["id_card", "sevadar"]
+    assert sorted(search("SMITH")) == ["id_card", "sevadar"]
+    assert search("jane", entity_type="id_card") == ["id_card"]
+    assert search(f"card {sevadar.card_id} · Jane Smith") == ["id_card"]
+    assert search("nobody here") == []
+
+
+def test_list_and_csv_name_internal_ids_in_values(session: Session, client) -> None:
+    centre, _, _ = _card_audit_setup(session)
+    admin = _make_user(session, "audit.ids.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    stray = "123e4567-e89b-12d3-a456-426614174000"
+    record_registered(
+        session,
+        action="centre.update",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="parent_centre_id",
+        new_value=centre.id,
+    )
+    record_registered(
+        session,
+        action="centre.update",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="note",
+        new_value=stray,
+    )
+    session.commit()
+    csrf = _login(client, admin.username)
+
+    response = client.get(
+        f"{API}/audit-log",
+        params={"action": "centre.update"},
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    shown = {i["field"]: i["new_display"] for i in response.json()["items"]}
+    assert shown == {"parent_centre_id": "Label Centre", "note": "Internal reference"}
+    assert centre.id not in response.text and stray not in response.text
+    exported = client.get(
+        f"{API}/audit-log/export",
+        params={"action": "centre.update", "format": "csv"},
+        headers={"X-CSRF-Token": csrf},
+    ).text
+    assert "Label Centre" in exported and "Internal reference" in exported
+    assert stray not in exported

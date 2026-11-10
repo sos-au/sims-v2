@@ -70,6 +70,41 @@ class AuditLogRead(SQLModel):
     centre_reference: Optional[str] = None
     actor_name: Optional[str] = None
     created_at: datetime
+    # Plain words for the screen and the CSV. The JSON export leaves them out.
+    action_label: Optional[str] = None
+    entity_label: Optional[str] = None
+    class_label: Optional[str] = None
+    source_label: Optional[str] = None
+    field_label: Optional[str] = None
+    old_display: Optional[str] = None
+    new_display: Optional[str] = None
+    reason_display: Optional[str] = None
+
+
+PLAIN_LABEL_FIELDS = frozenset(
+    {
+        "action_label",
+        "entity_label",
+        "class_label",
+        "source_label",
+        "field_label",
+        "old_display",
+        "new_display",
+        "reason_display",
+    }
+)
+
+
+class AuditFilterOption(SQLModel):
+    value: str
+    label: str
+
+
+class AuditFilterOptions(SQLModel):
+    entity_types: list[AuditFilterOption]
+    event_classes: list[AuditFilterOption]
+    actions: list[AuditFilterOption]
+    sources: list[AuditFilterOption]
 
 
 class AuditLogListResponse(SQLModel):

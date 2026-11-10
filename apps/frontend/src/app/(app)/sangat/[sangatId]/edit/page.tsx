@@ -603,7 +603,6 @@ function EditSangatForm({
                 style={inputStyle}
                 value={form.waitlist.birth_year}
                 onChange={(birthYear) => setWaitlist({ birth_year: birthYear })}
-                timeZone={centre?.timezone}
               />
             </Field>
             <Field label="Current occupation" required>

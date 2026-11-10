@@ -19,7 +19,7 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import assert_no_uuid_in_download, assert_plain_words
 
 API = "/api/v1/families/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -138,6 +138,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     text = body.decode("utf-8")
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
+    assert_plain_words(all_rows, heading_first_cell="Family ID")
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
     header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Family ID")

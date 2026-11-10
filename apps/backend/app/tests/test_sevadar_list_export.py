@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+from datetime import date
 
 import pytest
 from sqlmodel import Session, select
@@ -19,7 +20,11 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import (
+    assert_no_iso_stamp_in_header_rows,
+    assert_no_uuid_in_download,
+    assert_plain_words,
+)
 
 API = "/api/v1/sevadars/export"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -58,6 +63,7 @@ def _make_sevadar(
     gender: GenderEnum = GenderEnum.FEMALE,
     status: SevadarStatus = SevadarStatus.ACTIVE,
     simsv1_sevadar_id: int | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -74,6 +80,7 @@ def _make_sevadar(
         status=status,
         birth_year=1985,
         simsv1_sevadar_id=simsv1_sevadar_id,
+        card_id=card_id,
     )
     session.add(sd)
     session.commit()
@@ -124,6 +131,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         last_name="Alpha",
         email="+x@ex.com",
         simsv1_sevadar_id=101,
+        card_id="3000425",
     )
     beta = _make_sevadar(
         session, centre.id, "Beta", last_name="Inactive", status=SevadarStatus.ON_BREAK
@@ -162,13 +170,14 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     text = body.decode("utf-8")
     reader = csv.reader(io.StringIO(text))
     all_rows = list(reader)
+    assert_plain_words(all_rows, heading_first_cell="SIMS v1 Sevadar ID")
     assert all_rows[0][0].startswith("# SIMS")
     data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMSv1_Sevadar_ID")
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMS v1 Sevadar ID")
     header = data_rows[header_idx]
     assert header == [
-        "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
+        "SIMS v1 Sevadar ID",
+        "Card ID",
         "First Name",
         "Last Name",
         "Gender",
@@ -189,11 +198,12 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert rows[0][2] == "'=Asha"
     assert rows[0][6] == "'+x@ex.com"
     assert rows[0][0] == "101"
+    assert rows[0][1] == "3000425"
     assert rows[0][9] == centre.name
     assert rows[0][10].upper() == "PROPERTY"
     assert rows[0][11].upper() == "KITCHEN"
     assert rows[0][12] == "Dishwash"
-    assert rows[0][8] == "RELIEF_SEVADAR"
+    assert rows[0][8] == "Relief sevadar"
     assert beta.id not in {r[-1] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.export")).all()
@@ -213,3 +223,30 @@ def test_export_denied_without_permission(authz_client, session: Session) -> Non
     assert resp.status_code == 403
     denied = session.exec(select(AuditLog).where(AuditLog.action == "sevadar.export.denied")).all()
     assert len(denied) >= 1
+
+
+def test_sevadar_list_writes_in_seva_since_as_a_written_date(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "DTE")
+    user = _make_user(session, "exp01-dates")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Dated", simsv1_sevadar_id=301)
+    sd.seva_continuous_start_date = date(2019, 8, 2)
+    session.add(sd)
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(API, params={"centre_id": centre.id})
+
+    assert resp.status_code == 200, resp.text
+    rows = list(csv.reader(io.StringIO(resp.text)))
+    header_idx = next(i for i, r in enumerate(rows) if r and r[0] == "SIMS v1 Sevadar ID")
+    data = dict(zip(rows[header_idx], rows[header_idx + 1], strict=True))
+    assert data["In seva since"] == "02 Aug 2019"
+    assert any(r and r[0] == "# Generated" for r in rows)
+    assert_no_iso_stamp_in_header_rows(rows)
+    filters = next(r for r in rows if r and r[0] == "# Filters")
+    assert not filters[1].startswith("Centres: ")
+    assert f"Centre: {centre.name}" in filters[1]
+    assert "Row limit: 10000" in filters[1]

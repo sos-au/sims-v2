@@ -74,11 +74,12 @@ def test_sevadar_identifier_migration_renames_and_backfills_card_id(tmp_path: Pa
         columns = {column["name"] for column in inspect(engine).get_columns("sevadar")}
         assert "legacy_sevadar_id" not in columns
         assert "simsv1_sevadar_id" in columns
-        assert "simsv1_card_id" in columns
+        assert "simsv1_card_id" not in columns
+        assert "card_id" in columns
         assert "year_initiated" not in columns
         with engine.connect() as connection:
             row = connection.execute(
-                text("SELECT simsv1_sevadar_id, simsv1_card_id FROM sevadar WHERE id = 'sevadar-1'")
+                text("SELECT simsv1_sevadar_id, card_id FROM sevadar WHERE id = 'sevadar-1'")
             ).one()
             contact = connection.execute(
                 text("SELECT name, phone FROM emergency_contact WHERE id = 'contact-1'")

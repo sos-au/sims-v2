@@ -12,7 +12,7 @@ from typing import Any, Iterator
 
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import NoSuchTableError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.database import engine
@@ -21,7 +21,7 @@ from app.models.base import new_uuid
 from app.models.duplicate_review import DuplicateReview
 from app.models.family import FamilySangat
 from app.models.file import File
-from app.models.id_card import LIVE_ID_CARD_STATUSES, IdCard
+from app.models.id_card import LIVE_ID_CARD_STATUSES, IdCard, IdCardBatchItem, IdCardStatus
 from app.models.person_deletion import (
     DeletionBlocker,
     DeletionGroup,
@@ -444,6 +444,27 @@ def _deletion_scope(db: Session, subject_type: DeletionType, subject_id: str) ->
     )
 
 
+def _printed_live_cards(db: Session, card_ids: list[str]) -> list[IdCard]:
+    """Live cards that may be in someone's hands; a DRAFT with no print record is not."""
+    if not card_ids:
+        return []
+    cards = db.exec(select(IdCard).where(col(IdCard.id).in_(card_ids)).limit(10000)).all()
+    live = [card for card in cards if card.status in LIVE_ID_CARD_STATUSES]
+    drafts = [card.id for card in live if card.status == IdCardStatus.DRAFT]
+    printed_drafts = (
+        set(
+            db.exec(
+                select(IdCardBatchItem.card_id)
+                .where(col(IdCardBatchItem.card_id).in_(drafts))
+                .limit(10000)
+            ).all()
+        )
+        if drafts
+        else set()
+    )
+    return [card for card in live if card.status != IdCardStatus.DRAFT or card.id in printed_drafts]
+
+
 def preflight_person_deletion(
     db: Session,
     subject_type: DeletionType | str,
@@ -530,7 +551,14 @@ def preflight_person_deletion(
             _group(
                 "id_cards",
                 len(scope.card_ids),
-                _details(db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "card_code")),
+                _labelled(
+                    _details(
+                        db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "sevadar_id")
+                    ),
+                    "sevadar_id",
+                    "card_id",
+                    lambda ids: _names(db, "sevadar", "card_id", ids),
+                ),
             ),
             _group(
                 "attendance",
@@ -595,11 +623,7 @@ def preflight_person_deletion(
         for row in _details(db, "waitlist_entry", "sangat_id", linked_sangat_ids, ("id", "status"))
     ):
         preflight.required_confirmations.append("WAITLIST")
-    if any(
-        db.get(IdCard, card_id) is not None
-        and db.get(IdCard, card_id).status in LIVE_ID_CARD_STATUSES
-        for card_id in scope.card_ids
-    ):
+    if _printed_live_cards(db, sorted(scope.card_ids)):
         preflight.required_confirmations.append("ID_CARDS")
     if scope.attendance_ids:
         preflight.required_confirmations.append("ATTENDANCE")
@@ -816,7 +840,7 @@ def _current_safety_blockers(
         if sevadar_ids
         else []
     )
-    live_cards = [card for card in cards if card.status in LIVE_ID_CARD_STATUSES]
+    live_cards = _printed_live_cards(db, [card.id for card in cards])
     if live_cards and returned is not True:
         blockers.append(
             _block(

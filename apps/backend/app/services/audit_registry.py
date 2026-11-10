@@ -662,19 +662,6 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied seva assignment changelist CSV export attempt",
         ),
         _action(
-            "id_cards.export",
-            event_class=AuditEventClass.ACCESS_ACTIVITY,
-            retention_class=AuditRetentionClass.SECURITY_V1,
-            description="Successful ID-card register changelist CSV export",
-        ),
-        _action(
-            "id_cards.export.denied",
-            event_class=AuditEventClass.SECURITY_DECISION,
-            redaction_policy="security-v2",
-            retention_class=AuditRetentionClass.SECURITY_V1,
-            description="Denied ID-card register changelist CSV export attempt",
-        ),
-        _action(
             "reports.seva.export.failed",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -691,6 +678,36 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
             description="Physical ID card status transition",
+        ),
+        _action(
+            "id_card.comment",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Comment added to a physical ID card",
+        ),
+        _action(
+            "id_card.qr_reset",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Physical ID card closed and replaced by a QR code reset",
+        ),
+        _action(
+            "id_card.qr_reset_undo",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="QR code reset undone; newer ID card cancelled",
+        ),
+        _action(
+            "id_card.reinstate",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Revoked ID card reinstated with its original QR code",
+        ),
+        _action(
+            "id_card.issue_new",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="New ID card issued after a revoked or returned card",
         ),
         _action(
             "id_card.revoke",
@@ -1565,17 +1582,29 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         ),
     ),
     CoverageEntry(
-        site="app.services.id_card_list_export:build_id_card_list_export",
-        status=CoverageStatus.COVERED,
-        action_codes=(
-            "id_cards.export",
-            "id_cards.export.denied",
-        ),
-    ),
-    CoverageEntry(
-        site="app.services.id_cards:issue_id_card",
+        site="app.services.id_cards:create_initial_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.issue",),
+    ),
+    CoverageEntry(
+        site="app.services.card_lifecycle:reset_card_qr",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_reset",),
+    ),
+    CoverageEntry(
+        site="app.services.card_lifecycle:undo_card_qr_reset",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_reset_undo",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:reinstate_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.reinstate",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:issue_new_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.issue_new",),
     ),
     CoverageEntry(
         site="app.services.id_cards:transition_id_card",
@@ -1583,9 +1612,9 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("id_card.transition", "id_card.revoke"),
     ),
     CoverageEntry(
-        site="app.services.id_cards:replace_id_card",
+        site="app.services.card_comments:_write_comment",
         status=CoverageStatus.COVERED,
-        action_codes=("id_card.issue", "id_card.revoke"),
+        action_codes=("id_card.comment",),
     ),
     CoverageEntry(
         site="app.services.id_card_paper_print:render_paper_print",

@@ -36,6 +36,7 @@ from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
+from app.services.display_time import database_time_zone
 from app.services.identifiers import DatabaseCentreNotConfigured, database_centre_id
 from app.services.role_management import (
     lock_national_admin_guard,
@@ -120,6 +121,7 @@ class MeResponse(SQLModel):
     centre_ids: list[str] = []
     is_national: bool = False
     database_centre_id: Optional[str] = None
+    database_centre_timezone: str
 
 
 class UserRoleAssignment(SQLModel):
@@ -945,6 +947,7 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
         centre_ids=sorted(access.centre_ids),
         is_national=access.is_national,
         database_centre_id=site_centre_id,
+        database_centre_timezone=database_time_zone(db).key,
     )
 
 

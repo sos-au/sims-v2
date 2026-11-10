@@ -1320,6 +1320,64 @@
         "title": "AttendanceVoidRequest",
         "type": "object"
       },
+      "AuditFilterOption": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "AuditFilterOption",
+        "type": "object"
+      },
+      "AuditFilterOptions": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "entity_types": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Entity Types",
+            "type": "array"
+          },
+          "event_classes": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Event Classes",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AuditFilterOption"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entity_types",
+          "event_classes",
+          "actions",
+          "sources"
+        ],
+        "title": "AuditFilterOptions",
+        "type": "object"
+      },
       "AuditLogListResponse": {
         "properties": {
           "items": {
@@ -1353,6 +1411,17 @@
             "title": "Action",
             "type": "string"
           },
+          "action_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Label"
+          },
           "actor_name": {
             "anyOf": [
               {
@@ -1375,6 +1444,17 @@
             ],
             "title": "Centre Reference"
           },
+          "class_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Label"
+          },
           "correlation_id": {
             "anyOf": [
               {
@@ -1390,6 +1470,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "entity_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Label"
           },
           "entity_reference": {
             "anyOf": [
@@ -1421,6 +1512,28 @@
             ],
             "title": "Field"
           },
+          "field_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Label"
+          },
+          "new_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Display"
+          },
           "new_value": {
             "anyOf": [
               {
@@ -1431,6 +1544,17 @@
               }
             ],
             "title": "New Value"
+          },
+          "old_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Display"
           },
           "old_value": {
             "anyOf": [
@@ -1454,6 +1578,17 @@
             ],
             "title": "Reason"
           },
+          "reason_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Display"
+          },
           "redaction_policy": {
             "default": "default-v1",
             "title": "Redaction Policy",
@@ -1466,6 +1601,17 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
           },
           "subject_version": {
             "anyOf": [
@@ -1845,6 +1991,278 @@
           "name"
         ],
         "title": "CallerRef",
+        "type": "object"
+      },
+      "CardBulkCommentRequest": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "maxLength": 36,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "comment": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "comment",
+          "card_ids"
+        ],
+        "title": "CardBulkCommentRequest",
+        "type": "object"
+      },
+      "CardCommentRequest": {
+        "properties": {
+          "comment": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "comment"
+        ],
+        "title": "CardCommentRequest",
+        "type": "object"
+      },
+      "CardFaceRead": {
+        "description": "What the paper card prints, so the profile draws the same card.",
+        "properties": {
+          "centre_name": {
+            "title": "Centre Name",
+            "type": "string"
+          },
+          "return_address": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Return Address",
+            "type": "array"
+          },
+          "sos_label": {
+            "title": "Sos Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sos_label",
+          "centre_name",
+          "return_address"
+        ],
+        "title": "CardFaceRead",
+        "type": "object"
+      },
+      "CardHistoryCounts": {
+        "properties": {
+          "new_card_issued": {
+            "default": 0,
+            "title": "New Card Issued",
+            "type": "integer"
+          },
+          "printed": {
+            "default": 0,
+            "title": "Printed",
+            "type": "integer"
+          },
+          "qr_reset": {
+            "default": 0,
+            "title": "Qr Reset",
+            "type": "integer"
+          },
+          "reinstated": {
+            "default": 0,
+            "title": "Reinstated",
+            "type": "integer"
+          },
+          "reprinted": {
+            "default": 0,
+            "title": "Reprinted",
+            "type": "integer"
+          },
+          "revoked": {
+            "default": 0,
+            "title": "Revoked",
+            "type": "integer"
+          }
+        },
+        "title": "CardHistoryCounts",
+        "type": "object"
+      },
+      "CardHistoryItem": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "card_status": {
+            "$ref": "#/components/schemas/IdCardStatus"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "print_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Format"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "same_qr_code": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same Qr Code"
+          }
+        },
+        "required": [
+          "occurred_at",
+          "event_type",
+          "card_status"
+        ],
+        "title": "CardHistoryItem",
+        "type": "object"
+      },
+      "CardHistoryRead": {
+        "properties": {
+          "card_face": {
+            "$ref": "#/components/schemas/CardFaceRead"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CardHistoryCounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardHistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "mark_printed_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Printed Blocked Reason"
+          },
+          "reset_qr_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Qr Blocked Reason"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "undo_qr_reset_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo Qr Reset Blocked Reason"
+          }
+        },
+        "required": [
+          "time_zone",
+          "counts",
+          "items",
+          "card_face"
+        ],
+        "title": "CardHistoryRead",
+        "type": "object"
+      },
+      "CardLifecycleRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CardLifecycleRequest",
         "type": "object"
       },
       "CatalogItem": {
@@ -2472,6 +2890,17 @@
       },
       "CertificateReportRow": {
         "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -2572,17 +3001,6 @@
           "sevadar_id": {
             "title": "Sevadar Id",
             "type": "string"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -2970,6 +3388,17 @@
       },
       "CheckInPersonRead": {
         "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -2995,17 +3424,6 @@
               }
             ],
             "title": "Photo Url"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -3895,6 +4313,17 @@
       },
       "ComplianceCertificateRow": {
         "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -3985,17 +4414,6 @@
             "title": "Sevadar Id",
             "type": "string"
           },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
-          },
           "simsv1_sevadar_id": {
             "anyOf": [
               {
@@ -4030,6 +4448,17 @@
       },
       "ComplianceInductionRow": {
         "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -4079,17 +4508,6 @@
           "sevadar_id": {
             "title": "Sevadar Id",
             "type": "string"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -6686,11 +7104,49 @@
               }
             ]
           },
+          "print_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reason": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reprint_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reprint Reason"
+          },
+          "reprint_reason_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReprintReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "to_status": {
             "$ref": "#/components/schemas/IdCardStatus"
@@ -6698,8 +7154,7 @@
         },
         "required": [
           "card_ids",
-          "to_status",
-          "reason"
+          "to_status"
         ],
         "title": "IdCardBulkTransition",
         "type": "object"
@@ -6720,50 +7175,39 @@
         "title": "IdCardBulkTransitionResponse",
         "type": "object"
       },
-      "IdCardCreate": {
-        "properties": {
-          "comments": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comments"
-          },
-          "qr_credential_id": {
-            "anyOf": [
-              {
-                "maxLength": 36,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qr Credential Id"
-          },
-          "sevadar_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Sevadar Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sevadar_id"
-        ],
-        "title": "IdCardCreate",
-        "type": "object"
-      },
       "IdCardDetail": {
         "properties": {
-          "card_code": {
-            "title": "Card Code",
-            "type": "string"
+          "auto_reprint_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reprint Reason"
+          },
+          "can_issue_new": {
+            "default": false,
+            "title": "Can Issue New",
+            "type": "boolean"
+          },
+          "can_reinstate": {
+            "default": false,
+            "title": "Can Reinstate",
+            "type": "boolean"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
           },
           "centre_id": {
             "title": "Centre Id",
@@ -6779,6 +7223,16 @@
               }
             ],
             "title": "Comments"
+          },
+          "download_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "events": {
             "default": [],
@@ -6825,6 +7279,17 @@
             "title": "Id",
             "type": "string"
           },
+          "issue_new_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue New Blocked Reason"
+          },
           "issued_at": {
             "format": "date-time",
             "title": "Issued At",
@@ -6841,6 +7306,11 @@
             ],
             "title": "Photo Url"
           },
+          "printed_before": {
+            "default": false,
+            "title": "Printed Before",
+            "type": "boolean"
+          },
           "qr_credential_id": {
             "anyOf": [
               {
@@ -6851,6 +7321,17 @@
               }
             ],
             "title": "Qr Credential Id"
+          },
+          "reinstate_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reinstate Blocked Reason"
           },
           "replaced_by_id": {
             "anyOf": [
@@ -6911,17 +7392,6 @@
             ],
             "title": "Sevadar Last Name"
           },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
-          },
           "simsv1_sevadar_id": {
             "anyOf": [
               {
@@ -6941,7 +7411,6 @@
           "id",
           "centre_id",
           "sevadar_id",
-          "card_code",
           "status",
           "issued_at"
         ],
@@ -7031,7 +7500,12 @@
           "REVOKED",
           "RETURNED",
           "DAMAGED",
-          "COMMENT"
+          "COMMENT",
+          "REPRINTED",
+          "QR_RESET",
+          "QR_RESET_UNDONE",
+          "REINSTATED",
+          "NEW_CARD_ISSUED"
         ],
         "title": "IdCardEventType",
         "type": "string"
@@ -7091,9 +7565,37 @@
       },
       "IdCardRead": {
         "properties": {
-          "card_code": {
-            "title": "Card Code",
-            "type": "string"
+          "auto_reprint_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reprint Reason"
+          },
+          "can_issue_new": {
+            "default": false,
+            "title": "Can Issue New",
+            "type": "boolean"
+          },
+          "can_reinstate": {
+            "default": false,
+            "title": "Can Reinstate",
+            "type": "boolean"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
           },
           "centre_id": {
             "title": "Centre Id",
@@ -7109,6 +7611,16 @@
               }
             ],
             "title": "Comments"
+          },
+          "download_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "handed_over_at": {
             "anyOf": [
@@ -7147,6 +7659,17 @@
             "title": "Id",
             "type": "string"
           },
+          "issue_new_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue New Blocked Reason"
+          },
           "issued_at": {
             "format": "date-time",
             "title": "Issued At",
@@ -7163,6 +7686,11 @@
             ],
             "title": "Photo Url"
           },
+          "printed_before": {
+            "default": false,
+            "title": "Printed Before",
+            "type": "boolean"
+          },
           "qr_credential_id": {
             "anyOf": [
               {
@@ -7173,6 +7701,17 @@
               }
             ],
             "title": "Qr Credential Id"
+          },
+          "reinstate_blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reinstate Blocked Reason"
           },
           "replaced_by_id": {
             "anyOf": [
@@ -7233,17 +7772,6 @@
             ],
             "title": "Sevadar Last Name"
           },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
-          },
           "simsv1_sevadar_id": {
             "anyOf": [
               {
@@ -7263,29 +7791,10 @@
           "id",
           "centre_id",
           "sevadar_id",
-          "card_code",
           "status",
           "issued_at"
         ],
         "title": "IdCardRead",
-        "type": "object"
-      },
-      "IdCardReplaceBody": {
-        "properties": {
-          "comments": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comments"
-          }
-        },
-        "title": "IdCardReplaceBody",
         "type": "object"
       },
       "IdCardStatus": {
@@ -7295,7 +7804,11 @@
           "ACTIVE",
           "DAMAGED",
           "REVOKED",
-          "RETURNED"
+          "RETURNED",
+          "DAMAGED_RETURNED",
+          "LOST",
+          "REPLACED",
+          "CANCELLED"
         ],
         "title": "IdCardStatus",
         "type": "string"
@@ -7324,6 +7837,16 @@
               }
             ]
           },
+          "print_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reason": {
             "anyOf": [
               {
@@ -7335,6 +7858,28 @@
               }
             ],
             "title": "Reason"
+          },
+          "reprint_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reprint Reason"
+          },
+          "reprint_reason_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReprintReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "to_status": {
             "$ref": "#/components/schemas/IdCardStatus"
@@ -7667,9 +8212,6 @@
         "enum": [
           "human_ref",
           "legacy",
-          "card_code",
-          "card_number",
-          "card_code_digest",
           "home_sevadar"
         ],
         "title": "IdentifierType",
@@ -7697,6 +8239,17 @@
       },
       "InductionReportRow": {
         "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -7757,17 +8310,6 @@
           "sevadar_id": {
             "title": "Sevadar Id",
             "type": "string"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -8152,6 +8694,10 @@
             ],
             "title": "Database Centre Id"
           },
+          "database_centre_timezone": {
+            "title": "Database Centre Timezone",
+            "type": "string"
+          },
           "email": {
             "anyOf": [
               {
@@ -8249,7 +8795,8 @@
         "required": [
           "id",
           "username",
-          "is_active"
+          "is_active",
+          "database_centre_timezone"
         ],
         "title": "MeResponse",
         "type": "object"
@@ -9405,6 +9952,15 @@
         "title": "PlacementStatus",
         "type": "string"
       },
+      "PrintFormat": {
+        "enum": [
+          "PDF",
+          "BADGY",
+          "UNKNOWN"
+        ],
+        "title": "PrintFormat",
+        "type": "string"
+      },
       "ProposalAction": {
         "enum": [
           "KEEP",
@@ -9713,39 +10269,48 @@
         "title": "QrCredentialResolveResponse",
         "type": "object"
       },
-      "QrCredentialRevokeReason": {
+      "QrResetReason": {
         "enum": [
-          "card_retired",
-          "compromised",
-          "manual_revoke",
-          "migration"
+          "CARD_DAMAGED_RETURNED",
+          "CARD_LOST",
+          "OTHER"
         ],
-        "title": "QrCredentialRevokeReason",
+        "title": "QrResetReason",
         "type": "string"
       },
-      "QrCredentialRevokeRequest": {
+      "QrResetRequest": {
         "properties": {
           "reason": {
-            "$ref": "#/components/schemas/QrCredentialRevokeReason"
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "$ref": "#/components/schemas/QrResetReason"
           }
         },
         "required": [
-          "reason"
+          "reason_code"
         ],
-        "title": "QrCredentialRevokeRequest",
+        "title": "QrResetRequest",
         "type": "object"
       },
-      "QrCredentialRevokeResponse": {
+      "QrResetUndoRequest": {
         "properties": {
-          "revoked_count": {
-            "title": "Revoked Count",
-            "type": "integer"
+          "confirm_cancel_printed": {
+            "default": false,
+            "title": "Confirm Cancel Printed",
+            "type": "boolean"
           }
         },
-        "required": [
-          "revoked_count"
-        ],
-        "title": "QrCredentialRevokeResponse",
+        "title": "QrResetUndoRequest",
         "type": "object"
       },
       "RecommendedAction": {
@@ -9767,6 +10332,14 @@
           "UNDO"
         ],
         "title": "ReconciliationDecisionType",
+        "type": "string"
+      },
+      "ReprintReason": {
+        "enum": [
+          "DAMAGED",
+          "OTHER"
+        ],
+        "title": "ReprintReason",
         "type": "string"
       },
       "ReviewResolution": {
@@ -12403,6 +12976,17 @@
             ],
             "title": "Area"
           },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "category": {
             "anyOf": [
               {
@@ -12529,17 +13113,6 @@
               }
             ],
             "title": "Sevadar Ref"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -13577,17 +14150,6 @@
             "title": "Sevadar Name",
             "type": "string"
           },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
-          },
           "simsv1_sevadar_id": {
             "anyOf": [
               {
@@ -13817,6 +14379,17 @@
               }
             ],
             "title": "Birth Year"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
           },
           "centre_id": {
             "anyOf": [
@@ -14097,17 +14670,6 @@
             "title": "Profile Kind",
             "type": "string"
           },
-          "qr_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qr Code"
-          },
           "qr_credential_id": {
             "anyOf": [
               {
@@ -14175,17 +14737,6 @@
             },
             "title": "Seva History",
             "type": "array"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -14519,6 +15070,17 @@
             ],
             "title": "Age"
           },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -14649,17 +15211,6 @@
               }
             ],
             "title": "Seva Continuous Start Date"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -15555,6 +16106,17 @@
             ],
             "title": "Birth Year"
           },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "current_occupation": {
             "anyOf": [
               {
@@ -15639,17 +16201,6 @@
             "title": "Profile Kind",
             "type": "string"
           },
-          "qr_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qr Code"
-          },
           "qr_credential_id": {
             "anyOf": [
               {
@@ -15699,17 +16250,6 @@
               }
             ],
             "title": "Seva Continuous Start Date"
-          },
-          "simsv1_card_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simsv1 Card Id"
           },
           "simsv1_sevadar_id": {
             "anyOf": [
@@ -20396,6 +20936,28 @@
         ]
       }
     },
+    "/api/v1/audit-log/filter-options": {
+      "get": {
+        "description": "Plain-word choices for the activity log filters.",
+        "operationId": "audit_filter_options_api_v1_audit_log_filter_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFilterOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Audit Filter Options",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/auth/csrf": {
       "get": {
         "operationId": "csrf_api_v1_auth_csrf_get",
@@ -22875,7 +23437,11 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/IdCardStatus"
+                  "items": {
+                    "$ref": "#/components/schemas/IdCardStatus"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
                 },
                 {
                   "type": "null"
@@ -22948,45 +23514,6 @@
           }
         },
         "summary": "List Cards",
-        "tags": [
-          "id-cards"
-        ]
-      },
-      "post": {
-        "operationId": "issue_card_api_v1_id_cards_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdCardCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdCardDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Issue Card",
         "tags": [
           "id-cards"
         ]
@@ -23105,105 +23632,29 @@
         ]
       }
     },
-    "/api/v1/id-cards/export": {
-      "get": {
-        "description": "Export ID-card register rows matching list filters (Spec 10 EXP-06).",
-        "operationId": "export_id_cards_csv_api_v1_id_cards_export_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 36,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Centre Id"
+    "/api/v1/id-cards/comments": {
+      "post": {
+        "operationId": "comment_on_cards_api_v1_id_cards_comments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardBulkCommentRequest"
+              }
             }
           },
-          {
-            "in": "query",
-            "name": "sevadar_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 36,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sevadar Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/IdCardStatus"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 10000,
-              "maximum": 10000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
-              },
-              "text/csv": {
                 "schema": {
-                  "format": "binary",
-                  "type": "string"
+                  "$ref": "#/components/schemas/IdCardBulkTransitionResponse"
                 }
               }
             },
-            "description": "CSV ID-card register changelist export"
+            "description": "Successful Response"
           },
           "422": {
             "content": {
@@ -23216,7 +23667,51 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Export Id Cards Csv",
+        "summary": "Comment On Cards",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/history": {
+      "get": {
+        "operationId": "get_card_history_api_v1_id_cards_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardHistoryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Card History",
         "tags": [
           "id-cards"
         ]
@@ -23307,8 +23802,113 @@
         ]
       }
     },
+    "/api/v1/id-cards/{card_id}/comments": {
+      "post": {
+        "operationId": "comment_on_card_api_v1_id_cards__card_id__comments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCardDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Comment On Card",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/{card_id}/issue-new": {
+      "post": {
+        "operationId": "issue_new_card_api_v1_id_cards__card_id__issue_new_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardLifecycleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCardDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue New Card",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
     "/api/v1/id-cards/{card_id}/qr-image": {
       "get": {
+        "description": "Returns the QR code image of the card's current QR code, whether or not the card has been printed. Needs `id_cards.read` at the card's centre. Every call writes an `id_card.qr_image.read` audit row. The response is never cached. Returns 404 when the card has no QR code.",
         "operationId": "get_card_qr_image_api_v1_id_cards__card_id__qr_image_get",
         "parameters": [
           {
@@ -23331,10 +23931,13 @@
                 }
               }
             },
-            "description": "Printed QR snapshot image"
+            "description": "QR code image of the card's current QR code"
+          },
+          "403": {
+            "description": "The role cannot see ID cards at the card's centre"
           },
           "404": {
-            "description": "Card or printed QR snapshot not found"
+            "description": "Card not found, or the card has no QR code"
           },
           "422": {
             "content": {
@@ -23347,15 +23950,15 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Card Qr Image",
+        "summary": "Show the card's own QR code image",
         "tags": [
           "id-cards"
         ]
       }
     },
-    "/api/v1/id-cards/{card_id}/replace": {
+    "/api/v1/id-cards/{card_id}/reinstate": {
       "post": {
-        "operationId": "replace_card_api_v1_id_cards__card_id__replace_post",
+        "operationId": "reinstate_card_api_v1_id_cards__card_id__reinstate_post",
         "parameters": [
           {
             "in": "path",
@@ -23371,21 +23974,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/IdCardReplaceBody"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/CardLifecycleRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
-          "201": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
@@ -23406,7 +24002,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Replace Card",
+        "summary": "Reinstate Card",
         "tags": [
           "id-cards"
         ]
@@ -24294,6 +24890,16 @@
             },
             "description": "Conflict"
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -24386,6 +24992,16 @@
             },
             "description": "Conflict"
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -24467,6 +25083,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "422": {
             "content": {
@@ -24550,6 +25176,16 @@
             },
             "description": "Not Found"
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -24572,88 +25208,6 @@
           }
         },
         "summary": "Resolve Qr",
-        "tags": [
-          "qr-credentials"
-        ]
-      }
-    },
-    "/api/v1/qr-credentials/{sevadar_id}/revoke": {
-      "post": {
-        "operationId": "revoke_qr_api_v1_qr_credentials__sevadar_id__revoke_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sevadar_id",
-            "required": true,
-            "schema": {
-              "title": "Sevadar Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QrCredentialRevokeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QrCredentialRevokeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "summary": "Revoke Qr",
         "tags": [
           "qr-credentials"
         ]
@@ -32059,7 +32613,7 @@
     },
     "/api/v1/sevadars/{sevadar_id}/qr-code/regenerate": {
       "post": {
-        "description": "Issue a new QR token and retain one digest-backed replacement for revert.",
+        "description": "Make a new QR code for a stated reason; the card row closes and a new one starts.",
         "operationId": "regenerate_qr_code_api_v1_sevadars__sevadar_id__qr_code_regenerate_post",
         "parameters": [
           {
@@ -32072,6 +32626,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -32102,7 +32666,7 @@
     },
     "/api/v1/sevadars/{sevadar_id}/qr-code/revert": {
       "post": {
-        "description": "Restore previous QR credential without returning its raw token.",
+        "description": "Put the previous QR code and card row back, without returning its raw token.",
         "operationId": "revert_qr_code_api_v1_sevadars__sevadar_id__qr_code_revert_post",
         "parameters": [
           {
@@ -32115,6 +32679,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QrResetUndoRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

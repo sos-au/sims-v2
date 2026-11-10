@@ -104,8 +104,6 @@ export const queryKeys = {
   },
   sevadarAll: ["sevadar"] as const,
   sevadar: (sevadarId: string | undefined) => ["sevadar", sevadarId] as const,
-  sevadarQrToken: (sevadarId: string, credentialId: string) =>
-    ["sevadar-qr-token", sevadarId, credentialId] as const,
   languageCatalog: ["language-catalog"] as const,
   certTypeCatalog: (centreId: string | null | undefined) =>
     ["cert-type-catalog", centreId] as const,
@@ -137,14 +135,16 @@ export const queryKeys = {
     list: (
       centreId: string,
       sevadarId: string,
-      status: string,
+      statuses: readonly string[],
       q: string,
       limit: number,
       offset: number,
-    ) => ["id-cards", centreId, sevadarId, status, q, limit, offset] as const,
-    detail: (cardId: string | null) => ["id-card", cardId] as const,
+    ) => ["id-cards", centreId, sevadarId, statuses, q, limit, offset] as const,
+    historyAll: ["id-card-history"] as const,
+    history: (sevadarId: string | null) =>
+      ["id-card-history", sevadarId] as const,
     qrImage: (cardId: string | null) => ["id-card-qr-image", cardId] as const,
-    detailAll: ["id-card"] as const,
+    qrImageAll: ["id-card-qr-image"] as const,
   },
 
   attendance: {
@@ -293,6 +293,7 @@ export const queryKeys = {
       limit: number,
     ) => ["events", centreId, includeInactive, offset, limit] as const,
   },
+  auditFilterOptions: ["audit-log", "filter-options"] as const,
   auditLog: (
     centreId: string,
     entityType: string,

@@ -725,3 +725,65 @@ def test_mysql_trigger_refresh_follows_person_deletion_migration() -> None:
 
     assert migration.down_revision == "0118_person_deletion"
     assert migration.revision == "0119_person_delete_triggers"
+
+
+def _sevadar_with_card(session: Session, code: str, status: str) -> tuple[Centre, Sevadar]:
+    from app.models.id_card import IdCard, IdCardStatus
+
+    centre = Centre(name=f"{code} Centre", code=code)
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Card", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, card_id=f"3{code}")
+    session.add(sevadar)
+    session.flush()
+    session.add(
+        IdCard(
+            centre_id=centre.id,
+            sevadar_id=sevadar.id,
+            status=IdCardStatus(status),
+            issued_at=datetime.now(timezone.utc),
+            active_key=sevadar.id,
+        )
+    )
+    session.commit()
+    return centre, sevadar
+
+
+def test_card_details_show_the_sevadar_card_id(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "SHOW", "PRINTED")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    cards = next(group for group in preflight.groups if group.key == "id_cards")
+    assert cards.details[0]["card_id"] == "3SHOW"
+    assert "sevadar_id" not in cards.details[0]
+    assert "card_code" not in cards.details[0]
+
+
+def test_never_printed_card_does_not_block_deletion(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "DRFT", "DRAFT")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    assert "ID_CARDS" not in preflight.required_confirmations
+    assert "PHYSICAL_CARD_NOT_RETURNED" not in {b.code for b in preflight.blockers}
+
+
+def test_printed_card_keeps_deletion_rules(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "PRNT", "PRINTED")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    assert "ID_CARDS" in preflight.required_confirmations
+    assert "PHYSICAL_CARD_NOT_RETURNED" in {b.code for b in preflight.blockers}

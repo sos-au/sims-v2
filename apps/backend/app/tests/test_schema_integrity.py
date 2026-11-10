@@ -35,7 +35,7 @@ def test_live_sevadar_schema_uses_simsv1_ids_and_drops_year_initiated() -> None:
     assert "legacy_sevadar_id" not in Sevadar.model_fields
     assert "year_initiated" not in Sevadar.model_fields
     assert "simsv1_sevadar_id" in Sevadar.model_fields
-    assert "simsv1_card_id" in Sevadar.model_fields
+    assert "simsv1_card_id" not in Sevadar.model_fields
     assert "year_initiated" not in SevadarRegister.model_fields
     assert "year_initiated" not in SevadarUpdate.model_fields
     assert "year_initiated" not in SevdarRead.model_fields

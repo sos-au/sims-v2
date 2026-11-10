@@ -49,10 +49,11 @@ from app.api.deps import (
 from app.api.headshot import HeadshotCrop, headshot_crop_from_form
 from app.api.validation import reject_null, require_text
 from app.core.config import settings
-from app.core.time import as_utc, centre_timezone, centre_today, utc_now
+from app.core.time import as_utc, centre_today, utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import GuestHandoffExportResponse
+from app.models.id_card import IdCardEventSource, QrResetRequest, QrResetUndoRequest
 from app.models.operational_placement import (
     PlacementCentreOption,
     PlacementCreate,
@@ -84,6 +85,10 @@ from app.models.sevadar import (
 from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
+from app.services.card_ids import assign_card_id_for_request
+from app.services.card_lifecycle import reset_card_qr, undo_card_qr_reset
+from app.services.card_messages import refusal
+from app.services.display_time import database_time_zone, database_today
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.export_presentation import public_export_headers
 from app.services.family_household import (
@@ -100,6 +105,7 @@ from app.services.files import (
     soft_delete_file,
 )
 from app.services.files import photo_url as _photo_url
+from app.services.id_cards import card_subject, create_initial_card
 from app.services.identifiers import (
     allocate_human_reference_for_request,
     current_human_references,
@@ -114,11 +120,9 @@ from app.services.pipeline import (
     promote_pipeline_if_complete,
 )
 from app.services.qr_credentials import (
-    QrCredentialNotFound,
     active_qr_credential,
     has_revertible_qr_credential,
     issue_qr_credential,
-    restore_previous_qr_credential,
 )
 from app.services.sangat_centre_move import move_sangat_centre
 from app.services.sangat_identity import (
@@ -301,7 +305,7 @@ class SevadarListItem(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
+    card_id: Optional[str] = None
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
@@ -323,11 +327,11 @@ class SevadarListResponse(SQLModel):
 
 class SevadarDetail(SQLModel):
     id: str
+    card_id: Optional[str] = None
     human_ref: Optional[str] = None
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
     profile_kind: str = "PERMANENT"
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -364,7 +368,6 @@ class SevadarDetail(SQLModel):
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     photo_url: Optional[str] = None  # URL from sangat person's photo, else null
-    qr_code: Optional[str] = None
     qr_credential_id: Optional[str] = None
     has_previous_qr_code: bool = False
     missing_required_documents: list[str] = []
@@ -657,6 +660,10 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
     return row[0] if row else None
 
 
+QR_RESET_ACTION = "Reset QR code"
+QR_UNDO_ACTION = "Undo QR reset"
+
+
 def _assert_qr_write_access(access: CurrentAccess, centre_id: str) -> None:
     assert_centre_access(access, centre_id)
     if "sevadar.write" not in access.permissions_for(centre_id):
@@ -664,6 +671,26 @@ def _assert_qr_write_access(access: CurrentAccess, centre_id: str) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Requires permission: sevadar.write",
         )
+
+
+def _assert_qr_reset_access(access: CurrentAccess, centre_id: str, *, action: str) -> None:
+    assert_centre_access(access, centre_id)
+    if "qr_credential.reset" not in access.permissions_for(centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=refusal(
+                action,
+                "your role does not allow resetting QR codes",
+                "Ask the system administrator to let your role reset QR codes, then try again.",
+            ),
+        )
+
+
+def _qr_sevadar_missing(action: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=refusal(action, "the sevadar no longer exists", "Refresh the page, then try again."),
+    )
 
 
 def _assert_sevadar_read_access(access: CurrentAccess, centre_id: str) -> None:
@@ -777,11 +804,10 @@ def _get_emergency_contacts_for_sevadar(db, sevadar_id: str) -> list[EmergencyCo
     ]
 
 
-def _cert_status(expiry_date: Optional[date]) -> str:
+def _cert_status(expiry_date: Optional[date], today: date) -> str:
     """Derive certificate validity status relative to today."""
     if expiry_date is None:
         return "NONE"
-    today = date.today()
     if expiry_date < today:
         return "EXPIRED"
     delta = (expiry_date - today).days
@@ -796,6 +822,7 @@ def _cert_display_status(
     requires_expiry: bool,
     review_status: str | None,
     waived_at: Any,
+    today: date,
 ) -> str:
     if waived_at is not None:
         return "WAIVED"
@@ -804,7 +831,7 @@ def _cert_display_status(
     _ = review_status
     if requires_expiry and expiry is None:
         return "PENDING"
-    return _cert_status(expiry)
+    return _cert_status(expiry, today)
 
 
 def _utc_datetime_iso(value: Any) -> str | None:
@@ -1004,6 +1031,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 best[type_id] = candidate
 
     result: list[CertItem] = []
+    today = database_today(db)
     for type_id in sorted(best, key=lambda tid: best[tid][2]):
         (
             cert_id,
@@ -1030,6 +1058,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                     requires_expiry=bool(requires_expiry),
                     review_status=review_status,
                     waived_at=waived_at,
+                    today=today,
                 ),
                 file_id=active_file,
                 has_evidence=active_file is not None,
@@ -1202,7 +1231,7 @@ def list_sevadars(
     phone number.
     """
     _validate_age_filters(min_age, max_age)
-    as_of_year = date.today().year
+    as_of_year = database_today(db).year
 
     # Event types to exclude from "current area" resolution (Master Tour)
     exclude_event_type_ids = {
@@ -1264,7 +1293,7 @@ def list_sevadars(
         stmt,
         search,
         phone_cols=["mobile", "alt_phone"],
-        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.simsv1_card_id"],
+        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.card_id"],
     )
 
     if category_leaf_ids is not None:
@@ -1352,7 +1381,7 @@ def list_sevadars(
                 sangat_id=sd.sangat_id,
                 sangat_human_ref=sangat_refs.get(sd.sangat_id),
                 simsv1_sevadar_id=sd.simsv1_sevadar_id,
-                simsv1_card_id=sd.simsv1_card_id,
+                card_id=sd.card_id,
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
@@ -1511,7 +1540,7 @@ def export_sevadars_csv(
     "",
     response_model=SevdarRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def create_sevadar(
     *,
@@ -1559,7 +1588,11 @@ def create_sevadar(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="QR credential update conflicted; retry the request",
+            detail=refusal(
+                "Create sevadar",
+                "another change was saved at the same moment while the QR code was being made",
+                "Try again.",
+            ),
         ) from exc
     allocate_human_reference_for_request(
         db,
@@ -1568,6 +1601,14 @@ def create_sevadar(
         centre_id=centre_id,
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
+    )
+    assign_card_id_for_request(db, sevadar=sd)
+    create_initial_card(
+        db,
+        sevadar=sd,
+        centre_id=centre_id,
+        actor_id=current_user.id,
+        source=IdCardEventSource.API,
     )
     audit_service.record_registered(
         db,
@@ -1593,7 +1634,6 @@ def create_sevadar(
         entity_type="sangat",
         entity_uuids=[sd.sangat_id],
     ).get(sd.sangat_id)
-    result.qr_code = issued.token
     result.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
     return result
@@ -1834,7 +1874,7 @@ def export_sevadar_profile_pdf(
         photo_bytes=photo_bytes,
         photo_suffix=photo_suffix,
     )
-    display_tz = centre_timezone(db, centre_id)
+    display_tz = database_time_zone(db)
     try:
         result = build_sevadar_profile_export(
             db,
@@ -1966,6 +2006,7 @@ def get_sevadar(
 
     return SevadarDetail(
         id=sd.id,
+        card_id=sd.card_id,
         human_ref=current_human_references(
             db,
             entity_type="sevadar",
@@ -1978,7 +2019,6 @@ def get_sevadar(
             entity_uuids=[sd.sangat_id],
         ).get(sd.sangat_id),
         simsv1_sevadar_id=sd.simsv1_sevadar_id,
-        simsv1_card_id=sd.simsv1_card_id,
         profile_kind=getattr(sd, "profile_kind", None) or "PERMANENT",
         first_name=first_name,
         last_name=last_name,
@@ -2019,7 +2059,6 @@ def get_sevadar(
         family_id=person_family_id,
         family_label=person_family_label,
         photo_url=_photo_url(photo_file_id, "profile"),
-        qr_code=None,
         qr_credential_id=active_credential.id if active_credential is not None else None,
         has_previous_qr_code=has_revertible_qr_credential(db, sd.id),
         missing_required_documents=(
@@ -2253,7 +2292,7 @@ def update_sevadar(
     # when un-marking so a re-completion later gets a fresh date.
     if "induction_completed" in data:
         if data["induction_completed"] and "induction_completed_at" not in data:
-            sd.induction_completed_at = date.today()
+            sd.induction_completed_at = database_today(db)
         elif not data["induction_completed"]:
             sd.induction_completed_at = None
         if induction_at_implicit:
@@ -2453,7 +2492,7 @@ def update_sevadar(
 @router.post(
     "/{sevadar_id}/qr-code/regenerate",
     response_model=SevadarDetail,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.reset"))],
 )
 def regenerate_qr_code(
     *,
@@ -2461,32 +2500,32 @@ def regenerate_qr_code(
     current_user: CurrentUser,
     access: CurrentAccess,
     sevadar_id: str,
+    body: QrResetRequest,
     response: Response,
 ) -> SevadarDetail:
-    """Issue a new QR token and retain one digest-backed replacement for revert."""
+    """Make a new QR code for a stated reason; the card row closes and a new one starts."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+        raise _qr_sevadar_missing(QR_RESET_ACTION)
     centre_id = _sevadar_centre_id(db, sevadar_id)
-    _assert_qr_write_access(access, centre_id)
+    _assert_qr_reset_access(access, centre_id, action=QR_RESET_ACTION)
 
     try:
-        issued = issue_qr_credential(
-            db,
-            sevadar_id=sd.id,
-            centre_id=centre_id,
-            actor_id=current_user.id,
-        )
+        issued = reset_card_qr(db, sevadar_id=sd.id, body=body, actor_id=current_user.id)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="QR credential update conflicted; retry the request",
+            detail=refusal(
+                QR_RESET_ACTION,
+                f"another change to {card_subject(db, sevadar_id).label} was saved at the "
+                "same moment",
+                "Try again.",
+            ),
         ) from exc
 
     db.commit()
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
-    detail.qr_code = issued.token
     detail.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
     return detail
@@ -2495,26 +2534,29 @@ def regenerate_qr_code(
 @router.post(
     "/{sevadar_id}/qr-code/revert",
     response_model=SevadarDetail,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.reset"))],
 )
 def revert_qr_code(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: QrResetUndoRequest | None = None,
 ) -> SevadarDetail:
-    """Restore previous QR credential without returning its raw token."""
+    """Put the previous QR code and card row back, without returning its raw token."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+        raise _qr_sevadar_missing(QR_UNDO_ACTION)
     centre_id = _sevadar_centre_id(db, sevadar_id)
-    _assert_qr_write_access(access, centre_id)
+    _assert_qr_reset_access(access, centre_id, action=QR_UNDO_ACTION)
 
-    try:
-        restore_previous_qr_credential(
-            db,
-            sevadar_id=sd.id,
-            actor_id=current_user.id,
-        )
-    except QrCredentialNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    undo_card_qr_reset(
+        db,
+        sevadar_id=sd.id,
+        body=body or QrResetUndoRequest(),
+        actor_id=current_user.id,
+    )
 
     db.commit()
     return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
@@ -2524,7 +2566,7 @@ def revert_qr_code(
     "/register",
     response_model=SevadarDetail,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
+    dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def register_sevadar(
     *,
@@ -2835,7 +2877,9 @@ def register_sevadar(
         relevant_experience_yrs=body.relevant_experience_yrs,
         induction_completed=body.induction_completed,
         induction_completed_at=(
-            (body.induction_completed_at or date.today()) if body.induction_completed else None
+            (body.induction_completed_at or database_today(db))
+            if body.induction_completed
+            else None
         ),
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,
@@ -2865,6 +2909,14 @@ def register_sevadar(
         centre_id=sangat_centre_id,
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
+    )
+    assign_card_id_for_request(db, sevadar=sd)
+    create_initial_card(
+        db,
+        sevadar=sd,
+        centre_id=sangat_centre_id,
+        actor_id=current_user.id,
+        source=IdCardEventSource.API,
     )
     db.refresh(sd)
 
@@ -2969,7 +3021,6 @@ def register_sevadar(
     db.commit()
 
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
-    detail.qr_code = issued.token
     detail.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
     return detail

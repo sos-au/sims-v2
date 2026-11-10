@@ -982,6 +982,21 @@
         "name": "focus-ring",
         "value": "0 0 0 3px oklch(0.55 0.1 262 / 0.32)",
         "purpose": "Keyboard focus on interactive elements."
+      },
+      {
+        "name": "id-card-shadow",
+        "value": "0 1px 1px oklch(0.3 0.02 262 / 0.05), 0 2px 5px -1px oklch(0.3 0.02 262 / 0.08), 0 10px 22px -8px oklch(0.3 0.02 262 / 0.18)",
+        "purpose": "The profile's ID card faces only: a printed card lifted off the page."
+      },
+      {
+        "name": "id-card-shadow-flat",
+        "value": "0 1px 1px oklch(0.3 0.02 262 / 0.05), 0 2px 5px -1px oklch(0.3 0.02 262 / 0.07)",
+        "purpose": "An ID card face that no longer works at check-in."
+      },
+      {
+        "name": "scroll-cue",
+        "value": "inset -20px 0 16px -14px oklch(0.3 0.02 262 / 0.42)",
+        "purpose": "Edge shade on a table that has more columns past that edge (mirrored on the left)."
       }
     ],
     "motion": [
@@ -1009,6 +1024,16 @@
         "name": "duration-fade",
         "value": "350ms",
         "purpose": "Page content entrance where used."
+      },
+      {
+        "name": "id-card-ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "QR code reveal on the profile ID card."
+      },
+      {
+        "name": "duration-qr-reveal",
+        "value": "360ms",
+        "purpose": "QR code resolving from blur(6px) to sharp; instant under reduced motion."
       }
     ],
     "breakpoints": [

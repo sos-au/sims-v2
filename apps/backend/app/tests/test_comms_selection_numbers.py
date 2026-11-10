@@ -10,7 +10,6 @@ from sqlmodel import Session
 
 from app.models.attendance import SevadarAttendance
 from app.models.comms import CommsAudience, CommsListEntry, ListKind, TargetKind
-from app.models.id_card import IdCard, IdCardStatus
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -31,20 +30,12 @@ class _NumbersWorld(_World):
     """Cohort builder with list entries, ID cards and alternate phones."""
 
     def card(self, sevadar: Sevadar, code: str) -> None:
-        self.session.add(
-            IdCard(
-                centre_id=self.centre.id,
-                sevadar_id=sevadar.id,
-                card_code=code,
-                status=IdCardStatus.ACTIVE,
-                active_key=sevadar.id,
-                issued_at=datetime(2026, 1, 1, 12, 0, 0),
-            )
-        )
+        sevadar.card_id = code
+        self.session.add(sevadar)
         self.session.commit()
 
     def no_card(self, sevadar: Sevadar, created_at: datetime) -> None:
-        sevadar.simsv1_card_id = None
+        sevadar.card_id = None
         sevadar.created_at = created_at
         self.session.add(sevadar)
         self.session.commit()
@@ -399,7 +390,7 @@ def _bulk_pool_cohort(session: Session, world: _NumbersWorld, size: int) -> None
             mobile=f"04120{index:05d}",
         )
         sevadar = Sevadar(
-            sangat_id=sangat.id, status=SevadarStatus.ACTIVE, simsv1_card_id=f"V{1000 + index}"
+            sangat_id=sangat.id, status=SevadarStatus.ACTIVE, card_id=f"V{1000 + index}"
         )
         session.add_all(
             [

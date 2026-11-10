@@ -131,6 +131,7 @@ rounded:
   lg: "12px"
   xl: "18px"
   pill: "20px"
+  id-card: "3.718% / 5.66%"
 spacing:
   xs: "6px"
   sm: "10px"
@@ -388,6 +389,10 @@ only large lift. Shadows use cool indigo-tinted black, never neutral black.
 - **Resting** (`--shadow-sm`): Cards, collapse control and selected segments.
 - **Overlay** (`--shadow`): Search results, popovers and dropdowns.
 - **Drawer** (`--shadow-lg`): Mobile sidebar only.
+- **Card object** (`--id-card-shadow`): The profile's ID card faces only, a
+  printed object lifted off the page: `0 1px 1px`, `0 2px 5px -1px` and
+  `0 10px 22px -8px` in `oklch(0.3 0.02 262)` at 0.05, 0.08 and 0.18. A card
+  that no longer works drops to the first two layers (`--id-card-shadow-flat`).
 - **Legacy action glow:** Existing `.btn-primary:hover` uses a restrained teal glow;
   this is a legacy action exception, not a new elevation tier.
 - **Focus ring** (`--indigo-ring`, `--field-ring` or section-register
@@ -408,6 +413,10 @@ The form language is gently curved, not playful: 8px small controls, 10px standa
 controls, 12px fields and 18px canonical cards. Pills are reserved for badges and
 counts. Borders carry structure; coloured side stripes and heavy corner effects do
 not.
+
+The profile's ID card faces use the CR80 card corner, 3.18 mm, written as
+`--id-card-radius: 3.718% / 5.66%` (`rounded.id-card`) so the corner stays circular
+at any card size. It is for the card drawing only, not for controls.
 
 The Field Sheet exception is intentionally flatter: its record panels have square
 corners, no shadow and a thin rule. This makes the attendance surface read like a
@@ -486,6 +495,33 @@ make a plain `<tr>` interactive without link/button semantics. On narrow screens
 table scrolls inside its containing card rather than breaking columns. The canonical
 header uses `colors.ink-soft`; legacy `.tbl thead th` retains `colors.ink-mute` until
 that class is migrated.
+
+### Scroll Cue
+
+A table that can scroll sideways sits in `ScrollCue`
+(`apps/frontend/src/components/scroll-cue.tsx`): a `.scroll-cue` frame inside the
+card and a `.scroll-cue__viewport` that scrolls. A soft 28px inset shade in
+`oklch(0.3 0.02 262 / 0.42)` fades in on each edge that has more columns past it,
+over the header and the rows alike, and fades out at the ends. No shade shows when
+the table fits. Use it for every wide register instead of an unmarked
+`overflow-x: auto`.
+
+### ID Card Face
+
+The profile's card drawing. Each face is its own card: card-stock white
+(`colors.field-surface`), a 1px edge in `oklch(0.3 0.02 262 / 0.14)`, the CR80
+radius and the card-object shadow. Every position comes from `draw_card` in
+`apps/backend/app/services/id_card_paper_pdf.py`; do not add content to a face.
+A card that no longer works keeps its surface but greys its print.
+
+- **QR box:** while covered it is the Show QR code button. Once shown, nothing
+  sits on the code; Hide QR code is a 13px text button on the caption line under
+  the QR column. A card that was never printed shows a grey Not printed box with
+  nothing to press. A failure shows Try again in the danger tone.
+- **Labels:** 13px or larger; a small box uses the short word (Show, Loading).
+- **Motion:** the code resolves from `blur(6px)` to sharp in 360ms on
+  `--id-card-ease: cubic-bezier(0.16, 1, 0.3, 1)`; under reduced motion it is
+  instant.
 
 ### Field Sheet
 

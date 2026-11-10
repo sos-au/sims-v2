@@ -29,7 +29,7 @@ import {
   useIssueTemporaryCard,
   useTemporarySubjects,
 } from "@/lib/temporary-subjects-api";
-import { formatDisplayDateTime } from "@/lib/utils";
+import { formatDisplayDateTime, getTodayIsoDate } from "@/lib/utils";
 
 const STATES: Array<IntakeState | "ALL"> = [
   "ALL",
@@ -85,7 +85,7 @@ export default function AttendanceIntakePage() {
   const [temporarySessionKey, setTemporarySessionKey] = React.useState("");
   const deferredSearch = React.useDeferredValue(search.trim());
   const [sourceRevision, setSourceRevision] = React.useState(() =>
-    new Date().toISOString().slice(0, 10),
+    getTodayIsoDate(),
   );
   const {
     data: records = [],

@@ -26,7 +26,7 @@ from app.api.routes.sevadars import (
     _sevadar_centre_id,
     get_sevadar,
 )
-from app.core.time import centre_timezone, centre_today
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import Sevadar
@@ -42,6 +42,7 @@ from app.services.bulk_operations import (
     resolve_sangat_selection,
     resolve_sevadar_selection,
 )
+from app.services.display_time import database_time_zone
 from app.services.sangat_list_export import build_sangat_list_export
 from app.services.sevadar_list_export import build_sevadar_list_export
 from app.services.sevadar_profile_export import (
@@ -476,7 +477,7 @@ def _profile_archive_entries(
                 body = render_sevadar_profile_pdf(
                     profile,
                     generated_at=generated_at,
-                    display_timezone=centre_timezone(db, centre_id),
+                    display_timezone=database_time_zone(db),
                 )
             except Exception:
                 logger.exception("Profile PDF render failed", extra={"sevadar_id": sevadar_id})

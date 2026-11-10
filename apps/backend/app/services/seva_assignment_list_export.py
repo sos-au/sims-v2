@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -21,6 +20,8 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.seva_area import SevaArea
 from app.services import audit_service
+from app.services.code_labels import classification_text, plain_code
+from app.services.display_time import export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     centre_name,
@@ -29,6 +30,7 @@ from app.services.export_presentation import (
     seva_area_path,
 )
 from app.services.files import photo_url as _photo_url
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
 
@@ -38,8 +40,8 @@ _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 
 CSV_COLUMNS = [
     "Sevadar ID",
-    "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "SIMS v1 Sevadar ID",
+    "Card ID",
     "First Name",
     "Last Name",
     "Centre",
@@ -78,7 +80,7 @@ def _as_date(value: date | datetime | str | None) -> date | None:
 class SevaAssignmentExportRow:
     sevadar_id: str
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     centre_name: str
@@ -234,7 +236,7 @@ def _assignments_where(
             search,
             alias="m",
             phone_cols=["mobile", "alt_phone"],
-            numeric_id_cols=["sv.simsv1_sevadar_id", "sv.simsv1_card_id"],
+            numeric_id_cols=["sv.simsv1_sevadar_id", "sv.card_id"],
         )
         where.extend(frags)
         params.update(sparams)
@@ -280,7 +282,7 @@ def build_seva_assignment_export_rows(
             s.id AS seva_id,
             sv.id AS sevadar_id,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
+            sv.card_id AS card_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
             c.name AS centre_name,
@@ -325,7 +327,7 @@ def build_seva_assignment_export_rows(
             SevaAssignmentExportRow(
                 sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
+                card_id=r.card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 centre_name=r.centre_name or "",
@@ -334,8 +336,8 @@ def build_seva_assignment_export_rows(
                 sub_area=sub_area,
                 role=str(r.role) if r.role is not None else "",
                 status=str(r.status) if r.status is not None else "",
-                start_date=start.isoformat() if start else "",
-                end_date=end.isoformat() if end else "",
+                start_date=export_date(start) if start else "",
+                end_date=export_date(end) if end else "",
                 event_name=r.event_name or "",
                 comments=r.comments,
             )
@@ -351,7 +353,7 @@ class SevaAssignmentListRow:
     sevadar_id: str
     sevadar_ref: str | None
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     mobile: str | None
@@ -429,7 +431,7 @@ def list_seva_assignment_rows(
             s.id AS seva_id,
             sv.id AS sevadar_id,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
+            sv.card_id AS card_id,
             sv.photo_file_id AS photo_file_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
@@ -477,7 +479,7 @@ def list_seva_assignment_rows(
                 sevadar_id=r.sevadar_id,
                 sevadar_ref=sevadar_refs.get(r.sevadar_id),
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
+                card_id=r.card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 mobile=r.mobile,
@@ -504,15 +506,15 @@ def render_seva_assignment_list_csv(
     rows: list[SevaAssignmentExportRow],
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS seva assignment list export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
-    writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Generated", generated_label])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
@@ -520,15 +522,15 @@ def render_seva_assignment_list_csv(
             [
                 csv_neutralise(row.sevadar_id),
                 csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
-                csv_neutralise(row.simsv1_card_id),
+                csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
                 csv_neutralise(row.centre_name),
                 csv_neutralise(row.category),
                 csv_neutralise(row.area),
                 csv_neutralise(row.sub_area),
-                csv_neutralise(row.role),
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("role", row.role)),
+                csv_neutralise(plain_code("status", row.status)),
                 csv_neutralise(row.start_date),
                 csv_neutralise(row.end_date),
                 csv_neutralise(row.event_name),
@@ -607,8 +609,8 @@ def build_seva_assignment_list_export(
     body = render_seva_assignment_list_csv(
         rows,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

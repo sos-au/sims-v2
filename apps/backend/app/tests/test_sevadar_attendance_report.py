@@ -15,7 +15,6 @@ from sqlmodel import Session, select
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.id_card import IdCard, IdCardStatus
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatAddress
 from app.models.seva import Seva, SevaStatus
@@ -23,6 +22,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import EmergencyContact, Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.export_assertions import assert_plain_words
 
 API = "/api/v1/reports/attendance"
 EXPORT = f"{API}/export"
@@ -132,16 +132,8 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     user = _make_user(session, "att-rpt-admin")
     _assign(session, user, centre.id)
     sd = _make_sevadar(session, centre.id, "Asha")
-    session.add(
-        IdCard(
-            centre_id=centre.id,
-            sevadar_id=sd.id,
-            card_code="VIC42",
-            status=IdCardStatus.ACTIVE,
-            active_key=sd.id,
-            issued_at=datetime(2026, 1, 1, 12, 0, 0),
-        )
-    )
+    sd.card_id = "VIC42"
+    session.add(sd)
     session.commit()
 
     et = EventType(code="ET.ATT", name="Attendance Event Type")
@@ -319,6 +311,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
     text = body.decode("utf-8")
     assert "'=Asha" in text or "Asha" in text
     reader = csv.reader(io.StringIO(text))
+    assert_plain_words(list(csv.reader(io.StringIO(text))), heading_first_cell="Sevadar name")
     rows = [r for r in reader if r and not r[0].startswith("#")]
     assert rows[0] == [
         "Sevadar name",
@@ -331,8 +324,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
         "Gender",
         "Attendance count",
         "Status",
-        "SIMSv1_Sevadar_ID",
-        "SIMSv1_Card_ID",
+        "SIMS v1 Sevadar ID",
         "Card ID",
         "Seva areas",
         "Seva sub areas",

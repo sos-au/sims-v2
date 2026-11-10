@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { serverMessage } from "@/components/id-cards/server-message";
 import {
   usePreviewQrCredential,
   useQrCheckIn,
@@ -31,8 +32,8 @@ function apiStatus(error: unknown): number | undefined {
   return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
-function formatRecordedAt(value: string | null | undefined, timeZone: string) {
-  return value ? (formatDisplayTime(value, timeZone) ?? value) : "Unknown";
+function formatRecordedAt(value: string | null | undefined) {
+  return value ? (formatDisplayTime(value) ?? value) : "Unknown";
 }
 
 function GateRow({ gate }: { gate: CheckInGateRead }) {
@@ -90,15 +91,27 @@ type Outcome =
       record: AttendanceRecord;
     }
   | { kind: "cancelled"; action: "checkin" | "checkout" }
-  | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
+  | {
+      kind: "error";
+      message: string;
+      retryable: boolean;
+      notFound?: boolean;
+      fromServer: boolean;
+    };
 
+// 404 and 410 are final answers: the server's sentence is shown as sent.
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
-  const notFound = apiStatus(error) === 404;
+  const status = apiStatus(error);
+  const notFound = status === 404 || status === 410;
+  const message = notFound
+    ? serverMessage(error, fallback)
+    : apiDetail(error, fallback);
   return {
     kind: "error",
-    message: notFound ? "Sevadar not found" : apiDetail(error, fallback),
+    message,
     retryable: !notFound,
     notFound,
+    fromServer: message !== fallback,
   };
 }
 
@@ -478,11 +491,7 @@ function PreviewCard({
             className="qr-check-in-status-detail faint"
             style={{ margin: "10px 0 0" }}
           >
-            Checked in at{" "}
-            {formatRecordedAt(
-              preview.attendance_started_at,
-              preview.centre_timezone,
-            )}
+            Checked in at {formatRecordedAt(preview.attendance_started_at)}
           </p>
         )}
       </div>
@@ -631,12 +640,14 @@ function OutcomeCard({
             {title}
           </h1>
           <InlineFeedback variant="error" description={message} />
-          <p
-            className="qr-check-in-status-detail"
-            style={{ margin: "6px 0 0" }}
-          >
-            Please check with office
-          </p>
+          {!outcome.fromServer && (
+            <p
+              className="qr-check-in-status-detail"
+              style={{ margin: "12px 0 0" }}
+            >
+              Please check with office
+            </p>
+          )}
         </div>
       ) : (
         <div

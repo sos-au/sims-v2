@@ -188,12 +188,12 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
     assert result.status is RunStatus.BLOCKED
     with _connection(result.target_db) as connection:
         sevadars = connection.execute(
-            "SELECT simsv1_sevadar_id, simsv1_card_id FROM sevadar ORDER BY simsv1_sevadar_id"
+            "SELECT simsv1_sevadar_id, card_id FROM sevadar ORDER BY simsv1_sevadar_id"
         ).fetchall()
         assert [(row[0], row[1]) for row in sevadars] == [(600, "3600"), (601, "3601")]
 
         qr_rows = connection.execute(
-            "SELECT token_digest, kind, status FROM qr_credential ORDER BY token_digest"
+            "SELECT id_qr_code, kind, status FROM qr_credential ORDER BY id_qr_code"
         ).fetchall()
         assert {row[0] for row in qr_rows} == {
             "synthetic-card-600",
@@ -265,14 +265,14 @@ def test_sevadar_projection_ids_and_raw_qr_tokens_are_deterministic(
         }
     with _connection(first.target_db) as left, _connection(second.target_db) as right:
         left_rows = left.execute(
-            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, simsv1_card_id, token_digest "
+            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, card_id, id_qr_code "
             "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
-            "ORDER BY simsv1_card_id"
+            "ORDER BY card_id"
         ).fetchall()
         right_rows = right.execute(
-            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, simsv1_card_id, token_digest "
+            "SELECT sevadar.id, sevadar.simsv1_sevadar_id, card_id, id_qr_code "
             "FROM sevadar JOIN qr_credential ON qr_credential.sevadar_id = sevadar.id "
-            "ORDER BY simsv1_card_id"
+            "ORDER BY card_id"
         ).fetchall()
         assert [tuple(row) for row in left_rows] == [tuple(row) for row in right_rows]
         target_tokens = {row[1]: row[3] for row in left_rows}

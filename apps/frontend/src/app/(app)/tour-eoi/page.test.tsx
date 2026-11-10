@@ -14,6 +14,7 @@ import type {
   TourEoiStatus,
 } from "@/lib/api-types";
 import type { TourEoiSevadarParams } from "@/lib/tour-eoi-api";
+import { setDisplayTimeZone } from "@/lib/utils";
 import TourEoiPage from "./page";
 
 const useTourEoiSevadars = vi.fn();
@@ -36,9 +37,7 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
-    centres: [
-      { id: "mel", name: "Melbourne", timezone: "Australia/Melbourne" },
-    ],
+    centres: [{ id: "mel", name: "Melbourne", timezone: "Australia/Perth" }],
   }),
 }));
 
@@ -287,6 +286,7 @@ function rowFor(name: string) {
 }
 
 beforeEach(() => {
+  setDisplayTimeZone("Australia/Melbourne");
   useTourEoiSevadars.mockReset().mockReturnValue(listResult());
   useTourEoiCoverage.mockReset().mockReturnValue({
     data: coverageData,
@@ -303,7 +303,10 @@ beforeEach(() => {
   signedIn(["tour_eoi.read", "tour_eoi.sync"]);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  setDisplayTimeZone(null);
+});
 
 describe("TourEoiPage", () => {
   it("blocks users without tour_eoi.read and skips the requests", () => {
@@ -341,7 +344,7 @@ describe("TourEoiPage", () => {
     expect(screen.getByText("Up to date")).toBeVisible();
     expect(
       screen.getByText(
-        /Last synced 18 Oct 2026, 2:00\s?pm AEDT · Auto-sync every 3 hours/,
+        /Last synced 18 Oct 2026, 02:00 pm · Auto-sync every 3 hours/,
       ),
     ).toBeVisible();
 
@@ -448,7 +451,7 @@ describe("TourEoiPage", () => {
     expect(within(bob).getAllByText("None")).toHaveLength(2);
 
     const chandra = rowFor("Chandra Rao");
-    expect(within(chandra).getByText(/1 Oct 2026 · edited/)).toBeVisible();
+    expect(within(chandra).getByText(/01 Oct 2026 · edited/)).toBeVisible();
     expect(within(chandra).getByText("Check initials")).toBeVisible();
     expect(within(chandra).getByText("Access removed")).toBeVisible();
     expect(within(chandra).getByText("Not recorded")).toBeVisible();
@@ -500,7 +503,7 @@ describe("TourEoiPage", () => {
         "Answers will appear here after the next sync from the tour EOI system.",
       ),
     ).toBeVisible();
-    expect(screen.getByText(/· updated 3 Oct 2026/)).toBeVisible();
+    expect(screen.getByText(/· updated 03 Oct 2026/)).toBeVisible();
 
     await user.click(screen.getByText("Bob Singh").closest("td")!);
     expect(screen.getByText("No EOI submitted yet.")).toBeVisible();

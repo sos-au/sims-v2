@@ -1287,17 +1287,6 @@ h2.sec,
   font-weight: 600;
   white-space: nowrap;
 }
-.id-card-print-head {
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-.id-card-print-head > div:first-child {
-  flex: 1 1 420px;
-  min-width: 0;
-}
-.id-card-print-head > .btn {
-  flex: 0 1 auto;
-}
 /* Desktop list-toolbar wrapping is the default (see .list-toolbar above). */
 .filter-count {
   display: inline-grid;
@@ -2917,6 +2906,747 @@ h2.sec,
   color: var(--field-teal-dark);
 }
 
+/* Profile ID and QR section. */
+/* The card and its details in one column, its history in the other. */
+.id-card-panel__column {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+  min-width: 0;
+}
+/* Stacked on a phone, the history keeps the same 32px section gap. */
+.field-sheet-profile .id-card-panel.sevadar-profile-grid {
+  row-gap: 32px;
+}
+/* The two faces draw_card prints (apps/backend/app/services/
+   id_card_paper_pdf.py), each 85.532 x 56.183 mm and drawn as its own card.
+   --mm turns the PDF millimetres into screen size, so every position below
+   is a value from that file. */
+.id-card-view {
+  --id-card-face-w: 200px;
+  --id-card-gap: 16px;
+  --id-card-slot-w: calc(2 * var(--id-card-face-w) + var(--id-card-gap));
+  --id-card-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* CR80 corner radius, 3.18 mm across the width and the height. */
+  --id-card-radius: 3.718% / 5.66%;
+  --id-card-shadow:
+    0 1px 1px oklch(0.3 0.02 262 / 0.05),
+    0 2px 5px -1px oklch(0.3 0.02 262 / 0.08),
+    0 10px 22px -8px oklch(0.3 0.02 262 / 0.18);
+  --id-card-shadow-flat:
+    0 1px 1px oklch(0.3 0.02 262 / 0.05),
+    0 2px 5px -1px oklch(0.3 0.02 262 / 0.07);
+  container: card-view / inline-size;
+  display: grid;
+  gap: 16px;
+}
+.id-card-view__slot {
+  display: grid;
+  grid-template-columns: repeat(2, var(--id-card-face-w));
+  gap: var(--id-card-gap);
+  justify-self: start;
+}
+.id-card-view__side {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.id-card-view__figure {
+  min-width: 0;
+  margin: 0;
+}
+/* Front or Back, and under the QR column the Hide QR code button. */
+.id-card-view__under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.id-card-view__caption {
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.id-card-view__hide {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  /* Right edge on the QR column: 6.137 of the face's 85.532 mm. */
+  margin-right: 7.175%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--field-teal-dark);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: text-decoration-color 140ms ease-out;
+}
+.id-card-view__hide:hover {
+  text-decoration-color: currentColor;
+}
+.id-card-view__hide:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+/* A printed card: card-stock white, a fine edge, the CR80 corner radius
+   (3.18 mm across the width and the height) and a soft lift off the page. */
+.id-card-face {
+  --mm: calc(100cqw / 85.532);
+  --id-card-fade: 1;
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 85.532 / 56.183;
+  overflow: hidden;
+  border: 1px solid oklch(0.3 0.02 262 / 0.14);
+  border-radius: var(--id-card-radius);
+  background: var(--field-surface);
+  box-shadow: var(--id-card-shadow);
+  color: oklch(0.2 0.012 262);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.id-card-face > span {
+  position: absolute;
+  white-space: nowrap;
+}
+.id-card-face__centre {
+  top: calc(var(--mm) * 9.929);
+  left: calc(var(--mm) * 32.147);
+  font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
+  line-height: calc(var(--mm) * 5.63);
+}
+/* Centred over the centre name, 1.05 mm left, as the PDF draws it. */
+.id-card-face__role {
+  position: absolute;
+  top: calc(var(--mm) * -6.537);
+  left: 50%;
+  transform: translateX(calc(-50% - var(--mm) * 1.05));
+  font-size: calc(var(--mm) * 6.35);
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7);
+}
+.id-card-face__photo,
+.id-card-face__qr {
+  width: calc(var(--mm) * 24.059);
+  aspect-ratio: 1;
+  border-radius: calc(var(--mm) * 0.8);
+}
+.id-card-face__photo {
+  display: grid;
+  top: calc(var(--mm) * 19.327);
+  left: calc(var(--mm) * 3.725);
+  overflow: hidden;
+  outline: 1px solid oklch(0.3 0.02 262 / 0.18);
+  outline-offset: -1px;
+}
+.id-card-face__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.id-card-face__photo--none {
+  place-items: center;
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  font-size: max(10px, calc(var(--mm) * 2.469));
+  font-weight: 600;
+}
+.id-card-face__name {
+  top: calc(var(--mm) * 46.386);
+  left: calc(var(--mm) * 24.703);
+  max-width: calc(var(--mm) * 60.3);
+  overflow: hidden;
+  font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 5);
+  text-overflow: ellipsis;
+}
+.id-card-face__id {
+  top: calc(var(--mm) * 2.392);
+  left: calc(var(--mm) * 45.569);
+  max-width: calc(var(--mm) * 37.963);
+  overflow: hidden;
+  font-size: calc(var(--mm) * 5.306 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7);
+  text-overflow: ellipsis;
+}
+.id-card-face__return {
+  display: grid;
+  grid-template-rows: repeat(3, calc(var(--mm) * 7.931));
+  top: calc(var(--mm) * 26.752);
+  left: calc(var(--mm) * 14.557);
+  width: calc(var(--mm) * 59.855);
+  height: calc(var(--mm) * 25.794);
+  padding-top: calc(var(--mm) * 1);
+  border: max(1px, calc(var(--mm) * 0.35)) solid currentColor;
+  border-radius: calc(var(--mm) * 3.764);
+}
+.id-card-face__return > span {
+  overflow: hidden;
+  padding-inline: calc(var(--mm) * 1);
+  font-size: calc(var(--mm) * 3.542 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7.931);
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+/* The QR box is its own control while covered. Once shown, nothing sits on
+   the code: Hide QR code is on the caption line under the QR column. */
+.id-card-face__qr {
+  top: calc(var(--mm) * 19.874);
+  left: calc(var(--mm) * 55.336);
+  background: var(--field-teal-wash);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklch, var(--field-teal) 30%, transparent);
+  transition: background-color 160ms ease-out;
+}
+.id-card-face__qr[data-state="covered"]:hover {
+  background: color-mix(
+    in oklch,
+    var(--field-teal-wash) 82%,
+    var(--field-teal)
+  );
+}
+.id-card-face__qr[data-state="locked"],
+.id-card-face__qr[data-state="none"] {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.id-card-face__qr[data-state="shown"] {
+  background: var(--field-surface);
+  box-shadow: none;
+}
+.id-card-face__qr[data-state="error"] {
+  background: var(--danger-tint);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklch, var(--danger) 35%, transparent);
+}
+.id-card-face__qr[data-state="error"]:hover {
+  background: color-mix(in oklch, var(--danger-tint) 88%, var(--danger));
+}
+.id-card-face__qr-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: max(2px, calc(var(--mm) * 0.9));
+  padding: 5px;
+  clip-path: inset(0 round calc(var(--mm) * 0.8));
+  color: var(--field-teal-dark);
+  font-size: clamp(13px, calc(var(--mm) * 3.2), 14px);
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  transition:
+    opacity 200ms var(--id-card-ease),
+    filter 200ms var(--id-card-ease),
+    transform 200ms var(--id-card-ease),
+    visibility 0s;
+}
+.id-card-face__qr-cover svg {
+  width: clamp(15px, calc(var(--mm) * 5.2), 22px);
+  height: clamp(15px, calc(var(--mm) * 5.2), 22px);
+}
+/* The small box takes the short words; a large face (a phone) all of them.
+   No QR code yet is two centred lines with no icon in the small box. */
+.id-card-face__qr-label--long {
+  display: none;
+}
+.id-card-face__qr[data-state="none"] svg {
+  display: none;
+}
+.id-card-face__qr[data-state="none"] .id-card-face__qr-label {
+  line-height: 1.2;
+}
+@container (min-width: 300px) {
+  .id-card-face__qr-label--short {
+    display: none;
+  }
+  .id-card-face__qr-label--long {
+    display: inline;
+  }
+  .id-card-face__qr[data-state="none"] svg {
+    display: block;
+  }
+  .id-card-face__qr-label {
+    white-space: nowrap;
+  }
+}
+.id-card-face__qr[data-state="locked"] .id-card-face__qr-cover,
+.id-card-face__qr[data-state="none"] .id-card-face__qr-cover {
+  color: var(--ink-soft);
+}
+.id-card-face__qr[data-state="error"] .id-card-face__qr-cover {
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-face__qr[data-state="covered"]:active .id-card-face__qr-cover {
+  transform: scale(0.96);
+}
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-cover {
+  opacity: 0;
+  filter: blur(3px);
+  transform: scale(0.94);
+  visibility: hidden;
+  transition:
+    opacity 160ms var(--id-card-ease),
+    filter 160ms var(--id-card-ease),
+    transform 160ms var(--id-card-ease),
+    visibility 0s linear 160ms;
+}
+/* Blur to sharp: the code resolves out of the cover. */
+.id-card-face__qr-image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  clip-path: inset(0 round calc(var(--mm) * 0.8));
+  image-rendering: pixelated;
+  animation: id-card-qr-resolve 360ms var(--id-card-ease) both;
+}
+@keyframes id-card-qr-resolve {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(1.06);
+  }
+  to {
+    opacity: var(--id-card-fade);
+    filter: blur(0);
+    transform: none;
+  }
+}
+.id-card-face__qr-spinner {
+  animation: id-card-qr-spin 900ms linear infinite;
+}
+@keyframes id-card-qr-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.id-card-face__qr-toggle {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.id-card-face__qr-toggle[aria-disabled="true"] {
+  cursor: progress;
+}
+/* A shown code gets a ring on hover and focus, never a mark on it. */
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-toggle:hover {
+  outline: 2px solid color-mix(in oklch, var(--field-teal) 55%, transparent);
+  outline-offset: 2px;
+}
+.id-card-face__qr-toggle:focus-visible,
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-toggle:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+
+/* A card that no longer works at check-in must not look like a working one.
+   The QR control keeps its colour so its focus ring stays clear. */
+.id-card-view--out-of-use .id-card-face {
+  --id-card-fade: 0.6;
+  background: color-mix(in oklch, var(--field-surface) 70%, var(--paper));
+  box-shadow: var(--id-card-shadow-flat);
+}
+.id-card-view--out-of-use .id-card-face > :not(.id-card-face__qr) {
+  filter: grayscale(1);
+  opacity: var(--id-card-fade);
+}
+/* The Show QR code label still works, so it stays readable. */
+.id-card-view--out-of-use .id-card-face__qr-cover {
+  color: var(--ink-soft);
+}
+.id-card-view--out-of-use .id-card-face__qr[data-state="covered"],
+.id-card-view--out-of-use .id-card-face__qr[data-state="loading"] {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* A card not printed yet is a draft: a dashed edge and lighter stock on the
+   same card surface. It stays in full colour, unlike a closed card. */
+.id-card-view--draft .id-card-face {
+  border: 1px dashed oklch(0.3 0.02 262 / 0.4);
+  background: color-mix(in oklch, var(--field-surface) 55%, var(--paper));
+  box-shadow: var(--id-card-shadow-flat);
+}
+
+/* Stacked on a phone, each face fills the width. */
+@container card-view (max-width: 439px) {
+  .id-card-view__slot {
+    grid-template-columns: minmax(0, 400px);
+    row-gap: 18px;
+    justify-self: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .id-card-face__qr,
+  .id-card-face__qr-cover,
+  .id-card-face__qr[data-state="shown"] .id-card-face__qr-cover,
+  .id-card-view__hide {
+    transition: none;
+  }
+  .id-card-face__qr-image,
+  .id-card-face__qr-spinner {
+    animation: none;
+  }
+  .id-card-face__qr[data-state="covered"]:active .id-card-face__qr-cover {
+    transform: none;
+  }
+}
+.id-card-view__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  max-width: var(--id-card-slot-w);
+}
+.id-card-view__used {
+  display: grid;
+  gap: 1px;
+  color: var(--field-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.id-card-view__used-hint {
+  color: var(--field-ink-soft);
+}
+.id-card-view > .feedback-inline {
+  max-width: var(--id-card-slot-w);
+  margin: 0;
+}
+@container card-view (max-width: 439px) {
+  .id-card-view__meta,
+  .id-card-view > .feedback-inline {
+    max-width: 400px;
+  }
+}
+.id-card-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.id-card-tag--grey {
+  border-color: var(--line-strong);
+  background: var(--paper-2);
+  color: var(--ink-soft);
+}
+.id-card-tag--blue {
+  border-color: color-mix(in oklch, var(--indigo) 30%, var(--indigo-tint));
+  background: var(--indigo-tint);
+  color: var(--indigo-700);
+}
+.id-card-tag--green {
+  border-color: color-mix(in oklch, var(--ok) 35%, var(--ok-tint));
+  background: var(--ok-tint);
+  color: color-mix(in oklch, var(--ok) 70%, var(--ink));
+}
+.id-card-tag--amber {
+  border-color: color-mix(in oklch, var(--warn) 50%, var(--warn-tint));
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+}
+.id-card-tag--red {
+  border-color: color-mix(in oklch, var(--danger) 35%, var(--danger-tint));
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-steps {
+  display: grid;
+  gap: 8px;
+}
+.id-card-steps__note {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* Same label and value rhythm as the profile's record rows. */
+.id-card-details {
+  margin: 0;
+}
+.id-card-details > div {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--field-rule);
+}
+/* The first row lines up with the history column's first line. */
+.id-card-details > div:first-child {
+  padding-top: 0;
+}
+.id-card-details dt {
+  flex-shrink: 0;
+  width: 150px;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+}
+.id-card-details dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .id-card-details > div {
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    padding: 10px 0;
+  }
+  .id-card-details dt {
+    width: 100%;
+  }
+}
+/* Same code style as the CARD column of the ID Cards table. */
+.id-card-details__code {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.id-card-details__meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+/* Card, QR code and Go to rows on the details list's own label column. */
+.id-card-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+.id-card-actions__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+}
+.id-card-actions__label {
+  color: var(--field-ink-soft);
+  font-size: 13px;
+}
+.id-card-actions__controls {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .id-card-actions {
+    gap: 16px;
+  }
+  .id-card-actions__row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+}
+.id-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Controls on the ID screens keep the 13px floor. */
+.guarded-actions .btn-sm,
+.id-card-links .btn-sm {
+  font-size: 13px;
+}
+/* A destructive action reads apart from its quiet neighbours. */
+.btn.btn-quiet-danger {
+  border-color: color-mix(in oklch, var(--danger) 45%, var(--line-strong));
+  color: color-mix(in oklch, var(--danger) 80%, var(--ink));
+}
+.btn.btn-quiet-danger:not([aria-disabled="true"]):hover {
+  border-color: color-mix(in oklch, var(--danger) 70%, var(--line-strong));
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 85%, var(--ink));
+}
+/* Heading on the actions' label column, the rest on their value column:
+   135px plus the 15px padding and edge is the 150px label column. */
+.id-card-flag {
+  display: grid;
+  grid-template-columns: 135px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid;
+  border-radius: 10px;
+  color: var(--ink);
+}
+.id-card-flag > h3 {
+  grid-row: 1;
+  grid-column: 1;
+}
+.id-card-flag > :not(h3) {
+  grid-column: 2;
+}
+@media (max-width: 860px) {
+  .id-card-flag {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .id-card-flag > h3,
+  .id-card-flag > :not(h3) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}
+.id-card-flag h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.id-card-flag p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.id-card-flag--danger {
+  border-color: color-mix(in oklch, var(--danger) 40%, var(--line-strong));
+  background: var(--danger-tint);
+}
+.id-card-flag--danger h3 {
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-flag--danger p {
+  color: color-mix(in oklch, var(--danger) 25%, var(--ink-soft));
+}
+.id-card-flag--warning {
+  border-color: color-mix(in oklch, var(--warn) 55%, var(--line-strong));
+  background: var(--warn-tint);
+}
+.id-card-flag--warning h3 {
+  color: var(--gold-tint-ink);
+}
+.id-card-flag--warning p {
+  color: color-mix(in oklch, var(--gold-tint-ink) 55%, var(--ink-soft));
+}
+.id-card-flag .guarded-actions {
+  margin-top: 8px;
+}
+/* A blocked reason inside the coloured flag reads as a plain note. */
+.id-card-flag .guarded-actions__reason > .feedback-inline {
+  border-color: var(--line);
+  background: var(--field-surface);
+}
+.id-card-flag .guarded-actions__reason .feedback-inline__icon {
+  color: var(--ink-soft);
+}
+.id-card-flag .guarded-actions__reason .feedback-inline__description {
+  color: var(--ink);
+}
+.id-card-panel .btn:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.guarded-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+}
+.guarded-actions__group {
+  display: grid;
+  gap: 4px;
+}
+.guarded-actions__group-label {
+  color: var(--field-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.guarded-actions__group-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Greyed but still focusable: pressing it shows why the action is blocked. */
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.btn-ghost[aria-disabled="true"]:hover {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+.guarded-actions__reason > .feedback-inline {
+  margin: 8px 0 0;
+  animation: guarded-reason-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes guarded-reason-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guarded-actions__reason > .feedback-inline {
+    animation: none;
+  }
+}
+.id-card-history-summary {
+  margin: 0 0 8px;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.id-card-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.id-card-history li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--field-rule);
+  color: var(--field-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.id-card-history li:last-child {
+  border-bottom: 0;
+}
+.id-card-history time {
+  color: var(--field-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Sangat profiles use same record language without Sevadar-only controls. */
 .field-sheet-profile .sangat-profile-header {
   background: var(--field-surface);
@@ -4026,14 +4756,27 @@ h2.sec,
 }
 .qr-check-in-route {
   box-sizing: border-box;
-  overflow: hidden;
 }
 .qr-check-in-surface .qr-check-in-status {
   text-align: center;
 }
 .qr-check-in-surface .qr-check-in-heading {
-  font-size: 24px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
   line-height: 1.15;
+}
+@media (max-width: 860px) {
+  .qr-check-in-surface .qr-check-in-heading {
+    font-size: 22px;
+  }
+}
+.qr-check-in-surface .qr-check-in-heading + .feedback-inline {
+  margin-top: 12px;
+}
+/* The status block is centred; the alert reads from its icon. */
+.qr-check-in-surface .feedback-inline {
+  text-align: start;
 }
 .qr-check-in-surface .qr-check-in-status-detail {
   font-size: 16px;
@@ -4392,4 +5135,171 @@ h2.sec,
   background: var(--action-hover);
   border-color: var(--action-hover);
   color: #fff;
+}
+
+.id-card-status-filter {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.id-card-status-filter__label {
+  margin-right: 4px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.id-card-status-filter .chip {
+  min-height: 44px;
+}
+.id-card-print-bar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.id-card-print-bar__count {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.id-card-print-bar .btn:focus-visible,
+.id-card-status-filter .chip:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.id-card-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.id-card-person__name {
+  color: var(--indigo);
+  font-weight: 600;
+}
+/* On phones the card scrolls sideways (global .tbl rule, 640px minimum); keep the card ID whole. */
+.id-cards-tbl code {
+  white-space: nowrap;
+}
+.id-card-placeholder-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.id-card-placeholder-reason {
+  display: grid;
+  gap: 6px;
+  max-width: 640px;
+}
+.id-card-placeholder-reason label {
+  font-weight: 600;
+}
+.id-card-placeholder-reason p {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* A wide table scrolls sideways inside its card. A soft shade shows on the
+   edge that has more columns past it, so people can see the table goes on
+   (ScrollCue). */
+.scroll-cue {
+  position: relative;
+}
+.scroll-cue__viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.scroll-cue::before,
+.scroll-cue::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 28px;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+.scroll-cue::before {
+  left: 0;
+  box-shadow: inset 20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
+}
+.scroll-cue::after {
+  right: 0;
+  box-shadow: inset -20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
+}
+.scroll-cue[data-more-start]::before,
+.scroll-cue[data-more-end]::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue::before,
+  .scroll-cue::after {
+    transition: none;
+  }
+}
+
+/* Eleven waitlist columns fit a 1440px screen with slightly closer cells. */
+.tbl.waitlist-tbl thead th,
+.tbl.waitlist-tbl tbody td {
+  padding-inline: 12px;
+}
+
+/* Activity log: eleven columns fit a desktop card; below that the table keeps a
+   width where each column reads in one or two lines and scrolls (ScrollCue). */
+.activity-log-tbl {
+  min-width: 1040px;
+}
+.activity-log-tbl thead th,
+.activity-log-tbl tbody td {
+  padding-inline: 9px;
+}
+.activity-log-tbl th:nth-child(2) {
+  min-width: 115px;
+}
+.activity-log-tbl th:nth-child(3) {
+  min-width: 120px;
+}
+.activity-log-tbl th:nth-child(4) {
+  min-width: 88px;
+}
+.activity-log-tbl th:nth-child(6) {
+  min-width: 72px;
+}
+.activity-log-cell {
+  max-width: 160px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+@media (max-width: 1000px) {
+  .activity-log-tbl {
+    min-width: 1500px;
+  }
+  .activity-log-tbl th:nth-child(2) {
+    min-width: 170px;
+  }
+  .activity-log-tbl th:nth-child(3) {
+    min-width: 190px;
+  }
+  .activity-log-tbl th:nth-child(4) {
+    min-width: 140px;
+  }
+  .activity-log-tbl th:nth-child(7),
+  .activity-log-tbl th:nth-child(9) {
+    min-width: 150px;
+  }
+  .activity-log-tbl th:nth-child(8) {
+    min-width: 170px;
+  }
 }

@@ -34,16 +34,15 @@ export const ymdUtc = (d: Date) =>
 
 /** Resolve a preset to an inclusive range, or nulls for an open end.
  *
- * "Today" is the centre's day, not the browser's, so a late-evening session
- * does not fall outside "this week" for an operator in another timezone.
+ * "Today" is the database centre's day, not the browser's, so a late-evening
+ * session does not fall outside "this week" for an operator in another timezone.
  */
 export function presetRange(
   p: Preset,
   from: string,
   to: string,
-  timeZone?: string,
 ): { from: string | null; to: string | null } {
-  const today = getTodayIsoDate(timeZone);
+  const today = getTodayIsoDate();
   const now = new Date(`${today}T00:00:00Z`);
   if (p === "custom") return { from: from || null, to: to || null };
   if (p === "today") return { from: today, to: today };
