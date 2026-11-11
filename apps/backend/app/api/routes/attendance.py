@@ -250,7 +250,7 @@ def list_attendance(
             f"""
             SELECT COUNT(DISTINCT business_day) AS n,
                    COALESCE(SUM({summary_duration}), 0) AS mins,
-                   MAX(event_time) AS last_at,
+                   MAX(COALESCE(event_end_time, event_time)) AS last_at,
                    MIN(event_time) AS first_at,
                    COUNT(DISTINCT CASE
                        WHEN business_day >= :year_start AND business_day < :next_year

@@ -224,6 +224,75 @@ def test_attendance_history_filters_by_date_range(migrated_session: Session) -> 
     assert none_in_range.summary.total_sessions == 3
 
 
+def test_attendance_summary_last_attended_is_latest_checkout(
+    migrated_session: Session,
+) -> None:
+    """Last attended reports the checkout, falling back to check-in when open."""
+    session = migrated_session
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Overnight",
+        last_name="Kaur",
+        gender=GenderEnum.FEMALE,
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, birth_year=1990)
+    session.add(sevadar)
+    session.flush()
+    access = _attendance_access(centre.id)
+
+    def summary():
+        return list_attendance(
+            db=session,
+            current_user=None,
+            access=access,
+            sevadar_id=sevadar.id,
+            limit=50,
+            offset=0,
+            date_from=None,
+            date_to=None,
+        ).summary
+
+    check_in = datetime(2026, 7, 20, 22)
+    check_out = datetime(2026, 7, 21, 2)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=sevadar.id,
+            centre_id=centre.id,
+            start_time=check_in,
+            event_time=check_in,
+            business_day=check_in.date(),
+            end_time=check_out,
+            event_end_time=check_out,
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+    last = summary().last_attended
+    assert last is not None
+    assert last.replace(tzinfo=None) == check_out
+
+    open_check_in = datetime(2026, 7, 25, 9)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=sevadar.id,
+            centre_id=centre.id,
+            start_time=open_check_in,
+            event_time=open_check_in,
+            business_day=open_check_in.date(),
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+    last = summary().last_attended
+    assert last is not None
+    assert last.replace(tzinfo=None) == open_check_in
+
+
 def test_dashboard_counts_a_late_night_check_in_in_the_local_month(
     migrated_session: Session,
 ) -> None:

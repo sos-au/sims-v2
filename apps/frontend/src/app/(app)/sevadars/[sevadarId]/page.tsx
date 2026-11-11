@@ -63,7 +63,7 @@ import {
 } from "@/lib/attendance-labels";
 import {
   formatDisplayDate,
-  formatDisplayTime,
+  formatTimeRange,
   getTodayIsoDate,
 } from "@/lib/utils";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
@@ -1772,10 +1772,7 @@ function AttendanceRow({
             {formatDisplayDate(record.start_time) ?? "—"}
           </div>
           <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-            {formatDisplayTime(record.start_time) ?? ""}
-            {record.end_time
-              ? ` – ${formatDisplayTime(record.end_time) ?? ""}`
-              : ""}
+            {formatTimeRange(record.start_time, record.end_time)}
             {dur ? ` · ${dur}` : ""}
             {record.seva_area ? ` · ${record.seva_area}` : ""}
           </div>
