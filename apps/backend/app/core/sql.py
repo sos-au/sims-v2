@@ -35,6 +35,13 @@ def iso_weekday_expr(column: str, db: Session) -> str:
     return f"(WEEKDAY({column}) + 1)"
 
 
+def quarter_expr(column: str, db: Session) -> str:
+    """Return calendar quarter number, 1 through 4."""
+    if is_sqlite(db):
+        return f"((CAST(strftime('%m', {column}) AS INTEGER) + 2) / 3)"
+    return f"QUARTER({column})"
+
+
 def duration_minutes_expr(start_col: str, end_col: str, db: Session) -> str:
     if is_sqlite(db):
         return f"CAST((julianday({end_col}) - julianday({start_col})) * 24 * 60 AS INTEGER)"

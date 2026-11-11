@@ -7962,17 +7962,21 @@ export interface components {
         };
         /** SevadarAttendanceReportSummary */
         SevadarAttendanceReportSummary: {
+            /** Category */
+            category?: string | null;
             /** Date From */
             date_from?: string | null;
             /** Date To */
             date_to?: string | null;
+            /** Event Type Id */
+            event_type_id?: string | null;
             /**
              * Limit Reached
              * @default false
              */
             limit_reached: boolean;
             /** Quarter */
-            quarter?: number | null;
+            quarter?: number[] | null;
             /** Seva Area Id */
             seva_area_id?: string | null;
             /** Sevadar Count */
@@ -7980,7 +7984,7 @@ export interface components {
             /** Total Attendance Days */
             total_attendance_days: number;
             /** Weekday */
-            weekday?: number | null;
+            weekday?: number[] | null;
             /** Weekend */
             weekend?: boolean | null;
             /** Year */
@@ -13009,9 +13013,12 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 year?: number | null;
-                quarter?: number | null;
-                weekday?: number | null;
+                quarter?: number[] | null;
+                /** @description ISO weekdays: 1=Monday … 7=Sunday */
+                weekday?: number[] | null;
                 weekend?: boolean | null;
+                event_type_id?: string | null;
+                category?: string | null;
                 seva_area_id?: string | null;
                 limit?: number;
             };
@@ -13049,9 +13056,12 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 year?: number | null;
-                quarter?: number | null;
-                weekday?: number | null;
+                quarter?: number[] | null;
+                /** @description ISO weekdays: 1=Monday … 7=Sunday */
+                weekday?: number[] | null;
                 weekend?: boolean | null;
+                event_type_id?: string | null;
+                category?: string | null;
                 seva_area_id?: string | null;
                 limit?: number;
             };

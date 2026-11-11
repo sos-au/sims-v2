@@ -383,3 +383,148 @@ def test_attendance_export_applies_search_filter(authz_client, session: Session)
     data_rows = [row for row in rows if row and not row[0].startswith("#")][1:]
     assert len(data_rows) == 1
     assert "Kuljit" in data_rows[0][0]
+
+
+def test_weekday_filter_accepts_several_days(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "MWD")
+    user = _make_user(session, "att-mwd")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Multi")
+    # Mon 2026-03-02, Wed 2026-03-04, Sat 2026-03-07
+    for day in (date(2026, 3, 2), date(2026, 3, 4), date(2026, 3, 7)):
+        _att(session, sd.id, day, centre_id=centre.id)
+
+    authz_client.set_user(user)
+    resp = authz_client.get(
+        API,
+        params=[("centre_id", centre.id), ("weekday", 1), ("weekday", 6)],
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["rows"][0]["attendance_count"] == 2
+    assert resp.json()["summary"]["weekday"] == [1, 6]
+
+
+def test_quarter_filter_accepts_several_quarters_without_a_year(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "MQ")
+    user = _make_user(session, "att-mq")
+    _assign(session, user, centre.id)
+    sd = _make_sevadar(session, centre.id, "Quarters")
+    _att(session, sd.id, date(2025, 2, 10), centre_id=centre.id)  # Q1
+    _att(session, sd.id, date(2026, 5, 10), centre_id=centre.id)  # Q2
+    _att(session, sd.id, date(2026, 8, 10), centre_id=centre.id)  # Q3
+    _att(session, sd.id, date(2026, 11, 10), centre_id=centre.id)  # Q4
+
+    authz_client.set_user(user)
+    every_year = authz_client.get(
+        API, params=[("centre_id", centre.id), ("quarter", 1), ("quarter", 4)]
+    )
+    assert every_year.status_code == 200, every_year.text
+    assert every_year.json()["rows"][0]["attendance_count"] == 2
+
+    one_year = authz_client.get(
+        API,
+        params=[("centre_id", centre.id), ("year", 2026), ("quarter", 1), ("quarter", 4)],
+    )
+    assert one_year.status_code == 200, one_year.text
+    assert one_year.json()["rows"][0]["attendance_count"] == 1
+
+    rejected = authz_client.get(API, params={"centre_id": centre.id, "quarter": 5})
+    assert rejected.status_code == 422
+
+
+def _category_tree(session: Session, centre: Centre, code: str, category: str) -> SevaArea:
+    """Event type -> category -> area -> leaf; returns the leaf."""
+    event_type = EventType(code=f"ET.{code}", name=f"{code} event type")
+    session.add(event_type)
+    session.flush()
+    parent_id = None
+    node: SevaArea | None = None
+    for depth, name in enumerate((category, "Area", "Leaf")):
+        node = SevaArea(
+            event_type_id=event_type.id,
+            parent_centre_id=centre.id,
+            parent_id=parent_id,
+            name=name,
+            code=f"{code}.{depth}",
+            depth=depth,
+        )
+        session.add(node)
+        session.flush()
+        parent_id = node.id
+    session.commit()
+    assert node is not None
+    return node
+
+
+def _active_seva(session: Session, sevadar: Sevadar, leaf: SevaArea, centre: Centre) -> None:
+    event = Event(
+        centre_id=centre.id,
+        event_type_id=leaf.event_type_id,
+        name=f"Event {leaf.code}",
+        is_active=True,
+    )
+    session.add(event)
+    session.flush()
+    session.add(
+        Seva(
+            sevadar_id=sevadar.id,
+            event_id=event.id,
+            seva_area_id=leaf.id,
+            status=SevaStatus.ACTIVE,
+        )
+    )
+    session.commit()
+
+
+def test_event_type_and_category_filters_match_active_seva(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVC")
+    user = _make_user(session, "att-evc")
+    _assign(session, user, centre.id)
+    satsang_leaf = _category_tree(session, centre, "SAT", "Property")
+    bhandara_leaf = _category_tree(session, centre, "BHA", "Kitchen")
+    in_satsang = _make_sevadar(session, centre.id, "Satsang")
+    in_bhandara = _make_sevadar(session, centre.id, "Bhandara")
+    _active_seva(session, in_satsang, satsang_leaf, centre)
+    _active_seva(session, in_bhandara, bhandara_leaf, centre)
+    # Migrated attendance carries no seva area, so matching uses the active seva.
+    _att(session, in_satsang.id, date(2026, 4, 1), centre_id=centre.id)
+    _att(session, in_bhandara.id, date(2026, 4, 1), centre_id=centre.id)
+
+    authz_client.set_user(user)
+    by_event = authz_client.get(
+        API, params={"centre_id": centre.id, "event_type_id": satsang_leaf.event_type_id}
+    )
+    assert by_event.status_code == 200, by_event.text
+    assert [r["sevadar_name"] for r in by_event.json()["rows"]] == ["Satsang Sevadar"]
+
+    by_category = authz_client.get(API, params={"centre_id": centre.id, "category": "Kitchen"})
+    assert by_category.status_code == 200, by_category.text
+    assert [r["sevadar_name"] for r in by_category.json()["rows"]] == ["Bhandara Sevadar"]
+
+    by_area = authz_client.get(
+        API, params={"centre_id": centre.id, "seva_area_id": satsang_leaf.id}
+    )
+    assert by_area.status_code == 200, by_area.text
+    assert [r["sevadar_name"] for r in by_area.json()["rows"]] == ["Satsang Sevadar"]
+
+    export = authz_client.get(
+        EXPORT,
+        params=[
+            ("centre_id", centre.id),
+            ("event_type_id", satsang_leaf.event_type_id),
+            ("category", "Property"),
+            ("quarter", 2),
+            ("weekday", 3),
+        ],
+    )
+    assert export.status_code == 200, export.text
+    filters = next(
+        row for row in csv.reader(io.StringIO(export.content.decode())) if row[0] == "# Filters"
+    )[1]
+    assert "Event type: SAT event type" in filters
+    assert "Category: Property" in filters
+    assert "Quarter: Q2" in filters
+    assert "Weekday: Wednesday" in filters
