@@ -110,14 +110,64 @@ class DesktopReleaseTests(unittest.TestCase):
                         build_desktop, "download_node", return_value=Path("node")
                     ),
                     patch.object(build_desktop, "extract_node"),
-                    patch.object(build_desktop, "copy_tree"),
+                    patch.object(build_desktop, "copy_tree") as copy_tree,
                     patch.object(build_desktop, "validate_package_layout"),
                 ):
                     build(args)
                 self.assertTrue(args.output.is_absolute())
+                repo_root = Path(build_desktop.__file__).resolve().parents[1]
+                package_dir = args.output / build_desktop.package_name(
+                    "0.1.0", "macos-arm64", "development"
+                )
+                copy_tree.assert_any_call(
+                    repo_root / "apps/kiosk", package_dir / "kiosk"
+                )
+                self.assertEqual(
+                    (package_dir / "Readme.txt").read_bytes(),
+                    (repo_root / "packaging/desktop/Readme.txt").read_bytes(),
+                )
                 self.assertTrue(args.node_cache.is_absolute())
             finally:
                 os.chdir(previous)
+
+    def test_build_places_kiosk_and_readme_once_at_package_root(self):
+        import scripts.build_desktop as build_desktop
+
+        with tempfile.TemporaryDirectory() as temporary:
+            args = type("Args", (), {})()
+            args.source_sha = "a" * 40
+            args.version = "0.1.0"
+            args.target = "macos-arm64"
+            args.output = Path(temporary) / "dist"
+            args.node_cache = Path(temporary) / "node-cache"
+            args.channel = "development"
+            args.signing_status = "unsigned"
+            args.signer = ""
+            args.stage_only = True
+            args.include_docs = True
+            with (
+                patch.object(build_desktop, "validate_version"),
+                patch.object(build_desktop, "validate_source"),
+                patch.object(build_desktop, "validate_host"),
+                patch.object(build_desktop, "validate_sqlite_runtime", return_value="wal"),
+                patch.object(build_desktop, "source_migration_head", return_value="head"),
+                patch.object(build_desktop, "build_backend"),
+                patch.object(build_desktop, "validate_packaged_migrations"),
+                patch.object(build_desktop, "build_frontend"),
+                patch.object(build_desktop, "write_frontend_log_wrapper"),
+                patch.object(build_desktop, "download_node", return_value=Path("node")),
+                patch.object(build_desktop, "extract_node"),
+                patch.object(build_desktop, "validate_package_layout"),
+            ):
+                build(args)
+            package_dir = args.output / build_desktop.package_name(
+                "0.1.0", "macos-arm64", "development"
+            )
+            self.assertTrue((package_dir / "kiosk/scanner.py").is_file())
+            self.assertTrue((package_dir / "kiosk/config.py").is_file())
+            self.assertTrue((package_dir / "Readme.txt").is_file())
+            self.assertTrue((package_dir / "docs/UPGRADE.md").is_file())
+            self.assertFalse((package_dir / "docs/Readme.txt").exists())
 
     def test_build_rejects_wrong_node_version(self):
         root = Path(__file__).resolve().parents[2]
@@ -436,6 +486,16 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "start-sims.command").write_text("start", encoding="utf-8")
             (package / "stop-sims.command").write_text("stop", encoding="utf-8")
             (package / "release-metadata.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeError, "missing=\\['Readme.txt', 'kiosk'\\]"
+            ):
+                validate_package_layout(package, "macos-arm64", False)
+            (package / "Readme.txt").write_text("steps", encoding="utf-8")
+            (package / "kiosk").mkdir()
+            (package / "kiosk/config.py").write_text("config", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "scanner.py"):
+                validate_package_layout(package, "macos-arm64", False)
+            (package / "kiosk/scanner.py").write_text("scanner", encoding="utf-8")
             validate_package_layout(package, "macos-arm64", False)
             (package / "docs").mkdir()
             (package / "docs/UPGRADE.md").write_text("guide", encoding="utf-8")
@@ -462,6 +522,10 @@ class DesktopReleaseTests(unittest.TestCase):
             )
             (package / "node/bin").mkdir(parents=True)
             (package / "node/bin/node").write_text("node", encoding="utf-8")
+            (package / "kiosk").mkdir()
+            (package / "kiosk/config.py").write_text("config", encoding="utf-8")
+            (package / "kiosk/scanner.py").write_text("scanner", encoding="utf-8")
+            (package / "Readme.txt").write_text("steps", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
             (package / "stop-sims.command").write_text("stop", encoding="utf-8")
             for executable in (

@@ -83,8 +83,11 @@ Development packages do not include operator documentation by default. Add
 `--include-docs` only for packages intended for operators. RC packaging enables this
 option; the documentation is not copied into every development package.
 
-The package root is intentionally limited to `backend/`, `frontend/`, `node/`, the
-start/stop launcher pair and `release-metadata.json`, with optional `docs/`. PyInstaller
+The package root is intentionally limited to `backend/`, `frontend/`, `kiosk/`, `node/`,
+the start/stop launcher pair and `release-metadata.json`, with optional `docs/`.
+`kiosk/` is a copy of `apps/kiosk`, the Raspberry Pi scanner scripts; the launchers do
+not run it. `Readme.txt` at the root is a copy of `packaging/desktop/Readme.txt`, the
+operator install steps; `docs/` omits it so it ships once. PyInstaller
 working and distribution directories are removed before finalisation.
 
 The backend console is a build-time option, not a runtime `console=false` setting.
