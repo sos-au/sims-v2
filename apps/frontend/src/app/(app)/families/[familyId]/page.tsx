@@ -34,6 +34,8 @@ import {
 } from "@/lib/sangat-api";
 import { familyFriendlyName, surnamesFromMembers } from "@/lib/family-utils";
 
+const HOUSEHOLDS_HREF = "/sangat?view=households";
+
 export default function HouseholdDetailPage() {
   const params = useParams<{ familyId: string }>();
   const familyId = params?.familyId ?? "";
@@ -65,7 +67,7 @@ export default function HouseholdDetailPage() {
   return (
     <div className="page fade-in">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
-        <Link className="btn btn-ghost btn-sm" href="/sangat">
+        <Link className="btn btn-ghost btn-sm" href={HOUSEHOLDS_HREF}>
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to
           households
         </Link>
@@ -104,7 +106,10 @@ export default function HouseholdDetailPage() {
         />
       </div>
 
-      <DeleteCard family={family} onDeleted={() => router.push("/sangat")} />
+      <DeleteCard
+        family={family}
+        onDeleted={() => router.push(HOUSEHOLDS_HREF)}
+      />
     </div>
   );
 }
