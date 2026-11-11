@@ -236,7 +236,9 @@ export default function WaitlistDetailPage() {
                 <Icon name="user" style={{ width: 15, height: 15 }} /> View
                 sangat profile
               </Link>
-              {w.is_sevadar && w.sevadar_id && (
+              {/* is_sevadar excludes only Pipeline, so a linked record that
+                  does not count as a sevadar is the waitlist Pipeline profile. */}
+              {w.sevadar_id && (
                 <Link
                   href={`/sevadars/${w.sevadar_id}?from=${encodeURIComponent(
                     `/waitlist/${w.id}`,
@@ -244,7 +246,7 @@ export default function WaitlistDetailPage() {
                   className="btn btn-sm wl-detail-action"
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
-                  Sevadar profile
+                  {w.is_sevadar ? "Sevadar profile" : "Pipeline profile"}
                 </Link>
               )}
               {!closed ? (

@@ -204,7 +204,10 @@ export default function SangatProfilePage() {
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
-              {!m.is_sevadar && (
+              {/* A Pipeline record (seva waitlist) is not counted by
+                  is_sevadar, but it already exists, so offering Create
+                  sevadar would only end in a duplicate refusal. */}
+              {!m.sevadar_id && (
                 <Link
                   className="btn btn-sm sangat-profile-action"
                   href={`/sevadars/new?sangat_id=${m.id}`}
@@ -213,13 +216,15 @@ export default function SangatProfilePage() {
                   Create sevadar
                 </Link>
               )}
-              {m.is_sevadar && m.sevadar_id && (
+              {m.sevadar_id && (
                 <Link
                   className="btn btn-sm sangat-profile-action"
                   href={`/sevadars/${m.sevadar_id}`}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
-                  Sevadar profile
+                  {m.sevadar?.status === "Pipeline"
+                    ? "Pipeline profile"
+                    : "Sevadar profile"}
                 </Link>
               )}
               {canDelete && (
