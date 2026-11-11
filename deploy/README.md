@@ -395,12 +395,12 @@ operation journal if recovery reports an error; do not delete rollback files by
 hand.
 ## 10. Tour EOI sync
 
-The Tour EOIs page mirrors one location's tour EOI submissions, answers and
+The Tour EOIs page mirrors every configured location's submissions, answers and
 questions from the tour EOI system. Under
 [Decision 038](../docs/decisions/038-tour-eoi-pull-sync.md) the backend makes one
-read-only HTTPS `GET` to the tour EOI integration API for the configured
-location, authenticated with an API key. It makes no other Internet call. A
-failed or partial fetch changes nothing: the last mirror stays in place and the
+read-only HTTPS `GET` per configured location to the tour EOI integration API,
+authenticated with an API key. It makes no other Internet call. A failed or
+partial fetch changes nothing: the last national mirror stays in place and the
 page shows the failed run.
 
 Configure it in `/opt/sims/deploy/.env`:
@@ -410,6 +410,7 @@ SIMS_TOUR_EOI_API_URL=https://<tour EOI host>
 SIMS_TOUR_EOI_API_KEY=<teoi_ key from the tour EOI operator>
 SIMS_TOUR_EOI_SYNC_ENABLED=true
 SIMS_TOUR_EOI_INTERVAL_MINUTES=180
+SIMS_TOUR_EOI_LOCATION_CENTRES=melbourne:MEL,adelaide:ADL,tasmania:HBA,darwin:DRW,sydney:SYD,canberra:CAN,brisbane:BNE,perth:PER
 SIMS_TOUR_EOI_LOCATION=melbourne
 SIMS_TOUR_EOI_CENTRE_CODE=MEL
 ```
@@ -418,19 +419,23 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
   well-formed `teoi_` key, or a location that is not a lowercase slug reads as
   not configured: no call is made and the page says so. With the URL or key
   empty the integration is off.
-- The tour EOI operator issues the key for this location. Receive it through
+- The tour EOI operator issues the key with access to every configured location.
+  Receive it through
   the approved secret channel, keep `.env` at mode `0600`, and never commit it
   or paste it into a ticket, shell transcript or chat. `simsctl logs` redacts
   API-key fields, but review output before sharing it.
+- `SIMS_TOUR_EOI_LOCATION_CENTRES` maps every upstream location slug to the
+  SIMS centre that owns its Tour EOI view. The complete set is fetched and
+  committed atomically. When this setting is empty, the legacy single
+  `SIMS_TOUR_EOI_LOCATION` / `SIMS_TOUR_EOI_CENTRE_CODE` pair is used.
 - `SIMS_TOUR_EOI_SYNC_ENABLED` turns the scheduled sync on. A scheduled sync
   is due once `SIMS_TOUR_EOI_INTERVAL_MINUTES` (held between 15 and 1,440) have
   passed since the last successful sync. After a failure it is retried after
   30 minutes, then 60, 120 and so on, never waiting longer than the interval.
   While the URL and key are set, users with `tour_eoi.sync` can still use
   **Refresh now** with scheduling off.
-- Submissions are matched to sevadars of the centre with code
-  `SIMS_TOUR_EOI_CENTRE_CODE`. If no centre has that code, every sync fails and
-  the page reports it.
+- Submissions are matched only to sevadars in their mapped SIMS centre. If any
+  mapped centre is missing, the whole sync fails and the page reports it.
 - The backend reads these settings when its container is created. Run
   `simsctl update` after any change.
 

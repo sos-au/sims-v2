@@ -175,7 +175,11 @@ def test_rows_counts_and_eoi_filter(authz_client, session, people, centres):
     _national(session, authz_client)
 
     body = authz_client.get(LIST).json()
-    assert body["centre"] == {"id": mel.id, "name": "Melbourne"}
+    assert body["centre"] == {
+        "id": mel.id,
+        "name": "Melbourne",
+        "location": "melbourne",
+    }
     assert body["attendance_day"] == "all"
     assert body["counts"] == {"all": 6, "submitted": 5, "not_submitted": 1}
     assert body["total"] == 6
@@ -564,7 +568,11 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
     authz_client.set_user(user_with(session, "coverage@sims.org.au", (Role.NATIONAL_ADMIN, None)))
 
     body = authz_client.get(COVERAGE).json()
-    assert body["centre"] == {"id": mel.id, "name": "Melbourne"}
+    assert body["centre"] == {
+        "id": mel.id,
+        "name": "Melbourne",
+        "location": "melbourne",
+    }
     assert body["status"]["last_run"]["status"] == "SUCCEEDED"
     assert body["categories"] == ["Satsang", "Property"]
     assert body["areas"] == [

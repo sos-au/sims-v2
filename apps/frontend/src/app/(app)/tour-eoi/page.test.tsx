@@ -19,6 +19,7 @@ import TourEoiPage from "./page";
 
 const useTourEoiSevadars = vi.fn();
 const useTourEoiCoverage = vi.fn();
+const useTourEoiCentres = vi.fn();
 const refreshMutate = vi.fn();
 const useRefreshTourEoi = vi.fn();
 const useCurrentUser = vi.fn();
@@ -26,8 +27,10 @@ const useCurrentUser = vi.fn();
 vi.mock("@/lib/tour-eoi-api", () => ({
   useTourEoiSevadars: (params: TourEoiSevadarParams) =>
     useTourEoiSevadars(params),
-  useTourEoiCoverage: (params: { enabled?: boolean }) =>
+  useTourEoiCoverage: (params: { location?: string; enabled?: boolean }) =>
     useTourEoiCoverage(params),
+  useTourEoiCentres: (params: { enabled?: boolean }) =>
+    useTourEoiCentres(params),
   useRefreshTourEoi: () => useRefreshTourEoi(),
 }));
 
@@ -56,7 +59,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-const centre = { id: "mel", name: "Melbourne" };
+const centre = { id: "mel", name: "Melbourne", location: "melbourne" };
 
 const okStatus: TourEoiStatus = {
   configured: true,
@@ -287,6 +290,11 @@ function rowFor(name: string) {
 
 beforeEach(() => {
   setDisplayTimeZone("Australia/Melbourne");
+  useTourEoiCentres.mockReset().mockReturnValue({
+    data: [centre],
+    isLoading: false,
+    isError: false,
+  });
   useTourEoiSevadars.mockReset().mockReturnValue(listResult());
   useTourEoiCoverage.mockReset().mockReturnValue({
     data: coverageData,
@@ -318,7 +326,10 @@ describe("TourEoiPage", () => {
     ).toBeVisible();
     expect(screen.getByText("tour_eoi.read")).toBeVisible();
     expect(lastParams().enabled).toBe(false);
-    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({
+      location: "melbourne",
+      enabled: false,
+    });
   });
 
   it("blocks permission holders who are not national administrators", () => {
@@ -330,7 +341,10 @@ describe("TourEoiPage", () => {
     ).toBeVisible();
     expect(screen.getByText(/National administrator role/)).toBeVisible();
     expect(lastParams().enabled).toBe(false);
-    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({
+      location: "melbourne",
+      enabled: false,
+    });
   });
 
   it("shows the sync status line and refreshes for tour_eoi.sync holders", async () => {
@@ -350,6 +364,26 @@ describe("TourEoiPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh now" }));
     expect(refreshMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches the selected Tour EOI location instead of always using Melbourne", async () => {
+    const user = userEvent.setup();
+    useTourEoiCentres.mockReturnValue({
+      data: [centre, { id: "syd", name: "Sydney", location: "sydney" }],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<TourEoiPage />);
+    expect(lastParams().location).toBe("melbourne");
+
+    await user.selectOptions(screen.getByLabelText("Centre"), "sydney");
+
+    expect(lastParams().location).toBe("sydney");
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({
+      location: "sydney",
+      enabled: true,
+    });
   });
 
   it("hides Refresh now without tour_eoi.sync and disables it when unconfigured", () => {

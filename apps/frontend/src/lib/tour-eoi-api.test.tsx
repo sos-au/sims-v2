@@ -7,6 +7,7 @@ import { feedback } from "@/lib/feedback";
 import {
   SYNC_REQUEST_TIMEOUT_MS,
   useRefreshTourEoi,
+  useTourEoiCentres,
   useTourEoiCoverage,
   useTourEoiSevadars,
 } from "@/lib/tour-eoi-api";
@@ -67,6 +68,7 @@ describe("useTourEoiSevadars", () => {
     const { result } = renderHook(
       () =>
         useTourEoiSevadars({
+          location: "sydney",
           search: "asha",
           eoi: "submitted",
           matchStatus: "MATCHED",
@@ -90,6 +92,7 @@ describe("useTourEoiSevadars", () => {
 
     expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/sevadars", {
       params: {
+        location: "sydney",
         search: "asha",
         eoi: "submitted",
         match_status: "MATCHED",
@@ -120,9 +123,12 @@ describe("useTourEoiSevadars", () => {
     expect(disabled.result.current.fetchStatus).toBe("idle");
     expect(get).not.toHaveBeenCalled();
 
-    const { result } = renderHook(() => useTourEoiSevadars({}), {
-      wrapper: wrapperFor(client),
-    });
+    const { result } = renderHook(
+      () => useTourEoiSevadars({ location: "melbourne" }),
+      {
+        wrapper: wrapperFor(client),
+      },
+    );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     const [, config] = get.mock.calls[0];
     expect(config?.params).toMatchObject({
@@ -141,11 +147,29 @@ describe("useTourEoiSevadars", () => {
 describe("useTourEoiCoverage", () => {
   it("reads the coverage report", async () => {
     get.mockResolvedValue({ data: { satsang_areas: [] } });
-    const { result } = renderHook(() => useTourEoiCoverage(), {
+    const { result } = renderHook(
+      () => useTourEoiCoverage({ location: "perth" }),
+      {
+        wrapper: wrapperFor(newClient()),
+      },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/coverage", {
+      params: { location: "perth" },
+    });
+  });
+});
+
+describe("useTourEoiCentres", () => {
+  it("reads configured Tour EOI locations", async () => {
+    get.mockResolvedValue({
+      data: [{ id: "mel", name: "Melbourne", location: "melbourne" }],
+    });
+    const { result } = renderHook(() => useTourEoiCentres(), {
       wrapper: wrapperFor(newClient()),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/coverage");
+    expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/centres");
   });
 });
 

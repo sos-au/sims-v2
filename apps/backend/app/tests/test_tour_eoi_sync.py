@@ -207,6 +207,37 @@ def test_same_snapshot_twice_is_a_no_op(session, mel):
     assert _snapshot(session) == before
 
 
+def test_one_run_fetches_and_mirrors_every_configured_location(session, mel, monkeypatch):
+    syd = make_centre(session, "SYD", "Sydney")
+    mel_person = make_sevadar(session, mel, 101, "Asha", "Rao")
+    syd_person = make_sevadar(session, syd, 202, "Sam", "Young")
+    monkeypatch.setattr(
+        settings,
+        "TOUR_EOI_LOCATION_CENTRES",
+        "melbourne:MEL,sydney:SYD",
+    )
+
+    mel_item = item(1, "101", "A.R.")
+    syd_item = item(2, "202", "S.Y.")
+    bodies = {
+        "melbourne": payload([mel_item]),
+        "sydney": {**payload([syd_item]), "location": "sydney"},
+    }
+
+    def fetch(url, headers, timeout):
+        location = url.rsplit("=", 1)[-1]
+        return transport_for(bodies[location])(url, headers, timeout)
+
+    run = _sync(session, fetch=fetch)
+
+    assert (run.fetched, run.created, run.updated, run.removed) == (2, 2, 0, 0)
+    rows = _rows(session)
+    assert rows[mel_item["id"]].centre_id == mel.id
+    assert rows[mel_item["id"]].sevadar_id == mel_person.id
+    assert rows[syd_item["id"]].centre_id == syd.id
+    assert rows[syd_item["id"]].sevadar_id == syd_person.id
+
+
 def test_changed_field_counts_as_update(session, mel):
     _sync(session, fixture_payload())
     changed = fixture_payload()

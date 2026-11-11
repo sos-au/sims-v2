@@ -151,6 +151,7 @@ UtcDatetime = Annotated[datetime, PlainSerializer(_utc_z, return_type=str)]
 class TourEoiCentreRead(SQLModel):
     id: str
     name: str
+    location: str
 
 
 class TourEoiRunRead(SQLModel):

@@ -151,6 +151,24 @@ def test_configured_location_is_requested_and_checked(monkeypatch):
     assert _error(transport_for(payload([]))) == FORMAT_ERROR  # "melbourne" != "perth"
 
 
+def test_explicit_configured_location_is_requested(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "TOUR_EOI_LOCATION_CENTRES",
+        "melbourne:MEL,perth:PER",
+    )
+    seen: list[Seen] = []
+    body = {**payload([item(1, "12", "AB")]), "location": "perth"}
+
+    (parsed,) = fetch_submissions(
+        location="perth",
+        fetch=transport_for(body, seen=seen),
+    )
+
+    assert parsed.external_reference_id == "12"
+    assert seen[0].url.endswith("/api/integrations/v1/submissions?location=perth")
+
+
 # ---------------------------------------------------------------------------
 # Error mapping — fixed messages only
 # ---------------------------------------------------------------------------
@@ -505,6 +523,25 @@ def test_centre_code_is_normalised(monkeypatch):
 @pytest.mark.parametrize(
     "raw, expected",
     [
+        (
+            " melbourne:MEL, sydney:syd ",
+            (("melbourne", "MEL"), ("sydney", "SYD")),
+        ),
+        ("melbourne:MEL,melbourne:SYD", ()),
+        ("melbourne:MEL,sydney:MEL", ()),
+        ("melbourne", ()),
+        ("Melbourne Central:MEL", ()),
+        ("melbourne:CENTRE-CODE-TOO-LONG", ()),
+    ],
+)
+def test_location_centre_map_is_validated(monkeypatch, raw, expected):
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", raw)
+    assert settings.tour_eoi_location_centres == expected
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
         ("true", True),
         ("TRUE", True),
         ("1", True),
@@ -545,6 +582,7 @@ def test_defaults_leave_the_integration_off(monkeypatch):
     for name in (
         "TOUR_EOI_API_URL",
         "TOUR_EOI_API_KEY",
+        "TOUR_EOI_LOCATION_CENTRES",
         "TOUR_EOI_LOCATION",
         "TOUR_EOI_CENTRE_CODE",
         "TOUR_EOI_SYNC_ENABLED",

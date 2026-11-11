@@ -51,20 +51,20 @@ v1 shows today.
 
 ## Decision
 
-The LAN application may make one kind of outbound call: a read-only HTTPS
-`GET` to the tour EOI integration API's submissions endpoint, for the one
-configured location.
+The LAN application may make one kind of outbound call: read-only HTTPS `GET`s
+to the tour EOI integration API's submissions endpoint, one for each configured
+location.
 
-- **One endpoint, one location.** The URL comes from `TOUR_EOI_API_URL` and the
-  location from `TOUR_EOI_LOCATION` (default `melbourne`). Submissions are
-  mirrored into the centre whose code is `TOUR_EOI_CENTRE_CODE` (default
-  `MEL`).
+- **One endpoint, configured locations.** The URL comes from
+  `TOUR_EOI_API_URL`. `TOUR_EOI_LOCATION_CENTRES` maps upstream location slugs
+  to SIMS centre codes. The legacy `TOUR_EOI_LOCATION` and
+  `TOUR_EOI_CENTRE_CODE` pair remains as a single-location fallback.
 - **Read-only.** SIMS never writes to the tour EOI system, and SIMS users never
   edit the mirror.
-- **API-key authentication.** The tour EOI operator issues a per-location
-  `teoi_` key. It lives in `deploy/.env` at mode `0600`, is never logged, and is
-  scrubbed from every stored or displayed error. Errors are fixed messages that
-  carry no request detail.
+- **API-key authentication.** The tour EOI operator issues a `teoi_` key that
+  permits every configured location. It lives in `deploy/.env` at mode `0600`,
+  is never logged, and is scrubbed from every stored or displayed error. Errors
+  are fixed messages that carry no request detail.
 - **Bounded transport.** HTTPS is required; plain HTTP is accepted only for
   `localhost` in development. Redirects are refused. Each request has a timeout,
   each run has an overall deadline, and responses over 20 MiB are rejected. The
@@ -140,7 +140,7 @@ Operator steps are in the [deployment runbook](../../deploy/README.md).
   `tour_eoi_sync_run`, and new permissions `tour_eoi.read` and `tour_eoi.sync`,
   in one Alembic migration. Existing data is untouched, and no Decision 024
   table or migration changes.
-- Deployment gains six optional `SIMS_TOUR_EOI_*` keys. An existing `.env`
+- Deployment gains seven optional `SIMS_TOUR_EOI_*` keys. An existing `.env`
   without them keeps working, with the integration off. Enabling it means
   setting the keys, running `simsctl update`, rerunning the firewall install
   and enabling the `sims-tour-eoi-sync.timer` unit.
@@ -150,8 +150,6 @@ Operator steps are in the [deployment runbook](../../deploy/README.md).
 - Should the host firewall pin backend egress to the tour EOI host's addresses,
   given that a hosted service's addresses can change without notice? Not
   decided. The upstream firewall carries that restriction for now.
-- One SIMS instance mirrors one location. Serving several centres would need a
-  further decision.
 - Decision 024's purge schedule for raw EOI data is not applied to the mirror.
   The mirror drops a submission when the tour EOI system stops returning it.
 - Whether Decision 024's signed-bundle EOI tables should be retired now that

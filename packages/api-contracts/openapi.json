@@ -17340,6 +17340,10 @@
             "title": "Id",
             "type": "string"
           },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -17347,7 +17351,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "location"
         ],
         "title": "TourEoiCentreRead",
         "type": "object"
@@ -33411,10 +33416,56 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/centres": {
+      "get": {
+        "description": "Configured tour-eoi locations in their stable display order.",
+        "operationId": "list_tour_eoi_centres_api_v1_tour_eoi_centres_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourEoiCentreRead"
+                  },
+                  "title": "Response List Tour Eoi Centres Api V1 Tour Eoi Centres Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tour Eoi Centres",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/coverage": {
       "get": {
         "description": "Active-sevadar EOI coverage grouped by logical Satsang area.\n\nEquivalent taxonomy nodes across event types are combined by area name.\nA sevadar assigned to multiple sub-areas under the same area is counted\nonce in that area; a sevadar assigned to two different areas is counted in\nboth. Property areas are returned as filter options but deliberately do not\nappear in the Satsang-only breakdown.",
         "operationId": "get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "location",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -33425,6 +33476,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Tour Eoi Coverage",
@@ -33438,6 +33499,24 @@
         "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAn EOI belongs to an eligible sevadar when it was matched to them or carries\ntheir SIMS v1 ID (initials needing a check still count as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
         "operationId": "list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "location",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
           {
             "in": "query",
             "name": "search",

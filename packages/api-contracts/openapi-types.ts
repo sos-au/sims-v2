@@ -3298,6 +3298,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/centres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tour Eoi Centres
+         * @description Configured tour-eoi locations in their stable display order.
+         */
+        get: operations["list_tour_eoi_centres_api_v1_tour_eoi_centres_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/coverage": {
         parameters: {
             query?: never;
@@ -8823,6 +8843,8 @@ export interface components {
         TourEoiCentreRead: {
             /** Id */
             id: string;
+            /** Location */
+            location: string;
             /** Name */
             name: string;
         };
@@ -16988,9 +17010,31 @@ export interface operations {
             };
         };
     };
-    get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get: {
+    list_tour_eoi_centres_api_v1_tour_eoi_centres_get: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiCentreRead"][];
+                };
+            };
+        };
+    };
+    get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get: {
+        parameters: {
+            query?: {
+                location?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17006,11 +17050,21 @@ export interface operations {
                     "application/json": components["schemas"]["TourEoiCoverageResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get: {
         parameters: {
             query?: {
+                location?: string | null;
                 search?: string | null;
                 eoi?: "all" | "submitted" | "not_submitted";
                 match_status?: ("MATCHED" | "CHECK_INITIALS" | "NOT_FOUND" | "AMBIGUOUS" | "INVALID_REFERENCE") | null;

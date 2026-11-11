@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Tour EOIs — the EOI centre's (Melbourne's) tour expressions of interest next
- * to SIMS. Port of the SIMS v1 Tour EOIs page.
+ * Tour EOIs — each configured centre's tour expressions of interest next to
+ * SIMS. Port of the SIMS v1 Tour EOIs page.
  *
  * "Sevadars" lists every active sevadar of the EOI centre with their EOI (if
  * any), plus EOIs not linked to one, filterable by EOI status, seva area,
@@ -11,8 +11,8 @@
  * are pulled from the tour EOI system by the backend on a schedule (plus a
  * manual "Refresh now" for `tour_eoi.sync` holders). Gated by both the
  * `NATIONAL_ADMIN` role and `tour_eoi.read`; the backend enforces the same AND
- * rule and requires the permission for the EOI centre. The EOI centre is fixed
- * by the backend, so the centre switcher does not apply.
+ * rule and requires the permission for every configured EOI centre. The Tour
+ * EOI location picker is independent of the app-wide centre switcher.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -34,6 +34,7 @@ import type {
 } from "@/lib/api-types";
 import {
   useRefreshTourEoi,
+  useTourEoiCentres,
   useTourEoiCoverage,
   useTourEoiSevadars,
   type TourEoiAgeBand,
@@ -619,6 +620,13 @@ function EmptyRow({
 export default function TourEoiPage() {
   const { can, hasRole, isLoading: meLoading } = useCurrentUser();
   const allowed = hasRole("NATIONAL_ADMIN") && can("tour_eoi.read");
+  const eoiCentres = useTourEoiCentres({ enabled: allowed });
+  const [requestedLocation, setRequestedLocation] = React.useState("");
+  const location =
+    eoiCentres.data?.find((choice) => choice.location === requestedLocation)
+      ?.location ??
+    eoiCentres.data?.[0]?.location ??
+    "";
   const [view, setView] = React.useState<"list" | "areas">("list");
   const [q, setQ] = React.useState("");
   const [eoi, setEoi] = React.useState<TourEoiEoiFilter>("all");
@@ -662,6 +670,7 @@ export default function TourEoiPage() {
   // Adjusting state during render (React-sanctioned pattern) instead of an
   // effect: back to the first page whenever a filter actually changes.
   const filterKey = JSON.stringify([
+    location,
     search,
     eoi,
     matchStatus,
@@ -683,6 +692,7 @@ export default function TourEoiPage() {
   }
 
   const list = useTourEoiSevadars({
+    location,
     search,
     eoi,
     matchStatus: matchStatus || undefined,
@@ -698,9 +708,12 @@ export default function TourEoiPage() {
     sort,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
-    enabled: allowed,
+    enabled: allowed && !!location,
   });
-  const coverage = useTourEoiCoverage({ enabled: allowed });
+  const coverage = useTourEoiCoverage({
+    location,
+    enabled: allowed && !!location,
+  });
   const refresh = useRefreshTourEoi();
 
   // placeholderData only covers a pending request: once a filter/page request
@@ -708,7 +721,12 @@ export default function TourEoiPage() {
   // Refresh button, filters and pager stay usable while the error shows.
   const [lastGood, setLastGood] = React.useState(list.data);
   if (list.data && list.data !== lastGood) setLastGood(list.data);
-  const shown = list.data ?? lastGood;
+  const shown =
+    list.data?.centre.location === location
+      ? list.data
+      : lastGood?.centre.location === location
+        ? lastGood
+        : undefined;
 
   const isLoading = list.isLoading;
   const isFetching = list.isFetching;
@@ -726,8 +744,10 @@ export default function TourEoiPage() {
   );
   const filterQuestions = questions.filter((question) => question.active);
   const neverSynced = !!status && !status.last_success_at;
-  // The backend fixes the EOI centre; show its own name.
-  const eoiCentre = shown?.centre ?? coverage.data?.centre;
+  const eoiCentre =
+    shown?.centre ??
+    coverage.data?.centre ??
+    eoiCentres.data?.find((choice) => choice.location === location);
   const centreName = eoiCentre?.name ?? DEFAULT_CENTRE_NAME;
 
   const areaOptions = React.useMemo(
@@ -852,6 +872,20 @@ export default function TourEoiPage() {
               Sevadars and their tour expressions of interest
             </p>
           )}
+          <FilterSelect
+            label="Centre"
+            value={location}
+            onChange={(value) => {
+              setRequestedLocation(value);
+              setExpanded(new Set());
+            }}
+            options={(eoiCentres.data ?? []).map((choice) => ({
+              value: choice.location,
+              label: choice.name,
+            }))}
+            allLabel="Select centre"
+            disabled={eoiCentres.isLoading}
+          />
         </div>
         <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
           <button

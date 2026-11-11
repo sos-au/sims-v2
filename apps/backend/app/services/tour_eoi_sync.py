@@ -1,4 +1,4 @@
-"""Tour EOI sync — mirror the configured location's tour-eoi submissions into SIMS.
+"""Tour EOI sync — mirror configured locations' tour-eoi submissions into SIMS.
 
 One run = fetch the complete remote snapshot (no DB writes until it has been
 fully validated), upsert it into ``tour_eoi_submission`` by ``remote_id``
@@ -204,16 +204,47 @@ def _check_deadline(deadline: float) -> None:
         raise TourEoiError(TIMEOUT_ERROR)
 
 
-def eoi_centre(session: Session) -> Centre | None:
-    """The SIMS centre the mirrored submissions belong to (``TOUR_EOI_CENTRE_CODE``)."""
-    code = settings.tour_eoi_centre_code
-    if not code:
+@dataclass(frozen=True)
+class EoiLocationCentre:
+    location: str
+    centre: Centre
+
+
+def eoi_location_centres(session: Session) -> list[EoiLocationCentre]:
+    """Configured tour-eoi locations resolved to their SIMS centres.
+
+    The configured order is retained for a stable default selection. A missing
+    centre makes the complete configuration invalid so a national sync cannot
+    silently omit one location.
+    """
+    pairs = settings.tour_eoi_location_centres
+    if not pairs:
+        return []
+    codes = [code for _location, code in pairs]
+    centres = {
+        centre.code: centre for centre in session.exec(select(Centre).where(Centre.code.in_(codes)))
+    }
+    missing = [code for code in codes if code not in centres]
+    if missing:
+        raise TourEoiError(centre_not_found_message(missing))
+    return [EoiLocationCentre(location=location, centre=centres[code]) for location, code in pairs]
+
+
+def eoi_centre(session: Session, location: str | None = None) -> Centre | None:
+    """The SIMS centre for *location*, or the first configured location."""
+    try:
+        targets = eoi_location_centres(session)
+    except TourEoiError:
         return None
-    return session.exec(select(Centre).where(Centre.code == code)).first()
+    if location is None:
+        return targets[0].centre if targets else None
+    return next((target.centre for target in targets if target.location == location), None)
 
 
-def centre_not_found_message() -> str:
-    return f"Tour EOI centre {settings.tour_eoi_centre_code or '(unset)'} not found"
+def centre_not_found_message(codes: Iterable[str] | None = None) -> str:
+    missing = list(codes or [settings.tour_eoi_centre_code or "(unset)"])
+    label = ", ".join(missing)
+    return f"Tour EOI centre{'s' if len(missing) != 1 else ''} {label} not found"
 
 
 def _eoi_centre_id(session: Session) -> str:
@@ -445,25 +476,51 @@ def _run_locked(
     started_at = utc_now()
     deadline = time.monotonic() + RUN_DEADLINE_SECONDS
     manual = trigger == TourEoiSyncTrigger.MANUAL.value
-    centre_id: str | None = None
+    audit_centre_id: str | None = None
     try:
-        centre_id = _eoi_centre_id(session)
-        # Fetch first: nothing is written until the snapshot is complete and valid.
-        snapshot, questions = fetch_snapshot(fetch=fetch, deadline=deadline)
+        targets = eoi_location_centres(session)
+        if not targets:
+            raise TourEoiError("tour-eoi integration is not configured")
+        audit_centre_id = targets[0].centre.id if len(targets) == 1 else None
+
+        # Validate every remote snapshot before writing any of them, so one bad
+        # location cannot leave a partially refreshed national mirror.
+        snapshots = [
+            (
+                target,
+                fetch_snapshot(
+                    location=target.location,
+                    fetch=fetch,
+                    deadline=deadline,
+                ),
+            )
+            for target in targets
+        ]
         _check_deadline(deadline)
-        created, updated, removed, warning = _apply_snapshot(
-            session, centre_id, snapshot, deadline, actor_id
-        )
-        if questions is not None:
-            _apply_questions(session, centre_id, questions, actor_id)
+
+        fetched = created = updated = removed = 0
+        warnings: list[str] = []
+        for target, snapshot in snapshots:
+            location_created, location_updated, location_removed, warning = _apply_snapshot(
+                session, target.centre.id, snapshot.items, deadline, actor_id
+            )
+            if snapshot.questions is not None:
+                _apply_questions(session, target.centre.id, snapshot.questions, actor_id)
+            fetched += len(snapshot.items)
+            created += location_created
+            updated += location_updated
+            removed += location_removed
+            if warning:
+                warnings.append(f"{target.location}: {warning}" if len(targets) > 1 else warning)
         _check_deadline(deadline)
+        warning = "; ".join(warnings)[:255] or None
         run = TourEoiSyncRun(
             trigger=trigger,
             triggered_by=actor_id,
             status=TourEoiSyncStatus.SUCCEEDED.value,
             started_at=started_at,
             finished_at=utc_now(),
-            fetched=len(snapshot),
+            fetched=fetched,
             created=created,
             updated=updated,
             removed=removed,
@@ -473,7 +530,7 @@ def _run_locked(
         )
         session.add(run)
         if manual:
-            _record_manual_audit(session, run, centre_id, actor_id)
+            _record_manual_audit(session, run, audit_centre_id, actor_id)
         session.commit()
         logger.info(
             "tour-eoi sync (%s) succeeded: fetched=%d created=%d updated=%d removed=%d%s",
@@ -504,7 +561,7 @@ def _run_locked(
         )
         session.add(run)
         if manual:
-            _record_manual_audit(session, run, centre_id, actor_id)
+            _record_manual_audit(session, run, audit_centre_id, actor_id)
         session.commit()
     session.refresh(run)
     return run

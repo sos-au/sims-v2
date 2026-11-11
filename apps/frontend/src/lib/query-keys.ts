@@ -397,7 +397,9 @@ export const queryKeys = {
 
   tourEoi: {
     all: ["tour-eoi"] as const,
+    centres: ["tour-eoi", "centres"] as const,
     sevadars: (
+      location: string,
       search: string,
       eoi: string,
       matchStatus: string,
@@ -418,6 +420,7 @@ export const queryKeys = {
       [
         "tour-eoi",
         "sevadars",
+        location,
         search,
         eoi,
         matchStatus,
@@ -435,6 +438,6 @@ export const queryKeys = {
         offset,
         limit,
       ] as const,
-    coverage: ["tour-eoi", "coverage"] as const,
+    coverage: (location: string) => ["tour-eoi", "coverage", location] as const,
   },
 } as const;

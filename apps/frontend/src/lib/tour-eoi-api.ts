@@ -2,7 +2,8 @@
 
 /**
  * Tour EOI data layer — a read-only mirror of the tour EOI system's verified
- * submissions for the EOI centre (Melbourne by default), synced by the backend.
+ * submissions for every configured EOI centre, synced by the backend.
+ *  - GET  /tour-eoi/centres -> configured location/centre choices
  *  - GET  /tour-eoi/sevadars?search=&eoi=&match_status=&availability=&seva_category=
  *         &seva_area=&attendance_day=&attendance_min=&attendance_max=&last_tour=&age_band=&gender=
  *         &answer=<question id>:<token>(repeatable)&sort=&offset=&limit=
@@ -10,13 +11,14 @@
  *  - GET  /tour-eoi/coverage -> Satsang completion report + filter catalog
  *  - POST /tour-eoi/sync -> TourEoiRun (a FAILED run is still a 200)
  *
- * The EOI centre is fixed by the backend (not the centre switcher). Every
- * datetime is UTC serialised with a trailing `Z`.
+ * The selected tour-eoi location is independent of the app-wide centre
+ * switcher. Every datetime is UTC serialised with a trailing `Z`.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
   TourEoiCoverage,
+  TourEoiCentre,
   TourEoiRun,
   TourEoiSevadarList,
 } from "@/lib/api-types";
@@ -40,11 +42,12 @@ export type TourEoiSort = "name" | "attendance" | "submitted";
 export type TourEoiSevaCategory = "Satsang" | "Property";
 export type TourEoiAttendanceDay = "all" | "saturday" | "sunday";
 
-/** The backend runs the sync inside the request (60 s run deadline), so the
+/** The backend runs the sync inside the request (120 s run deadline), so the
  *  POST waits longer than the client's default 15 s timeout. */
-export const SYNC_REQUEST_TIMEOUT_MS = 90_000;
+export const SYNC_REQUEST_TIMEOUT_MS = 150_000;
 
 export interface TourEoiSevadarParams {
+  location?: string;
   search?: string;
   eoi?: TourEoiEoiFilter;
   matchStatus?: string;
@@ -73,6 +76,7 @@ export interface TourEoiSevadarParams {
 /** Every active sevadar of the EOI centre with their EOI, plus EOIs not linked to one. */
 export function useTourEoiSevadars(params: TourEoiSevadarParams) {
   const {
+    location,
     search,
     eoi = "all",
     matchStatus,
@@ -93,6 +97,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
   } = params;
   return useQuery({
     queryKey: queryKeys.tourEoi.sevadars(
+      location ?? "",
       search ?? "",
       eoi,
       matchStatus ?? "",
@@ -110,7 +115,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
       offset,
       limit,
     ),
-    enabled,
+    enabled: enabled && !!location,
     staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev, // keep prior page visible while the next loads
     queryFn: async () => {
@@ -118,6 +123,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
         "/api/v1/tour-eoi/sevadars",
         {
           params: {
+            location,
             search: search || undefined,
             eoi,
             match_status: matchStatus || undefined,
@@ -144,17 +150,36 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
   });
 }
 
-/** Satsang-area completion report plus the Satsang/Property filter catalog. */
-export function useTourEoiCoverage({
+/** Tour EOI locations that are mapped to SIMS centres. */
+export function useTourEoiCentres({
   enabled = true,
 }: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: queryKeys.tourEoi.coverage,
+    queryKey: queryKeys.tourEoi.centres,
     enabled,
+    staleTime: CACHE_POLICY.reference,
+    queryFn: async () => {
+      const { data } = await api.get<TourEoiCentre[]>(
+        "/api/v1/tour-eoi/centres",
+      );
+      return data;
+    },
+  });
+}
+
+/** Satsang-area completion report plus the Satsang/Property filter catalog. */
+export function useTourEoiCoverage({
+  location,
+  enabled = true,
+}: { location?: string; enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.tourEoi.coverage(location ?? ""),
+    enabled: enabled && !!location,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<TourEoiCoverage>(
         "/api/v1/tour-eoi/coverage",
+        { params: { location } },
       );
       return data;
     },

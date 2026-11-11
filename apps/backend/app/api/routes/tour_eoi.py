@@ -1,14 +1,15 @@
 """Tour EOI endpoints (read-only mirror of the tour-eoi service, Decision 038).
 
-GET  /tour-eoi/sevadars — every active sevadar of the EOI centre + every EOI, filterable
-GET  /tour-eoi/coverage — Satsang-area completion + filter catalog
+GET  /tour-eoi/centres  — configured tour-eoi locations and their SIMS centres
+GET  /tour-eoi/sevadars — every active sevadar of the selected centre + every EOI, filterable
+GET  /tour-eoi/coverage — selected-centre Satsang-area completion + filter catalog
 GET  /tour-eoi/status   — sync status only (tour_eoi.read)
 POST /tour-eoi/sync     — refresh now, synchronously (tour_eoi.sync)
 
 All endpoints require both the built-in ``NATIONAL_ADMIN`` role and the
-appropriate dedicated Tour EOI permission. They are scoped to the EOI centre
-(``TOUR_EOI_CENTRE_CODE``, Melbourne by default), where the permission must be
-held for that centre itself.
+appropriate dedicated Tour EOI permission. Read endpoints are scoped to a
+configured tour-eoi location and its mapped SIMS centre. A sync refreshes every
+configured location atomically.
 
 Datetimes are UTC and serialised with a trailing ``Z``.
 """
@@ -37,7 +38,6 @@ from app.core.config import MANUAL_COOLDOWN_SECONDS, settings
 from app.core.sql import iso_weekday_expr
 from app.core.time import centre_today, utc_now
 from app.models.attendance import SevadarAttendance
-from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
@@ -65,6 +65,7 @@ from app.models.tour_eoi import (
 )
 from app.services import tour_eoi_sync
 from app.services.auth import EffectiveAccess
+from app.services.tour_eoi_client import TourEoiError
 from app.services.tour_eoi_schedule import next_due_at
 
 router = APIRouter(prefix="/tour-eoi", tags=["tour-eoi"])
@@ -101,20 +102,50 @@ _NO_SUBMISSION = datetime.min.replace(tzinfo=UTC)
 # ---------------------------------------------------------------------------
 
 
-def _eoi_centre_for(db: Session, access: EffectiveAccess, permission: str) -> Centre:
-    """The EOI centre, after checking *permission* is held for it specifically."""
-    centre = tour_eoi_sync.eoi_centre(db)
-    if centre is None:
+def _configured_locations_for(
+    db: Session, access: EffectiveAccess, permission: str
+) -> list[tour_eoi_sync.EoiLocationCentre]:
+    try:
+        targets = tour_eoi_sync.eoi_location_centres(db)
+    except TourEoiError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=tour_eoi_sync.centre_not_found_message(),
+            detail=exc.message,
+        ) from None
+    if not targets:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Tour EOI integration is not configured",
         )
-    assert_centre_permission(access, permission, centre.id)
-    return centre
+    for target in targets:
+        assert_centre_permission(access, permission, target.centre.id)
+    return targets
 
 
-def _centre_read(centre: Centre) -> TourEoiCentreRead:
-    return TourEoiCentreRead(id=centre.id, name=centre.name)
+def _eoi_location_for(
+    db: Session,
+    access: EffectiveAccess,
+    permission: str,
+    location: str | None,
+) -> tour_eoi_sync.EoiLocationCentre:
+    targets = _configured_locations_for(db, access, permission)
+    if location is None:
+        return targets[0]
+    target = next((item for item in targets if item.location == location), None)
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tour EOI location {location} is not configured",
+        )
+    return target
+
+
+def _centre_read(target: tour_eoi_sync.EoiLocationCentre) -> TourEoiCentreRead:
+    return TourEoiCentreRead(
+        id=target.centre.id,
+        name=target.centre.name,
+        location=target.location,
+    )
 
 
 def _run_read(run: TourEoiSyncRun) -> TourEoiRunRead:
@@ -491,6 +522,26 @@ def _eligible_filters(centre_id: str) -> list[Any]:
 
 
 @router.get(
+    "/centres",
+    response_model=list[TourEoiCentreRead],
+    dependencies=[
+        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
+        Depends(require_permission("tour_eoi.read")),
+    ],
+)
+def list_tour_eoi_centres(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+) -> list[TourEoiCentreRead]:
+    """Configured tour-eoi locations in their stable display order."""
+    return [
+        _centre_read(target) for target in _configured_locations_for(db, access, "tour_eoi.read")
+    ]
+
+
+@router.get(
     "/sevadars",
     response_model=TourEoiSevadarListResponse,
     dependencies=[
@@ -503,6 +554,7 @@ def list_tour_eoi_sevadars(
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
+    location: str | None = Query(default=None, min_length=1, max_length=64),
     search: str | None = Query(default=None, max_length=100),
     eoi: EoiFilter = Query(default="all"),
     match_status: MatchStatusFilter | None = Query(default=None),
@@ -528,7 +580,8 @@ def list_tour_eoi_sevadars(
     details are null for people outside the caller's scope, and filters on those
     details never match them. ``counts`` applies every filter except ``eoi``.
     """
-    centre = _eoi_centre_for(db, access, "tour_eoi.read")
+    target = _eoi_location_for(db, access, "tour_eoi.read", location)
+    centre = target.centre
     answer_filters = _parse_answer_filters(answer)
     today = centre_today(db, centre.id)
 
@@ -780,7 +833,7 @@ def list_tour_eoi_sevadars(
         )
 
     return TourEoiSevadarListResponse(
-        centre=_centre_read(centre),
+        centre=_centre_read(target),
         status=_status(db),
         total=len(kept),
         counts=counts,
@@ -814,6 +867,7 @@ def get_tour_eoi_coverage(
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
+    location: str | None = Query(default=None, min_length=1, max_length=64),
 ) -> TourEoiCoverageResponse:
     """Active-sevadar EOI coverage grouped by logical Satsang area.
 
@@ -823,7 +877,8 @@ def get_tour_eoi_coverage(
     both. Property areas are returned as filter options but deliberately do not
     appear in the Satsang-only breakdown.
     """
-    centre = _eoi_centre_for(db, access, "tour_eoi.read")
+    target = _eoi_location_for(db, access, "tour_eoi.read", location)
+    centre = target.centre
     today = centre_today(db, centre.id)
     eligible = db.exec(
         select(Sevadar.id, Sevadar.simsv1_sevadar_id)
@@ -910,7 +965,7 @@ def get_tour_eoi_coverage(
         )
 
     return TourEoiCoverageResponse(
-        centre=_centre_read(centre),
+        centre=_centre_read(target),
         status=_status(db),
         categories=categories,
         areas=areas,
@@ -932,7 +987,7 @@ def get_tour_eoi_status(
     current_user: CurrentUser,
     access: CurrentAccess,
 ) -> TourEoiStatusRead:
-    _eoi_centre_for(db, access, "tour_eoi.read")
+    _configured_locations_for(db, access, "tour_eoi.read")
     return _status(db)
 
 
@@ -952,7 +1007,7 @@ def sync_tour_eoi(
 ) -> TourEoiRunRead:
     """Refresh now. Runs in the request's worker thread; a FAILED run is still a
     200 so the UI can show its error."""
-    _eoi_centre_for(db, access, "tour_eoi.sync")
+    _configured_locations_for(db, access, "tour_eoi.sync")
     if not settings.tour_eoi_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

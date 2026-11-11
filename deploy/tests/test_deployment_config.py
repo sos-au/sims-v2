@@ -17,6 +17,7 @@ TOUR_EOI_SETTINGS = {
     "TOUR_EOI_API_KEY": "",
     "TOUR_EOI_SYNC_ENABLED": "false",
     "TOUR_EOI_INTERVAL_MINUTES": "180",
+    "TOUR_EOI_LOCATION_CENTRES": "melbourne:MEL,adelaide:ADL,tasmania:HBA,darwin:DRW,sydney:SYD,canberra:CAN,brisbane:BNE,perth:PER",
     "TOUR_EOI_LOCATION": "melbourne",
     "TOUR_EOI_CENTRE_CODE": "MEL",
 }

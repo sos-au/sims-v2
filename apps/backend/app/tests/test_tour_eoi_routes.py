@@ -33,6 +33,7 @@ from app.tests.tour_eoi_support import (
 pytestmark = pytest.mark.unit
 
 LIST = f"{API}/tour-eoi/sevadars"
+CENTRES = f"{API}/tour-eoi/centres"
 COVERAGE = f"{API}/tour-eoi/coverage"
 STATUS = f"{API}/tour-eoi/status"
 SYNC = f"{API}/tour-eoi/sync"
@@ -121,6 +122,7 @@ def test_endpoint_rbac(authz_client, session, centres, grants, read, sync):
     ids = {"MEL": mel.id, "SYD": syd.id, None: None}
     authz_client.set_user(user_with(session, "rbac@sims.org.au", *[(r, ids[c]) for r, c in grants]))
 
+    assert authz_client.get(CENTRES).status_code == read
     assert authz_client.get(LIST).status_code == read
     assert authz_client.get(COVERAGE).status_code == read
     assert authz_client.get(STATUS).status_code == read
@@ -134,7 +136,7 @@ def test_endpoint_rbac(authz_client, session, centres, grants, read, sync):
 @pytest.mark.parametrize(
     "permission, method, urls",
     [
-        ("tour_eoi.read", "get", [LIST, COVERAGE, STATUS]),
+        ("tour_eoi.read", "get", [CENTRES, LIST, COVERAGE, STATUS]),
         ("tour_eoi.sync", "post", [SYNC]),
     ],
 )
@@ -160,7 +162,13 @@ def test_national_admin_also_requires_tour_eoi_permission(
 def test_missing_eoi_centre_is_404(authz_client, session):
     make_centre(session, "SYD", "Sydney")
     authz_client.set_user(user_with(session, "a6@sims.org.au", (Role.NATIONAL_ADMIN, None)))
-    for method, url in (("get", LIST), ("get", COVERAGE), ("get", STATUS), ("post", SYNC)):
+    for method, url in (
+        ("get", CENTRES),
+        ("get", LIST),
+        ("get", COVERAGE),
+        ("get", STATUS),
+        ("post", SYNC),
+    ):
         resp = getattr(authz_client, method)(url)
         assert resp.status_code == 404, url
         assert resp.json()["detail"] == "Tour EOI centre MEL not found"
@@ -171,7 +179,24 @@ def test_configured_centre_code_selects_the_eoi_centre(authz_client, session, ce
     monkeypatch.setattr(settings, "TOUR_EOI_CENTRE_CODE", "syd")
     authz_client.set_user(user_with(session, "syd@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     body = authz_client.get(LIST).json()
-    assert body["centre"] == {"id": syd.id, "name": "Sydney"}
+    assert body["centre"] == {"id": syd.id, "name": "Sydney", "location": "melbourne"}
+
+
+def test_lists_and_selects_every_configured_location(authz_client, session, centres, monkeypatch):
+    mel, syd = centres
+    monkeypatch.setattr(
+        settings,
+        "TOUR_EOI_LOCATION_CENTRES",
+        "melbourne:MEL,sydney:SYD",
+    )
+    authz_client.set_user(user_with(session, "all@sims.org.au", (Role.NATIONAL_ADMIN, None)))
+
+    assert authz_client.get(CENTRES).json() == [
+        {"id": mel.id, "name": "Melbourne", "location": "melbourne"},
+        {"id": syd.id, "name": "Sydney", "location": "sydney"},
+    ]
+    body = authz_client.get(LIST, params={"location": "sydney"}).json()
+    assert body["centre"] == {"id": syd.id, "name": "Sydney", "location": "sydney"}
 
 
 # ---------------------------------------------------------------------------
