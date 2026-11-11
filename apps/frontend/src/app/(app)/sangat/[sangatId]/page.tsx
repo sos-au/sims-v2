@@ -257,6 +257,7 @@ export default function SangatProfilePage() {
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
           <Row label="Suburb" value={m.suburb ?? "—"} icon="mapPin" />
+          <Row label="Postcode" value={m.postcode ?? "—"} />
           <Row
             label="Contact pref."
             value={

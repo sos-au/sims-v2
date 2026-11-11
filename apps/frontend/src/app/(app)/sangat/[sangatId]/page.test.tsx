@@ -126,3 +126,21 @@ describe("SangatProfilePage sevadar action", () => {
     ).toHaveAttribute("href", "/sevadars/sevadar-1");
   });
 });
+
+describe("SangatProfilePage address", () => {
+  it("shows the postcode next to the suburb", () => {
+    renderWith({
+      suburb: "Glenroy",
+      postcode: "3046",
+      is_sevadar: false,
+      sevadar_id: null,
+      sevadar: null,
+    });
+
+    const suburb = screen.getByText("Suburb").parentElement;
+    const postcode = screen.getByText("Postcode").parentElement;
+    expect(suburb).toHaveTextContent("Glenroy");
+    expect(postcode).toHaveTextContent("3046");
+    expect(suburb?.nextElementSibling).toBe(postcode);
+  });
+});

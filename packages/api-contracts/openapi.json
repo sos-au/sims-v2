@@ -14671,6 +14671,17 @@
             ],
             "title": "Photo Url"
           },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
           "preferred_name": {
             "anyOf": [
               {

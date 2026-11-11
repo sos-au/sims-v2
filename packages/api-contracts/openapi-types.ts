@@ -8096,6 +8096,8 @@ export interface components {
             on_waitlist: boolean;
             /** Photo Url */
             photo_url?: string | null;
+            /** Postcode */
+            postcode?: string | null;
             /** Preferred Name */
             preferred_name?: string | null;
             /** Previous Occupation */

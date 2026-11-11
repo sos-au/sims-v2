@@ -695,6 +695,7 @@ function Overview({
             value={contactPreferenceLabel(s.contact_preference)}
           />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
+          <Row label="Postcode" value={s.postcode ?? "—"} />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
           <Row label="Sangat comments" value={s.comments ?? "—"} />
         </Section>

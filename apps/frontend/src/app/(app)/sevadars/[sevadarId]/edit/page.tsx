@@ -660,6 +660,16 @@ function EditSevadarForm({
               aria-label="Household suburb"
             />
           </Field>
+          <Field label="Postcode">
+            <input
+              className="input-readonly"
+              style={readOnlyInputStyle}
+              value={s.postcode ?? ""}
+              readOnly
+              tabIndex={-1}
+              aria-label="Postcode"
+            />
+          </Field>
           <div>
             <Field label="Centre">
               {changeCentre ? (
