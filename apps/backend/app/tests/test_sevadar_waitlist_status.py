@@ -83,3 +83,52 @@ def test_waitlist_tick_is_not_undone_by_automatic_promotion(authz_client, sessio
     assert response.json()["status"] == "Pipeline"
     session.refresh(sevadar)
     assert sevadar.status is SevadarStatus.PIPELINE
+
+
+def _join_then_remove_on_waitlist_screen(authz_client, sevadar: Sevadar) -> str:
+    joined = authz_client.patch(f"{API}/sevadars/{sevadar.id}", json={"on_waitlist": True})
+    assert joined.status_code == 200, joined.text
+    sangat = authz_client.get(f"{API}/sangat/{sevadar.sangat_id}")
+    entry_id = sangat.json()["waitlist_entry_id"]
+    assert entry_id, sangat.text
+    removed = authz_client.patch(f"{API}/waitlist/{entry_id}", json={"status": "REMOVED"})
+    assert removed.status_code == 200, removed.text
+    return entry_id
+
+
+def test_waitlist_screen_removal_clears_the_profile_tick(authz_client, session: Session) -> None:
+    """Remove on the waitlist screen marks the entry REMOVED without deleting it.
+
+    The sevadar and sangat profiles must still read that person as off the
+    waitlist, so the status dropdown is no longer held at Pipeline.
+    """
+    _centre, sevadar = _seed(session, authz_client)
+    _join_then_remove_on_waitlist_screen(authz_client, sevadar)
+
+    profile = authz_client.get(f"{API}/sevadars/{sevadar.id}")
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["on_waitlist"] is False
+
+    sangat = authz_client.get(f"{API}/sangat/{sevadar.sangat_id}")
+    assert sangat.status_code == 200, sangat.text
+    assert sangat.json()["on_waitlist"] is False
+
+    listed = authz_client.get(f"{API}/sangat", params={"on_waitlist": True})
+    assert listed.status_code == 200, listed.text
+    assert sevadar.sangat_id not in {row["id"] for row in listed.json()["items"]}
+
+
+def test_ticking_again_restores_an_entry_removed_on_the_waitlist_screen(
+    authz_client, session: Session
+) -> None:
+    _centre, sevadar = _seed(session, authz_client)
+    entry_id = _join_then_remove_on_waitlist_screen(authz_client, sevadar)
+
+    rejoined = authz_client.patch(f"{API}/sevadars/{sevadar.id}", json={"on_waitlist": True})
+
+    assert rejoined.status_code == 200, rejoined.text
+    assert rejoined.json()["on_waitlist"] is True
+    entry = authz_client.get(f"{API}/waitlist/{entry_id}")
+    assert entry.status_code == 200, entry.text
+    assert entry.json()["status"] == "WAITING"
+    assert entry.json()["removed_at"] is None

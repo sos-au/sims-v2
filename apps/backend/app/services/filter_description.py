@@ -107,6 +107,8 @@ def _scalar_text(db: Session, key: str, value: Any, value_labels: Mapping[str, s
         return _event_type_name(db, value)
     if key == "weekday" and isinstance(value, int) and 1 <= value <= 7:
         return _WEEKDAYS[value - 1]
+    if key == "quarter" and isinstance(value, int) and 1 <= value <= 4:
+        return f"Q{value}"
     text_value = str(value)
     labelled = (value_labels or {}).get(text_value)
     if labelled is not None:

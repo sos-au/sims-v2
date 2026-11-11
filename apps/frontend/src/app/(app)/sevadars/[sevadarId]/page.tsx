@@ -63,7 +63,7 @@ import {
 } from "@/lib/attendance-labels";
 import {
   formatDisplayDate,
-  formatDisplayTime,
+  formatTimeRange,
   getTodayIsoDate,
 } from "@/lib/utils";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
@@ -695,6 +695,7 @@ function Overview({
             value={contactPreferenceLabel(s.contact_preference)}
           />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
+          <Row label="Postcode" value={s.postcode ?? "—"} />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
           <Row label="Sangat comments" value={s.comments ?? "—"} />
         </Section>
@@ -745,7 +746,7 @@ function Overview({
         ) : null}
 
         <div style={{ marginTop: 22 }}>
-          <Section title="Sangat link">
+          <Section title="Sangat and Household link">
             <div
               className="card card-pad"
               style={{
@@ -764,13 +765,21 @@ function Overview({
                     flexShrink: 0,
                   }}
                 />
-                <div>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                   <Link
                     className="btn btn-ghost btn-sm"
                     href={`/sangat/${s.sangat_id}`}
                   >
                     Sangat ID {s.sangat_human_ref ?? "—"}
                   </Link>
+                  {s.family_id && (
+                    <Link
+                      className="btn btn-ghost btn-sm"
+                      href={`/families/${s.family_id}`}
+                    >
+                      Household ID {s.family_label ?? "—"}
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>
@@ -1772,10 +1781,7 @@ function AttendanceRow({
             {formatDisplayDate(record.start_time) ?? "—"}
           </div>
           <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-            {formatDisplayTime(record.start_time) ?? ""}
-            {record.end_time
-              ? ` – ${formatDisplayTime(record.end_time) ?? ""}`
-              : ""}
+            {formatTimeRange(record.start_time, record.end_time)}
             {dur ? ` · ${dur}` : ""}
             {record.seva_area ? ` · ${record.seva_area}` : ""}
           </div>

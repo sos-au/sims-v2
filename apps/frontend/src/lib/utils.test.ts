@@ -6,6 +6,7 @@ import {
   formatDisplayDateLong,
   formatDisplayDateTime,
   formatDisplayTime,
+  formatTimeRange,
   getDisplayTimeZone,
   getTodayIsoDate,
   setDisplayTimeZone,
@@ -62,6 +63,35 @@ describe("date display formatters", () => {
 
   it("formats times with a fixed locale", () => {
     expect(formatDisplayTime("2026-08-02T14:30:00Z", "UTC")).toBe("02:30 pm");
+  });
+
+  it("formats a same-day time range without repeating the date", () => {
+    expect(
+      formatTimeRange("2026-08-02T09:00:00Z", "2026-08-02T11:30:00Z", "UTC"),
+    ).toBe("09:00 am – 11:30 am");
+  });
+
+  it("adds the end date in brackets when the range crosses midnight", () => {
+    expect(
+      formatTimeRange("2026-08-02T22:00:00Z", "2026-08-03T02:00:00Z", "UTC"),
+    ).toBe("10:00 pm – 02:00 am (03 Aug 2026)");
+  });
+
+  it("compares range dates in the display time zone", () => {
+    // 22:00 UTC and 02:00 UTC both fall on 03 Aug in Melbourne.
+    expect(
+      formatTimeRange(
+        "2026-08-02T22:00:00Z",
+        "2026-08-03T02:00:00Z",
+        "Australia/Melbourne",
+      ),
+    ).toBe("08:00 am – 12:00 pm");
+  });
+
+  it("formats an open range as its start time only", () => {
+    expect(formatTimeRange("2026-08-02T09:00:00Z", null, "UTC")).toBe(
+      "09:00 am",
+    );
   });
 
   it("returns null for missing or invalid values", () => {

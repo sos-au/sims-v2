@@ -16,6 +16,7 @@ from app.models.family import Family, FamilySangat
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatAddress, SangatStatus
+from app.models.sevadar import Sevadar
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.tests.conftest import _run_migrations, insert_historical_centre
@@ -1049,3 +1050,24 @@ def test_centre_move_rehouses_a_person_who_shares_their_family(
     assert remaining is not None and remaining.centre_id == origin.id
     still_linked = _family_of(session, stayer.id)
     assert still_linked is not None and still_linked.id == family_id
+
+
+def test_sevadar_detail_postcode_comes_from_family(authz_client, session: Session) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    sangat = _make_sangat(session, centre.id, "Postcode")
+    family = Family(centre_id=centre.id, suburb="Glenroy", state="VIC", postcode="3046")
+    session.add(family)
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=sangat.id))
+    sevadar = Sevadar(sangat_id=sangat.id)
+    session.add(sevadar)
+    session.commit()
+
+    detail = authz_client.get(f"{API}/sevadars/{sevadar.id}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["suburb"] == "Glenroy"
+    assert detail.json()["postcode"] == "3046"

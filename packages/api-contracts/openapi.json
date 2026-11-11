@@ -14192,6 +14192,17 @@
       },
       "SevadarAttendanceReportSummary": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "date_from": {
             "anyOf": [
               {
@@ -14216,6 +14227,17 @@
             ],
             "title": "Date To"
           },
+          "event_type_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Type Id"
+          },
           "limit_reached": {
             "default": false,
             "title": "Limit Reached",
@@ -14224,7 +14246,10 @@
           "quarter": {
             "anyOf": [
               {
-                "type": "integer"
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
@@ -14254,7 +14279,10 @@
           "weekday": {
             "anyOf": [
               {
-                "type": "integer"
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
@@ -14642,6 +14670,17 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
           },
           "preferred_name": {
             "anyOf": [
@@ -25574,9 +25613,13 @@
             "schema": {
               "anyOf": [
                 {
-                  "maximum": 4,
-                  "minimum": 1,
-                  "type": "integer"
+                  "items": {
+                    "maximum": 4,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 4,
+                  "type": "array"
                 },
                 {
                   "type": "null"
@@ -25586,20 +25629,26 @@
             }
           },
           {
+            "description": "ISO weekdays: 1=Monday \u2026 7=Sunday",
             "in": "query",
             "name": "weekday",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maximum": 7,
-                  "minimum": 1,
-                  "type": "integer"
+                  "items": {
+                    "maximum": 7,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 7,
+                  "type": "array"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "ISO weekdays: 1=Monday \u2026 7=Sunday",
               "title": "Weekday"
             }
           },
@@ -25621,11 +25670,46 @@
           },
           {
             "in": "query",
+            "name": "event_type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Type Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
             "name": "seva_area_id",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -25772,9 +25856,13 @@
             "schema": {
               "anyOf": [
                 {
-                  "maximum": 4,
-                  "minimum": 1,
-                  "type": "integer"
+                  "items": {
+                    "maximum": 4,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 4,
+                  "type": "array"
                 },
                 {
                   "type": "null"
@@ -25784,20 +25872,26 @@
             }
           },
           {
+            "description": "ISO weekdays: 1=Monday \u2026 7=Sunday",
             "in": "query",
             "name": "weekday",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maximum": 7,
-                  "minimum": 1,
-                  "type": "integer"
+                  "items": {
+                    "maximum": 7,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 7,
+                  "type": "array"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "ISO weekdays: 1=Monday \u2026 7=Sunday",
               "title": "Weekday"
             }
           },
@@ -25819,11 +25913,46 @@
           },
           {
             "in": "query",
+            "name": "event_type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Type Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
             "name": "seva_area_id",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {

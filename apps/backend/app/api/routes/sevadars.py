@@ -93,6 +93,7 @@ from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.export_presentation import public_export_headers
 from app.services.family_household import (
     create_family,
+    family_postcode_for_sangat,
     family_state_for_sangat,
     family_suburb_for_sangat,
     link_sangat_to_family,
@@ -347,6 +348,7 @@ class SevadarDetail(SQLModel):
     centre_id: Optional[str] = None
     centre_name: Optional[str] = None
     suburb: Optional[str] = None
+    postcode: Optional[str] = None
     state: Optional[str] = None
     birth_year: Optional[int] = None
     is_initiated: bool = False
@@ -1957,7 +1959,7 @@ def get_sevadar(
                 "SELECT 1 FROM waitlist_entry we "
                 "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
                 "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
-                "AND we.deleted_at IS NULL LIMIT 1"
+                "AND we.deleted_at IS NULL AND we.status <> 'REMOVED' LIMIT 1"
             ),
             {"sid": sd.sangat_id},
         ).first()
@@ -1976,6 +1978,7 @@ def get_sevadar(
         centre_name = crow[0] if crow else None
 
     suburb = family_suburb_for_sangat(db, sd.sangat_id)
+    postcode = family_postcode_for_sangat(db, sd.sangat_id)
     state = family_state_for_sangat(db, sd.sangat_id)
 
     person_family_row = db.execute(
@@ -2034,6 +2037,7 @@ def get_sevadar(
         centre_name=centre_name,
         role=role,
         suburb=suburb,
+        postcode=postcode,
         state=state,
         birth_year=m_birth_year,
         is_initiated=sd.is_initiated,

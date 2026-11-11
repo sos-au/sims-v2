@@ -276,3 +276,18 @@ describe("Sevadar edit centre change", () => {
     expect(mocks.updateMutate.mock.calls[0][0]).not.toHaveProperty("centre_id");
   });
 });
+
+describe("Sevadar edit household address", () => {
+  it("shows the household postcode read-only beside the suburb", () => {
+    mocks.useSevadar.mockReturnValue({
+      isLoading: false,
+      data: { ...baseSevadar, suburb: "Glenroy", postcode: "3046" },
+    });
+    render(<EditSevadarPage />);
+
+    expect(screen.getByLabelText("Household suburb")).toHaveValue("Glenroy");
+    const postcode = screen.getByLabelText("Postcode");
+    expect(postcode).toHaveValue("3046");
+    expect(postcode).toHaveAttribute("readonly");
+  });
+});

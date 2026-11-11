@@ -504,18 +504,20 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
         return
     existing = db.execute(
         text(
-            "SELECT id, deleted_at FROM waitlist_entry "
+            "SELECT id, deleted_at, status FROM waitlist_entry "
             "WHERE sangat_id = :sid AND waitlist_type_id = :tid LIMIT 1"
         ),
         {"sid": sangat_id, "tid": type_id},
     ).first()
     if existing is not None:
-        if existing[1] is not None:  # soft-deleted -> revive at the back
+        # Removed on the waitlist screen (status only) or soft-deleted by the
+        # tick-box: either way revive at the back of the queue.
+        if existing[1] is not None or existing[2] == "REMOVED":
             pos = _next_waitlist_position(db, centre_id, type_id)
             db.execute(
                 text(
-                    "UPDATE waitlist_entry SET deleted_at = NULL, position = :pos, "
-                    "status = 'WAITING', updated_by = :uid, "
+                    "UPDATE waitlist_entry SET deleted_at = NULL, removed_at = NULL, "
+                    "position = :pos, status = 'WAITING', updated_by = :uid, "
                     "updated_at = CURRENT_TIMESTAMP "
                     "WHERE id = :id"
                 ),
@@ -775,7 +777,7 @@ def list_sangats(
             "EXISTS (SELECT 1 FROM waitlist_entry we "
             "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
             "WHERE we.sangat_id = m.id AND wt.code = 'SATSANG' "
-            "AND we.deleted_at IS NULL)"
+            "AND we.deleted_at IS NULL AND we.status <> 'REMOVED')"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
@@ -1195,7 +1197,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             "SELECT we.id FROM waitlist_entry we "
             "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
             "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
-            "AND we.deleted_at IS NULL LIMIT 1"
+            "AND we.deleted_at IS NULL AND we.status <> 'REMOVED' LIMIT 1"
         ),
         {"sid": mid},
     ).first()
