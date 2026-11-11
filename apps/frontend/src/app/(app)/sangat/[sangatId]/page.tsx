@@ -159,18 +159,6 @@ export default function SangatProfilePage() {
                 }}
               >
                 <span>Sangat ID {displayReference(m.human_ref)}</span>
-                {householdLabel && (
-                  <>
-                    <span>·</span>
-                    <span>{householdLabel}</span>
-                  </>
-                )}
-                {m.suburb && (
-                  <>
-                    <span>·</span>
-                    <span>{m.suburb}</span>
-                  </>
-                )}
               </div>
               <div className="row" style={{ gap: 8, marginTop: 14 }}>
                 {m.is_sevadar ? (
@@ -293,7 +281,19 @@ export default function SangatProfilePage() {
             }}
           >
             <h2 className="sec">
-              Household{householdLabel ? ` · ${householdLabel}` : ""}
+              Household
+              {householdLabel && " · "}
+              {householdLabel &&
+                (m.family_id ? (
+                  <Link
+                    href={`/families/${m.family_id}`}
+                    style={{ color: "var(--indigo)" }}
+                  >
+                    {householdLabel}
+                  </Link>
+                ) : (
+                  householdLabel
+                ))}
             </h2>
             <button
               className="btn btn-ghost btn-sm"

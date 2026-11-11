@@ -144,3 +144,44 @@ describe("SangatProfilePage address", () => {
     expect(suburb?.nextElementSibling).toBe(postcode);
   });
 });
+
+describe("SangatProfilePage household link", () => {
+  it("links the household title to the family page", () => {
+    renderWith({
+      family_id: "family-1",
+      family_label: "FAM-MEL-000001",
+      is_sevadar: false,
+      sevadar_id: null,
+      sevadar: null,
+    });
+
+    // Only the Household section heading links; the line under the name is text.
+    expect(
+      screen.getByRole("link", { name: /FAM-MEL-000001/ }),
+    ).toHaveAttribute("href", "/families/family-1");
+  });
+
+  it("shows the household title as text when there is no family", () => {
+    renderWith({ is_sevadar: false, sevadar_id: null, sevadar: null });
+
+    expect(screen.queryByRole("link", { name: /FAM-/ })).toBeNull();
+  });
+});
+
+describe("SangatProfilePage summary line", () => {
+  it("shows only the Sangat ID under the name", () => {
+    renderWith({
+      family_id: "family-1",
+      family_label: "FAM-MEL-000001",
+      suburb: "Glenroy",
+      is_sevadar: false,
+      sevadar_id: null,
+      sevadar: null,
+    });
+
+    const meta = document.querySelector(".sangat-profile-meta");
+    expect(meta).toHaveTextContent(/^Sangat ID [^·]+$/);
+    expect(meta).not.toHaveTextContent("FAM-MEL-000001");
+    expect(meta).not.toHaveTextContent("Glenroy");
+  });
+});
