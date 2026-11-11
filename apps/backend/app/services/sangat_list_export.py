@@ -253,7 +253,8 @@ def build_sangat_export_rows(
     if on_waitlist is not None:
         exists_sql = (
             "EXISTS (SELECT 1 FROM waitlist_entry we "
-            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL)"
+            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL "
+            "AND we.status <> 'REMOVED')"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
@@ -322,7 +323,8 @@ def build_sangat_export_rows(
     wl_rows = db.execute(
         text(
             f"SELECT DISTINCT sangat_id FROM waitlist_entry "
-            f"WHERE deleted_at IS NULL AND sangat_id IN ({placeholders})"
+            f"WHERE deleted_at IS NULL AND status <> 'REMOVED' "
+            f"AND sangat_id IN ({placeholders})"
         ),
         sid_params,
     ).all()

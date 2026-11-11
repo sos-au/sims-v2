@@ -126,13 +126,15 @@ def _activate_default_waitlist(
 ) -> str:
     existing = db.execute(
         text(
-            "SELECT id, deleted_at FROM waitlist_entry "
+            "SELECT id, deleted_at, status FROM waitlist_entry "
             "WHERE sangat_id = :sid AND waitlist_type_id = :tid LIMIT 1"
         ),
         {"sid": sangat_id, "tid": waitlist_type_id},
     ).first()
     if existing is not None:
-        if existing[1] is not None:
+        # Removed on the waitlist screen (status only) or soft-deleted by the
+        # tick-box: either way revive at the back of the queue.
+        if existing[1] is not None or existing[2] == "REMOVED":
             db.execute(
                 text(
                     "UPDATE waitlist_entry SET deleted_at = NULL, removed_at = NULL, "

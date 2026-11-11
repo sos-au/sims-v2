@@ -1959,7 +1959,7 @@ def get_sevadar(
                 "SELECT 1 FROM waitlist_entry we "
                 "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
                 "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
-                "AND we.deleted_at IS NULL LIMIT 1"
+                "AND we.deleted_at IS NULL AND we.status <> 'REMOVED' LIMIT 1"
             ),
             {"sid": sd.sangat_id},
         ).first()
