@@ -746,7 +746,7 @@ function Overview({
         ) : null}
 
         <div style={{ marginTop: 22 }}>
-          <Section title="Sangat link">
+          <Section title="Sangat and Household link">
             <div
               className="card card-pad"
               style={{
@@ -765,13 +765,21 @@ function Overview({
                     flexShrink: 0,
                   }}
                 />
-                <div>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                   <Link
                     className="btn btn-ghost btn-sm"
                     href={`/sangat/${s.sangat_id}`}
                   >
                     Sangat ID {s.sangat_human_ref ?? "—"}
                   </Link>
+                  {s.family_id && (
+                    <Link
+                      className="btn btn-ghost btn-sm"
+                      href={`/families/${s.family_id}`}
+                    >
+                      Household ID {s.family_label ?? "—"}
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>
