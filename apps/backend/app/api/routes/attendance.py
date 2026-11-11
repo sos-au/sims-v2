@@ -55,6 +55,11 @@ from app.models.attendance import (
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.attendance_filters import (
+    EVENT_TYPE_CLAUSE,
+    SEVA_AREA_CLAUSE,
+    category_clause,
+)
 from app.services.attendance_register_export import (
     build_attendance_register_export,
     freeze_filter_scope,
@@ -796,49 +801,17 @@ def _attendance_where(
         where.append("att.business_day < :dto")
         params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
     if seva_area_id:
-        # Match attendance stamped with this area, OR sevadars with an ACTIVE
-        # seva at this node / under it. Many migrated attendance rows have a
-        # null seva_area_id even when the sevadar is assigned to the area.
-        where.append(
-            "(att.seva_area_id = :area OR EXISTS ("
-            "SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
-            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
-            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND (leaf.id = :area OR p1.id = :area OR p2.id = :area)))"
-        )
+        where.append(SEVA_AREA_CLAUSE)
         params["area"] = seva_area_id
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
         params["sid"] = sevadar_id
-    if isinstance(event_type_id, str) and event_type_id:
-        # Sevadars with an ACTIVE seva under this event type's area tree.
-        where.append(
-            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND leaf.event_type_id = :event_type_id)"
-        )
+    has_event_type = isinstance(event_type_id, str) and bool(event_type_id)
+    if has_event_type:
+        where.append(EVENT_TYPE_CLAUSE)
         params["event_type_id"] = event_type_id
     if category:
-        # Sevadars with an ACTIVE seva under this category. Walk the area tree
-        # (leaf -> area -> category) so it works whether the seva sits at depth
-        # 2, 1 or 0, and matches every depth-0 node sharing the category name.
-        # When event_type_id is also set, the EXISTS above already scoped the
-        # event type; category name matching stays as before.
-        where.append(
-            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
-            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
-            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
-            "OR (leaf.depth = 0 AND leaf.name = :cat))"
-            + (
-                " AND leaf.event_type_id = :event_type_id"
-                if isinstance(event_type_id, str) and event_type_id
-                else ""
-            )
-            + ")"
-        )
+        where.append(category_clause(with_event_type=has_event_type))
         params["cat"] = category
     return where, params
 
