@@ -171,7 +171,7 @@ function SevaDialogBody({
 }) {
   const isEdit = !!seva;
   const { centreId } = useCentre();
-  const { data: events = [] } = useEvents(centreId, true, true, 0, 500);
+  const { data: events = [] } = useEvents(centreId, false, true, 0, 500);
   const create = useCreateSeva(sevadarId);
   const update = useUpdateSeva(sevadarId);
   const saving = create.isPending || update.isPending;

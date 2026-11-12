@@ -150,7 +150,7 @@ export default function SevaAssignmentsPage() {
     }
   }, [filterSignature]);
 
-  const { data: events = [] } = useReportEvents(centreId, isAllCentres);
+  const { data: events = [] } = useReportEvents(centreId, isAllCentres, true);
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const categoryOptions = React.useMemo(
     () => Array.from(new Set(tree.map((c) => c.name))).sort(),
