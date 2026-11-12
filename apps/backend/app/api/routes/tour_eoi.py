@@ -88,7 +88,8 @@ _AGE_BANDS: dict[str, tuple[int | None, int | None]] = {
 # ISO weekday (Monday = 1 … Sunday = 7) of the centre-local business day.
 _ISO_WEEKDAY = {"saturday": 6, "sunday": 7}
 _GENDER_CODES = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
-EXCLUDED_SEVA_AREA_NAMES = {"attendance register", "pool"}
+# Attendance Register is admin noise; Pool is a real Property team and is listed.
+EXCLUDED_SEVA_AREA_NAMES = {"attendance register"}
 TOUR_EOI_SEVA_CATEGORIES = ("Satsang", "Property")
 _YEAR_IN_NAME = re.compile(r"\b(?:19|20)\d{2}\b")
 _ATTENDANCE_WINDOW_DAYS = 365
@@ -274,7 +275,7 @@ def _attendance_12m_by_sevadar(
 def _existing_seva_by_sevadar(
     db: Session, sevadar_ids: set[str], paths: dict[str, _SevaAreaPath], today: date
 ) -> dict[str, list[TourEoiExistingSevaRead]]:
-    """Active assignments, excluding Pool/Attendance Register anywhere in the area path."""
+    """Active assignments, excluding Attendance Register anywhere in the area path."""
     if not sevadar_ids:
         return {}
 

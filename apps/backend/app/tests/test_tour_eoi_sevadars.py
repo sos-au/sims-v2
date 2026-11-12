@@ -418,20 +418,24 @@ def _event(session, centre, event_type, name, **kw):
     return event
 
 
-def test_existing_seva_excludes_pool_register_and_inactive(authz_client, session, people, centres):
+def test_existing_seva_includes_pool_excludes_register_and_inactive(
+    authz_client, session, people, centres
+):
     mel, _ = centres
     asha = people["asha"]
     regular = _event_type(session, "EOI-REG", "EOI regular seva")
     event = _event(session, mel, regular, "Regular Satsang")
+    # Match production: Pool sits under Property, with a leaf team under it.
+    property_category = _area(session, regular, mel, "Property", "EOI-PROP")
     facilities = _area(session, regular, mel, "Facilities", "EOI-FAC")
-    pool = _area(session, regular, mel, "Pool", "EOI-POOL")
+    pool = _area(session, regular, mel, "Pool", "EOI-POOL", parent=property_category, depth=1)
     transport = _area(
         session, regular, mel, "Transport", "EOI-TRANSPORT", parent=facilities, depth=1
     )
     register = _area(
         session, regular, mel, "Attendance Register", "EOI-REG-AREA", parent=facilities, depth=1
     )
-    pool_general = _area(session, regular, mel, "General", "EOI-POOL-GEN", parent=pool, depth=1)
+    pool_team = _area(session, regular, mel, "Pool", "EOI-POOL-TEAM", parent=pool, depth=2)
     driver = _area(session, regular, mel, "Driver", "EOI-DRIVER", parent=transport, depth=2)
     table = _area(session, regular, mel, "Table A", "EOI-TABLE", parent=register, depth=2)
     today = _today(session, mel)
@@ -450,7 +454,7 @@ def test_existing_seva_excludes_pool_register_and_inactive(authz_client, session
                 seva_area_id=driver.id,
                 role=SevaRole.HEAD_SEVADAR,
             ),
-            Seva(sevadar_id=asha.id, event_id=event.id, seva_area_id=pool_general.id),
+            Seva(sevadar_id=asha.id, event_id=event.id, seva_area_id=pool_team.id),
             Seva(sevadar_id=asha.id, event_id=event.id, seva_area_id=table.id),
             Seva(
                 sevadar_id=asha.id,
@@ -482,7 +486,13 @@ def test_existing_seva_excludes_pool_register_and_inactive(authz_client, session
             "area": "Transport",
             "sub_area": "Driver",
             "role": "HEAD_SEVADAR",
-        }
+        },
+        {
+            "category": "Property",
+            "area": "Pool",
+            "sub_area": "Pool",
+            "role": "SEVADAR",
+        },
     ]
     assert rows[202]["existing_seva"] == []
     assert rows[999]["existing_seva"] is None
