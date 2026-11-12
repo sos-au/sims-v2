@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.time import centre_today, utc_now_naive
@@ -15,9 +17,11 @@ from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.card_ids import assign_card_id_for_request
+from app.services.card_messages import full_name, refusal
 from app.services.display_time import database_today
 from app.services.id_cards import create_initial_card
 from app.services.identifiers import allocate_human_reference_for_request
+from app.services.qr_credentials import issue_qr_credential
 
 
 class PipelineError(ValueError):
@@ -224,6 +228,26 @@ def _clear_default_waitlist(
     return active[0][0]
 
 
+def _issue_qr_code_for_request(
+    db: Session, *, sevadar_id: str, centre_id: str, actor_id: str, name: str
+) -> None:
+    try:
+        issue_qr_credential(db, sevadar_id=sevadar_id, centre_id=centre_id, actor_id=actor_id)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=refusal(
+                "Add to seva waitlist",
+                (
+                    "another change was saved at the same moment while the QR code for "
+                    f"{name} was being made"
+                ),
+                "Save again.",
+            ),
+        ) from exc
+
+
 def create_pipeline_for_sangat(
     db: Session,
     sangat_id: str,
@@ -249,6 +273,13 @@ def create_pipeline_for_sangat(
         )
         db.add(sevadar)
         db.flush()
+        _issue_qr_code_for_request(
+            db,
+            sevadar_id=sevadar.id,
+            centre_id=centre_id,
+            actor_id=actor_id,
+            name=full_name(sangat.first_name, sangat.last_name),
+        )
         allocate_human_reference_for_request(
             db,
             entity_type="sevadar",

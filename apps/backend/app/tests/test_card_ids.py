@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
+from app.models.id_card import IdCard, IdCardStatus
+from app.models.qr_credential import QrCredential, QrCredentialStatus
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar
+from app.models.waitlist import WaitlistType
 from app.services.card_ids import (
     MISSING_STATE_MESSAGE,
     CardIdUnavailable,
@@ -183,3 +188,137 @@ def test_concurrent_card_id_clash_returns_409(authz_client, session: Session) ->
         text("SELECT COUNT(*) FROM sevadar WHERE sangat_id = :s"), {"s": sangat.id}
     ).scalar_one()
     assert count == 0
+
+
+def _create_by_path(path: str, authz_client, session: Session) -> Sevadar:
+    user, centre = _user_with_codes(session, "maker", {"sevadar.read", "sevadar.write"})
+    authz_client.set_user(user)
+    if path == "pipeline":
+        sangat = _person(session, centre)
+        sevadar = create_pipeline_for_sangat(session, sangat.id, centre.id, 1990, "Nurse", user.id)
+        session.commit()
+        return sevadar
+    if path == "new":
+        response = authz_client.post(
+            f"{API}/sevadars", json={"sangat_id": _person(session, centre).id, "status": "Pipeline"}
+        )
+    elif path == "registration":
+        response = authz_client.post(
+            f"{API}/sevadars/register",
+            json={
+                "centre_id": centre.id,
+                "first_name": "Neha",
+                "last_name": "Rao",
+                "gender": "FEMALE",
+                "suburb": "Carlton",
+                "status": "Pipeline",
+            },
+        )
+    else:
+        raise ValueError(f"unknown path {path}")
+    assert response.status_code == 201, response.text
+    sevadar = session.get(Sevadar, response.json()["id"])
+    assert sevadar is not None
+    return sevadar
+
+
+@pytest.mark.parametrize("path", ["new", "registration", "pipeline"])
+def test_every_create_path_makes_card_id_qr_code_and_card_together(
+    path: str, authz_client, session: Session
+) -> None:
+    sevadar = _create_by_path(path, authz_client, session)
+    session.refresh(sevadar)
+    assert sevadar.card_id == _expected_card_id(session, sevadar.id)
+    codes = session.exec(
+        select(QrCredential).where(
+            QrCredential.sevadar_id == sevadar.id,
+            QrCredential.status == QrCredentialStatus.ACTIVE,
+        )
+    ).all()
+    assert len(codes) == 1
+    assert codes[0].id_qr_code
+    cards = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).all()
+    assert len(cards) == 1
+    assert cards[0].status == IdCardStatus.DRAFT
+    assert cards[0].qr_credential_id == codes[0].id
+
+
+def test_pipeline_record_made_by_sangat_route_can_show_its_qr_code(
+    authz_client, session: Session
+) -> None:
+    user, centre = _user_with_codes(
+        session, "maker", {"sangat.read", "sangat.write", "sevadar.read", "id_cards.read"}
+    )
+    session.add(WaitlistType(code="SATSANG", name="Satsang"))
+    session.commit()
+    authz_client.set_user(user)
+    created = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Waitlisted",
+            "last_name": "Person",
+            "gender": "FEMALE",
+            "family": {"suburb": "Carlton"},
+            "waitlist": {"on_waitlist": True, "birth_year": 1990, "current_occupation": "Nurse"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == created.json()["id"])).one()
+    card = session.exec(select(IdCard).where(IdCard.sevadar_id == sevadar.id)).one()
+    response = authz_client.get(f"{API}/id-cards/{card.id}/qr-image")
+    assert response.status_code == 200, response.text
+    assert response.content.startswith(b"\x89PNG")
+
+
+def test_pipeline_qr_clash_returns_409_and_saves_no_sevadar(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user, centre = _user_with_codes(session, "maker", {"sevadar.read", "sevadar.write"})
+    _database_centre(session, centre)
+    sangat = _person(session, centre)
+
+    def clash(*args: object, **kwargs: object) -> None:
+        raise IntegrityError("insert", {}, Exception("clash"))
+
+    monkeypatch.setattr("app.services.pipeline.issue_qr_credential", clash)
+    with pytest.raises(HTTPException) as caught:
+        create_pipeline_for_sangat(session, sangat.id, centre.id, 1990, "Nurse", user.id)
+    assert caught.value.status_code == 409
+    assert caught.value.detail == (
+        "Add to seva waitlist cannot be completed because another change was saved at the same "
+        "moment while the QR code for Asha Kaur was being made. Save again."
+    )
+    assert session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).all() == []
+
+
+def test_sangat_route_qr_clash_returns_409_and_saves_nothing(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user, centre = _user_with_codes(session, "maker", {"sangat.read", "sangat.write"})
+    session.add(WaitlistType(code="SATSANG", name="Satsang"))
+    session.commit()
+    authz_client.set_user(user)
+
+    def clash(*args: object, **kwargs: object) -> None:
+        raise IntegrityError("insert", {}, Exception("clash"))
+
+    monkeypatch.setattr("app.services.pipeline.issue_qr_credential", clash)
+    response = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Waitlisted",
+            "last_name": "Person",
+            "gender": "FEMALE",
+            "family": {"suburb": "Carlton"},
+            "waitlist": {"on_waitlist": True, "birth_year": 1990, "current_occupation": "Nurse"},
+        },
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == (
+        "Add to seva waitlist cannot be completed because another change was saved at the same "
+        "moment while the QR code for Waitlisted Person was being made. Save again."
+    )
+    assert session.exec(select(Sangat).where(Sangat.first_name == "Waitlisted")).all() == []
+    assert session.exec(select(Sevadar)).all() == []
