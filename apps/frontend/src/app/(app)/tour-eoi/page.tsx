@@ -20,6 +20,7 @@ import { Badge, roleLabel } from "@/components/primitives";
 import { Can } from "@/components/can";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
+import { feedback } from "@/lib/feedback";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type {
   TourEoiAreaCoverage,
@@ -32,6 +33,7 @@ import type {
   TourEoiStatus,
 } from "@/lib/api-types";
 import {
+  downloadTourEoiCsv,
   useRefreshTourEoi,
   useTourEoiCoverage,
   useTourEoiSevadars,
@@ -642,6 +644,7 @@ export default function TourEoiPage() {
   const [sort, setSort] = React.useState<TourEoiSort>("name");
   const [page, setPage] = React.useState(0);
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
+  const [exporting, setExporting] = React.useState(false);
 
   // Typed inputs (search, attendance numbers) settle before they hit the API.
   const typed = JSON.stringify([q, attendanceA, attendanceB]);
@@ -821,6 +824,34 @@ export default function TourEoiPage() {
     activeAnswerFilters
   );
   const anyControlSet = filtersActive || !!q || !!attendanceOp;
+  async function runExport() {
+    setExporting(true);
+    try {
+      await downloadTourEoiCsv({
+        search: search || undefined,
+        eoi,
+        matchStatus: matchStatus || undefined,
+        availability: availability || undefined,
+        sevaCategory: sevaCategory || undefined,
+        sevaArea: sevaArea || undefined,
+        attendanceDay: (attendanceDay || "all") as TourEoiAttendanceDay,
+        ...attendanceParams(bounds),
+        lastTour: lastTour || undefined,
+        gender: (gender || undefined) as TourEoiGender | undefined,
+        ageBand: (ageBand || undefined) as TourEoiAgeBand | undefined,
+        answers,
+      });
+      feedback.success("Tour EOI CSV downloaded");
+    } catch (error) {
+      feedback.errorFrom(error, {
+        title: "Could not export Tour EOIs",
+        description: "Try again.",
+      });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const clearFilters = () => {
     setQ("");
     setEoi("all");
@@ -879,25 +910,38 @@ export default function TourEoiPage() {
             </p>
           )}
         </div>
-        <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => refresh.mutate()}
-            disabled={refresh.isPending || !status?.configured}
-            title={
-              status && !status.configured
-                ? "Tour EOI sync is not configured"
-                : undefined
-            }
-          >
-            <Icon
-              name="refresh"
-              className={refresh.isPending ? "animate-spin" : undefined}
-            />
-            {refresh.isPending ? "Refreshing…" : "Refresh now"}
-          </button>
-        </Can>
+        <div className="row" style={{ gap: 8 }}>
+          {view === "list" && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={exporting || isLoading}
+              onClick={() => void runExport()}
+            >
+              <Icon name="download" style={{ width: 14, height: 14 }} />
+              {exporting ? "Exporting…" : "Download CSV"}
+            </button>
+          )}
+          <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => refresh.mutate()}
+              disabled={refresh.isPending || !status?.configured}
+              title={
+                status && !status.configured
+                  ? "Tour EOI sync is not configured"
+                  : undefined
+              }
+            >
+              <Icon
+                name="refresh"
+                className={refresh.isPending ? "animate-spin" : undefined}
+              />
+              {refresh.isPending ? "Refreshing…" : "Refresh now"}
+            </button>
+          </Can>
+        </div>
       </div>
 
       {loadFailed && loadForbidden ? (

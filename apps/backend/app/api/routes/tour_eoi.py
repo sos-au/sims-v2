@@ -1,6 +1,7 @@
 """Tour EOI endpoints (read-only mirror of the tour-eoi service, Decision 038).
 
 GET  /tour-eoi/sevadars — every active sevadar of the EOI centre + every EOI, filterable
+GET  /tour-eoi/export   — CSV export of the filtered sevadar list (tour_eoi.read)
 GET  /tour-eoi/coverage — Satsang-area completion + filter catalog
 GET  /tour-eoi/status   — sync status only (tour_eoi.read)
 POST /tour-eoi/sync     — refresh now, synchronously (tour_eoi.sync)
@@ -13,12 +14,14 @@ Datetimes are UTC and serialised with a trailing ``Z``.
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import String, func, literal_column, or_, type_coerce
 from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
@@ -799,6 +802,318 @@ def list_tour_eoi_sevadars(
         ],
         last_tour_areas=[last_tour_areas[k] for k in sorted(last_tour_areas)],
         items=items,
+    )
+
+
+_EXPORT_LIMIT = 10_000
+_FORMULA_PREFIX = re.compile(r"^[\s​‌‍﻿]*[=+\-@]")
+
+_EXPORT_COLUMNS = [
+    "Name",
+    "SIMS v1 ID",
+    "EOI Status",
+    "EOI Initials",
+    "Match Status",
+    "Submitted Date",
+    "Availability",
+    "Unavailable Dates",
+    "Attendance (12m)",
+    "Current Seva",
+    "Last Tour Seva",
+    "Age",
+    "Gender",
+]
+
+
+def _csv_cell(value: Any) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    return f"'{text}" if _FORMULA_PREFIX.match(text) else text
+
+
+def _build_tour_eoi_csv(
+    rows: list[_ListRow],
+    *,
+    attendance_12m: dict[str, int],
+    existing_seva: dict[str, list[TourEoiExistingSevaRead]],
+    tour_seva: dict[str, TourEoiLastTourSevaRead],
+    today: date,
+) -> bytes:
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf)
+    writer.writerow(["# SIMS Tour EOI export"])
+    writer.writerow(["# Generated", datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")])
+    writer.writerow([])
+    writer.writerow(_EXPORT_COLUMNS)
+    for row in rows:
+        sub = row.submission
+        name = _display_name(row.first_name, row.last_name) if row.visible else None
+        fallback = sub.initials if sub is not None else ""
+        display = name or fallback or ""
+        attendance = (
+            attendance_12m.get(row.sevadar_id, 0) if row.visible and row.sevadar_id else None
+        )
+        seva_parts = existing_seva.get(row.sevadar_id or "", []) if row.visible else []
+        seva_text = "; ".join(
+            " / ".join(filter(None, [s.category, s.area, s.sub_area])) for s in seva_parts
+        )
+        last = tour_seva.get(row.sevadar_id or "") if row.visible and row.sevadar_id else None
+        last_text = ""
+        if last:
+            area_path = " / ".join(filter(None, [last.area, last.sub_area]))
+            last_text = f"{area_path} ({last.year})" if last.year else area_path
+        age = _age(row.birth_year, today.year) if row.visible else None
+        writer.writerow(
+            [
+                _csv_cell(display),
+                _csv_cell(row.legacy_sevadar_id),
+                "Submitted" if sub is not None else "Not submitted",
+                _csv_cell(sub.initials if sub else None),
+                _csv_cell(sub.match_status if sub else None),
+                _csv_cell(sub.remote_submitted_at.date().isoformat() if sub else None),
+                _csv_cell(sub.availability if sub else None),
+                _csv_cell(
+                    ", ".join(sub.unavailable_dates) if sub and sub.unavailable_dates else None
+                ),
+                _csv_cell(attendance),
+                _csv_cell(seva_text or None),
+                _csv_cell(last_text or None),
+                _csv_cell(age),
+                _csv_cell(_gender(row.gender) if row.visible else None),
+            ]
+        )
+    return buf.getvalue().encode("utf-8")
+
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "Tour EOI list CSV export",
+        }
+    },
+    dependencies=[
+        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
+        Depends(require_permission("tour_eoi.read")),
+    ],
+)
+def export_tour_eoi_csv(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    search: str | None = Query(default=None, max_length=100),
+    eoi: EoiFilter = Query(default="all"),
+    match_status: MatchStatusFilter | None = Query(default=None),
+    availability: AvailabilityFilter | None = Query(default=None),
+    seva_category: SevaCategoryFilter | None = Query(default=None),
+    seva_area: str | None = Query(default=None, max_length=100),
+    attendance_day: AttendanceDay = Query(default="all"),
+    attendance_min: int | None = Query(default=None, ge=0, le=1000),
+    attendance_max: int | None = Query(default=None, ge=0, le=1000),
+    last_tour: str | None = Query(default=None, max_length=100),
+    age_band: AgeBand | None = Query(default=None),
+    gender: GenderFilter | None = Query(default=None),
+    answer: list[str] = Query(default=[], max_length=20),
+) -> Response:
+    """CSV export of the filtered Tour EOI sevadar list (all matching rows, up to
+    ``_EXPORT_LIMIT``). Accepts the same filters as ``/sevadars``."""
+    del current_user
+    centre = _eoi_centre_for(db, access, "tour_eoi.read")
+    answer_filters = _parse_answer_filters(answer)
+    today = centre_today(db, centre.id)
+
+    eligible = db.execute(
+        sa_select(
+            col(Sevadar.id),
+            col(Sevadar.simsv1_sevadar_id),
+            col(Sangat.first_name),
+            col(Sangat.last_name),
+            type_coerce(Sangat.gender, String),
+            col(Sevadar.birth_year),
+        )
+        .select_from(Sevadar)
+        .join(Sangat, Sangat.id == Sevadar.sangat_id)
+        .where(*_eligible_filters(centre.id))
+    ).all()
+    rows: dict[str, _ListRow] = {}
+    legacy_to_ids: dict[int, set[str]] = {}
+    for sevadar_id, legacy_id, first_name, last_name, sangat_gender, birth_year in eligible:
+        rows[sevadar_id] = _ListRow(
+            key=sevadar_id,
+            sevadar_id=sevadar_id,
+            legacy_sevadar_id=legacy_id,
+            first_name=first_name,
+            last_name=last_name,
+            visible=True,
+            eligible=True,
+            sevadar_status=SevadarStatus.ACTIVE.value,
+            submission=None,
+            gender=sangat_gender,
+            birth_year=birth_year,
+        )
+        if legacy_id is not None:
+            legacy_to_ids.setdefault(legacy_id, set()).add(sevadar_id)
+
+    submissions = db.execute(
+        sa_select(
+            TourEoiSubmission,
+            type_coerce(Sevadar.status, String).label("sevadar_status"),
+            col(Sangat.id).label("sangat_id"),
+            col(Sangat.centre_id).label("sangat_centre_id"),
+            col(Sangat.first_name),
+            col(Sangat.last_name),
+            type_coerce(Sangat.gender, String).label("gender"),
+            col(Sevadar.birth_year),
+        )
+        .outerjoin(Sevadar, Sevadar.id == TourEoiSubmission.sevadar_id)
+        .outerjoin(Sangat, Sangat.id == Sevadar.sangat_id)
+        .where(TourEoiSubmission.centre_id == centre.id)
+        .order_by(TourEoiSubmission.remote_submitted_at.desc(), TourEoiSubmission.remote_id)
+    ).all()
+    extra: list[_ListRow] = []
+    for (
+        sub,
+        sevadar_status,
+        sangat_id,
+        sangat_centre_id,
+        first_name,
+        last_name,
+        sangat_gender,
+        birth_year,
+    ) in submissions:
+        targets = set(legacy_to_ids.get(sub.legacy_sevadar_id, set()))
+        if sub.sevadar_id in rows:
+            targets.add(sub.sevadar_id)
+        if targets:
+            for sevadar_id in targets:
+                if rows[sevadar_id].submission is None:
+                    rows[sevadar_id].submission = sub
+            continue
+        visible = sangat_id is not None and access.can_access_centre(sangat_centre_id)
+        extra.append(
+            _ListRow(
+                key=f"eoi:{sub.id}",
+                sevadar_id=sub.sevadar_id if visible else None,
+                legacy_sevadar_id=sub.legacy_sevadar_id,
+                first_name=first_name if visible else None,
+                last_name=last_name if visible else None,
+                visible=visible,
+                eligible=False,
+                sevadar_status=sevadar_status if visible else None,
+                submission=sub,
+                gender=sangat_gender if visible else None,
+                birth_year=birth_year if visible else None,
+            )
+        )
+    all_rows = [*rows.values(), *extra]
+
+    visible_ids = {row.sevadar_id for row in all_rows if row.visible and row.sevadar_id}
+    paths = _seva_area_paths(db)
+    attendance_12m = _attendance_12m_by_sevadar(db, visible_ids, attendance_day, today)
+    tour_seva = _last_tour_seva_by_sevadar(db, visible_ids, paths)
+
+    matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area)
+    active_areas = (
+        _active_areas_by_sevadar(db, visible_ids, today) if matching_area_ids is not None else {}
+    )
+    term = (search or "").strip().casefold()
+    last_tour_key = _name_key(last_tour) if last_tour else None
+
+    def attendance_of(row: _ListRow) -> int | None:
+        if not row.visible or row.sevadar_id is None:
+            return None
+        return attendance_12m.get(row.sevadar_id, 0)
+
+    def keep(row: _ListRow) -> bool:
+        sub = row.submission
+        if term:
+            name = _display_name(row.first_name, row.last_name) or ""
+            haystack = [name.casefold(), str(row.legacy_sevadar_id or "")]
+            if sub is not None:
+                haystack += [sub.initials.casefold(), sub.external_reference_id.casefold()]
+            if not any(term in value for value in haystack):
+                return False
+        if match_status is not None and (sub is None or sub.match_status != match_status):
+            return False
+        if availability is not None:
+            if sub is None:
+                return False
+            if availability == "unknown" and sub.availability is not None:
+                return False
+            if availability != "unknown" and sub.availability != availability:
+                return False
+        if matching_area_ids is not None:
+            areas = active_areas.get(row.sevadar_id or "", set()) if row.visible else set()
+            if not areas & matching_area_ids:
+                return False
+        if attendance_min is not None or attendance_max is not None:
+            count = attendance_of(row)
+            if count is None:
+                return False
+            if attendance_min is not None and count < attendance_min:
+                return False
+            if attendance_max is not None and count > attendance_max:
+                return False
+        if gender is not None and (not row.visible or _gender(row.gender) != gender):
+            return False
+        if age_band is not None:
+            age = _age(row.birth_year, today.year) if row.visible else None
+            low, high = _AGE_BANDS[age_band]
+            if age is None or (low is not None and age < low) or (high is not None and age > high):
+                return False
+        if last_tour_key is not None:
+            if not row.visible or row.sevadar_id is None:
+                return False
+            tour = tour_seva.get(row.sevadar_id)
+            if last_tour_key == "none":
+                if tour is not None:
+                    return False
+            elif last_tour_key == "any":
+                if tour is None:
+                    return False
+            elif tour is None or _name_key(tour.area) != last_tour_key:
+                return False
+        for flt in answer_filters:
+            if sub is None or not _answer_matches(sub.answers, flt):
+                return False
+        return True
+
+    kept = [row for row in all_rows if keep(row)]
+    if eoi == "submitted":
+        kept = [row for row in kept if row.submission is not None]
+    elif eoi == "not_submitted":
+        kept = [row for row in kept if row.submission is None]
+
+    kept.sort(
+        key=lambda row: (
+            _display_name(row.first_name, row.last_name) is None,
+            (
+                _display_name(row.first_name, row.last_name)
+                or (row.submission.initials if row.submission else "")
+            ).casefold(),
+            row.legacy_sevadar_id or 0,
+            row.key,
+        )
+    )
+    kept = kept[:_EXPORT_LIMIT]
+
+    export_ids = {row.sevadar_id for row in kept if row.visible and row.sevadar_id}
+    existing_seva = _existing_seva_by_sevadar(db, export_ids, paths, today)
+
+    body = _build_tour_eoi_csv(
+        kept,
+        attendance_12m=attendance_12m,
+        existing_seva=existing_seva,
+        tour_seva=tour_seva,
+        today=today,
+    )
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="tour_eoi_list.csv"'},
     )
 
 

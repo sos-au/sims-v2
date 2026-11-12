@@ -148,6 +148,55 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
   });
 }
 
+/** Download a CSV of the filtered Tour EOI sevadar list. */
+export async function downloadTourEoiCsv(params: {
+  search?: string;
+  eoi?: TourEoiEoiFilter;
+  matchStatus?: string;
+  availability?: string;
+  sevaCategory?: TourEoiSevaCategory;
+  sevaArea?: string;
+  attendanceDay?: TourEoiAttendanceDay;
+  attendanceMin?: number;
+  attendanceMax?: number;
+  lastTour?: string;
+  ageBand?: TourEoiAgeBand;
+  gender?: TourEoiGender;
+  answers?: string[];
+}): Promise<void> {
+  const res = await api.get("/api/v1/tour-eoi/export", {
+    params: {
+      search: params.search || undefined,
+      eoi: params.eoi || undefined,
+      match_status: params.matchStatus || undefined,
+      availability: params.availability || undefined,
+      seva_category: params.sevaCategory || undefined,
+      seva_area: params.sevaArea || undefined,
+      attendance_day: params.attendanceDay || undefined,
+      attendance_min: params.attendanceMin,
+      attendance_max: params.attendanceMax,
+      last_tour: params.lastTour || undefined,
+      age_band: params.ageBand || undefined,
+      gender: params.gender || undefined,
+      answer: params.answers?.length ? params.answers : undefined,
+    },
+    paramsSerializer: { indexes: null },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "tour_eoi_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /** Satsang-area completion report plus the Satsang/Property filter catalog. */
 export function useTourEoiCoverage({
   enabled = true,
