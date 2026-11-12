@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
+import { phoneTreeYesNoLabel } from "@/lib/phone-tree-values";
 import { Icon } from "@/components/icon";
 import { Pagination } from "@/components/pagination";
 import { Badge, fullName } from "@/components/primitives";
@@ -394,10 +395,14 @@ export default function PhoneTreeDetailPage() {
                       )}
                     </td>
                     <td>
-                      {assignment.management_response_required ? "Yes" : "—"}
+                      {phoneTreeYesNoLabel(
+                        assignment.management_response_required,
+                      )}
                     </td>
                     <td>
-                      {assignment.language_callback_required ? "Yes" : "—"}
+                      {phoneTreeYesNoLabel(
+                        assignment.language_callback_required,
+                      )}
                     </td>
                     <td>{assignment.additional_comments || "—"}</td>
                   </tr>

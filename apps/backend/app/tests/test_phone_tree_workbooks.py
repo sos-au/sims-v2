@@ -121,6 +121,22 @@ def test_campaign_zip_contains_encrypted_caller_and_two_master_workbooks() -> No
         assert passwords["B2"].value == "CallerPassword123"
 
 
+def test_caller_workbook_preserves_explicit_no_values() -> None:
+    campaign, team, caller, assignment = _campaign_rows()
+    assignment.management_response_required = False
+    assignment.language_callback_required = False
+
+    package = build_campaign_zip(campaign, [(caller, team)], [assignment])
+
+    with ZipFile(BytesIO(package)) as archive:
+        parsed = parse_returned_workbook(
+            archive.read("Caller Files/T01C01_Team_Leader_Caller_One.xlsx"),
+            [decrypt_password(caller.password_ciphertext)],
+        )
+    assert parsed["rows"][0]["management_response_required"] is False
+    assert parsed["rows"][0]["language_callback_required"] is False
+
+
 def test_distribution_is_even_and_remainder_goes_to_first_callers() -> None:
     campaign, team, caller_one, _assignment = _campaign_rows()
     caller_two = PhoneTreeCaller(
@@ -285,7 +301,8 @@ def test_create_and_generate_campaign_from_sangat_filters(session: Session) -> N
     clear.seek(0)
     workbook = load_workbook(clear)
     workbook["Calling List"]["J2"] = "Yes - Message Delivered Successfully"
-    workbook["Calling List"]["K2"] = "Yes"
+    workbook["Calling List"]["K2"] = "No"
+    workbook["Calling List"]["L2"] = "No"
     edited = BytesIO()
     workbook.save(edited)
     returned = _encrypt_xlsx(edited.getvalue(), decrypt_password(first_caller.password_ciphertext))
@@ -305,7 +322,8 @@ def test_create_and_generate_campaign_from_sangat_filters(session: Session) -> N
         .order_by(PhoneTreeAssignment.list_order)
     ).all()
     assert refreshed[0].phone_call_status == "Yes - Message Delivered Successfully"
-    assert refreshed[0].management_response_required is True
+    assert refreshed[0].management_response_required is False
+    assert refreshed[0].language_callback_required is False
 
     deleted = delete_campaign(
         db=session,
