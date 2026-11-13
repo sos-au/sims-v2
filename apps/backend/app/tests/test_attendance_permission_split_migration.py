@@ -222,6 +222,22 @@ def test_migration_grants(upgraded) -> None:
 
 
 @pytest.mark.migration
+def test_migration_does_not_restore_other_missing_grants(upgraded) -> None:
+    db_url, engine = upgraded
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM role_permission WHERE permission_id = :p AND role_id = "
+                "(SELECT id FROM role WHERE name = 'CENTRE_ADMIN')"
+            ),
+            {"p": permission_id("sangat.read")},
+        )
+    _alembic(db_url, "upgrade", AFTER)
+    with engine.connect() as connection:
+        assert "sangat.read" not in _codes(connection, "CENTRE_ADMIN")
+
+
+@pytest.mark.migration
 def test_migration_viewer_and_qr_role(upgraded) -> None:
     db_url, engine = upgraded
     _alembic(db_url, "upgrade", AFTER)

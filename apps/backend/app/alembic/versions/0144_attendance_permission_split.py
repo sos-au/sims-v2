@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 
 from app.core.time import utc_now
-from app.models.role_enum import Role, permission_id, role_id
-from app.services.auth import seed_rbac
+from app.models.role_enum import ROLE_META, Role, permission_id, role_id
+from app.services.auth import seed_permissions
 
 revision = "0144_attendance_permission_split"
 down_revision = "0143_canonical_card_id"
@@ -63,10 +63,32 @@ def _delete_permissions(bind: sa.Connection, codes: list[str]) -> None:
         bind.execute(statement, {"ids": ids})
 
 
+def _insert_qr_role(bind: sa.Connection) -> None:
+    meta = ROLE_META[Role.QR_CHECKIN]
+    now = utc_now()
+    bind.execute(
+        sa.text(
+            "INSERT INTO role (id, name, description, is_default, is_national, is_system, "
+            "is_active, version, label, label_key, owner_centre_id, created_at, updated_at) "
+            "SELECT :id, :name, :description, 0, 0, 1, 1, 1, :label, :label_key, NULL, :now, :now "
+            "WHERE NOT EXISTS (SELECT 1 FROM role WHERE id = :id)"
+        ),
+        {
+            "id": role_id(Role.QR_CHECKIN),
+            "name": Role.QR_CHECKIN.value,
+            "description": meta["description"],
+            "label": meta["label"],
+            "label_key": meta["label"].strip().casefold(),
+            "now": now,
+        },
+    )
+
+
 def upgrade() -> None:
     bind = op.get_bind()
-    # The role row and the new permission rows come first so the copies have targets.
-    seed_rbac(bind)
+    # Seed only the new codes: seeding every code would restore grants an admin removed.
+    _insert_qr_role(bind)
+    seed_permissions(bind, NEW_CODES)
     # Roles that held the old code all gain grants, so all need a version bump.
     bind.execute(
         sa.text(
