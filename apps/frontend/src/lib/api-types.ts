@@ -133,6 +133,8 @@ export type UserStatusUpdate = ApiSchema<"UserStatusUpdate">;
 export type UserRoleAssignment = ApiSchema<"UserRoleAssignment">;
 export type UserRoleAssignmentPage = ApiSchema<"UserRoleAssignmentPage">;
 export type RoleAssignmentCreate = ApiSchema<"RoleAssignmentCreate">;
+export type RoleCentresSet = ApiSchema<"RoleCentresSet">;
+export type RoleCentresResult = ApiSchema<"RoleCentresResult">;
 export type PermissionCatalogueItem = ApiSchema<"PermissionCatalogueItem">;
 export type RoleCentreRef = ApiSchema<"RoleCentreRef">;
 export type RoleCatalogueItem = ApiSchema<"RoleCatalogueItem">;
@@ -202,3 +204,13 @@ export type TourEoiSevadarList = ApiSchema<"TourEoiSevadarListResponse">;
 export type TourEoiSevaAreaOption = ApiSchema<"TourEoiSevaAreaOptionRead">;
 export type TourEoiAreaCoverage = ApiSchema<"TourEoiAreaCoverageRead">;
 export type TourEoiCoverage = ApiSchema<"TourEoiCoverageResponse">;
+export type AttendanceReviewCreate = ApiSchema<"AttendanceReviewCreate">;
+export type AttendanceReviewEntryRead = ApiSchema<"AttendanceReviewEntryRead">;
+export type AttendanceReviewPage = ApiSchema<"AttendanceReviewPage">;
+export type AttendanceReviewCount = ApiSchema<"AttendanceReviewCount">;
+export type AttendanceReviewBulkResult =
+  ApiSchema<"AttendanceReviewBulkResult">;
+export type AttendanceReviewBulkResponse =
+  ApiSchema<"AttendanceReviewBulkResponse">;
+export type AttendanceReviewSettingsBody =
+  ApiSchema<"AttendanceReviewSettingsBody">;

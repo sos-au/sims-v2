@@ -16,6 +16,7 @@ import { Avatar } from "@/components/primitives";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { fileUrl } from "@/lib/api";
 import { useRecordAttendance } from "@/lib/attendance-api";
+import { useApprovalFlow } from "@/components/attendance/approval-needed-dialog";
 import { useSevadars } from "@/lib/people-api";
 import type { Sevadar } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
@@ -137,6 +138,9 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
     setError(null);
   };
 
+  const approval = useApprovalFlow(selected?.id ?? "", reset);
+  const addRef = React.useRef<HTMLButtonElement>(null);
+
   const add = () => {
     const reason = validate();
     if (reason) {
@@ -144,25 +148,24 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
       feedback.error(reason);
       return;
     }
-    record.mutate(
-      {
-        start_time: `${checkIn}:00`,
-        ...(checkOut ? { end_time: `${checkOut}:00` } : {}),
+    const body = {
+      start_time: `${checkIn}:00`,
+      ...(checkOut ? { end_time: `${checkOut}:00` } : {}),
+    };
+    record.mutate(body, {
+      onSuccess: () => {
+        feedback.success(`Attendance added for ${fullName(selected!)}`);
+        reset();
       },
-      {
-        onSuccess: () => {
-          feedback.success(`Attendance added for ${fullName(selected!)}`);
-          reset();
-        },
-        onError: (e: unknown) => {
-          const normalized = feedback.errorFrom(e, {
-            title: "Could not add attendance",
-            description: "Try again.",
-          });
-          setError(normalized.description);
-        },
+      onError: (e: unknown) => {
+        if (approval.intercept(e, body, addRef)) return;
+        const normalized = feedback.errorFrom(e, {
+          title: "Could not add attendance",
+          description: "Try again.",
+        });
+        setError(normalized.description);
       },
-    );
+    });
   };
 
   const control: React.CSSProperties = {
@@ -334,6 +337,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
           style={{ ...control, width: 110 }}
         />
         <button
+          ref={addRef}
           className="btn btn-ghost btn-sm"
           onClick={add}
           disabled={record.isPending}
@@ -351,6 +355,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
           description={error}
         />
       )}
+      {approval.dialog}
     </div>
   );
 }

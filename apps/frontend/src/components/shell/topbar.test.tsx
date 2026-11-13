@@ -14,6 +14,9 @@ import { Topbar } from "./topbar";
 const push = vi.fn();
 const useIdentifierSearch = vi.fn();
 const canInCentre = vi.fn();
+let qrOnly = false;
+let permissions: string[] = [];
+const reviewCount = vi.fn((_enabled: boolean) => ({ data: 0 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
@@ -33,7 +36,16 @@ vi.mock("@/components/centre-context", () => ({
 }));
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
-  useCurrentUser: () => ({ canInCentre }),
+  useCurrentUser: () => ({
+    canInCentre,
+    can: (permission: string) => permissions.includes(permission),
+    isQrOnly: qrOnly,
+  }),
+}));
+
+vi.mock("@/lib/attendance-review-api", () => ({
+  useReviewCount: (enabled: boolean) => reviewCount(enabled),
+  useReviewQueueOn: () => ({ data: true }),
 }));
 
 vi.mock("@/lib/identifier-search-api", () => ({
@@ -130,5 +142,67 @@ describe("Topbar search", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/sevadars/sevadar-1"),
     );
+  });
+});
+
+describe("Topbar QR-only", () => {
+  afterEach(() => {
+    qrOnly = false;
+    cleanup();
+  });
+
+  it("hides centre switcher, search, bell and settings", () => {
+    qrOnly = true;
+    render(<Topbar />);
+    expect(screen.queryByRole("button", { name: "Melbourne" })).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open menu" })).toBeVisible();
+  });
+});
+
+describe("Topbar bell", () => {
+  afterEach(() => {
+    permissions = [];
+    cleanup();
+  });
+
+  beforeEach(() => {
+    reviewCount.mockReturnValue({ data: 3 });
+  });
+
+  it("links approvers to the approvals page with the waiting count", () => {
+    permissions = ["attendance.approve"];
+    render(<Topbar />);
+    const bell = screen.getByRole("link", {
+      name: "Attendance approvals, 3 waiting",
+    });
+    expect(bell).toHaveAttribute("href", "/attendance/approvals");
+    expect(bell).toHaveTextContent("3");
+    expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();
+  });
+
+  it("keeps the plain bell for people who cannot approve", () => {
+    permissions = ["attendance.manual"];
+    render(<Topbar />);
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
+    expect(reviewCount).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the approver link without a badge when nothing waits", () => {
+    permissions = ["attendance.approve"];
+    reviewCount.mockReturnValue({ data: 0 });
+    render(<Topbar />);
+    const bell = screen.getByRole("link", { name: "Attendance approvals" });
+    expect(bell).not.toHaveTextContent("0");
+  });
+
+  it("gives a QR-only approver-shaped user no bell", () => {
+    qrOnly = true;
+    permissions = ["attendance.approve"];
+    render(<Topbar />);
+    expect(screen.queryByRole("link", { name: /approvals/ })).toBeNull();
+    qrOnly = false;
   });
 });

@@ -478,6 +478,28 @@ h2.sec,
   color: var(--ink-soft);
   cursor: pointer;
 }
+.icon-btn {
+  position: relative;
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.icon-btn-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--action);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .icon-btn:hover {
   background: var(--paper-2);
   color: var(--ink);
@@ -739,6 +761,9 @@ h2.sec,
 .tbl tbody tr {
   cursor: pointer;
 }
+.tbl.tbl-static tbody tr {
+  cursor: default;
+}
 
 .events-form-grid {
   display: grid;
@@ -955,6 +980,21 @@ h2.sec,
 }
 .sims-shell.collapsed .brand-version {
   display: none;
+}
+.nav-item:focus-visible,
+.sidebar-signout:focus-visible,
+.collapse-btn:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+  outline-offset: 2px;
+}
+.collapsed .nav-badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+  font-size: 0;
 }
 .nav-badge {
   margin-left: auto;
@@ -5301,5 +5341,42 @@ h2.sec,
   }
   .activity-log-tbl th:nth-child(8) {
     min-width: 170px;
+  }
+}
+
+/* Waiting approvals: the Decision column stays at the right edge of the
+   scrolling card so Approve and Reject remain on screen. */
+.waiting-tbl {
+  min-width: 640px;
+}
+.waiting-tbl .waiting-decision {
+  position: sticky;
+  right: 0;
+  border-left: 1px solid var(--line);
+}
+.waiting-tbl thead .waiting-decision {
+  background: var(--surface-2);
+}
+.waiting-tbl tbody .waiting-decision {
+  background: var(--surface);
+}
+.waiting-tbl tbody tr:hover .waiting-decision {
+  background: var(--indigo-tint2);
+}
+.waiting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .waiting-actions {
+    flex-direction: column;
+  }
+  .waiting-actions button,
+  .waiting-decision form button {
+    min-height: 44px;
+  }
+  .tap-label {
+    min-height: 44px;
   }
 }

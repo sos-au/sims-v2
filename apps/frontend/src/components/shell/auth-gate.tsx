@@ -3,7 +3,7 @@
 /**
  * AuthGate — top-level guard for the (app) area. While /me loads it shows a
  * lightweight splash; a signed-in user with zero effective permissions (e.g. a
- * brand-new signup whose default VIEWER role has no centre scope) sees a
+ * newly created account that has not been given a role yet) sees a
  * "pending role assignment" screen instead of the app. Everyone else passes
  * through to the normal shell.
  */
@@ -24,14 +24,15 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isLoading, isError, hasNoAccess, fullName, can } = useCurrentUser();
-  const defaultPath = landingPath(can);
+  const { isLoading, isError, hasNoAccess, fullName, can, isQrOnly } =
+    useCurrentUser();
+  const defaultPath = landingPath(can, isQrOnly);
+  const settled = !isLoading && !isError && !hasNoAccess;
   const needsLandingRedirect =
-    !isLoading &&
-    !isError &&
-    !hasNoAccess &&
-    pathname === "/sangat" &&
-    defaultPath !== "/sangat";
+    settled &&
+    (isQrOnly
+      ? pathname !== "/check-in"
+      : pathname === "/sangat" && defaultPath !== "/sangat");
 
   React.useEffect(() => {
     if (!isError) return;

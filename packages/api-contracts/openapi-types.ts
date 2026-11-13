@@ -205,6 +205,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/review-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Review Entries */
+        get: operations["list_review_entries_api_v1_attendance_review_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/review-entries/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Many */
+        post: operations["approve_many_api_v1_attendance_review_entries_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/review-entries/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count Waiting */
+        get: operations["count_waiting_api_v1_attendance_review_entries_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/review-entries/{entry_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Review Entry */
+        post: operations["approve_review_entry_api_v1_attendance_review_entries__entry_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/review-entries/{entry_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Review Entry */
+        post: operations["reject_review_entry_api_v1_attendance_review_entries__entry_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/review-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review Settings */
+        get: operations["get_review_settings_api_v1_attendance_review_settings_get"];
+        /** Put Review Settings */
+        put: operations["put_review_settings_api_v1_attendance_review_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-log": {
         parameters: {
             query?: never;
@@ -2744,7 +2847,9 @@ export interface paths {
          * @description Record one manual attendance row for a sevadar.
          *
          *     ``source`` and ``capture_method`` are assigned here, not accepted from the
-         *     request body, so a client cannot claim a card scan.
+         *     request body, so a client cannot claim a card scan. An entry that is
+         *     back-dated or over the daily cap is refused with 409
+         *     ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
          */
         post: operations["record_attendance_api_v1_sevadars__sevadar_id__attendance_post"];
         delete?: never;
@@ -2767,6 +2872,26 @@ export interface paths {
          * @description Close today's open check-in by stamping its end_time (centre-local now).
          */
         post: operations["checkout_attendance_api_v1_sevadars__sevadar_id__attendance_checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/attendance/review-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Attendance Review
+         * @description Send a manual entry that needs review to the approvers. No attendance row is written.
+         */
+        post: operations["submit_attendance_review_api_v1_sevadars__sevadar_id__attendance_review_entries_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3647,6 +3772,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/roles/{role_id}/centres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Role Centres
+         * @description Set the centres where a user holds one role, in one transaction.
+         *
+         *     Newly chosen centres get grants, held centres left out are revoked and the
+         *     rest stay as they are. National and centre-owned custom roles only add.
+         */
+        put: operations["set_role_centres_api_v1_users__user_id__roles__role_id__centres_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/status": {
         parameters: {
             query?: never;
@@ -4076,6 +4224,11 @@ export interface components {
          * @description One attendance row (read shape).
          */
         AttendanceRecord: {
+            /**
+             * Back Dated
+             * @default false
+             */
+            back_dated: boolean;
             /** Business Day */
             business_day?: string | null;
             capture_method: components["schemas"]["AttendanceCaptureMethod"];
@@ -4112,6 +4265,186 @@ export interface components {
             source: components["schemas"]["AttendanceSource"];
             /** Start Time */
             start_time?: string | null;
+        };
+        /** AttendanceReviewApprove */
+        AttendanceReviewApprove: {
+            /** Note */
+            note?: string | null;
+            /** Row Version */
+            row_version: number;
+            /**
+             * Share Note
+             * @default false
+             */
+            share_note: boolean;
+        };
+        /** AttendanceReviewBulkApprove */
+        AttendanceReviewBulkApprove: {
+            /** Items */
+            items: components["schemas"]["AttendanceReviewBulkItem"][];
+        };
+        /** AttendanceReviewBulkItem */
+        AttendanceReviewBulkItem: {
+            /** Id */
+            id: string;
+            /** Row Version */
+            row_version: number;
+        };
+        /** AttendanceReviewBulkResponse */
+        AttendanceReviewBulkResponse: {
+            /** Results */
+            results: components["schemas"]["AttendanceReviewBulkResult"][];
+        };
+        /** AttendanceReviewBulkResult */
+        AttendanceReviewBulkResult: {
+            /** Id */
+            id: string;
+            /** Message */
+            message?: string | null;
+            /** Ok */
+            ok: boolean;
+        };
+        /** AttendanceReviewCount */
+        AttendanceReviewCount: {
+            /** Queue On */
+            queue_on: boolean;
+            /** Waiting */
+            waiting: number;
+        };
+        /**
+         * AttendanceReviewCreate
+         * @description A manual entry sent for approval, with the reason the approver reads.
+         */
+        AttendanceReviewCreate: {
+            /** Centre Id */
+            centre_id?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Manual Reason */
+            manual_reason?: string | null;
+            /** Reason */
+            reason: string;
+            /** Scheduled Time */
+            scheduled_time?: string | null;
+            /** Seva Area Id */
+            seva_area_id?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+        };
+        /** AttendanceReviewEntryRead */
+        AttendanceReviewEntryRead: {
+            /** Attendance Id */
+            attendance_id?: string | null;
+            /** Back Dated */
+            back_dated: boolean;
+            /**
+             * Business Day
+             * Format: date
+             */
+            business_day: string;
+            /** Card Id */
+            card_id?: string | null;
+            /** Centre Id */
+            centre_id: string;
+            /** Centre Name */
+            centre_name?: string | null;
+            /** Daily Cap */
+            daily_cap?: number | null;
+            /** Daily Count */
+            daily_count?: number | null;
+            /** Days Back */
+            days_back: number;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Decided By */
+            decided_by?: string | null;
+            /** Decided By Name */
+            decided_by_name?: string | null;
+            /** Decision Note */
+            decision_note?: string | null;
+            /**
+             * Decision Note Shared
+             * @default false
+             */
+            decision_note_shared: boolean;
+            /** End Time */
+            end_time?: string | null;
+            /** Event End Time */
+            event_end_time?: string | null;
+            /**
+             * Event Time
+             * Format: date-time
+             */
+            event_time: string;
+            /** Id */
+            id: string;
+            /** Limit Days */
+            limit_days?: number | null;
+            /** Over Daily Cap */
+            over_daily_cap: boolean;
+            /**
+             * Possible Duplicate
+             * @default false
+             */
+            possible_duplicate: boolean;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Requested By */
+            requested_by: string;
+            /** Requested By Name */
+            requested_by_name?: string | null;
+            route: components["schemas"]["ReviewRoute"];
+            /** Row Version */
+            row_version: number;
+            /** Scheduled Time */
+            scheduled_time?: string | null;
+            /** Seva Area Id */
+            seva_area_id?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Sevadar Name */
+            sevadar_name?: string | null;
+            /**
+             * Start Time
+             * Format: date-time
+             */
+            start_time: string;
+            status: components["schemas"]["ReviewStatus"];
+        };
+        /** AttendanceReviewPage */
+        AttendanceReviewPage: {
+            /** Items */
+            items: components["schemas"]["AttendanceReviewEntryRead"][];
+            /** Total */
+            total: number;
+        };
+        /** AttendanceReviewReject */
+        AttendanceReviewReject: {
+            /** Note */
+            note: string;
+            /** Row Version */
+            row_version: number;
+            /**
+             * Share Note
+             * @default false
+             */
+            share_note: boolean;
+        };
+        /** AttendanceReviewSettingsBody */
+        AttendanceReviewSettingsBody: {
+            /** Max Days Back */
+            max_days_back: number;
+            /** Max Days Back Enabled */
+            max_days_back_enabled: boolean;
+            /** Max Entries Per Day */
+            max_entries_per_day: number;
+            /** Max Entries Per Day Enabled */
+            max_entries_per_day_enabled: boolean;
         };
         /**
          * AttendanceSource
@@ -6952,6 +7285,16 @@ export interface components {
              */
             action: "PERSON_DELETE_REVIEW_RESOLVED" | "PERSON_DELETE_APPROVED";
         };
+        /**
+         * ReviewRoute
+         * @enum {string}
+         */
+        ReviewRoute: "QUEUED" | "DIRECT";
+        /**
+         * ReviewStatus
+         * @enum {string}
+         */
+        ReviewStatus: "PENDING" | "APPROVED" | "REJECTED";
         /** RoleArchive */
         RoleArchive: {
             /** Reason */
@@ -7064,6 +7407,33 @@ export interface components {
             name: string;
             /** Timezone */
             timezone: string;
+        };
+        /** RoleCentresResult */
+        RoleCentresResult: {
+            /** Granted */
+            granted: components["schemas"]["UserRoleAssignment"][];
+            /** Revoked */
+            revoked: components["schemas"]["UserRoleAssignment"][];
+            /** Unchanged */
+            unchanged: components["schemas"]["UserRoleAssignment"][];
+        };
+        /** RoleCentresSet */
+        RoleCentresSet: {
+            /**
+             * All Centres
+             * @default false
+             */
+            all_centres: boolean;
+            /** Centre Ids */
+            centre_ids?: string[];
+            /** Expires At */
+            expires_at?: string | null;
+            /** Reason */
+            reason: string;
+            /** Role Version */
+            role_version?: number | null;
+            /** Valid From */
+            valid_from?: string | null;
         };
         /** RoleClone */
         RoleClone: {
@@ -9189,6 +9559,11 @@ export interface components {
          * @description A single UserCentreRole row, enriched for the admin UI.
          */
         UserRoleAssignment: {
+            /**
+             * All Centres
+             * @default false
+             */
+            all_centres: boolean;
             /** Centre Id */
             centre_id?: string | null;
             /** Centre Name */
@@ -9902,6 +10277,216 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_review_entries_api_v1_attendance_review_entries_get: {
+        parameters: {
+            query?: {
+                view?: "waiting" | "mine";
+                centre_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_many_api_v1_attendance_review_entries_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceReviewBulkApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewBulkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    count_waiting_api_v1_attendance_review_entries_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewCount"];
+                };
+            };
+        };
+    };
+    approve_review_entry_api_v1_attendance_review_entries__entry_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceReviewApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewEntryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_review_entry_api_v1_attendance_review_entries__entry_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceReviewReject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewEntryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_settings_api_v1_attendance_review_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewSettingsBody"];
+                };
+            };
+        };
+    };
+    put_review_settings_api_v1_attendance_review_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceReviewSettingsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewSettingsBody"];
                 };
             };
             /** @description Validation Error */
@@ -15824,6 +16409,41 @@ export interface operations {
             };
         };
     };
+    submit_attendance_review_api_v1_sevadars__sevadar_id__attendance_review_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceReviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewEntryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     attendance_today_api_v1_sevadars__sevadar_id__attendance_today_get: {
         parameters: {
             query?: {
@@ -17645,6 +18265,42 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_role_centres_api_v1_users__user_id__roles__role_id__centres_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleCentresSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCentresResult"];
                 };
             };
             /** @description Validation Error */

@@ -27,3 +27,9 @@ describe("landingPath", () => {
     expect(landingPath(permissions([]))).toBe("/settings");
   });
 });
+
+describe("landingPath for QR-only users", () => {
+  it("returns the check-in screen when the user is QR-only", () => {
+    expect(landingPath(permissions(["attendance.qr"]), true)).toBe("/check-in");
+  });
+});

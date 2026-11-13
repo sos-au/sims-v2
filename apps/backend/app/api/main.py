@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     attendance,
     attendance_intake,
+    attendance_review,
     audit,
     auth,
     bulk_operations,
@@ -58,6 +59,8 @@ api_router.include_router(hosted_guests.router)
 api_router.include_router(temporary_subjects.router)
 api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)
+api_router.include_router(attendance_review.router)
+api_router.include_router(attendance_review.settings_router)
 api_router.include_router(attendance_intake.router)
 api_router.include_router(seva_areas.router)
 api_router.include_router(seva.router)

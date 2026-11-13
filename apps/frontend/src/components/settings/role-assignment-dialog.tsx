@@ -13,10 +13,19 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Icon } from "@/components/icon";
 import { useDisplayTimeZone } from "@/components/centre-context";
-import { useAssignRole, useRevokeRole, useUserRoles } from "@/lib/roles-api";
+import {
+  useSetRoleCentres,
+  useRevokeRole,
+  useUserRoles,
+} from "@/lib/roles-api";
+import { CentrePicker } from "./centre-picker";
+import { centreMark, savedMessage, type CentreMark } from "./role-centres";
+import { useRoleCentresEditor } from "./use-role-centres-editor";
 import {
   formatDisplayDate,
   getTodayIsoDate,
@@ -85,20 +94,17 @@ export function RoleAssignmentDialog({
     refetch,
   } = useUserRoles(open ? user.id : undefined);
   const assignmentTimeZone = useDisplayTimeZone();
-  const assign = useAssignRole(user.id);
+  const assign = useSetRoleCentres(user.id);
   const revoke = useRevokeRole(user.id);
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const [roleId, setRoleId] = React.useState("");
-  const [centreId, setCentreId] = React.useState("");
   const [validFrom, setValidFrom] = React.useState("");
   const [expiresAt, setExpiresAt] = React.useState("");
   const [reason, setReason] = React.useState("");
   const [showErrors, setShowErrors] = React.useState(false);
-  const selectedRole = assignableRoles.find((item) => item.id === roleId);
   const isScheduled = (validFrom: string) =>
     new Date(validFrom).getTime() > now + 1000;
   const isExpired = (expiresAt: string | null | undefined) =>
@@ -106,33 +112,29 @@ export function RoleAssignmentDialog({
   const visibleAssignments =
     assignments?.filter((assignment) => !isExpired(assignment.expires_at)) ??
     [];
-  const scheduledCount =
-    visibleAssignments.filter((assignment) =>
-      isScheduled(assignment.valid_from),
-    ).length ?? 0;
+  const scheduledCount = visibleAssignments.filter((assignment) =>
+    isScheduled(assignment.valid_from),
+  ).length;
   const currentCount = visibleAssignments.length - scheduledCount;
   const roleLabelFor = (name: string) =>
     roles.find((item) => item.name === name)?.label ??
     name.replaceAll("_", " ");
-  const availableCentres = React.useMemo(
-    () => centres.filter((item) => assignableCentreIds.includes(item.id)),
-    [assignableCentreIds, centres],
-  );
-  const roleCentres = selectedRole?.owner_centre_id
-    ? availableCentres.filter(
-        (item) => item.id === selectedRole.owner_centre_id,
-      )
-    : availableCentres;
-  const needsCentre = selectedRole ? !selectedRole.is_national : false;
-  const selectedCentre = roleCentres.find((item) => item.id === centreId);
-  const centreIsAvailable = !!selectedCentre;
+  const editor = useRoleCentresEditor({
+    assignments,
+    assignableRoles,
+    centres,
+    assignableCentreIds,
+    now,
+  });
+  const { selectedRole, centreIds, allCentresChosen, noChange } = editor;
   const canSubmit =
     !!selectedRole &&
-    (!needsCentre || (centreIsAvailable && !!centreId)) &&
+    editor.centreOk &&
     reason.trim().length >= 5 &&
     !isCurrentUser &&
     !isLoading &&
     !isError &&
+    !noChange &&
     !assign.isPending;
   const minimumStart = getTodayIsoDate(assignmentTimeZone);
   const minimumExpiry = validFrom || minimumStart;
@@ -152,10 +154,10 @@ export function RoleAssignmentDialog({
     }
     assign.mutate(
       {
-        role_id: selectedRole.id,
+        roleId: selectedRole.id,
         role_version: selectedRole.version,
-        grant_source: "ADMIN",
-        centre_id: needsCentre ? centreId : null,
+        all_centres: allCentresChosen,
+        centre_ids: centreIds,
         valid_from:
           validFrom && validFrom !== minimumStart
             ? toUtcNaiveDateTime(validFrom, assignmentTimeZone, false)
@@ -166,10 +168,9 @@ export function RoleAssignmentDialog({
         reason: reason.trim(),
       },
       {
-        onSuccess: () => {
-          feedback.success(`${selectedRole.label} assigned to ${user.name}`);
-          setRoleId("");
-          setCentreId("");
+        onSuccess: (result) => {
+          feedback.success(savedMessage(selectedRole.label, user.name, result));
+          editor.clearRole();
           setValidFrom("");
           setExpiresAt("");
           setReason("");
@@ -262,7 +263,7 @@ export function RoleAssignmentDialog({
                     <span className="font-medium">
                       {roleLabelFor(assignment.role_name)}
                     </span>
-                    {assignment.is_national && (
+                    {(assignment.is_national || assignment.all_centres) && (
                       <Badge variant="outline">All centres</Badge>
                     )}
                     {isScheduled(assignment.valid_from) && (
@@ -272,7 +273,9 @@ export function RoleAssignmentDialog({
                   <p className="text-[13px] text-muted-foreground">
                     {assignment.is_national
                       ? "National access"
-                      : (assignment.centre_name ?? "Centre scope not set")}
+                      : assignment.all_centres
+                        ? "Every active centre"
+                        : (assignment.centre_name ?? "Centre scope not set")}
                     {assignment.expires_at
                       ? ` · expires ${
                           formatDisplayDate(assignment.expires_at) ?? "—"
@@ -319,9 +322,11 @@ export function RoleAssignmentDialog({
               <Label htmlFor="assignment-role">Role</Label>
               <select
                 id="assignment-role"
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
-                value={roleId}
-                onChange={(event) => setRoleId(event.target.value)}
+                disabled={isLoading}
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50"
+                value={editor.roleId}
+                onChange={(event) => editor.chooseRole(event.target.value)}
+
                 required
                 aria-invalid={showErrors && !selectedRole}
               >
@@ -343,38 +348,15 @@ export function RoleAssignmentDialog({
                 </p>
               )}
             </div>
-            {needsCentre && (
-              <div className="space-y-2">
-                <Label htmlFor="assignment-centre">Centre</Label>
-                <select
-                  id="assignment-centre"
-                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
-                  value={centreId}
-                  onChange={(event) => setCentreId(event.target.value)}
-                  required
-                  aria-invalid={showErrors && needsCentre && !centreIsAvailable}
-                >
-                  <option value="">Choose a centre</option>
-                  {roleCentres.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-                {showErrors && needsCentre && !centreIsAvailable && (
-                  <p className="text-xs text-destructive" role="alert">
-                    Choose an available centre.
-                  </p>
-                )}
-              </div>
-            )}
           </div>
+          {editor.needsCentre && (
+            <EditorCentreSection editor={editor} centres={centres} />
+          )}
           <div className="space-y-2">
             <Label htmlFor="assignment-start">Start date (optional)</Label>
-            <input
+            <Input
               id="assignment-start"
               type="date"
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
               value={validFrom}
               min={minimumStart}
               onChange={(event) => setValidFrom(event.target.value)}
@@ -386,10 +368,9 @@ export function RoleAssignmentDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="assignment-expiry">Expiry date (optional)</Label>
-            <input
+            <Input
               id="assignment-expiry"
               type="date"
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
               value={expiresAt}
               min={minimumExpiry}
               max={maximumExpiry}
@@ -401,9 +382,9 @@ export function RoleAssignmentDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="assignment-reason">Reason for access change</Label>
-            <textarea
+            <Textarea
               id="assignment-reason"
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 min-h-20 w-full rounded-lg border px-2.5 py-2 text-sm outline-none focus-visible:ring-3"
+              className="min-h-20"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder="Explain why access is being assigned or revoked."
@@ -429,14 +410,102 @@ export function RoleAssignmentDialog({
             <Button
               type="submit"
               disabled={
-                isCurrentUser || assign.isPending || isLoading || isError
+                isCurrentUser ||
+                assign.isPending ||
+                isLoading ||
+                isError ||
+                noChange ||
+                !editor.centreOk
               }
             >
-              {assign.isPending ? "Assigning…" : "Assign role"}
+              {assign.isPending ? "Assigning…" : editor.buttonLabel}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type Editor = ReturnType<typeof useRoleCentresEditor>;
+
+function EditorCentreSection({
+  editor,
+  centres,
+}: {
+  editor: Editor;
+  centres: RoleCentreRef[];
+}) {
+  const { diff, held, heldAll, centreIds, allCentresChosen } = editor;
+  return (
+    <CentreSection
+      ownerCentre={editor.ownerCentre}
+      ownerCentreMissing={!!editor.ownerCentreId && !editor.ownerCentre}
+      ownerCentreName={
+        centres.find((item) => item.id === editor.ownerCentreId)?.name
+      }
+      centres={editor.availableCentres}
+      selectedIds={centreIds}
+      canGiveAll={editor.canGiveAll}
+      allCentres={editor.allCentres}
+      onAllCentresChange={editor.setAllCentres}
+      markFor={
+        diff?.hasHeld
+          ? (id) =>
+              centreMark(
+                diff,
+                { all: heldAll, ids: held.ids },
+                centreIds.includes(id) || allCentresChosen,
+                id,
+              )
+          : undefined
+      }
+      onToggle={editor.toggleCentre}
+    />
+  );
+}
+
+interface CentreSectionProps {
+  ownerCentre: RoleCentreRef | undefined;
+  ownerCentreMissing: boolean;
+  ownerCentreName: string | undefined;
+  centres: RoleCentreRef[];
+  selectedIds: string[];
+  canGiveAll: boolean;
+  allCentres: boolean;
+  onAllCentresChange: (value: boolean) => void;
+  onToggle: (id: string) => void;
+  markFor?: (id: string) => CentreMark | undefined;
+}
+
+function CentreSection(props: CentreSectionProps) {
+  if (props.ownerCentre) {
+    const name = props.ownerCentre.name;
+    return (
+      <p className="text-sm text-muted-foreground">
+        This role belongs to {name}, so it can only be given at {name}.
+      </p>
+    );
+  }
+  if (props.ownerCentreMissing) {
+    const centreName = props.ownerCentreName ?? "its centre";
+    return (
+      <p className="text-sm text-destructive" role="alert">
+        You cannot give this role, because it belongs to {centreName} and you do
+        not manage {centreName}. Ask a {centreName} administrator to give it.
+      </p>
+    );
+  }
+  return (
+    <CentrePicker
+      centres={props.centres}
+      selectedIds={props.selectedIds}
+      onToggle={props.onToggle}
+      allCentres={props.allCentres}
+      onAllCentresChange={
+        props.canGiveAll ? props.onAllCentresChange : undefined
+      }
+      markFor={props.markFor}
+    />
   );
 }

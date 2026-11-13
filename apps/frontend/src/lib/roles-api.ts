@@ -11,6 +11,8 @@ import type {
   RoleCreate,
   RoleUpdate,
   RoleAssignmentCreate,
+  RoleCentresSet,
+  RoleCentresResult,
   RoleAssigneeRef,
   UserRoleAssignment,
   UserRoleAssignmentPage,
@@ -201,14 +203,17 @@ export function useUserRoles(userId: string | undefined) {
   });
 }
 
-export function useAssignRole(userId: string) {
+export function useSetRoleCentres(userId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: RoleAssignmentCreate) => {
+    mutationFn: async ({
+      roleId,
+      ...rest
+    }: { roleId: string } & RoleCentresSet) => {
       return withTotpStepUp(async () => {
-        const { data } = await api.post<UserRoleAssignment>(
-          `/api/v1/users/${userId}/roles`,
-          body,
+        const { data } = await api.put<RoleCentresResult>(
+          `/api/v1/users/${userId}/roles/${roleId}/centres`,
+          rest,
         );
         return data;
       });

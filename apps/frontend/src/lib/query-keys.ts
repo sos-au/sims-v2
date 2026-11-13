@@ -180,6 +180,14 @@ export const queryKeys = {
         eventTypeId,
       ] as const,
   },
+  attendanceReview: {
+    all: ["attendance-review"] as const,
+    list: (view: string, centreId: string | null, offset: number) =>
+      ["attendance-review", "list", view, centreId, offset] as const,
+    count: ["attendance-review", "count"] as const,
+    queueOn: ["attendance-review", "queue-on"] as const,
+    settings: ["attendance-review", "settings"] as const,
+  },
   attendanceReport: (
     centreId: string | null,
     search: string,

@@ -16,6 +16,11 @@ vi.mock("@/lib/attendance-api", () => ({
   useRecordAttendance: () => recordHook,
 }));
 
+vi.mock("@/lib/attendance-review-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/attendance-review-api")>()),
+  useSubmitReviewEntry: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/lib/people-api", () => ({
   useSevadars: () => sevadarsHook,
 }));

@@ -132,7 +132,7 @@ export function UserCreateDialog({
             }
           } else {
             feedback.success(
-              "Account created. Assign centre access in Roles & permissions.",
+              "Account created. Give it a role before the person signs in.",
             );
           }
           clearForm();

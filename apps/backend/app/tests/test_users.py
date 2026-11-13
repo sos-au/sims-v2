@@ -132,7 +132,7 @@ def test_me_for_unscoped_user_is_pending(client, session):
     assert data["permissions"] == [] and data["centre_ids"] == []
 
 
-def test_create_user_as_national_admin_assigns_unscoped_default_role(client, session):
+def test_create_user_grants_no_role(client, session):
     admin = _make_user(session, "admin.user")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
     csrf = _login(client, session, admin.username)
@@ -149,12 +149,15 @@ def test_create_user_as_national_admin_assigns_unscoped_default_role(client, ses
         headers={"x-csrf-token": csrf},
     )
     assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["default_role"] is None and body["default_role_scope"] is None
     user = session.exec(select(User).where(User.username == "new.user")).first()
     assert user is not None
     ucr = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
-    assert ucr is not None and ucr.centre_id is None
-    actions = session.exec(select(AuditLog.action).where(AuditLog.entity_id == user.id)).all()
-    assert set(actions) >= {"user.create", "user.role_grant"}
+    assert ucr is None
+    actions = set(session.exec(select(AuditLog.action).where(AuditLog.entity_id == user.id)).all())
+    assert "user.create" in actions
+    assert "user.role_grant" not in actions
 
 
 def test_create_user_bootstrap_username_gets_admin_without_default_role(
@@ -212,9 +215,7 @@ def test_centre_admin_cannot_trigger_bootstrap_admin(client, session, monkeypatc
         .join(RoleModel, RoleModel.id == UserCentreRole.role_id)
         .where(UserCentreRole.user_id == target.id)
     ).all()
-    assert [(role.name, assignment.centre_id) for assignment, role in rows] == [
-        ("VIEWER", centre.id)
-    ]
+    assert rows == []
 
 
 def test_assign_and_revoke_role_as_national_admin(client, session):

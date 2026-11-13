@@ -46,6 +46,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`038-tour-eoi-pull-sync.md`](038-tour-eoi-pull-sync.md)
 - [`039-desktop-package-lan-server.md`](039-desktop-package-lan-server.md)
 - [`040-canonical-card-id-and-card-lifecycle.md`](040-canonical-card-id-and-card-lifecycle.md)
+- [`041-attendance-permissions-and-review-queue.md`](041-attendance-permissions-and-review-queue.md)
 
 ## Decision States
 
@@ -70,13 +71,13 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 
 | Topic | Decisions |
 |---|---|
-| Identity, access and site scope | 001, 012, 014, 017, 018 |
+| Identity, access and site scope | 001, 012, 014, 017, 018, 041 |
 | Database, time, schema and dependencies | 002, 007, 013, 019, 023 |
 | Parity and product sequencing | 003, 031 |
 | Fixtures, repositories, packaging and releases | 004, 008, 009, 034, 035, 037, 039 |
 | Identifiers, QR and cards | 005, 006, 015, 017, 020, 021, 022, 040 |
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
-| Attendance and temporary subjects | 012, 015, 016, 017, 022, 024, 033 |
+| Attendance and temporary subjects | 012, 015, 016, 017, 022, 024, 033, 041 |
 | Tour EOI and allocation | 024, 038 |
 | Ordinary seva staffing and allocation | 025, 029, 030 |
 | Contact audience exports | 026 |

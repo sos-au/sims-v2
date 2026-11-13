@@ -1020,6 +1020,11 @@
       "AttendanceRecord": {
         "description": "One attendance row (read shape).",
         "properties": {
+          "back_dated": {
+            "default": false,
+            "title": "Back Dated",
+            "type": "boolean"
+          },
           "business_day": {
             "anyOf": [
               {
@@ -1190,6 +1195,581 @@
           "recorded_at"
         ],
         "title": "AttendanceRecord",
+        "type": "object"
+      },
+      "AttendanceReviewApprove": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "share_note": {
+            "default": false,
+            "title": "Share Note",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "row_version"
+        ],
+        "title": "AttendanceReviewApprove",
+        "type": "object"
+      },
+      "AttendanceReviewBulkApprove": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReviewBulkItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AttendanceReviewBulkApprove",
+        "type": "object"
+      },
+      "AttendanceReviewBulkItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "row_version"
+        ],
+        "title": "AttendanceReviewBulkItem",
+        "type": "object"
+      },
+      "AttendanceReviewBulkResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReviewBulkResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "AttendanceReviewBulkResponse",
+        "type": "object"
+      },
+      "AttendanceReviewBulkResult": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ok"
+        ],
+        "title": "AttendanceReviewBulkResult",
+        "type": "object"
+      },
+      "AttendanceReviewCount": {
+        "properties": {
+          "queue_on": {
+            "title": "Queue On",
+            "type": "boolean"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "queue_on"
+        ],
+        "title": "AttendanceReviewCount",
+        "type": "object"
+      },
+      "AttendanceReviewCreate": {
+        "description": "A manual entry sent for approval, with the reason the approver reads.",
+        "properties": {
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "manual_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Reason"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          },
+          "scheduled_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Time"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AttendanceReviewCreate",
+        "type": "object"
+      },
+      "AttendanceReviewEntryRead": {
+        "properties": {
+          "attendance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Id"
+          },
+          "back_dated": {
+            "title": "Back Dated",
+            "type": "boolean"
+          },
+          "business_day": {
+            "format": "date",
+            "title": "Business Day",
+            "type": "string"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
+          },
+          "daily_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cap"
+          },
+          "daily_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Count"
+          },
+          "days_back": {
+            "title": "Days Back",
+            "type": "integer"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "decision_note_shared": {
+            "default": false,
+            "title": "Decision Note Shared",
+            "type": "boolean"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "event_end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event End Time"
+          },
+          "event_time": {
+            "format": "date-time",
+            "title": "Event Time",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "limit_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Days"
+          },
+          "over_daily_cap": {
+            "title": "Over Daily Cap",
+            "type": "boolean"
+          },
+          "possible_duplicate": {
+            "default": false,
+            "title": "Possible Duplicate",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "requested_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By Name"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ReviewRoute"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "scheduled_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Time"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "sevadar_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Name"
+          },
+          "start_time": {
+            "format": "date-time",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "sevadar_id",
+          "start_time",
+          "event_time",
+          "business_day",
+          "days_back",
+          "back_dated",
+          "over_daily_cap",
+          "route",
+          "status",
+          "requested_by",
+          "requested_at",
+          "row_version"
+        ],
+        "title": "AttendanceReviewEntryRead",
+        "type": "object"
+      },
+      "AttendanceReviewPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AttendanceReviewPage",
+        "type": "object"
+      },
+      "AttendanceReviewReject": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Note",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "share_note": {
+            "default": false,
+            "title": "Share Note",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "row_version",
+          "note"
+        ],
+        "title": "AttendanceReviewReject",
+        "type": "object"
+      },
+      "AttendanceReviewSettingsBody": {
+        "properties": {
+          "max_days_back": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Max Days Back",
+            "type": "integer"
+          },
+          "max_days_back_enabled": {
+            "title": "Max Days Back Enabled",
+            "type": "boolean"
+          },
+          "max_entries_per_day": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Max Entries Per Day",
+            "type": "integer"
+          },
+          "max_entries_per_day_enabled": {
+            "title": "Max Entries Per Day Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "max_days_back",
+          "max_days_back_enabled",
+          "max_entries_per_day",
+          "max_entries_per_day_enabled"
+        ],
+        "title": "AttendanceReviewSettingsBody",
         "type": "object"
       },
       "AttendanceSource": {
@@ -10360,6 +10940,23 @@
         "title": "ReviewResolution",
         "type": "object"
       },
+      "ReviewRoute": {
+        "enum": [
+          "QUEUED",
+          "DIRECT"
+        ],
+        "title": "ReviewRoute",
+        "type": "string"
+      },
+      "ReviewStatus": {
+        "enum": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED"
+        ],
+        "title": "ReviewStatus",
+        "type": "string"
+      },
       "RoleArchive": {
         "properties": {
           "reason": {
@@ -10675,6 +11272,102 @@
           "timezone"
         ],
         "title": "RoleCentreRef",
+        "type": "object"
+      },
+      "RoleCentresResult": {
+        "properties": {
+          "granted": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Granted",
+            "type": "array"
+          },
+          "revoked": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Revoked",
+            "type": "array"
+          },
+          "unchanged": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Unchanged",
+            "type": "array"
+          }
+        },
+        "required": [
+          "granted",
+          "revoked",
+          "unchanged"
+        ],
+        "title": "RoleCentresResult",
+        "type": "object"
+      },
+      "RoleCentresSet": {
+        "properties": {
+          "all_centres": {
+            "default": false,
+            "title": "All Centres",
+            "type": "boolean"
+          },
+          "centre_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Centre Ids",
+            "type": "array"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          },
+          "role_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Version"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RoleCentresSet",
         "type": "object"
       },
       "RoleClone": {
@@ -18491,6 +19184,11 @@
       "UserRoleAssignment": {
         "description": "A single UserCentreRole row, enriched for the admin UI.",
         "properties": {
+          "all_centres": {
+            "default": false,
+            "title": "All Centres",
+            "type": "boolean"
+          },
           "centre_id": {
             "anyOf": [
               {
@@ -20599,6 +21297,319 @@
           }
         },
         "summary": "Export Attendance Register Csv",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries": {
+      "get": {
+        "operationId": "list_review_entries_api_v1_attendance_review_entries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "waiting",
+              "enum": [
+                "waiting",
+                "mine"
+              ],
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Review Entries",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/approve": {
+      "post": {
+        "operationId": "approve_many_api_v1_attendance_review_entries_approve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewBulkApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewBulkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Many",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/count": {
+      "get": {
+        "operationId": "count_waiting_api_v1_attendance_review_entries_count_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewCount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Count Waiting",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/{entry_id}/approve": {
+      "post": {
+        "operationId": "approve_review_entry_api_v1_attendance_review_entries__entry_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Review Entry",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/{entry_id}/reject": {
+      "post": {
+        "operationId": "reject_review_entry_api_v1_attendance_review_entries__entry_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewReject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Review Entry",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-settings": {
+      "get": {
+        "operationId": "get_review_settings_api_v1_attendance_review_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Review Settings",
+        "tags": [
+          "attendance"
+        ]
+      },
+      "put": {
+        "operationId": "put_review_settings_api_v1_attendance_review_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Review Settings",
         "tags": [
           "attendance"
         ]
@@ -31538,7 +32549,7 @@
         ]
       },
       "post": {
-        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan.",
+        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan. An entry that is\nback-dated or over the daily cap is refused with 409\n``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.",
         "operationId": "record_attendance_api_v1_sevadars__sevadar_id__attendance_post",
         "parameters": [
           {
@@ -31643,6 +32654,59 @@
           }
         },
         "summary": "Checkout Attendance",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/attendance/review-entries": {
+      "post": {
+        "description": "Send a manual entry that needs review to the approvers. No attendance row is written.",
+        "operationId": "submit_attendance_review_api_v1_sevadars__sevadar_id__attendance_review_entries_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Attendance Review",
         "tags": [
           "attendance"
         ]
@@ -34753,6 +35817,68 @@
           }
         },
         "summary": "Revoke Role",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/roles/{role_id}/centres": {
+      "put": {
+        "description": "Set the centres where a user holds one role, in one transaction.\n\nNewly chosen centres get grants, held centres left out are revoked and the\nrest stay as they are. National and centre-owned custom roles only add.",
+        "operationId": "set_role_centres_api_v1_users__user_id__roles__role_id__centres_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleCentresSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleCentresResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Role Centres",
         "tags": [
           "users"
         ]

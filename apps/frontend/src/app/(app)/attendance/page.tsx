@@ -374,7 +374,7 @@ export default function AttendancePage() {
         }}
       />
 
-      <Can permission="attendance.write" centreId={centreId}>
+      <Can permission="attendance.manual" centreId={centreId}>
         <ManualAttendance centreId={centreId} />
       </Can>
 

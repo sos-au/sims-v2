@@ -56,6 +56,26 @@ def _resolve_photo_variant(db: SessionDep, file: File, variant: str) -> File:
     return derivative if derivative is not None else file
 
 
+def _qr_may_view_photo(
+    db: SessionDep, access: CurrentAccess, sevadar_id: str, home_centre: str
+) -> bool:
+    """QR check-in confirms identity by photo, at the home centre or a placement centre."""
+    now = utc_now()
+    rows = db.execute(
+        text(
+            "SELECT centre_id FROM sevadar_operational_placement "
+            "WHERE sevadar_id = :sid AND status = 'ACTIVE' "
+            "AND valid_from <= :now AND (valid_to IS NULL OR valid_to > :now)"
+        ),
+        {"sid": sevadar_id, "now": now},
+    ).all()
+    centres = [home_centre, *(centre_id for (centre_id,) in rows)]
+    return any(
+        access.can_access_centre(centre_id) and "attendance.qr" in access.permissions_for(centre_id)
+        for centre_id in centres
+    )
+
+
 @router.get("/{file_id}")
 def serve_file(
     *,
@@ -82,6 +102,7 @@ def serve_file(
     f = _resolve_photo_variant(db, requested, variant)
 
     owner_centre: str | None = None
+    owner_is_current_photo = False
     if f.entity_type == "sevadar":
         owner = db.execute(
             text(
@@ -96,6 +117,7 @@ def serve_file(
                 "source_file_id": f.source_file_id,
             },
         ).first()
+        owner_is_current_photo = owner is not None
         if owner is None:
             owner = db.execute(
                 text(
@@ -150,7 +172,14 @@ def serve_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     required_permission = "sevadar.read" if f.entity_type == "sevadar" else "sangat.read"
-    if required_permission not in access.permissions_for(owner_centre):
+    held = access.permissions_for(owner_centre)
+    qr_photo_only = (
+        required_permission not in held
+        and owner_is_current_photo
+        and f.variant in {"profile", "thumbnail"}
+        and _qr_may_view_photo(db, access, f.entity_id, owner_centre)
+    )
+    if required_permission not in held and not qr_photo_only:
         _record_file_access(
             db,
             actor_id=current_user.id,
@@ -164,7 +193,8 @@ def serve_file(
             detail=f"Requires permission: {required_permission}",
         )
     try:
-        assert_centre_access(access, owner_centre)
+        if not qr_photo_only:
+            assert_centre_access(access, owner_centre)
     except HTTPException:
         _record_file_access(
             db,
@@ -183,7 +213,7 @@ def serve_file(
             actor_id=current_user.id,
             file_id=file_id,
             action="file.read.failed",
-            centre_id=owner_centre,
+            centre_id=_audit_centre_id(access, owner_centre),
             reason="storage_error",
         )
         raise
@@ -193,7 +223,7 @@ def serve_file(
             actor_id=current_user.id,
             file_id=file_id,
             action="file.read",
-            centre_id=owner_centre,
+            centre_id=_audit_centre_id(access, owner_centre),
             reason="allowed",
         )
     except Exception:

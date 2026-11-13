@@ -272,7 +272,8 @@ _LIMITED_DATA_PERMISSIONS = (
     "sevadar.read",
     "sevadar.write",
     "attendance.read",
-    "attendance.write",
+    "attendance.qr",
+    "attendance.manual",
     "sangat_attendance.read",
     "sangat_attendance.write",
     "event.read",
@@ -282,7 +283,14 @@ _APPROVED_CUSTOM_PERMISSIONS = {
     "Data Entry": ("DATA_ENTRY", _LIMITED_DATA_PERMISSIONS),
     "Checkin": (
         "CHECKIN",
-        ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read"),
+        (
+            "centre.read",
+            "sevadar.read",
+            "attendance.read",
+            "attendance.qr",
+            "attendance.manual",
+            "event.read",
+        ),
     ),
     "Seva Desk": ("SEVA_DESK", _LIMITED_DATA_PERMISSIONS),
     "ViewOnly": (

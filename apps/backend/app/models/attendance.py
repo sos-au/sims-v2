@@ -12,7 +12,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import Index
+from sqlalchemy import Index, false
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime, utc_now
@@ -87,6 +87,10 @@ class SevadarAttendance(AuditBase, table=True):
         default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True
     )
     deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    # Saved more than the day limit after the business day; set at save or approval.
+    back_dated: bool = Field(
+        default=False, nullable=False, sa_column_kwargs={"server_default": false()}
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +119,7 @@ class AttendanceRecord(SQLModel):
     import_batch_id: Optional[str] = None
     logical_event_key: Optional[str] = None
     manual_reason: Optional[str] = None
+    back_dated: bool = False
 
 
 class AttendanceSummary(SQLModel):

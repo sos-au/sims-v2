@@ -170,7 +170,7 @@ def test_attendance_operator_can_read_raw_intake_fields(authz_client, session: S
     _assign(session, seed_actor, Role.NATIONAL_ADMIN, None)
     operator = _make_user(session, "intake-operator")
     record = _make_record(session, centre, seed_actor, "operator-revision")
-    _assign(session, operator, Role.COORDINATOR, centre.id)
+    _assign(session, operator, Role.CENTRE_ADMIN, centre.id)
     authz_client.set_user(operator)
 
     response = authz_client.get(f"{API}/records/{record.id}")

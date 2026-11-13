@@ -22,6 +22,7 @@ from app.models.attendance_reconciliation import (  # noqa: F401
     TemporaryCardOperation,
     TemporaryCardTransition,
 )
+from app.models.attendance_review import AttendanceReviewEntry  # noqa: F401
 from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401
