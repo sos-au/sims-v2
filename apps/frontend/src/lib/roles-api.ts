@@ -11,6 +11,8 @@ import type {
   RoleCreate,
   RoleUpdate,
   RoleAssignmentCreate,
+  RoleGrantBatchCreate,
+  RoleGrantBatchResult,
   RoleAssigneeRef,
   UserRoleAssignment,
   UserRoleAssignmentPage,
@@ -208,6 +210,28 @@ export function useAssignRole(userId: string) {
       return withTotpStepUp(async () => {
         const { data } = await api.post<UserRoleAssignment>(
           `/api/v1/users/${userId}/roles`,
+          body,
+        );
+        return data;
+      });
+    },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleAssigneesBase }),
+        qc.invalidateQueries({ queryKey: queryKeys.currentUser }),
+      ]),
+  });
+}
+
+export function useGrantRoles(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: RoleGrantBatchCreate) => {
+      return withTotpStepUp(async () => {
+        const { data } = await api.post<RoleGrantBatchResult>(
+          `/api/v1/users/${userId}/role-grants`,
           body,
         );
         return data;
