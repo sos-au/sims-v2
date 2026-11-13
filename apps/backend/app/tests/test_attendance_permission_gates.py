@@ -208,6 +208,23 @@ _SWEEP_ALLOWED = {
 }
 _SWEEP_REFUSED = {401, 403, 404, 405, 409, 422}
 
+# These validate input before their in-handler permission check and were checked by hand.
+GATED_IN_HANDLER = (
+    ("POST", f"{API}/sangat/bulk/export"),
+    ("POST", f"{API}/sevadars/bulk/export"),
+    ("POST", f"{API}/sevadars/bulk/profile-export"),
+    ("GET", f"{API}/sevadars/{{sevadar_id}}/profile/export"),
+    ("POST", f"{API}/seva-demand"),
+    ("GET", f"{API}/reports/certificates"),
+    ("GET", f"{API}/reports/certificates/export"),
+    ("POST", f"{API}/users/{{user_id}}/password"),
+    ("PATCH", f"{API}/users/{{user_id}}/status"),
+    ("POST", f"{API}/identifiers/resolve"),
+    ("POST", f"{API}/identifiers/search"),
+    ("GET", f"{API}/id-cards/history"),
+    ("GET", f"{API}/id-cards/{{card_id}}/qr-image"),
+)
+
 
 def _flatten_routes(routes, depth: int = 0) -> list:
     if depth > 8:
@@ -257,6 +274,8 @@ def test_qr_only_route_sweep(authz_client, session: Session):
         response.close()
         if 200 <= response.status_code < 400:
             offenders.append(f"{method} {path} -> {response.status_code}")
+        elif response.status_code in {404, 422} and (method, path) not in GATED_IN_HANDLER:
+            offenders.append(f"{method} {path} -> {response.status_code} (not pinned)")
         elif response.status_code not in _SWEEP_REFUSED:
             offenders.append(f"{method} {path} -> {response.status_code} (unexpected)")
     assert not offenders, "QR-only user reached: " + "; ".join(offenders)
