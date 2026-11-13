@@ -184,12 +184,14 @@ export function Sidebar({
 
   // Drop items unless every configured authorization dimension passes, then
   // drop now-empty sections. The backend independently enforces the same rule.
-  const visibleNav = (isQrOnly ? QR_NAV : NAV).map((grp) => ({
-    ...grp,
-    items: grp.items.filter(
-      (it) => (!it.perm || can(it.perm)) && (!it.role || hasRole(it.role)),
-    ),
-  })).filter((grp) => grp.items.length > 0);
+  const visibleNav = (isQrOnly ? QR_NAV : NAV)
+    .map((grp) => ({
+      ...grp,
+      items: grp.items.filter(
+        (it) => (!it.perm || can(it.perm)) && (!it.role || hasRole(it.role)),
+      ),
+    }))
+    .filter((grp) => grp.items.length > 0);
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";

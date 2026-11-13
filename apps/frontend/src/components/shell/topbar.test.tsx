@@ -135,7 +135,10 @@ describe("Topbar search", () => {
 });
 
 describe("Topbar QR-only", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    qrOnly = false;
+    cleanup();
+  });
 
   it("hides centre switcher, search, bell and settings", () => {
     qrOnly = true;
@@ -145,6 +148,5 @@ describe("Topbar QR-only", () => {
     expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open menu" })).toBeVisible();
-    qrOnly = false;
   });
 });

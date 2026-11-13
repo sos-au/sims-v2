@@ -214,274 +214,279 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
       </button>
       {/* centre switcher */}
       {!isQrOnly && (
-      <div ref={switcherRef} style={{ position: "relative" }}>
-        <button
-          className="centre-switch"
-          type="button"
-          aria-expanded={open}
-          aria-haspopup="menu"
-          onClick={() => setOpen((o) => !o)}
-        >
-          <span className="centre-dot" />
-          <span className="city">
-            <span>{centreLabel}</span>
-          </span>
-          <Icon name="chevDown" />
-        </button>
-        {open && (
-          <>
-            <div
-              aria-hidden="true"
-              style={{ position: "fixed", inset: 0, zIndex: 40 }}
-              onClick={() => setOpen(false)}
-            />
-            <div
-              className="fade-in card"
-              role="menu"
-              style={{
-                position: "absolute",
-                top: 48,
-                left: 0,
-                width: 300,
-                zIndex: 50,
-                boxShadow: "var(--shadow-lg)",
-                padding: 7,
-                maxHeight: "70vh",
-                overflowY: "auto",
-              }}
-            >
+        <div ref={switcherRef} style={{ position: "relative" }}>
+          <button
+            className="centre-switch"
+            type="button"
+            aria-expanded={open}
+            aria-haspopup="menu"
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span className="centre-dot" />
+            <span className="city">
+              <span>{centreLabel}</span>
+            </span>
+            <Icon name="chevDown" />
+          </button>
+          {open && (
+            <>
               <div
-                className="nav-label"
-                style={{ color: "var(--ink-mute)", padding: "6px 10px 4px" }}
-              >
-                Switch centre
-              </div>
-              <button
-                className="row"
-                type="button"
-                role="menuitem"
+                aria-hidden="true"
+                style={{ position: "fixed", inset: 0, zIndex: 40 }}
+                onClick={() => setOpen(false)}
+              />
+              <div
+                className="fade-in card"
+                role="menu"
                 style={{
-                  width: "100%",
-                  gap: 11,
-                  padding: "9px 10px",
-                  borderRadius: 9,
-                  border: "none",
-                  background: isAllCentres
-                    ? "var(--indigo-tint2)"
-                    : "transparent",
-                  textAlign: "left",
-                  cursor: "pointer",
-                }}
-                onClick={() => {
-                  setAllCentres();
-                  setOpen(false);
+                  position: "absolute",
+                  top: 48,
+                  left: 0,
+                  width: 300,
+                  zIndex: 50,
+                  boxShadow: "var(--shadow-lg)",
+                  padding: 7,
+                  maxHeight: "70vh",
+                  overflowY: "auto",
                 }}
               >
-                <span
+                <div
+                  className="nav-label"
+                  style={{ color: "var(--ink-mute)", padding: "6px 10px 4px" }}
+                >
+                  Switch centre
+                </div>
+                <button
+                  className="row"
+                  type="button"
+                  role="menuitem"
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
+                    width: "100%",
+                    gap: 11,
+                    padding: "9px 10px",
+                    borderRadius: 9,
+                    border: "none",
                     background: isAllCentres
-                      ? "var(--indigo)"
-                      : "var(--paper-2)",
-                    color: isAllCentres ? "white" : "var(--ink-soft)",
-                    display: "grid",
-                    placeItems: "center",
-                    fontWeight: 800,
-                    fontSize: 13,
+                      ? "var(--indigo-tint2)"
+                      : "transparent",
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => {
+                    setAllCentres();
+                    setOpen(false);
                   }}
                 >
-                  *
-                </span>
-                <span className="grow" style={{ flex: 1, minWidth: 0 }}>
                   <span
                     style={{
-                      display: "block",
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      color: "var(--ink)",
+                      width: 32,
+                      height: 32,
+                      borderRadius: 8,
+                      background: isAllCentres
+                        ? "var(--indigo)"
+                        : "var(--paper-2)",
+                      color: isAllCentres ? "white" : "var(--ink-soft)",
+                      display: "grid",
+                      placeItems: "center",
+                      fontWeight: 800,
+                      fontSize: 13,
                     }}
                   >
-                    All
+                    *
                   </span>
-                  <span
-                    style={{
-                      display: "block",
-                      fontSize: 12,
-                      color: "var(--ink-mute)",
-                    }}
-                  >
-                    Data from every centre you can access
-                  </span>
-                </span>
-                {isAllCentres && (
-                  <span style={{ color: "var(--indigo)" }}>
-                    <Icon name="check" style={{ width: 17, height: 17 }} />
-                  </span>
-                )}
-              </button>
-              {centres.map((c) => {
-                const selected = !isAllCentres && centre?.id === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    className="row"
-                    type="button"
-                    role="menuitem"
-                    style={{
-                      width: "100%",
-                      gap: 11,
-                      padding: "9px 10px",
-                      borderRadius: 9,
-                      border: "none",
-                      background: selected
-                        ? "var(--indigo-tint2)"
-                        : "transparent",
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
-                    onClick={() => {
-                      setCentre(c);
-                      setOpen(false);
-                    }}
-                  >
+                  <span className="grow" style={{ flex: 1, minWidth: 0 }}>
                     <span
                       style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        background: selected
-                          ? "var(--indigo)"
-                          : "var(--paper-2)",
-                        color: selected ? "white" : "var(--ink-soft)",
-                        display: "grid",
-                        placeItems: "center",
-                        fontWeight: 800,
-                        fontSize: 13,
+                        display: "block",
+                        fontWeight: 700,
+                        fontSize: 13.5,
+                        color: "var(--ink)",
                       }}
                     >
-                      {c.name[0]}
+                      All
                     </span>
-                    <span className="grow" style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 12,
+                        color: "var(--ink-mute)",
+                      }}
+                    >
+                      Data from every centre you can access
+                    </span>
+                  </span>
+                  {isAllCentres && (
+                    <span style={{ color: "var(--indigo)" }}>
+                      <Icon name="check" style={{ width: 17, height: 17 }} />
+                    </span>
+                  )}
+                </button>
+                {centres.map((c) => {
+                  const selected = !isAllCentres && centre?.id === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      className="row"
+                      type="button"
+                      role="menuitem"
+                      style={{
+                        width: "100%",
+                        gap: 11,
+                        padding: "9px 10px",
+                        borderRadius: 9,
+                        border: "none",
+                        background: selected
+                          ? "var(--indigo-tint2)"
+                          : "transparent",
+                        textAlign: "left",
+                        cursor: "pointer",
+                      }}
+                      onClick={() => {
+                        setCentre(c);
+                        setOpen(false);
+                      }}
+                    >
                       <span
                         style={{
-                          display: "block",
-                          fontWeight: 700,
-                          fontSize: 13.5,
-                          color: "var(--ink)",
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          background: selected
+                            ? "var(--indigo)"
+                            : "var(--paper-2)",
+                          color: selected ? "white" : "var(--ink-soft)",
+                          display: "grid",
+                          placeItems: "center",
+                          fontWeight: 800,
+                          fontSize: 13,
                         }}
                       >
-                        {c.name}
+                        {c.name[0]}
                       </span>
-                    </span>
-                    {selected && (
-                      <span style={{ color: "var(--indigo)" }}>
-                        <Icon name="check" style={{ width: 17, height: 17 }} />
+                      <span className="grow" style={{ flex: 1, minWidth: 0 }}>
+                        <span
+                          style={{
+                            display: "block",
+                            fontWeight: 700,
+                            fontSize: 13.5,
+                            color: "var(--ink)",
+                          }}
+                        >
+                          {c.name}
+                        </span>
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </div>
+                      {selected && (
+                        <span style={{ color: "var(--indigo)" }}>
+                          <Icon
+                            name="check"
+                            style={{ width: 17, height: 17 }}
+                          />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       {!isQrOnly && (
-      <div ref={searchRef} className="topbar-search">
-        <div className="searchbar">
-          <Icon name="search" />
-          <input
-            ref={searchInputRef}
-            value={search}
-            role="combobox"
-            aria-label="Search centre records"
-            aria-autocomplete="list"
-            maxLength={100}
-            aria-expanded={showSearchResults}
-            aria-controls={
-              showSearchResults ? "topbar-search-results" : undefined
-            }
-            aria-activedescendant={
-              showSearchResults && searchResults[selectedSearchIndex]
-                ? `topbar-search-result-${selectedSearchIndex}`
-                : undefined
-            }
-            placeholder={searchPlaceholder}
-            disabled={isAllCentres}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setHighlightedIndex(0);
-            }}
-            onFocus={() => {
-              setSearchOpen(true);
-              setHighlightedIndex(0);
-            }}
-            onKeyDown={handleSearchKeyDown}
-          />
-          <span className="kbd" aria-hidden="true">
-            {shortcutLabel}
-          </span>
-        </div>
-        {showSearchResults && (
-          <div
-            id="topbar-search-results"
-            className="topbar-search-results"
-            role="listbox"
-            aria-label="Search results"
-          >
-            {isSearchLoading && (
-              <div className="topbar-search-status">Searching…</div>
-            )}
-            {!isSearchLoading &&
-              searchResults.length > 0 &&
-              searchResults.map((item, index) => (
-                <button
-                  id={`topbar-search-result-${index}`}
-                  key={`${item.entity_type}-${item.entity_uuid}`}
-                  className="topbar-search-result"
-                  type="button"
-                  role="option"
-                  aria-selected={selectedSearchIndex === index}
-                  data-highlighted={selectedSearchIndex === index}
-                  onMouseEnter={() => setHighlightedIndex(index)}
-                  onClick={() => selectSearchResult(item)}
-                >
-                  <span className="topbar-search-result-icon">
-                    <Icon
-                      name={item.entity_type === "sevadar" ? "user" : "sangat"}
-                    />
-                  </span>
-                  <span className="topbar-search-result-copy">
-                    <strong>{item.display_name}</strong>
-                    <span>
-                      {resultTypeLabel(item.entity_type)}
-                      {item.human_ref
-                        ? ` · ${item.human_ref}`
-                        : item.matched_identifier
-                          ? ` · ${item.matched_identifier}`
-                          : ""}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            {!isSearchLoading && searchResults.length === 0 && (
-              <div className="topbar-search-status">
-                {isSearchError
-                  ? "Search unavailable. Try again."
-                  : "No matching people or references."}
-              </div>
-            )}
-            {!isSearchLoading && searchResults.length > 0 && truncated && (
-              <div className="topbar-search-status">
-                Refine search for more matches.
-              </div>
-            )}
+        <div ref={searchRef} className="topbar-search">
+          <div className="searchbar">
+            <Icon name="search" />
+            <input
+              ref={searchInputRef}
+              value={search}
+              role="combobox"
+              aria-label="Search centre records"
+              aria-autocomplete="list"
+              maxLength={100}
+              aria-expanded={showSearchResults}
+              aria-controls={
+                showSearchResults ? "topbar-search-results" : undefined
+              }
+              aria-activedescendant={
+                showSearchResults && searchResults[selectedSearchIndex]
+                  ? `topbar-search-result-${selectedSearchIndex}`
+                  : undefined
+              }
+              placeholder={searchPlaceholder}
+              disabled={isAllCentres}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setHighlightedIndex(0);
+              }}
+              onFocus={() => {
+                setSearchOpen(true);
+                setHighlightedIndex(0);
+              }}
+              onKeyDown={handleSearchKeyDown}
+            />
+            <span className="kbd" aria-hidden="true">
+              {shortcutLabel}
+            </span>
           </div>
-        )}
-      </div>
+          {showSearchResults && (
+            <div
+              id="topbar-search-results"
+              className="topbar-search-results"
+              role="listbox"
+              aria-label="Search results"
+            >
+              {isSearchLoading && (
+                <div className="topbar-search-status">Searching…</div>
+              )}
+              {!isSearchLoading &&
+                searchResults.length > 0 &&
+                searchResults.map((item, index) => (
+                  <button
+                    id={`topbar-search-result-${index}`}
+                    key={`${item.entity_type}-${item.entity_uuid}`}
+                    className="topbar-search-result"
+                    type="button"
+                    role="option"
+                    aria-selected={selectedSearchIndex === index}
+                    data-highlighted={selectedSearchIndex === index}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onClick={() => selectSearchResult(item)}
+                  >
+                    <span className="topbar-search-result-icon">
+                      <Icon
+                        name={
+                          item.entity_type === "sevadar" ? "user" : "sangat"
+                        }
+                      />
+                    </span>
+                    <span className="topbar-search-result-copy">
+                      <strong>{item.display_name}</strong>
+                      <span>
+                        {resultTypeLabel(item.entity_type)}
+                        {item.human_ref
+                          ? ` · ${item.human_ref}`
+                          : item.matched_identifier
+                            ? ` · ${item.matched_identifier}`
+                            : ""}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              {!isSearchLoading && searchResults.length === 0 && (
+                <div className="topbar-search-status">
+                  {isSearchError
+                    ? "Search unavailable. Try again."
+                    : "No matching people or references."}
+                </div>
+              )}
+              {!isSearchLoading && searchResults.length > 0 && truncated && (
+                <div className="topbar-search-status">
+                  Refine search for more matches.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
       <div style={{ flex: 1 }} />
       {!isQrOnly && (

@@ -8,9 +8,9 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 describe("attendance permission gates", () => {
   it("gates manual attendance on attendance.manual", () => {
-    expect(read("attendance/page.tsx")).toContain(
-      '<Can permission="attendance.manual"',
-    );
+    const src = read("attendance/page.tsx");
+    expect(src).not.toContain(retired);
+    expect(src).toContain('<Can permission="attendance.manual"');
   });
 
   it("gates intake actions on attendance.import", () => {

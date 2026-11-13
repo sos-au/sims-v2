@@ -121,7 +121,8 @@ export function useCurrentUser() {
       "",
     /** True when the only permission held is attendance.qr (QR check-in role). */
     isQrOnly:
-      !!me && me.permissions.length > 0 &&
+      !!me &&
+      me.permissions.length > 0 &&
       me.permissions.every((p) => p === "attendance.qr"),
     /** True when the user has no effective permissions (pending role assignment). */
     hasNoAccess: !!me && me.permissions.length === 0,

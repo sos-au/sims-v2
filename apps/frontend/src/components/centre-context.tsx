@@ -53,7 +53,7 @@ function readInitialSelection(): string | null {
 }
 
 export function CentreProvider({ children }: { children: React.ReactNode }) {
-  const { user, isQrOnly } = useCurrentUser();
+  const { user, isQrOnly, isError: userError } = useCurrentUser();
   // Set during render so every child formats in the database centre zone on its first paint.
   setDisplayTimeZone(user?.database_centre_timezone);
   const {
@@ -65,7 +65,7 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     queryKey: queryKeys.centres,
     queryFn: fetchCentres,
     staleTime: CACHE_POLICY.reference,
-    enabled: !isQrOnly,
+    enabled: !!user && !userError && !isQrOnly,
   });
   const [selectedCentreId, setSelectedCentreId] = React.useState<string | null>(
     readInitialSelection,
