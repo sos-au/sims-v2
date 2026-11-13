@@ -12,17 +12,20 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
+from fastapi import HTTPException
+from sqlalchemy import func, text
 from sqlmodel import Session, select
 
 from app.core.time import centre_timezone, utc_now
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.attendance_review import AttendanceReviewEntry, ReviewRoute, ReviewStatus
 from app.models.system_setting import SystemSetting
+from app.models.user import User
 from app.services import audit_service
-from app.services.attendance_write import ManualAttendanceValues
+from app.services.attendance_write import ManualAttendanceValues, insert_manual_attendance
 from app.services.auth import EffectiveAccess
 from app.services.card_messages import refusal
+from app.services.display_time import display_date
 
 MAX_DAYS_BACK_KEY = "attendance.manual.max_days_back"
 MAX_ENTRIES_PER_DAY_KEY = "attendance.manual.max_entries_per_day"
@@ -306,3 +309,299 @@ def record_direct_backdated(
         reason=reason,
     )
     return entry
+
+
+def _decision_error(status_code: int, action: str, reason: str, fix: str) -> HTTPException:
+    return HTTPException(status_code=status_code, detail=refusal(action, reason, fix))
+
+
+def _person_name(db: Session, user_id: str | None) -> str:
+    user = db.get(User, user_id) if user_id else None
+    if user is None:
+        return "another approver"
+    name = f"{user.first_name or ''} {user.last_name or ''}".strip()
+    return name or user.username
+
+
+def _already_decided(db: Session, entry: AttendanceReviewEntry, verb: str) -> HTTPException:
+    decided = ReviewStatus(entry.status).value.lower()
+    when = entry.decided_at or entry.requested_at
+    day = display_date(when.astimezone(centre_timezone(db, entry.centre_id)).date())
+    return _decision_error(
+        409,
+        verb,
+        f"this entry was already {decided} by {_person_name(db, entry.decided_by)} on {day}",
+        "Refresh the list to see entries still waiting.",
+    )
+
+
+def _load_pending_for_decision(
+    db: Session,
+    *,
+    entry_id: str,
+    expected_row_version: int,
+    actor_id: str,
+    access: EffectiveAccess,
+    verb: str,
+) -> AttendanceReviewEntry:
+    """Lock the entry and check who may decide it and that it is still waiting."""
+    # SQLite has one writer: this no-op write makes a second decider wait, then see the result.
+    db.execute(
+        text("UPDATE attendance_review_entry SET updated_at = updated_at WHERE id = :id"),
+        {"id": entry_id},
+    )
+    entry = db.exec(
+        select(AttendanceReviewEntry)
+        .where(AttendanceReviewEntry.id == entry_id)
+        .execution_options(populate_existing=True)
+    ).first()
+    if entry is None or entry.route != ReviewRoute.QUEUED.value:
+        raise HTTPException(status_code=404, detail="Review entry not found")
+    if APPROVE_PERMISSION not in access.permissions_for(entry.centre_id):
+        raise _decision_error(
+            403,
+            verb,
+            "you cannot approve attendance at this centre",
+            "Ask an approver at this centre to decide it.",
+        )
+    if entry.requested_by == actor_id:
+        raise _decision_error(
+            403,
+            "Decide this entry",
+            "you sent it yourself",
+            "Ask another approver to decide it.",
+        )
+    if entry.status != ReviewStatus.PENDING.value:
+        raise _already_decided(db, entry, verb)
+    if entry.row_version != expected_row_version:
+        raise _decision_error(
+            409,
+            verb,
+            "this entry changed after you opened the list",
+            "Refresh the list, then decide it again.",
+        )
+    return entry
+
+
+def _mark_decided(
+    entry: AttendanceReviewEntry, *, status: ReviewStatus, actor_id: str, note: str | None
+) -> None:
+    entry.status = status.value
+    entry.decided_by = actor_id
+    entry.decided_at = utc_now()
+    entry.decision_note = note
+    entry.updated_by = actor_id
+    entry.row_version += 1
+
+
+def _entry_values(entry: AttendanceReviewEntry) -> ManualAttendanceValues:
+    return ManualAttendanceValues(
+        start_time=entry.start_time,
+        end_time=entry.end_time,
+        event_time=entry.event_time,
+        event_end_time=entry.event_end_time,
+        business_day=entry.business_day,
+        scheduled_time=entry.scheduled_time,
+        seva_area_id=entry.seva_area_id,
+    )
+
+
+def _failed_check_reason(exc: HTTPException) -> str:
+    detail = exc.detail
+    if isinstance(detail, dict):
+        gates = detail.get("gates") or []
+        text_parts = [str(gate.get("detail", "")) for gate in gates if isinstance(gate, dict)]
+        detail = "; ".join(part for part in text_parts if part) or str(detail.get("message", ""))
+    return f"the sevadar can no longer be checked in ({str(detail).rstrip('. ')})"
+
+
+def _write_approved_row(
+    db: Session, entry: AttendanceReviewEntry, *, actor_id: str
+) -> SevadarAttendance:
+    try:
+        with db.begin_nested():
+            row = insert_manual_attendance(
+                db,
+                centre_id=entry.centre_id,
+                sevadar_id=entry.sevadar_id,
+                values=_entry_values(entry),
+                created_by=entry.requested_by,
+                actor_id=actor_id,
+                manual_reason=entry.reason,
+                back_dated=entry.back_dated,
+            )
+            return row
+    except HTTPException as exc:
+        if exc.status_code < 400 or exc.status_code == 404:
+            raise
+        raise _decision_error(
+            409,
+            "Approve",
+            _failed_check_reason(exc),
+            "Reject this entry, or fix the sevadar's record and approve it again.",
+        ) from exc
+
+
+def approve_entry(
+    db: Session,
+    *,
+    entry_id: str,
+    expected_row_version: int,
+    actor_id: str,
+    access: EffectiveAccess,
+) -> AttendanceReviewEntry:
+    """Write the row for a waiting entry as its submitter. Does not commit.
+
+    A failed check leaves the entry waiting and writes nothing.
+    """
+    entry = _load_pending_for_decision(
+        db,
+        entry_id=entry_id,
+        expected_row_version=expected_row_version,
+        actor_id=actor_id,
+        access=access,
+        verb="Approve",
+    )
+    row = _write_approved_row(db, entry, actor_id=actor_id)
+    _mark_decided(entry, status=ReviewStatus.APPROVED, actor_id=actor_id, note=None)
+    entry.attendance_id = row.id
+    db.add(entry)
+    db.flush()
+    _audit_decision(db, entry, action="attendance.review.approve", actor_id=actor_id, reason=None)
+    return entry
+
+
+def reject_entry(
+    db: Session,
+    *,
+    entry_id: str,
+    expected_row_version: int,
+    actor_id: str,
+    access: EffectiveAccess,
+    note: str,
+) -> AttendanceReviewEntry:
+    """Close a waiting entry with the approver's note. Writes no attendance row. Does not commit."""
+    entry = _load_pending_for_decision(
+        db,
+        entry_id=entry_id,
+        expected_row_version=expected_row_version,
+        actor_id=actor_id,
+        access=access,
+        verb="Reject",
+    )
+    _mark_decided(entry, status=ReviewStatus.REJECTED, actor_id=actor_id, note=note)
+    db.add(entry)
+    db.flush()
+    _audit_decision(db, entry, action="attendance.review.reject", actor_id=actor_id, reason=note)
+    return entry
+
+
+def _audit_decision(
+    db: Session, entry: AttendanceReviewEntry, *, action: str, actor_id: str, reason: str | None
+) -> None:
+    audit_service.record_registered(
+        db,
+        action=action,
+        entity_type="attendance_review_entry",
+        entity_id=entry.id,
+        actor_id=actor_id,
+        centre_id=entry.centre_id,
+        field="status",
+        old_value=ReviewStatus.PENDING.value,
+        new_value=entry.status,
+        reason=reason,
+    )
+
+
+def bulk_approve(
+    db: Session,
+    *,
+    items: list[tuple[str, int]],
+    actor_id: str,
+    access: EffectiveAccess,
+) -> list[tuple[str, str | None]]:
+    """Approve each entry on its own savepoint. Returns (id, error message or None). No commit."""
+    results: list[tuple[str, str | None]] = []
+    for entry_id, version in items:
+        try:
+            with db.begin_nested():
+                approve_entry(
+                    db,
+                    entry_id=entry_id,
+                    expected_row_version=version,
+                    actor_id=actor_id,
+                    access=access,
+                )
+            results.append((entry_id, None))
+        except HTTPException as exc:
+            results.append((entry_id, _error_message(exc)))
+    return results
+
+
+def _error_message(exc: HTTPException) -> str:
+    if isinstance(exc.detail, str):
+        return exc.detail
+    return refusal("Approve", "the entry could not be checked", "Refresh the list, then try again.")
+
+
+def duplicate_flags(db: Session, entries: list[AttendanceReviewEntry]) -> dict[str, bool]:
+    """Entry id to whether another waiting entry or a live record has the same person and day."""
+    if not entries:
+        return {}
+    sevadar_ids = {entry.sevadar_id for entry in entries}
+    pending = db.exec(
+        select(AttendanceReviewEntry).where(
+            AttendanceReviewEntry.status == ReviewStatus.PENDING.value,
+            AttendanceReviewEntry.sevadar_id.in_(sevadar_ids),  # type: ignore[attr-defined]
+        )
+    ).all()
+    recorded = {
+        (sevadar_id, day)
+        for sevadar_id, day in db.exec(
+            select(SevadarAttendance.sevadar_id, SevadarAttendance.business_day).where(
+                SevadarAttendance.deleted_at.is_(None),  # type: ignore[union-attr]
+                SevadarAttendance.sevadar_id.in_(sevadar_ids),  # type: ignore[attr-defined]
+            )
+        ).all()
+    }
+    flags: dict[str, bool] = {}
+    for entry in entries:
+        key = (entry.sevadar_id, entry.business_day)
+        others = [
+            row
+            for row in pending
+            if (row.sevadar_id, row.business_day) == key and row.id != entry.id
+        ]
+        flags[entry.id] = bool(others) or key in recorded
+    return flags
+
+
+def waiting_filter(centre_ids: list[str] | None):
+    clauses = [
+        AttendanceReviewEntry.status == ReviewStatus.PENDING.value,
+        AttendanceReviewEntry.route == ReviewRoute.QUEUED.value,
+    ]
+    if centre_ids is not None:
+        clauses.append(AttendanceReviewEntry.centre_id.in_(centre_ids))  # type: ignore[attr-defined]
+    return clauses
+
+
+def list_entries(
+    db: Session, *, clauses: list, newest_first: bool, limit: int, offset: int
+) -> tuple[list[AttendanceReviewEntry], int]:
+    total = int(
+        db.exec(select(func.count()).select_from(AttendanceReviewEntry).where(*clauses)).one()
+    )
+    order = (
+        AttendanceReviewEntry.requested_at.desc()  # type: ignore[attr-defined]
+        if newest_first
+        else AttendanceReviewEntry.requested_at.asc()  # type: ignore[attr-defined]
+    )
+    rows = db.exec(
+        select(AttendanceReviewEntry)
+        .where(*clauses)
+        .order_by(order, AttendanceReviewEntry.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(rows), total

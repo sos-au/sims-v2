@@ -1197,6 +1197,113 @@
         "title": "AttendanceRecord",
         "type": "object"
       },
+      "AttendanceReviewApprove": {
+        "properties": {
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_version"
+        ],
+        "title": "AttendanceReviewApprove",
+        "type": "object"
+      },
+      "AttendanceReviewBulkApprove": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReviewBulkItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AttendanceReviewBulkApprove",
+        "type": "object"
+      },
+      "AttendanceReviewBulkItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "row_version"
+        ],
+        "title": "AttendanceReviewBulkItem",
+        "type": "object"
+      },
+      "AttendanceReviewBulkResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReviewBulkResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "AttendanceReviewBulkResponse",
+        "type": "object"
+      },
+      "AttendanceReviewBulkResult": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ok"
+        ],
+        "title": "AttendanceReviewBulkResult",
+        "type": "object"
+      },
+      "AttendanceReviewCount": {
+        "properties": {
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting"
+        ],
+        "title": "AttendanceReviewCount",
+        "type": "object"
+      },
       "AttendanceReviewCreate": {
         "description": "A manual entry sent for approval, with the reason the approver reads.",
         "properties": {
@@ -1397,6 +1504,11 @@
             "title": "Over Daily Cap",
             "type": "boolean"
           },
+          "possible_duplicate": {
+            "default": false,
+            "title": "Possible Duplicate",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
@@ -1480,6 +1592,69 @@
           "row_version"
         ],
         "title": "AttendanceReviewEntryRead",
+        "type": "object"
+      },
+      "AttendanceReviewPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AttendanceReviewPage",
+        "type": "object"
+      },
+      "AttendanceReviewReject": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Note",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_version",
+          "note"
+        ],
+        "title": "AttendanceReviewReject",
+        "type": "object"
+      },
+      "AttendanceReviewSettingsBody": {
+        "properties": {
+          "max_days_back": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Max Days Back",
+            "type": "integer"
+          },
+          "max_entries_per_day": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Max Entries Per Day",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_days_back",
+          "max_entries_per_day"
+        ],
+        "title": "AttendanceReviewSettingsBody",
         "type": "object"
       },
       "AttendanceSource": {
@@ -21007,6 +21182,319 @@
           }
         },
         "summary": "Export Attendance Register Csv",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries": {
+      "get": {
+        "operationId": "list_review_entries_api_v1_attendance_review_entries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "waiting",
+              "enum": [
+                "waiting",
+                "mine"
+              ],
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Review Entries",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/approve": {
+      "post": {
+        "operationId": "approve_many_api_v1_attendance_review_entries_approve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewBulkApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewBulkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Many",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/count": {
+      "get": {
+        "operationId": "count_waiting_api_v1_attendance_review_entries_count_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewCount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Count Waiting",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/{entry_id}/approve": {
+      "post": {
+        "operationId": "approve_review_entry_api_v1_attendance_review_entries__entry_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Review Entry",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-entries/{entry_id}/reject": {
+      "post": {
+        "operationId": "reject_review_entry_api_v1_attendance_review_entries__entry_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewReject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Review Entry",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/review-settings": {
+      "get": {
+        "operationId": "get_review_settings_api_v1_attendance_review_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Review Settings",
+        "tags": [
+          "attendance"
+        ]
+      },
+      "put": {
+        "operationId": "put_review_settings_api_v1_attendance_review_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Review Settings",
         "tags": [
           "attendance"
         ]

@@ -1049,6 +1049,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Send a manual attendance entry for approval",
         ),
         _action(
+            "attendance.review.approve",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Approve a queued manual attendance entry and write the record",
+        ),
+        _action(
+            "attendance.review.reject",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Reject a queued manual attendance entry",
+        ),
+        _action(
             "attendance.backdated.record_direct",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Approver saves own back-dated manual attendance",
@@ -1934,6 +1944,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.attendance_review:submit_review_entry",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:approve_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.approve",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:reject_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.reject",),
     ),
     CoverageEntry(
         site="app.services.attendance_review:record_direct_backdated",

@@ -313,6 +313,8 @@ ACTION_LABELS: dict[str, str] = {
     "attendance.void": "Attendance cancelled",
     "attendance.correct": "Attendance corrected",
     "attendance.review.submit": "Attendance sent for approval",
+    "attendance.review.approve": "Attendance approved",
+    "attendance.review.reject": "Attendance rejected",
     "attendance.backdated.record_direct": "Back-dated attendance saved by an approver",
     "attendance.review_settings.update": "Attendance approval limits changed",
     "sangat_attendance.create": "Sangat attendance recorded",

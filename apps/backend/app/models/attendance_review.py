@@ -20,6 +20,7 @@ from app.models.base import AuditBase
 
 REVIEW_REASON_MIN_LENGTH = 5
 REVIEW_REASON_MAX_LENGTH = 500
+BULK_APPROVE_MAX = 50
 
 
 class ReviewRoute(str, Enum):
@@ -125,3 +126,54 @@ class AttendanceReviewEntryRead(SQLModel):
     decision_note: Optional[str] = None
     attendance_id: Optional[str] = None
     row_version: int
+    possible_duplicate: bool = False
+
+
+class AttendanceReviewPage(SQLModel):
+    items: list[AttendanceReviewEntryRead]
+    total: int
+
+
+class AttendanceReviewCount(SQLModel):
+    waiting: int
+
+
+class AttendanceReviewApprove(SQLModel):
+    row_version: int
+
+
+class AttendanceReviewReject(SQLModel):
+    row_version: int
+    note: str = Field(min_length=REVIEW_REASON_MIN_LENGTH, max_length=REVIEW_REASON_MAX_LENGTH)
+
+    @field_validator("note")
+    @classmethod
+    def _strip_note(cls, value: str) -> str:
+        stripped = value.strip()
+        if len(stripped) < REVIEW_REASON_MIN_LENGTH:
+            raise ValueError(f"Note must have at least {REVIEW_REASON_MIN_LENGTH} characters")
+        return stripped
+
+
+class AttendanceReviewBulkItem(SQLModel):
+    id: str
+    row_version: int
+
+
+class AttendanceReviewBulkApprove(SQLModel):
+    items: list[AttendanceReviewBulkItem] = Field(min_length=1, max_length=BULK_APPROVE_MAX)
+
+
+class AttendanceReviewBulkResult(SQLModel):
+    id: str
+    ok: bool
+    message: Optional[str] = None
+
+
+class AttendanceReviewBulkResponse(SQLModel):
+    results: list[AttendanceReviewBulkResult]
+
+
+class AttendanceReviewSettingsBody(SQLModel):
+    max_days_back: int = Field(ge=0, le=100)
+    max_entries_per_day: int = Field(ge=0, le=100)
