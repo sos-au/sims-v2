@@ -116,9 +116,9 @@ def _insert_role(connection, name: str, codes: list[str]) -> None:
         )
 
 
-def _ensure_old_state(connection) -> None:
-    # A database fresh from the current catalogue has no write permission, and
-    # has already run the 0144 seed through earlier revisions, so rebuild the old shape.
+def _rewind_to_deployed_0143(connection) -> None:
+    # Migration 0007 seeds from the live catalogue, so a fresh 0143 database already
+    # holds the 0144 end state. Rewind it to what a deployed 0143 database holds.
     connection.execute(
         text(
             "INSERT OR IGNORE INTO permission (id, code, module, description, created_at, "
@@ -187,7 +187,7 @@ def upgraded(tmp_path: Path):
                 "CURRENT_TIMESTAMP)"
             )
         )
-        _ensure_old_state(connection)
+        _rewind_to_deployed_0143(connection)
         _insert_role(connection, "Admin2", ["attendance.write", "attendance.delete"])
         _insert_role(connection, "Writer", ["attendance.write", "sevadar.read"])
         _insert_role(connection, "Reader", ["attendance.read"])
@@ -238,6 +238,22 @@ def test_migration_does_not_restore_other_missing_grants(upgraded) -> None:
 
 
 @pytest.mark.migration
+def test_migration_system_role_without_write_gets_no_new_codes(upgraded) -> None:
+    db_url, engine = upgraded
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM role_permission WHERE permission_id = :p AND role_id = "
+                "(SELECT id FROM role WHERE name = 'COORDINATOR')"
+            ),
+            {"p": permission_id("attendance.write")},
+        )
+    _alembic(db_url, "upgrade", AFTER)
+    with engine.connect() as connection:
+        assert not _codes(connection, "COORDINATOR") & NEW_CODES
+
+
+@pytest.mark.migration
 def test_migration_viewer_and_qr_role(upgraded) -> None:
     db_url, engine = upgraded
     _alembic(db_url, "upgrade", AFTER)
@@ -258,9 +274,13 @@ def test_migration_viewer_and_qr_role(upgraded) -> None:
 def test_downgrade_restores_write(upgraded) -> None:
     db_url, engine = upgraded
     _alembic(db_url, "upgrade", AFTER)
+    with engine.connect() as connection:
+        versions = {n: _version(connection, n) for n in ("Writer", "Reader")}
     _alembic(db_url, "downgrade", BEFORE)
     with engine.connect() as connection:
         codes = set(connection.execute(text("SELECT code FROM permission")).scalars())
+        assert _version(connection, "Writer") == versions["Writer"] + 1
+        assert _version(connection, "Reader") == versions["Reader"]
         assert "attendance.write" in codes and not NEW_CODES & codes
         description = connection.execute(
             text("SELECT description FROM permission WHERE code = 'attendance.write'")

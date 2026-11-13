@@ -11,23 +11,35 @@ Revises: 0143_canonical_card_id
 
 from __future__ import annotations
 
+import uuid
+
 import sqlalchemy as sa
 from alembic import op
 
 from app.core.time import utc_now
-from app.models.role_enum import ROLE_META, Role, permission_id, role_id
-from app.services.auth import seed_permissions
+from app.models.role_enum import permission_id
 
 revision = "0144_attendance_permission_split"
 down_revision = "0143_canonical_card_id"
 branch_labels = None
 depends_on = None
 
+QR_ROLE = "QR_CHECKIN"
+QR_ROLE_LABEL = "QR check-in"
+QR_ROLE_DESCRIPTION = "Check sevadars in and out by scanning their QR code. No other access."
 OLD_CODE = "attendance.write"
 OLD_DESCRIPTION = "Record and edit sevadar attendance"
 BASE_CODES = ["attendance.qr", "attendance.manual"]
 ADMIN_CODES = ["attendance.import", "attendance.edit", "attendance.approve"]
 NEW_CODES = [*BASE_CODES, *ADMIN_CODES]
+# Frozen here so this revision does not change when the live catalogue changes.
+NEW_DESCRIPTIONS = {
+    "attendance.qr": "Check sevadars in and out by scanning their QR code",
+    "attendance.manual": "Record sevadar attendance by hand",
+    "attendance.import": "Import attendance files and publish matched rows",
+    "attendance.edit": "Correct existing attendance records",
+    "attendance.approve": "Approve or reject manual attendance that needs review",
+}
 
 
 def _copy_grants(bind: sa.Connection, to_codes: list[str], *, admin_only: bool) -> None:
@@ -63,8 +75,24 @@ def _delete_permissions(bind: sa.Connection, codes: list[str]) -> None:
         bind.execute(statement, {"ids": ids})
 
 
+def _role_id(name: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"sims:role:{name}"))
+
+
+def _insert_new_permissions(bind: sa.Connection) -> None:
+    now = utc_now()
+    for code, description in NEW_DESCRIPTIONS.items():
+        bind.execute(
+            sa.text(
+                "INSERT INTO permission (id, code, module, description, created_at, updated_at) "
+                "SELECT :id, :code, 'attendance', :description, :now, :now "
+                "WHERE NOT EXISTS (SELECT 1 FROM permission WHERE id = :id)"
+            ),
+            {"id": permission_id(code), "code": code, "description": description, "now": now},
+        )
+
+
 def _insert_qr_role(bind: sa.Connection) -> None:
-    meta = ROLE_META[Role.QR_CHECKIN]
     now = utc_now()
     bind.execute(
         sa.text(
@@ -74,21 +102,36 @@ def _insert_qr_role(bind: sa.Connection) -> None:
             "WHERE NOT EXISTS (SELECT 1 FROM role WHERE id = :id)"
         ),
         {
-            "id": role_id(Role.QR_CHECKIN),
-            "name": Role.QR_CHECKIN.value,
-            "description": meta["description"],
-            "label": meta["label"],
-            "label_key": meta["label"].strip().casefold(),
+            "id": _role_id(QR_ROLE),
+            "name": QR_ROLE,
+            "description": QR_ROLE_DESCRIPTION,
+            "label": QR_ROLE_LABEL,
+            "label_key": QR_ROLE_LABEL.casefold(),
             "now": now,
         },
+    )
+    bind.execute(
+        sa.text(
+            "INSERT INTO role_permission (role_id, permission_id) "
+            "SELECT :role_id, :permission_id WHERE NOT EXISTS ("
+            "SELECT 1 FROM role_permission "
+            "WHERE role_id = :role_id AND permission_id = :permission_id)"
+        ),
+        {"role_id": _role_id(QR_ROLE), "permission_id": permission_id("attendance.qr")},
+    )
+
+
+def _set_viewer_default(bind: sa.Connection, value: int) -> None:
+    bind.execute(
+        sa.text("UPDATE role SET is_default = :value WHERE id = :id"),
+        {"value": value, "id": _role_id("VIEWER")},
     )
 
 
 def upgrade() -> None:
     bind = op.get_bind()
-    # Seed only the new codes: seeding every code would restore grants an admin removed.
+    _insert_new_permissions(bind)
     _insert_qr_role(bind)
-    seed_permissions(bind, NEW_CODES)
     # Roles that held the old code all gain grants, so all need a version bump.
     bind.execute(
         sa.text(
@@ -100,15 +143,13 @@ def upgrade() -> None:
     _copy_grants(bind, BASE_CODES, admin_only=False)
     _copy_grants(bind, ADMIN_CODES, admin_only=True)
     _delete_permissions(bind, [OLD_CODE])
-    bind.execute(
-        sa.text("UPDATE role SET is_default = 0 WHERE id = :id"), {"id": role_id(Role.VIEWER)}
-    )
+    _set_viewer_default(bind, 0)
 
 
 def _refuse_if_qr_role_in_use(bind: sa.Connection) -> None:
     in_use = bind.execute(
         sa.text("SELECT COUNT(*) FROM user_centre_role WHERE role_id = :id"),
-        {"id": role_id(Role.QR_CHECKIN)},
+        {"id": _role_id(QR_ROLE)},
     ).scalar_one()
     if in_use:
         raise RuntimeError(
@@ -122,6 +163,13 @@ def downgrade() -> None:
     bind = op.get_bind()
     _refuse_if_qr_role_in_use(bind)
     now = utc_now()
+    params = {"old_id": permission_id(OLD_CODE), "manual_id": permission_id("attendance.manual")}
+    gaining = (
+        "SELECT rp.role_id FROM role_permission rp WHERE rp.permission_id = :manual_id "
+        "AND NOT EXISTS (SELECT 1 FROM role_permission x "
+        "WHERE x.role_id = rp.role_id AND x.permission_id = :old_id)"
+    )
+    bind.execute(sa.text(f"UPDATE role SET version = version + 1 WHERE id IN ({gaining})"), params)
     bind.execute(
         sa.text(
             "INSERT INTO permission (id, code, module, description, created_at, updated_at) "
@@ -137,18 +185,13 @@ def downgrade() -> None:
     )
     bind.execute(
         sa.text(
-            "INSERT INTO role_permission (role_id, permission_id) "
-            "SELECT rp.role_id, :old_id FROM role_permission rp "
-            "WHERE rp.permission_id = :manual_id AND NOT EXISTS ("
-            "SELECT 1 FROM role_permission x "
-            "WHERE x.role_id = rp.role_id AND x.permission_id = :old_id)"
+            f"INSERT INTO role_permission (role_id, permission_id) "
+            f"SELECT g.role_id, :old_id FROM ({gaining}) g"
         ),
-        {"old_id": permission_id(OLD_CODE), "manual_id": permission_id("attendance.manual")},
+        params,
     )
-    qr_role = {"id": role_id(Role.QR_CHECKIN)}
+    qr_role = {"id": _role_id(QR_ROLE)}
     bind.execute(sa.text("DELETE FROM role_permission WHERE role_id = :id"), qr_role)
     bind.execute(sa.text("DELETE FROM role WHERE id = :id"), qr_role)
     _delete_permissions(bind, NEW_CODES)
-    bind.execute(
-        sa.text("UPDATE role SET is_default = 1 WHERE id = :id"), {"id": role_id(Role.VIEWER)}
-    )
+    _set_viewer_default(bind, 1)
