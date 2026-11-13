@@ -3,7 +3,8 @@
 One run = fetch the complete remote snapshot (no DB writes until it has been
 fully validated), upsert it into ``tour_eoi_submission`` by ``remote_id``
 (answers included) and the form's questions into ``tour_eoi_question``,
-match each row to a SIMS sevadar by SIMS v1 sevadar id + initials, hard-delete
+match each row to a SIMS sevadar by numeric reference (SIMS v1 id or v2 card-id sequence) +
+initials, hard-delete
 rows that vanished upstream (behind a guard against suspiciously small
 snapshots), and record a ``tour_eoi_sync_run`` row. Everything lands in a
 single commit; on any failure the work is rolled back and a FAILED run is
@@ -50,6 +51,7 @@ from app.models.tour_eoi import (
     TourEoiSyncTrigger,
 )
 from app.services import audit_service
+from app.services.identifiers import parse_simsv1_card_id
 from app.services.tour_eoi_client import (
     TIMEOUT_ERROR,
     Fetch,
@@ -120,12 +122,12 @@ def _normalise_initials(value: str) -> str:
 
 
 def legacy_id_for(reference: str) -> int | None:
-    """The SIMS v1 sevadar id a reference names, or None if it is not a plain number."""
+    """The numeric sevadar reference a string names, or None if it is not a plain number."""
     return int(reference) if _REFERENCE_RE.fullmatch(reference) else None
 
 
 class SevadarCandidate(NamedTuple):
-    """A sevadar carrying a given SIMS v1 id, with just the name parts needed to
+    """A sevadar matching a given numeric reference, with just the name parts needed to
     compare initials."""
 
     sevadar_id: str
@@ -139,7 +141,7 @@ def match_submission(
     item: RemoteSubmission, candidates: list[SevadarCandidate]
 ) -> tuple[str, str | None]:
     """(match_status, sevadar_id) for one remote row given the sevadars that
-    carry its SIMS v1 id."""
+    carry its numeric reference id."""
     if legacy_id_for(item.external_reference_id) is None:
         return TourEoiMatchStatus.INVALID_REFERENCE.value, None
     if not candidates:
@@ -230,7 +232,7 @@ def _sevadars_by_legacy_id(
     found: dict[int, list[SevadarCandidate]] = {}
     if not ids:
         return found
-    # Plain columns, not ORM entities: only the name parts are needed.
+    # Primary path: match by SIMS v1 sevadar id.
     rows = session.execute(
         sa_select(
             col(Sevadar.id),
@@ -245,6 +247,38 @@ def _sevadars_by_legacy_id(
     for row in rows:
         candidate = SevadarCandidate(*row)
         found.setdefault(candidate.legacy_sevadar_id, []).append(candidate)
+
+    # Secondary path: for reference IDs still unmatched, check SIMS v2 sevadars
+    # whose numeric card_id encodes the same sequence (e.g. "2001793" = NSW + 1793).
+    unmatched = [i for i in ids if i not in found]
+    if unmatched:
+        unmatched_set = set(unmatched)
+        v2_rows = session.execute(
+            sa_select(
+                col(Sevadar.id),
+                col(Sevadar.card_id),
+                col(Sangat.first_name),
+                col(Sangat.middle_name),
+                col(Sangat.last_name),
+            )
+            .join(Sangat, Sangat.id == Sevadar.sangat_id)
+            .where(
+                Sevadar.simsv1_sevadar_id.is_(None),
+                Sevadar.card_id.is_not(None),
+            )
+        ).all()
+        for row in v2_rows:
+            parsed = parse_simsv1_card_id(row.card_id)
+            if parsed is None:
+                continue
+            _, seq = parsed
+            if seq not in unmatched_set:
+                continue
+            candidate = SevadarCandidate(
+                row.id, seq, row.first_name, row.middle_name, row.last_name
+            )
+            found.setdefault(seq, []).append(candidate)
+
     return found
 
 

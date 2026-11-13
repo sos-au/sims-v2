@@ -387,6 +387,34 @@ def test_match_statuses(session, mel):
     assert legacy[1] == 101 and legacy[10] is None and legacy[12] is None
 
 
+def test_v2_card_id_matching(session, mel):
+    """Sevadars with no SIMS v1 id are matched via their numeric card_id sequence."""
+    # Simulate a v2 sevadar: no simsv1_sevadar_id, card_id encodes sequence 1793 (NSW prefix 2).
+    anahita = make_sevadar(
+        session, mel, None, "Anahita", "Rana", card_id="2001793"
+    )
+    # A v1 sevadar must still match normally (regression guard).
+    raj = make_sevadar(session, mel, 4521, "Raj", "Kumar")
+
+    rows = [
+        item(1, "1793", "AR"),   # v2 sevadar by numeric sequence
+        item(2, "4521", "RK"),   # v1 sevadar unchanged
+        item(3, "9999", "ZZ"),   # neither v1 nor v2 → NOT_FOUND
+    ]
+    run = _sync(session, payload(rows))
+    assert run.status == "SUCCEEDED", run.error
+
+    got = {int(r.remote_id[-1]): (r.match_status, r.sevadar_id) for r in _rows(session).values()}
+    assert got == {
+        1: ("MATCHED", anahita.id),
+        2: ("MATCHED", raj.id),
+        3: ("NOT_FOUND", None),
+    }
+    # legacy_sevadar_id mirrors the form's numeric reference for both paths.
+    legacy = {int(r.remote_id[-1]): r.legacy_sevadar_id for r in _rows(session).values()}
+    assert legacy[1] == 1793 and legacy[2] == 4521
+
+
 def test_overlong_reference_is_truncated_and_invalid(session, mel):
     """tour-eoi allows 100-char references; one must not fail the whole sync."""
     ref = "4" * 100

@@ -206,6 +206,7 @@ def make_sevadar(
     status: SevadarStatus = SevadarStatus.PIPELINE,
     sangat_status: SangatStatus = SangatStatus.ACTIVE,
     birth_year: int | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre.id,
@@ -221,6 +222,7 @@ def make_sevadar(
         simsv1_sevadar_id=legacy_id,
         status=status,
         birth_year=birth_year,
+        card_id=card_id,
     )
     session.add(sevadar)
     session.commit()
