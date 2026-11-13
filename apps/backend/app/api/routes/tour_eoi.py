@@ -5,10 +5,8 @@ GET  /tour-eoi/coverage — Satsang-area completion + filter catalog
 GET  /tour-eoi/status   — sync status only (tour_eoi.read)
 POST /tour-eoi/sync     — refresh now, synchronously (tour_eoi.sync)
 
-All endpoints require both the built-in ``NATIONAL_ADMIN`` role and the
-appropriate dedicated Tour EOI permission. They are scoped to the EOI centre
-(``TOUR_EOI_CENTRE_CODE``, Melbourne by default), where the permission must be
-held for that centre itself.
+All endpoints require the appropriate dedicated Tour EOI permission, held for
+the EOI centre (``TOUR_EOI_CENTRE_CODE``, Melbourne by default).
 
 Datetimes are UTC and serialised with a trailing ``Z``.
 """
@@ -31,14 +29,12 @@ from app.api.deps import (
     SessionDep,
     assert_centre_permission,
     require_permission,
-    verify_roles,
 )
 from app.core.config import MANUAL_COOLDOWN_SECONDS, settings
 from app.core.sql import iso_weekday_expr
 from app.core.time import centre_today, utc_now
 from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
-from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
@@ -494,7 +490,6 @@ def _eligible_filters(centre_id: str) -> list[Any]:
     "/sevadars",
     response_model=TourEoiSevadarListResponse,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
@@ -805,7 +800,6 @@ def list_tour_eoi_sevadars(
     "/coverage",
     response_model=TourEoiCoverageResponse,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
@@ -922,7 +916,6 @@ def get_tour_eoi_coverage(
     "/status",
     response_model=TourEoiStatusRead,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
@@ -940,7 +933,6 @@ def get_tour_eoi_status(
     "/sync",
     response_model=TourEoiRunRead,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.sync")),
     ],
 )
