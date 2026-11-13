@@ -299,6 +299,7 @@ GATED_IN_HANDLER = (
     ("GET", f"{API}/reports/certificates/export"),
     ("POST", f"{API}/users/{{user_id}}/password"),
     ("PATCH", f"{API}/users/{{user_id}}/status"),
+    ("POST", f"{API}/users/{{user_id}}/role-grants"),
     ("POST", f"{API}/identifiers/resolve"),
     ("POST", f"{API}/identifiers/search"),
     ("GET", f"{API}/id-cards/history"),

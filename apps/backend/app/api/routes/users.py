@@ -7,12 +7,14 @@ GET    /users/me                         — current user + roles + permissions 
 GET    /users                            — {id, name} list for caller/assignee pickers
 GET    /users/{id}/roles                 — a user's role assignments
 POST   /users/{id}/roles                 — assign a role (gated role.assign)
+POST   /users/{id}/role-grants           — give a role at many or all centres (gated role.assign)
 DELETE /users/{id}/roles/{assignment_id} — revoke a role assignment (gated role.assign)
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -20,7 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import Field, field_validator
 from sqlalchemy import and_, delete, func, or_
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlmodel import SQLModel, select
+from sqlmodel import Session, SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -36,6 +38,8 @@ from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
+from app.services.auth import EffectiveAccess
+from app.services.card_messages import refusal
 from app.services.display_time import database_time_zone
 from app.services.identifiers import DatabaseCentreNotConfigured, database_centre_id
 from app.services.role_management import (
@@ -139,6 +143,7 @@ class UserRoleAssignment(SQLModel):
     expires_at: Optional[datetime] = None
     revoked_at: Optional[datetime] = None
     grant_source: str
+    all_centres: bool = False
 
 
 class UserRoleAssignmentPage(SQLModel):
@@ -166,6 +171,46 @@ class RoleAssignmentCreate(SQLModel):
         if len(value) < 5:
             raise ValueError("Assignment reason is required.")
         return value
+
+
+MAX_BATCH_CENTRES = 100
+
+
+class RoleGrantBatchCreate(SQLModel):
+    role_id: str = Field(min_length=1, max_length=36)
+    centre_ids: list[str] = Field(default_factory=list, max_length=MAX_BATCH_CENTRES)
+    all_centres: bool = False
+    valid_from: Optional[datetime] = None
+    expires_at: Optional[datetime] = None
+    role_version: Optional[int] = Field(default=None, ge=1)
+    reason: str = Field(min_length=5, max_length=500)
+
+    @field_validator("centre_ids")
+    @classmethod
+    def validate_centre_ids(cls, value: list[str]) -> list[str]:
+        unique = list(dict.fromkeys(value))
+        if any(not centre_id or len(centre_id) > 36 for centre_id in unique):
+            raise ValueError("Each centre id must have 1 to 36 characters.")
+        return unique
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Assignment reason is required.")
+        return value
+
+
+class RoleGrantSkip(SQLModel):
+    centre_id: Optional[str] = None
+    centre_name: Optional[str] = None
+    reason: str
+
+
+class RoleGrantBatchResult(SQLModel):
+    granted: list[UserRoleAssignment]
+    skipped: list[RoleGrantSkip]
 
 
 class RoleRevokeRequest(SQLModel):
@@ -300,6 +345,7 @@ def _centre_user_write_user_ids(db: SessionDep, centre_id: str) -> set[str]:
             or_(
                 UserCentreRole.centre_id == centre_id,
                 and_(Role.is_national == True, UserCentreRole.centre_id.is_(None)),  # noqa: E712
+                UserCentreRole.all_centres == True,  # noqa: E712
             ),
             Permission.code == "user.write",
             Role.is_active == True,  # noqa: E712
@@ -324,11 +370,16 @@ def _active_user_scope(db: SessionDep, target: User) -> tuple[bool, set[str]]:
             (UserCentreRole.expires_at.is_(None) | (UserCentreRole.expires_at > now)),
             UserCentreRole.revoked_at.is_(None),
             Role.is_active == True,  # noqa: E712
-            or_(Role.is_national == True, Centre.is_active == True),  # noqa: E712
+            or_(
+                Role.is_national == True,  # noqa: E712
+                UserCentreRole.all_centres == True,  # noqa: E712
+                Centre.is_active == True,  # noqa: E712
+            ),
         )
     ).all()
     return (
-        any(role.is_national for _assignment, role in assignments),
+        # An all-centres grant counts as national scope, so only national managers manage it.
+        any(role.is_national or assignment.all_centres for assignment, role in assignments),
         {
             assignment.centre_id
             for assignment, role in assignments
@@ -349,11 +400,16 @@ def _scheduled_user_scope(db: SessionDep, target: User) -> tuple[bool, set[str]]
             (UserCentreRole.expires_at.is_(None) | (UserCentreRole.expires_at > now)),
             UserCentreRole.revoked_at.is_(None),
             Role.is_active == True,  # noqa: E712
-            or_(Role.is_national == True, Centre.is_active == True),  # noqa: E712
+            or_(
+                Role.is_national == True,  # noqa: E712
+                UserCentreRole.all_centres == True,  # noqa: E712
+                Centre.is_active == True,  # noqa: E712
+            ),
         )
     ).all()
     return (
-        any(role.is_national for _assignment, role in assignments),
+        # An all-centres grant counts as national scope, so only national managers manage it.
+        any(role.is_national or assignment.all_centres for assignment, role in assignments),
         {
             assignment.centre_id
             for assignment, role in assignments
@@ -446,13 +502,17 @@ def _user_mutation_capability_map(
             UserCentreRole.revoked_at.is_(None),
             or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
             Role.is_active == True,  # noqa: E712
-            or_(Role.is_national == True, Centre.is_active == True),  # noqa: E712
+            or_(
+                Role.is_national == True,  # noqa: E712
+                UserCentreRole.all_centres == True,  # noqa: E712
+                Centre.is_active == True,  # noqa: E712
+            ),
         )
     ).all()
     for assignment, role in rows:
         national_roles = scheduled_national if assignment.valid_from > now else active_national
         centre_scopes = scheduled_centres if assignment.valid_from > now else active_centres
-        if role.is_national:
+        if role.is_national or assignment.all_centres:
             national_roles.add(assignment.user_id)
         elif assignment.centre_id is not None:
             centre_scopes.setdefault(assignment.user_id, set()).add(assignment.centre_id)
@@ -997,6 +1057,7 @@ def list_users(
             or_(
                 UserCentreRole.centre_id.in_(picker_centre_ids),
                 and_(UserCentreRole.centre_id.is_(None), Role.is_national == True),  # noqa: E712
+                UserCentreRole.all_centres == True,  # noqa: E712
             )
         )
     statement = statement.where(User.id.in_(scoped_user_statement.distinct()))
@@ -1280,6 +1341,7 @@ def _assignment_view(db: SessionDep, ucr: UserCentreRole) -> UserRoleAssignment:
         expires_at=ucr.expires_at,
         revoked_at=ucr.revoked_at,
         grant_source=ucr.grant_source,
+        all_centres=ucr.all_centres,
     )
 
 
@@ -1376,6 +1438,603 @@ def get_user_roles(
     )
 
 
+# ---------------------------------------------------------------------------
+# Role grant checks shared by POST /roles and POST /role-grants
+# ---------------------------------------------------------------------------
+
+_OVERLAP_DETAIL = "An overlapping active role placement already exists."
+_RELOAD_FIX = "Reload the page to see the current roles, then try again."
+_NATIONAL_FIX = "Ask a national administrator to change this user's roles."
+
+GrantWindow = tuple[datetime, Optional[datetime]]
+
+
+class _GrantRefused(HTTPException):
+    """A grant refusal. ``detail`` is the single-grant text; the batch route
+    builds its what/why/fix message from ``reason`` and ``fix``."""
+
+    def __init__(self, status_code: int, detail: str, *, reason: str, fix: str) -> None:
+        super().__init__(status_code=status_code, detail=detail)
+        self.reason = reason
+        self.fix = fix
+
+
+@dataclass(frozen=True)
+class _GrantRequest:
+    """The values every grant check needs, fixed for one request."""
+
+    db: Session
+    current_user: User
+    access: EffectiveAccess
+    target: User
+    role: Role
+    reason: str
+
+    def deny(self, centre_id: str | None, reason_code: str) -> None:
+        _record_role_grant_denied(
+            self.db,
+            current_user=self.current_user,
+            target_user_id=self.target.id,
+            role=self.role,
+            centre_id=centre_id,
+            reason=reason_code,
+            audit_reason=self.reason,
+        )
+
+
+def _visible_centre(access: EffectiveAccess, centre_id: str | None) -> str | None:
+    return centre_id if centre_id is None or access.can_access_centre(centre_id) else None
+
+
+def _check_grant_target(
+    req: _GrantRequest, centre_id: str | None, role_version: int | None
+) -> None:
+    if req.current_user.id == req.target.id:
+        req.deny(_visible_centre(req.access, centre_id), "self_assign_blocked")
+        raise _GrantRefused(
+            status.HTTP_403_FORBIDDEN,
+            "You cannot assign roles to your own account. Ask another administrator.",
+            reason="you cannot give roles to your own account",
+            fix="Ask another administrator to give this role.",
+        )
+    if not req.target.is_active:
+        req.deny(_visible_centre(req.access, centre_id), "target_inactive")
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "Reactivate this account before assigning access.",
+            reason="this account is inactive",
+            fix="Reactivate the account, then try again.",
+        )
+    _check_grant_role(req.role, role_version)
+
+
+def _check_grant_role(role: Role, role_version: int | None) -> None:
+    if role_version is not None and role_version != role.version:
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "This role changed elsewhere. Reload it before assigning.",
+            reason="the role changed after you opened it",
+            fix="Reload the page, then try again.",
+        )
+    if not role.is_active:
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "Role is archived.",
+            reason="the role is archived",
+            fix="Choose an active role, then try again.",
+        )
+    if not role.is_system and not role.is_national and role.owner_centre_id is None:
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "This custom role has no owning centre and cannot be assigned.",
+            reason="this custom role has no owning centre",
+            fix="Ask a national administrator to give the role an owning centre first.",
+        )
+
+
+def _check_grant_shape(role: Role, centre_id: str | None, all_centres: bool) -> None:
+    if role.is_national and centre_id is not None:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "National roles apply to all centres and cannot select a centre.",
+            reason="a national role already applies at every centre",
+            fix="Give the role without choosing centres.",
+        )
+    if all_centres and (role.is_national or centre_id is not None):
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "An all-centres grant needs a centre role and no centre.",
+            reason="an all-centres grant cannot use a national role or name a centre",
+            fix="Choose all centres or a list of centres, then try again.",
+        )
+    if not role.is_national and centre_id is None and not all_centres:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Choose a centre for this role.",
+            reason="no centre was chosen",
+            fix="Choose at least one centre, then try again.",
+        )
+
+
+def _check_grant_centre(req: _GrantRequest, centre_id: str | None, all_centres: bool) -> None:
+    _check_grant_shape(req.role, centre_id, all_centres)
+    if centre_id is not None:
+        centre = req.db.get(Centre, centre_id)
+        if centre is None:
+            raise _GrantRefused(
+                status.HTTP_404_NOT_FOUND,
+                "Centre not found.",
+                reason="the centre no longer exists",
+                fix="Reload the page, then choose the centres again.",
+            )
+        if not centre.is_active:
+            raise _GrantRefused(
+                status.HTTP_409_CONFLICT,
+                "Centre is inactive.",
+                reason="the centre is inactive",
+                fix="Untick this centre, then try again.",
+            )
+    owner_id = req.role.owner_centre_id
+    if owner_id is None or centre_id == owner_id:
+        return
+    req.deny(_visible_centre(req.access, centre_id), "role_owner_scope")
+    owner_name = _centre_name(req.db, owner_id) or "its owning centre"
+    raise _GrantRefused(
+        status.HTTP_403_FORBIDDEN,
+        "This role can only be used in its owning centre.",
+        reason=f"this role belongs to {owner_name}, so it can only be given at {owner_name}",
+        fix=f"Choose {owner_name} only, then try again.",
+    )
+
+
+def _check_assign_permission(req: _GrantRequest, centre_id: str | None, all_centres: bool) -> None:
+    national_scope = req.role.is_national or all_centres
+    if "role.assign" in req.access.permissions_for(None if national_scope else centre_id):
+        if not national_scope:
+            assert_centre_access(req.access, centre_id)
+        return
+    req.deny(_visible_centre(req.access, centre_id), "missing_role_assign_permission")
+    if national_scope:
+        why = "it needs permission to give roles at national level"
+        fix = "Choose centres one by one, or ask a national administrator."
+    else:
+        why = "you cannot give roles at this centre"
+        fix = "Untick this centre, or ask an administrator of this centre."
+    raise _GrantRefused(
+        status.HTTP_403_FORBIDDEN,
+        "Requires permission in this assignment scope: role.assign",
+        reason=why,
+        fix=fix,
+    )
+
+
+def _target_grants(
+    db: Session, user_id: str, now: datetime, *, scheduled: bool
+) -> list[tuple[UserCentreRole, Role]]:
+    statement = (
+        select(UserCentreRole, Role)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .where(
+            UserCentreRole.user_id == user_id,
+            UserCentreRole.revoked_at.is_(None),
+            Role.is_active == True,  # noqa: E712
+        )
+    )
+    if scheduled:
+        statement = statement.where(UserCentreRole.valid_from > now)
+    else:
+        statement = statement.where(
+            UserCentreRole.valid_from <= now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+        )
+    return list(db.exec(statement).all())
+
+
+def _grant_outside_scope(access: EffectiveAccess, assignment: UserCentreRole, role: Role) -> bool:
+    # An all-centres grant counts as national scope, so only national managers manage it.
+    if role.is_national or assignment.all_centres:
+        return True
+    return assignment.centre_id is not None and not access.can_access_centre(assignment.centre_id)
+
+
+def _check_target_scope(req: _GrantRequest, centre_id: str | None) -> None:
+    if "role.assign" in req.access.permissions_for(None):
+        return
+    now = utc_now()
+    scheduled = _target_grants(req.db, req.target.id, now, scheduled=True)
+    if any(_grant_outside_scope(req.access, grant, row) for grant, row in scheduled):
+        req.deny(centre_id, "future_target_outside_scope")
+        raise _GrantRefused(
+            status.HTTP_403_FORBIDDEN,
+            "Target has scheduled access outside your centre scope.",
+            reason="this user has scheduled access outside your centres",
+            fix=_NATIONAL_FIX,
+        )
+    current = _target_grants(req.db, req.target.id, now, scheduled=False)
+    if not any(_grant_outside_scope(req.access, grant, row) for grant, row in current):
+        return
+    national = any(row.is_national or grant.all_centres for grant, row in current)
+    req.deny(centre_id, "target_national_scope" if national else "target_outside_scope")
+    raise _GrantRefused(
+        status.HTTP_403_FORBIDDEN,
+        "Target user is outside your assignment scope.",
+        reason="this user has access outside your centres",
+        fix=_NATIONAL_FIX,
+    )
+
+
+def _grant_window(valid_from: datetime | None, expires_at: datetime | None) -> GrantWindow:
+    now = utc_now()
+    start = as_utc(valid_from) if valid_from is not None else now
+    end = as_utc(expires_at) if expires_at is not None else None
+    if start < now:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "valid_from cannot be in the past.",
+            reason="the start date is in the past",
+            fix="Choose a start date from today onwards, then try again.",
+        )
+    if end is not None and end <= start:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "expires_at must be later than valid_from.",
+            reason="the end date is not after the start date",
+            fix="Choose an end date after the start date, then try again.",
+        )
+    if end is not None and end - start > timedelta(days=90):
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Temporary role assignments cannot exceed 90 days.",
+            reason="a temporary role cannot last more than 90 days",
+            fix="Choose an end date within 90 days of the start date, then try again.",
+        )
+    return start, end
+
+
+def _check_final_admin_expiry(req: _GrantRequest, expires_at: datetime | None) -> None:
+    if not req.role.is_national or expires_at is None:
+        return
+    codes = set(role_permission_codes(req.db, req.role.id))
+    if not codes.intersection({"user.delete", "role.assign"}):
+        return
+    if _national_admin_user_ids(
+        req.db, permission_code=("user.delete", "role.assign"), non_expiring_only=True
+    ):
+        return
+    req.deny(None, "final_admin_expiring_blocked")
+    raise _GrantRefused(
+        status.HTTP_409_CONFLICT,
+        "The final national administrator cannot receive expiring access.",
+        reason="one national administrator must always hold access that does not end",
+        fix="Remove the end date, then try again.",
+    )
+
+
+def _overlapping_grants(
+    req: _GrantRequest, centre_id: str | None, window: GrantWindow
+) -> list[UserCentreRole]:
+    valid_from, expires_at = window
+    # ``centre_id == None`` compiles to IS NULL, the same NULL rule as the overlap triggers.
+    statement = select(UserCentreRole).where(
+        UserCentreRole.user_id == req.target.id,
+        UserCentreRole.role_id == req.role.id,
+        UserCentreRole.centre_id == centre_id,
+        or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > valid_from),
+        or_(UserCentreRole.revoked_at.is_(None), UserCentreRole.revoked_at > valid_from),
+    )
+    if expires_at is not None:
+        statement = statement.where(UserCentreRole.valid_from < expires_at)
+    overlapping: list[UserCentreRole] = []
+    for row in req.db.exec(statement).all():
+        row_end = min(
+            (value for value in (row.expires_at, row.revoked_at) if value is not None),
+            default=None,
+        )
+        if row_end is not None and row.valid_from >= row_end:
+            continue
+        overlaps_end = row_end is None or valid_from < row_end
+        starts_before_end = expires_at is None or row.valid_from < expires_at
+        if overlaps_end and starts_before_end:
+            overlapping.append(row)
+    return overlapping
+
+
+def _check_grant_ceiling(req: _GrantRequest, centre_id: str | None, all_centres: bool) -> None:
+    national_scope = req.role.is_national or all_centres
+    ceiling = req.access.permissions_for(None if national_scope else centre_id)
+    if not set(role_permission_codes(req.db, req.role.id)) - ceiling:
+        return
+    req.deny(centre_id, "permission_ceiling")
+    raise _GrantRefused(
+        status.HTTP_403_FORBIDDEN,
+        "This role includes permissions outside your own access ceiling.",
+        reason="this role includes permissions that you do not hold there yourself",
+        fix="Ask an administrator who holds those permissions to give this role.",
+    )
+
+
+def _database_refusal(exc: DBAPIError) -> _GrantRefused | None:
+    detail = str(exc).lower()
+    if "overlap" in detail:
+        return _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            _OVERLAP_DETAIL,
+            reason="this user already holds this role for some of these dates",
+            fix=_RELOAD_FIX,
+        )
+    if "locked" in detail or "busy" in detail:
+        return _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "Another role change is in progress. Try again.",
+            reason="another role change is in progress",
+            fix="Wait a moment, then try again.",
+        )
+    return None
+
+
+def _insert_grant(
+    req: _GrantRequest, centre_id: str | None, all_centres: bool, window: GrantWindow
+) -> UserCentreRole:
+    assignment = UserCentreRole(
+        user_id=req.target.id,
+        role_id=req.role.id,
+        centre_id=centre_id,
+        all_centres=all_centres,
+        valid_from=window[0],
+        expires_at=window[1],
+        grant_source="ADMIN",
+        granted_by=req.current_user.id,
+    )
+    req.db.add(assignment)
+    try:
+        req.db.flush()
+    except IntegrityError as exc:
+        req.db.rollback()
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "This role assignment could not be created.",
+            reason="the database refused the new role assignment",
+            fix=_RELOAD_FIX,
+        ) from exc
+    except DBAPIError as exc:
+        req.db.rollback()
+        refused = _database_refusal(exc)
+        if refused is not None:
+            raise refused from exc
+        raise
+    _record_grant(req, assignment)
+    return assignment
+
+
+def _record_grant(req: _GrantRequest, assignment: UserCentreRole) -> None:
+    expires_at = assignment.expires_at
+    audit_service.record_registered(
+        req.db,
+        action="user.role_grant",
+        entity_type="user",
+        entity_id=assignment.user_id,
+        actor_id=req.current_user.id,
+        centre_id=assignment.centre_id,
+        field="role_assignment",
+        new_value=json.dumps(
+            {
+                "assignment_id": assignment.id,
+                "role": req.role.name,
+                "role_version": req.role.version,
+                "valid_from": assignment.valid_from.isoformat(),
+                "expires_at": expires_at.isoformat() if expires_at else None,
+                "grant_source": assignment.grant_source,
+                "all_centres": assignment.all_centres,
+            },
+            sort_keys=True,
+        ),
+        subject_version=req.role.version,
+        reason=req.reason,
+    )
+
+
+def _commit_grants(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if "overlap" in str(exc).lower():
+            raise _GrantRefused(
+                status.HTTP_409_CONFLICT,
+                _OVERLAP_DETAIL,
+                reason="this user already holds this role for some of these dates",
+                fix=_RELOAD_FIX,
+            ) from exc
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            "A role assignment with this user, role and centre already exists.",
+            reason="this user already holds this role there",
+            fix=_RELOAD_FIX,
+        ) from exc
+    except DBAPIError as exc:
+        db.rollback()
+        refused = _database_refusal(exc)
+        if refused is not None:
+            raise refused from exc
+        raise
+
+
+def _grant_one(
+    db: Session,
+    *,
+    current_user: User,
+    access: EffectiveAccess,
+    target: User,
+    role: Role,
+    centre_id: str | None,
+    all_centres: bool,
+    valid_from: datetime | None,
+    expires_at: datetime | None,
+    reason: str,
+    grant_source: str = "ADMIN",
+) -> UserCentreRole:
+    """Check and insert one grant; the caller commits.
+
+    The check order is the order the single-grant route has always used, so a
+    request with several problems still gets the same first refusal.
+    """
+    req = _GrantRequest(db, current_user, access, target, role, reason)
+    _check_grant_centre(req, centre_id, all_centres)
+    if grant_source != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Role assignments created through this endpoint must use ADMIN source.",
+        )
+    _check_assign_permission(req, centre_id, all_centres)
+    _check_target_scope(req, centre_id)
+    window = _grant_window(valid_from, expires_at)
+    _check_final_admin_expiry(req, window[1])
+    if _overlapping_grants(req, centre_id, window):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_OVERLAP_DETAIL)
+    _check_grant_ceiling(req, centre_id, all_centres)
+    return _insert_grant(req, centre_id, all_centres, window)
+
+
+# ---------------------------------------------------------------------------
+# Batch grants: several centres or all centres in one transaction
+# ---------------------------------------------------------------------------
+
+
+def _centre_name(db: Session, centre_id: str | None) -> str | None:
+    if centre_id is None:
+        return None
+    centre = db.get(Centre, centre_id)
+    return centre.name if centre is not None else None
+
+
+def _grant_action(db: Session, role: Role, centre_id: str | None) -> str:
+    label = role_label(role)
+    if role.is_national:
+        return f'Giving "{label}"'
+    if centre_id is None:
+        return f'Giving "{label}" at all centres'
+    return f'Giving "{label}" at {_centre_name(db, centre_id) or "this centre"}'
+
+
+def _batch_refusal(exc: _GrantRefused, action: str) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=refusal(action, exc.reason, exc.fix))
+
+
+def _batch_scopes(role: Role, body: RoleGrantBatchCreate) -> list[str | None]:
+    """One scope per grant: ``None`` is national, or all centres for a centre role."""
+    if role.is_national:
+        if body.centre_ids or body.all_centres:
+            raise _GrantRefused(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "National roles apply to all centres and cannot select a centre.",
+                reason="a national role already applies at every centre",
+                fix="Give the role without choosing centres.",
+            )
+        return [None]
+    if body.all_centres and body.centre_ids:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Choose all centres or a list of centres, not both.",
+            reason="all centres and a list of centres were both chosen",
+            fix="Choose all centres or a list of centres, then try again.",
+        )
+    if not body.all_centres and not body.centre_ids:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Choose a centre for this role.",
+            reason="no centre was chosen",
+            fix="Choose at least one centre, then try again.",
+        )
+    return [None] if body.all_centres else list(body.centre_ids)
+
+
+def _held_skip(
+    req: _GrantRequest, centre_id: str | None, all_centres: bool, window: GrantWindow
+) -> RoleGrantSkip | None:
+    """A skip when the user already holds the role in this scope during the window."""
+    held = _overlapping_grants(req, centre_id, window)
+    if all_centres and any(not row.all_centres for row in held):
+        # Same user, role and NULL centre: the overlap trigger would refuse the insert.
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            _OVERLAP_DETAIL,
+            reason="this user already has this role with no centre, which gives no access",
+            fix="Revoke the grant with no centre first, then try again.",
+        )
+    if held:
+        return _skip(req.db, centre_id, at_all_centres=all_centres)
+    if centre_id is None:
+        return None
+    if any(row.all_centres for row in _overlapping_grants(req, None, window)):
+        return _skip(req.db, centre_id, at_all_centres=True)
+    return None
+
+
+def _skip(db: Session, centre_id: str | None, *, at_all_centres: bool) -> RoleGrantSkip:
+    name = _centre_name(db, centre_id)
+    if at_all_centres:
+        where = " at all centres"
+    elif name is not None:
+        where = f" at {name}"
+    else:
+        where = ""
+    return RoleGrantSkip(
+        centre_id=centre_id,
+        centre_name=name,
+        reason=f"This user already has this role{where} for some or all of these dates.",
+    )
+
+
+def _plan_scope(
+    req: _GrantRequest, centre_id: str | None, window: GrantWindow
+) -> RoleGrantSkip | None:
+    """The single-grant checks for one scope, except that a held role is skipped."""
+    all_centres = centre_id is None and not req.role.is_national
+    _check_grant_centre(req, centre_id, all_centres)
+    _check_assign_permission(req, centre_id, all_centres)
+    _check_final_admin_expiry(req, window[1])
+    skip = _held_skip(req, centre_id, all_centres, window)
+    if skip is None:
+        _check_grant_ceiling(req, centre_id, all_centres)
+    return skip
+
+
+def _plan_batch(
+    req: _GrantRequest, scopes: list[str | None], window: GrantWindow
+) -> tuple[list[str | None], list[RoleGrantSkip]]:
+    # Check every scope before any insert: a refusal audit commits, and that
+    # commit must not carry grants already added for earlier centres.
+    planned: list[str | None] = []
+    skipped: list[RoleGrantSkip] = []
+    for centre_id in scopes:
+        try:
+            skip = _plan_scope(req, centre_id, window)
+        except _GrantRefused as exc:
+            raise _batch_refusal(exc, _grant_action(req.db, req.role, centre_id)) from exc
+        if skip is None:
+            planned.append(centre_id)
+        else:
+            skipped.append(skip)
+    return planned, skipped
+
+
+def _write_batch(
+    req: _GrantRequest, planned: list[str | None], window: GrantWindow
+) -> list[UserCentreRole]:
+    granted: list[UserCentreRole] = []
+    for centre_id in planned:
+        all_centres = centre_id is None and not req.role.is_national
+        try:
+            granted.append(_insert_grant(req, centre_id, all_centres, window))
+        except _GrantRefused as exc:
+            raise _batch_refusal(exc, _grant_action(req.db, req.role, centre_id)) from exc
+    try:
+        _commit_grants(req.db)
+    except _GrantRefused as exc:
+        raise _batch_refusal(exc, f'Giving "{role_label(req.role)}"') from exc
+    return granted
+
+
 @router.post(
     "/{user_id}/roles",
     response_model=UserRoleAssignment,
@@ -1413,7 +2072,28 @@ def assign_role(
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     _lock_user_scope(db, target)
+    role = _assignment_role(db, body)
+    req = _GrantRequest(db, current_user, access, target, role, body.reason)
+    _check_grant_target(req, body.centre_id, body.role_version)
+    assignment = _grant_one(
+        db,
+        current_user=current_user,
+        access=access,
+        target=target,
+        role=role,
+        centre_id=body.centre_id,
+        all_centres=False,
+        valid_from=body.valid_from,
+        expires_at=body.expires_at,
+        reason=body.reason,
+        grant_source=body.grant_source,
+    )
+    _commit_grants(db)
+    db.refresh(assignment)
+    return _assignment_view(db, assignment)
 
+
+def _assignment_role(db: Session, body: RoleAssignmentCreate) -> Role:
     if body.role_id:
         role = db.exec(select(Role).where(Role.id == body.role_id).with_for_update()).first()
     elif body.role_name:
@@ -1425,362 +2105,71 @@ def assign_role(
         )
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
-    if current_user.id == user_id:
-        _record_role_grant_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            role=role,
-            centre_id=(
-                body.centre_id
-                if body.centre_id is None or access.can_access_centre(body.centre_id)
-                else None
-            ),
-            reason="self_assign_blocked",
-            audit_reason=body.reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You cannot assign roles to your own account. Ask another administrator.",
-        )
-    if not target.is_active:
-        _record_role_grant_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            role=role,
-            centre_id=(
-                body.centre_id
-                if body.centre_id is None or access.can_access_centre(body.centre_id)
-                else None
-            ),
-            reason="target_inactive",
-            audit_reason=body.reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Reactivate this account before assigning access.",
-        )
-    if body.role_version is not None and body.role_version != role.version:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This role changed elsewhere. Reload it before assigning.",
-        )
-    if not role.is_active:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Role is archived.")
-    if not role.is_system and not role.is_national and role.owner_centre_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This custom role has no owning centre and cannot be assigned.",
-        )
-    if role.is_national and body.centre_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="National roles apply to all centres and cannot select a centre.",
-        )
-    if not role.is_national and body.centre_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Choose a centre for this role.",
-        )
-    if body.centre_id is not None:
-        centre = db.get(Centre, body.centre_id)
-        if centre is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found.")
-        if not centre.is_active:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Centre is inactive.")
-    if role.owner_centre_id is not None and body.centre_id != role.owner_centre_id:
-        _record_role_grant_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            role=role,
-            centre_id=(
-                body.centre_id
-                if body.centre_id is None or access.can_access_centre(body.centre_id)
-                else None
-            ),
-            reason="role_owner_scope",
-            audit_reason=body.reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This role can only be used in its owning centre.",
-        )
-    if body.grant_source != "ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Role assignments created through this endpoint must use ADMIN source.",
-        )
+    return role
 
-    assignment_scope = None if role.is_national else body.centre_id
-    if "role.assign" not in access.permissions_for(assignment_scope):
-        _record_role_grant_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            role=role,
-            centre_id=(
-                body.centre_id
-                if body.centre_id is not None and access.can_access_centre(body.centre_id)
-                else None
-            ),
-            reason="missing_role_assign_permission",
-            audit_reason=body.reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission in this assignment scope: role.assign",
-        )
-    if not role.is_national:
-        assert_centre_access(access, body.centre_id)
-    if "role.assign" not in access.permissions_for(None):
-        now = utc_now()
-        future_assignments = db.exec(
-            select(UserCentreRole, Role)
-            .join(Role, Role.id == UserCentreRole.role_id)
-            .where(
-                UserCentreRole.user_id == user_id,
-                UserCentreRole.revoked_at.is_(None),
-                UserCentreRole.valid_from > now,
-                Role.is_active == True,  # noqa: E712
-            )
-        ).all()
-        future_outside_scope = any(
-            role_row.is_national
-            or (
-                assignment.centre_id is not None
-                and not access.can_access_centre(assignment.centre_id)
-            )
-            for assignment, role_row in future_assignments
-        )
-        if future_outside_scope:
-            _record_role_grant_denied(
-                db,
-                current_user=current_user,
-                target_user_id=user_id,
-                role=role,
-                centre_id=body.centre_id,
-                reason="future_target_outside_scope",
-                audit_reason=body.reason,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Target has scheduled access outside your centre scope.",
-            )
-        target_assignments = db.exec(
-            select(UserCentreRole, Role)
-            .join(Role, Role.id == UserCentreRole.role_id)
-            .where(
-                UserCentreRole.user_id == user_id,
-                UserCentreRole.revoked_at.is_(None),
-                UserCentreRole.valid_from <= now,
-                or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
-                Role.is_active == True,  # noqa: E712
-            )
-        ).all()
-        target_outside_scope = any(
-            role_row.is_national
-            or (
-                assignment.centre_id is not None
-                and not access.can_access_centre(assignment.centre_id)
-            )
-            for assignment, role_row in target_assignments
-        )
-        target_has_national_scope = any(role_row.is_national for _, role_row in target_assignments)
-        if target_outside_scope:
-            _record_role_grant_denied(
-                db,
-                current_user=current_user,
-                target_user_id=user_id,
-                role=role,
-                centre_id=body.centre_id,
-                reason=(
-                    "target_national_scope" if target_has_national_scope else "target_outside_scope"
-                ),
-                audit_reason=body.reason,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Target user is outside your assignment scope.",
-            )
 
-    assignment_now = utc_now()
-    valid_from = as_utc(body.valid_from) if body.valid_from is not None else assignment_now
-    expires_at = as_utc(body.expires_at) if body.expires_at is not None else None
-    if valid_from < assignment_now:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="valid_from cannot be in the past.",
-        )
-    if expires_at is not None and expires_at <= valid_from:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="expires_at must be later than valid_from.",
-        )
-    if expires_at is not None and expires_at - valid_from > timedelta(days=90):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Temporary role assignments cannot exceed 90 days.",
-        )
-    if (
-        role.is_national
-        and expires_at is not None
-        and set(role_permission_codes(db, role.id)).intersection({"user.delete", "role.assign"})
-    ):
-        non_expiring_admins = _national_admin_user_ids(
-            db, permission_code=("user.delete", "role.assign"), non_expiring_only=True
-        )
-        if not non_expiring_admins:
-            _record_role_grant_denied(
-                db,
-                current_user=current_user,
-                target_user_id=user_id,
-                role=role,
-                centre_id=None,
-                reason="final_admin_expiring_blocked",
-                audit_reason=body.reason,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="The final national administrator cannot receive expiring access.",
-            )
-    existing_query = select(UserCentreRole).where(
-        UserCentreRole.user_id == user_id,
-        UserCentreRole.role_id == role.id,
-        UserCentreRole.centre_id == body.centre_id,
-        or_(
-            UserCentreRole.expires_at.is_(None),
-            UserCentreRole.expires_at > valid_from,
-        ),
-        or_(
-            UserCentreRole.revoked_at.is_(None),
-            UserCentreRole.revoked_at > valid_from,
-        ),
-    )
-    if expires_at is not None:
-        existing_query = existing_query.where(UserCentreRole.valid_from < expires_at)
-    existing = db.exec(existing_query).all()
-    for row in existing:
-        row_end = min(
-            (value for value in (row.expires_at, row.revoked_at) if value is not None),
-            default=None,
-        )
-        if row_end is not None and row.valid_from >= row_end:
-            continue
-        overlaps_end = row_end is None or valid_from < row_end
-        starts_before_end = expires_at is None or row.valid_from < expires_at
-        if overlaps_end and starts_before_end:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An overlapping active role placement already exists.",
-            )
+@router.post(
+    "/{user_id}/role-grants",
+    response_model=RoleGrantBatchResult,
+    status_code=status.HTTP_201_CREATED,
+)
+def grant_roles(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    auth_session: CurrentAuthSession,
+    user_id: str,
+    body: RoleGrantBatchCreate,
+) -> RoleGrantBatchResult:
+    """Give one role at several centres, or at all centres, in one transaction.
 
-    if role.is_national:
-        grant_ceiling = access.permissions_for(None)
-    else:
-        grant_ceiling = access.permissions_for(body.centre_id)
-    outside_ceiling = sorted(set(role_permission_codes(db, role.id)) - grant_ceiling)
-    if outside_ceiling:
-        _record_role_grant_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            role=role,
-            centre_id=body.centre_id,
-            reason="permission_ceiling",
-            audit_reason=body.reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This role includes permissions outside your own access ceiling.",
-        )
-
-    assignment = UserCentreRole(
-        user_id=user_id,
-        role_id=role.id,
-        centre_id=body.centre_id,
-        valid_from=valid_from,
-        expires_at=expires_at,
-        grant_source="ADMIN",
-        granted_by=current_user.id,
-    )
-    db.add(assignment)
+    Centres where the user already holds the role are skipped and listed. Any
+    other refusal writes no grant and names the centre.
+    """
     try:
-        db.flush()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This role assignment could not be created.",
-        ) from exc
-    except DBAPIError as exc:
-        db.rollback()
-        detail = str(exc).lower()
-        if "overlap" in detail:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An overlapping active role placement already exists.",
-            ) from exc
-        if "locked" in detail or "busy" in detail:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Another role change is in progress. Try again.",
-            ) from exc
+        require_privileged_permission("role.assign")(access, auth_session)
+    except HTTPException:
+        _record_privileged_denied(
+            db,
+            current_user=current_user,
+            entity_id=user_id,
+            action="user.role_grant.denied",
+            reason="privileged_assurance",
+            audit_reason=body.reason,
+        )
         raise
+    lock_national_admin_guard(db)
+    target = db.get(User, user_id)
+    role = db.exec(select(Role).where(Role.id == body.role_id).with_for_update()).first()
+    if target is None or role is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=refusal(
+                "Giving the role",
+                "the user or the role no longer exists",
+                "Reload the page, then try again.",
+            ),
+        )
+    _lock_user_scope(db, target)
+    return _grant_batch(_GrantRequest(db, current_user, access, target, role, body.reason), body)
 
-    audit_service.record_registered(
-        db,
-        action="user.role_grant",
-        entity_type="user",
-        entity_id=user_id,
-        actor_id=current_user.id,
-        centre_id=body.centre_id,
-        field="role_assignment",
-        new_value=json.dumps(
-            {
-                "assignment_id": assignment.id,
-                "role": role.name,
-                "role_version": role.version,
-                "valid_from": valid_from.isoformat(),
-                "expires_at": expires_at.isoformat() if expires_at else None,
-                "grant_source": assignment.grant_source,
-            },
-            sort_keys=True,
-        ),
-        subject_version=role.version,
-        reason=body.reason,
-    )
 
+def _grant_batch(req: _GrantRequest, body: RoleGrantBatchCreate) -> RoleGrantBatchResult:
     try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        if "overlap" in str(exc).lower():
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An overlapping active role placement already exists.",
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A role assignment with this user, role and centre already exists.",
-        ) from exc
-    except DBAPIError as exc:
-        db.rollback()
-        detail = str(exc).lower()
-        if "overlap" in detail:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An overlapping active role placement already exists.",
-            ) from exc
-        if "locked" in detail or "busy" in detail:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Another role change is in progress. Try again.",
-            ) from exc
-        raise
-    db.refresh(assignment)
-    return _assignment_view(db, assignment)
+        _check_grant_target(req, None, body.role_version)
+        scopes = _batch_scopes(req.role, body)
+        window = _grant_window(body.valid_from, body.expires_at)
+        _check_target_scope(req, None)
+    except _GrantRefused as exc:
+        raise _batch_refusal(exc, f'Giving "{role_label(req.role)}"') from exc
+    planned, skipped = _plan_batch(req, scopes, window)
+    granted = _write_batch(req, planned, window)
+    for row in granted:
+        req.db.refresh(row)
+    return RoleGrantBatchResult(
+        granted=[_assignment_view(req.db, row) for row in granted], skipped=skipped
+    )
 
 
 @router.delete(

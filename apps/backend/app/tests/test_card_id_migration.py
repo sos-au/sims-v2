@@ -510,7 +510,10 @@ def _prepare_used_database(db_url: str):
             )
         )
     _alembic(db_url, "upgrade", "0143_canonical_card_id")
+    # The ORM and services match the head schema, so the use runs at head.
+    _alembic(db_url, "upgrade", "head")
     _use_cards_after_upgrade(engine)
+    _alembic(db_url, "downgrade", "0143_canonical_card_id")
     return engine
 
 

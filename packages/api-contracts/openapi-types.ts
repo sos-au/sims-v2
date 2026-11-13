@@ -3598,6 +3598,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/role-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant Roles
+         * @description Give one role at several centres, or at all centres, in one transaction.
+         *
+         *     Centres where the user already holds the role are skipped and listed. Any
+         *     other refusal writes no grant and names the centre.
+         */
+        post: operations["grant_roles_api_v1_users__user_id__role_grants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/roles": {
         parameters: {
             query?: never;
@@ -7096,6 +7119,42 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RoleGrantBatchCreate */
+        RoleGrantBatchCreate: {
+            /**
+             * All Centres
+             * @default false
+             */
+            all_centres: boolean;
+            /** Centre Ids */
+            centre_ids?: string[];
+            /** Expires At */
+            expires_at?: string | null;
+            /** Reason */
+            reason: string;
+            /** Role Id */
+            role_id: string;
+            /** Role Version */
+            role_version?: number | null;
+            /** Valid From */
+            valid_from?: string | null;
+        };
+        /** RoleGrantBatchResult */
+        RoleGrantBatchResult: {
+            /** Granted */
+            granted: components["schemas"]["UserRoleAssignment"][];
+            /** Skipped */
+            skipped: components["schemas"]["RoleGrantSkip"][];
+        };
+        /** RoleGrantSkip */
+        RoleGrantSkip: {
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Centre Name */
+            centre_name?: string | null;
+            /** Reason */
+            reason: string;
+        };
         /** RoleRevokeRequest */
         RoleRevokeRequest: {
             /**
@@ -9189,6 +9248,11 @@ export interface components {
          * @description A single UserCentreRole row, enriched for the admin UI.
          */
         UserRoleAssignment: {
+            /**
+             * All Centres
+             * @default false
+             */
+            all_centres: boolean;
             /** Centre Id */
             centre_id?: string | null;
             /** Centre Name */
@@ -17537,6 +17601,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_roles_api_v1_users__user_id__role_grants_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleGrantBatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrantBatchResult"];
                 };
             };
             /** @description Validation Error */
