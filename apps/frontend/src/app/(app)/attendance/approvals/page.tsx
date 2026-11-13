@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useCentre } from "@/components/centre-context";
 import { MinePanel } from "@/components/attendance/review-mine";
 import { WaitingPanel } from "@/components/attendance/review-waiting";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -9,7 +8,6 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 type Tab = "waiting" | "mine";
 
 export default function ApprovalsPage() {
-  const { centreId } = useCentre();
   const { can, isLoading } = useCurrentUser();
   const canApprove = can("attendance.approve");
   const canSend = can("attendance.manual");
@@ -78,10 +76,12 @@ export default function ApprovalsPage() {
         aria-labelledby={`approvals-tab-${tab}`}
         className="pt-4"
       >
+        {/* The queue covers every centre the person can act on, so the
+            centre switcher does not filter it; the waiting count does the same. */}
         {tab === "waiting" ? (
-          <WaitingPanel centreId={centreId} />
+          <WaitingPanel centreId={null} />
         ) : (
-          <MinePanel centreId={centreId} />
+          <MinePanel centreId={null} />
         )}
       </div>
     </div>

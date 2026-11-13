@@ -11,6 +11,7 @@ import type { AttendanceReviewEntryRead } from "@/lib/api-types";
 import ApprovalsPage from "./page";
 
 let permissions: string[] = [];
+const centreArgs: (string | null)[] = [];
 const listResult = vi.fn();
 const approve = vi.fn();
 const reject = vi.fn();
@@ -27,8 +28,10 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 }));
 vi.mock("@/lib/attendance-review-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/attendance-review-api")>()),
-  useReviewEntries: (view: string, _c: string, offset: number) =>
-    listResult(view, offset),
+  useReviewEntries: (view: string, centre: string | null, offset: number) => {
+    centreArgs.push(centre);
+    return listResult(view, offset);
+  },
   useDecideReviewEntry: (kind: string) => ({
     mutate: kind === "approve" ? approve : reject,
     isPending: false,
@@ -98,9 +101,19 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  centreArgs.length = 0;
 });
 
 describe("approvals page: Waiting tab", () => {
+  it("lists every centre the person can act on, whatever centre is selected", async () => {
+    render(<ApprovalsPage />);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Sent by me" }));
+    expect(centreArgs.length).toBeGreaterThan(0);
+    expect(centreArgs.every((centre) => centre === null)).toBe(true);
+  });
+
   it("lists each field an approver needs", () => {
     render(<ApprovalsPage />);
     const row = screen.getByRole("row", { name: /Asha Singh/ });
