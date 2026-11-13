@@ -101,18 +101,18 @@ def test_role_matrix_tour_eoi_permissions(session, centres):
 @pytest.mark.parametrize(
     "grants, read, sync",
     [
-        pytest.param([(Role.VIEWER, "MEL")], 403, 403, id="viewer-mel"),
-        pytest.param([(Role.COORDINATOR, "MEL")], 403, 403, id="coordinator-mel"),
-        pytest.param([(Role.CENTRE_ADMIN, "MEL")], 403, 403, id="centre-admin-mel"),
+        pytest.param([(Role.VIEWER, "MEL")], 200, 403, id="viewer-mel"),
+        pytest.param([(Role.COORDINATOR, "MEL")], 200, 403, id="coordinator-mel"),
+        pytest.param([(Role.CENTRE_ADMIN, "MEL")], 200, 200, id="centre-admin-mel"),
         pytest.param([(Role.CENTRE_ADMIN, "SYD")], 403, 403, id="centre-admin-syd"),
-        pytest.param([(Role.NATIONAL_VIEWER, None)], 403, 403, id="national-viewer"),
+        pytest.param([(Role.NATIONAL_VIEWER, None)], 200, 403, id="national-viewer"),
         pytest.param([(Role.NATIONAL_ADMIN, None)], 200, 200, id="national-admin"),
         pytest.param([(Role.VIEWER, None)], 403, 403, id="unscoped-viewer"),
         pytest.param(
             [(Role.VIEWER, "MEL"), (Role.CENTRE_ADMIN, "SYD")],
+            200,
             403,
-            403,
-            id="permissions-without-national-admin",
+            id="permission-for-eoi-centre-without-national-admin",
         ),
     ],
 )

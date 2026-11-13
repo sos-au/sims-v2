@@ -134,7 +134,6 @@ export function Sidebar({
           label: "Tour EOIs",
           icon: "tour",
           perm: "tour_eoi.read",
-          role: "NATIONAL_ADMIN",
         },
       ],
     },
