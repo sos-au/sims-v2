@@ -139,8 +139,9 @@ export function useBulkApproveReviewEntries() {
   });
 }
 
-export function useReviewSettings() {
+export function useReviewSettings(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.attendanceReview.settings,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {

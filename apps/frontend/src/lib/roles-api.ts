@@ -203,28 +203,6 @@ export function useUserRoles(userId: string | undefined) {
   });
 }
 
-export function useAssignRole(userId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: RoleAssignmentCreate) => {
-      return withTotpStepUp(async () => {
-        const { data } = await api.post<UserRoleAssignment>(
-          `/api/v1/users/${userId}/roles`,
-          body,
-        );
-        return data;
-      });
-    },
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
-        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
-        qc.invalidateQueries({ queryKey: queryKeys.roleAssigneesBase }),
-        qc.invalidateQueries({ queryKey: queryKeys.currentUser }),
-      ]),
-  });
-}
-
 export function useSetRoleCentres(userId: string) {
   const qc = useQueryClient();
   return useMutation({

@@ -316,6 +316,60 @@ describe("approvals page: selection, paging and tabs", () => {
   });
 });
 
+describe("approvals page: bulk results, dates and limits", () => {
+  it("keeps sevadar names in the results after the list refreshes", async () => {
+    bulk.mockImplementation((_items, o) =>
+      o.onSuccess([
+        { id: "e1", ok: true, message: null },
+        { id: "e2", ok: true, message: null },
+      ]),
+    );
+    const two = [entry(), entry({ id: "e2", sevadar_name: "Bina Kaur" })];
+    let items = two;
+    listResult.mockImplementation((view: string) =>
+      view === "waiting" ? page(items) : page([]),
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(<ApprovalsPage />);
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Asha Singh" }),
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Bina Kaur" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Approve selected (2)" }),
+    );
+    items = [];
+    rerender(<ApprovalsPage />);
+    const results = screen.getByRole("region", {
+      name: "Approve selected results",
+    });
+    expect(results).toHaveTextContent("Asha Singh");
+    expect(results).toHaveTextContent("Bina Kaur");
+    expect(results).not.toHaveTextContent("Unnamed sevadar");
+  });
+
+  it("shows when the entry was submitted", () => {
+    render(<ApprovalsPage />);
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    expect(row).toHaveTextContent("Ravi Kumar");
+    expect(row).toHaveTextContent("16 Aug 2026");
+  });
+
+  it.each([
+    [0, "Before today"],
+    [1, "More than 1 day old"],
+    [10, "More than 10 days old"],
+  ])("words the limit %j as %j", (limit, text) => {
+    listResult.mockImplementation(() => page([entry({ limit_days: limit })]));
+    render(<ApprovalsPage />);
+    expect(screen.getByRole("row", { name: /Asha Singh/ })).toHaveTextContent(
+      text,
+    );
+  });
+});
+
 describe("approvals page: Waiting tab fallback", () => {
   it("says Back-dated when the limit is not given", () => {
     listResult.mockImplementation(() =>

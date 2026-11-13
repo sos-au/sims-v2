@@ -9,16 +9,16 @@ import { formatDisplayDate, formatTimeRange } from "@/lib/utils";
 
 type Entry = AttendanceReviewEntryRead;
 
+function limitText(limit: number | null | undefined) {
+  if (limit == null) return "Back-dated";
+  if (limit === 0) return "Before today";
+  return limit === 1 ? "More than 1 day old" : `More than ${limit} days old`;
+}
+
 export function WhyQueued({ entry }: { entry: Entry }) {
   return (
     <div className="grid gap-1">
-      {entry.back_dated && (
-        <span>
-          {entry.limit_days == null
-            ? "Back-dated"
-            : `More than ${entry.limit_days} days old`}
-        </span>
-      )}
+      {entry.back_dated && <span>{limitText(entry.limit_days)}</span>}
       {entry.over_daily_cap && <span>Over the daily limit</span>}
       {entry.possible_duplicate && (
         <Badge kind="warn">Possible duplicate</Badge>

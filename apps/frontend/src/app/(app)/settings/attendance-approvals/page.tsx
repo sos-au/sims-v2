@@ -146,12 +146,13 @@ function EditForm({ values }: { values: Values }) {
 }
 
 export default function AttendanceApprovalsSettingsPage() {
-  const { isNational, user, isLoading } = useCurrentUser();
-  const settings = useReviewSettings();
+  const { isNational, user, isLoading, can } = useCurrentUser();
   const canManage =
     isNational && (user?.national_permissions ?? []).includes("role.manage");
+  const canView = canManage || can("attendance.approve");
+  const settings = useReviewSettings(!isLoading && canView);
 
-  if (isLoading || settings.isLoading) return null;
+  if (isLoading || (canView && settings.isLoading)) return null;
   return (
     <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
       <div className="page-head">
@@ -163,7 +164,13 @@ export default function AttendanceApprovalsSettingsPage() {
         </div>
       </div>
       <section className="settings-detail-card card card-pad max-w-[760px]">
-        {settings.isError || !settings.data ? (
+        {!canView ? (
+          <p role="alert" className="settings-help m-0">
+            You cannot view the approval limits because your role does not
+            include approving attendance. Ask a national administrator if you
+            need them.
+          </p>
+        ) : settings.isError || !settings.data ? (
           <p className="settings-help m-0">
             Could not load the limits. Refresh the page to try again.
           </p>

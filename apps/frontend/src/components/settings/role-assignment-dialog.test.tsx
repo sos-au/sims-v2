@@ -5,7 +5,6 @@ import { RoleAssignmentDialog } from "./role-assignment-dialog";
 
 const success = vi.fn();
 const grantMutate = vi.fn();
-const assignMutate = vi.fn();
 let assignments: unknown[] = [];
 let loading = false;
 let currentUser = {
@@ -30,7 +29,6 @@ vi.mock("@/lib/roles-api", () => ({
     error: null,
     refetch: vi.fn(),
   }),
-  useAssignRole: () => ({ mutate: assignMutate, isPending: false }),
   useSetRoleCentres: () => ({ mutate: grantMutate, isPending: false }),
   useRevokeRole: () => ({ mutate: vi.fn(), isPending: false }),
 }));

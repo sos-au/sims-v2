@@ -5,6 +5,7 @@
  * row; "Approve selected" sends up to 50 at once and lists every result.
  */
 import * as React from "react";
+import { formatDisplayDate, formatDisplayTime } from "@/lib/utils";
 import { feedback } from "@/lib/feedback";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -88,17 +89,17 @@ function RejectForm({
 
 function BulkResults({
   results,
-  entries,
+  names,
 }: {
   results: AttendanceReviewBulkResult[];
-  entries: Entry[];
+  names: Record<string, string | null | undefined>;
 }) {
   return (
     <section aria-label="Approve selected results" className="card-pad">
       <ul className="m-0 grid list-none gap-1 p-0">
         {results.map((r) => (
           <li key={r.id}>
-            <strong>{nameOf(entries.find((e) => e.id === r.id))}</strong>
+            <strong>{names[r.id] ?? "Unnamed sevadar"}</strong>
             {": "}
             {r.ok ? "Approved" : `Not approved. ${r.message ?? ""}`}
           </li>
@@ -116,6 +117,9 @@ function useWaitingActions(entries: Entry[]) {
   const [results, setResults] = React.useState<AttendanceReviewBulkResult[]>(
     [],
   );
+  const [names, setNames] = React.useState<
+    Record<string, string | null | undefined>
+  >({});
   const [picked, setSelected] = React.useState<string[]>([]);
   // Ids that left the list (decided, refetched, other page) must not count.
   const selected = React.useMemo(
@@ -139,6 +143,7 @@ function useWaitingActions(entries: Entry[]) {
   return {
     error,
     results,
+    names,
     selected,
     setSelected,
     clearSelection: () => setSelected([]),
@@ -160,20 +165,23 @@ function useWaitingActions(entries: Entry[]) {
           onError: fail,
         },
       ),
-    bulkApprove: () =>
-      bulk.mutate(
-        entries
-          .filter((e) => selected.includes(e.id))
-          .map((e) => ({ id: e.id, row_version: e.row_version })),
+    bulkApprove: () => {
+      const chosen = entries.filter((e) => selected.includes(e.id));
+      return bulk.mutate(
+        chosen.map((e) => ({ id: e.id, row_version: e.row_version })),
         {
           onSuccess: (r) => {
             setError(null);
+            setNames(
+              Object.fromEntries(chosen.map((e) => [e.id, e.sevadar_name])),
+            );
             setResults(r);
             setSelected([]);
           },
           onError: fail,
         },
-      ),
+      );
+    },
   };
 }
 
@@ -218,6 +226,10 @@ function Row({
       <td>
         <div className="grid">
           <span>{entry.requested_by_name ?? "Unknown"}</span>
+          <span className="faint">
+            {formatDisplayDate(entry.requested_at)}{" "}
+            {formatDisplayTime(entry.requested_at)}
+          </span>
           <span className="faint">{entry.reason}</span>
         </div>
       </td>
@@ -307,7 +319,7 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
         <span className="faint">Up to {MAX_SELECTED} at a time.</span>
       </div>
       {actions.results.length > 0 && (
-        <BulkResults results={actions.results} entries={entries} />
+        <BulkResults results={actions.results} names={actions.names} />
       )}
       {entries.length === 0 ? (
         <EmptyNote>Nothing is waiting for approval.</EmptyNote>
