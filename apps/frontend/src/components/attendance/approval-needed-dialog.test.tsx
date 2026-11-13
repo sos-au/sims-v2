@@ -26,7 +26,6 @@ function renderDialog(
   render(
     <ApprovalNeededDialog
       open
-      detail={detail}
       onSubmit={onSubmit}
       onCancel={onCancel}
       pending={false}
@@ -38,7 +37,7 @@ function renderDialog(
 
 describe("ApprovalNeededDialog", () => {
   it("shows the exact title and text, with no limits or trigger lines", () => {
-    renderDialog({ detail: { ...detail, over_daily_cap: true } });
+    renderDialog();
     const dialog = screen.getByRole("dialog", { name: "Approval needed" });
     expect(dialog).toBeVisible();
     expect(

@@ -26,7 +26,6 @@ import type { AttendanceCreate } from "@/lib/api-types";
 import {
   isReviewRequired,
   useSubmitReviewEntry,
-  type ReviewRequiredDetail,
 } from "@/lib/attendance-review-api";
 
 const MIN_REASON = 5;
@@ -36,7 +35,6 @@ export const SENT_FOR_APPROVAL_MESSAGE =
 
 type DialogProps = {
   open: boolean;
-  detail: ReviewRequiredDetail | null;
   onSubmit: (reason: string) => void;
   onCancel: () => void;
   pending: boolean;
@@ -69,7 +67,7 @@ function ApprovalForm({
   onCancel,
   pending,
   error,
-}: Omit<DialogProps, "open" | "detail">) {
+}: Omit<DialogProps, "open">) {
   const [reason, setReason] = React.useState("");
   const fieldId = React.useId();
   const hintId = `${fieldId}-hint`;
@@ -143,7 +141,6 @@ function ApprovalForm({
 export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
   const submit = useSubmitReviewEntry(sevadarId);
   const [state, setState] = React.useState<{
-    detail: ReviewRequiredDetail;
     body: AttendanceCreate;
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -202,7 +199,6 @@ export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
   const dialog = (
     <ApprovalNeededDialog
       open={state !== null}
-      detail={state?.detail ?? null}
       onSubmit={send}
       onCancel={close}
       pending={submit.isPending || sendingNow}
@@ -216,11 +212,10 @@ export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
     body: AttendanceCreate,
     openerRef?: React.RefObject<HTMLElement | null>,
   ): boolean => {
-    const detail = isReviewRequired(error);
-    if (!detail) return false;
+    if (!isReviewRequired(error)) return false;
     opener.current = openerRef?.current ?? null;
     setError(null);
-    setState({ detail, body });
+    setState({ body });
     return true;
   };
 
