@@ -30,7 +30,7 @@ vi.mock("@/lib/roles-api", () => ({
     refetch: vi.fn(),
   }),
   useAssignRole: () => ({ mutate: assignMutate, isPending: false }),
-  useGrantRoles: () => ({ mutate: grantMutate, isPending: false }),
+  useSetRoleCentres: () => ({ mutate: grantMutate, isPending: false }),
   useRevokeRole: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -65,14 +65,14 @@ const roles = [
   }),
 ];
 
-function renderDialog(ids = allIds) {
+function renderDialog(ids = allIds, roleList: unknown[] = roles) {
   return render(
     <RoleAssignmentDialog
       open
       onOpenChange={vi.fn()}
       user={{ id: "u1", name: "Asha" } as never}
-      roles={roles as never}
-      assignableRoles={roles as never}
+      roles={roleList as never}
+      assignableRoles={roleList as never}
       centres={centres as never}
       assignableCentreIds={ids}
     />,
@@ -136,18 +136,21 @@ describe("RoleAssignmentDialog centres", () => {
     expect(screen.getByText("Tick at least one centre.")).toBeInTheDocument();
   });
 
-  it("resets the centres section when the role changes", async () => {
-    renderDialog();
+  it("keeps the ticks when switching between roles not held", async () => {
+    renderDialog(allIds, [
+      ...roles,
+      role({ id: "r4", name: "COORDINATOR", label: "Coordinator" }),
+    ]);
     const user = await pick("Viewer");
     await user.click(screen.getByLabelText(ALL_BOX));
     await user.click(screen.getByRole("checkbox", { name: "Perth" }));
     await user.click(screen.getByRole("checkbox", { name: "Hobart" }));
     await user.selectOptions(screen.getByLabelText("Role"), "National admin");
-    await user.selectOptions(screen.getByLabelText("Role"), "Viewer");
-    expect(screen.getByLabelText(ALL_BOX)).toBeChecked();
-    for (const name of names) {
-      expect(screen.getByRole("checkbox", { name })).toBeChecked();
-    }
+    await user.selectOptions(screen.getByLabelText("Role"), "Coordinator");
+    expect(screen.getByLabelText(ALL_BOX)).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Perth" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Hobart" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Sydney" })).toBeChecked();
   });
 
   it("shows fixed centre text for a centre-owned role", async () => {
@@ -203,7 +206,7 @@ describe("RoleAssignmentDialog centres", () => {
       screen.getByRole("button", { name: "Give role at all centres" }),
     );
     expect(grantMutate.mock.calls[0][0]).toMatchObject({
-      role_id: "r1",
+      roleId: "r1",
       all_centres: true,
       centre_ids: [],
     });
@@ -224,23 +227,16 @@ describe("RoleAssignmentDialog centres", () => {
     });
   });
 
-  it("names skipped centres in the success message", async () => {
+  it("names added and removed centres in the success message", async () => {
     grantMutate.mockImplementation(
       (_b: unknown, o: { onSuccess: (r: unknown) => void }) =>
         o.onSuccess({
-          granted: [{ id: "a1" }],
-          skipped: [
-            {
-              centre_id: "c2",
-              centre_name: "Geelong",
-              reason: "Already held there.",
-            },
-            {
-              centre_id: "c3",
-              centre_name: "Perth",
-              reason: "Centre is inactive.",
-            },
+          granted: [
+            { id: "a1", centre_name: "Geelong" },
+            { id: "a2", centre_name: "Perth" },
           ],
+          revoked: [{ id: "a3", centre_name: "Hobart" }],
+          unchanged: [],
         }),
     );
     renderDialog();
@@ -250,8 +246,8 @@ describe("RoleAssignmentDialog centres", () => {
       screen.getByRole("button", { name: "Give role at all centres" }),
     );
     const message = success.mock.calls[0][0];
-    expect(message).toContain("Geelong: Already held there.");
-    expect(message).toContain("Perth: Centre is inactive.");
+    expect(message).toContain("Added: Geelong, Perth.");
+    expect(message).toContain("Removed: Hobart.");
   });
 
   it("shows All centres for an all-centres grant", () => {
@@ -269,5 +265,113 @@ describe("RoleAssignmentDialog centres", () => {
     renderDialog();
     const list = screen.getByRole("region", { name: "Current access" });
     expect(within(list).getByText("All centres")).toBeInTheDocument();
+  });
+});
+
+const held = (over: Record<string, unknown>) => ({
+  id: "h1",
+  role_id: "r1",
+  role_name: "VIEWER",
+  is_national: false,
+  all_centres: false,
+  centre_id: "c1",
+  centre_name: "Sydney",
+  valid_from: "2020-01-01T00:00:00",
+  expires_at: null,
+  revoked_at: null,
+  ...over,
+});
+
+describe("RoleAssignmentDialog edit mode", () => {
+  it("shows an all-centres grant as the top box ticked with markers", async () => {
+    assignments = [held({ all_centres: true, centre_id: null })];
+    renderDialog();
+    await pick("Viewer");
+    expect(screen.getByLabelText(ALL_BOX)).toBeChecked();
+    expect(screen.getAllByText("Has it now")).toHaveLength(names.length);
+    expect(screen.getByRole("button", { name: "No changes" })).toBeDisabled();
+  });
+
+  it("shows per-centre grants ticked and the rest unticked", async () => {
+    assignments = [
+      held({}),
+      held({ id: "h2", centre_id: "c2", centre_name: "Geelong" }),
+      held({ id: "h3", centre_id: "c3", expires_at: "2001-01-01T00:00:00" }),
+      held({ id: "h4", centre_id: "c4", revoked_at: "2024-01-01T00:00:00" }),
+    ];
+    renderDialog();
+    await pick("Viewer");
+    expect(screen.getByLabelText(ALL_BOX)).not.toBeChecked();
+    for (const [name, ticked] of [
+      ["Sydney", true],
+      ["Geelong", true],
+      ["Melbourne", false],
+      ["Perth", false],
+      ["Hobart", false],
+    ] as const) {
+      const box = screen.getByRole("checkbox", { name });
+      if (ticked) expect(box).toBeChecked();
+      else expect(box).not.toBeChecked();
+    }
+    expect(screen.getAllByText("Has it now")).toHaveLength(2);
+  });
+
+  it("labels additions, removals and mixed saves", async () => {
+    assignments = [
+      held({}),
+      held({ id: "h2", centre_id: "c2", centre_name: "Geelong" }),
+    ];
+    renderDialog();
+    const user = await pick("Viewer");
+    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
+    expect(screen.getByText("New")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Give role at 1 centre" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Sydney" }));
+    expect(screen.getByText("Will be removed")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Save: add 1 centre, remove 1 centre",
+      }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
+    expect(
+      screen.getByRole("button", { name: "Remove role at 1 centre" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Sydney" }));
+    expect(screen.getByRole("button", { name: "No changes" })).toBeDisabled();
+  });
+
+  it("counts several centres in the labels", async () => {
+    assignments = [held({})];
+    renderDialog();
+    const user = await pick("Viewer");
+    for (const n of ["Perth", "Hobart"]) {
+      await user.click(screen.getByRole("checkbox", { name: n }));
+    }
+    expect(
+      screen.getByRole("button", { name: "Give role at 2 centres" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the set request with the ticked centres", async () => {
+    assignments = [
+      held({}),
+      held({ id: "h2", centre_id: "c2", centre_name: "Geelong" }),
+    ];
+    renderDialog();
+    const user = await pick("Viewer");
+    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
+    await user.click(screen.getByRole("checkbox", { name: "Sydney" }));
+    await user.type(screen.getByLabelText("Reason for access change"), "Cover");
+    await user.click(screen.getByRole("button", { name: /^Save: add/ }));
+    expect(grantMutate.mock.calls[0][0]).toMatchObject({
+      roleId: "r1",
+      role_version: 3,
+      all_centres: false,
+      centre_ids: ["c2", "c3"],
+      reason: "Cover",
+    });
   });
 });
