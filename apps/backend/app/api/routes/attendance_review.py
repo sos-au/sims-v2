@@ -40,9 +40,15 @@ PAGE_MAX = 100
 PAGE_DEFAULT = 50
 
 
-def _read(entry: AttendanceReviewEntry, duplicate: bool = False) -> AttendanceReviewEntryRead:
+def _read(
+    entry: AttendanceReviewEntry,
+    duplicate: bool = False,
+    names: dict[str, str | None] | None = None,
+) -> AttendanceReviewEntryRead:
     payload = AttendanceReviewEntryRead.model_validate(entry, from_attributes=True)
     payload.possible_duplicate = duplicate
+    for field, value in (names or {}).items():
+        setattr(payload, field, value)
     return payload
 
 
@@ -61,7 +67,8 @@ def list_review_entries(
 ) -> AttendanceReviewPage:
     if view == "waiting":
         clauses = review.waiting_filter(
-            allowed_centre_ids_for_permission(access, APPROVE, centre_id)
+            allowed_centre_ids_for_permission(access, APPROVE, centre_id),
+            exclude_user_id=current_user.id,
         )
     else:
         if MANUAL not in access.all_permissions:
@@ -81,17 +88,21 @@ def list_review_entries(
         db, clauses=clauses, newest_first=view == "mine", limit=limit, offset=offset
     )
     flags = review.duplicate_flags(db, entries) if view == "waiting" else {}
+    names = review.display_fields(db, entries)
     return AttendanceReviewPage(
-        items=[_read(entry, flags.get(entry.id, False)) for entry in entries], total=total
+        items=[_read(entry, flags.get(entry.id, False), names.get(entry.id)) for entry in entries],
+        total=total,
     )
 
 
 @router.get("/count", dependencies=[Depends(require_permission(APPROVE, MANUAL))])
-def count_waiting(db: SessionDep, access: CurrentAccess) -> AttendanceReviewCount:
+def count_waiting(
+    db: SessionDep, current_user: CurrentUser, access: CurrentAccess
+) -> AttendanceReviewCount:
     if APPROVE not in access.all_permissions:
         return AttendanceReviewCount(waiting=0)
     centre_ids = allowed_centre_ids_for_permission(access, APPROVE)
-    clauses = review.waiting_filter(centre_ids)
+    clauses = review.waiting_filter(centre_ids, exclude_user_id=current_user.id)
     total = db.exec(select(func.count()).select_from(AttendanceReviewEntry).where(*clauses)).one()
     return AttendanceReviewCount(waiting=int(total))
 
@@ -135,7 +146,7 @@ def approve_review_entry(
     )
     db.commit()
     db.refresh(entry)
-    return _read(entry)
+    return _read(entry, names=review.display_fields(db, [entry]).get(entry.id))
 
 
 @router.post("/{entry_id}/reject", dependencies=[Depends(require_permission(APPROVE))])
@@ -156,7 +167,7 @@ def reject_review_entry(
     )
     db.commit()
     db.refresh(entry)
-    return _read(entry)
+    return _read(entry, names=review.display_fields(db, [entry]).get(entry.id))
 
 
 def _settings_body(settings: review.ReviewSettings) -> AttendanceReviewSettingsBody:

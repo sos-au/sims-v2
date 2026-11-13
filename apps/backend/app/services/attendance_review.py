@@ -10,15 +10,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import func, text
+from sqlalchemy import select as sa_select
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
 from app.core.time import centre_timezone, utc_now
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.attendance_review import AttendanceReviewEntry, ReviewRoute, ReviewStatus
+from app.models.centre import Centre
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar
 from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.services import audit_service
@@ -576,10 +582,11 @@ def duplicate_flags(db: Session, entries: list[AttendanceReviewEntry]) -> dict[s
     return flags
 
 
-def waiting_filter(centre_ids: list[str] | None):
+def waiting_filter(centre_ids: list[str] | None, *, exclude_user_id: str):
     clauses = [
         AttendanceReviewEntry.status == ReviewStatus.PENDING.value,
         AttendanceReviewEntry.route == ReviewRoute.QUEUED.value,
+        AttendanceReviewEntry.requested_by != exclude_user_id,
     ]
     if centre_ids is not None:
         clauses.append(AttendanceReviewEntry.centre_id.in_(centre_ids))  # type: ignore[attr-defined]
@@ -605,3 +612,53 @@ def list_entries(
         .offset(offset)
     ).all()
     return list(rows), total
+
+
+def _user_label(first: str | None, last: str | None, username: str | None) -> str | None:
+    if username is None:
+        return None
+    return f"{first or ''} {last or ''}".strip() or username
+
+
+def display_fields(
+    db: Session, entries: list[AttendanceReviewEntry]
+) -> dict[str, dict[str, str | None]]:
+    """Names for a page of entries, from one joined query."""
+    if not entries:
+        return {}
+    requester = aliased(User)
+    decider = aliased(User)
+    columns: list[Any] = [
+        AttendanceReviewEntry.id,
+        Sangat.first_name,
+        Sangat.last_name,
+        Sangat.preferred_name,
+        Sevadar.card_id,
+        Centre.name,
+        requester.first_name,
+        requester.last_name,
+        requester.username,
+        decider.first_name,
+        decider.last_name,
+        decider.username,
+    ]
+    rows = db.execute(
+        sa_select(*columns)
+        .join(Sevadar, Sevadar.id == AttendanceReviewEntry.sevadar_id)
+        .join(Sangat, Sangat.id == Sevadar.sangat_id)
+        .join(Centre, Centre.id == AttendanceReviewEntry.centre_id)
+        .join(requester, requester.id == AttendanceReviewEntry.requested_by)
+        .outerjoin(decider, decider.id == AttendanceReviewEntry.decided_by)
+        .where(AttendanceReviewEntry.id.in_([entry.id for entry in entries]))  # type: ignore[attr-defined]
+    ).all()
+    result: dict[str, dict[str, str | None]] = {}
+    for row in rows:
+        full = " ".join(part for part in (row[1], row[2]) if part).strip()
+        result[row[0]] = {
+            "sevadar_name": full or (row[3] or "").strip() or None,
+            "card_id": row[4],
+            "centre_name": row[5],
+            "requested_by_name": _user_label(row[6], row[7], row[8]),
+            "decided_by_name": _user_label(row[9], row[10], row[11]),
+        }
+    return result

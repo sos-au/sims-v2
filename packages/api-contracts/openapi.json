@@ -1413,9 +1413,31 @@
             "title": "Business Day",
             "type": "string"
           },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
+          },
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
           },
           "daily_cap": {
             "title": "Daily Cap",
@@ -1451,6 +1473,17 @@
               }
             ],
             "title": "Decided By"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
           },
           "decision_note": {
             "anyOf": [
@@ -1529,6 +1562,17 @@
             "title": "Requested By",
             "type": "string"
           },
+          "requested_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By Name"
+          },
           "route": {
             "$ref": "#/components/schemas/ReviewRoute"
           },
@@ -1562,6 +1606,17 @@
           "sevadar_id": {
             "title": "Sevadar Id",
             "type": "string"
+          },
+          "sevadar_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Name"
           },
           "start_time": {
             "format": "date-time",

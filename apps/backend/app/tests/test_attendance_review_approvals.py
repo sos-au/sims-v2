@@ -492,3 +492,59 @@ def test_settings_put_requires_national_role_manage_and_audits(authz_client, ses
     assert {a.created_by for a in audits} == {national.id}
     for bad in ({"max_days_back": 101, "max_entries_per_day": 1}, {"max_days_back": -1}):
         assert authz_client.put(SETTINGS, json=bad).status_code == 422
+
+
+def test_entries_carry_display_names_on_waiting_and_mine_views(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id, "Asha")
+    sevadar.card_id = "C-1001"
+    session.add(sevadar)
+    submitter = _recorder(session, centre.id)
+    submitter.first_name = "Sam"
+    submitter.last_name = "Sender"
+    session.add(submitter)
+    session.commit()
+    entry = _queue(authz_client, session, centre, sevadar, submitter)
+    approver = _approver(session, centre.id)
+    expected = {
+        "sevadar_name": "Asha Test",
+        "card_id": "C-1001",
+        "centre_name": centre.name,
+        "requested_by_name": "Sam Sender",
+        "decided_by_name": None,
+    }
+
+    authz_client.set_user(approver)
+    [waiting] = authz_client.get(f"{BASE}?view=waiting").json()["items"]
+    authz_client.set_user(submitter)
+    [mine] = authz_client.get(f"{BASE}?view=mine").json()["items"]
+    assert {k: waiting[k] for k in expected} == expected
+    assert {k: mine[k] for k in expected} == expected
+
+    authz_client.set_user(approver)
+    assert _approve(authz_client, entry).json()["decided_by_name"] == "Approver Approver"
+    authz_client.set_user(submitter)
+    [decided] = authz_client.get(f"{BASE}?view=mine").json()["items"]
+    assert decided["decided_by_name"] == "Approver Approver"
+
+
+def test_waiting_and_count_exclude_callers_own_entries(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    entry = _queue(authz_client, session, centre, sevadar, _recorder(session, centre.id))
+    other = _approver(session, centre.id, "other")
+    both = _operator(
+        session, centre.id, {"attendance.manual", "attendance.approve", "attendance.read"}, "both"
+    )
+    stored = _stored(session, entry["id"])
+    stored.requested_by = both.id
+    session.add(stored)
+    session.commit()
+
+    authz_client.set_user(both)
+    assert authz_client.get(f"{BASE}?view=waiting").json()["total"] == 0
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0}
+    assert authz_client.get(f"{BASE}?view=mine").json()["total"] == 1
+    authz_client.set_user(other)
+    assert authz_client.get(f"{BASE}?view=waiting").json()["total"] == 1
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 1}

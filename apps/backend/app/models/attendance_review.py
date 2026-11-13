@@ -127,6 +127,11 @@ class AttendanceReviewEntryRead(SQLModel):
     attendance_id: Optional[str] = None
     row_version: int
     possible_duplicate: bool = False
+    sevadar_name: Optional[str] = None
+    card_id: Optional[str] = None
+    centre_name: Optional[str] = None
+    requested_by_name: Optional[str] = None
+    decided_by_name: Optional[str] = None
 
 
 class AttendanceReviewPage(SQLModel):

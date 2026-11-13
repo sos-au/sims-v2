@@ -4333,8 +4333,12 @@ export interface components {
              * Format: date
              */
             business_day: string;
+            /** Card Id */
+            card_id?: string | null;
             /** Centre Id */
             centre_id: string;
+            /** Centre Name */
+            centre_name?: string | null;
             /** Daily Cap */
             daily_cap: number;
             /** Daily Count */
@@ -4345,6 +4349,8 @@ export interface components {
             decided_at?: string | null;
             /** Decided By */
             decided_by?: string | null;
+            /** Decided By Name */
+            decided_by_name?: string | null;
             /** Decision Note */
             decision_note?: string | null;
             /** End Time */
@@ -4376,6 +4382,8 @@ export interface components {
             requested_at: string;
             /** Requested By */
             requested_by: string;
+            /** Requested By Name */
+            requested_by_name?: string | null;
             route: components["schemas"]["ReviewRoute"];
             /** Row Version */
             row_version: number;
@@ -4385,6 +4393,8 @@ export interface components {
             seva_area_id?: string | null;
             /** Sevadar Id */
             sevadar_id: string;
+            /** Sevadar Name */
+            sevadar_name?: string | null;
             /**
              * Start Time
              * Format: date-time
