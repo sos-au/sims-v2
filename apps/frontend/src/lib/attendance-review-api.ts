@@ -30,9 +30,6 @@ export type ReviewRequiredDetail = {
   message: string;
   back_dated: boolean;
   over_daily_cap: boolean;
-  days_back: number;
-  max_days_back: number;
-  max_entries_per_day: number;
 };
 
 export function isReviewRequired(error: unknown): ReviewRequiredDetail | null {

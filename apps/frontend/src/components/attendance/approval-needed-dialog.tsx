@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Shown when a manual attendance record needs an approver (back-dated, or over
- * the daily cap). The caller keeps its own form values; this dialog only
- * collects the reason and reports what the person chose.
+ * Shown when a manual attendance record needs an approver. It never names the
+ * review limits: the person entering attendance must not see them. The caller
+ * keeps its own form values; this dialog only collects the reason and reports
+ * what the person chose.
  */
 
 import * as React from "react";
@@ -63,30 +64,12 @@ export function ApprovalNeededDialog({
   );
 }
 
-function TriggerLines({ detail }: { detail: ReviewRequiredDetail | null }) {
-  if (!detail || !(detail.back_dated || detail.over_daily_cap)) return null;
-  return (
-    <ul className="m-0 grid list-disc gap-1 pl-5 text-sm font-medium">
-      {detail.back_dated && (
-        <li>This record is more than {detail.max_days_back} days old.</li>
-      )}
-      {detail.over_daily_cap && (
-        <li>
-          You have already added {detail.max_entries_per_day} manual records
-          today.
-        </li>
-      )}
-    </ul>
-  );
-}
-
 function ApprovalForm({
-  detail,
   onSubmit,
   onCancel,
   pending,
   error,
-}: Omit<DialogProps, "open">) {
+}: Omit<DialogProps, "open" | "detail">) {
   const [reason, setReason] = React.useState("");
   const fieldId = React.useId();
   const hintId = `${fieldId}-hint`;
@@ -104,13 +87,11 @@ function ApprovalForm({
       <DialogHeader>
         <DialogTitle>Approval needed</DialogTitle>
         <DialogDescription>
-          You appear to be adding a past attendance record, or more manual
-          records than allowed today. An approver must approve this record
-          before it shows on the sevadar&apos;s profile or counts in any
-          attendance totals.
+          You appear to be adding attendance that needs to be reviewed. An
+          approver must approve it before it is added to the sevadar&apos;s
+          profile or counted in attendance totals.
         </DialogDescription>
       </DialogHeader>
-      <TriggerLines detail={detail} />
       <div className="grid gap-1.5">
         <Label htmlFor={fieldId}>Reason for the approver</Label>
         <Textarea
@@ -124,7 +105,8 @@ function ApprovalForm({
           aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         />
         <p id={hintId} className="m-0 text-xs text-muted-foreground">
-          Required. {MIN_REASON} to {MAX_REASON} characters.
+          Give a reason so the approver can review this record. {MIN_REASON} to{" "}
+          {MAX_REASON} characters.
         </p>
         {error && (
           <p

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { normalizeApiError } from "@/lib/api-error";
@@ -16,9 +16,6 @@ const detail = {
   message: "Needs approval.",
   back_dated: true,
   over_daily_cap: false,
-  days_back: 12,
-  max_days_back: 10,
-  max_entries_per_day: 7,
 };
 
 function renderDialog(
@@ -40,29 +37,27 @@ function renderDialog(
 }
 
 describe("ApprovalNeededDialog", () => {
-  it("shows the exact title, text and the back-dated line", () => {
-    renderDialog();
-    expect(
-      screen.getByRole("dialog", { name: "Approval needed" }),
-    ).toBeVisible();
+  it("shows the exact title and text, with no limits or trigger lines", () => {
+    renderDialog({ detail: { ...detail, over_daily_cap: true } });
+    const dialog = screen.getByRole("dialog", { name: "Approval needed" });
+    expect(dialog).toBeVisible();
     expect(
       screen.getByText(
-        "You appear to be adding a past attendance record, or more manual records than allowed today. An approver must approve this record before it shows on the sevadar's profile or counts in any attendance totals.",
+        "You appear to be adding attendance that needs to be reviewed. An approver must approve it before it is added to the sevadar's profile or counted in attendance totals.",
       ),
     ).toBeVisible();
-    expect(
-      screen.getByText("This record is more than 10 days old."),
-    ).toBeVisible();
-    expect(screen.queryByText(/manual records today/)).toBeNull();
+    expect(within(dialog).queryByRole("list")).toBeNull();
+    expect(dialog).not.toHaveTextContent(/\d+ (days|manual)/);
+    expect(dialog).not.toHaveTextContent(/more than|already added/i);
   });
 
-  it("shows both lines when both triggers apply", () => {
-    renderDialog({ detail: { ...detail, over_daily_cap: true } });
+  it("labels the reason field with the new hint", () => {
+    renderDialog();
+    expect(screen.getByLabelText("Reason for the approver")).toBeVisible();
     expect(
-      screen.getByText("This record is more than 10 days old."),
-    ).toBeVisible();
-    expect(
-      screen.getByText("You have already added 7 manual records today."),
+      screen.getByText(
+        "Give a reason so the approver can review this record. 5 to 500 characters.",
+      ),
     ).toBeVisible();
   });
 

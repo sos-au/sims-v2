@@ -44,9 +44,6 @@ const detail = {
   message: "Needs approval.",
   back_dated: true,
   over_daily_cap: true,
-  days_back: 12,
-  max_days_back: 10,
-  max_entries_per_day: 7,
 };
 const reviewError = { response: { status: 409, data: { detail } } };
 
@@ -84,9 +81,7 @@ describe("manual card approval flow", () => {
     expect(
       screen.getByRole("dialog", { name: "Approval needed" }),
     ).toBeVisible();
-    expect(
-      screen.getByText("You have already added 7 manual records today."),
-    ).toBeVisible();
+    expect(screen.queryByText(/already added/)).toBeNull();
     expect(errorFrom).not.toHaveBeenCalled();
   });
 

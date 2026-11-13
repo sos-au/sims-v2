@@ -12,7 +12,13 @@ type Entry = AttendanceReviewEntryRead;
 export function WhyQueued({ entry }: { entry: Entry }) {
   return (
     <div className="grid gap-1">
-      {entry.back_dated && <span>More than {entry.limit_days} days old</span>}
+      {entry.back_dated && (
+        <span>
+          {entry.limit_days == null
+            ? "Back-dated"
+            : `More than ${entry.limit_days} days old`}
+        </span>
+      )}
       {entry.over_daily_cap && <span>Over the daily limit</span>}
       {entry.possible_duplicate && (
         <Badge kind="warn">Possible duplicate</Badge>

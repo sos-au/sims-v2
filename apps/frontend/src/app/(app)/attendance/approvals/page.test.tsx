@@ -316,6 +316,18 @@ describe("approvals page: selection, paging and tabs", () => {
   });
 });
 
+describe("approvals page: Waiting tab fallback", () => {
+  it("says Back-dated when the limit is not given", () => {
+    listResult.mockImplementation(() =>
+      page([entry({ limit_days: null, daily_cap: null, daily_count: null })]),
+    );
+    render(<ApprovalsPage />);
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    expect(row).toHaveTextContent("Back-dated");
+    expect(row).not.toHaveTextContent("More than");
+  });
+});
+
 describe("approvals page: Sent by me tab", () => {
   it("is read-only and shows status and note", async () => {
     const user = userEvent.setup();
@@ -326,6 +338,29 @@ describe("approvals page: Sent by me tab", () => {
     expect(row).toHaveTextContent("Dev Patel");
     expect(row).toHaveTextContent("Wrong sevadar");
     expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("does not explain the limits to the submitter", async () => {
+    listResult.mockImplementation((view: string) =>
+      view === "mine"
+        ? page([
+            entry({
+              id: "m2",
+              limit_days: null,
+              daily_cap: null,
+              daily_count: null,
+            }),
+          ])
+        : page([]),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    await user.click(screen.getByRole("tab", { name: "Sent by me" }));
+    expect(
+      screen.queryByRole("columnheader", { name: "Why it needs approval" }),
+    ).toBeNull();
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    expect(row).not.toHaveTextContent(/more than|daily limit|Back-dated/i);
   });
 
   it("is the only tab without attendance.approve", () => {

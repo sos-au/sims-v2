@@ -9,7 +9,6 @@ import {
   SevadarCell,
   StatusBadge,
   WhenCell,
-  WhyQueued,
 } from "./review-entry-parts";
 
 export function MinePanel({ centreId }: { centreId: string | null }) {
@@ -38,7 +37,6 @@ export function MinePanel({ centreId }: { centreId: string | null }) {
             <tr>
               <th scope="col">Sevadar</th>
               <th scope="col">Date and time</th>
-              <th scope="col">Why it needs approval</th>
               <th scope="col">Your reason</th>
               <th scope="col">Status</th>
               <th scope="col">Decision</th>
@@ -55,9 +53,6 @@ export function MinePanel({ centreId }: { centreId: string | null }) {
                 </td>
                 <td>
                   <WhenCell entry={entry} />
-                </td>
-                <td>
-                  <WhyQueued entry={entry} />
                 </td>
                 <td>{entry.reason}</td>
                 <td>
