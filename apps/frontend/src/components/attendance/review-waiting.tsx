@@ -69,6 +69,7 @@ function ShareBox({
     <label className="row gap-2 text-sm tap-label">
       <input
         type="checkbox"
+        className="shrink-0"
         checked={checked}
         disabled={disabled}
         aria-describedby={hintId}
@@ -104,6 +105,28 @@ function DecisionButtons({
   );
 }
 
+function useDecisionDraft(decision: Decision) {
+  const [note, setNote] = React.useState("");
+  const [share, setShare] = React.useState(false);
+  const trimmed = note.trim();
+  const canShare = trimmed.length >= MIN_NOTE;
+  const needsNote = decision === "reject" || trimmed.length > 0;
+  // A short comment must not keep an earlier tick: it would come back unseen.
+  const changeNote = (value: string) => {
+    setNote(value);
+    if (value.trim().length < MIN_NOTE) setShare(false);
+  };
+  return {
+    note,
+    trimmed,
+    canShare,
+    valid: needsNote ? canShare : true,
+    share: canShare && share,
+    changeNote,
+    setShare,
+  };
+}
+
 function DecisionForm({
   decision,
   name,
@@ -117,28 +140,24 @@ function DecisionForm({
   onCancel: () => void;
   pending: boolean;
 }) {
-  const [note, setNote] = React.useState("");
-  const [share, setShare] = React.useState(false);
+  const draft = useDecisionDraft(decision);
+  const { trimmed, canShare, valid } = draft;
   const id = React.useId();
   const copy = FORM_COPY[decision];
-  const trimmed = note.trim();
-  const canShare = trimmed.length >= MIN_NOTE;
-  const needsNote = decision === "reject" || trimmed.length > 0;
-  const valid = needsNote ? canShare : true;
   return (
     <form
       className="grid gap-2"
       aria-label={`${decision === "approve" ? "Approve" : "Reject"} ${name}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onConfirm({ note: trimmed, share: canShare && share });
+        if (valid) onConfirm({ note: trimmed, share: draft.share });
       }}
     >
       <Label htmlFor={id}>{copy.label}</Label>
       <Textarea
         id={id}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
+        value={draft.note}
+        onChange={(e) => draft.changeNote(e.target.value)}
         maxLength={MAX_NOTE}
         rows={2}
         autoFocus
@@ -153,10 +172,10 @@ function DecisionForm({
         </p>
       )}
       <ShareBox
-        checked={canShare && share}
+        checked={draft.share}
         disabled={!canShare}
         hintId={`${id}-hint`}
-        onChange={setShare}
+        onChange={draft.setShare}
       />
       <DecisionButtons
         decision={decision}

@@ -144,6 +144,18 @@ describe("attendance approvals settings", () => {
       max_entries_per_day_enabled: true,
     };
 
+    it("links each No limit box to its field", () => {
+      settingsData = off;
+      render(<AttendanceApprovalsSettingsPage />);
+      const boxes = screen.getAllByRole("checkbox", { name: "No limit" });
+      expect(boxes[0]).toHaveAccessibleDescription(
+        "Days back before approval is needed",
+      );
+      expect(boxes[1]).toHaveAccessibleDescription(
+        "Manual records per day before approval is needed",
+      );
+    });
+
     it("greys out a limit that is off and keeps its number", () => {
       settingsData = off;
       render(<AttendanceApprovalsSettingsPage />);

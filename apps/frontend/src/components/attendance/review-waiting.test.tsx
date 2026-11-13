@@ -122,6 +122,28 @@ describe("Waiting decisions", () => {
     });
   });
 
+  it("clears the share box when the comment drops under 5 characters", async () => {
+    const user = userEvent.setup();
+    render(<WaitingPanel centreId={null} />);
+    await user.click(screen.getByRole("button", { name: "Approve Asha Rao" }));
+    const comment = screen.getByLabelText("Comment (optional)");
+    await user.type(comment, "Checked fine");
+    await user.click(screen.getByLabelText(SHARE));
+    expect(screen.getByLabelText(SHARE)).toBeChecked();
+    await user.clear(comment);
+    await user.type(comment, "Abc");
+    await user.type(comment, "defghij");
+    expect(screen.getByLabelText(SHARE)).toBeEnabled();
+    expect(screen.getByLabelText(SHARE)).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Confirm approve" }));
+    expect(approveMutate.mock.calls[0][0]).toEqual({
+      id: "e1",
+      row_version: 3,
+      note: "Abcdefghij",
+      share_note: false,
+    });
+  });
+
   it("needs 5 characters before Confirm reject is enabled", async () => {
     const user = userEvent.setup();
     render(<WaitingPanel centreId={null} />);

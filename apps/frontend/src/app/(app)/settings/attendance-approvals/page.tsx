@@ -40,7 +40,9 @@ function LimitField({
   const id = React.useId();
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label id={`${id}-label`} htmlFor={id}>
+        {label}
+      </Label>
       <Input
         id={id}
         type="number"
@@ -58,6 +60,8 @@ function LimitField({
       <label className="row gap-2 text-sm tap-label">
         <input
           type="checkbox"
+          className="shrink-0"
+          aria-describedby={`${id}-label`}
           checked={limit.unlimited}
           onChange={(e) => onChange({ ...limit, unlimited: e.target.checked })}
         />
