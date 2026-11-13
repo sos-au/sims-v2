@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { Icon } from "@/components/icon";
 import { useApprovalFlow } from "@/components/attendance/approval-needed-dialog";
 import {
@@ -17,6 +18,7 @@ export function CheckInButton({ sevadarId }: { sevadarId: string }) {
   const { data: today } = useAttendanceToday(sevadarId);
   const checkIn = useRecordAttendance(sevadarId);
   const approval = useApprovalFlow(sevadarId);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
   const checkout = useCheckoutAttendance(sevadarId);
   const checkedIn = today?.status === "CHECKED_IN";
   const busy = checkIn.isPending || checkout.isPending;
@@ -37,7 +39,7 @@ export function CheckInButton({ sevadarId }: { sevadarId: string }) {
         {
           onSuccess: () => feedback.success("Checked in"),
           onError: (e: unknown) => {
-            if (approval.intercept(e, {})) return;
+            if (approval.intercept(e, {}, buttonRef)) return;
             feedback.errorFrom(e, {
               title: "Could not check in",
               description: "Try again.",
@@ -50,6 +52,7 @@ export function CheckInButton({ sevadarId }: { sevadarId: string }) {
   return (
     <>
       <button
+        ref={buttonRef}
         className={`btn btn-sm sevadar-check-in ${checkedIn ? "is-checked-in" : ""}`}
         onClick={act}
         disabled={busy}

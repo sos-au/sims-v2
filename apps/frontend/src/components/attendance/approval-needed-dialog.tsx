@@ -40,12 +40,22 @@ type DialogProps = {
   onCancel: () => void;
   pending: boolean;
   error?: string | null;
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
 };
 
-export function ApprovalNeededDialog({ open, ...rest }: DialogProps) {
+export function ApprovalNeededDialog({
+  open,
+  returnFocusTo,
+  ...rest
+}: DialogProps) {
+  // A send in flight cannot be cancelled: a late success would reset a form
+  // the person already walked away from.
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && rest.onCancel()}>
-      <DialogContent showCloseButton={false}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !rest.pending && rest.onCancel()}
+    >
+      <DialogContent showCloseButton={false} finalFocus={returnFocusTo ?? true}>
         {/* Mounted only while open, so the typed reason clears on close. */}
         <ApprovalForm {...rest} />
       </DialogContent>
@@ -127,7 +137,12 @@ function ApprovalForm({
         )}
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
           Cancel
         </Button>
         <Button type="submit" disabled={!canSend}>
@@ -150,23 +165,41 @@ export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
     body: AttendanceCreate;
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [sendingNow, setSendingNow] = React.useState(false);
   const sending = React.useRef(false);
+  const opener = React.useRef<HTMLElement | null>(null);
+  const wasOpen = React.useRef(false);
+
+  // The opener is disabled while the record request runs, so the dialog's own
+  // focus return can miss it; focus it once the dialog is gone.
+  React.useEffect(() => {
+    const isOpen = state !== null;
+    if (wasOpen.current && !isOpen) {
+      const id = window.setTimeout(() => opener.current?.focus(), 0);
+      wasOpen.current = false;
+      return () => window.clearTimeout(id);
+    }
+    wasOpen.current = isOpen;
+  }, [state]);
 
   const send = (reason: string) => {
     if (!state || sending.current) return;
     sending.current = true;
+    setSendingNow(true);
     setError(null);
     submit.mutate(
       { ...state.body, reason },
       {
         onSuccess: () => {
           sending.current = false;
+          setSendingNow(false);
           feedback.success(SENT_FOR_APPROVAL_MESSAGE);
           setState(null);
           onSent?.();
         },
         onError: (e: unknown) => {
           sending.current = false;
+          setSendingNow(false);
           setError(
             normalizeApiError(e, {
               title: "Could not send for approval",
@@ -190,14 +223,20 @@ export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
       detail={state?.detail ?? null}
       onSubmit={send}
       onCancel={close}
-      pending={submit.isPending}
+      pending={submit.isPending || sendingNow}
+      returnFocusTo={opener}
       error={error}
     />
   );
 
-  const intercept = (error: unknown, body: AttendanceCreate): boolean => {
+  const intercept = (
+    error: unknown,
+    body: AttendanceCreate,
+    openerRef?: React.RefObject<HTMLElement | null>,
+  ): boolean => {
     const detail = isReviewRequired(error);
     if (!detail) return false;
+    opener.current = openerRef?.current ?? null;
     setError(null);
     setState({ detail, body });
     return true;

@@ -98,6 +98,15 @@ describe("ApprovalNeededDialog", () => {
     );
   });
 
+  it("cannot be cancelled while a send is in flight", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { onCancel } = renderDialog({ pending: true });
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
   it("Cancel and Esc both call onCancel", async () => {
     const user = userEvent.setup({ delay: null });
     const { onCancel } = renderDialog();

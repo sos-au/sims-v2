@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Sevadar } from "@/lib/api-types";
@@ -107,6 +113,17 @@ describe("manual card approval flow", () => {
     );
   });
 
+  it("returns focus to the add button after Cancel", async () => {
+    const user = userEvent.setup({ delay: null });
+    await fillCard(user);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Add Manual Attendance" }),
+      ).toHaveFocus(),
+    );
+  });
+
   it("keeps the form values on Cancel", async () => {
     const user = userEvent.setup({ delay: null });
     await fillCard(user);
@@ -177,6 +194,19 @@ describe("manual card approval flow", () => {
 });
 
 describe("Check in now approval flow", () => {
+  it("returns focus to Check in now after Cancel", async () => {
+    const user = userEvent.setup({ delay: null });
+    recordMutate.mockImplementation((_b, o) => o.onError(reviewError));
+    render(<CheckInButton sevadarId="sevadar-1" />);
+    await user.click(screen.getByRole("button", { name: "Check in now" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Check in now" }),
+      ).toHaveFocus(),
+    );
+  });
+
   it("opens the dialog on a review-required refusal", async () => {
     const user = userEvent.setup({ delay: null });
     recordMutate.mockImplementation((_b, o) => o.onError(reviewError));

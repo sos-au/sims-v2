@@ -139,6 +139,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
   };
 
   const approval = useApprovalFlow(selected?.id ?? "", reset);
+  const addRef = React.useRef<HTMLButtonElement>(null);
 
   const add = () => {
     const reason = validate();
@@ -157,7 +158,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
         reset();
       },
       onError: (e: unknown) => {
-        if (approval.intercept(e, body)) return;
+        if (approval.intercept(e, body, addRef)) return;
         const normalized = feedback.errorFrom(e, {
           title: "Could not add attendance",
           description: "Try again.",
@@ -336,6 +337,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
           style={{ ...control, width: 110 }}
         />
         <button
+          ref={addRef}
           className="btn btn-ghost btn-sm"
           onClick={add}
           disabled={record.isPending}
