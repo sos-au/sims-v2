@@ -5376,7 +5376,7 @@ h2.sec,
   .waiting-decision form button {
     min-height: 44px;
   }
-  .waiting-decision form label.row {
+  .tap-label {
     min-height: 44px;
   }
 }

@@ -79,6 +79,22 @@ describe("Waiting decisions", () => {
     expect(box).toBeEnabled();
   });
 
+  it("explains a 1 to 4 character approve comment without an alert", async () => {
+    const user = userEvent.setup();
+    render(<WaitingPanel centreId={null} />);
+    await user.click(screen.getByRole("button", { name: "Approve Asha Rao" }));
+    const line = "Write at least 5 characters, or clear the comment.";
+    expect(screen.queryByText(line)).toBeNull();
+    await user.type(screen.getByLabelText("Comment (optional)"), "Ok");
+    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText(SHARE)).toHaveAccessibleDescription(
+      "Optional. 5 to 500 characters.",
+    );
+    await user.type(screen.getByLabelText("Comment (optional)"), "ayyy");
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
   it("approves with no comment and sends only the row version", async () => {
     const user = userEvent.setup();
     render(<WaitingPanel centreId={null} />);

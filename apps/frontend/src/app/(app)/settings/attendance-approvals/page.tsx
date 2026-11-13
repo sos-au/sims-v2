@@ -55,7 +55,7 @@ function LimitField({
         aria-describedby={`${id}-help`}
         className="max-w-30"
       />
-      <label className="row gap-2 text-sm">
+      <label className="row gap-2 text-sm tap-label">
         <input
           type="checkbox"
           checked={limit.unlimited}

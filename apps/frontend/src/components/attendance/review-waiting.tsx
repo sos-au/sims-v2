@@ -54,6 +54,56 @@ const FORM_COPY = {
   },
 } as const;
 
+function ShareBox({
+  checked,
+  disabled,
+  hintId,
+  onChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  hintId: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="row gap-2 text-sm tap-label">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={hintId}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      Show this comment to the person who sent it
+    </label>
+  );
+}
+
+function DecisionButtons({
+  decision,
+  disabled,
+  onCancel,
+}: {
+  decision: Decision;
+  disabled: boolean;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="row gap-2">
+      <Button
+        type="submit"
+        variant={decision === "reject" ? "destructive" : "default"}
+        disabled={disabled}
+      >
+        {FORM_COPY[decision].confirm}
+      </Button>
+      <Button type="button" variant="outline" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
 function DecisionForm({
   decision,
   name,
@@ -92,32 +142,27 @@ function DecisionForm({
         maxLength={MAX_NOTE}
         rows={2}
         autoFocus
-        aria-describedby={`${id}-hint`}
+        aria-describedby={`${id}-hint ${id}-short`}
       />
       <p id={`${id}-hint`} className="m-0 text-xs text-muted-foreground">
         {copy.hint}
       </p>
-      <label className="row gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={canShare && share}
-          disabled={!canShare}
-          onChange={(e) => setShare(e.target.checked)}
-        />
-        Show this comment to the person who sent it
-      </label>
-      <div className="row gap-2">
-        <Button
-          type="submit"
-          variant={decision === "reject" ? "destructive" : "default"}
-          disabled={!valid || pending}
-        >
-          {copy.confirm}
-        </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
+      {decision === "approve" && trimmed.length > 0 && !canShare && (
+        <p id={`${id}-short`} className="m-0 text-xs text-muted-foreground">
+          Write at least 5 characters, or clear the comment.
+        </p>
+      )}
+      <ShareBox
+        checked={canShare && share}
+        disabled={!canShare}
+        hintId={`${id}-hint`}
+        onChange={setShare}
+      />
+      <DecisionButtons
+        decision={decision}
+        disabled={!valid || pending}
+        onCancel={onCancel}
+      />
     </form>
   );
 }
