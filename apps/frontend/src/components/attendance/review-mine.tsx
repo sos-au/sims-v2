@@ -32,7 +32,7 @@ export function MinePanel({ centreId }: { centreId: string | null }) {
   return (
     <div className="grid gap-3">
       <div className="overflow-x-auto">
-        <table className="tbl tbl-static tbl-stack">
+        <table className="tbl tbl-static">
           <thead>
             <tr>
               <th scope="col">Sevadar</th>
@@ -48,17 +48,17 @@ export function MinePanel({ centreId }: { centreId: string | null }) {
                 key={entry.id}
                 aria-label={entry.sevadar_name ?? "Unnamed sevadar"}
               >
-                <td data-label="Sevadar">
+                <td>
                   <SevadarCell entry={entry} />
                 </td>
-                <td data-label="Date and time">
+                <td>
                   <WhenCell entry={entry} />
                 </td>
-                <td data-label="Your reason">{entry.reason}</td>
-                <td data-label="Status">
+                <td>{entry.reason}</td>
+                <td>
                   <StatusBadge status={entry.status} />
                 </td>
-                <td data-label="Decision">
+                <td>
                   {entry.decided_by_name ? (
                     <div className="grid">
                       <span>{entry.decided_by_name}</span>

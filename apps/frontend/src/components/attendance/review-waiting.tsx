@@ -197,33 +197,31 @@ function Row({
   const name = nameOf(entry);
   return (
     <tr aria-label={name}>
-      <td data-label="Select">
-        <label className="tbl-stack-check">
-          <input
-            type="checkbox"
-            aria-label={`Select ${name}`}
-            checked={checked}
-            disabled={!checked && !canSelect}
-            onChange={onToggle}
-          />
-        </label>
+      <td>
+        <input
+          type="checkbox"
+          aria-label={`Select ${name}`}
+          checked={checked}
+          disabled={!checked && !canSelect}
+          onChange={onToggle}
+        />
       </td>
-      <td data-label="Sevadar">
+      <td>
         <SevadarCell entry={entry} />
       </td>
-      <td data-label="Date and time">
+      <td>
         <WhenCell entry={entry} />
       </td>
-      <td data-label="Why it needs approval">
+      <td>
         <WhyQueued entry={entry} />
       </td>
-      <td data-label="Submitted by">
+      <td>
         <div className="grid">
           <span>{entry.requested_by_name ?? "Unknown"}</span>
           <span className="faint">{entry.reason}</span>
         </div>
       </td>
-      <td data-label="Decision">
+      <td className="waiting-decision">
         {rejecting ? (
           <RejectForm
             pending={actions.pending}
@@ -233,7 +231,7 @@ function Row({
             }
           />
         ) : (
-          <div className="row gap-2">
+          <div className="waiting-actions">
             <Button
               disabled={actions.pending}
               onClick={() => actions.approve(entry)}
@@ -315,7 +313,7 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
         <EmptyNote>Nothing is waiting for approval.</EmptyNote>
       ) : (
         <div className="overflow-x-auto">
-          <table className="tbl tbl-static tbl-stack">
+          <table className="tbl tbl-static waiting-tbl">
             <thead>
               <tr>
                 <th scope="col">
@@ -325,7 +323,9 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
                 <th scope="col">Date and time</th>
                 <th scope="col">Why it needs approval</th>
                 <th scope="col">Submitted by</th>
-                <th scope="col">Decision</th>
+                <th scope="col" className="waiting-decision">
+                  Decision
+                </th>
               </tr>
             </thead>
             <tbody>
