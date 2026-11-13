@@ -119,7 +119,7 @@ export function Sidebar({
       items: [
         {
           href: "/seva",
-          label: "Seva Assignments",
+          label: "Seva",
           icon: "demand",
           perm: "sevadar.read",
         },
