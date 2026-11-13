@@ -138,6 +138,20 @@ describe("RoleAssignmentDialog centres", () => {
     expect(screen.getByText("Tick at least one centre.")).toBeInTheDocument();
   });
 
+  it("resets the centres section when the role changes", async () => {
+    renderDialog();
+    const user = await pick("Viewer");
+    await user.click(screen.getByLabelText(ALL_BOX));
+    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
+    await user.click(screen.getByRole("checkbox", { name: "Hobart" }));
+    await user.selectOptions(screen.getByLabelText("Role"), "National admin");
+    await user.selectOptions(screen.getByLabelText("Role"), "Viewer");
+    expect(screen.getByLabelText(ALL_BOX)).toBeChecked();
+    for (const name of names) {
+      expect(screen.getByRole("checkbox", { name })).toBeChecked();
+    }
+  });
+
   it("shows fixed centre text for a centre-owned role", async () => {
     renderDialog();
     await pick("Melbourne lead");

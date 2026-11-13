@@ -340,7 +340,11 @@ export function RoleAssignmentDialog({
                 id="assignment-role"
                 className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
                 value={roleId}
-                onChange={(event) => setRoleId(event.target.value)}
+                onChange={(event) => {
+                  setRoleId(event.target.value);
+                  setAllCentres(true);
+                  setUnticked([]);
+                }}
                 required
                 aria-invalid={showErrors && !selectedRole}
               >
@@ -367,6 +371,9 @@ export function RoleAssignmentDialog({
             <CentreSection
               ownerCentre={ownerCentre}
               ownerCentreMissing={!!ownerCentreId && !ownerCentre}
+              ownerCentreName={
+                centres.find((item) => item.id === ownerCentreId)?.name
+              }
               centres={availableCentres}
               selectedIds={centreIds}
               canGiveAll={canGiveAll}
@@ -504,6 +511,7 @@ function grantMessage(
 interface CentreSectionProps {
   ownerCentre: RoleCentreRef | undefined;
   ownerCentreMissing: boolean;
+  ownerCentreName: string | undefined;
   centres: RoleCentreRef[];
   selectedIds: string[];
   canGiveAll: boolean;
@@ -522,10 +530,10 @@ function CentreSection(props: CentreSectionProps) {
     );
   }
   if (props.ownerCentreMissing) {
+    const centreName = props.ownerCentreName ?? "its centre";
     return (
       <p className="text-sm text-destructive" role="alert">
-        This role belongs to a centre you cannot give roles at. Ask an
-        administrator for that centre to give it.
+        You cannot give this role, because it belongs to {centreName} and you do not manage {centreName}. Ask a {centreName} administrator to give it.
       </p>
     );
   }
