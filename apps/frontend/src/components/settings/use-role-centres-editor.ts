@@ -50,41 +50,45 @@ function submitLabel(args: {
   return `Give role at ${n} ${n === 1 ? "centre" : "centres"}`;
 }
 
-export function useRoleCentresEditor(args: {
+type EditorInputs = {
   assignments: UserRoleAssignment[] | undefined;
   assignableRoles: RoleCatalogueItem[];
   centres: RoleCentreRef[];
   assignableCentreIds: string[];
   now: number;
-}) {
-  const { assignments, assignableRoles, centres, assignableCentreIds, now } =
-    args;
+};
+
+function useCanGiveAll() {
   const { isNational, user: me } = useCurrentUser();
-  const [roleId, setRoleId] = React.useState("");
-  const [allCentres, setAllCentres] = React.useState(true);
-  const [unticked, setUnticked] = React.useState<string[]>([]);
-  const selectedRole = assignableRoles.find((item) => item.id === roleId);
-  const availableCentres = React.useMemo(
-    () => centres.filter((item) => assignableCentreIds.includes(item.id)),
-    [assignableCentreIds, centres],
-  );
+  return isNational && (me?.national_permissions ?? []).includes("role.assign");
+}
+
+function deriveCentres(args: {
+  selectedRole: RoleCatalogueItem | undefined;
+  roleId: string;
+  availableCentres: RoleCentreRef[];
+  canGiveAll: boolean;
+  allCentres: boolean;
+  unticked: string[];
+  assignments: UserRoleAssignment[] | undefined;
+  now: number;
+}) {
+  const { selectedRole, availableCentres, canGiveAll } = args;
   const ownerCentreId = selectedRole?.owner_centre_id ?? null;
   const ownerCentre = availableCentres.find(
     (item) => item.id === ownerCentreId,
   );
   const needsCentre = selectedRole ? !selectedRole.is_national : false;
-  const canGiveAll =
-    isNational && (me?.national_permissions ?? []).includes("role.assign");
   const editMode = needsCentre && !ownerCentreId;
-  const held = heldCentres(assignments, roleId, now);
+  const held = heldCentres(args.assignments, args.roleId, args.now);
   const allCentresChosen =
-    needsCentre && !ownerCentreId && canGiveAll && allCentres;
+    needsCentre && !ownerCentreId && canGiveAll && args.allCentres;
   const centreIds = chosenCentreIds({
     needsCentre,
     ownerCentreId,
     allCentresChosen,
     availableCentres,
-    unticked,
+    unticked: args.unticked,
   });
   const centreOk =
     !needsCentre ||
@@ -99,29 +103,105 @@ export function useRoleCentresEditor(args: {
         availableIds: availableCentres.map((item) => item.id),
       })
     : null;
+  return {
+    ownerCentreId,
+    ownerCentre,
+    needsCentre,
+    editMode,
+    held,
+    heldAll,
+    allCentresChosen,
+    centreIds,
+    centreOk,
+    diff,
+  };
+}
+
+function withLabel<
+  T extends {
+    needsCentre: boolean;
+    ownerCentreId: string | null;
+    allCentresChosen: boolean;
+    centreIds: string[];
+    diff: CentreDiff | null;
+    heldAll: boolean;
+  },
+>(d: T) {
+  return {
+    ...d,
+    noChange: d.diff !== null && !d.diff.changed,
+    buttonLabel: submitLabel({
+      needsCentre: d.needsCentre,
+      ownerCentreId: d.ownerCentreId,
+      allCentresChosen: d.allCentresChosen,
+      count: d.centreIds.length,
+      diff: d.diff,
+      heldAll: d.heldAll,
+    }),
+  };
+}
+
+/** Ticks to show when a role is chosen, or null to leave them as they are. */
+function ticksForRole(args: {
+  next: RoleCatalogueItem | undefined;
+  current: { all: boolean; ids: string[] };
+  canGiveAll: boolean;
+  prefilledFromHeld: boolean;
+  availableCentres: RoleCentreRef[];
+}) {
+  const { next, current } = args;
+  if (!next || next.is_national || next.owner_centre_id) return null;
+  const all = args.canGiveAll && current.all;
+  if (!all && current.ids.length === 0) {
+    return args.prefilledFromHeld ? { allCentres: true, unticked: [] } : null;
+  }
+  const unticked = all
+    ? []
+    : args.availableCentres
+        .map((item) => item.id)
+        .filter((centreId) => !current.ids.includes(centreId));
+  return { allCentres: all, unticked };
+}
+
+export function useRoleCentresEditor(args: EditorInputs) {
+  const { assignments, assignableRoles, centres, assignableCentreIds, now } =
+    args;
+  const canGiveAll = useCanGiveAll();
+  const [roleId, setRoleId] = React.useState("");
+  const [allCentres, setAllCentres] = React.useState(true);
+  const [unticked, setUnticked] = React.useState<string[]>([]);
+  const selectedRole = assignableRoles.find((item) => item.id === roleId);
+  const availableCentres = React.useMemo(
+    () => centres.filter((item) => assignableCentreIds.includes(item.id)),
+    [assignableCentreIds, centres],
+  );
+  const derived = withLabel(
+    deriveCentres({
+      selectedRole,
+      roleId,
+      availableCentres,
+      canGiveAll,
+      allCentres,
+      unticked,
+      assignments,
+      now,
+    }),
+  );
 
   function chooseRole(id: string) {
-    const prefilledFromHeld = editMode && (heldAll || held.ids.length > 0);
+    const prefilledFromHeld =
+      derived.editMode && (derived.heldAll || derived.held.ids.length > 0);
     setRoleId(id);
-    const next = assignableRoles.find((item) => item.id === id);
-    if (!next || next.is_national || next.owner_centre_id) return;
-    const current = heldCentres(assignments, id, now);
-    const all = canGiveAll && current.all;
-    if (!all && current.ids.length === 0) {
-      if (prefilledFromHeld) {
-        setAllCentres(true);
-        setUnticked([]);
-      }
-      return;
-    }
-    setAllCentres(all);
-    setUnticked(
-      all
-        ? []
-        : availableCentres
-            .map((item) => item.id)
-            .filter((centreId) => !current.ids.includes(centreId)),
-    );
+    const ticks = ticksForRole({
+      next: assignableRoles.find((item) => item.id === id),
+      current: heldCentres(assignments, id, now),
+      canGiveAll,
+      prefilledFromHeld,
+      availableCentres,
+    });
+    if (!ticks) return;
+    setAllCentres(ticks.allCentres);
+    setUnticked(ticks.unticked);
   }
 
   const toggleCentre = (id: string) =>
@@ -130,6 +210,7 @@ export function useRoleCentresEditor(args: {
     );
 
   return {
+    ...derived,
     roleId,
     selectedRole,
     chooseRole,
@@ -138,24 +219,6 @@ export function useRoleCentresEditor(args: {
     setAllCentres,
     toggleCentre,
     availableCentres,
-    ownerCentreId,
-    ownerCentre,
-    needsCentre,
     canGiveAll,
-    held,
-    heldAll,
-    allCentresChosen,
-    centreIds,
-    centreOk,
-    diff,
-    noChange: diff !== null && !diff.changed,
-    buttonLabel: submitLabel({
-      needsCentre,
-      ownerCentreId,
-      allCentresChosen,
-      count: centreIds.length,
-      diff,
-      heldAll,
-    }),
   };
 }
