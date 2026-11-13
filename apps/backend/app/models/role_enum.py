@@ -11,9 +11,11 @@ Scope semantics (enforced in :mod:`app.services.auth`):
 * A role flagged ``is_national`` grants its permissions across *every* centre.
 * A non-national role assigned to a specific ``centre_id`` grants its
   permissions only within that centre.
-* A non-national role assigned with ``centre_id = NULL`` grants *nothing* — this
-  is the deliberate state of a freshly provisioned ``VIEWER`` (see Phase C):
-  the user exists but sees nothing until an admin assigns a real, scoped role.
+* A non-national role assigned with ``centre_id = NULL`` grants *nothing*.
+
+The six built-in roles are NATIONAL_ADMIN, NATIONAL_VIEWER, CENTRE_ADMIN,
+COORDINATOR, VIEWER and QR_CHECKIN. No role is a default: a new user has no
+role and sees nothing until an admin gives one.
 """
 
 from __future__ import annotations
@@ -321,10 +323,6 @@ ROLE_META: dict[Role, dict] = {
         "is_default": False,
     },
 }
-
-# The role assigned to brand-new local accounts (with centre_id = NULL → no scope).
-DEFAULT_ROLE: Role = Role.VIEWER
-
 
 # ---------------------------------------------------------------------------
 # Stable IDs — derived from the role name / permission code so the seed

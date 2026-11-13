@@ -630,19 +630,6 @@ def create_user(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    default_role = db.exec(select(Role).where(Role.is_default == True)).first()  # noqa: E712
-    existing_role = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
-    assigned_default_role: Role | None = None
-    if default_role is not None and existing_role is None:
-        db.add(
-            UserCentreRole(
-                user_id=user.id,
-                role_id=default_role.id,
-                centre_id=provision_centre_id,
-                granted_by=current_user.id,
-            )
-        )
-        assigned_default_role = default_role
     audit_service.record_registered(
         db,
         action="user.create",
@@ -654,27 +641,13 @@ def create_user(
         old_value=None,
         new_value=user.username,
     )
-    if assigned_default_role is not None:
-        audit_service.record_registered(
-            db,
-            action="user.role_grant",
-            entity_type="user",
-            entity_id=user.id,
-            actor_id=current_user.id,
-            centre_id=provision_centre_id,
-            field="role",
-            new_value=assigned_default_role.name,
-            reason="default_role",
-        )
     db.commit()
     return UserCreateResponse(
         id=user.id,
         username=user.username,
         email=user.email,
-        default_role=assigned_default_role.name if assigned_default_role else None,
-        default_role_scope=(
-            provision_centre_id or "none (centre_id=NULL)" if assigned_default_role else None
-        ),
+        default_role=None,
+        default_role_scope=None,
     )
 
 

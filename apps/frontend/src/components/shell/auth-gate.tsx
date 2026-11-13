@@ -3,7 +3,7 @@
 /**
  * AuthGate — top-level guard for the (app) area. While /me loads it shows a
  * lightweight splash; a signed-in user with zero effective permissions (e.g. a
- * brand-new signup whose default VIEWER role has no centre scope) sees a
+ * newly created account that has not been given a role yet) sees a
  * "pending role assignment" screen instead of the app. Everyone else passes
  * through to the normal shell.
  */
