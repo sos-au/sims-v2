@@ -4,8 +4,15 @@ import { Sidebar } from "./sidebar";
 
 const useCurrentUser = vi.fn();
 
+let pathname = "/";
+const reviewCount = vi.fn((_enabled: boolean) => ({ data: 0 }));
+
+vi.mock("@/lib/attendance-review-api", () => ({
+  useReviewCount: (enabled: boolean) => reviewCount(enabled),
+}));
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => pathname,
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
@@ -81,5 +88,86 @@ describe("Sidebar QR-only", () => {
     expect(links[0]).toHaveAccessibleName(/QR check-in/);
     expect(links[0]).toHaveAttribute("href", "/check-in");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+});
+
+describe("Sidebar Attendance Approvals", () => {
+  afterEach(() => {
+    pathname = "/";
+    cleanup();
+  });
+
+  beforeEach(() => {
+    useCurrentUser.mockReset();
+    reviewCount.mockReset();
+    reviewCount.mockReturnValue({ data: 4 });
+  });
+
+  it("shows the item with the waiting count for approvers", () => {
+    signedIn(["attendance.approve", "sevadar.read"], ["CENTRE_ADMIN"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    const link = screen.getByRole("link", { name: /Attendance Approvals/ });
+    expect(link).toHaveAttribute("href", "/attendance/approvals");
+    expect(link).toHaveTextContent("4");
+    expect(reviewCount).toHaveBeenCalledWith(true);
+  });
+
+  it("names the count for assistive technology", () => {
+    signedIn(["attendance.approve"], ["CENTRE_ADMIN"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.getByRole("link", { name: /Attendance Approvals, 4 waiting/ }),
+    ).toBeVisible();
+  });
+
+  it("shows the item without a count for manual-entry users", () => {
+    signedIn(["attendance.manual"], ["COORDINATOR"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    const link = screen.getByRole("link", { name: /Attendance Approvals/ });
+    expect(link).not.toHaveTextContent("4");
+    expect(reviewCount).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the item without either permission", () => {
+    signedIn(["sevadar.read"], ["VIEWER"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.queryByRole("link", { name: /Attendance Approvals/ }),
+    ).toBeNull();
+  });
+
+  it("lights only Attendance Approvals on its own page", () => {
+    pathname = "/attendance/approvals";
+    signedIn(["attendance.approve", "sevadar.read"], ["CENTRE_ADMIN"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.getByRole("link", { name: /Attendance Approvals/ }),
+    ).toHaveClass("active");
+    expect(
+      screen.getByRole("link", { name: /Sevadar Attendance/ }),
+    ).not.toHaveClass("active");
+  });
+
+  it("still lights Sevadar Attendance on /attendance", () => {
+    pathname = "/attendance";
+    signedIn(["attendance.approve", "sevadar.read"], ["CENTRE_ADMIN"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.getByRole("link", { name: /Sevadar Attendance/ }),
+    ).toHaveClass("active");
+  });
+
+  it("gives QR-only users no approvals item", () => {
+    useCurrentUser.mockReturnValue({
+      can: () => true,
+      hasRole: () => true,
+      fullName: "Gate Person",
+      highestRoleLabel: "QR check-in",
+      isQrOnly: true,
+    });
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.queryByRole("link", { name: /Attendance Approvals/ }),
+    ).toBeNull();
   });
 });

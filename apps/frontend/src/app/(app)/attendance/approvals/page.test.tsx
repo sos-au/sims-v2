@@ -1,0 +1,242 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AttendanceReviewEntryRead } from "@/lib/api-types";
+import ApprovalsPage from "./page";
+
+let permissions: string[] = [];
+const listResult = vi.fn();
+const approve = vi.fn();
+const reject = vi.fn();
+const bulk = vi.fn();
+
+vi.mock("@/components/centre-context", () => ({
+  useCentre: () => ({ centreId: "centre-1" }),
+}));
+vi.mock("@/lib/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({
+    can: (p: string) => permissions.includes(p),
+    isLoading: false,
+  }),
+}));
+vi.mock("@/lib/attendance-review-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/attendance-review-api")>()),
+  useReviewEntries: (view: string, _c: string, offset: number) =>
+    listResult(view, offset),
+  useDecideReviewEntry: (kind: string) => ({
+    mutate: kind === "approve" ? approve : reject,
+    isPending: false,
+  }),
+  useBulkApproveReviewEntries: () => ({ mutate: bulk, isPending: false }),
+}));
+
+function entry(
+  over: Partial<AttendanceReviewEntryRead> = {},
+): AttendanceReviewEntryRead {
+  return {
+    id: "e1",
+    row_version: 3,
+    status: "PENDING",
+    route: "MANUAL",
+    centre_id: "centre-1",
+    centre_name: "Melbourne",
+    sevadar_id: "s1",
+    sevadar_name: "Asha Singh",
+    card_id: "SVD-MEL-000001",
+    business_day: "2026-08-02",
+    start_time: "2026-08-02T09:00:00",
+    end_time: "2026-08-02T12:00:00",
+    back_dated: true,
+    over_daily_cap: false,
+    days_back: 14,
+    limit_days: 10,
+    daily_cap: 10,
+    daily_count: 2,
+    reason: "Forgot to sign in",
+    requested_by_name: "Ravi Kumar",
+    requested_at: "2026-08-16T01:00:00Z",
+    possible_duplicate: false,
+    ...over,
+  } as AttendanceReviewEntryRead;
+}
+
+function page(items: AttendanceReviewEntryRead[], total = items.length) {
+  return { data: { items, total }, isLoading: false, isError: false };
+}
+
+beforeEach(() => {
+  permissions = ["attendance.approve", "attendance.manual"];
+  listResult.mockImplementation((view: string) =>
+    view === "waiting"
+      ? page([
+          entry(),
+          entry({
+            id: "e2",
+            sevadar_name: "Bina Kaur",
+            back_dated: false,
+            over_daily_cap: true,
+            possible_duplicate: true,
+          }),
+        ])
+      : page([
+          entry({
+            id: "m1",
+            status: "REJECTED",
+            decided_by_name: "Dev Patel",
+            decision_note: "Wrong sevadar",
+          }),
+        ]),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("approvals page: Waiting tab", () => {
+  it("lists each field an approver needs", () => {
+    render(<ApprovalsPage />);
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    expect(row).toHaveTextContent("SVD-MEL-000001");
+    expect(row).toHaveTextContent("Melbourne");
+    expect(row).toHaveTextContent("02 Aug 2026");
+    expect(row).toHaveTextContent("More than 10 days old");
+    expect(row).toHaveTextContent("14 days back");
+    expect(row).toHaveTextContent("Ravi Kumar");
+    expect(row).toHaveTextContent("Forgot to sign in");
+    expect(row).not.toHaveTextContent("Possible duplicate");
+    const second = screen.getByRole("row", { name: /Bina Kaur/ });
+    expect(second).toHaveTextContent("Over the daily limit");
+    expect(second).toHaveTextContent("Possible duplicate");
+  });
+
+  it("approves one entry with its row version", async () => {
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    await user.click(within(row).getByRole("button", { name: /^Approve/ }));
+    expect(approve).toHaveBeenCalledWith(
+      { id: "e1", row_version: 3 },
+      expect.any(Object),
+    );
+  });
+
+  it("needs a note of 5 or more characters to reject", async () => {
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    await user.click(within(row).getByRole("button", { name: /^Reject/ }));
+    const send = screen.getByRole("button", { name: "Confirm reject" });
+    expect(send).toBeDisabled();
+    await user.type(screen.getByLabelText("Note for the submitter"), "abc");
+    expect(send).toBeDisabled();
+    await user.type(screen.getByLabelText("Note for the submitter"), "def");
+    expect(send).toBeEnabled();
+    await user.click(send);
+    expect(reject).toHaveBeenCalledWith(
+      { id: "e1", row_version: 3, note: "abcdef" },
+      expect.any(Object),
+    );
+  });
+
+  it("shows the already-decided message from a 409", async () => {
+    const message =
+      "Approve cannot be completed because this entry was already approved by Dev Patel on 02 Aug 2026. Refresh the list to see entries still waiting.";
+    approve.mockImplementation((_b, o) =>
+      o.onError({ response: { status: 409, data: { detail: message } } }),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    await user.click(within(row).getByRole("button", { name: /^Approve/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("approves selected entries and shows each result", async () => {
+    bulk.mockImplementation((_items, o) =>
+      o.onSuccess([
+        { id: "e1", ok: true, message: null },
+        { id: "e2", ok: false, message: "Sevadar is inactive." },
+      ]),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    const all = screen.getByRole("button", { name: /^Approve selected/ });
+    expect(all).toBeDisabled();
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Asha Singh" }),
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Bina Kaur" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Approve selected (2)" }),
+    );
+    expect(bulk).toHaveBeenCalledWith(
+      [
+        { id: "e1", row_version: 3 },
+        { id: "e2", row_version: 3 },
+      ],
+      expect.any(Object),
+    );
+    const results = await screen.findByRole("region", {
+      name: "Approve selected results",
+    });
+    expect(results).toHaveTextContent("Asha Singh");
+    expect(results).toHaveTextContent("Approved");
+    expect(results).toHaveTextContent("Not approved");
+    expect(results).toHaveTextContent("Sevadar is inactive.");
+  });
+
+  it("stops selecting at 50 entries", async () => {
+    const many = Array.from({ length: 51 }, (_, i) =>
+      entry({ id: `x${i}`, sevadar_name: `Person ${i}` }),
+    );
+    listResult.mockImplementation((view: string) =>
+      view === "waiting" ? page(many, 51) : page([]),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    const boxes = screen.getAllByRole("checkbox", { name: /^Select Person/ });
+    for (const box of boxes.slice(0, 50)) await user.click(box);
+    expect(boxes[50]).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Approve selected (50)" }),
+    ).toBeEnabled();
+  });
+
+  it("pages through the waiting list", async () => {
+    listResult.mockImplementation((view: string, offset: number) =>
+      view === "waiting"
+        ? page([entry()], 120)
+        : page([offset ? entry() : entry()]),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    expect(screen.getByText("Showing 1 to 50 of 120")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(listResult).toHaveBeenCalledWith("waiting", 50);
+  });
+});
+
+describe("approvals page: Sent by me tab", () => {
+  it("is read-only and shows status and note", async () => {
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    await user.click(screen.getByRole("tab", { name: "Sent by me" }));
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    expect(row).toHaveTextContent("Rejected");
+    expect(row).toHaveTextContent("Dev Patel");
+    expect(row).toHaveTextContent("Wrong sevadar");
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("is the only tab without attendance.approve", () => {
+    permissions = ["attendance.manual"];
+    render(<ApprovalsPage />);
+    expect(screen.queryByRole("tab", { name: "Waiting" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Sent by me" })).toBeVisible();
+    expect(listResult).not.toHaveBeenCalledWith("waiting", 0);
+  });
+});

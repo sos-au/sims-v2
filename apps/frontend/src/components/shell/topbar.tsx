@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useReviewCount } from "@/lib/attendance-review-api";
 import {
   SEARCH_ENTITY_TYPES,
   useIdentifierSearch,
@@ -49,7 +50,9 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { centres, centre, isAllCentres, setCentre, setAllCentres } =
     useCentre();
   const router = useRouter();
-  const { canInCentre, isQrOnly } = useCurrentUser();
+  const { can, canInCentre, isQrOnly } = useCurrentUser();
+  const isApprover = !isQrOnly && can("attendance.approve");
+  const waiting = useReviewCount(isApprover).data ?? 0;
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
@@ -491,9 +494,28 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
       <div style={{ flex: 1 }} />
       {!isQrOnly && (
         <>
-          <button className="icon-btn" aria-label="Notifications">
-            <Icon name="bell" />
-          </button>
+          {isApprover ? (
+            <Link
+              className="icon-btn"
+              href="/attendance/approvals"
+              aria-label={
+                waiting > 0
+                  ? `Attendance approvals, ${waiting} waiting`
+                  : "Attendance approvals"
+              }
+            >
+              <Icon name="bell" />
+              {waiting > 0 && (
+                <span className="icon-btn-count" aria-hidden="true">
+                  {waiting}
+                </span>
+              )}
+            </Link>
+          ) : (
+            <button className="icon-btn" aria-label="Notifications">
+              <Icon name="bell" />
+            </button>
+          )}
           <Link className="icon-btn" href="/settings" aria-label="Settings">
             <Icon name="settings" />
           </Link>

@@ -206,3 +206,11 @@ export type TourEoiAreaCoverage = ApiSchema<"TourEoiAreaCoverageRead">;
 export type TourEoiCoverage = ApiSchema<"TourEoiCoverageResponse">;
 export type AttendanceReviewCreate = ApiSchema<"AttendanceReviewCreate">;
 export type AttendanceReviewEntryRead = ApiSchema<"AttendanceReviewEntryRead">;
+export type AttendanceReviewPage = ApiSchema<"AttendanceReviewPage">;
+export type AttendanceReviewCount = ApiSchema<"AttendanceReviewCount">;
+export type AttendanceReviewBulkResult =
+  ApiSchema<"AttendanceReviewBulkResult">;
+export type AttendanceReviewBulkResponse =
+  ApiSchema<"AttendanceReviewBulkResponse">;
+export type AttendanceReviewSettingsBody =
+  ApiSchema<"AttendanceReviewSettingsBody">;

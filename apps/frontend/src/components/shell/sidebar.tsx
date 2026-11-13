@@ -13,6 +13,7 @@ import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { logout } from "@/lib/api";
+import { useReviewCount } from "@/lib/attendance-review-api";
 
 const RELEASE_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "local";
@@ -47,6 +48,8 @@ export function Sidebar({
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const { can, hasRole, fullName, highestRoleLabel, isQrOnly } =
     useCurrentUser();
+  const isApprover = !isQrOnly && can("attendance.approve");
+  const waiting = useReviewCount(isApprover).data ?? 0;
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -113,6 +116,13 @@ export function Sidebar({
           label: "Sevadar Attendance",
           icon: "attendance",
           perm: "sevadar.read",
+        },
+        {
+          href: "/attendance/approvals",
+          label: "Attendance Approvals",
+          icon: "attendance",
+          perm: ["attendance.approve", "attendance.manual"],
+          badge: isApprover ? waiting : undefined,
         },
         {
           href: "/attendance-intake",
@@ -193,13 +203,19 @@ export function Sidebar({
     }))
     .filter((grp) => grp.items.length > 0);
 
-  const isActive = (href: string) => {
+  const matches = (href: string) => {
     if (href === "/") return pathname === "/";
-    // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
-    if (href === "/reports") return pathname === "/reports";
-    if (href === "/id-cards") return pathname === "/id-cards";
+    // Hub paths match exactly so /reports/allocation activates report nav, not Reports hub.
+    if (href === "/reports" || href === "/id-cards") return pathname === href;
     return pathname === href || pathname.startsWith(href + "/");
   };
+  // The longest matching href wins, so /attendance/approvals does not also
+  // light up /attendance.
+  const activeHref = visibleNav
+    .flatMap((grp) => grp.items.map((it) => it.href))
+    .filter(matches)
+    .sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === activeHref;
 
   return (
     <aside className="sidebar">
@@ -242,6 +258,11 @@ export function Sidebar({
                   className={"nav-item" + (active ? " active" : "")}
                   onClick={onNavigate}
                   title={it.label}
+                  aria-label={
+                    typeof it.badge === "number" && it.badge > 0
+                      ? `${it.label}, ${it.badge} waiting`
+                      : undefined
+                  }
                 >
                   <Icon name={it.icon} />
                   <span className="nav-text">{it.label}</span>
@@ -258,9 +279,11 @@ export function Sidebar({
                       }}
                     />
                   )}
-                  {typeof it.badge === "number" &&
-                    it.badge > 0 &&
-                    !collapsed && <span className="nav-badge">{it.badge}</span>}
+                  {typeof it.badge === "number" && it.badge > 0 && (
+                    <span className="nav-badge" aria-hidden="true">
+                      {it.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}
