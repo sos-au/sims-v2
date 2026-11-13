@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from app.core.time import utc_now
@@ -14,6 +15,7 @@ from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import User
+from app.services import attendance_review as review_service
 from app.services.display_time import display_date
 from app.tests.test_attendance_review_rules import (
     API,
@@ -265,7 +267,11 @@ def test_approve_refuses_when_sevadar_inactive_or_overlap(authz_client, session:
         assert response.status_code == 409, response.text
         detail = response.json()["detail"]
         assert detail.startswith("Approve cannot be completed because ")
-        assert "Reject this entry" in detail
+        assert "eject this entry" in detail
+        if entry is second:
+            day = display_date(_centre_today() - timedelta(days=15))
+            assert f"already has an open check-in on {day}" in detail
+            assert "Close that session first, or reject this entry." in detail
         assert _stored(session, entry["id"]).status == ReviewStatus.PENDING.value
         assert _stored(session, entry["id"]).row_version == 1
 
@@ -548,3 +554,50 @@ def test_waiting_and_count_exclude_callers_own_entries(authz_client, session: Se
     authz_client.set_user(other)
     assert authz_client.get(f"{BASE}?view=waiting").json()["total"] == 1
     assert authz_client.get(f"{BASE}/count").json() == {"waiting": 1}
+
+
+def test_missing_entry_gets_three_part_message(authz_client, session: Session):
+    centre = _centre(session)
+    authz_client.set_user(_approver(session, centre.id))
+
+    response = authz_client.post(f"{BASE}/missing/approve", json={"row_version": 1})
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Approve cannot be completed because this entry no longer exists. "
+        "Refresh the list to see entries still waiting."
+    )
+
+
+def test_bulk_approve_continues_after_a_save_error(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _centre(session)
+    submitter = _recorder(session, centre.id)
+    entries = [
+        _queue(authz_client, session, centre, _sevadar(session, centre.id, name), submitter)
+        for name in ("One", "Two", "Three")
+    ]
+    real = review_service.insert_manual_attendance
+    failing = _stored(session, entries[1]["id"]).sevadar_id
+
+    def flaky(db, **kwargs):
+        if kwargs["sevadar_id"] == failing:
+            raise OperationalError("insert", {}, Exception("disk I/O error"))
+        return real(db, **kwargs)
+
+    monkeypatch.setattr(review_service, "insert_manual_attendance", flaky)
+    authz_client.set_user(_approver(session, centre.id))
+
+    response = authz_client.post(
+        f"{BASE}/approve",
+        json={"items": [{"id": e["id"], "row_version": 1} for e in entries]},
+    )
+
+    assert response.status_code == 200, response.text
+    results = response.json()["results"]
+    assert [r["ok"] for r in results] == [True, False, True]
+    assert results[1]["message"] == review_service.SAVE_FAILED_MESSAGE
+    assert results[1]["message"].startswith("Approve cannot be completed because SIMS could not")
+    statuses = [_stored(session, e["id"]).status for e in entries]
+    assert statuses == ["APPROVED", "PENDING", "APPROVED"]

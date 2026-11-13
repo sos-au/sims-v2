@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import func, text
 from sqlalchemy import select as sa_select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
@@ -28,10 +29,14 @@ from app.models.sevadar import Sevadar
 from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.services import audit_service
-from app.services.attendance_write import ManualAttendanceValues, insert_manual_attendance
+from app.services.attendance_write import (
+    ALREADY_CHECKED_IN,
+    ManualAttendanceValues,
+    insert_manual_attendance,
+)
 from app.services.auth import EffectiveAccess
 from app.services.card_messages import refusal
-from app.services.display_time import display_date
+from app.services.display_time import database_time_zone, display_date
 
 MAX_DAYS_BACK_KEY = "attendance.manual.max_days_back"
 MAX_ENTRIES_PER_DAY_KEY = "attendance.manual.max_entries_per_day"
@@ -40,6 +45,11 @@ SETTING_MIN = 0
 SETTING_MAX = 100
 REVIEW_REQUIRED_CODE = "ATTENDANCE_REVIEW_REQUIRED"
 APPROVE_PERMISSION = "attendance.approve"
+SAVE_FAILED_MESSAGE = refusal(
+    "Approve",
+    "SIMS could not save this entry",
+    "Try again; if it fails again, tell your administrator.",
+)
 
 
 @dataclass(frozen=True)
@@ -332,7 +342,7 @@ def _person_name(db: Session, user_id: str | None) -> str:
 def _already_decided(db: Session, entry: AttendanceReviewEntry, verb: str) -> HTTPException:
     decided = ReviewStatus(entry.status).value.lower()
     when = entry.decided_at or entry.requested_at
-    day = display_date(when.astimezone(centre_timezone(db, entry.centre_id)).date())
+    day = display_date(when.astimezone(database_time_zone(db)).date())
     return _decision_error(
         409,
         verb,
@@ -362,7 +372,12 @@ def _load_pending_for_decision(
         .execution_options(populate_existing=True)
     ).first()
     if entry is None or entry.route != ReviewRoute.QUEUED.value:
-        raise HTTPException(status_code=404, detail="Review entry not found")
+        raise _decision_error(
+            404,
+            verb,
+            "this entry no longer exists",
+            "Refresh the list to see entries still waiting.",
+        )
     if APPROVE_PERMISSION not in access.permissions_for(entry.centre_id):
         raise _decision_error(
             403,
@@ -412,13 +427,25 @@ def _entry_values(entry: AttendanceReviewEntry) -> ManualAttendanceValues:
     )
 
 
-def _failed_check_reason(exc: HTTPException) -> str:
+def _failed_check_reason(exc: HTTPException, entry: AttendanceReviewEntry) -> str:
     detail = exc.detail
+    if exc.status_code == 404:
+        return "the sevadar record no longer exists"
+    if detail == ALREADY_CHECKED_IN:
+        return f"the sevadar already has an open check-in on {display_date(entry.business_day)}"
     if isinstance(detail, dict):
         gates = detail.get("gates") or []
         text_parts = [str(gate.get("detail", "")) for gate in gates if isinstance(gate, dict)]
         detail = "; ".join(part for part in text_parts if part) or str(detail.get("message", ""))
     return f"the sevadar can no longer be checked in ({str(detail).rstrip('. ')})"
+
+
+def _failed_check_fix(exc: HTTPException) -> str:
+    if exc.detail == ALREADY_CHECKED_IN:
+        return "Close that session first, or reject this entry."
+    if exc.status_code == 404:
+        return "Reject this entry."
+    return "Reject this entry, or fix the sevadar's record and approve it again."
 
 
 def _write_approved_row(
@@ -438,13 +465,10 @@ def _write_approved_row(
             )
             return row
     except HTTPException as exc:
-        if exc.status_code < 400 or exc.status_code == 404:
+        if exc.status_code < 400:
             raise
         raise _decision_error(
-            409,
-            "Approve",
-            _failed_check_reason(exc),
-            "Reject this entry, or fix the sevadar's record and approve it again.",
+            409, "Approve", _failed_check_reason(exc, entry), _failed_check_fix(exc)
         ) from exc
 
 
@@ -541,6 +565,8 @@ def bulk_approve(
             results.append((entry_id, None))
         except HTTPException as exc:
             results.append((entry_id, _error_message(exc)))
+        except SQLAlchemyError:
+            results.append((entry_id, SAVE_FAILED_MESSAGE))
     return results
 
 
@@ -555,18 +581,20 @@ def duplicate_flags(db: Session, entries: list[AttendanceReviewEntry]) -> dict[s
     if not entries:
         return {}
     sevadar_ids = {entry.sevadar_id for entry in entries}
+    days = {entry.business_day for entry in entries}
     pending = db.exec(
         select(AttendanceReviewEntry).where(
             AttendanceReviewEntry.status == ReviewStatus.PENDING.value,
-            AttendanceReviewEntry.sevadar_id.in_(sevadar_ids),  # type: ignore[attr-defined]
+            AttendanceReviewEntry.sevadar_id.in_(sevadar_ids),  # type: ignore[attr-defined]  # SQLModel column API
         )
     ).all()
     recorded = {
         (sevadar_id, day)
         for sevadar_id, day in db.exec(
             select(SevadarAttendance.sevadar_id, SevadarAttendance.business_day).where(
-                SevadarAttendance.deleted_at.is_(None),  # type: ignore[union-attr]
-                SevadarAttendance.sevadar_id.in_(sevadar_ids),  # type: ignore[attr-defined]
+                SevadarAttendance.deleted_at.is_(None),  # type: ignore[union-attr]  # SQLModel column API
+                SevadarAttendance.sevadar_id.in_(sevadar_ids),  # type: ignore[attr-defined]  # SQLModel column API
+                SevadarAttendance.business_day.in_(days),  # type: ignore[attr-defined]  # SQLModel column API
             )
         ).all()
     }
@@ -589,7 +617,7 @@ def waiting_filter(centre_ids: list[str] | None, *, exclude_user_id: str):
         AttendanceReviewEntry.requested_by != exclude_user_id,
     ]
     if centre_ids is not None:
-        clauses.append(AttendanceReviewEntry.centre_id.in_(centre_ids))  # type: ignore[attr-defined]
+        clauses.append(AttendanceReviewEntry.centre_id.in_(centre_ids))  # type: ignore[attr-defined]  # SQLModel column API
     return clauses
 
 
@@ -600,9 +628,9 @@ def list_entries(
         db.exec(select(func.count()).select_from(AttendanceReviewEntry).where(*clauses)).one()
     )
     order = (
-        AttendanceReviewEntry.requested_at.desc()  # type: ignore[attr-defined]
+        AttendanceReviewEntry.requested_at.desc()  # type: ignore[attr-defined]  # SQLModel column API
         if newest_first
-        else AttendanceReviewEntry.requested_at.asc()  # type: ignore[attr-defined]
+        else AttendanceReviewEntry.requested_at.asc()  # type: ignore[attr-defined]  # SQLModel column API
     )
     rows = db.exec(
         select(AttendanceReviewEntry)
@@ -649,7 +677,7 @@ def display_fields(
         .join(Centre, Centre.id == AttendanceReviewEntry.centre_id)
         .join(requester, requester.id == AttendanceReviewEntry.requested_by)
         .outerjoin(decider, decider.id == AttendanceReviewEntry.decided_by)
-        .where(AttendanceReviewEntry.id.in_([entry.id for entry in entries]))  # type: ignore[attr-defined]
+        .where(AttendanceReviewEntry.id.in_([entry.id for entry in entries]))  # type: ignore[attr-defined]  # SQLModel column API
     ).all()
     result: dict[str, dict[str, str | None]] = {}
     for row in rows:
