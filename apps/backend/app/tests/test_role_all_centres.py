@@ -83,9 +83,9 @@ def _national_admin(session: Session) -> User:
     return admin
 
 
-def _batch(client, user: User, role: RoleModel, **body):
-    payload = {"role_id": role.id, "reason": REASON, **body}
-    return client.post(f"{API}/users/{user.id}/role-grants", json=payload)
+def _set(client, user: User, role: RoleModel, **body):
+    payload = {"reason": REASON, **body}
+    return client.put(f"{API}/users/{user.id}/roles/{role.id}/centres", json=payload)
 
 
 def _active_rows(session: Session, user: User) -> list[UserCentreRole]:
@@ -106,8 +106,8 @@ def test_all_centres_grant_covers_every_active_centre_including_new(authz_client
     target = _user(session, "all-new")
     authz_client.set_user(admin)
 
-    response = _batch(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
-    assert response.status_code == 201, response.text
+    response = _set(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
+    assert response.status_code == 200, response.text
     granted = response.json()["granted"]
     assert len(granted) == 1
     assert granted[0]["all_centres"] is True and granted[0]["centre_id"] is None
@@ -149,7 +149,7 @@ def test_custom_centre_role_cannot_be_all_centres(authz_client, session: Session
     target = _user(session, "custom-target")
     authz_client.set_user(admin)
 
-    response = _batch(authz_client, target, custom, all_centres=True)
+    response = _set(authz_client, target, custom, all_centres=True)
 
     assert response.status_code == 403, response.text
     detail = response.json()["detail"]
@@ -166,7 +166,7 @@ def test_centre_admin_cannot_give_all_centres(authz_client, session: Session):
     _grant(session, target, Role.VIEWER, centre.id)
     authz_client.set_user(cadmin)
 
-    response = _batch(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
+    response = _set(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
 
     assert response.status_code == 403, response.text
     assert "all centres" in response.json()["detail"]
@@ -179,31 +179,28 @@ def test_centre_admin_cannot_give_all_centres(authz_client, session: Session):
     assert "missing_role_assign_permission" in (denial.new_value or "")
 
 
-def test_batch_grants_one_row_per_centre_and_skips_held(authz_client, session: Session):
+def test_set_grants_one_row_per_centre_and_keeps_held(authz_client, session: Session):
     mel = _centre(session, "MEL")
     syd = _centre(session, "SYD")
     admin = _national_admin(session)
     target = _user(session, "batch-target")
-    _grant(session, target, Role.VIEWER, mel.id)
+    held = _grant(session, target, Role.VIEWER, mel.id)
     authz_client.set_user(admin)
 
-    response = _batch(
-        authz_client, target, _role(session, Role.VIEWER), centre_ids=[mel.id, syd.id]
-    )
+    response = _set(authz_client, target, _role(session, Role.VIEWER), centre_ids=[mel.id, syd.id])
 
-    assert response.status_code == 201, response.text
+    assert response.status_code == 200, response.text
     body = response.json()
     assert [item["centre_id"] for item in body["granted"]] == [syd.id]
-    assert len(body["skipped"]) == 1
-    skipped = body["skipped"][0]
-    assert skipped["centre_id"] == mel.id
-    assert skipped["centre_name"] == "Centre MEL"
-    assert skipped["reason"].startswith("Already held at Centre MEL")
+    assert body["revoked"] == []
+    [unchanged] = body["unchanged"]
+    assert unchanged["id"] == held.id
+    assert unchanged["centre_name"] == "Centre MEL"
     centres = sorted(row.centre_id or "" for row in _active_rows(session, target))
     assert centres == sorted([mel.id, syd.id])
 
 
-def test_batch_is_all_or_nothing_on_refusal(authz_client, session: Session):
+def test_set_writes_nothing_when_one_centre_is_refused(authz_client, session: Session):
     mel = _centre(session, "AMEL")
     syd = _centre(session, "ASYD")
     cadmin = _user(session, "cadmin-batch")
@@ -212,34 +209,30 @@ def test_batch_is_all_or_nothing_on_refusal(authz_client, session: Session):
     authz_client.set_user(cadmin)
     qr_role = _role(session, Role.QR_CHECKIN)
 
-    refused = _batch(authz_client, target, qr_role, centre_ids=[mel.id, syd.id])
+    refused = _set(authz_client, target, qr_role, centre_ids=[mel.id, syd.id])
 
     assert refused.status_code == 403, refused.text
     detail = refused.json()["detail"]
     assert "Centre ASYD" in detail and "cannot be completed because" in detail
     assert _active_rows(session, target) == []
-    allowed = _batch(authz_client, target, qr_role, centre_ids=[mel.id])
-    assert allowed.status_code == 201, allowed.text
+    allowed = _set(authz_client, target, qr_role, centre_ids=[mel.id])
+    assert allowed.status_code == 200, allowed.text
 
 
-def test_batch_skips_centres_held_at_all_centres(authz_client, session: Session):
-    first = _centre(session, "HAA")
-    second = _centre(session, "HAB")
+def test_set_keeps_all_centres_grant_unchanged(authz_client, session: Session):
+    _centre(session, "HAA")
     admin = _national_admin(session)
     target = _user(session, "held-all")
-    _grant(session, target, Role.QR_CHECKIN, all_centres=True)
+    everywhere = _grant(session, target, Role.QR_CHECKIN, all_centres=True)
     authz_client.set_user(admin)
 
-    response = _batch(
-        authz_client, target, _role(session, Role.QR_CHECKIN), centre_ids=[first.id, second.id]
-    )
+    response = _set(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
 
-    assert response.status_code == 201, response.text
+    assert response.status_code == 200, response.text
     body = response.json()
-    assert body["granted"] == []
-    assert [item["centre_id"] for item in body["skipped"]] == [first.id, second.id]
-    assert all(item["reason"].startswith("Already held at all centres") for item in body["skipped"])
-    assert len(_active_rows(session, target)) == 1
+    assert body["granted"] == [] and body["revoked"] == []
+    assert [item["id"] for item in body["unchanged"]] == [everywhere.id]
+    assert [row.id for row in _active_rows(session, target)] == [everywhere.id]
 
 
 def test_assign_role_refuses_centre_held_at_all_centres(authz_client, session: Session):
@@ -272,6 +265,21 @@ def test_assign_role_refuses_centre_held_at_all_centres(authz_client, session: S
     assert allowed.status_code == 201, allowed.text
 
 
+def test_assign_role_allows_centre_all_centres_grant_does_not_reach(authz_client, session: Session):
+    parent = _centre(session, "UNP", active=False)
+    child = _centre(session, "UNPK", parent_id=parent.id)
+    admin = _national_admin(session)
+    target = _user(session, "unreached")
+    _grant(session, target, Role.QR_CHECKIN, all_centres=True)
+    authz_client.set_user(admin)
+    body = {"role_name": Role.QR_CHECKIN.value, "centre_id": child.id, "reason": REASON}
+
+    response = authz_client.post(f"{API}/users/{target.id}/roles", json=body)
+
+    assert response.status_code == 201, response.text
+    assert "attendance.qr" in get_effective_access(session, target.id).permissions_for(child.id)
+
+
 def test_all_centres_conflicts_with_no_centre_grant(authz_client, session: Session):
     _centre(session, "NOC")
     admin = _national_admin(session)
@@ -279,7 +287,7 @@ def test_all_centres_conflicts_with_no_centre_grant(authz_client, session: Sessi
     _grant(session, target, Role.VIEWER, None)
     authz_client.set_user(admin)
 
-    response = _batch(authz_client, target, _role(session, Role.VIEWER), all_centres=True)
+    response = _set(authz_client, target, _role(session, Role.VIEWER), all_centres=True)
 
     assert response.status_code == 409, response.text
     detail = response.json()["detail"]
@@ -318,10 +326,8 @@ def test_centre_admin_cannot_manage_user_with_all_centres_grant(authz_client, se
             f"{API}/users/{target.id}/password", json={"new_password": "a new long passphrase"}
         )
         assert reset.status_code == 403, reset.text
-        batch = _batch(
-            authz_client, target, _role(session, Role.COORDINATOR), centre_ids=[centre.id]
-        )
-        assert batch.status_code == 403, batch.text
+        saved = _set(authz_client, target, _role(session, Role.COORDINATOR), centre_ids=[centre.id])
+        assert saved.status_code == 403, saved.text
     directory = {item["id"]: item for item in authz_client.get(f"{API}/users/directory").json()}
     assert directory[active_target.id]["can_manage_password"] is False
     assert directory[active_target.id]["can_manage_status"] is False
@@ -345,12 +351,10 @@ def test_audit_row_per_grant_includes_all_centres(authz_client, session: Session
     target = _user(session, "audit-target")
     authz_client.set_user(admin)
 
-    many = _batch(
-        authz_client, target, _role(session, Role.VIEWER), centre_ids=[first.id, second.id]
-    )
-    assert many.status_code == 201, many.text
-    every = _batch(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
-    assert every.status_code == 201, every.text
+    many = _set(authz_client, target, _role(session, Role.VIEWER), centre_ids=[first.id, second.id])
+    assert many.status_code == 200, many.text
+    every = _set(authz_client, target, _role(session, Role.QR_CHECKIN), all_centres=True)
+    assert every.status_code == 200, every.text
 
     rows = session.exec(
         select(AuditLog).where(
@@ -401,14 +405,14 @@ def test_qr_checkin_via_all_centres_grant(authz_client, session: Session):
     assert authz_client.get(f"{API}/sevadars").status_code == 403
 
 
-def test_qr_only_user_cannot_give_roles_in_batch(authz_client, session: Session):
+def test_qr_only_user_cannot_set_role_centres(authz_client, session: Session):
     centre = _centre(session, "QRG")
     gate = _user(session, "gate-batch")
     _grant(session, gate, Role.QR_CHECKIN, all_centres=True)
     target = _user(session, "gate-batch-target")
     authz_client.set_user(gate)
 
-    response = _batch(authz_client, target, _role(session, Role.QR_CHECKIN), centre_ids=[centre.id])
+    response = _set(authz_client, target, _role(session, Role.QR_CHECKIN), centre_ids=[centre.id])
 
     assert response.status_code == 403, response.text
     assert _active_rows(session, target) == []

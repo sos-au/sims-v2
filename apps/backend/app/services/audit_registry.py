@@ -1309,9 +1309,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("user.role_grant", "user.role_grant.denied"),
     ),
     CoverageEntry(
-        site="app.api.routes.users:grant_roles",
+        site="app.api.routes.users:set_role_centres",
         status=CoverageStatus.COVERED,
-        action_codes=("user.role_grant", "user.role_grant.denied"),
+        action_codes=(
+            "user.role_grant",
+            "user.role_grant.denied",
+            "user.role_revoke",
+            "user.role_revoke.denied",
+        ),
     ),
     CoverageEntry(
         site="app.api.routes.users:revoke_role",

@@ -7,7 +7,7 @@ GET    /users/me                         — current user + roles + permissions 
 GET    /users                            — {id, name} list for caller/assignee pickers
 GET    /users/{id}/roles                 — a user's role assignments
 POST   /users/{id}/roles                 — assign a role (gated role.assign)
-POST   /users/{id}/role-grants           — give a role at many or all centres (gated role.assign)
+PUT    /users/{id}/roles/{role_id}/centres — set a role's centres (gated role.assign)
 DELETE /users/{id}/roles/{assignment_id} — revoke a role assignment (gated role.assign)
 """
 
@@ -38,7 +38,7 @@ from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
-from app.services.auth import EffectiveAccess
+from app.services.auth import EffectiveAccess, all_centres_reach
 from app.services.card_messages import refusal
 from app.services.display_time import database_time_zone
 from app.services.identifiers import DatabaseCentreNotConfigured, database_centre_id
@@ -173,13 +173,12 @@ class RoleAssignmentCreate(SQLModel):
         return value
 
 
-MAX_BATCH_CENTRES = 100
+MAX_ROLE_CENTRES = 100
 
 
-class RoleGrantBatchCreate(SQLModel):
-    role_id: str = Field(min_length=1, max_length=36)
-    centre_ids: list[str] = Field(default_factory=list, max_length=MAX_BATCH_CENTRES)
+class RoleCentresSet(SQLModel):
     all_centres: bool = False
+    centre_ids: list[str] = Field(default_factory=list, max_length=MAX_ROLE_CENTRES)
     valid_from: Optional[datetime] = None
     expires_at: Optional[datetime] = None
     role_version: Optional[int] = Field(default=None, ge=1)
@@ -202,15 +201,10 @@ class RoleGrantBatchCreate(SQLModel):
         return value
 
 
-class RoleGrantSkip(SQLModel):
-    centre_id: Optional[str] = None
-    centre_name: Optional[str] = None
-    reason: str
-
-
-class RoleGrantBatchResult(SQLModel):
+class RoleCentresResult(SQLModel):
     granted: list[UserRoleAssignment]
-    skipped: list[RoleGrantSkip]
+    revoked: list[UserRoleAssignment]
+    unchanged: list[UserRoleAssignment]
 
 
 class RoleRevokeRequest(SQLModel):
@@ -1439,7 +1433,7 @@ def get_user_roles(
 
 
 # ---------------------------------------------------------------------------
-# Role grant checks shared by POST /roles and POST /role-grants
+# Role grant checks shared by POST /roles and PUT /roles/{role_id}/centres
 # ---------------------------------------------------------------------------
 
 _OVERLAP_DETAIL = "An overlapping active role placement already exists."
@@ -1452,8 +1446,9 @@ GrantWindow = tuple[datetime, Optional[datetime]]
 
 
 class _GrantRefused(HTTPException):
-    """A grant refusal. ``detail`` is the single-grant text; the batch route
-    builds its what/why/fix message from ``reason`` and ``fix``."""
+    """A grant or revoke refusal. ``detail`` is the text the single-grant and
+    revoke routes have always returned; the set-centres route builds its
+    what/why/fix message from ``reason`` and ``fix``."""
 
     def __init__(self, status_code: int, detail: str, *, reason: str, fix: str) -> None:
         super().__init__(status_code=status_code, detail=detail)
@@ -1482,6 +1477,16 @@ class _GrantRequest:
             reason=reason_code,
             audit_reason=self.reason,
         )
+
+
+@dataclass(frozen=True)
+class _GrantTerms:
+    """What a grant request asks for beyond its scope."""
+
+    role_version: int | None
+    valid_from: datetime | None
+    expires_at: datetime | None
+    grant_source: str = "ADMIN"
 
 
 def _visible_centre(access: EffectiveAccess, centre_id: str | None) -> str | None:
@@ -1861,57 +1866,243 @@ def _commit_grants(db: Session) -> None:
         raise
 
 
-def _grant_one(
-    db: Session,
-    *,
-    current_user: User,
-    access: EffectiveAccess,
-    target: User,
-    role: Role,
+def _check_grant(
+    req: _GrantRequest,
     centre_id: str | None,
     all_centres: bool,
-    valid_from: datetime | None,
-    expires_at: datetime | None,
-    reason: str,
-    grant_source: str = "ADMIN",
-) -> UserCentreRole:
-    """Check and insert one grant; the caller commits.
+    terms: _GrantTerms,
+    replacing: frozenset[str] = frozenset(),
+) -> GrantWindow:
+    """Every check for one new grant; returns the grant's dates.
 
     The check order is the order the single-grant route has always used, so a
     request with several problems still gets the same first refusal.
+    ``replacing`` holds the ids of grants the same save revokes.
     """
-    req = _GrantRequest(db, current_user, access, target, role, reason)
+    _check_grant_target(req, centre_id, terms.role_version)
     _check_grant_centre(req, centre_id, all_centres)
-    if grant_source != "ADMIN":
+    if terms.grant_source != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Role assignments created through this endpoint must use ADMIN source.",
         )
     _check_assign_permission(req, centre_id, all_centres)
     _check_target_scope(req, centre_id)
-    window = _grant_window(valid_from, expires_at)
+    window = _grant_window(terms.valid_from, terms.expires_at)
     _check_final_admin_expiry(req, window[1])
-    if _overlapping_grants(req, centre_id, window):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_OVERLAP_DETAIL)
-    if centre_id is not None and _held_at_all_centres(req, window):
+    _check_not_held(req, centre_id, all_centres, window, replacing)
+    _check_grant_ceiling(req, centre_id, all_centres)
+    return window
+
+
+def _check_not_held(
+    req: _GrantRequest,
+    centre_id: str | None,
+    all_centres: bool,
+    window: GrantWindow,
+    replacing: frozenset[str],
+) -> None:
+    held = [row for row in _overlapping_grants(req, centre_id, window) if row.id not in replacing]
+    if all_centres and any(not row.all_centres for row in held):
+        # Same user, role and NULL centre: the overlap trigger would refuse the insert.
         raise _GrantRefused(
             status.HTTP_409_CONFLICT,
-            refusal(_grant_action(db, role, centre_id), _HELD_EVERYWHERE, _REVOKE_EVERYWHERE_FIX),
+            _OVERLAP_DETAIL,
+            reason="this user already has this role with no centre, which gives no access",
+            fix="Revoke the grant with no centre first, then try again.",
+        )
+    if held:
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            _OVERLAP_DETAIL,
+            reason="this user already holds this role for some of these dates",
+            fix=_RELOAD_FIX,
+        )
+    if centre_id is not None and _held_at_all_centres(req, centre_id, window, replacing):
+        action = _role_action(req.db, req.role, centre_id)
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            refusal(action, _HELD_EVERYWHERE, _REVOKE_EVERYWHERE_FIX),
             reason=_HELD_EVERYWHERE,
             fix=_REVOKE_EVERYWHERE_FIX,
         )
-    _check_grant_ceiling(req, centre_id, all_centres)
-    return _insert_grant(req, centre_id, all_centres, window)
 
 
-def _held_at_all_centres(req: _GrantRequest, window: GrantWindow) -> bool:
-    """An all-centres grant of the role overlapping the window already covers every centre."""
-    return any(row.all_centres for row in _overlapping_grants(req, None, window))
+def _held_at_all_centres(
+    req: _GrantRequest, centre_id: str, window: GrantWindow, replacing: frozenset[str]
+) -> bool:
+    """An all-centres grant overlapping the window covers the centre if it reaches it."""
+    overlapping = _overlapping_grants(req, None, window)
+    if not any(row.all_centres and row.id not in replacing for row in overlapping):
+        return False
+    return centre_id in all_centres_reach(req.db)
+
+
+def _grant_one(req: _GrantRequest, centre_id: str | None, terms: _GrantTerms) -> UserCentreRole:
+    """Check and insert one single-centre or national grant; the caller commits."""
+    window = _check_grant(req, centre_id, False, terms)
+    return _insert_grant(req, centre_id, False, window)
 
 
 # ---------------------------------------------------------------------------
-# Batch grants: several centres or all centres in one transaction
+# Revoke checks shared by DELETE /roles/{assignment_id} and PUT /roles/{role_id}/centres
 # ---------------------------------------------------------------------------
+
+_UNTICK_FIX = "Tick this centre again, or ask an administrator of this centre."
+
+
+@dataclass(frozen=True)
+class _RevokeRequest:
+    """The values every revoke check needs, fixed for one request."""
+
+    db: Session
+    current_user: User
+    access: EffectiveAccess
+    user_id: str
+    reason: str
+
+    def deny(
+        self,
+        assignment: UserCentreRole,
+        role: Role | None,
+        centre_id: str | None,
+        reason_code: str,
+    ) -> None:
+        _record_role_revoke_denied(
+            self.db,
+            current_user=self.current_user,
+            target_user_id=self.user_id,
+            assignment=assignment,
+            role=role,
+            centre_id=centre_id,
+            reason=reason_code,
+            audit_reason=self.reason,
+        )
+
+
+def _check_revoke(rr: _RevokeRequest, assignment: UserCentreRole, role: Role | None) -> None:
+    """Every revoke check, in the order the revoke route has always used."""
+    if rr.current_user.id == rr.user_id:
+        rr.deny(assignment, role, assignment.centre_id or None, "self_revoke_blocked")
+        raise _GrantRefused(
+            status.HTTP_403_FORBIDDEN,
+            "You cannot revoke your own access. Ask another administrator.",
+            reason="you cannot remove roles from your own account",
+            fix="Ask another administrator to remove this role.",
+        )
+    _check_revoke_scope(rr, assignment, role)
+    _check_final_admin_revoke(rr, assignment, role)
+
+
+def _check_revoke_scope(rr: _RevokeRequest, assignment: UserCentreRole, role: Role | None) -> None:
+    national_scope = role is None or role.is_national
+    scope = None if national_scope else assignment.centre_id
+    if "role.assign" not in rr.access.permissions_for(scope):
+        visible = _visible_centre(rr.access, assignment.centre_id)
+        rr.deny(assignment, role, visible, "missing_role_assign_permission")
+        if scope is None:
+            why, fix = "it needs permission to change roles at national level", _NATIONAL_FIX
+        else:
+            why, fix = "you cannot remove roles at this centre", _UNTICK_FIX
+        raise _GrantRefused(
+            status.HTTP_403_FORBIDDEN,
+            "Requires permission in this assignment scope: role.assign",
+            reason=why,
+            fix=fix,
+        )
+    if national_scope or assignment.centre_id is None:
+        return
+    if rr.access.can_access_centre(assignment.centre_id):
+        return
+    rr.deny(assignment, role, None, "target_outside_scope")
+    raise _GrantRefused(
+        status.HTTP_403_FORBIDDEN,
+        "Assignment is outside your centre scope.",
+        reason="this centre is outside your centres",
+        fix=_UNTICK_FIX,
+    )
+
+
+def _check_final_admin_revoke(
+    rr: _RevokeRequest, assignment: UserCentreRole, role: Role | None
+) -> None:
+    now = utc_now()
+    effective = assignment.valid_from <= now and (
+        assignment.expires_at is None or assignment.expires_at > now
+    )
+    if role is None or not role.is_national or not effective:
+        return
+    if not set(role_permission_codes(rr.db, role.id)).intersection({"user.delete", "role.assign"}):
+        return
+    active_admin_assignments = rr.db.exec(
+        select(UserCentreRole.id)
+        .join(User, User.id == UserCentreRole.user_id)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Role.is_national == True,  # noqa: E712
+            Role.is_active == True,  # noqa: E712
+            Permission.code.in_(("user.delete", "role.assign")),
+            User.is_active == True,  # noqa: E712
+            UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from <= now,
+            UserCentreRole.expires_at.is_(None),
+        )
+        .with_for_update()
+    ).all()
+    if any(admin_id != assignment.id for admin_id in active_admin_assignments):
+        return
+    rr.deny(assignment, role, None, "final_admin_blocked")
+    raise _GrantRefused(
+        status.HTTP_409_CONFLICT,
+        "Cannot revoke final active national administrator.",
+        reason="one national administrator must always keep access",
+        fix="Give another person national administrator access first, then try again.",
+    )
+
+
+def _record_revoke(rr: _RevokeRequest, assignment: UserCentreRole, role: Role | None) -> None:
+    """Write the revoke audit row and mark the grant revoked; the caller commits."""
+    audit_service.record_registered(
+        rr.db,
+        action="user.role_revoke",
+        entity_type="user",
+        entity_id=rr.user_id,
+        actor_id=rr.current_user.id,
+        centre_id=assignment.centre_id,
+        field="role_assignment",
+        old_value=json.dumps(
+            {
+                "assignment_id": assignment.id,
+                "role": role.name if role else None,
+                "role_version": role.version if role else None,
+                "valid_from": assignment.valid_from.isoformat(),
+                "expires_at": assignment.expires_at.isoformat() if assignment.expires_at else None,
+                "grant_source": assignment.grant_source,
+            },
+            sort_keys=True,
+        ),
+        subject_version=role.version if role else None,
+        reason=rr.reason,
+    )
+    assignment.revoked_at = utc_now()
+    assignment.revoked_by = rr.current_user.id
+    assignment.updated_by = rr.current_user.id
+    assignment.updated_at = utc_now()
+    rr.db.add(assignment)
+
+
+# ---------------------------------------------------------------------------
+# Set a role's centres: grants, revokes and unchanged grants in one transaction
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _CentresPlan:
+    adds: list[str | None]
+    revokes: list[UserCentreRole]
+    unchanged: list[UserCentreRole]
 
 
 def _centre_name(db: Session, centre_id: str | None) -> str | None:
@@ -1921,21 +2112,29 @@ def _centre_name(db: Session, centre_id: str | None) -> str | None:
     return centre.name if centre is not None else None
 
 
-def _grant_action(db: Session, role: Role, centre_id: str | None) -> str:
+def _role_action(db: Session, role: Role, centre_id: str | None, verb: str = "Giving") -> str:
     label = role_label(role)
     if role.is_national:
-        return f'Giving "{label}"'
+        return f'{verb} "{label}"'
     if centre_id is None:
-        return f'Giving "{label}" at all centres'
-    return f'Giving "{label}" at {_centre_name(db, centre_id) or "this centre"}'
+        return f'{verb} "{label}" at all centres'
+    return f'{verb} "{label}" at {_centre_name(db, centre_id) or "this centre"}'
 
 
-def _batch_refusal(exc: _GrantRefused, action: str) -> HTTPException:
+def _set_action(role: Role) -> str:
+    return f'Changing the centres for "{role_label(role)}"'
+
+
+def _action_refusal(exc: _GrantRefused, action: str) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=refusal(action, exc.reason, exc.fix))
 
 
-def _batch_scopes(role: Role, body: RoleGrantBatchCreate) -> list[str | None]:
-    """One scope per grant: ``None`` is national, or all centres for a centre role."""
+def _is_all_centres(role: Role, centre_id: str | None) -> bool:
+    return centre_id is None and not role.is_national
+
+
+def _selected_scopes(role: Role, body: RoleCentresSet) -> list[str | None]:
+    """One scope per selected grant: ``None`` is national, or all centres for a centre role."""
     if role.is_national:
         if body.centre_ids or body.all_centres:
             raise _GrantRefused(
@@ -1957,93 +2156,112 @@ def _batch_scopes(role: Role, body: RoleGrantBatchCreate) -> list[str | None]:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Choose a centre for this role.",
             reason="no centre was chosen",
-            fix="Choose at least one centre, then try again.",
+            fix="Tick at least one centre. To remove the role everywhere, use Revoke in the "
+            "current access list.",
         )
     return [None] if body.all_centres else list(body.centre_ids)
 
 
-def _held_skip(
-    req: _GrantRequest, centre_id: str | None, all_centres: bool, window: GrantWindow
-) -> RoleGrantSkip | None:
-    """A skip when the user already holds the role in this scope during the window."""
-    held = _overlapping_grants(req, centre_id, window)
-    if all_centres and any(not row.all_centres for row in held):
-        # Same user, role and NULL centre: the overlap trigger would refuse the insert.
-        raise _GrantRefused(
-            status.HTTP_409_CONFLICT,
-            _OVERLAP_DETAIL,
-            reason="this user already has this role with no centre, which gives no access",
-            fix="Revoke the grant with no centre first, then try again.",
+def _held_grants(db: Session, user_id: str, role_id: str) -> list[UserCentreRole]:
+    """The user's grants of the role that are not revoked and not expired."""
+    now = utc_now()
+    statement = (
+        select(UserCentreRole)
+        .where(
+            UserCentreRole.user_id == user_id,
+            UserCentreRole.role_id == role_id,
+            UserCentreRole.revoked_at.is_(None),
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
         )
-    if held:
-        return _skip(req.db, centre_id, at_all_centres=all_centres)
-    if centre_id is not None and _held_at_all_centres(req, window):
-        return _skip(req.db, centre_id, at_all_centres=True)
-    return None
-
-
-def _skip(db: Session, centre_id: str | None, *, at_all_centres: bool) -> RoleGrantSkip:
-    name = _centre_name(db, centre_id)
-    if at_all_centres:
-        where = " at all centres"
-    elif name is not None:
-        where = f" at {name}"
-    else:
-        where = ""
-    return RoleGrantSkip(
-        centre_id=centre_id,
-        centre_name=name,
-        reason=f"Already held{where} for some or all of these dates.",
+        .order_by(UserCentreRole.valid_from, UserCentreRole.id)
+        .with_for_update()
     )
+    return list(db.exec(statement).all())
 
 
-def _plan_scope(
-    req: _GrantRequest, centre_id: str | None, window: GrantWindow
-) -> RoleGrantSkip | None:
-    """The single-grant checks for one scope, except that a held role is skipped."""
-    all_centres = centre_id is None and not req.role.is_national
-    _check_grant_centre(req, centre_id, all_centres)
-    _check_assign_permission(req, centre_id, all_centres)
-    _check_final_admin_expiry(req, window[1])
-    skip = _held_skip(req, centre_id, all_centres, window)
-    if skip is None:
-        _check_grant_ceiling(req, centre_id, all_centres)
-    return skip
+def _split_held(role: Role, scopes: list[str | None], held: list[UserCentreRole]) -> _CentresPlan:
+    """Compare the selection with the grants the user holds now or from a later date."""
+    by_scope: dict[str | None, list[UserCentreRole]] = {}
+    for row in held:
+        # A centre role held with no centre and not at all centres grants nothing and
+        # cannot be shown as a selection, so a save leaves it alone.
+        if role.is_national or row.all_centres or row.centre_id is not None:
+            by_scope.setdefault(row.centre_id, []).append(row)
+    unchanged = [row for scope in scopes for row in by_scope.get(scope, [])]
+    adds = [scope for scope in scopes if scope not in by_scope]
+    if role.is_national or not role.is_system:
+        # National and centre-owned custom roles only add; removal stays with Revoke.
+        return _CentresPlan(adds, [], unchanged)
+    kept = set(scopes)
+    revokes = [row for scope, rows in by_scope.items() if scope not in kept for row in rows]
+    return _CentresPlan(adds, revokes, unchanged)
 
 
-def _plan_batch(
-    req: _GrantRequest, scopes: list[str | None], window: GrantWindow
-) -> tuple[list[str | None], list[RoleGrantSkip]]:
-    # Check every scope before any insert: a refusal audit commits, and that
-    # commit must not carry grants already added for earlier centres.
-    planned: list[str | None] = []
-    skipped: list[RoleGrantSkip] = []
-    for centre_id in scopes:
+def _revoker(req: _GrantRequest) -> _RevokeRequest:
+    return _RevokeRequest(req.db, req.current_user, req.access, req.target.id, req.reason)
+
+
+def _check_revokes(req: _GrantRequest, revokes: list[UserCentreRole]) -> None:
+    revoker = _revoker(req)
+    for row in revokes:
         try:
-            skip = _plan_scope(req, centre_id, window)
+            _check_revoke(revoker, row, req.role)
         except _GrantRefused as exc:
-            raise _batch_refusal(exc, _grant_action(req.db, req.role, centre_id)) from exc
-        if skip is None:
-            planned.append(centre_id)
-        else:
-            skipped.append(skip)
-    return planned, skipped
+            action = _role_action(req.db, req.role, row.centre_id, "Removing")
+            raise _action_refusal(exc, action) from exc
 
 
-def _write_batch(
-    req: _GrantRequest, planned: list[str | None], window: GrantWindow
+def _check_adds(
+    req: _GrantRequest, plan: _CentresPlan, body: RoleCentresSet
+) -> list[tuple[str | None, GrantWindow]]:
+    terms = _GrantTerms(body.role_version, body.valid_from, body.expires_at)
+    replacing = frozenset(row.id for row in plan.revokes)
+    checked: list[tuple[str | None, GrantWindow]] = []
+    for centre_id in plan.adds:
+        all_centres = _is_all_centres(req.role, centre_id)
+        try:
+            window = _check_grant(req, centre_id, all_centres, terms, replacing)
+        except _GrantRefused as exc:
+            raise _action_refusal(exc, _role_action(req.db, req.role, centre_id)) from exc
+        checked.append((centre_id, window))
+    return checked
+
+
+def _plan_role_centres(
+    req: _GrantRequest, body: RoleCentresSet
+) -> tuple[_CentresPlan, list[tuple[str | None, GrantWindow]]]:
+    # Check everything before any write: a refusal audit commits, and that
+    # commit must not carry a revoke or grant already made for another centre.
+    try:
+        _check_grant_target(req, None, body.role_version)
+        scopes = _selected_scopes(req.role, body)
+        _check_target_scope(req, None)
+    except _GrantRefused as exc:
+        raise _action_refusal(exc, _set_action(req.role)) from exc
+    plan = _split_held(req.role, scopes, _held_grants(req.db, req.target.id, req.role.id))
+    _check_revokes(req, plan.revokes)
+    return plan, _check_adds(req, plan, body)
+
+
+def _write_role_centres(
+    req: _GrantRequest,
+    revokes: list[UserCentreRole],
+    adds: list[tuple[str | None, GrantWindow]],
 ) -> list[UserCentreRole]:
+    revoker = _revoker(req)
+    for row in revokes:
+        _record_revoke(revoker, row, req.role)
     granted: list[UserCentreRole] = []
-    for centre_id in planned:
-        all_centres = centre_id is None and not req.role.is_national
+    for centre_id, window in adds:
+        all_centres = _is_all_centres(req.role, centre_id)
         try:
             granted.append(_insert_grant(req, centre_id, all_centres, window))
         except _GrantRefused as exc:
-            raise _batch_refusal(exc, _grant_action(req.db, req.role, centre_id)) from exc
+            raise _action_refusal(exc, _role_action(req.db, req.role, centre_id)) from exc
     try:
         _commit_grants(req.db)
     except _GrantRefused as exc:
-        raise _batch_refusal(exc, f'Giving "{role_label(req.role)}"') from exc
+        raise _action_refusal(exc, _set_action(req.role)) from exc
     return granted
 
 
@@ -2086,20 +2304,8 @@ def assign_role(
     _lock_user_scope(db, target)
     role = _assignment_role(db, body)
     req = _GrantRequest(db, current_user, access, target, role, body.reason)
-    _check_grant_target(req, body.centre_id, body.role_version)
-    assignment = _grant_one(
-        db,
-        current_user=current_user,
-        access=access,
-        target=target,
-        role=role,
-        centre_id=body.centre_id,
-        all_centres=False,
-        valid_from=body.valid_from,
-        expires_at=body.expires_at,
-        reason=body.reason,
-        grant_source=body.grant_source,
-    )
+    terms = _GrantTerms(body.role_version, body.valid_from, body.expires_at, body.grant_source)
+    assignment = _grant_one(req, body.centre_id, terms)
     _commit_grants(db)
     db.refresh(assignment)
     return _assignment_view(db, assignment)
@@ -2120,24 +2326,24 @@ def _assignment_role(db: Session, body: RoleAssignmentCreate) -> Role:
     return role
 
 
-@router.post(
-    "/{user_id}/role-grants",
-    response_model=RoleGrantBatchResult,
-    status_code=status.HTTP_201_CREATED,
+@router.put(
+    "/{user_id}/roles/{role_id}/centres",
+    response_model=RoleCentresResult,
 )
-def grant_roles(
+def set_role_centres(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
     auth_session: CurrentAuthSession,
     user_id: str,
-    body: RoleGrantBatchCreate,
-) -> RoleGrantBatchResult:
-    """Give one role at several centres, or at all centres, in one transaction.
+    role_id: str,
+    body: RoleCentresSet,
+) -> RoleCentresResult:
+    """Set the centres where a user holds one role, in one transaction.
 
-    Centres where the user already holds the role are skipped and listed. Any
-    other refusal writes no grant and names the centre.
+    Newly chosen centres get grants, held centres left out are revoked and the
+    rest stay as they are. National and centre-owned custom roles only add.
     """
     try:
         require_privileged_permission("role.assign")(access, auth_session)
@@ -2153,34 +2359,24 @@ def grant_roles(
         raise
     lock_national_admin_guard(db)
     target = db.get(User, user_id)
-    role = db.exec(select(Role).where(Role.id == body.role_id).with_for_update()).first()
+    role = db.exec(select(Role).where(Role.id == role_id).with_for_update()).first()
     if target is None or role is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=refusal(
-                "Giving the role",
+                "Changing the centres for this role",
                 "the user or the role no longer exists",
                 "Reload the page, then try again.",
             ),
         )
     _lock_user_scope(db, target)
-    return _grant_batch(_GrantRequest(db, current_user, access, target, role, body.reason), body)
-
-
-def _grant_batch(req: _GrantRequest, body: RoleGrantBatchCreate) -> RoleGrantBatchResult:
-    try:
-        _check_grant_target(req, None, body.role_version)
-        scopes = _batch_scopes(req.role, body)
-        window = _grant_window(body.valid_from, body.expires_at)
-        _check_target_scope(req, None)
-    except _GrantRefused as exc:
-        raise _batch_refusal(exc, f'Giving "{role_label(req.role)}"') from exc
-    planned, skipped = _plan_batch(req, scopes, window)
-    granted = _write_batch(req, planned, window)
-    for row in granted:
-        req.db.refresh(row)
-    return RoleGrantBatchResult(
-        granted=[_assignment_view(req.db, row) for row in granted], skipped=skipped
+    req = _GrantRequest(db, current_user, access, target, role, body.reason)
+    plan, adds = _plan_role_centres(req, body)
+    granted = _write_role_centres(req, plan.revokes, adds)
+    return RoleCentresResult(
+        granted=[_assignment_view(db, row) for row in granted],
+        revoked=[_assignment_view(db, row) for row in plan.revokes],
+        unchanged=[_assignment_view(db, row) for row in plan.unchanged],
     )
 
 
@@ -2224,130 +2420,9 @@ def revoke_role(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Assignment is already revoked."
         )
-
     role = db.get(Role, assignment.role_id)
-    if current_user.id == user_id:
-        _record_role_revoke_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            assignment=assignment,
-            role=role,
-            centre_id=assignment.centre_id if assignment.centre_id else None,
-            reason="self_revoke_blocked",
-            audit_reason=reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You cannot revoke your own access. Ask another administrator.",
-        )
-    assignment_scope = None if role is None or role.is_national else assignment.centre_id
-    if "role.assign" not in access.permissions_for(assignment_scope):
-        _record_role_revoke_denied(
-            db,
-            current_user=current_user,
-            target_user_id=user_id,
-            assignment=assignment,
-            role=role,
-            centre_id=(
-                assignment.centre_id
-                if assignment.centre_id is not None
-                and access.can_access_centre(assignment.centre_id)
-                else None
-            ),
-            reason="missing_role_assign_permission",
-            audit_reason=reason,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission in this assignment scope: role.assign",
-        )
-    if role is not None and not role.is_national and assignment.centre_id is not None:
-        if not access.can_access_centre(assignment.centre_id):
-            _record_role_revoke_denied(
-                db,
-                current_user=current_user,
-                target_user_id=user_id,
-                assignment=assignment,
-                role=role,
-                centre_id=None,
-                reason="target_outside_scope",
-                audit_reason=reason,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Assignment is outside your centre scope.",
-            )
-    assignment_now = utc_now()
-    assignment_is_effective = assignment.valid_from <= assignment_now and (
-        assignment.expires_at is None or assignment.expires_at > assignment_now
-    )
-    if (
-        role is not None
-        and role.is_national
-        and assignment_is_effective
-        and set(role_permission_codes(db, role.id)).intersection({"user.delete", "role.assign"})
-    ):
-        active_admin_assignments = db.exec(
-            select(UserCentreRole.id)
-            .join(User, User.id == UserCentreRole.user_id)
-            .join(Role, Role.id == UserCentreRole.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                Role.is_national == True,  # noqa: E712
-                Role.is_active == True,  # noqa: E712
-                Permission.code.in_(("user.delete", "role.assign")),
-                User.is_active == True,  # noqa: E712
-                UserCentreRole.revoked_at.is_(None),
-                UserCentreRole.valid_from <= assignment_now,
-                UserCentreRole.expires_at.is_(None),
-            )
-            .with_for_update()
-        ).all()
-        if not any(admin_id != assignment.id for admin_id in active_admin_assignments):
-            _record_role_revoke_denied(
-                db,
-                current_user=current_user,
-                target_user_id=user_id,
-                assignment=assignment,
-                role=role,
-                centre_id=None,
-                reason="final_admin_blocked",
-                audit_reason=reason,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Cannot revoke final active national administrator.",
-            )
-
-    audit_service.record_registered(
-        db,
-        action="user.role_revoke",
-        entity_type="user",
-        entity_id=user_id,
-        actor_id=current_user.id,
-        centre_id=assignment.centre_id,
-        field="role_assignment",
-        old_value=json.dumps(
-            {
-                "assignment_id": assignment.id,
-                "role": role.name if role else None,
-                "role_version": role.version if role else None,
-                "valid_from": assignment.valid_from.isoformat(),
-                "expires_at": assignment.expires_at.isoformat() if assignment.expires_at else None,
-                "grant_source": assignment.grant_source,
-            },
-            sort_keys=True,
-        ),
-        subject_version=role.version if role else None,
-        reason=reason,
-    )
-
-    assignment.revoked_at = utc_now()
-    assignment.revoked_by = current_user.id
-    assignment.updated_by = current_user.id
-    assignment.updated_at = utc_now()
-    db.add(assignment)
+    revoker = _RevokeRequest(db, current_user, access, user_id, reason)
+    _check_revoke(revoker, assignment, role)
+    _record_revoke(revoker, assignment, role)
     db.commit()
     return {"status": "revoked", "assignment_id": assignment_id}

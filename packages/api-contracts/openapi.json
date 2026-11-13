@@ -10984,6 +10984,102 @@
         "title": "RoleCentreRef",
         "type": "object"
       },
+      "RoleCentresResult": {
+        "properties": {
+          "granted": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Granted",
+            "type": "array"
+          },
+          "revoked": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Revoked",
+            "type": "array"
+          },
+          "unchanged": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Unchanged",
+            "type": "array"
+          }
+        },
+        "required": [
+          "granted",
+          "revoked",
+          "unchanged"
+        ],
+        "title": "RoleCentresResult",
+        "type": "object"
+      },
+      "RoleCentresSet": {
+        "properties": {
+          "all_centres": {
+            "default": false,
+            "title": "All Centres",
+            "type": "boolean"
+          },
+          "centre_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Centre Ids",
+            "type": "array"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          },
+          "role_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Version"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RoleCentresSet",
+        "type": "object"
+      },
       "RoleClone": {
         "properties": {
           "description": {
@@ -11087,136 +11183,6 @@
           "reason"
         ],
         "title": "RoleCreate",
-        "type": "object"
-      },
-      "RoleGrantBatchCreate": {
-        "properties": {
-          "all_centres": {
-            "default": false,
-            "title": "All Centres",
-            "type": "boolean"
-          },
-          "centre_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "title": "Centre Ids",
-            "type": "array"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 5,
-            "title": "Reason",
-            "type": "string"
-          },
-          "role_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Role Id",
-            "type": "string"
-          },
-          "role_version": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Role Version"
-          },
-          "valid_from": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valid From"
-          }
-        },
-        "required": [
-          "role_id",
-          "reason"
-        ],
-        "title": "RoleGrantBatchCreate",
-        "type": "object"
-      },
-      "RoleGrantBatchResult": {
-        "properties": {
-          "granted": {
-            "items": {
-              "$ref": "#/components/schemas/UserRoleAssignment"
-            },
-            "title": "Granted",
-            "type": "array"
-          },
-          "skipped": {
-            "items": {
-              "$ref": "#/components/schemas/RoleGrantSkip"
-            },
-            "title": "Skipped",
-            "type": "array"
-          }
-        },
-        "required": [
-          "granted",
-          "skipped"
-        ],
-        "title": "RoleGrantBatchResult",
-        "type": "object"
-      },
-      "RoleGrantSkip": {
-        "properties": {
-          "centre_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Centre Id"
-          },
-          "centre_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Centre Name"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason"
-        ],
-        "title": "RoleGrantSkip",
         "type": "object"
       },
       "RoleRevokeRequest": {
@@ -35031,59 +34997,6 @@
         ]
       }
     },
-    "/api/v1/users/{user_id}/role-grants": {
-      "post": {
-        "description": "Give one role at several centres, or at all centres, in one transaction.\n\nCentres where the user already holds the role are skipped and listed. Any\nother refusal writes no grant and names the centre.",
-        "operationId": "grant_roles_api_v1_users__user_id__role_grants_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "title": "User Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoleGrantBatchCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoleGrantBatchResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Grant Roles",
-        "tags": [
-          "users"
-        ]
-      }
-    },
     "/api/v1/users/{user_id}/roles": {
       "get": {
         "description": "List a user's role assignments (enriched with role + centre names).",
@@ -35301,6 +35214,68 @@
           }
         },
         "summary": "Revoke Role",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/roles/{role_id}/centres": {
+      "put": {
+        "description": "Set the centres where a user holds one role, in one transaction.\n\nNewly chosen centres get grants, held centres left out are revoked and the\nrest stay as they are. National and centre-owned custom roles only add.",
+        "operationId": "set_role_centres_api_v1_users__user_id__roles__role_id__centres_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleCentresSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleCentresResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Role Centres",
         "tags": [
           "users"
         ]
