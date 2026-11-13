@@ -249,17 +249,47 @@ def test_centre_admin_cannot_remove_outside_own_centres(authz_client, session: S
     far = _grant(session, target, qr, syd.id)
     authz_client.set_user(cadmin)
 
-    refused = _set(authz_client, target, qr, centre_ids=[mel.id])
+    # Choosing Sydney needs role.assign there, held or not; the refusal does not name it.
+    refused = _set(authz_client, target, qr, centre_ids=[mel.id, syd.id])
 
     assert refused.status_code == 403, refused.text
     detail = refused.json()["detail"]
-    assert 'Removing "QR check-in" at Centre OSYD cannot be completed because' in detail
-    assert "you cannot remove roles at this centre" in detail
-    assert far.id in [row.id for row in _held(session, target, qr)]
-    [denial] = _audits(session, target, "user.role_revoke.denied")
+    assert 'Giving "QR check-in" at a centre outside your centres cannot be' in detail
+    assert "Centre OSYD" not in detail
+    [denial] = _audits(session, target, "user.role_grant.denied")
     assert "missing_role_assign_permission" in (denial.new_value or "")
-    assert denial.centre_id is None
+    # Without Sydney the save changes nothing this admin governs.
+    unchanged = _set(authz_client, target, qr, centre_ids=[mel.id])
+    assert "Centre OSYD" not in unchanged.text and far.id not in unchanged.text
+    assert far.id in [row.id for row in _held(session, target, qr)]
     assert _audits(session, target, "user.role_revoke") == []
+
+
+def test_centre_admin_save_leaves_hidden_centres_alone(authz_client, session: Session):
+    mel = _centre(session, "HMEL")
+    bne = _centre(session, "HBNE")
+    syd = _centre(session, "HSYD")
+    cadmin = _user(session, "cadmin-hidden")
+    _grant(session, cadmin, Role.CENTRE_ADMIN, mel.id)
+    _grant(session, cadmin, Role.CENTRE_ADMIN, bne.id)
+    target = _user(session, "hidden-target")
+    qr = _role(session, Role.QR_CHECKIN)
+    kept = _grant(session, target, qr, mel.id)
+    dropped = _grant(session, target, qr, bne.id)
+    hidden = _grant(session, target, qr, syd.id)
+    authz_client.set_user(cadmin)
+
+    response = _set(authz_client, target, qr, centre_ids=[mel.id])
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _ids(body["revoked"]) == [dropped.id]
+    assert _ids(body["unchanged"]) == [kept.id] and body["granted"] == []
+    assert hidden.id not in response.text and "Centre HSYD" not in response.text
+    held = {row.id for row in _held(session, target, qr)}
+    assert held == {kept.id, hidden.id}
+    [audit] = _audits(session, target, "user.role_revoke")
+    assert audit.centre_id == bne.id
 
 
 def test_centre_admin_can_remove_at_own_centre_for_multi_centre_user(
@@ -333,24 +363,43 @@ def test_centre_admin_cannot_change_all_centres_grant(authz_client, session: Ses
     _grant(session, cadmin, Role.CENTRE_ADMIN, syd.id)
     qr = _role(session, Role.QR_CHECKIN)
     target = _user(session, "all-target")
-    _grant(session, target, qr, mel.id)
+    kept = _grant(session, target, qr, mel.id)
+    dropped = _grant(session, target, qr, syd.id)
     everywhere = _grant(session, target, qr, all_centres=True)
-    quiet = _user(session, "all-quiet")
-    _grant(session, quiet, Role.VIEWER, mel.id)
-    _grant(session, quiet, qr, all_centres=True)
     authz_client.set_user(cadmin)
 
-    # Only removes (revoke rules), adds as well (grant rules), and no change at all.
-    for subject, body in (
-        (target, {"centre_ids": [mel.id]}),
-        (target, {"centre_ids": [mel.id, syd.id]}),
-        (quiet, {"all_centres": True}),
-    ):
-        response = _set(authz_client, subject, qr, **body)
-        assert response.status_code == 403, response.text
-        assert "Ask a national administrator" in response.json()["detail"]
+    # Unticking Sydney leaves the all-centres grant alone and does not show it.
+    response = _set(authz_client, target, qr, centre_ids=[mel.id])
 
-    assert everywhere.id in [row.id for row in _held(session, target, qr)]
+    assert response.status_code == 200, response.text
+    assert _ids(response.json()["revoked"]) == [dropped.id]
+    assert _ids(response.json()["unchanged"]) == [kept.id]
+    assert everywhere.id not in response.text
+    assert {row.id for row in _held(session, target, qr)} == {kept.id, everywhere.id}
+
+
+def test_all_centres_request_needs_national_assigner_even_when_held(authz_client, session: Session):
+    mel = _centre(session, "NMEL")
+    syd = _centre(session, "NSYD")
+    cadmin = _user(session, "cadmin-side-door")
+    _grant(session, cadmin, Role.CENTRE_ADMIN, mel.id)
+    _grant(session, cadmin, Role.CENTRE_ADMIN, syd.id)
+    qr = _role(session, Role.QR_CHECKIN)
+    target = _user(session, "side-door-target")
+    _grant(session, target, qr, mel.id)
+    _grant(session, target, qr, all_centres=True)
+    before = {row.id for row in _held(session, target, qr)}
+    authz_client.set_user(cadmin)
+
+    response = _set(authz_client, target, qr, all_centres=True)
+
+    assert response.status_code == 403, response.text
+    detail = response.json()["detail"]
+    assert 'Giving "QR check-in" at all centres cannot be completed because' in detail
+    assert "permission to give roles at national level" in detail
+    [denial] = _audits(session, target, "user.role_grant.denied")
+    assert "missing_role_assign_permission" in (denial.new_value or "")
+    assert {row.id for row in _held(session, target, qr)} == before
     assert _audits(session, target, "user.role_revoke") == []
     assert _audits(session, target, "user.role_grant") == []
 
@@ -406,28 +455,24 @@ def test_final_national_admin_guard_applies(authz_client, session: Session):
 def test_set_is_all_or_nothing(authz_client, session: Session):
     mel = _centre(session, "XMEL")
     syd = _centre(session, "XSYD")
-    per = _centre(session, "XPER")
-    cadmin = _user(session, "cadmin-atomic")
-    _grant(session, cadmin, Role.CENTRE_ADMIN, mel.id)
-    _grant(session, cadmin, Role.CENTRE_ADMIN, syd.id)
-    _grant(session, cadmin, Role.VIEWER, per.id)
+    closed = _centre(session, "XOFF", active=False)
+    admin = _national_admin(session)
     target = _user(session, "atomic-target")
     qr = _role(session, Role.QR_CHECKIN)
     _grant(session, target, qr, mel.id)
     _grant(session, target, qr, syd.id)
-    authz_client.set_user(cadmin)
+    authz_client.set_user(admin)
 
-    # Removing Sydney is allowed; giving Perth is not, and its refusal audit commits.
-    response = _set(authz_client, target, qr, centre_ids=[mel.id, per.id])
+    # Removing Sydney passes its checks; giving the closed centre does not.
+    response = _set(authz_client, target, qr, centre_ids=[mel.id, closed.id])
 
-    assert response.status_code == 403, response.text
+    assert response.status_code == 409, response.text
     detail = response.json()["detail"]
-    assert 'Giving "QR check-in" at Centre XPER cannot be completed because' in detail
+    assert 'Giving "QR check-in" at Centre XOFF cannot be completed because' in detail
     held = _held(session, target, qr)
     assert sorted(row.centre_id or "" for row in held) == sorted([mel.id, syd.id])
     assert _audits(session, target, "user.role_revoke") == []
-    [denial] = _audits(session, target, "user.role_grant.denied")
-    assert "missing_role_assign_permission" in (denial.new_value or "")
+    assert _audits(session, target, "user.role_grant") == []
 
 
 def test_set_rolls_back_when_database_refuses_a_grant(authz_client, session: Session):

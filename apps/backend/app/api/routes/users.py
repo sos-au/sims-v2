@@ -2125,6 +2125,19 @@ def _set_action(role: Role) -> str:
     return f'Changing the centres for "{role_label(role)}"'
 
 
+def _scope_action(req: _GrantRequest, centre_id: str | None, verb: str = "Giving") -> str:
+    """The action text, naming the centre only if this caller can see grants there."""
+    assignable = _role_assignable_centre_ids(req.access)
+    if centre_id is None or assignable is None or centre_id in assignable:
+        return _role_action(req.db, req.role, centre_id, verb)
+    return f'{verb} "{role_label(req.role)}" at a centre outside your centres'
+
+
+def _shown_in_roles_list(assignable: list[str] | None, row: UserCentreRole, role: Role) -> bool:
+    """The rule GET /users/{id}/roles?include_scheduled=true applies for this caller."""
+    return assignable is None or (not role.is_national and row.centre_id in assignable)
+
+
 def _action_refusal(exc: _GrantRefused, action: str) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=refusal(action, exc.reason, exc.fix))
 
@@ -2179,11 +2192,25 @@ def _held_grants(db: Session, user_id: str, role_id: str) -> list[UserCentreRole
     return list(db.exec(statement).all())
 
 
+def _governed_scopes(req: _GrantRequest) -> tuple[frozenset[str], bool]:
+    """The centres, and whether the all-centres grant, that this caller's save may revoke.
+
+    The dialog shows only centres in reach where the caller can give roles, and an
+    all-centres grant only to a national assigner. A save leaves every other grant alone.
+    """
+    reach = all_centres_reach(req.db)
+    assignable = _role_assignable_centre_ids(req.access)
+    if assignable is None:
+        return reach, True
+    return reach & frozenset(assignable), False
+
+
 def _split_held(
     role: Role,
     scopes: list[str | None],
     held: list[UserCentreRole],
-    reach: frozenset[str],
+    governed_centres: frozenset[str],
+    governs_all_centres: bool,
 ) -> _CentresPlan:
     """Compare the selection with the grants the user holds now or from a later date."""
     by_scope: dict[str | None, list[UserCentreRole]] = {}
@@ -2202,11 +2229,11 @@ def _split_held(
     for scope, rows in by_scope.items():
         if scope in kept:
             continue
-        # The dialog lists only centres in reach, so a grant elsewhere was never unticked.
-        if scope is not None and scope not in reach:
-            unchanged.extend(rows)
-        else:
+        governed = governs_all_centres if scope is None else scope in governed_centres
+        if governed:
             revokes.extend(rows)
+        else:
+            unchanged.extend(rows)
     return _CentresPlan(adds, revokes, unchanged)
 
 
@@ -2220,8 +2247,18 @@ def _check_revokes(req: _GrantRequest, revokes: list[UserCentreRole]) -> None:
         try:
             _check_revoke(revoker, row, req.role)
         except _GrantRefused as exc:
-            action = _role_action(req.db, req.role, row.centre_id, "Removing")
+            action = _scope_action(req, row.centre_id, "Removing")
             raise _action_refusal(exc, action) from exc
+
+
+def _check_selection(req: _GrantRequest, scopes: list[str | None]) -> None:
+    """Every chosen scope needs role.assign there, held or not, so the answer cannot
+    show which grants the user holds where the caller cannot give roles."""
+    for scope in scopes:
+        try:
+            _check_assign_permission(req, scope, _is_all_centres(req.role, scope))
+        except _GrantRefused as exc:
+            raise _action_refusal(exc, _scope_action(req, scope)) from exc
 
 
 def _check_adds(
@@ -2235,7 +2272,7 @@ def _check_adds(
         try:
             window = _check_grant(req, centre_id, all_centres, terms, replacing)
         except _GrantRefused as exc:
-            raise _action_refusal(exc, _role_action(req.db, req.role, centre_id)) from exc
+            raise _action_refusal(exc, _scope_action(req, centre_id)) from exc
         checked.append((centre_id, window))
     return checked
 
@@ -2249,8 +2286,9 @@ def _plan_role_centres(
         scopes = _selected_scopes(req.role, body)
     except _GrantRefused as exc:
         raise _action_refusal(exc, _set_action(req.role)) from exc
+    _check_selection(req, scopes)
     held = _held_grants(req.db, req.target.id, req.role.id)
-    plan = _split_held(req.role, scopes, held, all_centres_reach(req.db))
+    plan = _split_held(req.role, scopes, held, *_governed_scopes(req))
     # A save that only removes follows the revoke route's rules alone, as the
     # Revoke button does. A save that adds, or changes nothing, is checked as a
     # grant to this user, so it cannot show an admin grants they cannot manage.
@@ -2282,7 +2320,7 @@ def _write_role_centres(
         try:
             granted.append(_insert_grant(req, centre_id, all_centres, window))
         except _GrantRefused as exc:
-            raise _action_refusal(exc, _role_action(req.db, req.role, centre_id)) from exc
+            raise _action_refusal(exc, _scope_action(req, centre_id)) from exc
     try:
         _commit_grants(req.db)
     except _GrantRefused as exc:
@@ -2398,10 +2436,15 @@ def set_role_centres(
     req = _GrantRequest(db, current_user, access, target, role, body.reason)
     plan, adds = _plan_role_centres(req, body)
     granted = _write_role_centres(req, plan.revokes, adds)
+    assignable = _role_assignable_centre_ids(access)
     return RoleCentresResult(
         granted=[_assignment_view(db, row) for row in granted],
         revoked=[_assignment_view(db, row) for row in plan.revokes],
-        unchanged=[_assignment_view(db, row) for row in plan.unchanged],
+        unchanged=[
+            _assignment_view(db, row)
+            for row in plan.unchanged
+            if _shown_in_roles_list(assignable, row, role)
+        ],
     )
 
 

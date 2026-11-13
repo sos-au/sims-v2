@@ -213,7 +213,8 @@ def test_set_writes_nothing_when_one_centre_is_refused(authz_client, session: Se
 
     assert refused.status_code == 403, refused.text
     detail = refused.json()["detail"]
-    assert "Centre ASYD" in detail and "cannot be completed because" in detail
+    assert "at a centre outside your centres cannot be completed because" in detail
+    assert "Centre ASYD" not in detail
     assert _active_rows(session, target) == []
     allowed = _set(authz_client, target, qr_role, centre_ids=[mel.id])
     assert allowed.status_code == 200, allowed.text
