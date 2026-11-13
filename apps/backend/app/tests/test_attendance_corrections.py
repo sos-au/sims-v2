@@ -170,7 +170,7 @@ def test_correct_supersedes_with_linked_row(authz_client, session: Session) -> N
     user = User(username="att-writer", email="att-writer@example.invalid")
     session.add(user)
     session.commit()
-    _assign_role(session, user, Role.COORDINATOR, centre.id)
+    _assign_role(session, user, Role.CENTRE_ADMIN, centre.id)
     authz_client.set_user(user)
 
     corrected_start = start + timedelta(hours=1)

@@ -193,14 +193,14 @@ def _operation_read(operation: AttendanceBulkOperation) -> AttendanceBulkOperati
 
 def _has_raw_intake_access(access: CurrentAccess, centre_id: str) -> bool:
     """Raw intake evidence is restricted to existing attendance operators."""
-    return "attendance.write" in access.permissions_for(centre_id)
+    return "attendance.import" in access.permissions_for(centre_id)
 
 
 @router.post(
     "/batches",
     response_model=AttendanceImportBatchRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.import"))],
 )
 def create_batch(
     *,
@@ -210,7 +210,7 @@ def create_batch(
     form: Annotated[AttendanceCsvImportForm, Depends(_attendance_csv_form)],
     file: UploadFile = FileParam(...),
 ) -> AttendanceImportBatchRead:
-    assert_centre_permission(access, "attendance.write", form.centre_id)
+    assert_centre_permission(access, "attendance.import", form.centre_id)
     filename = file.filename or "attendance.csv"
     if not filename.casefold().endswith(".csv"):
         raise HTTPException(status_code=415, detail="Attendance import must be a CSV file")
@@ -276,7 +276,7 @@ def list_records(
     if batch_id is not None:
         statement = statement.where(AttendanceIntakeRecord.batch_id == batch_id)
     if search and search.strip():
-        if "attendance.write" not in access.permissions_for(centre_id):
+        if "attendance.import" not in access.permissions_for(centre_id):
             raise HTTPException(status_code=403, detail="Sensitive intake search is restricted")
         term = f"%{search.strip()}%"
         statement = statement.where(
@@ -321,7 +321,7 @@ def get_record(
 @router.post(
     "/records/{record_id}/decision",
     response_model=AttendanceDecisionRead,
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.import"))],
 )
 def decide_record(
     *,
@@ -334,7 +334,7 @@ def decide_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance.write", record.centre_id)
+    assert_centre_permission(access, "attendance.import", record.centre_id)
     decision = reconciliation.decide_record(
         db, record_id=record_id, body=body, actor_id=current_user.id
     )
@@ -352,7 +352,7 @@ def decide_record(
 @router.post(
     "/records/{record_id}/publish",
     response_model=dict[str, object],
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.import"))],
 )
 def publish_record(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, record_id: str
@@ -360,14 +360,14 @@ def publish_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance.write", record.centre_id)
+    assert_centre_permission(access, "attendance.import", record.centre_id)
     return reconciliation.publish_record(db, record_id=record_id, actor_id=current_user.id)
 
 
 @router.post(
     "/bulk/preview",
     response_model=AttendanceBulkOperationRead,
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.import"))],
 )
 def preview_bulk(
     *,
@@ -376,7 +376,7 @@ def preview_bulk(
     current_user: CurrentUser,
     body: AttendanceBulkPreviewCommand,
 ) -> AttendanceBulkOperationRead:
-    assert_centre_permission(access, "attendance.write", body.centre_id)
+    assert_centre_permission(access, "attendance.import", body.centre_id)
     return _operation_read(
         reconciliation.preview_bulk_assignment(db, body=body, actor_id=current_user.id)
     )
@@ -385,7 +385,7 @@ def preview_bulk(
 @router.post(
     "/bulk/apply",
     response_model=AttendanceBulkOperationRead,
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.import"))],
 )
 def apply_bulk(
     *,
@@ -397,7 +397,7 @@ def apply_bulk(
     operation = db.get(AttendanceBulkOperation, body.operation_id)
     if operation is None:
         raise HTTPException(status_code=404, detail="Bulk operation not found")
-    assert_centre_permission(access, "attendance.write", operation.centre_id)
+    assert_centre_permission(access, "attendance.import", operation.centre_id)
     return _operation_read(
         reconciliation.apply_bulk_assignment(db, body=body, actor_id=current_user.id)
     )
@@ -406,7 +406,7 @@ def apply_bulk(
 @router.post(
     "/temporary-cards/{assignment_id}/transition",
     response_model=dict[str, object],
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.import"))],
 )
 def transition_temporary_card(
     *,
@@ -416,7 +416,7 @@ def transition_temporary_card(
     assignment_id: str,
     body: TemporaryCardTransitionCommand,
 ) -> dict[str, object]:
-    assert_centre_permission(access, "attendance.write", body.centre_id)
+    assert_centre_permission(access, "attendance.import", body.centre_id)
     return reconciliation.transition_temporary_card(
         db, assignment_id=assignment_id, body=body, actor_id=current_user.id
     )

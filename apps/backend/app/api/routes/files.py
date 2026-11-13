@@ -82,6 +82,7 @@ def serve_file(
     f = _resolve_photo_variant(db, requested, variant)
 
     owner_centre: str | None = None
+    owner_is_current_photo = False
     if f.entity_type == "sevadar":
         owner = db.execute(
             text(
@@ -96,6 +97,7 @@ def serve_file(
                 "source_file_id": f.source_file_id,
             },
         ).first()
+        owner_is_current_photo = owner is not None
         if owner is None:
             owner = db.execute(
                 text(
@@ -150,7 +152,11 @@ def serve_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     required_permission = "sevadar.read" if f.entity_type == "sevadar" else "sangat.read"
-    if required_permission not in access.permissions_for(owner_centre):
+    held = access.permissions_for(owner_centre)
+    qr_photo_only = (
+        owner_is_current_photo and f.variant in {"profile", "thumbnail"} and "attendance.qr" in held
+    )
+    if required_permission not in held and not qr_photo_only:
         _record_file_access(
             db,
             actor_id=current_user.id,

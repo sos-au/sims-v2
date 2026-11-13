@@ -143,6 +143,10 @@ def _unknown_code_error(
     )
 
 
+def _can_look_up(access: CurrentAccess, centre_id: str) -> bool:
+    return bool({"sevadar.read", "attendance.qr"} & access.permissions_for(centre_id))
+
+
 def _require_centre_and_lookup(
     db: Session, access: CurrentAccess, centre_id: str, action: str
 ) -> None:
@@ -154,7 +158,7 @@ def _require_centre_and_lookup(
     ):
         raise _centre_not_found(action)
     assert_centre_access(access, centre_id)
-    if "sevadar.read" not in access.permissions_for(centre_id):
+    if not _can_look_up(access, centre_id):
         raise _no_lookup_permission(action)
 
 
@@ -176,7 +180,7 @@ def _preview_centres(db: Session, candidate: QrCredential, access: CurrentAccess
     for centre_id in centres:
         if not access.can_access_centre(centre_id):
             continue
-        if "sevadar.read" not in access.permissions_for(centre_id):
+        if not _can_look_up(access, centre_id):
             continue
         # Prefer centres where placement/home actually allows resolve
         if centre_id != home and not has_active_placement(
@@ -361,7 +365,7 @@ def _qr_checkout_rejection_handler(
         410: {"model": QrCredentialErrorResponse},
         429: {"model": QrCredentialErrorResponse},
     },
-    dependencies=[Depends(require_permission("sevadar.read"))],
+    dependencies=[Depends(require_permission("sevadar.read", "attendance.qr"))],
 )
 def resolve_qr(
     *,
@@ -428,7 +432,7 @@ def resolve_qr(
         410: {"model": QrCredentialErrorResponse},
         429: {"model": QrCredentialErrorResponse},
     },
-    dependencies=[Depends(require_permission("sevadar.read"))],
+    dependencies=[Depends(require_permission("sevadar.read", "attendance.qr"))],
 )
 def preview_qr(
     *,
@@ -552,7 +556,7 @@ def preview_qr(
         422: {"model": QrCredentialErrorResponse},
         429: {"model": QrCredentialErrorResponse},
     },
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.qr"))],
 )
 def check_in_qr(
     *,
@@ -700,7 +704,7 @@ def check_in_qr(
         422: {"model": QrCredentialErrorResponse},
         429: {"model": QrCredentialErrorResponse},
     },
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.qr"))],
 )
 def check_out_qr(
     *,
@@ -782,6 +786,8 @@ def check_out_qr(
         )
         if row is not None:
             assert_centre_access(access, row.centre_id)
+            if "attendance.qr" not in access.permissions_for(row.centre_id):
+                raise HTTPException(status_code=403, detail="Requires permission: attendance.qr")
             centre_tz = centre_timezone(db, row.centre_id)
             now_local, now_utc, _ = _event_values(datetime.now(centre_tz), centre_tz)
     if row is None:

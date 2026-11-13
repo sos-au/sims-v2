@@ -321,7 +321,7 @@ def test_qr_check_out_without_open_session_returns_exact_conflict(authz_client, 
     assert session.exec(select(SevadarAttendance)).all() == []
 
 
-def test_qr_check_out_requires_attendance_write(authz_client, session: Session):
+def test_qr_check_out_requires_attendance_qr(authz_client, session: Session):
     centre = _make_centre(session, "QR-READ")
     _sevadar, token = _issue(session, centre.id)
     viewer = _make_user(session, "qr-check-out-viewer", centre.id, Role.VIEWER)

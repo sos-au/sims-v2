@@ -324,7 +324,7 @@ def list_attendance(
 @router.post(
     "/{sevadar_id}/attendance",
     status_code=201,
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.manual"))],
 )
 def record_attendance(
     *,
@@ -347,6 +347,7 @@ def record_attendance(
         body=body,
         source=AttendanceSource.MANUAL,
         capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+        permission="attendance.manual",
     )
 
 
@@ -370,6 +371,7 @@ def record_qr_attendance(
         capture_method=AttendanceCaptureMethod.CARD_SCAN,
         card_reference=card_reference,
         idempotent=True,
+        permission="attendance.qr",
     )
 
 
@@ -384,6 +386,7 @@ def _record_attendance(
     capture_method: AttendanceCaptureMethod,
     card_reference: str | None = None,
     idempotent: bool = False,
+    permission: str,
 ) -> AttendanceRecord:
     """Persist one attendance row after route-specific validation.
 
@@ -393,8 +396,8 @@ def _record_attendance(
     """
     centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
     assert_centre_access(access, centre)
-    if "attendance.write" not in access.permissions_for(centre):
-        raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
+    if permission not in access.permissions_for(centre):
+        raise HTTPException(status_code=403, detail=f"Requires permission: {permission}")
     assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
     lock_active_sevadar(db, sevadar_id)
 
@@ -556,7 +559,7 @@ def attendance_today(
 
 @router.post(
     "/{sevadar_id}/attendance/checkout",
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.manual"))],
 )
 def checkout_attendance(
     *,
@@ -678,7 +681,7 @@ def void_attendance(
 
 @router.post(
     "/{sevadar_id}/attendance/{attendance_id}/correct",
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.edit"))],
 )
 def correct_attendance(
     *,
@@ -693,8 +696,8 @@ def correct_attendance(
     reason = _require_reason(body.reason)
     row = _active_attendance(db, sevadar_id=sevadar_id, attendance_id=attendance_id)
     assert_centre_access(access, row.centre_id)
-    if "attendance.write" not in access.permissions_for(row.centre_id):
-        raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
+    if "attendance.edit" not in access.permissions_for(row.centre_id):
+        raise HTTPException(status_code=403, detail="Requires permission: attendance.edit")
     get_sevadar_status(db, sevadar_id, lock=True)
 
     centre_tz = centre_timezone(db, row.centre_id)
@@ -730,6 +733,7 @@ def correct_attendance(
         business_day=business_day,
         source=AttendanceSource.MANUAL,
         capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+        permission="attendance.manual",
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
         recorded_at=now,
         manual_reason=reason,

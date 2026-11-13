@@ -64,7 +64,7 @@ def test_attendance_without_requested_centre_uses_deployment_centre(
 
     access = EffectiveAccess(
         national_permissions=frozenset(),
-        centre_permissions={deployment.id: frozenset({"attendance.write"})},
+        centre_permissions={deployment.id: frozenset({"attendance.manual"})},
         role_names=("CENTRE_ADMIN",),
         is_national=False,
     )
