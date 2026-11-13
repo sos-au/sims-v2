@@ -65,6 +65,7 @@ from app.services.attendance_register_export import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.card_messages import refusal
 from app.services.check_in_policy import assert_check_in_allowed
 from app.services.display_time import database_today, export_month
 from app.services.export_presentation import public_export_headers
@@ -105,6 +106,21 @@ def _open_attendance_row(db: SessionDep, *, sevadar_id: str, business_day: date)
         ),
         {"sid": sevadar_id, "business_day": business_day},
     ).first()
+
+
+def _require_permission_at(
+    access: CurrentAccess, permission: str, centre_id: str, action: str
+) -> None:
+    if permission in access.permissions_for(centre_id):
+        return
+    raise HTTPException(
+        status_code=403,
+        detail=refusal(
+            action,
+            "your role does not allow this at this centre",
+            "Ask your administrator for access, then try again.",
+        ),
+    )
 
 
 def _resolve_open_attendance(db: SessionDep, *, sevadar_id: str, requested_centre: str | None):
@@ -396,8 +412,8 @@ def _record_attendance(
     """
     centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
     assert_centre_access(access, centre)
-    if permission not in access.permissions_for(centre):
-        raise HTTPException(status_code=403, detail=f"Requires permission: {permission}")
+    action = "Check in" if permission == "attendance.qr" else "Record attendance"
+    _require_permission_at(access, permission, centre, action)
     assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
     lock_active_sevadar(db, sevadar_id)
 
@@ -577,6 +593,7 @@ def checkout_attendance(
     )
     centre = row.centre_id if row is not None else ops_centre
     assert_centre_access(access, centre)
+    _require_permission_at(access, "attendance.manual", centre, "Check out")
     if row is None:
         raise HTTPException(status_code=409, detail="No open check-in for today")
     centre_tz = centre_timezone(db, centre)
@@ -696,8 +713,7 @@ def correct_attendance(
     reason = _require_reason(body.reason)
     row = _active_attendance(db, sevadar_id=sevadar_id, attendance_id=attendance_id)
     assert_centre_access(access, row.centre_id)
-    if "attendance.edit" not in access.permissions_for(row.centre_id):
-        raise HTTPException(status_code=403, detail="Requires permission: attendance.edit")
+    _require_permission_at(access, "attendance.edit", row.centre_id, "Correct attendance")
     get_sevadar_status(db, sevadar_id, lock=True)
 
     centre_tz = centre_timezone(db, row.centre_id)
@@ -733,7 +749,6 @@ def correct_attendance(
         business_day=business_day,
         source=AttendanceSource.MANUAL,
         capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
-        permission="attendance.manual",
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
         recorded_at=now,
         manual_reason=reason,

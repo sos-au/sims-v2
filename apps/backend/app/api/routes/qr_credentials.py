@@ -787,7 +787,12 @@ def check_out_qr(
         if row is not None:
             assert_centre_access(access, row.centre_id)
             if "attendance.qr" not in access.permissions_for(row.centre_id):
-                raise HTTPException(status_code=403, detail="Requires permission: attendance.qr")
+                raise _plain_error(
+                    status.HTTP_403_FORBIDDEN,
+                    CHECK_OUT_ACTION,
+                    "your role does not allow QR check-in at this centre",
+                    "Ask your administrator for access, then try again.",
+                )
             centre_tz = centre_timezone(db, row.centre_id)
             now_local, now_utc, _ = _event_values(datetime.now(centre_tz), centre_tz)
     if row is None:

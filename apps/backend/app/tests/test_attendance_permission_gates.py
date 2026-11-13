@@ -13,12 +13,14 @@ from sqlmodel import Session, select
 from app.core.time import utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.operational_placement import PlacementCreate
 from app.models.role_enum import Role, permission_id
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType
 from app.models.user import Role as RoleModel
 from app.models.user import RolePermission, User, UserCentreRole
+from app.services import operational_placement as placement_service
 from app.services.files import ingest_document, set_sevadar_photo
 from app.services.qr_credentials import issue_qr_credential
 
@@ -124,10 +126,7 @@ def test_qr_only_can_preview_check_in_and_out(authz_client, session: Session):
     assert authz_client.get(f"{API}/sevadars").status_code == 403
 
 
-def test_qr_only_gets_profile_photo_not_documents(authz_client, session: Session):
-    centre = _centre(session)
-    sevadar = _sevadar(session, centre.id)
-    photo = set_sevadar_photo(session, sevadar.id, _png(), "p.jpg", "gate-actor")
+def _sevadar_pdf(session: Session, centre: Centre, sevadar: Sevadar):
     doc_type = SevadarDocumentType(centre_id=centre.id, name="Police check", code="POLICE")
     session.add(doc_type)
     session.commit()
@@ -147,18 +146,99 @@ def test_qr_only_gets_profile_photo_not_documents(authz_client, session: Session
         SevadarDocument(sevadar_id=sevadar.id, document_type_id=doc_type.id, file_id=pdf.id)
     )
     session.commit()
+    return pdf
+
+
+def _status(client, url: str) -> int:
+    response = client.get(url)
+    response.close()
+    return response.status_code
+
+
+def test_qr_only_gets_profile_photo_not_documents(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    photo = set_sevadar_photo(session, sevadar.id, _png(), "p.jpg", "gate-actor")
+    pdf = _sevadar_pdf(session, centre, sevadar)
     user = _user_with(session, "qr-photo", centre.id, {"attendance.qr"})
     authz_client.set_user(user)
 
-    ok = authz_client.get(f"{API}/files/{photo.id}?variant=profile")
-    assert ok.status_code == 200
-    ok.close()
-    master = authz_client.get(f"{API}/files/{photo.id}")
-    assert master.status_code == 403
-    master.close()
-    denied = authz_client.get(f"{API}/files/{pdf.id}")
-    assert denied.status_code == 403
-    denied.close()
+    assert _status(authz_client, f"{API}/files/{photo.id}?variant=profile") == 200
+    assert _status(authz_client, f"{API}/files/{photo.id}") == 403
+    assert _status(authz_client, f"{API}/files/{pdf.id}") == 403
+
+
+def test_qr_only_gets_thumbnail_photo(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    photo = set_sevadar_photo(session, sevadar.id, _png(), "p.jpg", "gate-actor")
+    authz_client.set_user(_user_with(session, "qr-thumb", centre.id, {"attendance.qr"}))
+
+    assert _status(authz_client, f"{API}/files/{photo.id}?variant=thumbnail") == 200
+
+
+def test_qr_only_cannot_get_document_with_profile_variant(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    pdf = _sevadar_pdf(session, centre, sevadar)
+    authz_client.set_user(_user_with(session, "qr-doc", centre.id, {"attendance.qr"}))
+
+    assert _status(authz_client, f"{API}/files/{pdf.id}?variant=profile") in {403, 404}
+
+
+def test_qr_user_at_placement_centre_gets_photo(authz_client, session: Session):
+    home = _centre(session, "PHOME")
+    ops = _centre(session, "POPS")
+    sevadar = _sevadar(session, home.id)
+    photo = set_sevadar_photo(session, sevadar.id, _png(), "p.jpg", "gate-actor")
+    placement_service.create_placement(
+        session,
+        sevadar_id=sevadar.id,
+        body=PlacementCreate(centre_id=ops.id, reason="Cover"),
+        actor_id="gate-actor",
+    )
+    session.commit()
+    authz_client.set_user(_user_with(session, "qr-ops", ops.id, {"attendance.qr"}))
+
+    assert _status(authz_client, f"{API}/files/{photo.id}?variant=profile") == 200
+    assert _status(authz_client, f"{API}/files/{photo.id}") == 403
+
+
+def test_qr_user_without_home_or_placement_access_gets_no_photo(authz_client, session: Session):
+    home = _centre(session, "NHOME")
+    other = _centre(session, "NOTHER")
+    sevadar = _sevadar(session, home.id)
+    photo = set_sevadar_photo(session, sevadar.id, _png(), "p.jpg", "gate-actor")
+    authz_client.set_user(_user_with(session, "qr-other", other.id, {"attendance.qr"}))
+
+    assert _status(authz_client, f"{API}/files/{photo.id}?variant=profile") == 403
+
+
+def test_manual_checkout_requires_manual_at_row_centre(authz_client, session: Session):
+    centre_a = _centre(session, "COA")
+    centre_b = _centre(session, "COB")
+    at_a = _sevadar(session, centre_a.id)
+    at_b = _sevadar(session, centre_b.id)
+    token_b = _token(session, at_b, centre_b.id)
+    role_b = session.exec(select(RoleModel).where(RoleModel.name == Role.QR_CHECKIN.value)).one()
+    user = _user_with(session, "split-centres", centre_a.id, {"attendance.manual"})
+    session.add(UserCentreRole(user_id=user.id, role_id=role_b.id, centre_id=centre_b.id))
+    session.commit()
+    authz_client.set_user(user)
+    body_b = {"token": token_b, "centre_id": centre_b.id}
+    assert authz_client.post(f"{API}/qr-credentials/check-in", json=body_b).status_code == 201
+    assert authz_client.post(f"{API}/sevadars/{at_a.id}/attendance", json={}).status_code == 201
+
+    at_b_out = authz_client.post(
+        f"{API}/sevadars/{at_b.id}/attendance/checkout?centre_id={centre_b.id}"
+    )
+    at_a_out = authz_client.post(
+        f"{API}/sevadars/{at_a.id}/attendance/checkout?centre_id={centre_a.id}"
+    )
+
+    assert at_b_out.status_code == 403, at_b_out.text
+    assert "Check out cannot be completed because" in at_b_out.json()["detail"]
+    assert at_a_out.status_code == 200, at_a_out.text
 
 
 def test_edit_only_can_correct(authz_client, session: Session):
@@ -274,7 +354,9 @@ def test_qr_only_route_sweep(authz_client, session: Session):
         response.close()
         if 200 <= response.status_code < 400:
             offenders.append(f"{method} {path} -> {response.status_code}")
-        elif response.status_code in {404, 422} and (method, path) not in GATED_IN_HANDLER:
+        elif (
+            response.status_code in {404, 405, 409, 422} and (method, path) not in GATED_IN_HANDLER
+        ):
             offenders.append(f"{method} {path} -> {response.status_code} (not pinned)")
         elif response.status_code not in _SWEEP_REFUSED:
             offenders.append(f"{method} {path} -> {response.status_code} (unexpected)")

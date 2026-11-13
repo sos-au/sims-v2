@@ -56,6 +56,26 @@ def _resolve_photo_variant(db: SessionDep, file: File, variant: str) -> File:
     return derivative if derivative is not None else file
 
 
+def _qr_may_view_photo(
+    db: SessionDep, access: CurrentAccess, sevadar_id: str, home_centre: str
+) -> bool:
+    """QR check-in confirms identity by photo, at the home centre or a placement centre."""
+    now = utc_now()
+    rows = db.execute(
+        text(
+            "SELECT centre_id FROM sevadar_operational_placement "
+            "WHERE sevadar_id = :sid AND status = 'ACTIVE' "
+            "AND valid_from <= :now AND (valid_to IS NULL OR valid_to > :now)"
+        ),
+        {"sid": sevadar_id, "now": now},
+    ).all()
+    centres = [home_centre, *(centre_id for (centre_id,) in rows)]
+    return any(
+        access.can_access_centre(centre_id) and "attendance.qr" in access.permissions_for(centre_id)
+        for centre_id in centres
+    )
+
+
 @router.get("/{file_id}")
 def serve_file(
     *,
@@ -154,7 +174,10 @@ def serve_file(
     required_permission = "sevadar.read" if f.entity_type == "sevadar" else "sangat.read"
     held = access.permissions_for(owner_centre)
     qr_photo_only = (
-        owner_is_current_photo and f.variant in {"profile", "thumbnail"} and "attendance.qr" in held
+        required_permission not in held
+        and owner_is_current_photo
+        and f.variant in {"profile", "thumbnail"}
+        and _qr_may_view_photo(db, access, f.entity_id, owner_centre)
     )
     if required_permission not in held and not qr_photo_only:
         _record_file_access(
@@ -170,7 +193,8 @@ def serve_file(
             detail=f"Requires permission: {required_permission}",
         )
     try:
-        assert_centre_access(access, owner_centre)
+        if not qr_photo_only:
+            assert_centre_access(access, owner_centre)
     except HTTPException:
         _record_file_access(
             db,
@@ -189,7 +213,7 @@ def serve_file(
             actor_id=current_user.id,
             file_id=file_id,
             action="file.read.failed",
-            centre_id=owner_centre,
+            centre_id=_audit_centre_id(access, owner_centre),
             reason="storage_error",
         )
         raise
@@ -199,7 +223,7 @@ def serve_file(
             actor_id=current_user.id,
             file_id=file_id,
             action="file.read",
-            centre_id=owner_centre,
+            centre_id=_audit_centre_id(access, owner_centre),
             reason="allowed",
         )
     except Exception:
