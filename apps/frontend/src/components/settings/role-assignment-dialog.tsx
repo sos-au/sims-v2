@@ -123,7 +123,9 @@ export function RoleAssignmentDialog({
     [assignableCentreIds, centres],
   );
   const ownerCentreId = selectedRole?.owner_centre_id ?? null;
-  const ownerCentre = availableCentres.find((item) => item.id === ownerCentreId);
+  const ownerCentre = availableCentres.find(
+    (item) => item.id === ownerCentreId,
+  );
   const needsCentre = selectedRole ? !selectedRole.is_national : false;
   const canGiveAll =
     isNational && (me?.national_permissions ?? []).includes("role.assign");
@@ -500,12 +502,14 @@ function chosenCentreIds(args: {
 function grantMessage(
   roleLabel: string,
   userName: string,
-  skipped: { centre_name?: string | null }[],
+  skipped: { centre_name?: string | null; reason: string }[],
 ) {
   const base = `${roleLabel} assigned to ${userName}`;
-  const names = skipped.map((item) => item.centre_name).filter(Boolean);
-  if (names.length === 0) return base;
-  return `${base}. Skipped ${names.join(", ")}: ${userName} already has this role there.`;
+  if (skipped.length === 0) return base;
+  const parts = skipped.map((item) =>
+    item.centre_name ? `${item.centre_name}: ${item.reason}` : item.reason,
+  );
+  return `${base}. Skipped: ${parts.join(" ")}`;
 }
 
 interface CentreSectionProps {
@@ -533,7 +537,8 @@ function CentreSection(props: CentreSectionProps) {
     const centreName = props.ownerCentreName ?? "its centre";
     return (
       <p className="text-sm text-destructive" role="alert">
-        You cannot give this role, because it belongs to {centreName} and you do not manage {centreName}. Ask a {centreName} administrator to give it.
+        You cannot give this role, because it belongs to {centreName} and you do
+        not manage {centreName}. Ask a {centreName} administrator to give it.
       </p>
     );
   }
@@ -543,7 +548,9 @@ function CentreSection(props: CentreSectionProps) {
       selectedIds={props.selectedIds}
       onToggle={props.onToggle}
       allCentres={props.allCentres}
-      onAllCentresChange={props.canGiveAll ? props.onAllCentresChange : undefined}
+      onAllCentresChange={
+        props.canGiveAll ? props.onAllCentresChange : undefined
+      }
     />
   );
 }

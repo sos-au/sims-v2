@@ -34,14 +34,7 @@ vi.mock("@/lib/roles-api", () => ({
   useRevokeRole: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-const names = [
-  "Melbourne",
-  "Sydney",
-  "Geelong",
-  "Perth",
-  "Hobart",
-  "Darwin",
-];
+const names = ["Melbourne", "Sydney", "Geelong", "Perth", "Hobart", "Darwin"];
 const centres = names.map((name, i) => ({ id: `c${i}`, name }));
 const allIds = centres.map((c) => c.id);
 const role = (over: Record<string, unknown>) => ({
@@ -57,7 +50,12 @@ const role = (over: Record<string, unknown>) => ({
 });
 const roles = [
   role({}),
-  role({ id: "r2", name: "NATIONAL_ADMIN", label: "National admin", is_national: true }),
+  role({
+    id: "r2",
+    name: "NATIONAL_ADMIN",
+    label: "National admin",
+    is_national: true,
+  }),
   role({
     id: "r3",
     name: "MEL_LEAD",
@@ -217,7 +215,9 @@ describe("RoleAssignmentDialog centres", () => {
     await user.click(screen.getByLabelText(ALL_BOX));
     await user.click(screen.getByRole("checkbox", { name: "Melbourne" }));
     await user.type(screen.getByLabelText("Reason for access change"), "Cover");
-    await user.click(screen.getByRole("button", { name: "Give role at 5 centres" }));
+    await user.click(
+      screen.getByRole("button", { name: "Give role at 5 centres" }),
+    );
     expect(grantMutate.mock.calls[0][0]).toMatchObject({
       all_centres: false,
       centre_ids: ["c1", "c2", "c3", "c4", "c5"],
@@ -230,7 +230,16 @@ describe("RoleAssignmentDialog centres", () => {
         o.onSuccess({
           granted: [{ id: "a1" }],
           skipped: [
-            { centre_id: "c2", centre_name: "Geelong", reason: "has role" },
+            {
+              centre_id: "c2",
+              centre_name: "Geelong",
+              reason: "Already held there.",
+            },
+            {
+              centre_id: "c3",
+              centre_name: "Perth",
+              reason: "Centre is inactive.",
+            },
           ],
         }),
     );
@@ -240,7 +249,9 @@ describe("RoleAssignmentDialog centres", () => {
     await user.click(
       screen.getByRole("button", { name: "Give role at all centres" }),
     );
-    expect(success.mock.calls[0][0]).toContain("Geelong");
+    const message = success.mock.calls[0][0];
+    expect(message).toContain("Geelong: Already held there.");
+    expect(message).toContain("Perth: Centre is inactive.");
   });
 
   it("shows All centres for an all-centres grant", () => {
