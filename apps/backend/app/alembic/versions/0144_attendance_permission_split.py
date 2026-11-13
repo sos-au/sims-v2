@@ -153,9 +153,10 @@ def _refuse_if_qr_role_in_use(bind: sa.Connection) -> None:
     ).scalar_one()
     if in_use:
         raise RuntimeError(
-            "Cannot downgrade 0144: the QR check-in role is still given to "
-            f"{in_use} user assignment(s). Remove those assignments first, "
-            "then run the downgrade again."
+            f"Cannot downgrade 0144 because {in_use} QR check-in assignment(s) "
+            "exist, including revoked history rows that the app cannot remove. "
+            "Restore the database from the backup taken before the upgrade "
+            "instead of downgrading."
         )
 
 

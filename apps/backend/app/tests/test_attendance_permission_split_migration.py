@@ -322,5 +322,7 @@ def test_downgrade_refuses_when_qr_role_in_use(upgraded) -> None:
                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM role WHERE name = 'QR_CHECKIN'"
             )
         )
-    with pytest.raises(RuntimeError, match="QR check-in"):
+    with pytest.raises(
+        RuntimeError, match="including revoked history rows.*Restore the database from the backup"
+    ):
         _alembic(db_url, "downgrade", BEFORE)
