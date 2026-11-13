@@ -9,10 +9,9 @@
  * attendance, last tour seva, gender, age and the EOI answers; a row expands to
  * show every answer. "By area" is the Satsang-area completion breakdown. EOIs
  * are pulled from the tour EOI system by the backend on a schedule (plus a
- * manual "Refresh now" for `tour_eoi.sync` holders). Gated by both the
- * `NATIONAL_ADMIN` role and `tour_eoi.read`; the backend enforces the same AND
- * rule and requires the permission for the EOI centre. The EOI centre is fixed
- * by the backend, so the centre switcher does not apply.
+ * manual "Refresh now" for `tour_eoi.sync` holders). Gated by `tour_eoi.read`
+ * for the EOI centre. The EOI centre is fixed by the backend, so the centre
+ * switcher does not apply.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -617,8 +616,8 @@ function EmptyRow({
 }
 
 export default function TourEoiPage() {
-  const { can, hasRole, isLoading: meLoading } = useCurrentUser();
-  const allowed = hasRole("NATIONAL_ADMIN") && can("tour_eoi.read");
+  const { can, isLoading: meLoading } = useCurrentUser();
+  const allowed = can("tour_eoi.read");
   const [view, setView] = React.useState<"list" | "areas">("list");
   const [q, setQ] = React.useState("");
   const [eoi, setEoi] = React.useState<TourEoiEoiFilter>("all");
@@ -779,8 +778,8 @@ export default function TourEoiPage() {
           Not authorized
         </h1>
         <p className="faint" style={{ marginTop: 6 }}>
-          You need the National administrator role and the{" "}
-          <code>tour_eoi.read</code> permission to view {centreName} tour EOIs.
+          You need the <code>tour_eoi.read</code> permission to view{" "}
+          {centreName} tour EOIs.
         </p>
       </div>
     );

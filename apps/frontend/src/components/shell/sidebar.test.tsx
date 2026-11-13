@@ -46,22 +46,13 @@ describe("Sidebar Tour EOI authorization", () => {
     useCurrentUser.mockReset();
   });
 
-  it("shows Tour EOIs only with the national admin role and read permission", () => {
-    signedIn(["tour_eoi.read"], ["NATIONAL_ADMIN"]);
+  it("shows Tour EOIs for any role with the tour_eoi.read permission", () => {
+    signedIn(["tour_eoi.read"], ["CENTRE_ADMIN"]);
     const { unmount } = render(
       <Sidebar collapsed={false} onToggle={vi.fn()} />,
     );
     expect(screen.getByRole("link", { name: /Tour EOIs/ })).toBeVisible();
     unmount();
-
-    signedIn(["tour_eoi.read"], ["CENTRE_ADMIN"]);
-    const centreAdmin = render(
-      <Sidebar collapsed={false} onToggle={vi.fn()} />,
-    );
-    expect(
-      screen.queryByRole("link", { name: /Tour EOIs/ }),
-    ).not.toBeInTheDocument();
-    centreAdmin.unmount();
 
     signedIn([], ["NATIONAL_ADMIN"]);
     render(<Sidebar collapsed={false} onToggle={vi.fn()} />);

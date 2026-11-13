@@ -137,7 +137,7 @@ export function Sidebar({
       items: [
         {
           href: "/seva",
-          label: "Seva Assignments",
+          label: "Seva",
           icon: "demand",
           perm: "sevadar.read",
         },
@@ -152,7 +152,6 @@ export function Sidebar({
           label: "Tour EOIs",
           icon: "tour",
           perm: "tour_eoi.read",
-          role: "NATIONAL_ADMIN",
         },
       ],
     },

@@ -150,7 +150,7 @@ export default function SevaAssignmentsPage() {
     }
   }, [filterSignature]);
 
-  const { data: events = [] } = useReportEvents(centreId, isAllCentres);
+  const { data: events = [] } = useReportEvents(centreId, isAllCentres, true);
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const categoryOptions = React.useMemo(
     () => Array.from(new Set(tree.map((c) => c.name))).sort(),
@@ -329,7 +329,7 @@ export default function SevaAssignmentsPage() {
           <div className="eyebrow">
             {isAllCentres ? "All centres" : (centre?.name ?? "Centre")}
           </div>
-          <h1 className="title">Seva assignments</h1>
+          <h1 className="title">Seva</h1>
           <p className="subtitle">
             Every seva assignment in scope — assign in bulk, edit, finish and
             export, like the legacy Seva page.

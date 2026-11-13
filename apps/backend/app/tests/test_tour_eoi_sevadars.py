@@ -295,7 +295,7 @@ def test_only_national_admin_can_view_cross_centre_sims_details(
 ):
     mel, _ = centres
     authz_client.set_user(user_with(session, "mel@sims.org.au", (Role.CENTRE_ADMIN, mel.id)))
-    assert authz_client.get(LIST).status_code == 403
+    assert authz_client.get(LIST).status_code == 200
 
     authz_client.set_user(user_with(session, "nat2@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     rows = {row["legacy_sevadar_id"]: row for row in authz_client.get(LIST).json()["items"]}
@@ -610,8 +610,9 @@ def test_seva_filter_requires_national_admin_for_cross_centre_sevadars(
     params = {"seva_category": "Satsang", "seva_area": "Parking"}
 
     authz_client.set_user(user_with(session, "mel@sims.org.au", (Role.VIEWER, mel.id)))
-    assert authz_client.get(LIST).status_code == 403
-    assert authz_client.get(LIST, params=params).status_code == 403
+    assert authz_client.get(LIST).status_code == 200
+    # Sydney sevadar's data is filtered out for MEL-scoped users.
+    assert authz_client.get(LIST, params=params).json()["total"] == 0
 
     authz_client.set_user(user_with(session, "nat2@sims.org.au", (Role.NATIONAL_ADMIN, None)))
     assert authz_client.get(LIST, params=params).json()["total"] == 1
@@ -881,9 +882,8 @@ def test_gender_and_age_next_to_the_name(authz_client, session, people, centres)
     _set_person(session, people["asha"], gender=female, birth_year=this_year - 34)
     _set_person(session, people["syd"], gender=male, birth_year=this_year - 50)
 
-    # Centre-level permission is insufficient without NATIONAL_ADMIN.
     authz_client.set_user(user_with(session, "mel2@sims.org.au", (Role.CENTRE_ADMIN, mel.id)))
-    assert authz_client.get(LIST).status_code == 403
+    assert authz_client.get(LIST).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -896,8 +896,8 @@ def test_gender_and_age_next_to_the_name(authz_client, session, people, centres)
     "role, centre, expected",
     [
         (Role.NATIONAL_ADMIN, None, 200),
-        (Role.VIEWER, "MEL", 403),
-        (Role.COORDINATOR, "MEL", 403),
+        (Role.VIEWER, "MEL", 200),
+        (Role.COORDINATOR, "MEL", 200),
         (Role.CENTRE_ADMIN, "SYD", 403),
         (Role.VIEWER, None, 403),
     ],
