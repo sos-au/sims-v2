@@ -1,9 +1,9 @@
 # Decision 041: Attendance Permissions and Manual Entry Review Queue
 
 Status: Accepted
-Date: 2026-11-13
+Date: 2026-11-13 (amended 2026-11-14)
 Owner: Lead developer
-Approvers: System owner (approved 13 Nov 2026)
+Approvers: System owner (approved 13 Nov 2026; amended 14 Nov 2026)
 Supersedes in part: Decision 033 (permission gates for correct and manual record)
 Related: Decision 033, ExecPlan 31
 
@@ -49,6 +49,27 @@ default role given to every new user.
    - `attendance.manual.max_days_back`, default 10.
    - `attendance.manual.max_entries_per_day`, default 10.
 
+### Privacy of the limits (owner, 14 Nov 2026)
+
+10. The internal limits are never shown to the person entering attendance:
+    - The approval dialog uses generic copy and names no trigger or number.
+    - The 409 refusal detail carries only a code, a message and two flags.
+    - Views for the submitter ("Sent by me") return the limit fields as null.
+    - `GET` of the review settings needs `attendance.approve` or national
+      `role.manage`. A user with neither is told they cannot view the limits and
+      the page does not request them.
+    - Approvers still see why an entry was flagged: back-dated, over the daily
+      limit, possible duplicate.
+
+### Lead rulings (14 Nov 2026)
+
+11. The approvals list covers every centre the approver can act on. The centre
+    switcher does not filter it.
+12. The Waiting table stays a table, as DESIGN.md requires ("tables stay
+    tables"). On phones the Decision column is sticky.
+13. `back_dated` records lateness at submission time. Approval does not
+    recalculate it.
+
 ## Supersession
 
 Decision 033 stays in force except for two permission gates:
@@ -68,7 +89,9 @@ The void and correct mechanics in Decision 033 do not change. Void stays on
   photo. The user cannot call other routes.
 - Approval re-runs the direct-save checks. A failed check leaves the entry pending.
 - Migration 0144 downgrade re-creates `attendance.write` for every role holding
-  `attendance.manual`.
+  `attendance.manual`. It refuses while any QR check-in assignment exists, revoked
+  history rows included, because the app cannot remove them. Restore the
+  pre-upgrade backup instead.
 
 ## Rejected options
 

@@ -89,7 +89,8 @@ Update each checkpoint. Unchecked till evidence exist.
 | 2026-11-13 | Add `user_centre_role.all_centres`. An all-centres grant covers every active centre at request time and every centre added later. | Giving the gate account one role per centre would miss new centres. | Only built-in non-national roles can be given at all centres, and only by a user with national `role.assign`. A user holding such a grant is managed only by users who can manage national users. |
 | 2026-11-13 | The role dialog has an all-centres box above a centre list, and an edit mode for roles the user already holds. | An admin must see when a role will reach every centre, and must be able to change a role's centres in one save. | One save is one transaction with one audit row per grant. Removals follow the existing revoke rules. National roles and centre-owned custom roles stay add-only. |
 | 2026-11-13 | Audit codes `attendance.review.submit`, `.approve`, `.reject`, `attendance.backdated.record_direct` and `attendance.review_settings.update`. No change to audit permissions. | Every step needs a log row. Audit permission redesign is a separate piece of work. | Redesign of audit permissions for all centres is backlog. |
-| 2026-11-13 | No decision record is added. | See the note under Recovery. The lead decides. | Open question for the lead. |
+| 2026-11-14 | Owner: the limits are never shown to the person entering attendance. Generic dialog copy; 409 detail has code, message and two flags; submitter views return limit fields as null; the settings GET needs `attendance.approve` or `role.manage`. Approvers still see why an entry was flagged. | Submitters could tune entries to the limits. | Recorded in Decision 041. |
+| 2026-11-14 | The approvals list covers every centre the approver can act on, whatever the centre switcher says. The Waiting table stays a table with a sticky Decision column on phones. `back_dated` records lateness at submission and is not recalculated at approval. | Lead rulings. | Recorded in Decision 041. |
 
 ## Non-goals
 
@@ -120,8 +121,9 @@ Update each checkpoint. Unchecked till evidence exist.
 - Built-in roles after the split: NATIONAL_ADMIN all; CENTRE_ADMIN read, qr,
   manual, import, edit, delete, approve, export; COORDINATOR read, qr, manual;
   VIEWER and NATIONAL_VIEWER read; QR_CHECKIN qr.
-- Manual attendance route: refuses with an "approval needed" code naming the
-  trigger. A queue route stores the PENDING entry with the reason. Approve and
+- Manual attendance route: refuses with an "approval needed" code. The detail
+  carries only the code, a message and two flags, never the limits (Decision 041,
+  14 Nov). A queue route stores the PENDING entry with the reason. Approve and
   reject routes decide it with a version check. Bulk approve takes up to 50.
 - Approval re-runs the direct-save checks: sevadar still active, check-in rules
   pass, no overlap. A failed check leaves the entry PENDING and states the
@@ -210,6 +212,26 @@ Commit hashes are from `git log b85370fb..HEAD` on the feature branch.
   the approvals page test and the settings card test. "Attendance Approvals"
   at `/attendance/approvals` must not also light up "Sevadar Attendance".
 
+### Package 9 — review fixes before QA
+
+- `03797f0a` test(attendance): speed up selection cap test.
+- `61c25544` fix(attendance): show approvals for all centres.
+- `046edc71` fix(attendance): say 1 day back, not 1 days.
+- `a78445d2` fix(attendance): keep review limits private.
+- `8f9955c0` fix(attendance): generic approval dialog text.
+- `74a80076` refactor(attendance): drop unused dialog detail.
+- `c0d51325` fix(attendance): stack approvals on phones.
+- `9eae0df2` fix(attendance): pin approval actions on phones.
+
+### Package 10 — whole-branch review fixes
+
+- `397f9db3` fix(attendance): polish approvals review details (names kept in
+  bulk results, submitted date, plural and zero limit wording, settings page
+  without permission, unused `useAssignRole` removed).
+- `ec7a4a7b` fix(attendance): explain 0144 downgrade refusal.
+- `3ff00bc8` refactor(attendance): split long approval functions (no behaviour
+  change; `useRoleCentresEditor` extracted from the role dialog).
+
 ## Concrete Steps
 
 1. Write the red tests for each package before its code.
@@ -258,9 +280,14 @@ call fails with 409 and writes nothing.
 No feature flag. Raising both settings to 100 reduces the queue without a
 deployment.
 
-Decision records: `docs/decisions/README.md` says a material change to an
-accepted decision needs a new record or an explicit supersession. This work
-changes the authorisation model. The lead decides whether a record is needed.
+Decision record: [Decision 041](../../decisions/041-attendance-permissions-and-review-queue.md)
+records the authorisation change and the 14 Nov owner decision.
+
+Pre-deploy check, before upgrading a centre to 0144: confirm no role has the
+label key "qr check-in" or the name `QR_CHECKIN` (unique index
+`uq_role_label_key`). Downgrading 0144 refuses
+while any QR check-in assignment exists, revoked history rows included, so the
+rollback for a centre is the pre-upgrade backup.
 
 ## Artefacts and Interfaces
 
