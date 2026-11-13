@@ -11,6 +11,7 @@ export interface CentreDiff {
   add: string[];
   remove: string[];
   hasHeld: boolean;
+  allToCentres: boolean;
   changed: boolean;
 }
 
@@ -43,9 +44,12 @@ export function diffCentres(args: {
   availableIds: string[];
 }): CentreDiff {
   const { held, allChosen, availableIds } = args;
-  const heldSet = held.all
-    ? availableIds
-    : availableIds.filter((id) => held.ids.includes(id));
+  const allToCentres = held.all && !allChosen;
+  const heldSet = allToCentres
+    ? []
+    : held.all
+      ? availableIds
+      : availableIds.filter((id) => held.ids.includes(id));
   const selSet = allChosen ? availableIds : args.selectedIds;
   const add = selSet.filter((id) => !heldSet.includes(id));
   const remove = heldSet.filter((id) => !selSet.includes(id));
@@ -55,6 +59,7 @@ export function diffCentres(args: {
     add,
     remove,
     hasHeld,
+    allToCentres,
     changed: add.length > 0 || remove.length > 0 || formChange,
   };
 }
@@ -66,6 +71,7 @@ export function centreMark(
   centreId: string,
 ): CentreMark | undefined {
   if (!diff.hasHeld) return undefined;
+  if (diff.allToCentres) return selected ? "new" : "remove";
   const wasHeld = held.all || held.ids.includes(centreId);
   if (wasHeld) return selected ? "has" : "remove";
   return selected ? "new" : undefined;
@@ -83,7 +89,7 @@ export function editLabel(
 ): string {
   if (!diff.changed) return "No changes";
   const { add, remove } = diff;
-  if (heldAll && !allChosen) {
+  if (diff.allToCentres) {
     if (add.length === 0) return "Remove all-centres access";
     return `Save: add ${plural(add.length)}, remove all-centres access`;
   }

@@ -410,11 +410,16 @@ describe("RoleAssignmentDialog edit mode", () => {
     renderDialog();
     const user = await pick("Viewer");
     await user.click(screen.getByLabelText(ALL_BOX));
+    for (const n of ["Perth", "Hobart", "Darwin"]) {
+      await user.click(screen.getByRole("checkbox", { name: n }));
+    }
+    expect(screen.getAllByText("New")).toHaveLength(3);
+    expect(screen.getAllByText("Will be removed")).toHaveLength(3);
     expect(
-      screen.getByRole("button", { name: "Remove all-centres access" }),
+      screen.getByRole("button", {
+        name: "Save: add 3 centres, remove all-centres access",
+      }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
-    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
     grantMutate.mockImplementation(
       (_b: unknown, o: { onSuccess: (r: unknown) => void }) =>
         o.onSuccess({
@@ -424,9 +429,11 @@ describe("RoleAssignmentDialog edit mode", () => {
         }),
     );
     await user.type(screen.getByLabelText("Reason for access change"), "Cover");
-    await user.click(
-      screen.getByRole("button", { name: "Remove all-centres access" }),
-    );
+    await user.click(screen.getByRole("button", { name: /^Save: add 3/ }));
+    expect(grantMutate.mock.calls[0][0]).toMatchObject({
+      all_centres: false,
+      centre_ids: ["c0", "c1", "c2"],
+    });
     expect(success.mock.calls[0][0]).toContain("Removed: all-centres access.");
   });
 });
