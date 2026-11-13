@@ -761,6 +761,9 @@ h2.sec,
 .tbl tbody tr {
   cursor: pointer;
 }
+.tbl.tbl-static tbody tr {
+  cursor: default;
+}
 
 .events-form-grid {
   display: grid;

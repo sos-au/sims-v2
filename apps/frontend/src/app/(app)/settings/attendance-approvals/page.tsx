@@ -50,7 +50,7 @@ function LimitField({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error || undefined}
         aria-describedby={`${id}-help`}
-        style={{ maxWidth: 120 }}
+        className="max-w-30"
       />
       <p id={`${id}-help`} className="settings-help m-0">
         {help}
@@ -74,7 +74,7 @@ const PER_DAY_HELP =
 function ReadOnly({ values }: { values: Values }) {
   return (
     <div className="grid gap-4">
-      <dl className="grid gap-4" style={{ margin: 0 }}>
+      <dl className="m-0 grid gap-4">
         <div>
           <dt className="font-semibold">{DAYS_LABEL}</dt>
           <dd className="m-0">{values.max_days_back}</dd>
@@ -162,10 +162,7 @@ export default function AttendanceApprovalsSettingsPage() {
           </p>
         </div>
       </div>
-      <section
-        className="settings-detail-card card card-pad"
-        style={{ maxWidth: 760 }}
-      >
+      <section className="settings-detail-card card card-pad max-w-[760px]">
         {settings.isError || !settings.data ? (
           <p className="settings-help m-0">
             Could not load the limits. Refresh the page to try again.

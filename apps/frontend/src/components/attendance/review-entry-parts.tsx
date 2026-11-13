@@ -68,11 +68,11 @@ export function Pager({
   if (total <= REVIEW_PAGE_SIZE) return null;
   const last = Math.min(offset + REVIEW_PAGE_SIZE, total);
   return (
-    <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
+    <div className="row justify-between gap-2.5">
       <span className="faint">
         Showing {offset + 1} to {last} of {total}
       </span>
-      <span className="row" style={{ gap: 8 }}>
+      <span className="row gap-2">
         <Button
           variant="outline"
           disabled={offset === 0}

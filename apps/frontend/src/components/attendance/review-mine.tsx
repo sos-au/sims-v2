@@ -32,8 +32,8 @@ export function MinePanel({ centreId }: { centreId: string | null }) {
     return <EmptyNote>You have not sent any entries for approval.</EmptyNote>;
   return (
     <div className="grid gap-3">
-      <div style={{ overflowX: "auto" }}>
-        <table className="tbl">
+      <div className="overflow-x-auto">
+        <table className="tbl tbl-static">
           <thead>
             <tr>
               <th scope="col">Sevadar</th>
@@ -49,7 +49,6 @@ export function MinePanel({ centreId }: { centreId: string | null }) {
               <tr
                 key={entry.id}
                 aria-label={entry.sevadar_name ?? "Unnamed sevadar"}
-                style={{ cursor: "default" }}
               >
                 <td>
                   <SevadarCell entry={entry} />

@@ -220,6 +220,82 @@ describe("approvals page: Waiting tab", () => {
   });
 });
 
+describe("approvals page: selection, paging and tabs", () => {
+  it("drops a decided entry from the selection", async () => {
+    const three = ["e1", "e2", "e3"].map((id, i) =>
+      entry({ id, sevadar_name: `Person ${i + 1}` }),
+    );
+    let items = three;
+    listResult.mockImplementation((view: string) =>
+      view === "waiting" ? page(items) : page([]),
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(<ApprovalsPage />);
+    for (const n of [1, 2, 3]) {
+      await user.click(
+        screen.getByRole("checkbox", { name: `Select Person ${n}` }),
+      );
+    }
+    expect(
+      screen.getByRole("button", { name: "Approve selected (3)" }),
+    ).toBeVisible();
+    items = three.slice(1);
+    rerender(<ApprovalsPage />);
+    expect(
+      screen.getByRole("button", { name: "Approve selected (2)" }),
+    ).toBeVisible();
+  });
+
+  it("clears the selection on a page change", async () => {
+    listResult.mockImplementation((view: string) =>
+      view === "waiting" ? page([entry()], 120) : page([]),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Asha Singh" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(
+      screen.getByRole("button", { name: "Approve selected" }),
+    ).toBeDisabled();
+  });
+
+  it("steps back a page when the last row of a page is decided", async () => {
+    listResult.mockImplementation((view: string, offset: number) =>
+      view === "waiting"
+        ? offset === 0
+          ? page([entry()], 51)
+          : page([], 50)
+        : page([]),
+    );
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("row", { name: /Asha Singh/ })).toBeVisible();
+    expect(screen.queryByText("Nothing is waiting for approval.")).toBeNull();
+  });
+
+  it("moves between tabs with the arrow keys", async () => {
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    const waiting = screen.getByRole("tab", { name: "Waiting" });
+    const mine = screen.getByRole("tab", { name: "Sent by me" });
+    expect(waiting).toHaveAttribute("tabindex", "0");
+    expect(mine).toHaveAttribute("tabindex", "-1");
+    waiting.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(mine).toHaveFocus();
+    expect(mine).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowRight}");
+    expect(waiting).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(mine).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(waiting).toHaveFocus();
+  });
+});
+
 describe("approvals page: Sent by me tab", () => {
   it("is read-only and shows status and note", async () => {
     const user = userEvent.setup();

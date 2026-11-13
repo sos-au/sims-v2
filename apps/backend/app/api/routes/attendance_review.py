@@ -176,7 +176,10 @@ def _settings_body(settings: review.ReviewSettings) -> AttendanceReviewSettingsB
     )
 
 
-@settings_router.get("", dependencies=[Depends(require_permission(MANUAL, APPROVE))])
+@settings_router.get(
+    "",
+    dependencies=[Depends(require_permission(MANUAL, APPROVE, "role.manage"))],
+)
 def get_review_settings(db: SessionDep) -> AttendanceReviewSettingsBody:
     return _settings_body(review.review_settings(db))
 

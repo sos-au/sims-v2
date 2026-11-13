@@ -478,6 +478,14 @@ def test_settings_get_for_manual_or_approve(authz_client, session: Session):
     assert authz_client.get(SETTINGS).status_code == 403
 
 
+def test_settings_get_for_role_manage_without_manual_or_approve(authz_client, session: Session):
+    centre = _centre(session)
+    authz_client.set_user(_operator(session, centre.id, {"role.manage"}, "role-manager"))
+    assert authz_client.get(SETTINGS).status_code == 200
+    authz_client.set_user(_system_role_user(session, Role.NATIONAL_ADMIN, None, "national-reader"))
+    assert authz_client.get(SETTINGS).status_code == 200
+
+
 def test_settings_put_requires_national_role_manage_and_audits(authz_client, session: Session):
     centre = _centre(session)
     body = {"max_days_back": 5, "max_entries_per_day": 20}

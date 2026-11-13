@@ -14,6 +14,7 @@ import type {
   AttendanceReviewEntryRead,
 } from "@/lib/api-types";
 import {
+  REVIEW_PAGE_SIZE,
   reviewErrorMessage,
   useBulkApproveReviewEntries,
   useDecideReviewEntry,
@@ -69,7 +70,7 @@ function RejectForm({
       <p id={`${id}-hint`} className="m-0 text-xs text-muted-foreground">
         Required. {MIN_NOTE} to {MAX_NOTE} characters.
       </p>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row gap-2">
         <Button
           type="submit"
           variant="destructive"
@@ -115,7 +116,12 @@ function useWaitingActions(entries: Entry[]) {
   const [results, setResults] = React.useState<AttendanceReviewBulkResult[]>(
     [],
   );
-  const [selected, setSelected] = React.useState<string[]>([]);
+  const [picked, setSelected] = React.useState<string[]>([]);
+  // Ids that left the list (decided, refetched, other page) must not count.
+  const selected = React.useMemo(
+    () => picked.filter((id) => entries.some((e) => e.id === id)),
+    [picked, entries],
+  );
   const fail = (e: unknown) =>
     setError(
       reviewErrorMessage(
@@ -135,6 +141,7 @@ function useWaitingActions(entries: Entry[]) {
     results,
     selected,
     setSelected,
+    clearSelection: () => setSelected([]),
     pending: approve.isPending || reject.isPending || bulk.isPending,
     approve: (e: Entry) =>
       approve.mutate(
@@ -189,7 +196,7 @@ function Row({
 }) {
   const name = nameOf(entry);
   return (
-    <tr aria-label={name} style={{ cursor: "default" }}>
+    <tr aria-label={name}>
       <td>
         <input
           type="checkbox"
@@ -224,7 +231,7 @@ function Row({
             }
           />
         ) : (
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row gap-2">
             <Button
               disabled={actions.pending}
               onClick={() => actions.approve(entry)}
@@ -257,6 +264,15 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
   const entries = React.useMemo(() => data?.items ?? [], [data]);
   const actions = useWaitingActions(entries);
   const { selected, setSelected } = actions;
+  const total = data?.total ?? 0;
+  // Deciding the last row of a page leaves it empty: step back a page.
+  if (data && entries.length === 0 && offset > 0) {
+    setOffset(Math.max(0, offset - REVIEW_PAGE_SIZE));
+  }
+  const changePage = (next: number) => {
+    actions.clearSelection();
+    setOffset(next);
+  };
   const toggle = (id: string) =>
     setSelected(
       selected.includes(id)
@@ -279,7 +295,7 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
           {actions.error}
         </p>
       )}
-      <div className="row" style={{ gap: 12 }}>
+      <div className="row gap-3">
         <Button
           disabled={selected.length === 0 || actions.pending}
           onClick={actions.bulkApprove}
@@ -296,8 +312,8 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
       {entries.length === 0 ? (
         <EmptyNote>Nothing is waiting for approval.</EmptyNote>
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="tbl">
+        <div className="overflow-x-auto">
+          <table className="tbl tbl-static">
             <thead>
               <tr>
                 <th scope="col">
@@ -327,7 +343,7 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
           </table>
         </div>
       )}
-      <Pager offset={offset} total={data?.total ?? 0} onChange={setOffset} />
+      <Pager offset={offset} total={total} onChange={changePage} />
     </div>
   );
 }
