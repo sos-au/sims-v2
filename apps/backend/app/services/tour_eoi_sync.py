@@ -225,7 +225,7 @@ def _eoi_centre_id(session: Session) -> str:
     return centre.id
 
 
-def _sevadars_by_legacy_id(
+def _sevadars_by_reference(
     session: Session, legacy_ids: Iterable[int]
 ) -> dict[int, list[SevadarCandidate]]:
     ids = sorted(set(legacy_ids))
@@ -371,7 +371,7 @@ def _apply_snapshot(
     legacy_ids = [
         lid for lid in (legacy_id_for(i.external_reference_id) for i in snapshot) if lid is not None
     ]
-    sevadars = _sevadars_by_legacy_id(session, legacy_ids)
+    sevadars = _sevadars_by_reference(session, legacy_ids)
 
     created = updated = 0
     for n, item in enumerate(snapshot, start=1):
