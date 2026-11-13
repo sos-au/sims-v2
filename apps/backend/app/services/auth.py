@@ -118,6 +118,11 @@ def _centre_topology(db: Session) -> _CentreTopology:
     return _CentreTopology(centre_active, child_centres, frozenset(reachable))
 
 
+def all_centres_reach(db: Session) -> frozenset[str]:
+    """The centres an in-effect all-centres grant covers right now."""
+    return _centre_topology(db).reachable_centres
+
+
 def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
     """Resolve a user's full effective access across all their role assignments.
 

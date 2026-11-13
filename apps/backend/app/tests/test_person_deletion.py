@@ -787,3 +787,81 @@ def test_printed_card_keeps_deletion_rules(migrated_session: Session) -> None:
 
     assert "ID_CARDS" in preflight.required_confirmations
     assert "PHYSICAL_CARD_NOT_RETURNED" in {b.code for b in preflight.blockers}
+
+
+def _login_elevated(client, session: Session, username: str, password: str) -> str:
+    from datetime import timedelta
+
+    from app.core.time import utc_now
+    from app.models.user import AuthSession
+    from app.services.local_auth import SESSION_COOKIE_NAME, token_digest
+    from app.services.mfa_totp import ASSURANCE_TOTP
+
+    response = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert response.status_code == 200, response.text
+    token = client.cookies.get(SESSION_COOKIE_NAME)
+    row = session.exec(
+        select(AuthSession).where(AuthSession.token_digest == token_digest(token))
+    ).one()
+    row.assurance_level = ASSURANCE_TOTP
+    row.assurance_expires_at = utc_now() + timedelta(hours=1)
+    session.add(row)
+    session.commit()
+    return response.json()["csrf_token"]
+
+
+def _staged_operation(session: Session, operation_id: str, centre_id: str, actor_id: str) -> None:
+    session.add(
+        DeletionOperation(
+            id=operation_id,
+            status=DeletionOperationStatus.STAGED,
+            deletion_type=DeletionType.SEVADAR,
+            centre_id=centre_id,
+            actor_id=actor_id,
+        )
+    )
+    session.commit()
+
+
+def test_all_centres_centre_admin_can_delete_person(migrated_client, migrated_session: Session):
+    from app.services.local_auth import ensure_local_credential
+
+    password = "valid passphrase 123"
+    other = Centre(name="All Centres Other", code="ACOTHER")
+    closed = Centre(name="All Centres Closed", code="ACCLOSED", is_active=False)
+    admin = User(username="all-centres-admin")
+    migrated_session.add_all([other, closed, admin])
+    migrated_session.flush()
+    ensure_local_credential(migrated_session, admin, password)
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.CENTRE_ADMIN.value)
+    ).one()
+    migrated_session.add(
+        UserCentreRole(user_id=admin.id, role_id=role.id, centre_id=None, all_centres=True)
+    )
+    sangat = Sangat(
+        centre_id=other.id, first_name="All", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    migrated_session.add(sangat)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    migrated_session.add(sevadar)
+    migrated_session.commit()
+    sevadar_id = sevadar.id
+    csrf = _login_elevated(migrated_client, migrated_session, admin.username, password)
+    url = f"/api/v1/person-deletion/sevadar/{sevadar_id}"
+
+    preflight = migrated_client.get(url)
+    assert preflight.status_code == 200, preflight.text
+    body = {"confirmed": True, "confirmations": preflight.json()["required_confirmations"]}
+    deleted = migrated_client.post(url, json=body, headers={"x-csrf-token": csrf})
+    assert deleted.status_code == 200, deleted.text
+    migrated_session.expire_all()
+    assert migrated_session.get(Sevadar, sevadar_id) is None
+
+    _staged_operation(migrated_session, "op-all-centres", other.id, admin.id)
+    retry_person_deletion_purge("op-all-centres", admin.id, migrated_session)
+    assert migrated_session.get(DeletionOperation, "op-all-centres") is None
+    _staged_operation(migrated_session, "op-closed-centre", closed.id, admin.id)
+    with pytest.raises(PermissionError):
+        retry_person_deletion_purge("op-closed-centre", admin.id, migrated_session)

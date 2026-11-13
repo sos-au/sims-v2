@@ -39,6 +39,7 @@ from app.models.user import UserCentreRole
 from app.models.waitlist import WaitlistStatus
 from app.services import audit_service
 from app.services.audit_append_only import audit_log_mutation_window
+from app.services.auth import all_centres_reach
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.identifiers import current_human_references
 from app.services.sangat_identity import (
@@ -195,12 +196,30 @@ def _is_authorised_admin(db: Session, user_id: str, centre_id: str) -> bool:
         return True
     placements = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user_id)).all()
     for placement in placements:
-        if placement.revoked_at is not None or placement.centre_id != centre_id:
+        if placement.revoked_at is not None:
+            continue
+        if placement.centre_id != centre_id and not placement.all_centres:
             continue
         role = db.get(RoleModel, placement.role_id)
-        if role and role.name == RoleEnum.CENTRE_ADMIN.value:
+        if role is None or role.name != RoleEnum.CENTRE_ADMIN.value:
+            continue
+        if placement.centre_id == centre_id or _all_centres_grant_reaches(
+            db, placement, role, centre_id
+        ):
             return True
     return False
+
+
+def _all_centres_grant_reaches(
+    db: Session, placement: UserCentreRole, role: RoleModel, centre_id: str
+) -> bool:
+    # The same reach get_effective_access gives an all-centres grant.
+    now = utc_now()
+    if not role.is_active or placement.valid_from > now:
+        return False
+    if placement.expires_at is not None and placement.expires_at <= now:
+        return False
+    return centre_id in all_centres_reach(db)
 
 
 def _review_matches_subject(

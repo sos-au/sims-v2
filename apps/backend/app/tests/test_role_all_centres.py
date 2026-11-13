@@ -198,7 +198,7 @@ def test_batch_grants_one_row_per_centre_and_skips_held(authz_client, session: S
     skipped = body["skipped"][0]
     assert skipped["centre_id"] == mel.id
     assert skipped["centre_name"] == "Centre MEL"
-    assert "already" in skipped["reason"]
+    assert skipped["reason"].startswith("Already held at Centre MEL")
     centres = sorted(row.centre_id or "" for row in _active_rows(session, target))
     assert centres == sorted([mel.id, syd.id])
 
@@ -219,6 +219,56 @@ def test_batch_is_all_or_nothing_on_refusal(authz_client, session: Session):
     assert "Centre ASYD" in detail and "cannot be completed because" in detail
     assert _active_rows(session, target) == []
     allowed = _batch(authz_client, target, qr_role, centre_ids=[mel.id])
+    assert allowed.status_code == 201, allowed.text
+
+
+def test_batch_skips_centres_held_at_all_centres(authz_client, session: Session):
+    first = _centre(session, "HAA")
+    second = _centre(session, "HAB")
+    admin = _national_admin(session)
+    target = _user(session, "held-all")
+    _grant(session, target, Role.QR_CHECKIN, all_centres=True)
+    authz_client.set_user(admin)
+
+    response = _batch(
+        authz_client, target, _role(session, Role.QR_CHECKIN), centre_ids=[first.id, second.id]
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["granted"] == []
+    assert [item["centre_id"] for item in body["skipped"]] == [first.id, second.id]
+    assert all(item["reason"].startswith("Already held at all centres") for item in body["skipped"])
+    assert len(_active_rows(session, target)) == 1
+
+
+def test_assign_role_refuses_centre_held_at_all_centres(authz_client, session: Session):
+    centre = _centre(session, "HAR")
+    admin = _national_admin(session)
+    active = _user(session, "held-active")
+    _grant(session, active, Role.QR_CHECKIN, all_centres=True)
+    scheduled = _user(session, "held-scheduled")
+    _grant(
+        session,
+        scheduled,
+        Role.QR_CHECKIN,
+        all_centres=True,
+        valid_from=utc_now() + timedelta(days=10),
+    )
+    authz_client.set_user(admin)
+    body = {"role_name": Role.QR_CHECKIN.value, "centre_id": centre.id, "reason": REASON}
+
+    for target in (active, scheduled):
+        refused = authz_client.post(f"{API}/users/{target.id}/roles", json=body)
+        assert refused.status_code == 409, refused.text
+        detail = refused.json()["detail"]
+        assert "cannot be completed because this user already has this role at all centres" in (
+            detail
+        )
+        assert "Revoke the all-centres grant first, then try again." in detail
+        assert len(_active_rows(session, target)) == 1
+    before = {**body, "expires_at": (utc_now() + timedelta(days=5)).isoformat()}
+    allowed = authz_client.post(f"{API}/users/{scheduled.id}/roles", json=before)
     assert allowed.status_code == 201, allowed.text
 
 

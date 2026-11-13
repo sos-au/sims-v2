@@ -1445,6 +1445,8 @@ def get_user_roles(
 _OVERLAP_DETAIL = "An overlapping active role placement already exists."
 _RELOAD_FIX = "Reload the page to see the current roles, then try again."
 _NATIONAL_FIX = "Ask a national administrator to change this user's roles."
+_HELD_EVERYWHERE = "this user already has this role at all centres"
+_REVOKE_EVERYWHERE_FIX = "Revoke the all-centres grant first, then try again."
 
 GrantWindow = tuple[datetime, Optional[datetime]]
 
@@ -1891,8 +1893,20 @@ def _grant_one(
     _check_final_admin_expiry(req, window[1])
     if _overlapping_grants(req, centre_id, window):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_OVERLAP_DETAIL)
+    if centre_id is not None and _held_at_all_centres(req, window):
+        raise _GrantRefused(
+            status.HTTP_409_CONFLICT,
+            refusal(_grant_action(db, role, centre_id), _HELD_EVERYWHERE, _REVOKE_EVERYWHERE_FIX),
+            reason=_HELD_EVERYWHERE,
+            fix=_REVOKE_EVERYWHERE_FIX,
+        )
     _check_grant_ceiling(req, centre_id, all_centres)
     return _insert_grant(req, centre_id, all_centres, window)
+
+
+def _held_at_all_centres(req: _GrantRequest, window: GrantWindow) -> bool:
+    """An all-centres grant of the role overlapping the window already covers every centre."""
+    return any(row.all_centres for row in _overlapping_grants(req, None, window))
 
 
 # ---------------------------------------------------------------------------
@@ -1963,9 +1977,7 @@ def _held_skip(
         )
     if held:
         return _skip(req.db, centre_id, at_all_centres=all_centres)
-    if centre_id is None:
-        return None
-    if any(row.all_centres for row in _overlapping_grants(req, None, window)):
+    if centre_id is not None and _held_at_all_centres(req, window):
         return _skip(req.db, centre_id, at_all_centres=True)
     return None
 
@@ -1981,7 +1993,7 @@ def _skip(db: Session, centre_id: str | None, *, at_all_centres: bool) -> RoleGr
     return RoleGrantSkip(
         centre_id=centre_id,
         centre_name=name,
-        reason=f"This user already has this role{where} for some or all of these dates.",
+        reason=f"Already held{where} for some or all of these dates.",
     )
 
 
