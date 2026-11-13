@@ -19,7 +19,6 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import (
     CurrentAccess,
@@ -52,6 +51,7 @@ from app.models.attendance import (
     SevadarAttendance,
     SevadarCount,
 )
+from app.models.attendance_review import AttendanceReviewCreate, AttendanceReviewEntryRead
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
@@ -64,6 +64,22 @@ from app.services.attendance_register_export import (
     build_attendance_register_export,
     freeze_filter_scope,
     record_export_denied,
+)
+from app.services.attendance_review import (
+    ReviewAssessment,
+    assess_manual_entry,
+    record_direct_backdated,
+    review_required_detail,
+    submit_review_entry,
+)
+from app.services.attendance_write import (
+    ManualAttendanceValues,
+    already_checked_in,
+    get_sevadar_status,
+    insert_manual_attendance,
+    insert_qr_attendance,
+    lock_active_sevadar,
+    open_session,
 )
 from app.services.card_messages import refusal
 from app.services.check_in_policy import assert_check_in_allowed
@@ -136,38 +152,6 @@ def _resolve_open_attendance(db: SessionDep, *, sevadar_id: str, requested_centr
     return row, ops_centre
 
 
-def get_sevadar_status(db: SessionDep, sevadar_id: str, *, lock: bool = False) -> str | None:
-    """Return the current sevadar status, taking the SQLite write lock when requested."""
-    dialect = db.get_bind().dialect.name
-    if lock and dialect == "sqlite":
-        db.execute(
-            text("UPDATE sevadar SET updated_at = updated_at WHERE id = :sid"),
-            {"sid": sevadar_id},
-        )
-    lock_clause = " FOR UPDATE" if lock and dialect != "sqlite" else ""
-    row = db.execute(
-        text("SELECT status FROM sevadar WHERE id = :sid" + lock_clause),
-        {"sid": sevadar_id},
-    ).first()
-    return row.status if row is not None else None
-
-
-def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
-    """Serialise attendance writes and reject inactive subjects."""
-    sevadar_status = get_sevadar_status(db, sevadar_id, lock=True)
-    if sevadar_status is None:
-        raise HTTPException(status_code=404, detail="Sevadar not found")
-    if sevadar_status != "Active":
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Sevadar status is {sevadar_status}. Attendance can only be recorded "
-                "for an Active sevadar."
-            ),
-            headers={"Cache-Control": "no-store"},
-        )
-
-
 def _record(row) -> AttendanceRecord:
     event_time = _api_utc(row.event_time or row.start_time)
     event_end_time = _api_utc(row.event_end_time or row.end_time)
@@ -189,6 +173,7 @@ def _record(row) -> AttendanceRecord:
         card_reference=row.card_reference,
         import_batch_id=row.import_batch_id,
         manual_reason=row.manual_reason,
+        back_dated=bool(row.back_dated),
     )
 
 
@@ -321,7 +306,7 @@ def list_attendance(
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time,
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
-                   a.card_reference, a.import_batch_id, a.manual_reason,
+                   a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -335,6 +320,81 @@ def list_attendance(
         {"sid": sevadar_id, "lim": limit, "off": offset, **range_params},
     ).all()
     return AttendanceListResponse(total=total, summary=summary, items=[_record(r) for r in rows])
+
+
+def _attendance_values(body: AttendanceCreate, centre_tz: ZoneInfo) -> ManualAttendanceValues:
+    """Interpret naive input at centre time and keep UTC; the business day stays centre-local."""
+    try:
+        start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
+        end_time, event_end_time = None, None
+        if body.end_time:
+            end_time, event_end_time, _ = _event_values(body.end_time, centre_tz)
+        scheduled_time = (
+            _centre_utc_time(body.scheduled_time, centre_tz)
+            if body.scheduled_time is not None
+            else None
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    now_utc = utc_now().replace(tzinfo=None)
+    if event_time > now_utc:
+        raise HTTPException(status_code=422, detail="Check-in time cannot be in the future")
+    if event_end_time is not None:
+        if event_end_time > now_utc:
+            raise HTTPException(status_code=422, detail="Check-out time cannot be in the future")
+        if event_end_time <= event_time:
+            raise HTTPException(status_code=422, detail="End time must be after start time")
+    return ManualAttendanceValues(
+        start_time=start_time,
+        end_time=end_time,
+        event_time=event_time,
+        event_end_time=event_end_time,
+        business_day=business_day,
+        scheduled_time=scheduled_time,
+        seva_area_id=body.seva_area_id,
+    )
+
+
+def _checked_attendance(
+    db: SessionDep,
+    *,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+    permission: str,
+) -> tuple[str, ManualAttendanceValues]:
+    """Centre, permission, check-in rules and sevadar lock, then the entry's times.
+
+    ``seva_area_id`` is never inferred: attendance is the person's presence, not a seva.
+    """
+    centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
+    assert_centre_access(access, centre)
+    action = "Check in" if permission == "attendance.qr" else "Record attendance"
+    _require_permission_at(access, permission, centre, action)
+    assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
+    lock_active_sevadar(db, sevadar_id)
+    return centre, _attendance_values(body, centre_timezone(db, centre))
+
+
+def _assess_manual(
+    db: SessionDep,
+    *,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    centre: str,
+    values: ManualAttendanceValues,
+) -> ReviewAssessment:
+    # An entry that could never be saved should not reach the approval queue.
+    if open_session(db, sevadar_id=sevadar_id, business_day=values.business_day) is not None:
+        raise already_checked_in()
+    return assess_manual_entry(
+        db,
+        actor_id=current_user.id,
+        access=access,
+        centre_id=centre,
+        business_day=values.business_day,
+    )
 
 
 @router.post(
@@ -353,18 +413,93 @@ def record_attendance(
     """Record one manual attendance row for a sevadar.
 
     ``source`` and ``capture_method`` are assigned here, not accepted from the
-    request body, so a client cannot claim a card scan.
+    request body, so a client cannot claim a card scan. An entry that is
+    back-dated or over the daily cap is refused with 409
+    ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
     """
-    return _record_attendance(
-        db=db,
+    centre, values = _checked_attendance(
+        db, access=access, sevadar_id=sevadar_id, body=body, permission="attendance.manual"
+    )
+    assessment = _assess_manual(
+        db,
         current_user=current_user,
         access=access,
         sevadar_id=sevadar_id,
-        body=body,
-        source=AttendanceSource.MANUAL,
-        capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
-        permission="attendance.manual",
+        centre=centre,
+        values=values,
     )
+    if assessment.needs_review:
+        raise HTTPException(status_code=409, detail=review_required_detail(assessment))
+    row = insert_manual_attendance(
+        db,
+        centre_id=centre,
+        sevadar_id=sevadar_id,
+        values=values,
+        created_by=current_user.id,
+        actor_id=current_user.id,
+        manual_reason=body.manual_reason,
+        back_dated=assessment.back_dated,
+    )
+    if assessment.back_dated:
+        record_direct_backdated(
+            db,
+            attendance=row,
+            values=values,
+            assessment=assessment,
+            actor_id=current_user.id,
+            reason=body.manual_reason,
+        )
+    attendance_id = row.id
+    db.commit()
+    return _attendance_record(db, attendance_id)
+
+
+@router.post(
+    "/{sevadar_id}/attendance/review-entries",
+    status_code=201,
+    dependencies=[Depends(require_permission("attendance.manual"))],
+)
+def submit_attendance_review(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceReviewCreate,
+) -> AttendanceReviewEntryRead:
+    """Send a manual entry that needs review to the approvers. No attendance row is written."""
+    centre, values = _checked_attendance(
+        db, access=access, sevadar_id=sevadar_id, body=body, permission="attendance.manual"
+    )
+    assessment = _assess_manual(
+        db,
+        current_user=current_user,
+        access=access,
+        sevadar_id=sevadar_id,
+        centre=centre,
+        values=values,
+    )
+    if not assessment.needs_review:
+        raise HTTPException(
+            status_code=409,
+            detail=refusal(
+                "Send for approval",
+                "this record does not need approval",
+                "Close this message and save the record again.",
+            ),
+        )
+    entry = submit_review_entry(
+        db,
+        actor_id=current_user.id,
+        centre_id=centre,
+        sevadar_id=sevadar_id,
+        values=values,
+        reason=body.reason,
+        assessment=assessment,
+    )
+    db.commit()
+    db.refresh(entry)
+    return AttendanceReviewEntryRead.model_validate(entry, from_attributes=True)
 
 
 def record_qr_attendance(
@@ -376,148 +511,24 @@ def record_qr_attendance(
     body: AttendanceCreate,
     card_reference: str,
 ) -> AttendanceRecord:
-    """Record one attendance row after server-side QR validation."""
-    return _record_attendance(
-        db=db,
-        current_user=current_user,
-        access=access,
-        sevadar_id=sevadar_id,
-        body=body,
-        source=AttendanceSource.QR,
-        capture_method=AttendanceCaptureMethod.CARD_SCAN,
-        card_reference=card_reference,
-        idempotent=True,
-        permission="attendance.qr",
-    )
+    """Record one attendance row after server-side QR validation.
 
-
-def _record_attendance(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sevadar_id: str,
-    body: AttendanceCreate,
-    source: AttendanceSource,
-    capture_method: AttendanceCaptureMethod,
-    card_reference: str | None = None,
-    idempotent: bool = False,
-    permission: str,
-) -> AttendanceRecord:
-    """Persist one attendance row after route-specific validation.
-
-    ``start_time`` defaults to now. ``seva_area_id`` is left unset unless the
-    caller explicitly provides one — attendance is the person's presence, not a
-    seva, so we never infer an area from their current seva.
+    A replay by the card that opened today's session returns that session.
+    QR scans never use the manual entry limits or the review queue.
     """
-    centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
-    assert_centre_access(access, centre)
-    action = "Check in" if permission == "attendance.qr" else "Record attendance"
-    _require_permission_at(access, permission, centre, action)
-    assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
-    lock_active_sevadar(db, sevadar_id)
-
-    # Interpret naive input at centre timezone, then persist UTC. Business date
-    # remains centre-local so reporting survives date-boundary changes.
-    centre_tz = centre_timezone(db, centre)
-    try:
-        start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
-        end_time, event_end_time, _ = (
-            _event_values(body.end_time, centre_tz)
-            if body.end_time
-            else (
-                None,
-                None,
-                business_day,
-            )
-        )
-        scheduled_time = (
-            _centre_utc_time(body.scheduled_time, centre_tz)
-            if body.scheduled_time is not None
-            else None
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    now_utc = utc_now().replace(tzinfo=None)
-    if event_time > now_utc:
-        raise HTTPException(status_code=422, detail="Check-in time cannot be in the future")
-    if event_end_time is not None:
-        if event_end_time > now_utc:
-            raise HTTPException(status_code=422, detail="Check-out time cannot be in the future")
-        if event_end_time <= event_time:
-            raise HTTPException(status_code=422, detail="End time must be after start time")
-
-    # Block a new check-in only while a session is still OPEN — you must check
-    # out before checking in again. Multiple check-in/out cycles a day are fine.
-    open_row = db.execute(
-        text(
-            "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
-            "AND deleted_at IS NULL AND end_time IS NULL "
-            "AND business_day = :business_day LIMIT 1"
-        ),
-        {"sid": sevadar_id, "business_day": business_day},
-    ).first()
-    if open_row:
-        if idempotent:
-            # A closed session may start another cycle on same day by design.
-            if open_row.card_reference != card_reference:
-                raise HTTPException(status_code=409, detail="Already checked in — check out first")
-            db.commit()
-            return _attendance_record(db, open_row.id)
-        raise HTTPException(status_code=409, detail="Already checked in — check out first")
-
-    att = SevadarAttendance(
-        sevadar_id=sevadar_id,
-        centre_id=centre,
-        seva_area_id=body.seva_area_id,
-        scheduled_time=scheduled_time,
-        start_time=start_time,
-        end_time=end_time,
-        source=source,
-        capture_method=capture_method,
-        provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
-        recorded_at=utc_now(),
-        event_time=event_time,
-        event_end_time=event_end_time,
-        business_day=business_day,
-        card_reference=card_reference,
-        manual_reason=body.manual_reason if source == AttendanceSource.MANUAL else None,
-        created_by=current_user.id,
+    centre, values = _checked_attendance(
+        db, access=access, sevadar_id=sevadar_id, body=body, permission="attendance.qr"
     )
-    try:
-        with db.begin_nested():
-            db.add(att)
-            db.flush()
-    except IntegrityError:
-        raced_row = db.execute(
-            text(
-                "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
-                "AND deleted_at IS NULL AND end_time IS NULL "
-                "AND business_day = :business_day LIMIT 1"
-            ),
-            {"sid": sevadar_id, "business_day": business_day},
-        ).first()
-        if raced_row is None:
-            raise
-        if idempotent and raced_row.card_reference == card_reference:
-            db.commit()
-            return _attendance_record(db, raced_row.id)
-        raise HTTPException(status_code=409, detail="Already checked in — check out first")
-    audit_service.record_registered(
+    attendance_id = insert_qr_attendance(
         db,
-        action="attendance.record",
-        entity_type="sevadar_attendance",
-        entity_id=att.id,
-        actor_id=current_user.id,
         centre_id=centre,
-        field="start_time",
-        old_value=None,
-        new_value=start_time,
-        reason=body.manual_reason,
+        sevadar_id=sevadar_id,
+        values=values,
+        card_reference=card_reference,
+        actor_id=current_user.id,
     )
     db.commit()
-    att_id = att.id  # capture before any lazy refresh
-    return _attendance_record(db, att_id)
+    return _attendance_record(db, attendance_id)
 
 
 def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
@@ -527,7 +538,7 @@ def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time,
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
-                   a.card_reference, a.import_batch_id, a.manual_reason,
+                   a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -625,7 +636,7 @@ def checkout_attendance(
             "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, "
             "a.event_time, a.event_end_time, a.business_day, a.source, "
             "a.capture_method, a.provenance_confidence, a.recorded_at, "
-            "a.card_reference, a.import_batch_id, a.manual_reason, "
+            "a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated, "
             f"area.name AS area_name, {duration} AS dur "
             "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
             "WHERE a.id = :id"

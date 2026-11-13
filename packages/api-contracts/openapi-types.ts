@@ -2744,7 +2744,9 @@ export interface paths {
          * @description Record one manual attendance row for a sevadar.
          *
          *     ``source`` and ``capture_method`` are assigned here, not accepted from the
-         *     request body, so a client cannot claim a card scan.
+         *     request body, so a client cannot claim a card scan. An entry that is
+         *     back-dated or over the daily cap is refused with 409
+         *     ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
          */
         post: operations["record_attendance_api_v1_sevadars__sevadar_id__attendance_post"];
         delete?: never;
@@ -2767,6 +2769,26 @@ export interface paths {
          * @description Close today's open check-in by stamping its end_time (centre-local now).
          */
         post: operations["checkout_attendance_api_v1_sevadars__sevadar_id__attendance_checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/attendance/review-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Attendance Review
+         * @description Send a manual entry that needs review to the approvers. No attendance row is written.
+         */
+        post: operations["submit_attendance_review_api_v1_sevadars__sevadar_id__attendance_review_entries_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4099,6 +4121,11 @@ export interface components {
          * @description One attendance row (read shape).
          */
         AttendanceRecord: {
+            /**
+             * Back Dated
+             * @default false
+             */
+            back_dated: boolean;
             /** Business Day */
             business_day?: string | null;
             capture_method: components["schemas"]["AttendanceCaptureMethod"];
@@ -4135,6 +4162,91 @@ export interface components {
             source: components["schemas"]["AttendanceSource"];
             /** Start Time */
             start_time?: string | null;
+        };
+        /**
+         * AttendanceReviewCreate
+         * @description A manual entry sent for approval, with the reason the approver reads.
+         */
+        AttendanceReviewCreate: {
+            /** Centre Id */
+            centre_id?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Manual Reason */
+            manual_reason?: string | null;
+            /** Reason */
+            reason: string;
+            /** Scheduled Time */
+            scheduled_time?: string | null;
+            /** Seva Area Id */
+            seva_area_id?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+        };
+        /** AttendanceReviewEntryRead */
+        AttendanceReviewEntryRead: {
+            /** Attendance Id */
+            attendance_id?: string | null;
+            /** Back Dated */
+            back_dated: boolean;
+            /**
+             * Business Day
+             * Format: date
+             */
+            business_day: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Daily Cap */
+            daily_cap: number;
+            /** Daily Count */
+            daily_count: number;
+            /** Days Back */
+            days_back: number;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Decided By */
+            decided_by?: string | null;
+            /** Decision Note */
+            decision_note?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Event End Time */
+            event_end_time?: string | null;
+            /**
+             * Event Time
+             * Format: date-time
+             */
+            event_time: string;
+            /** Id */
+            id: string;
+            /** Limit Days */
+            limit_days: number;
+            /** Over Daily Cap */
+            over_daily_cap: boolean;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Requested By */
+            requested_by: string;
+            route: components["schemas"]["ReviewRoute"];
+            /** Row Version */
+            row_version: number;
+            /** Scheduled Time */
+            scheduled_time?: string | null;
+            /** Seva Area Id */
+            seva_area_id?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /**
+             * Start Time
+             * Format: date-time
+             */
+            start_time: string;
+            status: components["schemas"]["ReviewStatus"];
         };
         /**
          * AttendanceSource
@@ -6975,6 +7087,16 @@ export interface components {
              */
             action: "PERSON_DELETE_REVIEW_RESOLVED" | "PERSON_DELETE_APPROVED";
         };
+        /**
+         * ReviewRoute
+         * @enum {string}
+         */
+        ReviewRoute: "QUEUED" | "DIRECT";
+        /**
+         * ReviewStatus
+         * @enum {string}
+         */
+        ReviewStatus: "PENDING" | "APPROVED" | "REJECTED";
         /** RoleArchive */
         RoleArchive: {
             /** Reason */
@@ -15875,6 +15997,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_attendance_review_api_v1_sevadars__sevadar_id__attendance_review_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceReviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReviewEntryRead"];
                 };
             };
             /** @description Validation Error */

@@ -1044,6 +1044,21 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Correct sevadar attendance via superseding row",
         ),
         _action(
+            "attendance.review.submit",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Send a manual attendance entry for approval",
+        ),
+        _action(
+            "attendance.backdated.record_direct",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Approver saves own back-dated manual attendance",
+        ),
+        _action(
+            "attendance.review_settings.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Change manual attendance approval limits",
+        ),
+        _action(
             "sangat_attendance.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create congregation headcount row",
@@ -1891,9 +1906,34 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("temp.attendance.check_in",),
     ),
     CoverageEntry(
-        site="app.api.routes.attendance:record_attendance",
+        site="app.services.attendance_write:insert_manual_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:record_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record", "attendance.backdated.record_direct"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:submit_attendance_review",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:submit_review_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:record_direct_backdated",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.backdated.record_direct",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:set_review_settings",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review_settings.update",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:checkout_attendance",

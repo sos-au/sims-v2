@@ -177,7 +177,8 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
 
     access = EffectiveAccess(
         national_permissions=frozenset(),
-        centre_permissions={centre.id: frozenset({"attendance.manual"})},
+        # 1 Jan is past the manual day limit; an approver saves it without review.
+        centre_permissions={centre.id: frozenset({"attendance.manual", "attendance.approve"})},
         role_names=("CENTRE_ADMIN",),
         is_national=False,
     )

@@ -1020,6 +1020,11 @@
       "AttendanceRecord": {
         "description": "One attendance row (read shape).",
         "properties": {
+          "back_dated": {
+            "default": false,
+            "title": "Back Dated",
+            "type": "boolean"
+          },
           "business_day": {
             "anyOf": [
               {
@@ -1190,6 +1195,291 @@
           "recorded_at"
         ],
         "title": "AttendanceRecord",
+        "type": "object"
+      },
+      "AttendanceReviewCreate": {
+        "description": "A manual entry sent for approval, with the reason the approver reads.",
+        "properties": {
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "manual_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Reason"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          },
+          "scheduled_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Time"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AttendanceReviewCreate",
+        "type": "object"
+      },
+      "AttendanceReviewEntryRead": {
+        "properties": {
+          "attendance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Id"
+          },
+          "back_dated": {
+            "title": "Back Dated",
+            "type": "boolean"
+          },
+          "business_day": {
+            "format": "date",
+            "title": "Business Day",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "daily_cap": {
+            "title": "Daily Cap",
+            "type": "integer"
+          },
+          "daily_count": {
+            "title": "Daily Count",
+            "type": "integer"
+          },
+          "days_back": {
+            "title": "Days Back",
+            "type": "integer"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "event_end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event End Time"
+          },
+          "event_time": {
+            "format": "date-time",
+            "title": "Event Time",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "limit_days": {
+            "title": "Limit Days",
+            "type": "integer"
+          },
+          "over_daily_cap": {
+            "title": "Over Daily Cap",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ReviewRoute"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "scheduled_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Time"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "start_time": {
+            "format": "date-time",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "sevadar_id",
+          "start_time",
+          "event_time",
+          "business_day",
+          "days_back",
+          "limit_days",
+          "back_dated",
+          "over_daily_cap",
+          "daily_count",
+          "daily_cap",
+          "route",
+          "status",
+          "requested_by",
+          "requested_at",
+          "row_version"
+        ],
+        "title": "AttendanceReviewEntryRead",
         "type": "object"
       },
       "AttendanceSource": {
@@ -10359,6 +10649,23 @@
         ],
         "title": "ReviewResolution",
         "type": "object"
+      },
+      "ReviewRoute": {
+        "enum": [
+          "QUEUED",
+          "DIRECT"
+        ],
+        "title": "ReviewRoute",
+        "type": "string"
+      },
+      "ReviewStatus": {
+        "enum": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED"
+        ],
+        "title": "ReviewStatus",
+        "type": "string"
       },
       "RoleArchive": {
         "properties": {
@@ -31673,7 +31980,7 @@
         ]
       },
       "post": {
-        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan.",
+        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan. An entry that is\nback-dated or over the daily cap is refused with 409\n``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.",
         "operationId": "record_attendance_api_v1_sevadars__sevadar_id__attendance_post",
         "parameters": [
           {
@@ -31778,6 +32085,59 @@
           }
         },
         "summary": "Checkout Attendance",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/attendance/review-entries": {
+      "post": {
+        "description": "Send a manual entry that needs review to the approvers. No attendance row is written.",
+        "operationId": "submit_attendance_review_api_v1_sevadars__sevadar_id__attendance_review_entries_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceReviewCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceReviewEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Attendance Review",
         "tags": [
           "attendance"
         ]

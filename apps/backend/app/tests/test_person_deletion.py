@@ -9,6 +9,8 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session, select
 
+from app.models.attendance import SevadarAttendance
+from app.models.attendance_review import AttendanceReviewEntry
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.comms import CommsAudience, CommsListEntry
@@ -275,6 +277,84 @@ def test_sevadar_delete_removes_their_comms_entries_and_keeps_numbers(migrated_s
         select(AuditLog.entity_id).where(AuditLog.entity_type == "comms_list_entry")
     ).all()
     assert remaining_audits == [number_entry_id]
+
+
+def _review_entry(
+    sevadar: Sevadar, centre: Centre, *, status: str, attendance_id: str | None = None
+) -> AttendanceReviewEntry:
+    when = datetime(2026, 10, 1, 1, tzinfo=timezone.utc)
+    return AttendanceReviewEntry(
+        centre_id=centre.id,
+        sevadar_id=sevadar.id,
+        start_time=when,
+        event_time=when,
+        business_day=date(2026, 10, 1),
+        reason="Late entry",
+        days_back=40,
+        limit_days=10,
+        back_dated=True,
+        over_daily_cap=False,
+        daily_count=0,
+        daily_cap=10,
+        route="DIRECT" if attendance_id else "QUEUED",
+        status=status,
+        requested_by="actor-1",
+        attendance_id=attendance_id,
+    )
+
+
+def test_sevadar_delete_removes_their_attendance_review_entries(migrated_session: Session):
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
+    centre = Centre(name="Review Centre", code="REVIEW")
+    migrated_session.add_all(
+        [
+            centre,
+            User(id="actor-1", username="actor-1"),
+            UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None),
+        ]
+    )
+    migrated_session.flush()
+    person = Sangat(centre_id=centre.id, first_name="Late", last_name="Entry")
+    migrated_session.add(person)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=person.id)
+    migrated_session.add(sevadar)
+    migrated_session.flush()
+    row = SevadarAttendance(
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        business_day=date(2026, 10, 1),
+        back_dated=True,
+    )
+    migrated_session.add(row)
+    migrated_session.flush()
+    approved = _review_entry(sevadar, centre, status="APPROVED", attendance_id=row.id)
+    pending = _review_entry(sevadar, centre, status="PENDING")
+    migrated_session.add_all([approved, pending])
+    migrated_session.flush()
+    migrated_session.add(
+        AuditLog(entity_type="attendance_review_entry", entity_id=pending.id, action="submit")
+    )
+    migrated_session.commit()
+    sevadar_id, entry_ids = sevadar.id, [approved.id, pending.id]
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar_id, "actor-1"
+    )
+    assert not preflight.blockers
+    stage_person_files(migrated_session, DeletionType.SEVADAR, sevadar_id, "operation-review")
+    commit_person_deletion(migrated_session, preflight, "operation-review")
+
+    assert migrated_session.get(Sevadar, sevadar_id) is None
+    assert all(migrated_session.get(AttendanceReviewEntry, i) is None for i in entry_ids)
+    assert (
+        migrated_session.exec(
+            select(AuditLog).where(AuditLog.entity_type == "attendance_review_entry")
+        ).all()
+        == []
+    )
 
 
 def test_sangat_delete_blocks_active_seva(migrated_session: Session):

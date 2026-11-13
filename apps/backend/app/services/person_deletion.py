@@ -427,6 +427,7 @@ def _deletion_scope(db: Session, subject_type: DeletionType, subject_id: str) ->
         ("emergency_contact", "sevadar_id", sevadar_ids),
         ("qr_credential", "sevadar_id", sevadar_ids),
         ("comms_list_entry", "sevadar_id", sevadar_ids),
+        ("attendance_review_entry", "sevadar_id", sevadar_ids),
         ("id_card_event", "id_card_id", card_ids),
         ("id_card_batch_item", "card_id", card_ids),
         ("id_card_batch_item", "sevadar_id", sevadar_ids),
@@ -1056,6 +1057,7 @@ def commit_person_deletion(
         _delete_rows(db, "temporary_attendance_subject", "id", temporary_ids)
         for table, column in (
             ("seva", "sevadar_id"),
+            ("attendance_review_entry", "sevadar_id"),
             ("sevadar_attendance", "sevadar_id"),
             ("sevadar_operational_placement", "sevadar_id"),
             ("sevadar_language", "sevadar_id"),
