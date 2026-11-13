@@ -1,6 +1,7 @@
 # Decision 033: Sevadar Attendance Corrections
 
 Status: Accepted
+Superseded in part by: Decision 041 (2026-11-13)
 Date: 2026-08-30
 Owner: Lead developer
 Approvers: Attendance Operations (Jaz), Security, Product
