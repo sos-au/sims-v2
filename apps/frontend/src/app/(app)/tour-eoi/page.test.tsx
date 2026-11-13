@@ -321,16 +321,12 @@ describe("TourEoiPage", () => {
     expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
   });
 
-  it("blocks permission holders who are not national administrators", () => {
+  it("shows the page for centre-level roles with tour_eoi.read", () => {
     signedIn(["tour_eoi.read", "tour_eoi.sync"], ["CENTRE_ADMIN"]);
     render(<TourEoiPage />);
 
-    expect(
-      screen.getByRole("heading", { name: "Not authorized", level: 1 }),
-    ).toBeVisible();
-    expect(screen.getByText(/National administrator role/)).toBeVisible();
-    expect(lastParams().enabled).toBe(false);
-    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
+    expect(lastParams().enabled).toBe(true);
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: true });
   });
 
   it("shows the sync status line and refreshes for tour_eoi.sync holders", async () => {
