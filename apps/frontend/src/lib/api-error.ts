@@ -117,8 +117,13 @@ function validationErrors(detail: unknown): {
 }
 
 function safeStringDetail(detail: unknown): string | null {
-  if (typeof detail !== "string") return null;
-  const value = detail.trim();
+  // Some routes answer with {code, message, ...}; the message is the text.
+  const text =
+    typeof detail === "object" && detail !== null && !Array.isArray(detail)
+      ? (detail as { message?: unknown }).message
+      : detail;
+  if (typeof text !== "string") return null;
+  const value = text.trim();
   if (!value) return null;
   if (
     /^(axioserror|request failed|internal server error|traceback|at\s)/i.test(

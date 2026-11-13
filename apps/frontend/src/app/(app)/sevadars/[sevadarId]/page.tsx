@@ -6,6 +6,8 @@
  * certificates and languages. The ID Card tab shows card status, event history
  * and QR credential controls. Printed card images remain available in the register.
  */
+import { BackDatedBadge } from "@/components/attendance/approval-needed-dialog";
+import { CheckInButton } from "@/components/attendance/check-in-button";
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -51,10 +53,7 @@ import { useUploadCertificateEvidence } from "@/lib/certificate-evidence-api";
 import { useSevaList } from "@/lib/seva-api";
 import {
   useAttendance,
-  useAttendanceToday,
-  useCheckoutAttendance,
   useCorrectAttendance,
-  useRecordAttendance,
   useVoidAttendance,
 } from "@/lib/attendance-api";
 import {
@@ -121,56 +120,6 @@ function statusBadge(s: string) {
     <Badge kind="gray" dot="var(--ink-faint)">
       {label}
     </Badge>
-  );
-}
-
-/**
- * Check-in / check-out toggle. Shows "Check out" while a session is open,
- * otherwise "Check in now" — you can check in and out multiple times a day.
- */
-function CheckInButton({ sevadarId }: { sevadarId: string }) {
-  const { data: today } = useAttendanceToday(sevadarId);
-  const checkIn = useRecordAttendance(sevadarId);
-  const checkout = useCheckoutAttendance(sevadarId);
-  const checkedIn = today?.status === "CHECKED_IN";
-  const busy = checkIn.isPending || checkout.isPending;
-
-  const act = () => {
-    if (checkedIn)
-      checkout.mutate(undefined, {
-        onSuccess: () => feedback.success("Checked out"),
-        onError: (e: unknown) =>
-          feedback.errorFrom(e, {
-            title: "Could not check out",
-            description: "Try again.",
-          }),
-      });
-    else
-      checkIn.mutate(
-        {},
-        {
-          onSuccess: () => feedback.success("Checked in"),
-          onError: (e: unknown) =>
-            feedback.errorFrom(e, {
-              title: "Could not check in",
-              description: "Try again.",
-            }),
-        },
-      );
-  };
-
-  return (
-    <button
-      className={`btn btn-sm sevadar-check-in ${checkedIn ? "is-checked-in" : ""}`}
-      onClick={act}
-      disabled={busy}
-    >
-      <Icon
-        name={checkedIn ? "clock" : "check"}
-        style={{ width: 15, height: 15 }}
-      />{" "}
-      {busy ? "Saving…" : checkedIn ? "Check out" : "Check in now"}
-    </button>
   );
 }
 
@@ -1810,6 +1759,7 @@ function AttendanceRow({
               {ATTENDANCE_VOID_ACTION_LABEL}
             </button>
           )}
+          {record.back_dated && <BackDatedBadge />}
           <Badge kind={badge.kind}>{badge.label}</Badge>
         </div>
       </div>

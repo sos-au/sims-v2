@@ -204,3 +204,5 @@ export type TourEoiSevadarList = ApiSchema<"TourEoiSevadarListResponse">;
 export type TourEoiSevaAreaOption = ApiSchema<"TourEoiSevaAreaOptionRead">;
 export type TourEoiAreaCoverage = ApiSchema<"TourEoiAreaCoverageRead">;
 export type TourEoiCoverage = ApiSchema<"TourEoiCoverageResponse">;
+export type AttendanceReviewCreate = ApiSchema<"AttendanceReviewCreate">;
+export type AttendanceReviewEntryRead = ApiSchema<"AttendanceReviewEntryRead">;
