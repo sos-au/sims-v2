@@ -34548,6 +34548,281 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/export": {
+      "get": {
+        "description": "CSV export of the filtered Tour EOI sevadar list (all matching rows, up to\n``_EXPORT_LIMIT``). Accepts the same filters as ``/sevadars``.",
+        "operationId": "export_tour_eoi_csv_api_v1_tour_eoi_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eoi",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "submitted",
+                "not_submitted"
+              ],
+              "title": "Eoi",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "match_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "MATCHED",
+                    "CHECK_INITIALS",
+                    "NOT_FOUND",
+                    "AMBIGUOUS",
+                    "INVALID_REFERENCE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Match Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "yes",
+                    "partial",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availability"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Satsang",
+                    "Property"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_area",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Area"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_day",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "saturday",
+                "sunday"
+              ],
+              "title": "Attendance Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "last_tour",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Tour"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_band",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "under_18",
+                    "18_50",
+                    "over_50"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Band"
+            }
+          },
+          {
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "M",
+                    "F"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gender"
+            }
+          },
+          {
+            "in": "query",
+            "name": "answer",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "title": "Answer",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Tour EOI list CSV export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Tour Eoi Csv",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/sevadars": {
       "get": {
         "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAn EOI belongs to an eligible sevadar when it was matched to them or carries\ntheir SIMS v1 ID (initials needing a check still count as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
