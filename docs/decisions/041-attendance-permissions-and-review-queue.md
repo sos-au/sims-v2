@@ -61,9 +61,10 @@ rules 6, 7 and 9.
     - The approval dialog uses generic copy and names no trigger or number.
     - The 409 refusal detail carries only a code, a message and two flags.
     - Views for the submitter ("Sent by me") return the limit fields as null.
-    - `GET` of the review settings needs `attendance.approve` or national
-      `role.manage`. A user with neither is told they cannot view the limits and
-      the page does not request them.
+    - `GET` of the review settings needs `attendance.approve` or
+      `role.manage`. Only a national `role.manage` holder can change the
+      settings. A user with neither permission is told they cannot view the
+      limits and the page does not request them.
     - Approvers still see why an entry was flagged: back-dated, over the daily
       limit, possible duplicate.
 
@@ -93,7 +94,10 @@ rules 6, 7 and 9.
     `queue_on` is true when either limit is on. It shows no numbers, so the
     limits stay private.
 18. While both limits are off, "Attendance Approvals" shows in the menu only to
-    holders of `attendance.approve`.
+    holders of `attendance.approve`. A person who can only add manual attendance
+    does not see the menu item, even if entries they sent are still waiting. The
+    approvers can still decide those entries. The person sees the result in Sent
+    by me when a limit is on again.
 19. Approve takes an optional comment. Reject keeps its required comment, 5 to
     500 characters. A comment of 1 to 4 characters on approve is refused with
     "Write at least 5 characters, or clear the comment." Both forms have the box
@@ -102,7 +106,9 @@ rules 6, 7 and 9.
 20. A comment that is not shared does not show in the sender's "Sent by me"
     (`decision_note` is null unless `decision_note_shared` is true), and the same
     holds for the manual-entry route that returns the submitter view. The comment
-    stays on the entry and in the activity log. Approvers have no list of decided
+    stays on the entry and in the activity log. Holders of `audit.read` can read an
+    unshared comment in the activity log. The audit permissions redesign on the
+    backlog covers this. Approvers have no list of decided
     entries, so they do not see it again.
 21. "Approve selected" (bulk) takes no comment.
 22. If a rejected entry has no shared comment, the sender sees "Rejected" and

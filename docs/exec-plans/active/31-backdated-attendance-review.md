@@ -125,7 +125,9 @@ Update each checkpoint. Unchecked till evidence exist.
   business day, reason (up to 500 characters), days back, limit, the two trigger
   flags, daily count and cap, route (QUEUED or DIRECT), status (PENDING,
   APPROVED, REJECTED), requester, decider, decision note, resulting
-  `attendance_id` (indexed) and `row_version`. It also seeds the four settings: the two numbers and the two on/off keys (both off). It is edited in place because it is not merged and has never run on a centre database.
+  `attendance_id` (indexed) and `row_version`. It also seeds the four settings:
+  the two numbers and the two on/off keys (both off). It is edited in place
+  because it is not merged and has never run on a centre database.
 - Built-in roles after the split: NATIONAL_ADMIN all; CENTRE_ADMIN read, qr,
   manual, import, edit, delete, approve, export; COORDINATOR read, qr, manual;
   VIEWER and NATIONAL_VIEWER read; QR_CHECKIN qr.
@@ -136,8 +138,9 @@ Update each checkpoint. Unchecked till evidence exist.
 - Approval re-runs the direct-save checks: sevadar still active, check-in rules
   pass, no overlap. A failed check leaves the entry PENDING and states the
   action, the reason and the fix.
-- Settings card "Attendance approvals" edits the two numbers and the two "No limit" boxes. Only a national
-  `role.manage` holder can change them. Each change is audited.
+- Settings card "Attendance approvals" edits the two numbers and the two "No
+  limit" boxes. Only a national `role.manage` holder can change them. Each
+  change is audited.
 - Generated contract artefacts are regenerated in the same commits as the route
   changes.
 
@@ -242,10 +245,12 @@ Commit hashes are from `git log b85370fb..HEAD` on the feature branch.
 
 ### Package 11 — limit switches and approver comments
 
-- `672dd61f` feat(attendance): limit switches, approver comments.
-- `88e83864` test(attendance): pin hidden note and switch defaults.
-- `92286d4a` feat(attendance): no-limit boxes and approver comments.
+- `672dd61f` feat(attendance): limit switches, approver notes.
+- `88e83864` test(attendance): pin hidden note, switch defaults.
+- `92286d4a` feat(attendance): no-limit boxes, approver notes.
 - `a57bf77e` fix(attendance): split decision form, tap targets.
+- `478c5fce` fix(attendance): reset share box on short note.
+- docs(attendance): note queue edge cases.
 - Verify: backend review rules and approvals tests (both limits off, hidden
   note, no review row for an approver's old save, 0146 downgrade); frontend
   settings card, approval form and sidebar tests.
