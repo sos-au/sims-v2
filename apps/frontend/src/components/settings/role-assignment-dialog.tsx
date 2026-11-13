@@ -23,17 +23,9 @@ import {
   useRevokeRole,
   useUserRoles,
 } from "@/lib/roles-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { CentrePicker } from "./centre-picker";
-import {
-  centreMark,
-  diffCentres,
-  editLabel,
-  heldCentres,
-  savedMessage,
-  type CentreDiff,
-  type CentreMark,
-} from "./role-centres";
+import { centreMark, savedMessage, type CentreMark } from "./role-centres";
+import { useRoleCentresEditor } from "./use-role-centres-editor";
 import {
   formatDisplayDate,
   getTodayIsoDate,
@@ -103,21 +95,16 @@ export function RoleAssignmentDialog({
   } = useUserRoles(open ? user.id : undefined);
   const assignmentTimeZone = useDisplayTimeZone();
   const assign = useSetRoleCentres(user.id);
-  const { isNational, user: me } = useCurrentUser();
   const revoke = useRevokeRole(user.id);
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const [roleId, setRoleId] = React.useState("");
-  const [allCentres, setAllCentres] = React.useState(true);
-  const [unticked, setUnticked] = React.useState<string[]>([]);
   const [validFrom, setValidFrom] = React.useState("");
   const [expiresAt, setExpiresAt] = React.useState("");
   const [reason, setReason] = React.useState("");
   const [showErrors, setShowErrors] = React.useState(false);
-  const selectedRole = assignableRoles.find((item) => item.id === roleId);
   const isScheduled = (validFrom: string) =>
     new Date(validFrom).getTime() > now + 1000;
   const isExpired = (expiresAt: string | null | undefined) =>
@@ -132,45 +119,17 @@ export function RoleAssignmentDialog({
   const roleLabelFor = (name: string) =>
     roles.find((item) => item.name === name)?.label ??
     name.replaceAll("_", " ");
-  const availableCentres = React.useMemo(
-    () => centres.filter((item) => assignableCentreIds.includes(item.id)),
-    [assignableCentreIds, centres],
-  );
-  const ownerCentreId = selectedRole?.owner_centre_id ?? null;
-  const ownerCentre = availableCentres.find(
-    (item) => item.id === ownerCentreId,
-  );
-  const needsCentre = selectedRole ? !selectedRole.is_national : false;
-  const canGiveAll =
-    isNational && (me?.national_permissions ?? []).includes("role.assign");
-  const editMode = needsCentre && !ownerCentreId;
-  const held = heldCentres(assignments, roleId, now);
-  const allCentresChosen =
-    needsCentre && !ownerCentreId && canGiveAll && allCentres;
-  const centreIds = chosenCentreIds({
-    needsCentre,
-    ownerCentreId,
-    allCentresChosen,
-    availableCentres,
-    unticked,
+  const editor = useRoleCentresEditor({
+    assignments,
+    assignableRoles,
+    centres,
+    assignableCentreIds,
+    now,
   });
-  const centreOk =
-    !needsCentre ||
-    allCentresChosen ||
-    (ownerCentreId ? !!ownerCentre : centreIds.length > 0);
-  const heldAll = canGiveAll && held.all;
-  const diff = editMode
-    ? diffCentres({
-        held: { all: heldAll, ids: held.ids },
-        allChosen: allCentresChosen,
-        selectedIds: centreIds,
-        availableIds: availableCentres.map((item) => item.id),
-      })
-    : null;
-  const noChange = diff !== null && !diff.changed;
+  const { selectedRole, centreIds, allCentresChosen, noChange } = editor;
   const canSubmit =
     !!selectedRole &&
-    centreOk &&
+    editor.centreOk &&
     reason.trim().length >= 5 &&
     !isCurrentUser &&
     !isLoading &&
@@ -211,7 +170,7 @@ export function RoleAssignmentDialog({
       {
         onSuccess: (result) => {
           feedback.success(savedMessage(selectedRole.label, user.name, result));
-          setRoleId("");
+          editor.clearRole();
           setValidFrom("");
           setExpiresAt("");
           setReason("");
@@ -220,30 +179,6 @@ export function RoleAssignmentDialog({
         onError: (error: unknown) =>
           feedback.error(errorMessage(error, "Could not assign this role")),
       },
-    );
-  }
-
-  function chooseRole(id: string) {
-    const prefilledFromHeld = editMode && (heldAll || held.ids.length > 0);
-    setRoleId(id);
-    const next = assignableRoles.find((item) => item.id === id);
-    if (!next || next.is_national || next.owner_centre_id) return;
-    const current = heldCentres(assignments, id, now);
-    const all = canGiveAll && current.all;
-    if (!all && current.ids.length === 0) {
-      if (prefilledFromHeld) {
-        setAllCentres(true);
-        setUnticked([]);
-      }
-      return;
-    }
-    setAllCentres(all);
-    setUnticked(
-      all
-        ? []
-        : availableCentres
-            .map((item) => item.id)
-            .filter((centreId) => !current.ids.includes(centreId)),
     );
   }
 
@@ -389,8 +324,9 @@ export function RoleAssignmentDialog({
                 id="assignment-role"
                 disabled={isLoading}
                 className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50"
-                value={roleId}
-                onChange={(event) => chooseRole(event.target.value)}
+                value={editor.roleId}
+                onChange={(event) => editor.chooseRole(event.target.value)}
+
                 required
                 aria-invalid={showErrors && !selectedRole}
               >
@@ -413,37 +349,8 @@ export function RoleAssignmentDialog({
               )}
             </div>
           </div>
-          {needsCentre && (
-            <CentreSection
-              ownerCentre={ownerCentre}
-              ownerCentreMissing={!!ownerCentreId && !ownerCentre}
-              ownerCentreName={
-                centres.find((item) => item.id === ownerCentreId)?.name
-              }
-              centres={availableCentres}
-              selectedIds={centreIds}
-              canGiveAll={canGiveAll}
-              allCentres={allCentres}
-              onAllCentresChange={setAllCentres}
-              markFor={
-                diff?.hasHeld
-                  ? (id) =>
-                      centreMark(
-                        diff,
-                        { all: heldAll, ids: held.ids },
-                        centreIds.includes(id) || allCentresChosen,
-                        id,
-                      )
-                  : undefined
-              }
-              onToggle={(id) =>
-                setUnticked((prev) =>
-                  prev.includes(id)
-                    ? prev.filter((item) => item !== id)
-                    : [...prev, id],
-                )
-              }
-            />
+          {editor.needsCentre && (
+            <EditorCentreSection editor={editor} centres={centres} />
           )}
           <div className="space-y-2">
             <Label htmlFor="assignment-start">Start date (optional)</Label>
@@ -508,19 +415,10 @@ export function RoleAssignmentDialog({
                 isLoading ||
                 isError ||
                 noChange ||
-                !centreOk
+                !editor.centreOk
               }
             >
-              {assign.isPending
-                ? "Assigning…"
-                : submitLabel({
-                    needsCentre,
-                    ownerCentreId,
-                    allCentresChosen,
-                    count: centreIds.length,
-                    diff,
-                    heldAll,
-                  })}
+              {assign.isPending ? "Assigning…" : editor.buttonLabel}
             </Button>
           </DialogFooter>
         </form>
@@ -529,40 +427,42 @@ export function RoleAssignmentDialog({
   );
 }
 
-function submitLabel(args: {
-  needsCentre: boolean;
-  ownerCentreId: string | null;
-  allCentresChosen: boolean;
-  count: number;
-  diff: CentreDiff | null;
-  heldAll: boolean;
-}) {
-  if (!args.needsCentre) return "Assign role";
-  if (args.diff?.hasHeld) {
-    return editLabel(
-      args.diff,
-      args.allCentresChosen,
-      args.heldAll,
-      args.count,
-    );
-  }
-  if (args.allCentresChosen) return "Give role at all centres";
-  const n = args.ownerCentreId ? 1 : args.count;
-  return `Give role at ${n} ${n === 1 ? "centre" : "centres"}`;
-}
+type Editor = ReturnType<typeof useRoleCentresEditor>;
 
-function chosenCentreIds(args: {
-  needsCentre: boolean;
-  ownerCentreId: string | null;
-  allCentresChosen: boolean;
-  availableCentres: RoleCentreRef[];
-  unticked: string[];
+function EditorCentreSection({
+  editor,
+  centres,
+}: {
+  editor: Editor;
+  centres: RoleCentreRef[];
 }) {
-  if (!args.needsCentre || args.allCentresChosen) return [];
-  if (args.ownerCentreId) return [args.ownerCentreId];
-  return args.availableCentres
-    .map((item) => item.id)
-    .filter((id) => !args.unticked.includes(id));
+  const { diff, held, heldAll, centreIds, allCentresChosen } = editor;
+  return (
+    <CentreSection
+      ownerCentre={editor.ownerCentre}
+      ownerCentreMissing={!!editor.ownerCentreId && !editor.ownerCentre}
+      ownerCentreName={
+        centres.find((item) => item.id === editor.ownerCentreId)?.name
+      }
+      centres={editor.availableCentres}
+      selectedIds={centreIds}
+      canGiveAll={editor.canGiveAll}
+      allCentres={editor.allCentres}
+      onAllCentresChange={editor.setAllCentres}
+      markFor={
+        diff?.hasHeld
+          ? (id) =>
+              centreMark(
+                diff,
+                { all: heldAll, ids: held.ids },
+                centreIds.includes(id) || allCentresChosen,
+                id,
+              )
+          : undefined
+      }
+      onToggle={editor.toggleCentre}
+    />
+  );
 }
 
 interface CentreSectionProps {

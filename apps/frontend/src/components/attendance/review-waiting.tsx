@@ -109,23 +109,55 @@ function BulkResults({
   );
 }
 
-function useWaitingActions(entries: Entry[]) {
-  const approve = useDecideReviewEntry("approve");
-  const reject = useDecideReviewEntry("reject");
-  const bulk = useBulkApproveReviewEntries();
-  const [error, setError] = React.useState<string | null>(null);
-  const [results, setResults] = React.useState<AttendanceReviewBulkResult[]>(
-    [],
-  );
-  const [names, setNames] = React.useState<
-    Record<string, string | null | undefined>
-  >({});
+type Names = Record<string, string | null | undefined>;
+
+function useSelection(entries: Entry[]) {
   const [picked, setSelected] = React.useState<string[]>([]);
   // Ids that left the list (decided, refetched, other page) must not count.
   const selected = React.useMemo(
     () => picked.filter((id) => entries.some((e) => e.id === id)),
     [picked, entries],
   );
+  return { selected, setSelected };
+}
+
+function useBulkApprove(
+  entries: Entry[],
+  selected: string[],
+  handlers: {
+    onDone: () => void;
+    onFailed: (e: unknown) => void;
+  },
+) {
+  const bulk = useBulkApproveReviewEntries();
+  const [results, setResults] = React.useState<AttendanceReviewBulkResult[]>(
+    [],
+  );
+  const [names, setNames] = React.useState<Names>({});
+  const run = () => {
+    const chosen = entries.filter((e) => selected.includes(e.id));
+    bulk.mutate(
+      chosen.map((e) => ({ id: e.id, row_version: e.row_version })),
+      {
+        onSuccess: (r) => {
+          setNames(
+            Object.fromEntries(chosen.map((e) => [e.id, e.sevadar_name])),
+          );
+          setResults(r);
+          handlers.onDone();
+        },
+        onError: handlers.onFailed,
+      },
+    );
+  };
+  return { results, names, run, isPending: bulk.isPending };
+}
+
+function useWaitingActions(entries: Entry[]) {
+  const approve = useDecideReviewEntry("approve");
+  const reject = useDecideReviewEntry("reject");
+  const [error, setError] = React.useState<string | null>(null);
+  const { selected, setSelected } = useSelection(entries);
   const fail = (e: unknown) =>
     setError(
       reviewErrorMessage(
@@ -133,6 +165,13 @@ function useWaitingActions(entries: Entry[]) {
         "This entry could not be decided. Refresh the list and try again.",
       ),
     );
+  const bulk = useBulkApprove(entries, selected, {
+    onDone: () => {
+      setError(null);
+      setSelected([]);
+    },
+    onFailed: fail,
+  });
   const done = (text: string) => ({
     onSuccess: () => {
       setError(null);
@@ -142,8 +181,8 @@ function useWaitingActions(entries: Entry[]) {
   });
   return {
     error,
-    results,
-    names,
+    results: bulk.results,
+    names: bulk.names,
     selected,
     setSelected,
     clearSelection: () => setSelected([]),
@@ -165,24 +204,67 @@ function useWaitingActions(entries: Entry[]) {
           onError: fail,
         },
       ),
-    bulkApprove: () => {
-      const chosen = entries.filter((e) => selected.includes(e.id));
-      return bulk.mutate(
-        chosen.map((e) => ({ id: e.id, row_version: e.row_version })),
-        {
-          onSuccess: (r) => {
-            setError(null);
-            setNames(
-              Object.fromEntries(chosen.map((e) => [e.id, e.sevadar_name])),
-            );
-            setResults(r);
-            setSelected([]);
-          },
-          onError: fail,
-        },
-      );
-    },
+    bulkApprove: bulk.run,
   };
+}
+
+type Actions = ReturnType<typeof useWaitingActions>;
+
+function SubmittedCell({ entry }: { entry: Entry }) {
+  return (
+    <div className="grid">
+      <span>{entry.requested_by_name ?? "Unknown"}</span>
+      <span className="faint">
+        {formatDisplayDate(entry.requested_at)}{" "}
+        {formatDisplayTime(entry.requested_at)}
+      </span>
+      <span className="faint">{entry.reason}</span>
+    </div>
+  );
+}
+
+function DecisionCell({
+  entry,
+  rejecting,
+  actions,
+  onReject,
+}: {
+  entry: Entry;
+  rejecting: boolean;
+  actions: Actions;
+  onReject: (open: boolean) => void;
+}) {
+  const name = nameOf(entry);
+  return (
+    <td className="waiting-decision">
+      {rejecting ? (
+        <RejectForm
+          pending={actions.pending}
+          onCancel={() => onReject(false)}
+          onConfirm={(note) =>
+            actions.reject(entry, note, () => onReject(false))
+          }
+        />
+      ) : (
+        <div className="waiting-actions">
+          <Button
+            disabled={actions.pending}
+            onClick={() => actions.approve(entry)}
+            aria-label={`Approve ${name}`}
+          >
+            Approve
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => onReject(true)}
+            aria-label={`Reject ${name}`}
+          >
+            Reject
+          </Button>
+        </div>
+      )}
+    </td>
+  );
 }
 
 function Row({
@@ -198,7 +280,7 @@ function Row({
   checked: boolean;
   canSelect: boolean;
   rejecting: boolean;
-  actions: ReturnType<typeof useWaitingActions>;
+  actions: Actions;
   onToggle: () => void;
   onReject: (open: boolean) => void;
 }) {
@@ -224,50 +306,83 @@ function Row({
         <WhyQueued entry={entry} />
       </td>
       <td>
-        <div className="grid">
-          <span>{entry.requested_by_name ?? "Unknown"}</span>
-          <span className="faint">
-            {formatDisplayDate(entry.requested_at)}{" "}
-            {formatDisplayTime(entry.requested_at)}
-          </span>
-          <span className="faint">{entry.reason}</span>
-        </div>
+        <SubmittedCell entry={entry} />
       </td>
-      <td className="waiting-decision">
-        {rejecting ? (
-          <RejectForm
-            pending={actions.pending}
-            onCancel={() => onReject(false)}
-            onConfirm={(note) =>
-              actions.reject(entry, note, () => onReject(false))
-            }
-          />
-        ) : (
-          <div className="waiting-actions">
-            <Button
-              disabled={actions.pending}
-              onClick={() => actions.approve(entry)}
-              aria-label={`Approve ${name}`}
-            >
-              Approve
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => onReject(true)}
-              aria-label={`Reject ${name}`}
-            >
-              Reject
-            </Button>
-          </div>
-        )}
-      </td>
+      <DecisionCell
+        entry={entry}
+        rejecting={rejecting}
+        actions={actions}
+        onReject={onReject}
+      />
     </tr>
+  );
+}
+
+function WaitingTable({
+  entries,
+  selected,
+  actions,
+  onToggle,
+}: {
+  entries: Entry[];
+  selected: string[];
+  actions: Actions;
+  onToggle: (id: string) => void;
+}) {
+  const [rejectingId, setRejectingId] = React.useState<string | null>(null);
+  return (
+    <div className="overflow-x-auto">
+      <table className="tbl tbl-static waiting-tbl">
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="sr-only">Select</span>
+            </th>
+            <th scope="col">Sevadar</th>
+            <th scope="col">Date and time</th>
+            <th scope="col">Why it needs approval</th>
+            <th scope="col">Submitted by</th>
+            <th scope="col" className="waiting-decision">
+              Decision
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <Row
+              key={entry.id}
+              entry={entry}
+              checked={selected.includes(entry.id)}
+              canSelect={selected.length < MAX_SELECTED}
+              rejecting={rejectingId === entry.id}
+              actions={actions}
+              onToggle={() => onToggle(entry.id)}
+              onReject={(open) => setRejectingId(open ? entry.id : null)}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BulkBar({ actions }: { actions: Actions }) {
+  const count = actions.selected.length;
+  return (
+    <div className="row gap-3">
+      <Button
+        disabled={count === 0 || actions.pending}
+        onClick={actions.bulkApprove}
+      >
+        {count ? `Approve selected (${count})` : "Approve selected"}
+      </Button>
+      <span className="faint">Up to {MAX_SELECTED} at a time.</span>
+    </div>
   );
 }
 
 export function WaitingPanel({ centreId }: { centreId: string | null }) {
   const [offset, setOffset] = React.useState(0);
-  const [rejectingId, setRejectingId] = React.useState<string | null>(null);
   const { data, isLoading, isError } = useReviewEntries(
     "waiting",
     centreId,
@@ -276,7 +391,6 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
   const entries = React.useMemo(() => data?.items ?? [], [data]);
   const actions = useWaitingActions(entries);
   const { selected, setSelected } = actions;
-  const total = data?.total ?? 0;
   // Deciding the last row of a page leaves it empty: step back a page.
   if (data && entries.length === 0 && offset > 0) {
     setOffset(Math.max(0, offset - REVIEW_PAGE_SIZE));
@@ -307,57 +421,21 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
           {actions.error}
         </p>
       )}
-      <div className="row gap-3">
-        <Button
-          disabled={selected.length === 0 || actions.pending}
-          onClick={actions.bulkApprove}
-        >
-          {selected.length
-            ? `Approve selected (${selected.length})`
-            : "Approve selected"}
-        </Button>
-        <span className="faint">Up to {MAX_SELECTED} at a time.</span>
-      </div>
+      <BulkBar actions={actions} />
       {actions.results.length > 0 && (
         <BulkResults results={actions.results} names={actions.names} />
       )}
       {entries.length === 0 ? (
         <EmptyNote>Nothing is waiting for approval.</EmptyNote>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="tbl tbl-static waiting-tbl">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="sr-only">Select</span>
-                </th>
-                <th scope="col">Sevadar</th>
-                <th scope="col">Date and time</th>
-                <th scope="col">Why it needs approval</th>
-                <th scope="col">Submitted by</th>
-                <th scope="col" className="waiting-decision">
-                  Decision
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <Row
-                  key={entry.id}
-                  entry={entry}
-                  checked={selected.includes(entry.id)}
-                  canSelect={selected.length < MAX_SELECTED}
-                  rejecting={rejectingId === entry.id}
-                  actions={actions}
-                  onToggle={() => toggle(entry.id)}
-                  onReject={(open) => setRejectingId(open ? entry.id : null)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <WaitingTable
+          entries={entries}
+          selected={selected}
+          actions={actions}
+          onToggle={toggle}
+        />
       )}
-      <Pager offset={offset} total={total} onChange={changePage} />
+      <Pager offset={offset} total={data?.total ?? 0} onChange={changePage} />
     </div>
   );
 }
