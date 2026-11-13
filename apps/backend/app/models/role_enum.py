@@ -23,13 +23,14 @@ from enum import Enum
 
 
 class Role(str, Enum):
-    """The five SIMS roles. ``value`` matches the seeded ``role.name`` column."""
+    """The SIMS roles. ``value`` matches the seeded ``role.name`` column."""
 
     NATIONAL_ADMIN = "NATIONAL_ADMIN"
     NATIONAL_VIEWER = "NATIONAL_VIEWER"
     CENTRE_ADMIN = "CENTRE_ADMIN"
     COORDINATOR = "COORDINATOR"
     VIEWER = "VIEWER"
+    QR_CHECKIN = "QR_CHECKIN"
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +59,11 @@ PERMISSIONS: dict[str, str] = {
     "qr_credential.reset": "Reset a sevadar's QR code and undo a reset",
     "check_in_policy.manage": "Configure centre check-in gates",
     "attendance.read": "View sevadar attendance",
-    "attendance.write": "Record and edit sevadar attendance",
+    "attendance.qr": "Check sevadars in and out by scanning their QR code",
+    "attendance.manual": "Record sevadar attendance by hand",
+    "attendance.import": "Import attendance files and publish matched rows",
+    "attendance.edit": "Correct existing attendance records",
+    "attendance.approve": "Approve or reject manual attendance that needs review",
     "attendance.delete": "Delete attendance records",
     "attendance.export": "Export sevadar attendance",
     "rotation.read": "View rotation cycles and proposals",
@@ -191,6 +196,11 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "waitlist.export",
     "attendance.export",
     "attendance.delete",
+    "attendance.qr",
+    "attendance.manual",
+    "attendance.import",
+    "attendance.edit",
+    "attendance.approve",
     "rotation.export",
     "phone_tree.export",
     "phone_tree.import",
@@ -221,7 +231,8 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "sevadar.profile.export",
         "qr_credential.reset",
         "attendance.read",
-        "attendance.write",
+        "attendance.qr",
+        "attendance.manual",
         "rotation.read",
         "rotation.write",
         "phone_tree.read",
@@ -264,6 +275,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
     Role.CENTRE_ADMIN: _CENTRE_ADMIN_PERMS,
     Role.COORDINATOR: _COORDINATOR_PERMS,
     Role.VIEWER: READ_PERMISSIONS,
+    Role.QR_CHECKIN: frozenset({"attendance.qr"}),
 }
 
 
@@ -300,7 +312,13 @@ ROLE_META: dict[Role, dict] = {
         "label": "Viewer",
         "description": "Read-only access within assigned centre(s).",
         "is_national": False,
-        "is_default": True,  # default role granted to newly provisioned users
+        "is_default": False,
+    },
+    Role.QR_CHECKIN: {
+        "label": "QR check-in",
+        "description": "Check sevadars in and out by scanning their QR code. No other access.",
+        "is_national": False,
+        "is_default": False,
     },
 }
 
