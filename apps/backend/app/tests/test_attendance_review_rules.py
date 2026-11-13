@@ -717,6 +717,7 @@ def test_migration_seeds_settings_and_adds_back_dated_column(tmp_path: Path):
         assert {
             "ix_attendance_review_entry_centre_status",
             "ix_attendance_review_entry_requester_status",
+            "ix_attendance_review_entry_attendance_id",
         } <= indexes
         assert after == before
         assert "trg_test_sentinel" in after[0]

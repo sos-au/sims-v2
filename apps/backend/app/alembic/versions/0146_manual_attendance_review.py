@@ -24,6 +24,7 @@ INDEXES = (
     ("ix_attendance_review_entry_centre_status", ["centre_id", "status"]),
     ("ix_attendance_review_entry_requester_status", ["requested_by", "status"]),
     ("ix_attendance_review_entry_sevadar_id", ["sevadar_id"]),
+    ("ix_attendance_review_entry_attendance_id", ["attendance_id"]),
 )
 SETTINGS = (
     ("00000000-0000-7000-8000-000000014601", "attendance.manual.max_days_back", 10),

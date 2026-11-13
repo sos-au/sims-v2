@@ -1911,6 +1911,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("attendance.record",),
     ),
     CoverageEntry(
+        site="app.services.attendance_write:insert_qr_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
         site="app.api.routes.attendance:record_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.record", "attendance.backdated.record_direct"),

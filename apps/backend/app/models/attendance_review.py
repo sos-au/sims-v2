@@ -77,7 +77,7 @@ class AttendanceReviewEntry(AuditBase, table=True):
         default=None, max_length=REVIEW_REASON_MAX_LENGTH, nullable=True
     )
     attendance_id: Optional[str] = Field(
-        default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True
+        default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True, index=True
     )
     row_version: int = Field(default=1, nullable=False)
 
