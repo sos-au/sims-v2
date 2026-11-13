@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
@@ -196,10 +202,9 @@ describe("approvals page: Waiting tab", () => {
     listResult.mockImplementation((view: string) =>
       view === "waiting" ? page(many, 51) : page([]),
     );
-    const user = userEvent.setup();
     render(<ApprovalsPage />);
     const boxes = screen.getAllByRole("checkbox", { name: /^Select Person/ });
-    for (const box of boxes.slice(0, 50)) await user.click(box);
+    for (const box of boxes.slice(0, 50)) fireEvent.click(box);
     expect(boxes[50]).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Approve selected (50)" }),
