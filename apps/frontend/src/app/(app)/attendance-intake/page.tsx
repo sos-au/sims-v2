@@ -74,7 +74,7 @@ function displayName(record: IntakeRecord): string {
 export default function AttendanceIntakePage() {
   const { centreId, centre } = useCentre();
   const { canInCentre } = useCurrentUser();
-  const canWrite = canInCentre("attendance.write", centreId);
+  const canWrite = canInCentre("attendance.import", centreId);
   const [state, setState] = React.useState<IntakeState | "ALL">(
     "SUGGESTIONS_READY",
   );
@@ -438,7 +438,7 @@ export default function AttendanceIntakePage() {
         </div>
       </section>
 
-      <Can permission="attendance.write" centreId={centreId}>
+      <Can permission="attendance.import" centreId={centreId}>
         <p className="faint" style={{ marginTop: 10 }}>
           Decisions are durable, centre-scoped and version-checked.
         </p>
@@ -538,7 +538,7 @@ function ReviewPanel({
                 {candidate.target_kind.toLowerCase()}
                 <small>{candidate.signals.join(" · ")}</small>
               </span>
-              <Can permission="attendance.write" centreId={record.centre_id}>
+              <Can permission="attendance.import" centreId={record.centre_id}>
                 {isEditable && (
                   <button
                     className="btn btn-ghost"
@@ -565,7 +565,7 @@ function ReviewPanel({
           )}
         </div>
       </div>
-      <Can permission="attendance.write" centreId={record.centre_id}>
+      <Can permission="attendance.import" centreId={record.centre_id}>
         {isEditable && (
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             <button
@@ -629,7 +629,7 @@ function ReviewPanel({
         )}
       </Can>
       {isEditable && showNotAMatchReason && (
-        <Can permission="attendance.write" centreId={record.centre_id}>
+        <Can permission="attendance.import" centreId={record.centre_id}>
           <div className="col" style={{ gap: 8, maxWidth: 560 }}>
             <label
               htmlFor="not-a-match-reason"
@@ -730,7 +730,7 @@ function TemporarySubjectRow({
             : "No card"}
         </small>
       </span>
-      <Can permission="attendance.write" centreId={centreId}>
+      <Can permission="attendance.import" centreId={centreId}>
         {!subject.active_card_code && (
           <button
             className="btn btn-ghost"

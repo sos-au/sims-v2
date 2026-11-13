@@ -3,9 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CentreProvider, useDisplayTimeZone } from "./centre-context";
+import api from "@/lib/api";
 import { formatDisplayDateTime, setDisplayTimeZone } from "@/lib/utils";
 
 const currentUser = vi.hoisted(() => ({
+  isQrOnly: false,
   user: null as {
     database_centre_id: string;
     database_centre_timezone: string;
@@ -13,7 +15,10 @@ const currentUser = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
-  useCurrentUser: () => ({ user: currentUser.user }),
+  useCurrentUser: () => ({
+    user: currentUser.user,
+    isQrOnly: currentUser.isQrOnly,
+  }),
 }));
 vi.mock("@/lib/api", () => ({
   default: { get: vi.fn().mockResolvedValue({ data: [] }) },
@@ -71,5 +76,20 @@ describe("CentreProvider display time zone", () => {
     renderProvider();
     expect(screen.getByText("UTC | 02 Aug 2026, 02:30 pm")).toBeInTheDocument();
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CentreProvider QR-only", () => {
+  it("does not request centres for a QR-only user", async () => {
+    currentUser.isQrOnly = true;
+    currentUser.user = {
+      database_centre_id: "c1",
+      database_centre_timezone: "Australia/Melbourne",
+    };
+    vi.mocked(api.get).mockClear();
+    renderProvider();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.get).not.toHaveBeenCalled();
+    currentUser.isQrOnly = false;
   });
 });

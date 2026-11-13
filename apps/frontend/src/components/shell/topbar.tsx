@@ -49,7 +49,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { centres, centre, isAllCentres, setCentre, setAllCentres } =
     useCentre();
   const router = useRouter();
-  const { canInCentre } = useCurrentUser();
+  const { canInCentre, isQrOnly } = useCurrentUser();
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
@@ -213,6 +213,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         </svg>
       </button>
       {/* centre switcher */}
+      {!isQrOnly && (
       <div ref={switcherRef} style={{ position: "relative" }}>
         <button
           className="centre-switch"
@@ -386,7 +387,9 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
           </>
         )}
       </div>
+      )}
 
+      {!isQrOnly && (
       <div ref={searchRef} className="topbar-search">
         <div className="searchbar">
           <Icon name="search" />
@@ -479,13 +482,18 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
           </div>
         )}
       </div>
+      )}
       <div style={{ flex: 1 }} />
-      <button className="icon-btn" aria-label="Notifications">
-        <Icon name="bell" />
-      </button>
-      <Link className="icon-btn" href="/settings" aria-label="Settings">
-        <Icon name="settings" />
-      </Link>
+      {!isQrOnly && (
+        <>
+          <button className="icon-btn" aria-label="Notifications">
+            <Icon name="bell" />
+          </button>
+          <Link className="icon-btn" href="/settings" aria-label="Settings">
+            <Icon name="settings" />
+          </Link>
+        </>
+      )}
     </header>
   );
 }

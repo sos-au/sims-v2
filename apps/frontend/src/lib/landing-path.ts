@@ -1,6 +1,8 @@
 export function landingPath(
   can: (permission: string | string[]) => boolean,
+  isQrOnly = false,
 ): string {
+  if (isQrOnly) return "/check-in";
   if (can("sangat.read")) return "/sangat";
   if (can("waitlist.read")) return "/waitlist";
   if (can("sevadar.read")) return "/sevadars";

@@ -63,3 +63,23 @@ describe("Sidebar Tour EOI authorization", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("Sidebar QR-only", () => {
+  afterEach(cleanup);
+
+  it("shows only QR check-in and Sign out", () => {
+    useCurrentUser.mockReturnValue({
+      can: () => true,
+      hasRole: () => true,
+      fullName: "Gate Person",
+      highestRoleLabel: "QR check-in",
+      isQrOnly: true,
+    });
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName(/QR check-in/);
+    expect(links[0]).toHaveAttribute("href", "/check-in");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+});

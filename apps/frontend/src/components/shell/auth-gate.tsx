@@ -24,14 +24,15 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isLoading, isError, hasNoAccess, fullName, can } = useCurrentUser();
-  const defaultPath = landingPath(can);
+  const { isLoading, isError, hasNoAccess, fullName, can, isQrOnly } =
+    useCurrentUser();
+  const defaultPath = landingPath(can, isQrOnly);
+  const settled = !isLoading && !isError && !hasNoAccess;
   const needsLandingRedirect =
-    !isLoading &&
-    !isError &&
-    !hasNoAccess &&
-    pathname === "/sangat" &&
-    defaultPath !== "/sangat";
+    settled &&
+    (isQrOnly
+      ? pathname !== "/check-in"
+      : pathname === "/sangat" && defaultPath !== "/sangat");
 
   React.useEffect(() => {
     if (!isError) return;

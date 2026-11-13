@@ -398,7 +398,7 @@ export default function SevadarProfilePage() {
                   {exportingPdf ? "Exporting…" : "PDF"}
                 </button>
               )}
-              <Can permission="attendance.write" centreId={s.centre_id}>
+              <Can permission="attendance.manual" centreId={s.centre_id}>
                 <CheckInButton sevadarId={s.id} />
               </Can>
               {canInCentre("audit.read", s.centre_id) &&
@@ -1969,7 +1969,7 @@ function Attendance({
   const summary = data?.summary;
   const items = data?.items ?? [];
   const canVoid = canInCentre("attendance.delete", centreId);
-  const canCorrect = canInCentre("attendance.write", centreId);
+  const canCorrect = canInCentre("attendance.edit", centreId);
 
   return (
     <Section

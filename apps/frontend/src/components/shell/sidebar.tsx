@@ -45,7 +45,8 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
-  const { can, hasRole, fullName, highestRoleLabel } = useCurrentUser();
+  const { can, hasRole, fullName, highestRoleLabel, isQrOnly } =
+    useCurrentUser();
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -54,6 +55,13 @@ export function Sidebar({
     router.push("/sign-in");
     router.refresh();
   }
+
+  const QR_NAV: NavSection[] = [
+    {
+      section: "Attendance",
+      items: [{ href: "/check-in", label: "QR check-in", icon: "qr" }],
+    },
+  ];
 
   const NAV: NavSection[] = [
     {
@@ -176,7 +184,7 @@ export function Sidebar({
 
   // Drop items unless every configured authorization dimension passes, then
   // drop now-empty sections. The backend independently enforces the same rule.
-  const visibleNav = NAV.map((grp) => ({
+  const visibleNav = (isQrOnly ? QR_NAV : NAV).map((grp) => ({
     ...grp,
     items: grp.items.filter(
       (it) => (!it.perm || can(it.perm)) && (!it.role || hasRole(it.role)),

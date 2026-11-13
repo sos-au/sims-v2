@@ -14,6 +14,7 @@ import { Topbar } from "./topbar";
 const push = vi.fn();
 const useIdentifierSearch = vi.fn();
 const canInCentre = vi.fn();
+let qrOnly = false;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
@@ -33,7 +34,7 @@ vi.mock("@/components/centre-context", () => ({
 }));
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
-  useCurrentUser: () => ({ canInCentre }),
+  useCurrentUser: () => ({ canInCentre, isQrOnly: qrOnly }),
 }));
 
 vi.mock("@/lib/identifier-search-api", () => ({
@@ -130,5 +131,20 @@ describe("Topbar search", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/sevadars/sevadar-1"),
     );
+  });
+});
+
+describe("Topbar QR-only", () => {
+  afterEach(cleanup);
+
+  it("hides centre switcher, search, bell and settings", () => {
+    qrOnly = true;
+    render(<Topbar />);
+    expect(screen.queryByRole("button", { name: "Melbourne" })).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open menu" })).toBeVisible();
+    qrOnly = false;
   });
 });
