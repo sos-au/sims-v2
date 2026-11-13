@@ -2179,7 +2179,12 @@ def _held_grants(db: Session, user_id: str, role_id: str) -> list[UserCentreRole
     return list(db.exec(statement).all())
 
 
-def _split_held(role: Role, scopes: list[str | None], held: list[UserCentreRole]) -> _CentresPlan:
+def _split_held(
+    role: Role,
+    scopes: list[str | None],
+    held: list[UserCentreRole],
+    reach: frozenset[str],
+) -> _CentresPlan:
     """Compare the selection with the grants the user holds now or from a later date."""
     by_scope: dict[str | None, list[UserCentreRole]] = {}
     for row in held:
@@ -2193,7 +2198,15 @@ def _split_held(role: Role, scopes: list[str | None], held: list[UserCentreRole]
         # National and centre-owned custom roles only add; removal stays with Revoke.
         return _CentresPlan(adds, [], unchanged)
     kept = set(scopes)
-    revokes = [row for scope, rows in by_scope.items() if scope not in kept for row in rows]
+    revokes: list[UserCentreRole] = []
+    for scope, rows in by_scope.items():
+        if scope in kept:
+            continue
+        # The dialog lists only centres in reach, so a grant elsewhere was never unticked.
+        if scope is not None and scope not in reach:
+            unchanged.extend(rows)
+        else:
+            revokes.extend(rows)
     return _CentresPlan(adds, revokes, unchanged)
 
 
@@ -2233,14 +2246,26 @@ def _plan_role_centres(
     # Check everything before any write: a refusal audit commits, and that
     # commit must not carry a revoke or grant already made for another centre.
     try:
-        _check_grant_target(req, None, body.role_version)
         scopes = _selected_scopes(req.role, body)
+    except _GrantRefused as exc:
+        raise _action_refusal(exc, _set_action(req.role)) from exc
+    held = _held_grants(req.db, req.target.id, req.role.id)
+    plan = _split_held(req.role, scopes, held, all_centres_reach(req.db))
+    # A save that only removes follows the revoke route's rules alone, as the
+    # Revoke button does. A save that adds, or changes nothing, is checked as a
+    # grant to this user, so it cannot show an admin grants they cannot manage.
+    if plan.adds or not plan.revokes:
+        _check_save_target(req, body.role_version)
+    _check_revokes(req, plan.revokes)
+    return plan, _check_adds(req, plan, body)
+
+
+def _check_save_target(req: _GrantRequest, role_version: int | None) -> None:
+    try:
+        _check_grant_target(req, None, role_version)
         _check_target_scope(req, None)
     except _GrantRefused as exc:
         raise _action_refusal(exc, _set_action(req.role)) from exc
-    plan = _split_held(req.role, scopes, _held_grants(req.db, req.target.id, req.role.id))
-    _check_revokes(req, plan.revokes)
-    return plan, _check_adds(req, plan, body)
 
 
 def _write_role_centres(
