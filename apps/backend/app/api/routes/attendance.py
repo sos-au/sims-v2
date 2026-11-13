@@ -484,7 +484,7 @@ def submit_attendance_review(
             status_code=409,
             detail=refusal(
                 "Send for approval",
-                "this record does not need approval",
+                "this record no longer needs approval",
                 "Close this message and save the record again.",
             ),
         )
@@ -765,6 +765,7 @@ def correct_attendance(
         manual_reason=reason,
         corrects_attendance_id=row.id,
         created_by=current_user.id,
+        back_dated=row.back_dated,
     )
     db.add(replacement)
     db.flush()

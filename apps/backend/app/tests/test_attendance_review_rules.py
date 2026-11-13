@@ -286,6 +286,46 @@ def _approved_queued_row(
     session.commit()
 
 
+def test_voided_entries_still_count_towards_cap(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    other = _sevadar(session, centre.id, "Other")
+    user = _recorder(session, centre.id)
+    for _ in range(10):
+        row = _stored_row(session, user=user, sevadar=other, centre=centre)
+        row.deleted_at = utc_now()
+        row.void_reason = "Entered in error"
+        session.add(row)
+        session.commit()
+    authz_client.set_user(user)
+
+    detail = _review_detail(_post(authz_client, sevadar, {}))
+
+    assert detail["over_daily_cap"] is True
+
+
+def test_correction_keeps_back_dated_flag(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
+    authz_client.set_user(admin)
+    saved = _post(authz_client, sevadar, _past_session(15))
+    assert saved.status_code == 201, saved.text
+    day = _centre_today() - timedelta(days=15)
+
+    corrected = authz_client.post(
+        f"{API}/sevadars/{sevadar.id}/attendance/{saved.json()['id']}/correct",
+        json={"reason": "Wrong check-out time", "end_time": _local(day, 12)},
+    )
+
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["back_dated"] is True
+    replacement = session.get(SevadarAttendance, corrected.json()["id"])
+    assert replacement is not None
+    assert replacement.corrects_attendance_id == saved.json()["id"]
+    assert replacement.back_dated is True
+
+
 def test_queued_entries_do_not_count_towards_cap(authz_client, session: Session):
     centre = _centre(session)
     sevadar = _sevadar(session, centre.id)
@@ -408,7 +448,10 @@ def test_submit_refuses_entry_that_needs_no_review(authz_client, session: Sessio
     response = _submit(authz_client, sevadar, {**_past_session(2), "reason": REASON})
 
     assert response.status_code == 409, response.text
-    assert "does not need approval" in response.json()["detail"]
+    assert response.json()["detail"] == (
+        "Send for approval cannot be completed because this record no longer needs "
+        "approval. Close this message and save the record again."
+    )
     assert _entries(session) == []
 
 

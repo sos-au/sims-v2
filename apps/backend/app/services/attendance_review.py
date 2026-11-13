@@ -117,6 +117,7 @@ def manual_entries_today(db: Session, *, actor_id: str, today: date, tz: ZoneInf
         select(func.count())
         .select_from(SevadarAttendance)
         .where(
+            # No deleted_at filter: only admins void, so enter-then-void cannot reset the cap.
             SevadarAttendance.created_by == actor_id,
             SevadarAttendance.source == AttendanceSource.MANUAL,
             SevadarAttendance.corrects_attendance_id.is_(None),
