@@ -961,6 +961,20 @@ def test_review_model_matches_migration(tmp_path: Path):
     assert _review_table_drift(db_url) == []
 
 
+def test_missing_switch_rows_read_as_off(session: Session):
+    for key in (MAX_DAYS_BACK_ENABLED_KEY, MAX_ENTRIES_PER_DAY_ENABLED_KEY):
+        row = session.exec(select(SystemSetting).where(SystemSetting.key == key)).first()
+        if row is not None:
+            session.delete(row)
+    session.commit()
+
+    settings = attendance_review.review_settings(session)
+
+    assert (settings.max_days_back_enabled, settings.max_entries_per_day_enabled) == (False, False)
+    assert (settings.max_days_back, settings.max_entries_per_day) == (10, 10)
+    assert settings.queue_on is False
+
+
 @pytest.mark.migration
 def test_limits_off_after_migration(tmp_path: Path):
     db_url = f"sqlite:///{tmp_path / 'review-off.db'}"

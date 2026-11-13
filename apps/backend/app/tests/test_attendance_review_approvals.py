@@ -10,7 +10,12 @@ from sqlmodel import Session, select
 
 from app.core.time import utc_now
 from app.models.attendance import SevadarAttendance
-from app.models.attendance_review import AttendanceReviewEntry, ReviewRoute, ReviewStatus
+from app.models.attendance_review import (
+    AttendanceReviewEntry,
+    AttendanceReviewEntryRead,
+    ReviewRoute,
+    ReviewStatus,
+)
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -781,3 +786,34 @@ def test_approve_with_limits_off_still_decides(authz_client, session: Session):
     assert response.status_code == 200, response.text
     assert [row.id for row in _attendance_rows(session, session.get(Sevadar, sevadar_id))]
     assert authz_client.get(f"{BASE}/count").json()["queue_on"] is False
+
+
+@pytest.mark.parametrize(("shared", "expected"), [(False, None), (True, "x")])
+def test_submitter_view_drops_only_unshared_note(shared: bool, expected: str | None):
+    now = datetime(2026, 11, 1, tzinfo=UTC)
+    payload = AttendanceReviewEntryRead(
+        id="e1",
+        centre_id="c1",
+        sevadar_id="s1",
+        start_time=now,
+        event_time=now,
+        business_day=now.date(),
+        days_back=15,
+        limit_days=10,
+        back_dated=True,
+        over_daily_cap=False,
+        daily_count=3,
+        daily_cap=10,
+        route=ReviewRoute.QUEUED,
+        status=ReviewStatus.REJECTED,
+        requested_by="u1",
+        requested_at=now,
+        decision_note="x",
+        decision_note_shared=shared,
+        row_version=2,
+    )
+
+    view = review_service.submitter_view(payload)
+
+    assert view.decision_note == expected
+    assert (view.limit_days, view.daily_count, view.daily_cap) == (None, None, None)
