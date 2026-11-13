@@ -40,7 +40,9 @@ export function WhenCell({ entry }: { entry: Entry }) {
       <span className="faint">
         {formatTimeRange(entry.start_time, entry.end_time)}
       </span>
-      <span className="faint">{entry.days_back} days back</span>
+      <span className="faint">
+        {entry.days_back === 1 ? "1 day back" : `${entry.days_back} days back`}
+      </span>
     </div>
   );
 }

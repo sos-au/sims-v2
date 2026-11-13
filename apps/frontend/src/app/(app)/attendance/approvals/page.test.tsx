@@ -85,6 +85,7 @@ beforeEach(() => {
             back_dated: false,
             over_daily_cap: true,
             possible_duplicate: true,
+            days_back: 1,
           }),
         ])
       : page([
@@ -128,6 +129,7 @@ describe("approvals page: Waiting tab", () => {
     const second = screen.getByRole("row", { name: /Bina Kaur/ });
     expect(second).toHaveTextContent("Over the daily limit");
     expect(second).toHaveTextContent("Possible duplicate");
+    expect(second).toHaveTextContent("1 day back");
   });
 
   it("approves one entry with its row version", async () => {
