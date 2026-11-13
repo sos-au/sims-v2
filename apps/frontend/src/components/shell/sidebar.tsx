@@ -13,7 +13,7 @@ import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { logout } from "@/lib/api";
-import { useReviewCount } from "@/lib/attendance-review-api";
+import { useReviewCount, useReviewQueueOn } from "@/lib/attendance-review-api";
 
 const RELEASE_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "local";
@@ -27,6 +27,8 @@ interface NavItem {
   perm?: string | string[];
   /** Role required in addition to the permission; omitted → any role. */
   role?: string | string[];
+  /** Hidden by runtime state, whatever the permissions say. */
+  hidden?: boolean;
 }
 
 interface NavSection {
@@ -50,6 +52,8 @@ export function Sidebar({
     useCurrentUser();
   const isApprover = !isQrOnly && can("attendance.approve");
   const waiting = useReviewCount(isApprover).data ?? 0;
+  const isManualOnly = !isQrOnly && !isApprover && can("attendance.manual");
+  const queueOn = useReviewQueueOn(isManualOnly).data === true;
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -122,6 +126,7 @@ export function Sidebar({
           label: "Attendance Approvals",
           icon: "attendance",
           perm: ["attendance.approve", "attendance.manual"],
+          hidden: !isApprover && !queueOn,
           badge: isApprover ? waiting : undefined,
         },
         {
@@ -197,7 +202,10 @@ export function Sidebar({
     .map((grp) => ({
       ...grp,
       items: grp.items.filter(
-        (it) => (!it.perm || can(it.perm)) && (!it.role || hasRole(it.role)),
+        (it) =>
+          !it.hidden &&
+          (!it.perm || can(it.perm)) &&
+          (!it.role || hasRole(it.role)),
       ),
     }))
     .filter((grp) => grp.items.length > 0);

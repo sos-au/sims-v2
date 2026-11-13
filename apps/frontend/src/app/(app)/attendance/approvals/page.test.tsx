@@ -94,6 +94,7 @@ beforeEach(() => {
             status: "REJECTED",
             decided_by_name: "Dev Patel",
             decision_note: "Wrong sevadar",
+            decision_note_shared: true,
           }),
         ]),
   );
@@ -137,6 +138,7 @@ describe("approvals page: Waiting tab", () => {
     render(<ApprovalsPage />);
     const row = screen.getByRole("row", { name: /Asha Singh/ });
     await user.click(within(row).getByRole("button", { name: /^Approve/ }));
+    await user.click(screen.getByRole("button", { name: "Confirm approve" }));
     expect(approve).toHaveBeenCalledWith(
       { id: "e1", row_version: 3 },
       expect.any(Object),
@@ -150,13 +152,13 @@ describe("approvals page: Waiting tab", () => {
     await user.click(within(row).getByRole("button", { name: /^Reject/ }));
     const send = screen.getByRole("button", { name: "Confirm reject" });
     expect(send).toBeDisabled();
-    await user.type(screen.getByLabelText("Note for the submitter"), "abc");
+    await user.type(screen.getByLabelText("Reason for rejecting"), "abc");
     expect(send).toBeDisabled();
-    await user.type(screen.getByLabelText("Note for the submitter"), "def");
+    await user.type(screen.getByLabelText("Reason for rejecting"), "def");
     expect(send).toBeEnabled();
     await user.click(send);
     expect(reject).toHaveBeenCalledWith(
-      { id: "e1", row_version: 3, note: "abcdef" },
+      { id: "e1", row_version: 3, note: "abcdef", share_note: false },
       expect.any(Object),
     );
   });
@@ -171,6 +173,7 @@ describe("approvals page: Waiting tab", () => {
     render(<ApprovalsPage />);
     const row = screen.getByRole("row", { name: /Asha Singh/ });
     await user.click(within(row).getByRole("button", { name: /^Approve/ }));
+    await user.click(screen.getByRole("button", { name: "Confirm approve" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 

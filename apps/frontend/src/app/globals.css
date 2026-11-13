@@ -5372,7 +5372,11 @@ h2.sec,
   .waiting-actions {
     flex-direction: column;
   }
-  .waiting-actions button {
+  .waiting-actions button,
+  .waiting-decision form button {
+    min-height: 44px;
+  }
+  .waiting-decision form label.row {
     min-height: 44px;
   }
 }

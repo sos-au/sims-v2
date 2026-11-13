@@ -45,6 +45,7 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 
 vi.mock("@/lib/attendance-review-api", () => ({
   useReviewCount: (enabled: boolean) => reviewCount(enabled),
+  useReviewQueueOn: () => ({ data: true }),
 }));
 
 vi.mock("@/lib/identifier-search-api", () => ({

@@ -7,6 +7,12 @@ let canManage = true;
 let canApprove = false;
 const settingsEnabled: boolean[] = [];
 const save = vi.fn();
+let settingsData = {
+  max_days_back: 10,
+  max_days_back_enabled: true,
+  max_entries_per_day: 8,
+  max_entries_per_day_enabled: true,
+};
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
@@ -20,7 +26,7 @@ vi.mock("@/lib/attendance-review-api", () => ({
   useReviewSettings: (enabled = true) => {
     settingsEnabled.push(enabled);
     return {
-      data: { max_days_back: 10, max_entries_per_day: 8 },
+      data: settingsData,
       isLoading: false,
       isError: false,
     };
@@ -30,6 +36,12 @@ vi.mock("@/lib/attendance-review-api", () => ({
 }));
 
 beforeEach(() => {
+  settingsData = {
+    max_days_back: 10,
+    max_days_back_enabled: true,
+    max_entries_per_day: 8,
+    max_entries_per_day_enabled: true,
+  };
   canManage = true;
   canApprove = false;
   settingsEnabled.length = 0;
@@ -51,7 +63,12 @@ describe("attendance approvals settings", () => {
     await user.type(days, "14");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(save).toHaveBeenCalledWith(
-      { max_days_back: 14, max_entries_per_day: 8 },
+      {
+        max_days_back: 14,
+        max_days_back_enabled: true,
+        max_entries_per_day: 8,
+        max_entries_per_day_enabled: true,
+      },
       expect.any(Object),
     );
   });
@@ -80,7 +97,12 @@ describe("attendance approvals settings", () => {
     await user.type(perDay, "100");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(save).toHaveBeenCalledWith(
-      { max_days_back: 0, max_entries_per_day: 100 },
+      {
+        max_days_back: 0,
+        max_days_back_enabled: true,
+        max_entries_per_day: 100,
+        max_entries_per_day_enabled: true,
+      },
       expect.any(Object),
     );
   });
@@ -112,5 +134,90 @@ describe("attendance approvals settings", () => {
     render(<AttendanceApprovalsSettingsPage />);
     expect(settingsEnabled.every(Boolean)).toBe(true);
     expect(screen.getByText("10")).toBeVisible();
+  });
+
+  describe("No limit boxes", () => {
+    const off = {
+      max_days_back: 10,
+      max_days_back_enabled: false,
+      max_entries_per_day: 10,
+      max_entries_per_day_enabled: true,
+    };
+
+    it("greys out a limit that is off and keeps its number", () => {
+      settingsData = off;
+      render(<AttendanceApprovalsSettingsPage />);
+      const boxes = screen.getAllByRole("checkbox", { name: "No limit" });
+      expect(boxes[0]).toBeChecked();
+      expect(boxes[1]).not.toBeChecked();
+      const days = screen.getByLabelText(/Days back/);
+      expect(days).toBeDisabled();
+      expect(days).toHaveValue(10);
+    });
+
+    it("turns a limit back on with the kept number", async () => {
+      const user = userEvent.setup();
+      settingsData = {
+        ...off,
+        max_entries_per_day_enabled: false,
+      };
+      render(<AttendanceApprovalsSettingsPage />);
+      await user.click(
+        screen.getAllByRole("checkbox", { name: "No limit" })[0],
+      );
+      const days = screen.getByLabelText(/Days back/);
+      await user.clear(days);
+      await user.type(days, "7");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(save).toHaveBeenCalledWith(
+        {
+          max_days_back: 7,
+          max_days_back_enabled: true,
+          max_entries_per_day: 10,
+          max_entries_per_day_enabled: false,
+        },
+        expect.any(Object),
+      );
+    });
+
+    it("sends the last valid number when a limit is off and the field is empty", async () => {
+      const user = userEvent.setup();
+      render(<AttendanceApprovalsSettingsPage />);
+      const days = screen.getByLabelText(/Days back/);
+      await user.clear(days);
+      await user.click(
+        screen.getAllByRole("checkbox", { name: "No limit" })[0],
+      );
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(save).toHaveBeenCalledWith(
+        {
+          max_days_back: 10,
+          max_days_back_enabled: false,
+          max_entries_per_day: 8,
+          max_entries_per_day_enabled: true,
+        },
+        expect.any(Object),
+      );
+    });
+
+    it("says so when both limits are off", () => {
+      settingsData = { ...off, max_entries_per_day_enabled: false };
+      render(<AttendanceApprovalsSettingsPage />);
+      expect(
+        screen.getByText(
+          "Both limits are off, so manual records never wait for approval.",
+        ),
+      ).toBeVisible();
+    });
+
+    it("shows No limit to a read-only viewer", () => {
+      canManage = false;
+      canApprove = true;
+      settingsData = off;
+      render(<AttendanceApprovalsSettingsPage />);
+      expect(screen.getByText("No limit")).toBeVisible();
+      expect(screen.getByText("10")).toBeVisible();
+    });
   });
 });

@@ -6,9 +6,13 @@ const useCurrentUser = vi.fn();
 
 let pathname = "/";
 const reviewCount = vi.fn((_enabled: boolean) => ({ data: 0 }));
+const queueOn = vi.fn((_enabled: boolean) => ({
+  data: true as boolean | undefined,
+}));
 
 vi.mock("@/lib/attendance-review-api", () => ({
   useReviewCount: (enabled: boolean) => reviewCount(enabled),
+  useReviewQueueOn: (enabled: boolean) => queueOn(enabled),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -92,6 +96,8 @@ describe("Sidebar Attendance Approvals", () => {
     useCurrentUser.mockReset();
     reviewCount.mockReset();
     reviewCount.mockReturnValue({ data: 4 });
+    queueOn.mockReset();
+    queueOn.mockReturnValue({ data: true });
   });
 
   it("shows the item with the waiting count for approvers", () => {
@@ -117,6 +123,35 @@ describe("Sidebar Attendance Approvals", () => {
     const link = screen.getByRole("link", { name: /Attendance Approvals/ });
     expect(link).not.toHaveTextContent("4");
     expect(reviewCount).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the item from a manual-only user while both limits are off", () => {
+    queueOn.mockReturnValue({ data: false });
+    signedIn(["attendance.manual"], ["COORDINATOR"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.queryByRole("link", { name: /Attendance Approvals/ }),
+    ).toBeNull();
+    expect(queueOn).toHaveBeenCalledWith(true);
+  });
+
+  it("keeps the item hidden for a manual-only user while the status loads", () => {
+    queueOn.mockReturnValue({ data: undefined });
+    signedIn(["attendance.manual"], ["COORDINATOR"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.queryByRole("link", { name: /Attendance Approvals/ }),
+    ).toBeNull();
+  });
+
+  it("shows the item to an approver whatever the queue status", () => {
+    queueOn.mockReturnValue({ data: false });
+    signedIn(["attendance.approve"], ["CENTRE_ADMIN"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.getByRole("link", { name: /Attendance Approvals/ }),
+    ).toBeVisible();
+    expect(queueOn).toHaveBeenCalledWith(false);
   });
 
   it("hides the item without either permission", () => {

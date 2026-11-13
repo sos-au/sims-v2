@@ -12,6 +12,23 @@ import {
   WhenCell,
 } from "./review-entry-parts";
 
+function DecisionCell({ entry }: { entry: AttendanceReviewEntryRead }) {
+  if (!entry.decided_by_name) {
+    return <span className="faint">Not decided yet</span>;
+  }
+  const sharedNote = entry.decision_note_shared ? entry.decision_note : null;
+  const askForReason = entry.status === "REJECTED" && !sharedNote;
+  return (
+    <div className="grid">
+      <span>{entry.decided_by_name}</span>
+      {sharedNote && <span className="faint">{sharedNote}</span>}
+      {askForReason && (
+        <span className="faint">Ask an approver if you need the reason.</span>
+      )}
+    </div>
+  );
+}
+
 function MineTable({ entries }: { entries: AttendanceReviewEntryRead[] }) {
   return (
     <div className="overflow-x-auto">
@@ -42,16 +59,7 @@ function MineTable({ entries }: { entries: AttendanceReviewEntryRead[] }) {
                 <StatusBadge status={entry.status} />
               </td>
               <td>
-                {entry.decided_by_name ? (
-                  <div className="grid">
-                    <span>{entry.decided_by_name}</span>
-                    {entry.decision_note && (
-                      <span className="faint">{entry.decision_note}</span>
-                    )}
-                  </div>
-                ) : (
-                  <span className="faint">Not decided yet</span>
-                )}
+                <DecisionCell entry={entry} />
               </td>
             </tr>
           ))}

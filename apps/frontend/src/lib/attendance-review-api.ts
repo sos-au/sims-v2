@@ -108,7 +108,27 @@ export function useReviewCount(enabled = true) {
   });
 }
 
-type DecisionInput = { id: string; row_version: number; note?: string };
+/** Reads only `queue_on`, so the limits stay private to those who may see them. */
+export function useReviewQueueOn(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.attendanceReview.queueOn,
+    enabled,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<AttendanceReviewCount>(
+        "/api/v1/attendance/review-entries/count",
+      );
+      return data.queue_on;
+    },
+  });
+}
+
+type DecisionInput = {
+  id: string;
+  row_version: number;
+  note?: string;
+  share_note?: boolean;
+};
 
 export function useDecideReviewEntry(decision: "approve" | "reject") {
   const client = useQueryClient();

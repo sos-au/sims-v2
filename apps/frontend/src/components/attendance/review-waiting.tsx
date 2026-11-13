@@ -38,27 +38,53 @@ function nameOf(entry: Entry | undefined) {
   return entry?.sevadar_name ?? "Unnamed sevadar";
 }
 
-function RejectForm({
+type Decision = "approve" | "reject";
+type DecisionDraft = { note: string; share: boolean };
+
+const FORM_COPY = {
+  approve: {
+    label: "Comment (optional)",
+    hint: "Optional. 5 to 500 characters.",
+    confirm: "Confirm approve",
+  },
+  reject: {
+    label: "Reason for rejecting",
+    hint: "Required. 5 to 500 characters.",
+    confirm: "Confirm reject",
+  },
+} as const;
+
+function DecisionForm({
+  decision,
+  name,
   onConfirm,
   onCancel,
   pending,
 }: {
-  onConfirm: (note: string) => void;
+  decision: Decision;
+  name: string;
+  onConfirm: (draft: DecisionDraft) => void;
   onCancel: () => void;
   pending: boolean;
 }) {
   const [note, setNote] = React.useState("");
+  const [share, setShare] = React.useState(false);
   const id = React.useId();
+  const copy = FORM_COPY[decision];
   const trimmed = note.trim();
+  const canShare = trimmed.length >= MIN_NOTE;
+  const needsNote = decision === "reject" || trimmed.length > 0;
+  const valid = needsNote ? canShare : true;
   return (
     <form
       className="grid gap-2"
+      aria-label={`${decision === "approve" ? "Approve" : "Reject"} ${name}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (trimmed.length >= MIN_NOTE) onConfirm(trimmed);
+        if (valid) onConfirm({ note: trimmed, share: canShare && share });
       }}
     >
-      <Label htmlFor={id}>Note for the submitter</Label>
+      <Label htmlFor={id}>{copy.label}</Label>
       <Textarea
         id={id}
         value={note}
@@ -69,15 +95,24 @@ function RejectForm({
         aria-describedby={`${id}-hint`}
       />
       <p id={`${id}-hint`} className="m-0 text-xs text-muted-foreground">
-        Required. {MIN_NOTE} to {MAX_NOTE} characters.
+        {copy.hint}
       </p>
+      <label className="row gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={canShare && share}
+          disabled={!canShare}
+          onChange={(e) => setShare(e.target.checked)}
+        />
+        Show this comment to the person who sent it
+      </label>
       <div className="row gap-2">
         <Button
           type="submit"
-          variant="destructive"
-          disabled={trimmed.length < MIN_NOTE || pending}
+          variant={decision === "reject" ? "destructive" : "default"}
+          disabled={!valid || pending}
         >
-          Confirm reject
+          {copy.confirm}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
@@ -172,13 +207,6 @@ function useWaitingActions(entries: Entry[]) {
     },
     onFailed: fail,
   });
-  const done = (text: string) => ({
-    onSuccess: () => {
-      setError(null);
-      feedback.success(text);
-    },
-    onError: fail,
-  });
   return {
     error,
     results: bulk.results,
@@ -187,23 +215,29 @@ function useWaitingActions(entries: Entry[]) {
     setSelected,
     clearSelection: () => setSelected([]),
     pending: approve.isPending || reject.isPending || bulk.isPending,
-    approve: (e: Entry) =>
-      approve.mutate(
-        { id: e.id, row_version: e.row_version },
-        done("Approved."),
-      ),
-    reject: (e: Entry, note: string, after: () => void) =>
-      reject.mutate(
-        { id: e.id, row_version: e.row_version, note },
-        {
-          onSuccess: () => {
-            setError(null);
-            feedback.success("Rejected.");
-            after();
-          },
-          onError: fail,
+    decide: (
+      e: Entry,
+      decision: Decision,
+      draft: DecisionDraft,
+      after: () => void,
+    ) => {
+      const body: Parameters<typeof approve.mutate>[0] = {
+        id: e.id,
+        row_version: e.row_version,
+      };
+      if (draft.note) {
+        body.note = draft.note;
+        body.share_note = draft.share;
+      }
+      (decision === "approve" ? approve : reject).mutate(body, {
+        onSuccess: () => {
+          setError(null);
+          feedback.success(decision === "approve" ? "Approved." : "Rejected.");
+          after();
         },
-      ),
+        onError: fail,
+      });
+    },
     bulkApprove: bulk.run,
   };
 }
@@ -223,40 +257,45 @@ function SubmittedCell({ entry }: { entry: Entry }) {
   );
 }
 
+type OpenForm = { id: string; decision: Decision } | null;
+
 function DecisionCell({
   entry,
-  rejecting,
+  open,
   actions,
-  onReject,
+  onOpen,
 }: {
   entry: Entry;
-  rejecting: boolean;
+  open: Decision | null;
   actions: Actions;
-  onReject: (open: boolean) => void;
+  onOpen: (decision: Decision | null) => void;
 }) {
   const name = nameOf(entry);
   return (
     <td className="waiting-decision">
-      {rejecting ? (
-        <RejectForm
+      {open ? (
+        <DecisionForm
+          key={open}
+          decision={open}
+          name={name}
           pending={actions.pending}
-          onCancel={() => onReject(false)}
-          onConfirm={(note) =>
-            actions.reject(entry, note, () => onReject(false))
+          onCancel={() => onOpen(null)}
+          onConfirm={(draft) =>
+            actions.decide(entry, open, draft, () => onOpen(null))
           }
         />
       ) : (
         <div className="waiting-actions">
           <Button
             disabled={actions.pending}
-            onClick={() => actions.approve(entry)}
+            onClick={() => onOpen("approve")}
             aria-label={`Approve ${name}`}
           >
             Approve
           </Button>
           <Button
             variant="outline"
-            onClick={() => onReject(true)}
+            onClick={() => onOpen("reject")}
             aria-label={`Reject ${name}`}
           >
             Reject
@@ -271,18 +310,18 @@ function Row({
   entry,
   checked,
   canSelect,
-  rejecting,
+  open,
   actions,
   onToggle,
-  onReject,
+  onOpen,
 }: {
   entry: Entry;
   checked: boolean;
   canSelect: boolean;
-  rejecting: boolean;
+  open: Decision | null;
   actions: Actions;
   onToggle: () => void;
-  onReject: (open: boolean) => void;
+  onOpen: (decision: Decision | null) => void;
 }) {
   const name = nameOf(entry);
   return (
@@ -310,9 +349,9 @@ function Row({
       </td>
       <DecisionCell
         entry={entry}
-        rejecting={rejecting}
+        open={open}
         actions={actions}
-        onReject={onReject}
+        onOpen={onOpen}
       />
     </tr>
   );
@@ -329,7 +368,7 @@ function WaitingTable({
   actions: Actions;
   onToggle: (id: string) => void;
 }) {
-  const [rejectingId, setRejectingId] = React.useState<string | null>(null);
+  const [form, setForm] = React.useState<OpenForm>(null);
   return (
     <div className="overflow-x-auto">
       <table className="tbl tbl-static waiting-tbl">
@@ -354,10 +393,12 @@ function WaitingTable({
               entry={entry}
               checked={selected.includes(entry.id)}
               canSelect={selected.length < MAX_SELECTED}
-              rejecting={rejectingId === entry.id}
+              open={form?.id === entry.id ? form.decision : null}
               actions={actions}
               onToggle={() => onToggle(entry.id)}
-              onReject={(open) => setRejectingId(open ? entry.id : null)}
+              onOpen={(decision) =>
+                setForm(decision ? { id: entry.id, decision } : null)
+              }
             />
           ))}
         </tbody>
