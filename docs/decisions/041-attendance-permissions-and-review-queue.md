@@ -44,10 +44,16 @@ default role given to every new user.
 7. Holders of `attendance.approve` at the centre are never queued. Their back-dated
    entries save at once, marked `back_dated`, with an approved review record.
 8. Edits, imports and QR scans never queue.
-9. System settings, both integers 0 to 100, editable by a national `role.manage`
+9. System settings, editable by a national `role.manage`
    holder:
-   - `attendance.manual.max_days_back`, default 10.
-   - `attendance.manual.max_entries_per_day`, default 10.
+   - `attendance.manual.max_days_back` and `attendance.manual.max_entries_per_day`,
+     integers 0 to 100, default 10 each.
+   - `attendance.manual.max_days_back_enabled` and
+     `attendance.manual.max_entries_per_day_enabled`, 0 or 1, default 0. A missing
+     row means off.
+
+See "Limit switches and approver comments" below for how the switches change
+rules 6, 7 and 9.
 
 ### Privacy of the limits (owner, 14 Nov 2026)
 
@@ -70,6 +76,41 @@ default role given to every new user.
 13. `back_dated` records lateness at submission time. Approval does not
     recalculate it.
 
+### Limit switches and approver comments (owner, 14 Nov 2026)
+
+14. Each limit has its own "No limit" box. Ticked: the limit is off, and the
+    number is greyed out and kept. Unticked: the kept number applies again. A
+    greyed number that is empty or invalid does not block the save. The page
+    sends the last valid stored number.
+15. After the upgrade both limits are off, with the numbers at 10 and 10. A
+    national admin turns them on in Settings > Attendance approvals.
+16. When the day limit is off, no entry counts as back-dated. `back_dated` is
+    false, and an approver's own old save writes no DIRECT review row. When the
+    daily limit is off, no entry is over the daily limit. While both limits are
+    off, manual records never wait for approval. Entries already waiting stay
+    waiting, and approvers can still approve or reject them.
+17. `GET /attendance/review-entries/count` returns `waiting` and `queue_on`.
+    `queue_on` is true when either limit is on. It shows no numbers, so the
+    limits stay private.
+18. While both limits are off, "Attendance Approvals" shows in the menu only to
+    holders of `attendance.approve`.
+19. Approve takes an optional comment. Reject keeps its required comment, 5 to
+    500 characters. A comment of 1 to 4 characters on approve is refused with
+    "Write at least 5 characters, or clear the comment." Both forms have the box
+    "Show this comment to the person who sent it", unticked by default.
+    `share_note: true` with no comment returns 422.
+20. A comment that is not shared does not show in the sender's "Sent by me"
+    (`decision_note` is null unless `decision_note_shared` is true), and the same
+    holds for the manual-entry route that returns the submitter view. The comment
+    stays on the entry and in the activity log. Approvers have no list of decided
+    entries, so they do not see it again.
+21. "Approve selected" (bulk) takes no comment.
+22. If a rejected entry has no shared comment, the sender sees "Rejected" and
+    the line "Ask an approver if you need the reason."
+23. Committed docs, commit messages and pull requests hold no centre-specific
+    data: no account usernames, no custom-role names from a centre, no
+    "<centre> review" framing and no notes about a centre's database copy.
+
 ## Supersession
 
 Decision 033 stays in force except for two permission gates:
@@ -83,8 +124,8 @@ The void and correct mechanics in Decision 033 do not change. Void stays on
 
 ## Consequences
 
-- COORDINATOR and custom roles that held `attendance.write` lose correct and import unless they are
-  given `attendance.edit` or `attendance.import`.
+- COORDINATOR and custom roles that held `attendance.write` lose correct and import
+  unless they are given `attendance.edit` or `attendance.import`.
 - A QR-only user can preview, check in and check out, and can load a current profile
   photo. The user cannot call other routes.
 - Approval re-runs the direct-save checks. A failed check leaves the entry pending.

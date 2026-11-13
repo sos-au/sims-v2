@@ -6,8 +6,8 @@ Approvers: Product
 Date: 2026-11-13
 Authority/spec: [Spec 07](../../product-specs/07-attendance-qr.md) owns attendance
 Scope label: enhancement/security
-Approval evidence: Owner approved the design on 2026-11-13 after an
-access review. This plan keeps number 31 and replaces the earlier draft, which
+Approval evidence: Owner approved the design on 2026-11-13 after an access
+review. This plan keeps number 31 and replaces the earlier draft, which
 proposed a back-dated flag on the attendance table.
 Supersedes: none
 Superseded by: none
@@ -41,7 +41,7 @@ This plan moves to `completed/` after the branch merges and QA is accepted.
 
 ## Progress
 
-- [x] Baseline/reproduction captured: Access review findings recorded above.
+- [x] Baseline/reproduction captured: access review findings recorded above.
 - [x] Design approved by the owner, 2026-11-13.
 - [x] Package 1 complete: permission split migration.
 - [x] Package 2 complete: route gates and QR photo access.
@@ -51,6 +51,8 @@ This plan moves to `completed/` after the branch merges and QA is accepted.
 - [x] Package 6 complete: role centre editing.
 - [x] Package 7 complete: approve and reject.
 - [x] Package 8 complete: approval dialog, approvals page and settings card.
+- [x] Package 11 complete: limit switches and approver comments (owner
+  decisions of 14 Nov).
 - [ ] Independent QA complete:
 - [ ] Rerun complete:
 - [ ] Handoff complete.
@@ -91,6 +93,12 @@ Update each checkpoint. Unchecked till evidence exist.
 | 2026-11-13 | Audit codes `attendance.review.submit`, `.approve`, `.reject`, `attendance.backdated.record_direct` and `attendance.review_settings.update`. No change to audit permissions. | Every step needs a log row. Audit permission redesign is a separate piece of work. | Redesign of audit permissions for all centres is backlog. |
 | 2026-11-14 | Owner: the limits are never shown to the person entering attendance. Generic dialog copy; 409 detail has code, message and two flags; submitter views return limit fields as null; the settings GET needs `attendance.approve` or `role.manage`. Approvers still see why an entry was flagged. | Submitters could tune entries to the limits. | Recorded in Decision 041. |
 | 2026-11-14 | The approvals list covers every centre the approver can act on, whatever the centre switcher says. The Waiting table stays a table with a sticky Decision column on phones. `back_dated` records lateness at submission and is not recalculated at approval. | Lead rulings. | Recorded in Decision 041. |
+| 2026-11-14 | Owner: each limit has its own "No limit" box. Both limits are off after the upgrade, with the numbers at 10 and 10. Storage is two new `system_setting` rows, `attendance.manual.max_days_back_enabled` and `attendance.manual.max_entries_per_day_enabled`, holding 0 or 1. A missing row means off. | A centre may not want any limit. The table check (0 to 100, NOT NULL) already fits 0 and 1, so no table change is needed. | A greyed number that is empty or invalid does not block the save. The page sends the last valid stored number. Recorded in Decision 041. |
+| 2026-11-14 | Lead ruling: when the day limit is off, no entry counts as back-dated. `back_dated` is false and an approver's own old save writes no DIRECT review row. | A flag for a limit that is off would mislead. | An approver's old saves lose the flag while the limit is off. |
+| 2026-11-14 | `GET /attendance/review-entries/count` returns `waiting` and `queue_on`. While both limits are off, "Attendance Approvals" shows in the menu only to holders of `attendance.approve`. | Desk users have no queue to use while it is off. `queue_on` shows no numbers, so the limits stay private. | Approvers still see the menu item, the badge and the Waiting list, and can approve or reject entries that wait. |
+| 2026-11-14 | Owner: approve takes an optional comment and reject keeps its required comment (5 to 500 characters). Both have the box "Show this comment to the person who sent it", unticked by default. `share_note: true` with no comment returns 422. | Approvers need to give a reason sometimes and keep a note at other times. | A comment that is not shared is null in "Sent by me" and in the manual-entry submitter view. It stays on the entry and in the activity log. Approvers have no decided-entries list. |
+| 2026-11-14 | An approve comment of 1 to 4 characters shows "Write at least 5 characters, or clear the comment." "Approve selected" (bulk) takes no comment. A rejected entry with no shared comment shows "Rejected" and "Ask an approver if you need the reason." to the sender. | Implementation detail within the owner decisions. | Bulk approval stays one tap per selection. |
+| 2026-11-14 | Owner: no centre-specific data in committed docs, commit messages or the pull request. | Account names and centre notes do not belong in the repository. | The plan states the generic rule. Pre-existing centre wording was removed from this plan and Decision 041. |
 
 ## Non-goals
 
@@ -117,7 +125,7 @@ Update each checkpoint. Unchecked till evidence exist.
   business day, reason (up to 500 characters), days back, limit, the two trigger
   flags, daily count and cap, route (QUEUED or DIRECT), status (PENDING,
   APPROVED, REJECTED), requester, decider, decision note, resulting
-  `attendance_id` (indexed) and `row_version`. It also seeds the two settings.
+  `attendance_id` (indexed) and `row_version`. It also seeds the four settings: the two numbers and the two on/off keys (both off). It is edited in place because it is not merged and has never run on a centre database.
 - Built-in roles after the split: NATIONAL_ADMIN all; CENTRE_ADMIN read, qr,
   manual, import, edit, delete, approve, export; COORDINATOR read, qr, manual;
   VIEWER and NATIONAL_VIEWER read; QR_CHECKIN qr.
@@ -128,7 +136,7 @@ Update each checkpoint. Unchecked till evidence exist.
 - Approval re-runs the direct-save checks: sevadar still active, check-in rules
   pass, no overlap. A failed check leaves the entry PENDING and states the
   action, the reason and the fix.
-- Settings card "Attendance approvals" edits both keys. Only a national
+- Settings card "Attendance approvals" edits the two numbers and the two "No limit" boxes. Only a national
   `role.manage` holder can change them. Each change is audited.
 - Generated contract artefacts are regenerated in the same commits as the route
   changes.
@@ -232,6 +240,16 @@ Commit hashes are from `git log b85370fb..HEAD` on the feature branch.
 - `3ff00bc8` refactor(attendance): split long approval functions (no behaviour
   change; `useRoleCentresEditor` extracted from the role dialog).
 
+### Package 11 — limit switches and approver comments
+
+- `672dd61f` feat(attendance): limit switches, approver comments.
+- `88e83864` test(attendance): pin hidden note and switch defaults.
+- `92286d4a` feat(attendance): no-limit boxes and approver comments.
+- `a57bf77e` fix(attendance): split decision form, tap targets.
+- Verify: backend review rules and approvals tests (both limits off, hidden
+  note, no review row for an approver's old save, 0146 downgrade); frontend
+  settings card, approval form and sidebar tests.
+
 ## Concrete Steps
 
 1. Write the red tests for each package before its code.
@@ -269,7 +287,7 @@ Commit hashes are from `git log b85370fb..HEAD` on the feature branch.
 ## Recovery
 
 Each migration is separate, so each downgrades alone. 0146 drops the review
-table, the column and the two settings. Downgrading 0144 re-creates
+table, the column and the four settings. Downgrading 0144 re-creates
 `attendance.write` for every role holding `attendance.manual`, so a role that was
 narrowed keeps no more access than it had.
 
@@ -277,7 +295,7 @@ Pending review entries are never attendance rows. Rejecting or discarding one
 loses no attendance data. Approve is guarded by a version check, so a repeat
 call fails with 409 and writes nothing.
 
-No feature flag. Raising both settings to 100 reduces the queue without a
+No feature flag. Ticking No limit for both limits turns the queue off without a
 deployment.
 
 Decision record: [Decision 041](../../decisions/041-attendance-permissions-and-review-queue.md)
@@ -303,7 +321,8 @@ rollback for a centre is the pre-upgrade backup.
 
 ## After deployment
 
-Each centre reviews its role grants in Settings after the upgrade.
+Each centre reviews its role grants in Settings. A national admin turns the manual
+limits on in Settings > Attendance approvals where the centre wants them.
 
 Backlog: redesign audit permissions for all centres.
 
