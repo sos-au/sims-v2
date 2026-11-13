@@ -44,8 +44,16 @@ from app.services.card_messages import refusal
 from app.services.display_time import database_time_zone, display_date
 
 MAX_DAYS_BACK_KEY = "attendance.manual.max_days_back"
+MAX_DAYS_BACK_ENABLED_KEY = "attendance.manual.max_days_back_enabled"
+MAX_ENTRIES_PER_DAY_ENABLED_KEY = "attendance.manual.max_entries_per_day_enabled"
 MAX_ENTRIES_PER_DAY_KEY = "attendance.manual.max_entries_per_day"
 DEFAULT_LIMIT = 10
+SETTING_KEYS = (
+    MAX_DAYS_BACK_KEY,
+    MAX_DAYS_BACK_ENABLED_KEY,
+    MAX_ENTRIES_PER_DAY_KEY,
+    MAX_ENTRIES_PER_DAY_ENABLED_KEY,
+)
 SETTING_MIN = 0
 SETTING_MAX = 100
 REVIEW_REQUIRED_CODE = "ATTENDANCE_REVIEW_REQUIRED"
@@ -60,7 +68,13 @@ SAVE_FAILED_MESSAGE = refusal(
 @dataclass(frozen=True)
 class ReviewSettings:
     max_days_back: int
+    max_days_back_enabled: bool
     max_entries_per_day: int
+    max_entries_per_day_enabled: bool
+
+    @property
+    def queue_on(self) -> bool:
+        return self.max_days_back_enabled or self.max_entries_per_day_enabled
 
 
 @dataclass(frozen=True)
@@ -74,21 +88,21 @@ class ReviewAssessment:
 
 
 def review_settings(db: Session) -> ReviewSettings:
-    rows = db.exec(
-        select(SystemSetting).where(
-            SystemSetting.key.in_((MAX_DAYS_BACK_KEY, MAX_ENTRIES_PER_DAY_KEY))
-        )
-    ).all()
+    rows = db.exec(select(SystemSetting).where(SystemSetting.key.in_(SETTING_KEYS))).all()
     values = {row.key: row.value_int for row in rows}
     return ReviewSettings(
         max_days_back=values.get(MAX_DAYS_BACK_KEY, DEFAULT_LIMIT),
+        max_days_back_enabled=bool(values.get(MAX_DAYS_BACK_ENABLED_KEY, 0)),
         max_entries_per_day=values.get(MAX_ENTRIES_PER_DAY_KEY, DEFAULT_LIMIT),
+        max_entries_per_day_enabled=bool(values.get(MAX_ENTRIES_PER_DAY_ENABLED_KEY, 0)),
     )
 
 
-def _store_setting(db: Session, *, key: str, field: str, value: int, actor_id: str) -> None:
+def _store_setting(
+    db: Session, *, key: str, field: str, value: int, default: int, actor_id: str
+) -> None:
     setting = db.exec(select(SystemSetting).where(SystemSetting.key == key)).first()
-    old = setting.value_int if setting is not None else DEFAULT_LIMIT
+    old = setting.value_int if setting is not None else default
     if setting is None:
         setting = SystemSetting(key=key, value_int=value, created_by=actor_id)
     setting.value_int = value
@@ -96,6 +110,7 @@ def _store_setting(db: Session, *, key: str, field: str, value: int, actor_id: s
     db.add(setting)
     if old == value:
         return
+    is_switch = field.endswith("_enabled")
     audit_service.record_registered(
         db,
         action="attendance.review_settings.update",
@@ -103,24 +118,37 @@ def _store_setting(db: Session, *, key: str, field: str, value: int, actor_id: s
         entity_id=key,
         actor_id=actor_id,
         field=field,
-        old_value=old,
-        new_value=value,
+        old_value=bool(old) if is_switch else old,
+        new_value=bool(value) if is_switch else value,
     )
 
 
 def set_review_settings(
-    db: Session, *, max_days_back: int, max_entries_per_day: int, actor_id: str
+    db: Session,
+    *,
+    max_days_back: int,
+    max_days_back_enabled: bool,
+    max_entries_per_day: int,
+    max_entries_per_day_enabled: bool,
+    actor_id: str,
 ) -> ReviewSettings:
-    """Store both limits and audit each one that changed. Does not commit."""
+    """Store both limits and their switches; audit each value that changed. Does not commit."""
     wanted = (
-        (MAX_DAYS_BACK_KEY, "max_days_back", max_days_back),
-        (MAX_ENTRIES_PER_DAY_KEY, "max_entries_per_day", max_entries_per_day),
+        (MAX_DAYS_BACK_ENABLED_KEY, "max_days_back_enabled", int(max_days_back_enabled), 0),
+        (MAX_DAYS_BACK_KEY, "max_days_back", max_days_back, DEFAULT_LIMIT),
+        (
+            MAX_ENTRIES_PER_DAY_ENABLED_KEY,
+            "max_entries_per_day_enabled",
+            int(max_entries_per_day_enabled),
+            0,
+        ),
+        (MAX_ENTRIES_PER_DAY_KEY, "max_entries_per_day", max_entries_per_day, DEFAULT_LIMIT),
     )
-    for key, _field, value in wanted:
+    for key, _field, value, _default in wanted:
         if not SETTING_MIN <= value <= SETTING_MAX:
             raise ValueError(f"{key} must be between {SETTING_MIN} and {SETTING_MAX}")
-    for key, field, value in wanted:
-        _store_setting(db, key=key, field=field, value=value, actor_id=actor_id)
+    for key, field, value, default in wanted:
+        _store_setting(db, key=key, field=field, value=value, default=default, actor_id=actor_id)
     db.flush()
     return review_settings(db)
 
@@ -166,9 +194,11 @@ def assess_manual_entry(
     tz = centre_timezone(db, centre_id)
     today = utc_now().astimezone(tz).date()
     days_back = (today - business_day).days
-    back_dated = days_back > limits.max_days_back
+    back_dated = limits.max_days_back_enabled and days_back > limits.max_days_back
     daily_count = manual_entries_today(db, actor_id=actor_id, today=today, tz=tz)
-    over_daily_cap = daily_count >= limits.max_entries_per_day
+    over_daily_cap = (
+        limits.max_entries_per_day_enabled and daily_count >= limits.max_entries_per_day
+    )
     approver = APPROVE_PERMISSION in access.permissions_for(centre_id)
     return ReviewAssessment(
         days_back=days_back,
@@ -181,8 +211,11 @@ def assess_manual_entry(
 
 
 def submitter_view(payload: AttendanceReviewEntryRead) -> AttendanceReviewEntryRead:
-    """Drop the review limits: only approvers may see them."""
-    return payload.model_copy(update={"limit_days": None, "daily_count": None, "daily_cap": None})
+    """Drop the review limits and any comment not shared: only approvers may see them."""
+    hidden: dict[str, Any] = {"limit_days": None, "daily_count": None, "daily_cap": None}
+    if not payload.decision_note_shared:
+        hidden["decision_note"] = None
+    return payload.model_copy(update=hidden)
 
 
 def review_required_detail(assessment: ReviewAssessment) -> dict[str, object]:
@@ -395,12 +428,18 @@ def _load_pending_for_decision(
 
 
 def _mark_decided(
-    entry: AttendanceReviewEntry, *, status: ReviewStatus, actor_id: str, note: str | None
+    entry: AttendanceReviewEntry,
+    *,
+    status: ReviewStatus,
+    actor_id: str,
+    note: str | None,
+    share: bool,
 ) -> None:
     entry.status = status.value
     entry.decided_by = actor_id
     entry.decided_at = utc_now()
     entry.decision_note = note
+    entry.decision_note_shared = share and note is not None
     entry.updated_by = actor_id
     entry.row_version += 1
 
@@ -469,6 +508,8 @@ def approve_entry(
     expected_row_version: int,
     actor_id: str,
     access: EffectiveAccess,
+    note: str | None = None,
+    share_note: bool = False,
 ) -> AttendanceReviewEntry:
     """Write the row for a waiting entry as its submitter. Does not commit.
 
@@ -483,11 +524,13 @@ def approve_entry(
         verb="Approve",
     )
     row = _write_approved_row(db, entry, actor_id=actor_id)
-    _mark_decided(entry, status=ReviewStatus.APPROVED, actor_id=actor_id, note=None)
+    _mark_decided(
+        entry, status=ReviewStatus.APPROVED, actor_id=actor_id, note=note, share=share_note
+    )
     entry.attendance_id = row.id
     db.add(entry)
     db.flush()
-    _audit_decision(db, entry, action="attendance.review.approve", actor_id=actor_id, reason=None)
+    _audit_decision(db, entry, action="attendance.review.approve", actor_id=actor_id, reason=note)
     return entry
 
 
@@ -499,6 +542,7 @@ def reject_entry(
     actor_id: str,
     access: EffectiveAccess,
     note: str,
+    share_note: bool = False,
 ) -> AttendanceReviewEntry:
     """Close a waiting entry with the approver's note. Writes no attendance row. Does not commit."""
     entry = _load_pending_for_decision(
@@ -509,7 +553,9 @@ def reject_entry(
         access=access,
         verb="Reject",
     )
-    _mark_decided(entry, status=ReviewStatus.REJECTED, actor_id=actor_id, note=note)
+    _mark_decided(
+        entry, status=ReviewStatus.REJECTED, actor_id=actor_id, note=note, share=share_note
+    )
     db.add(entry)
     db.flush()
     _audit_decision(db, entry, action="attendance.review.reject", actor_id=actor_id, reason=note)

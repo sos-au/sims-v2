@@ -1,9 +1,9 @@
 """Manual attendance review queue.
 
 Adds ``attendance_review_entry`` for manual entries that wait for an approver,
-``sevadar_attendance.back_dated``, and the two review settings. A downgrade
-refuses while any review entry exists, because the older schema has no place
-for them.
+``sevadar_attendance.back_dated``, and the review settings: two limits, each with an
+on/off switch that starts off. A downgrade refuses while any review entry exists,
+because the older schema has no place for them.
 
 Revision ID: 0146_manual_attendance_review
 Revises: 0145_role_all_centres
@@ -29,6 +29,12 @@ INDEXES = (
 SETTINGS = (
     ("00000000-0000-7000-8000-000000014601", "attendance.manual.max_days_back", 10),
     ("00000000-0000-7000-8000-000000014602", "attendance.manual.max_entries_per_day", 10),
+    ("00000000-0000-7000-8000-000000014603", "attendance.manual.max_days_back_enabled", 0),
+    (
+        "00000000-0000-7000-8000-000000014604",
+        "attendance.manual.max_entries_per_day_enabled",
+        0,
+    ),
 )
 
 
@@ -62,6 +68,7 @@ def _review_columns() -> list[sa.Column]:
         sa.Column("decided_by", sa.String(36), nullable=True),
         sa.Column("decided_at", sa.DateTime(), nullable=True),
         sa.Column("decision_note", sa.String(500), nullable=True),
+        sa.Column("decision_note_shared", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("attendance_id", sa.String(36), nullable=True),
         sa.Column("row_version", sa.Integer(), nullable=False),
     ]
@@ -122,10 +129,8 @@ def downgrade() -> None:
             "decided. The older schema cannot keep them. Export or delete those entries "
             "first, then run the downgrade again."
         )
-    bind.execute(
-        sa.text("DELETE FROM system_setting WHERE key IN (:days, :cap)"),
-        {"days": SETTINGS[0][1], "cap": SETTINGS[1][1]},
-    )
+    for _setting_id, key, _value in SETTINGS:
+        bind.execute(sa.text("DELETE FROM system_setting WHERE key = :key"), {"key": key})
     for name, _columns in INDEXES:
         op.drop_index(name, table_name=TABLE)
     op.drop_table(TABLE)

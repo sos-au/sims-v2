@@ -109,12 +109,13 @@ def list_review_entries(
 def count_waiting(
     db: SessionDep, current_user: CurrentUser, access: CurrentAccess
 ) -> AttendanceReviewCount:
+    queue_on = review.review_settings(db).queue_on
     if APPROVE not in access.all_permissions:
-        return AttendanceReviewCount(waiting=0)
+        return AttendanceReviewCount(waiting=0, queue_on=queue_on)
     centre_ids = allowed_centre_ids_for_permission(access, APPROVE)
     clauses = review.waiting_filter(centre_ids, exclude_user_id=current_user.id)
     total = db.exec(select(func.count()).select_from(AttendanceReviewEntry).where(*clauses)).one()
-    return AttendanceReviewCount(waiting=int(total))
+    return AttendanceReviewCount(waiting=int(total), queue_on=queue_on)
 
 
 @router.post("/approve", dependencies=[Depends(require_permission(APPROVE))])
@@ -153,6 +154,8 @@ def approve_review_entry(
         expected_row_version=body.row_version,
         actor_id=current_user.id,
         access=access,
+        note=body.note,
+        share_note=body.share_note,
     )
     db.commit()
     db.refresh(entry)
@@ -174,6 +177,7 @@ def reject_review_entry(
         actor_id=current_user.id,
         access=access,
         note=body.note,
+        share_note=body.share_note,
     )
     db.commit()
     db.refresh(entry)
@@ -182,7 +186,10 @@ def reject_review_entry(
 
 def _settings_body(settings: review.ReviewSettings) -> AttendanceReviewSettingsBody:
     return AttendanceReviewSettingsBody(
-        max_days_back=settings.max_days_back, max_entries_per_day=settings.max_entries_per_day
+        max_days_back=settings.max_days_back,
+        max_days_back_enabled=settings.max_days_back_enabled,
+        max_entries_per_day=settings.max_entries_per_day,
+        max_entries_per_day_enabled=settings.max_entries_per_day_enabled,
     )
 
 
@@ -213,7 +220,9 @@ def put_review_settings(
     stored = review.set_review_settings(
         db,
         max_days_back=body.max_days_back,
+        max_days_back_enabled=body.max_days_back_enabled,
         max_entries_per_day=body.max_entries_per_day,
+        max_entries_per_day_enabled=body.max_entries_per_day_enabled,
         actor_id=current_user.id,
     )
     db.commit()

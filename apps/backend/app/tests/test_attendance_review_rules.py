@@ -31,10 +31,16 @@ from app.models.centre import Centre
 from app.models.role_enum import Role, permission_id
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.system_setting import SystemSetting
 from app.models.user import Role as RoleModel
 from app.models.user import RolePermission, User, UserCentreRole
 from app.services import attendance_review
-from app.services.attendance_review import MAX_DAYS_BACK_KEY, MAX_ENTRIES_PER_DAY_KEY
+from app.services.attendance_review import (
+    MAX_DAYS_BACK_ENABLED_KEY,
+    MAX_DAYS_BACK_KEY,
+    MAX_ENTRIES_PER_DAY_ENABLED_KEY,
+    MAX_ENTRIES_PER_DAY_KEY,
+)
 from app.services.auth import get_effective_access
 from app.services.qr_credentials import issue_qr_credential
 
@@ -155,6 +161,23 @@ def _stored_rows(session: Session, count: int, **kwargs) -> None:
         _stored_row(session, **kwargs)
 
 
+def enable_review_limits(session: Session, days: int = 10, cap: int = 10) -> None:
+    """Turn both limits on; a migrated database starts with them off."""
+    values = {
+        MAX_DAYS_BACK_KEY: days,
+        MAX_DAYS_BACK_ENABLED_KEY: 1,
+        MAX_ENTRIES_PER_DAY_KEY: cap,
+        MAX_ENTRIES_PER_DAY_ENABLED_KEY: 1,
+    }
+    for key, value in values.items():
+        row = session.exec(select(SystemSetting).where(SystemSetting.key == key)).first()
+        if row is None:
+            row = SystemSetting(key=key, value_int=value)
+        row.value_int = value
+        session.add(row)
+    session.commit()
+
+
 def _entries(session: Session) -> list[AttendanceReviewEntry]:
     session.expire_all()
     return list(session.exec(select(AttendanceReviewEntry)).all())
@@ -195,6 +218,7 @@ def test_entry_within_limits_saves_directly(authz_client, session: Session):
 
 def test_eleven_days_back_requires_review(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     user = _recorder(session, centre.id)
     authz_client.set_user(user)
@@ -215,6 +239,7 @@ def test_eleven_days_back_requires_review(authz_client, session: Session):
 
 def test_eleventh_entry_today_requires_review(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     user = _recorder(session, centre.id)
     authz_client.set_user(user)
@@ -286,6 +311,7 @@ def _approved_queued_row(
 
 def test_voided_entries_still_count_towards_cap(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     other = _sevadar(session, centre.id, "Other")
     user = _recorder(session, centre.id)
@@ -304,6 +330,7 @@ def test_voided_entries_still_count_towards_cap(authz_client, session: Session):
 
 def test_correction_keeps_back_dated_flag(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
     authz_client.set_user(admin)
@@ -326,6 +353,7 @@ def test_correction_keeps_back_dated_flag(authz_client, session: Session):
 
 def test_queued_entries_do_not_count_towards_cap(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     other = _sevadar(session, centre.id, "Other")
     user = _recorder(session, centre.id)
@@ -346,6 +374,7 @@ def test_queued_entries_do_not_count_towards_cap(authz_client, session: Session)
 
 def test_approver_never_queued_and_back_dated_flag_set(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
     authz_client.set_user(admin)
@@ -390,6 +419,7 @@ def test_approver_has_no_daily_cap(authz_client, session: Session):
 
 def test_submit_creates_pending_entry_and_no_attendance_row(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     user = _recorder(session, centre.id)
     authz_client.set_user(user)
@@ -468,6 +498,7 @@ def test_qr_only_user_cannot_submit(authz_client, session: Session):
 
 def test_pending_entry_not_in_dashboard_report_or_profile(authz_client, session: Session):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     user = _recorder(session, centre.id)
     authz_client.set_user(user)
@@ -494,6 +525,7 @@ def test_day_boundary_uses_centre_timezone(
     authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
 ):
     centre = _centre(session)
+    enable_review_limits(session)
     sevadar = _sevadar(session, centre.id)
     other = _sevadar(session, centre.id, "Other")
     user = _recorder(session, centre.id)
@@ -539,7 +571,12 @@ def test_zero_settings_queue_everything(authz_client, session: Session):
     national = _system_role_user(session, Role.NATIONAL_ADMIN, None, "national")
     admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
     attendance_review.set_review_settings(
-        session, max_days_back=0, max_entries_per_day=0, actor_id=national.id
+        session,
+        max_days_back=0,
+        max_days_back_enabled=True,
+        max_entries_per_day=0,
+        max_entries_per_day_enabled=True,
+        actor_id=national.id,
     )
     session.commit()
     authz_client.set_user(user)
@@ -557,7 +594,9 @@ def test_zero_settings_queue_everything(authz_client, session: Session):
     changes = _audit(session, "attendance.review_settings.update")
     assert {(a.entity_id, a.old_value, a.new_value) for a in changes} == {
         ("attendance.manual.max_days_back", "10", "0"),
+        ("attendance.manual.max_days_back_enabled", "False", "True"),
         ("attendance.manual.max_entries_per_day", "10", "0"),
+        ("attendance.manual.max_entries_per_day_enabled", "False", "True"),
     }
     assert all(a.created_by == national.id for a in changes)
 
@@ -567,10 +606,18 @@ def test_review_settings_reject_out_of_range(session: Session):
     for days, cap in ((-1, 10), (10, 101)):
         with pytest.raises(ValueError, match="between 0 and 100"):
             attendance_review.set_review_settings(
-                session, max_days_back=days, max_entries_per_day=cap, actor_id=national.id
+                session,
+                max_days_back=days,
+                max_days_back_enabled=True,
+                max_entries_per_day=cap,
+                max_entries_per_day_enabled=True,
+                actor_id=national.id,
             )
     assert attendance_review.review_settings(session) == attendance_review.ReviewSettings(
-        max_days_back=10, max_entries_per_day=10
+        max_days_back=10,
+        max_days_back_enabled=False,
+        max_entries_per_day=10,
+        max_entries_per_day_enabled=False,
     )
 
 
@@ -579,7 +626,12 @@ def test_qr_scan_ignores_limits(authz_client, session: Session):
     sevadar = _sevadar(session, centre.id)
     national = _system_role_user(session, Role.NATIONAL_ADMIN, None, "national")
     attendance_review.set_review_settings(
-        session, max_days_back=0, max_entries_per_day=0, actor_id=national.id
+        session,
+        max_days_back=0,
+        max_days_back_enabled=True,
+        max_entries_per_day=0,
+        max_entries_per_day_enabled=True,
+        actor_id=national.id,
     )
     token = issue_qr_credential(
         session, sevadar_id=sevadar.id, centre_id=centre.id, actor_id=national.id
@@ -597,6 +649,82 @@ def test_qr_scan_ignores_limits(authz_client, session: Session):
     [row] = _attendance_rows(session, sevadar)
     assert row.source == AttendanceSource.QR
     assert row.back_dated is False
+    assert _entries(session) == []
+
+
+def _set_switches(session: Session, *, days_on: bool, cap_on: bool) -> None:
+    enable_review_limits(session)
+    for key, on in (
+        (MAX_DAYS_BACK_ENABLED_KEY, days_on),
+        (MAX_ENTRIES_PER_DAY_ENABLED_KEY, cap_on),
+    ):
+        row = session.exec(select(SystemSetting).where(SystemSetting.key == key)).one()
+        row.value_int = int(on)
+        session.add(row)
+    session.commit()
+
+
+def test_both_limits_off_saves_directly(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    other = _sevadar(session, centre.id, "Other")
+    user = _recorder(session, centre.id)
+    authz_client.set_user(user)
+
+    old = _post(authz_client, sevadar, _past_session(31))
+    _stored_rows(session, 10, user=user, sevadar=other, centre=centre)
+    eleventh = _post(authz_client, sevadar, {})
+
+    assert old.status_code == 201, old.text
+    assert eleventh.status_code == 201, eleventh.text
+    assert _entries(session) == []
+
+
+def test_day_limit_off_cap_on(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    other = _sevadar(session, centre.id, "Other")
+    user = _recorder(session, centre.id)
+    _set_switches(session, days_on=False, cap_on=True)
+    authz_client.set_user(user)
+
+    old = _post(authz_client, sevadar, _past_session(31))
+    _stored_rows(session, 10, user=user, sevadar=other, centre=centre)
+    eleventh = _post(authz_client, sevadar, {})
+
+    assert old.status_code == 201, old.text
+    assert old.json()["back_dated"] is False
+    assert eleventh.status_code == 409
+    assert _review_detail(eleventh)["over_daily_cap"] is True
+
+
+def test_cap_off_day_limit_on(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    other = _sevadar(session, centre.id, "Other")
+    user = _recorder(session, centre.id)
+    _set_switches(session, days_on=True, cap_on=False)
+    authz_client.set_user(user)
+
+    old = _post(authz_client, sevadar, _past_session(11))
+    _stored_rows(session, 10, user=user, sevadar=other, centre=centre)
+    today = _post(authz_client, sevadar, {})
+
+    assert old.status_code == 409
+    assert _review_detail(old)["back_dated"] is True
+    assert today.status_code == 201, today.text
+
+
+def test_approver_old_save_with_day_limit_off(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
+    authz_client.set_user(admin)
+
+    saved = _post(authz_client, sevadar, _past_session(200))
+
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["back_dated"] is False
     assert _entries(session) == []
 
 
@@ -708,6 +836,8 @@ def test_migration_seeds_settings_and_adds_back_dated_column(tmp_path: Path):
             after = _attendance_schema(connection)
         assert settings["attendance.manual.max_days_back"] == 10
         assert settings["attendance.manual.max_entries_per_day"] == 10
+        assert settings["attendance.manual.max_days_back_enabled"] == 0
+        assert settings["attendance.manual.max_entries_per_day_enabled"] == 0
         assert columns["back_dated"][3] == 1
         assert columns["back_dated"][4] == "0"
         assert back_dated == 0
@@ -829,3 +959,50 @@ def test_review_model_matches_migration(tmp_path: Path):
     _alembic(db_url, "upgrade", REVISION)
 
     assert _review_table_drift(db_url) == []
+
+
+@pytest.mark.migration
+def test_limits_off_after_migration(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'review-off.db'}"
+    _alembic(db_url, "upgrade", REVISION)
+    engine = _engine(db_url)
+    try:
+        with Session(engine) as db:
+            settings = attendance_review.review_settings(db)
+        assert (
+            settings.max_days_back,
+            settings.max_days_back_enabled,
+            settings.max_entries_per_day,
+            settings.max_entries_per_day_enabled,
+        ) == (10, False, 10, False)
+        assert settings.queue_on is False
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.migration
+def test_0146_downgrade_removes_switches(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'review-switches.db'}"
+    _alembic(db_url, "upgrade", REVISION)
+    engine = _engine(db_url)
+    try:
+        with engine.connect() as connection:
+            keys = set(connection.execute(text("SELECT key FROM system_setting")).scalars())
+            columns = {
+                row[1]: row
+                for row in connection.execute(text("PRAGMA table_info(attendance_review_entry)"))
+            }
+        assert {MAX_DAYS_BACK_ENABLED_KEY, MAX_ENTRIES_PER_DAY_ENABLED_KEY} <= keys
+        assert columns["decision_note_shared"][3] == 1
+        _alembic(db_url, "downgrade", PREVIOUS)
+        with engine.connect() as connection:
+            keys = set(connection.execute(text("SELECT key FROM system_setting")).scalars())
+            tables = set(
+                connection.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'table'")
+                ).scalars()
+            )
+        assert not set(attendance_review.SETTING_KEYS) & keys
+        assert "attendance_review_entry" not in tables
+    finally:
+        engine.dispose()

@@ -1199,9 +1199,26 @@
       },
       "AttendanceReviewApprove": {
         "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
+          },
+          "share_note": {
+            "default": false,
+            "title": "Share Note",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1293,13 +1310,18 @@
       },
       "AttendanceReviewCount": {
         "properties": {
+          "queue_on": {
+            "title": "Queue On",
+            "type": "boolean"
+          },
           "waiting": {
             "title": "Waiting",
             "type": "integer"
           }
         },
         "required": [
-          "waiting"
+          "waiting",
+          "queue_on"
         ],
         "title": "AttendanceReviewCount",
         "type": "object"
@@ -1510,6 +1532,11 @@
             ],
             "title": "Decision Note"
           },
+          "decision_note_shared": {
+            "default": false,
+            "title": "Decision Note Shared",
+            "type": "boolean"
+          },
           "end_time": {
             "anyOf": [
               {
@@ -1699,6 +1726,11 @@
           "row_version": {
             "title": "Row Version",
             "type": "integer"
+          },
+          "share_note": {
+            "default": false,
+            "title": "Share Note",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1716,16 +1748,26 @@
             "title": "Max Days Back",
             "type": "integer"
           },
+          "max_days_back_enabled": {
+            "title": "Max Days Back Enabled",
+            "type": "boolean"
+          },
           "max_entries_per_day": {
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Max Entries Per Day",
             "type": "integer"
+          },
+          "max_entries_per_day_enabled": {
+            "title": "Max Entries Per Day Enabled",
+            "type": "boolean"
           }
         },
         "required": [
           "max_days_back",
-          "max_entries_per_day"
+          "max_days_back_enabled",
+          "max_entries_per_day",
+          "max_entries_per_day_enabled"
         ],
         "title": "AttendanceReviewSettingsBody",
         "type": "object"

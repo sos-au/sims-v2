@@ -11,7 +11,7 @@ from enum import Enum
 from typing import Optional
 
 import sqlalchemy as sa
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime, utc_now
@@ -77,6 +77,9 @@ class AttendanceReviewEntry(AuditBase, table=True):
     decision_note: Optional[str] = Field(
         default=None, max_length=REVIEW_REASON_MAX_LENGTH, nullable=True
     )
+    decision_note_shared: bool = Field(
+        default=False, nullable=False, sa_column_kwargs={"server_default": sa.false()}
+    )
     attendance_id: Optional[str] = Field(
         default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True, index=True
     )
@@ -124,6 +127,7 @@ class AttendanceReviewEntryRead(SQLModel):
     decided_by: Optional[str] = None
     decided_at: Optional[datetime] = None
     decision_note: Optional[str] = None
+    decision_note_shared: bool = False
     attendance_id: Optional[str] = None
     row_version: int
     possible_duplicate: bool = False
@@ -141,15 +145,38 @@ class AttendanceReviewPage(SQLModel):
 
 class AttendanceReviewCount(SQLModel):
     waiting: int
+    queue_on: bool
 
 
 class AttendanceReviewApprove(SQLModel):
     row_version: int
+    note: Optional[str] = Field(default=None, max_length=REVIEW_REASON_MAX_LENGTH)
+    share_note: bool = False
+
+    @field_validator("note")
+    @classmethod
+    def _clean_note(cls, value: Optional[str]) -> Optional[str]:
+        stripped = (value or "").strip()
+        if not stripped:
+            return None
+        if not REVIEW_REASON_MIN_LENGTH <= len(stripped) <= REVIEW_REASON_MAX_LENGTH:
+            raise ValueError(
+                f"Comment must have {REVIEW_REASON_MIN_LENGTH} to {REVIEW_REASON_MAX_LENGTH} "
+                "characters"
+            )
+        return stripped
+
+    @model_validator(mode="after")
+    def _share_needs_note(self) -> "AttendanceReviewApprove":
+        if self.share_note and self.note is None:
+            raise ValueError("Add a comment before you choose to show it to the sender")
+        return self
 
 
 class AttendanceReviewReject(SQLModel):
     row_version: int
     note: str = Field(min_length=REVIEW_REASON_MIN_LENGTH, max_length=REVIEW_REASON_MAX_LENGTH)
+    share_note: bool = False
 
     @field_validator("note")
     @classmethod
@@ -181,4 +208,6 @@ class AttendanceReviewBulkResponse(SQLModel):
 
 class AttendanceReviewSettingsBody(SQLModel):
     max_days_back: int = Field(ge=0, le=100)
+    max_days_back_enabled: bool
     max_entries_per_day: int = Field(ge=0, le=100)
+    max_entries_per_day_enabled: bool

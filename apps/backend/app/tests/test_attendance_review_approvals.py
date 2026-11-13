@@ -14,6 +14,7 @@ from app.models.attendance_review import AttendanceReviewEntry, ReviewRoute, Rev
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.services import attendance_review as review_service
 from app.services.display_time import display_date
@@ -31,6 +32,7 @@ from app.tests.test_attendance_review_rules import (
     _stored_row,
     _submit,
     _system_role_user,
+    enable_review_limits,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -50,6 +52,7 @@ def _approver(session: Session, centre_id: str, name: str = "approver") -> User:
 def _queue(
     client, session: Session, centre: Centre, sevadar: Sevadar, submitter: User, days_back: int = 15
 ) -> dict:
+    enable_review_limits(session)
     client.set_user(submitter)
     response = _submit(client, sevadar, {**_past_session(days_back), "reason": REASON})
     assert response.status_code == 201, response.text
@@ -468,9 +471,9 @@ def test_count_endpoint(authz_client, session: Session):
     _queue(authz_client, session, centre, sevadar, submitter, 15)
     _queue(authz_client, session, centre, sevadar, submitter, 16)
     authz_client.set_user(_approver(session, centre.id))
-    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 2}
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 2, "queue_on": True}
     authz_client.set_user(submitter)
-    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0}
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0, "queue_on": True}
 
 
 def test_settings_get_for_approve_not_manual(authz_client, session: Session):
@@ -478,7 +481,12 @@ def test_settings_get_for_approve_not_manual(authz_client, session: Session):
     authz_client.set_user(_recorder(session, centre.id))
     assert authz_client.get(SETTINGS).status_code == 403
     authz_client.set_user(_approver(session, centre.id))
-    assert authz_client.get(SETTINGS).json() == {"max_days_back": 10, "max_entries_per_day": 10}
+    assert authz_client.get(SETTINGS).json() == {
+        "max_days_back": 10,
+        "max_days_back_enabled": False,
+        "max_entries_per_day": 10,
+        "max_entries_per_day_enabled": False,
+    }
     authz_client.set_user(_operator(session, centre.id, {"sevadar.read"}, "reader"))
     assert authz_client.get(SETTINGS).status_code == 403
 
@@ -493,7 +501,12 @@ def test_settings_get_for_role_manage_without_manual_or_approve(authz_client, se
 
 def test_settings_put_requires_national_role_manage_and_audits(authz_client, session: Session):
     centre = _centre(session)
-    body = {"max_days_back": 5, "max_entries_per_day": 20}
+    body = {
+        "max_days_back": 5,
+        "max_days_back_enabled": True,
+        "max_entries_per_day": 20,
+        "max_entries_per_day_enabled": False,
+    }
     authz_client.set_user(_operator(session, centre.id, {"role.manage"}, "centre-manager"))
     assert authz_client.put(SETTINGS, json=body).status_code == 403
     authz_client.set_user(_recorder(session, centre.id))
@@ -507,9 +520,13 @@ def test_settings_put_requires_national_role_manage_and_audits(authz_client, ses
     assert response.json() == body
     assert authz_client.get(SETTINGS).json() == body
     audits = _audit(session, "attendance.review_settings.update")
-    assert len(audits) == 2
+    assert {a.field for a in audits} == {
+        "max_days_back",
+        "max_days_back_enabled",
+        "max_entries_per_day",
+    }
     assert {a.created_by for a in audits} == {national.id}
-    for bad in ({"max_days_back": 101, "max_entries_per_day": 1}, {"max_days_back": -1}):
+    for bad in ({**body, "max_days_back": 101}, {**body, "max_entries_per_day": -1}):
         assert authz_client.put(SETTINGS, json=bad).status_code == 422
 
 
@@ -562,11 +579,11 @@ def test_waiting_and_count_exclude_callers_own_entries(authz_client, session: Se
 
     authz_client.set_user(both)
     assert authz_client.get(f"{BASE}?view=waiting").json()["total"] == 0
-    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0}
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0, "queue_on": True}
     assert authz_client.get(f"{BASE}?view=mine").json()["total"] == 1
     authz_client.set_user(other)
     assert authz_client.get(f"{BASE}?view=waiting").json()["total"] == 1
-    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 1}
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 1, "queue_on": True}
 
 
 def test_missing_entry_gets_three_part_message(authz_client, session: Session):
@@ -614,3 +631,153 @@ def test_bulk_approve_continues_after_a_save_error(
     assert results[1]["message"].startswith("Approve cannot be completed because SIMS could not")
     statuses = [_stored(session, e["id"]).status for e in entries]
     assert statuses == ["APPROVED", "PENDING", "APPROVED"]
+
+
+def _mine(client, submitter: User) -> dict:
+    client.set_user(submitter)
+    response = client.get(f"{BASE}?view=mine")
+    assert response.status_code == 200, response.text
+    return response.json()["items"][0]
+
+
+def _queued_for_comment(authz_client, session: Session) -> tuple[Centre, User, User, dict]:
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    submitter = _recorder(session, centre.id)
+    entry = _queue(authz_client, session, centre, sevadar, submitter)
+    approver = _approver(session, centre.id)
+    authz_client.set_user(approver)
+    return centre, submitter, approver, entry
+
+
+def _decide(client, entry: dict, action: str, **extra):
+    return client.post(
+        f"{BASE}/{entry['id']}/{action}", json={"row_version": entry["row_version"], **extra}
+    )
+
+
+def test_settings_put_round_trip_with_switches(authz_client, session: Session):
+    national = _system_role_user(session, Role.NATIONAL_ADMIN, None, "national")
+    authz_client.set_user(national)
+    body = {
+        "max_days_back": 5,
+        "max_days_back_enabled": True,
+        "max_entries_per_day": 20,
+        "max_entries_per_day_enabled": False,
+    }
+
+    assert authz_client.put(SETTINGS, json=body).status_code == 200
+    assert authz_client.get(SETTINGS).json() == body
+    fields = {
+        a.field: (a.old_value, a.new_value)
+        for a in _audit(session, "attendance.review_settings.update")
+    }
+    assert fields["max_days_back_enabled"] == ("False", "True")
+    assert fields["max_days_back"] == ("10", "5")
+    assert "max_entries_per_day_enabled" not in fields
+    for missing in body:
+        partial = {key: value for key, value in body.items() if key != missing}
+        assert authz_client.put(SETTINGS, json=partial).status_code == 422
+
+
+def test_count_reports_queue_on(authz_client, session: Session):
+    centre = _centre(session)
+    authz_client.set_user(_recorder(session, centre.id))
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0, "queue_on": False}
+    enable_review_limits(session)
+    assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0, "queue_on": True}
+
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+@pytest.mark.parametrize("share", [False, True])
+def test_comment_visibility_follows_share_flag(authz_client, session: Session, action, share):
+    _centre_row, submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+    note = "Checked with desk"
+
+    response = _decide(authz_client, entry, action, note=note, share_note=share)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["decision_note"] == note
+    assert response.json()["decision_note_shared"] is share
+    seen = _mine(authz_client, submitter)
+    assert seen["decision_note"] == (note if share else None)
+    audits = _audit(session, f"attendance.review.{action}")
+    assert [a.reason for a in audits] == [note]
+    assert _stored(session, entry["id"]).decision_note == note
+
+
+def test_approve_comment_hidden_by_default(authz_client, session: Session):
+    _centre_row, submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+
+    response = _decide(authz_client, entry, "approve", note="Checked with desk")
+
+    assert response.json()["decision_note"] == "Checked with desk"
+    assert _mine(authz_client, submitter)["decision_note"] is None
+
+
+def test_manual_submit_response_hides_unshared_note(authz_client, session: Session):
+    centre = _centre(session)
+    enable_review_limits(session)
+    sevadar = _sevadar(session, centre.id)
+    submitter = _recorder(session, centre.id)
+    authz_client.set_user(submitter)
+
+    response = _submit(authz_client, sevadar, {**_past_session(15), "reason": REASON})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["decision_note"] is None
+    assert response.json()["decision_note_shared"] is False
+
+
+@pytest.mark.parametrize("note", [None, "", "   "])
+def test_share_without_comment_rejected(authz_client, session: Session, note):
+    _centre_row, _submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+
+    response = _decide(authz_client, entry, "approve", note=note, share_note=True)
+
+    assert response.status_code == 422
+    assert _stored(session, entry["id"]).status == ReviewStatus.PENDING.value
+
+
+@pytest.mark.parametrize("note", ["abc", "x" * 501])
+def test_approve_comment_must_be_5_to_500_characters(authz_client, session: Session, note):
+    _centre_row, _submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+
+    assert _decide(authz_client, entry, "approve", note=note).status_code == 422
+
+
+def test_approve_without_comment_stores_none(authz_client, session: Session):
+    _centre_row, _submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+
+    assert _decide(authz_client, entry, "approve", note="  ").status_code == 200
+    stored = _stored(session, entry["id"])
+    assert (stored.decision_note, stored.decision_note_shared) == (None, False)
+
+
+def test_bulk_approve_takes_no_comment(authz_client, session: Session):
+    _centre_row, _submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+
+    response = authz_client.post(
+        f"{BASE}/approve",
+        json={"items": [{"id": entry["id"], "row_version": entry["row_version"]}]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert _stored(session, entry["id"]).decision_note is None
+
+
+def test_approve_with_limits_off_still_decides(authz_client, session: Session):
+    _centre_row, _submitter, _approver_user, entry = _queued_for_comment(authz_client, session)
+    for key in review_service.SETTING_KEYS:
+        if key.endswith("_enabled"):
+            row = session.exec(select(SystemSetting).where(SystemSetting.key == key)).one()
+            row.value_int = 0
+            session.add(row)
+    session.commit()
+    sevadar_id = _stored(session, entry["id"]).sevadar_id
+
+    response = _decide(authz_client, entry, "approve")
+
+    assert response.status_code == 200, response.text
+    assert [row.id for row in _attendance_rows(session, session.get(Sevadar, sevadar_id))]
+    assert authz_client.get(f"{BASE}/count").json()["queue_on"] is False

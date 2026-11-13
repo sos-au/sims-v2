@@ -4268,8 +4268,15 @@ export interface components {
         };
         /** AttendanceReviewApprove */
         AttendanceReviewApprove: {
+            /** Note */
+            note?: string | null;
             /** Row Version */
             row_version: number;
+            /**
+             * Share Note
+             * @default false
+             */
+            share_note: boolean;
         };
         /** AttendanceReviewBulkApprove */
         AttendanceReviewBulkApprove: {
@@ -4299,6 +4306,8 @@ export interface components {
         };
         /** AttendanceReviewCount */
         AttendanceReviewCount: {
+            /** Queue On */
+            queue_on: boolean;
             /** Waiting */
             waiting: number;
         };
@@ -4353,6 +4362,11 @@ export interface components {
             decided_by_name?: string | null;
             /** Decision Note */
             decision_note?: string | null;
+            /**
+             * Decision Note Shared
+             * @default false
+             */
+            decision_note_shared: boolean;
             /** End Time */
             end_time?: string | null;
             /** Event End Time */
@@ -4415,13 +4429,22 @@ export interface components {
             note: string;
             /** Row Version */
             row_version: number;
+            /**
+             * Share Note
+             * @default false
+             */
+            share_note: boolean;
         };
         /** AttendanceReviewSettingsBody */
         AttendanceReviewSettingsBody: {
             /** Max Days Back */
             max_days_back: number;
+            /** Max Days Back Enabled */
+            max_days_back_enabled: boolean;
             /** Max Entries Per Day */
             max_entries_per_day: number;
+            /** Max Entries Per Day Enabled */
+            max_entries_per_day_enabled: boolean;
         };
         /**
          * AttendanceSource
