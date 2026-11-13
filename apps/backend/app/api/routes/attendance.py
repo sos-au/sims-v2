@@ -71,6 +71,7 @@ from app.services.attendance_review import (
     record_direct_backdated,
     review_required_detail,
     submit_review_entry,
+    submitter_view,
 )
 from app.services.attendance_write import (
     ManualAttendanceValues,
@@ -499,7 +500,7 @@ def submit_attendance_review(
     )
     db.commit()
     db.refresh(entry)
-    return AttendanceReviewEntryRead.model_validate(entry, from_attributes=True)
+    return submitter_view(AttendanceReviewEntryRead.model_validate(entry, from_attributes=True))
 
 
 def record_qr_attendance(

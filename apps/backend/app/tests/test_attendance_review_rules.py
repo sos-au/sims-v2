@@ -203,13 +203,12 @@ def test_eleven_days_back_requires_review(authz_client, session: Session):
 
     assert detail["back_dated"] is True
     assert detail["over_daily_cap"] is False
-    assert detail["days_back"] == 11
-    assert detail["max_days_back"] == 10
-    assert detail["max_entries_per_day"] == 10
+    assert set(detail) == {"code", "message", "back_dated", "over_daily_cap"}
     assert detail["message"] == (
-        "Record attendance cannot be completed because this record is more than 10 days "
-        "old. Send it for approval with a reason for the approver."
+        "Record attendance cannot be completed because this record needs an approver's "
+        "review. Give a reason and send it for approval."
     )
+    assert not any(ch.isdigit() for ch in detail["message"])
     assert _attendance_rows(session, sevadar) == []
     assert _entries(session) == []
 
@@ -227,8 +226,7 @@ def test_eleventh_entry_today_requires_review(authz_client, session: Session):
 
     assert detail["over_daily_cap"] is True
     assert detail["back_dated"] is False
-    assert detail["days_back"] == 0
-    assert "you have already added 10 manual records today" in detail["message"]
+    assert set(detail) == {"code", "message", "back_dated", "over_daily_cap"}
     assert len(_attendance_rows(session, sevadar)) == 10
 
 
@@ -408,8 +406,9 @@ def test_submit_creates_pending_entry_and_no_attendance_row(authz_client, sessio
     assert payload["back_dated"] is True
     assert payload["over_daily_cap"] is False
     assert payload["days_back"] == 15
-    assert payload["limit_days"] == 10
-    assert payload["daily_cap"] == 10
+    assert payload["limit_days"] is None
+    assert payload["daily_count"] is None
+    assert payload["daily_cap"] is None
     assert payload["requested_by"] == user.id
     assert payload["attendance_id"] is None
     assert payload["decided_by"] is None
@@ -506,7 +505,7 @@ def test_day_boundary_uses_centre_timezone(
     on_limit = {"start_time": "2026-10-31T00:30:00", "end_time": "2026-10-31T01:30:00"}
     assert _post(authz_client, sevadar, on_limit).status_code == 201
     past_limit = {"start_time": "2026-10-30T22:00:00", "end_time": "2026-10-30T23:00:00"}
-    assert _review_detail(_post(authz_client, sevadar, past_limit))["days_back"] == 11
+    assert _review_detail(_post(authz_client, sevadar, past_limit))["back_dated"] is True
 
     # Melbourne's 10 Nov runs from 13:00 UTC on 9 Nov to 13:00 UTC on 10 Nov.
     early = datetime(2026, 11, 9, 13, 30, tzinfo=UTC)
@@ -547,10 +546,8 @@ def test_zero_settings_queue_everything(authz_client, session: Session):
 
     now_detail = _review_detail(_post(authz_client, sevadar, {}))
     assert (now_detail["back_dated"], now_detail["over_daily_cap"]) == (False, True)
-    assert "every manual record needs approval" in now_detail["message"]
     past_detail = _review_detail(_post(authz_client, sevadar, _past_session(1)))
     assert (past_detail["back_dated"], past_detail["over_daily_cap"]) == (True, True)
-    assert (past_detail["max_days_back"], past_detail["max_entries_per_day"]) == (0, 0)
 
     authz_client.set_user(admin)
     saved = _post(authz_client, sevadar, {})

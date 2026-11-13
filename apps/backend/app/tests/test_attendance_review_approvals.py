@@ -330,6 +330,9 @@ def test_child_centre_entries_visible_to_parent_approver(authz_client, session: 
 
     listed = authz_client.get(f"{BASE}?view=waiting").json()
     assert [item["id"] for item in listed["items"]] == [entry["id"]]
+    assert listed["items"][0]["limit_days"] == 10
+    assert listed["items"][0]["daily_cap"] == 10
+    assert listed["items"][0]["daily_count"] == 0
     assert _approve(authz_client, entry).status_code == 200
 
 
@@ -398,6 +401,8 @@ def test_mine_view_shows_only_callers_entries(authz_client, session: Session):
 
     assert body["total"] == 2
     assert [item["id"] for item in body["items"]] == [newer["id"], older["id"]]
+    for item in body["items"]:
+        assert (item["limit_days"], item["daily_count"], item["daily_cap"]) == (None, None, None)
 
 
 def test_list_pagination_limits(authz_client, session: Session):
@@ -468,12 +473,12 @@ def test_count_endpoint(authz_client, session: Session):
     assert authz_client.get(f"{BASE}/count").json() == {"waiting": 0}
 
 
-def test_settings_get_for_manual_or_approve(authz_client, session: Session):
+def test_settings_get_for_approve_not_manual(authz_client, session: Session):
     centre = _centre(session)
     authz_client.set_user(_recorder(session, centre.id))
-    assert authz_client.get(SETTINGS).json() == {"max_days_back": 10, "max_entries_per_day": 10}
+    assert authz_client.get(SETTINGS).status_code == 403
     authz_client.set_user(_approver(session, centre.id))
-    assert authz_client.get(SETTINGS).status_code == 200
+    assert authz_client.get(SETTINGS).json() == {"max_days_back": 10, "max_entries_per_day": 10}
     authz_client.set_user(_operator(session, centre.id, {"sevadar.read"}, "reader"))
     assert authz_client.get(SETTINGS).status_code == 403
 

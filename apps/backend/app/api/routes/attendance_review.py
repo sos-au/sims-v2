@@ -29,6 +29,7 @@ from app.models.attendance_review import (
     ReviewRoute,
 )
 from app.services import attendance_review as review
+from app.services.attendance_review import submitter_view
 from app.services.card_messages import refusal
 
 router = APIRouter(prefix="/attendance/review-entries", tags=["attendance"])
@@ -44,12 +45,13 @@ def _read(
     entry: AttendanceReviewEntry,
     duplicate: bool = False,
     names: dict[str, str | None] | None = None,
+    approver_view: bool = True,
 ) -> AttendanceReviewEntryRead:
     payload = AttendanceReviewEntryRead.model_validate(entry, from_attributes=True)
     payload.possible_duplicate = duplicate
     for field, value in (names or {}).items():
         setattr(payload, field, value)
-    return payload
+    return payload if approver_view else submitter_view(payload)
 
 
 @router.get(
@@ -90,7 +92,15 @@ def list_review_entries(
     flags = review.duplicate_flags(db, entries) if view == "waiting" else {}
     names = review.display_fields(db, entries)
     return AttendanceReviewPage(
-        items=[_read(entry, flags.get(entry.id, False), names.get(entry.id)) for entry in entries],
+        items=[
+            _read(
+                entry,
+                flags.get(entry.id, False),
+                names.get(entry.id),
+                approver_view=view == "waiting",
+            )
+            for entry in entries
+        ],
         total=total,
     )
 
@@ -178,7 +188,7 @@ def _settings_body(settings: review.ReviewSettings) -> AttendanceReviewSettingsB
 
 @settings_router.get(
     "",
-    dependencies=[Depends(require_permission(MANUAL, APPROVE, "role.manage"))],
+    dependencies=[Depends(require_permission(APPROVE, "role.manage"))],
 )
 def get_review_settings(db: SessionDep) -> AttendanceReviewSettingsBody:
     return _settings_body(review.review_settings(db))

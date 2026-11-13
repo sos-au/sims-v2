@@ -4340,9 +4340,9 @@ export interface components {
             /** Centre Name */
             centre_name?: string | null;
             /** Daily Cap */
-            daily_cap: number;
+            daily_cap?: number | null;
             /** Daily Count */
-            daily_count: number;
+            daily_count?: number | null;
             /** Days Back */
             days_back: number;
             /** Decided At */
@@ -4365,7 +4365,7 @@ export interface components {
             /** Id */
             id: string;
             /** Limit Days */
-            limit_days: number;
+            limit_days?: number | null;
             /** Over Daily Cap */
             over_daily_cap: boolean;
             /**

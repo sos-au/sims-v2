@@ -112,11 +112,11 @@ class AttendanceReviewEntryRead(SQLModel):
     scheduled_time: Optional[datetime] = None
     reason: Optional[str] = None
     days_back: int
-    limit_days: int
+    limit_days: Optional[int] = None
     back_dated: bool
     over_daily_cap: bool
-    daily_count: int
-    daily_cap: int
+    daily_count: Optional[int] = None
+    daily_cap: Optional[int] = None
     route: ReviewRoute
     status: ReviewStatus
     requested_by: str

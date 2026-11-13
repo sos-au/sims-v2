@@ -1440,12 +1440,26 @@
             "title": "Centre Name"
           },
           "daily_cap": {
-            "title": "Daily Cap",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cap"
           },
           "daily_count": {
-            "title": "Daily Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Count"
           },
           "days_back": {
             "title": "Days Back",
@@ -1530,8 +1544,15 @@
             "type": "string"
           },
           "limit_days": {
-            "title": "Limit Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Days"
           },
           "over_daily_cap": {
             "title": "Over Daily Cap",
@@ -1635,11 +1656,8 @@
           "event_time",
           "business_day",
           "days_back",
-          "limit_days",
           "back_dated",
           "over_daily_cap",
-          "daily_count",
-          "daily_cap",
           "route",
           "status",
           "requested_by",

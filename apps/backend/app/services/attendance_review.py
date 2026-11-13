@@ -22,7 +22,12 @@ from sqlmodel import Session, select
 
 from app.core.time import centre_timezone, utc_now
 from app.models.attendance import AttendanceSource, SevadarAttendance
-from app.models.attendance_review import AttendanceReviewEntry, ReviewRoute, ReviewStatus
+from app.models.attendance_review import (
+    AttendanceReviewEntry,
+    AttendanceReviewEntryRead,
+    ReviewRoute,
+    ReviewStatus,
+)
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
@@ -175,40 +180,25 @@ def assess_manual_entry(
     )
 
 
-def _back_dated_reason(max_days_back: int) -> str:
-    if max_days_back == 0:
-        return "this record is for a day before today"
-    unit = "day" if max_days_back == 1 else "days"
-    return f"this record is more than {max_days_back} {unit} old"
-
-
-def _over_cap_reason(max_entries_per_day: int) -> str:
-    if max_entries_per_day == 0:
-        return "every manual record needs approval"
-    unit = "record" if max_entries_per_day == 1 else "records"
-    return f"you have already added {max_entries_per_day} manual {unit} today"
+def submitter_view(payload: AttendanceReviewEntryRead) -> AttendanceReviewEntryRead:
+    """Drop the review limits: only approvers may see them."""
+    return payload.model_copy(update={"limit_days": None, "daily_count": None, "daily_cap": None})
 
 
 def review_required_detail(assessment: ReviewAssessment) -> dict[str, object]:
-    """409 detail for a manual entry that must go to an approver."""
-    limits = assessment.limits
-    reasons = []
-    if assessment.back_dated:
-        reasons.append(_back_dated_reason(limits.max_days_back))
-    if assessment.over_daily_cap:
-        reasons.append(_over_cap_reason(limits.max_entries_per_day))
+    """409 detail for a manual entry that must go to an approver.
+
+    The limits stay out of it: the person entering attendance must not see them.
+    """
     return {
         "code": REVIEW_REQUIRED_CODE,
         "message": refusal(
             "Record attendance",
-            " and ".join(reasons),
-            "Send it for approval with a reason for the approver.",
+            "this record needs an approver's review",
+            "Give a reason and send it for approval.",
         ),
         "back_dated": assessment.back_dated,
         "over_daily_cap": assessment.over_daily_cap,
-        "days_back": assessment.days_back,
-        "max_days_back": limits.max_days_back,
-        "max_entries_per_day": limits.max_entries_per_day,
     }
 
 
