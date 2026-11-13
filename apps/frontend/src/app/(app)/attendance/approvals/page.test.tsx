@@ -371,3 +371,49 @@ describe("approvals page: Sent by me tab", () => {
     expect(listResult).not.toHaveBeenCalledWith("waiting", 0);
   });
 });
+
+describe("approvals page: phone layout", () => {
+  const waitingLabels = [
+    "Select",
+    "Sevadar",
+    "Date and time",
+    "Why it needs approval",
+    "Submitted by",
+    "Decision",
+  ];
+
+  it("labels every Waiting cell so a stacked block reads on its own", () => {
+    render(<ApprovalsPage />);
+    expect(screen.getByRole("table")).toHaveClass("tbl-stack");
+    const row = screen.getByRole("row", { name: /Bina Kaur/ });
+    const labels = within(row)
+      .getAllByRole("cell")
+      .map((cell) => cell.getAttribute("data-label"));
+    expect(labels).toEqual(waitingLabels);
+    const decision = within(row).getAllByRole("cell")[5];
+    expect(
+      within(decision).getByRole("button", { name: /Approve/ }),
+    ).toBeTruthy();
+    expect(
+      within(decision).getByRole("button", { name: /Reject/ }),
+    ).toBeTruthy();
+  });
+
+  it("labels every Sent by me cell", async () => {
+    const user = userEvent.setup();
+    render(<ApprovalsPage />);
+    await user.click(screen.getByRole("tab", { name: "Sent by me" }));
+    expect(screen.getByRole("table")).toHaveClass("tbl-stack");
+    const row = screen.getByRole("row", { name: /Asha Singh/ });
+    const labels = within(row)
+      .getAllByRole("cell")
+      .map((cell) => cell.getAttribute("data-label"));
+    expect(labels).toEqual([
+      "Sevadar",
+      "Date and time",
+      "Your reason",
+      "Status",
+      "Decision",
+    ]);
+  });
+});

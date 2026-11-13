@@ -197,31 +197,33 @@ function Row({
   const name = nameOf(entry);
   return (
     <tr aria-label={name}>
-      <td>
-        <input
-          type="checkbox"
-          aria-label={`Select ${name}`}
-          checked={checked}
-          disabled={!checked && !canSelect}
-          onChange={onToggle}
-        />
+      <td data-label="Select">
+        <label className="tbl-stack-check">
+          <input
+            type="checkbox"
+            aria-label={`Select ${name}`}
+            checked={checked}
+            disabled={!checked && !canSelect}
+            onChange={onToggle}
+          />
+        </label>
       </td>
-      <td>
+      <td data-label="Sevadar">
         <SevadarCell entry={entry} />
       </td>
-      <td>
+      <td data-label="Date and time">
         <WhenCell entry={entry} />
       </td>
-      <td>
+      <td data-label="Why it needs approval">
         <WhyQueued entry={entry} />
       </td>
-      <td>
+      <td data-label="Submitted by">
         <div className="grid">
           <span>{entry.requested_by_name ?? "Unknown"}</span>
           <span className="faint">{entry.reason}</span>
         </div>
       </td>
-      <td>
+      <td data-label="Decision">
         {rejecting ? (
           <RejectForm
             pending={actions.pending}
@@ -313,7 +315,7 @@ export function WaitingPanel({ centreId }: { centreId: string | null }) {
         <EmptyNote>Nothing is waiting for approval.</EmptyNote>
       ) : (
         <div className="overflow-x-auto">
-          <table className="tbl tbl-static">
+          <table className="tbl tbl-static tbl-stack">
             <thead>
               <tr>
                 <th scope="col">
