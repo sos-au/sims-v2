@@ -7,6 +7,7 @@ const success = vi.fn();
 const grantMutate = vi.fn();
 const assignMutate = vi.fn();
 let assignments: unknown[] = [];
+let loading = false;
 let currentUser = {
   isNational: true,
   user: { national_permissions: ["role.assign"] },
@@ -24,7 +25,7 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 vi.mock("@/lib/roles-api", () => ({
   useUserRoles: () => ({
     data: assignments,
-    isLoading: false,
+    isLoading: loading,
     isError: false,
     error: null,
     refetch: vi.fn(),
@@ -89,6 +90,7 @@ const ALL_BOX = "All centres, including centres added later";
 
 beforeEach(() => {
   assignments = [];
+  loading = false;
   currentUser = {
     isNational: true,
     user: { national_permissions: ["role.assign"] },
@@ -373,5 +375,58 @@ describe("RoleAssignmentDialog edit mode", () => {
       centre_ids: ["c2", "c3"],
       reason: "Cover",
     });
+  });
+
+  it("disables the role select while access loads", () => {
+    loading = true;
+    renderDialog();
+    expect(screen.getByLabelText("Role")).toBeDisabled();
+  });
+
+  it("counts a scheduled grant as held", async () => {
+    assignments = [held({ valid_from: "2999-01-01T00:00:00" })];
+    renderDialog();
+    await pick("Viewer");
+    expect(screen.getByLabelText(ALL_BOX)).not.toBeChecked();
+    expect(screen.getByText("Has it now")).toBeInTheDocument();
+  });
+
+  it("resets to all ticked when leaving a held role for an unheld one", async () => {
+    assignments = [held({})];
+    const list = [
+      ...roles,
+      role({ id: "r4", name: "COORDINATOR", label: "Coordinator" }),
+    ];
+    renderDialog(allIds, list);
+    const user = await pick("Viewer");
+    expect(screen.getByRole("checkbox", { name: "Perth" })).not.toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Role"), "Coordinator");
+    expect(screen.getByLabelText(ALL_BOX)).toBeChecked();
+    expect(screen.queryByText("Has it now")).toBeNull();
+  });
+
+  it("names removal of an all-centres grant in the label", async () => {
+    assignments = [held({ all_centres: true, centre_id: null })];
+    renderDialog();
+    const user = await pick("Viewer");
+    await user.click(screen.getByLabelText(ALL_BOX));
+    expect(
+      screen.getByRole("button", { name: "Remove all-centres access" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
+    await user.click(screen.getByRole("checkbox", { name: "Perth" }));
+    grantMutate.mockImplementation(
+      (_b: unknown, o: { onSuccess: (r: unknown) => void }) =>
+        o.onSuccess({
+          granted: [{ id: "n1", centre_name: "Perth" }],
+          revoked: [{ id: "n2", all_centres: true }],
+          unchanged: [],
+        }),
+    );
+    await user.type(screen.getByLabelText("Reason for access change"), "Cover");
+    await user.click(
+      screen.getByRole("button", { name: "Remove all-centres access" }),
+    );
+    expect(success.mock.calls[0][0]).toContain("Removed: all-centres access.");
   });
 });

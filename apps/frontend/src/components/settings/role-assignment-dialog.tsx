@@ -224,12 +224,19 @@ export function RoleAssignmentDialog({
   }
 
   function chooseRole(id: string) {
+    const prefilledFromHeld = editMode && (heldAll || held.ids.length > 0);
     setRoleId(id);
     const next = assignableRoles.find((item) => item.id === id);
     if (!next || next.is_national || next.owner_centre_id) return;
     const current = heldCentres(assignments, id, now);
     const all = canGiveAll && current.all;
-    if (!all && current.ids.length === 0) return;
+    if (!all && current.ids.length === 0) {
+      if (prefilledFromHeld) {
+        setAllCentres(true);
+        setUnticked([]);
+      }
+      return;
+    }
     setAllCentres(all);
     setUnticked(
       all
@@ -380,7 +387,8 @@ export function RoleAssignmentDialog({
               <Label htmlFor="assignment-role">Role</Label>
               <select
                 id="assignment-role"
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
+                disabled={isLoading}
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50"
                 value={roleId}
                 onChange={(event) => chooseRole(event.target.value)}
                 required

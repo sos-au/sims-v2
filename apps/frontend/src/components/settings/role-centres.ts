@@ -83,6 +83,10 @@ export function editLabel(
 ): string {
   if (!diff.changed) return "No changes";
   const { add, remove } = diff;
+  if (heldAll && !allChosen) {
+    if (add.length === 0) return "Remove all-centres access";
+    return `Save: add ${plural(add.length)}, remove all-centres access`;
+  }
   if (add.length > 0 && remove.length > 0) {
     return `Save: add ${plural(add.length)}, remove ${plural(remove.length)}`;
   }
@@ -93,13 +97,13 @@ export function editLabel(
   return `Give role at ${plural(add.length || selectedCount)}`;
 }
 
-function nameList(items: UserRoleAssignment[]) {
+function nameList(items: UserRoleAssignment[], allText = "all centres") {
   return items
     .map((item) =>
       item.is_national
         ? "national access"
         : item.all_centres
-          ? "all centres"
+          ? allText
           : (item.centre_name ?? "a centre"),
     )
     .join(", ");
@@ -115,7 +119,7 @@ export function savedMessage(
     parts.push(`Added: ${nameList(result.granted)}.`);
   }
   if (result.revoked.length > 0) {
-    parts.push(`Removed: ${nameList(result.revoked)}.`);
+    parts.push(`Removed: ${nameList(result.revoked, "all-centres access")}.`);
   }
   if (parts.length === 0) return `${roleLabel} for ${userName}: no changes.`;
   return `${roleLabel} updated for ${userName}. ${parts.join(" ")}`;
