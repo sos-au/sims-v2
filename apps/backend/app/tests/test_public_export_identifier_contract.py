@@ -73,6 +73,7 @@ DOWNLOAD_ENDPOINTS = {
     "sevadar_profile_bulk",
     "sevadar_list",
     "sevadar_profile",
+    "tour_eoi",
     "waitlist",
 }
 
@@ -101,6 +102,7 @@ EXPECTED_DOWNLOAD_ROUTES = {
     "sevadar_profile_bulk": ("POST", f"{API}/sevadars/bulk/profile-export"),
     "sevadar_list": ("GET", f"{API}/sevadars/export"),
     "sevadar_profile": ("GET", f"{API}/sevadars/{{sevadar_id}}/profile/export"),
+    "tour_eoi": ("GET", f"{API}/tour-eoi/export"),
     "waitlist": ("GET", f"{API}/waitlist/export"),
 }
 
@@ -218,8 +220,10 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
         suburb="Carrum Downs",
         postcode="3201",
     )
+    # MEL centre must exist so the tour EOI export endpoint can resolve its EOI centre.
+    mel = Centre(name="Melbourne", code="MEL")
     user = User(username="public-export-matrix", email="matrix@sims.org.au")
-    session.add_all([centre, user])
+    session.add_all([centre, mel, user])
     session.flush()
     session.add(DatabaseCentre(centre_id=centre.id))
     _assign_national_admin(session, user)
@@ -519,6 +523,10 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
             lambda c: c.get(f"{API}/sevadars/{sid}/profile/export"),
             ("Matrix Certificate",),
             ("sevadar-SVD-MAT-000001.pdf",),
+        ),
+        "tour_eoi": ExportCase(
+            lambda c: c.get(f"{API}/tour-eoi/export"),
+            ("Name",),
         ),
         "waitlist": ExportCase(
             lambda c: c.get(f"{API}/waitlist/export", params=report_params),

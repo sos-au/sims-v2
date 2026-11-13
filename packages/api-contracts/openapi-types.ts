@@ -3449,6 +3449,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Tour Eoi Csv
+         * @description CSV export of the filtered Tour EOI sevadar list (all matching rows, up to
+         *     ``_EXPORT_LIMIT``). Accepts the same filters as ``/sevadars``.
+         */
+        get: operations["export_tour_eoi_csv_api_v1_tour_eoi_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/sevadars": {
         parameters: {
             query?: never;
@@ -17637,6 +17658,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourEoiCoverageResponse"];
+                };
+            };
+        };
+    };
+    export_tour_eoi_csv_api_v1_tour_eoi_export_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                eoi?: "all" | "submitted" | "not_submitted";
+                match_status?: ("MATCHED" | "CHECK_INITIALS" | "NOT_FOUND" | "AMBIGUOUS" | "INVALID_REFERENCE") | null;
+                availability?: ("yes" | "partial" | "no" | "unknown") | null;
+                seva_category?: ("Satsang" | "Property") | null;
+                seva_area?: string | null;
+                attendance_day?: "all" | "saturday" | "sunday";
+                attendance_min?: number | null;
+                attendance_max?: number | null;
+                last_tour?: string | null;
+                age_band?: ("under_18" | "18_50" | "over_50") | null;
+                gender?: ("M" | "F") | null;
+                answer?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tour EOI list CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
