@@ -82,6 +82,7 @@ from app.services.attendance_write import (
     lock_active_sevadar,
     open_session,
 )
+from app.services.auth import EffectiveAccess
 from app.services.card_messages import refusal
 from app.services.check_in_policy import assert_check_in_allowed
 from app.services.display_time import database_today, export_month
@@ -153,13 +154,28 @@ def _resolve_open_attendance(db: SessionDep, *, sevadar_id: str, requested_centr
     return row, ops_centre
 
 
-def _record(row) -> AttendanceRecord:
+_DETAIL_PERMISSIONS = frozenset({"attendance.edit", "attendance.approve"})
+_BRIDGE_AREA_NAME = "attendance register"
+
+
+def can_see_attendance_details(access: EffectiveAccess, centre_id: str) -> bool:
+    return bool(_DETAIL_PERMISSIONS & access.permissions_for(centre_id))
+
+
+def _visible_area(name: str | None, *, show_details: bool) -> str | None:
+    cleaned = (name or "").strip()
+    if not show_details or not cleaned or cleaned.lower() == _BRIDGE_AREA_NAME:
+        return None
+    return name
+
+
+def _record(row, *, show_details: bool) -> AttendanceRecord:
     event_time = _api_utc(row.event_time or row.start_time)
     event_end_time = _api_utc(row.event_end_time or row.end_time)
     return AttendanceRecord(
         id=row.id,
         sevadar_id=row.sevadar_id,
-        seva_area=row.area_name,
+        seva_area=_visible_area(row.area_name, show_details=show_details),
         scheduled_time=_api_utc(row.scheduled_time),
         start_time=event_time,
         end_time=event_end_time,
@@ -173,7 +189,7 @@ def _record(row) -> AttendanceRecord:
         recorded_at=_api_utc(row.recorded_at),
         card_reference=row.card_reference,
         import_batch_id=row.import_batch_id,
-        manual_reason=row.manual_reason,
+        manual_reason=row.manual_reason if show_details else None,
         back_dated=bool(row.back_dated),
     )
 
@@ -246,6 +262,7 @@ def list_attendance(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
+    show_details = can_see_attendance_details(access, centre)
 
     summary_duration = duration_minutes_expr("event_time", "event_end_time", db)
     today = datetime.now(centre_timezone(db, centre)).date()
@@ -320,7 +337,9 @@ def list_attendance(
         ),
         {"sid": sevadar_id, "lim": limit, "off": offset, **range_params},
     ).all()
-    return AttendanceListResponse(total=total, summary=summary, items=[_record(r) for r in rows])
+    return AttendanceListResponse(
+        total=total, summary=summary, items=[_record(r, show_details=show_details) for r in rows]
+    )
 
 
 def _attendance_values(body: AttendanceCreate, centre_tz: ZoneInfo) -> ManualAttendanceValues:
@@ -452,7 +471,9 @@ def record_attendance(
         )
     attendance_id = row.id
     db.commit()
-    return _attendance_record(db, attendance_id)
+    return _attendance_record(
+        db, attendance_id, show_details=can_see_attendance_details(access, centre)
+    )
 
 
 @router.post(
@@ -529,10 +550,14 @@ def record_qr_attendance(
         actor_id=current_user.id,
     )
     db.commit()
-    return _attendance_record(db, attendance_id)
+    return _attendance_record(
+        db, attendance_id, show_details=can_see_attendance_details(access, centre)
+    )
 
 
-def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
+def _attendance_record(
+    db: SessionDep, attendance_id: str, *, show_details: bool
+) -> AttendanceRecord:
     row = db.execute(
         text(
             f"""
@@ -549,7 +574,7 @@ def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
         ),
         {"id": attendance_id},
     ).first()
-    return _record(row)
+    return _record(row, show_details=show_details)
 
 
 @router.get(
@@ -644,7 +669,7 @@ def checkout_attendance(
         ),
         {"id": row.id},
     ).first()
-    return _record(out)
+    return _record(out, show_details=can_see_attendance_details(access, centre))
 
 
 def _require_reason(reason: str) -> str:
@@ -705,7 +730,9 @@ def void_attendance(
         reason=reason,
     )
     db.commit()
-    return _attendance_record(db, row.id)
+    return _attendance_record(
+        db, row.id, show_details=can_see_attendance_details(access, row.centre_id)
+    )
 
 
 @router.post(
@@ -788,7 +815,9 @@ def correct_attendance(
         reason=reason,
     )
     db.commit()
-    return _attendance_record(db, replacement.id)
+    return _attendance_record(
+        db, replacement.id, show_details=can_see_attendance_details(access, row.centre_id)
+    )
 
 
 # ---------------------------------------------------------------------------

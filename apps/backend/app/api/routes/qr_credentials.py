@@ -22,6 +22,7 @@ from app.api.routes.attendance import (
     _attendance_record,
     _event_values,
     _open_attendance_row,
+    can_see_attendance_details,
     get_sevadar_status,
     lock_active_sevadar,
     record_qr_attendance,
@@ -857,4 +858,6 @@ def check_out_qr(
         action="qr_credential.check_out",
     )
     db.commit()
-    return _attendance_record(db, row.id)
+    return _attendance_record(
+        db, row.id, show_details=can_see_attendance_details(access, row.centre_id)
+    )

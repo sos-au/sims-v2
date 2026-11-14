@@ -12,16 +12,19 @@ from app.core.time import centre_today
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
 from app.models.sangat import GenderEnum, Sangat
+from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.services.auth import EffectiveAccess
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
 
-def _attendance_access(centre_id: str) -> EffectiveAccess:
+def _attendance_access(
+    centre_id: str, permissions: frozenset[str] = frozenset({"attendance.read"})
+) -> EffectiveAccess:
     return EffectiveAccess(
         national_permissions=frozenset(),
-        centre_permissions={centre_id: frozenset({"attendance.read"})},
+        centre_permissions={centre_id: permissions},
         role_names=("CENTRE_ADMIN",),
         is_national=False,
     )
@@ -337,3 +340,82 @@ def test_dashboard_counts_a_late_night_check_in_in_the_local_month(
 
     assert [(m.month, m.sessions) for m in dashboard.by_month] == [("2026-10", 1)]
     assert dashboard.by_sevadar[0].months == {"2026-10": 1}
+
+
+def _row_with_area(session: Session, *, area_names: list[str], reason: str | None):
+    centre = Centre(name="Area Centre", code="ARC", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Area", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    event_type = EventType(code="ET-AREA", name="Area type")
+    session.add_all([sevadar, event_type])
+    session.flush()
+    for index, name in enumerate(area_names):
+        area = SevaArea(
+            parent_centre_id=centre.id,
+            event_type_id=event_type.id,
+            name=name,
+            code=f"AREA.{index}",
+            depth=0,
+        )
+        session.add(area)
+        session.flush()
+        start = datetime(2026, 7, 1 + index, 9)
+        session.add(
+            SevadarAttendance(
+                sevadar_id=sevadar.id,
+                centre_id=centre.id,
+                seva_area_id=area.id,
+                start_time=start,
+                event_time=start,
+                business_day=start.date(),
+                source=AttendanceSource.MANUAL,
+                manual_reason=reason,
+            )
+        )
+    session.commit()
+    return centre, sevadar
+
+
+def _list_items(session: Session, centre: Centre, sevadar: Sevadar, permissions: set[str]):
+    return list_attendance(
+        db=session,
+        current_user=None,
+        access=_attendance_access(centre.id, frozenset(permissions)),
+        sevadar_id=sevadar.id,
+        limit=50,
+        offset=0,
+        date_from=None,
+        date_to=None,
+    ).items
+
+
+def test_list_hides_area_and_comment_from_viewer(migrated_session: Session) -> None:
+    centre, sevadar = _row_with_area(migrated_session, area_names=["Kitchen"], reason="Late scan")
+    (item,) = _list_items(migrated_session, centre, sevadar, {"attendance.read"})
+    assert item.seva_area is None
+    assert item.manual_reason is None
+
+
+@pytest.mark.parametrize("permission", ["attendance.edit", "attendance.approve"])
+def test_list_shows_area_and_comment_to_editor_and_approver(
+    migrated_session: Session, permission: str
+) -> None:
+    centre, sevadar = _row_with_area(migrated_session, area_names=["Kitchen"], reason="Late scan")
+    (item,) = _list_items(migrated_session, centre, sevadar, {"attendance.read", permission})
+    assert item.seva_area == "Kitchen"
+    assert item.manual_reason == "Late scan"
+
+
+def test_list_never_sends_attendance_register_area(migrated_session: Session) -> None:
+    centre, sevadar = _row_with_area(
+        migrated_session, area_names=["Attendance Register", " attendance register "], reason=None
+    )
+    items = _list_items(migrated_session, centre, sevadar, {"attendance.read", "attendance.edit"})
+    assert len(items) == 2
+    assert all(item.seva_area is None for item in items)
