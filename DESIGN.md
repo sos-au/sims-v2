@@ -481,8 +481,9 @@ and an explicit message. Disabled fields reduce opacity and block interaction.
 ### Navigation
 
 The shell uses a dark 248px sidebar with 14px navigation labels, 11.5px section
-labels and version text, 19px icons and 9px item corners. Hover uses the sidebar accent. Active navigation uses a light
-indigo wash, deep indigo text, heavier weight and a 3px marker. The topbar is a
+labels and version text, 19px icons and 9px item corners. Hover uses the
+sidebar accent. Active navigation uses a light indigo wash, deep indigo text,
+heavier weight and a 3px marker. The topbar is a
 64px translucent surface with a 10px blur and bottom rule. On mobile the sidebar is
 an 82vw-or-less drawer with full labels and a dimmed backdrop.
 
