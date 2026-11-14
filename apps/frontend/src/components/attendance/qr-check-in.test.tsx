@@ -366,6 +366,64 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
+  it("shows the blocked active seva sentence once with no second instruction", async () => {
+    const sentence =
+      "Check-in not recorded. Akashdeep Singh has no active seva at this centre. Please see the admin office.";
+    resolveWith(
+      previewFor({
+        can_check_in: false,
+        gates: [
+          {
+            code: "ACTIVE_SEVA",
+            label: "Active seva",
+            status: "BLOCKED",
+            detail: sentence,
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(
+      screen.queryByText(/Please check with office/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Check in" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not say check-in was refused when the sevadar is already in", async () => {
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        can_check_in: false,
+        gates: [
+          {
+            code: "ACTIVE_SEVA",
+            label: "Active seva",
+            status: "BLOCKED",
+            detail:
+              "Check-in not recorded. Akashdeep Singh has no active seva at this centre. Please see the admin office.",
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(screen.queryByText(/Check-in not recorded/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Please check with office/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check out" })).toBeEnabled();
+  });
+
   it("shows the no active seva sentence in full and offers no retry", async () => {
     const user = userEvent.setup({ delay: null });
     const message =

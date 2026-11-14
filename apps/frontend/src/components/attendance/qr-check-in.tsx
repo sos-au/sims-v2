@@ -36,6 +36,8 @@ function formatRecordedAt(value: string | null | undefined) {
   return value ? (formatDisplayTime(value) ?? value) : "Unknown";
 }
 
+const ACTIVE_SEVA_GATE = "ACTIVE_SEVA";
+
 function GateRow({ gate }: { gate: CheckInGateRead }) {
   const blocked = gate.status === "BLOCKED" || gate.blocks_check_in;
   const passed = gate.status === "PASS";
@@ -430,12 +432,22 @@ function PreviewCard({
   pending: boolean;
   kioskMode?: boolean;
 }) {
-  const blockedGate = preview.gates.find(
+  const checkedIn = preview.attendance_status === "CHECKED_IN";
+  // Check-out is never blocked, so a sevadar who is already in never sees the
+  // no-active-seva refusal ("Check-in not recorded") on the check-out screen.
+  const gates = checkedIn
+    ? preview.gates.filter((gate) => gate.code !== ACTIVE_SEVA_GATE)
+    : preview.gates;
+  const blockedGate = gates.find(
     (gate) => gate.status === "BLOCKED" || gate.blocks_check_in,
+  );
+  const sentenceInHeader = blockedGate?.code === ACTIVE_SEVA_GATE;
+  const listedGates = gates.filter(
+    (gate) =>
+      gate.status !== "INFO" && !(sentenceInHeader && gate === blockedGate),
   );
   const hardBlocked = preview.person_status === "Blocked";
   const inactive = preview.person_status !== "Active";
-  const checkedIn = preview.attendance_status === "CHECKED_IN";
   const gateRefusesCheckIn = Boolean(blockedGate) && !checkedIn;
   const refused = hardBlocked || inactive || gateRefusesCheckIn;
   const heading = hardBlocked
@@ -495,8 +507,12 @@ function PreviewCard({
             <strong>{blockedGate.label}</strong>
             <br />
             {blockedGate.detail}
-            <br />
-            Please check with office
+            {!sentenceInHeader && (
+              <>
+                <br />
+                Please check with office
+              </>
+            )}
           </p>
         ) : null}
         {!refused && checkedIn && (
@@ -520,13 +536,11 @@ function PreviewCard({
       >
         <PersonDetails preview={preview} />
 
-        {preview.gates.some((gate) => gate.status !== "INFO") && (
+        {listedGates.length > 0 && (
           <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
-            {preview.gates
-              .filter((gate) => gate.status !== "INFO")
-              .map((gate) => (
-                <GateRow key={gate.code} gate={gate} />
-              ))}
+            {listedGates.map((gate) => (
+              <GateRow key={gate.code} gate={gate} />
+            ))}
           </ul>
         )}
 
