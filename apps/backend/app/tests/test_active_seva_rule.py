@@ -151,11 +151,16 @@ def test_has_active_seva_uses_event_window_and_any_area(session: Session) -> Non
     [
         {"event_active": False},
         {"status": SevaStatus.INACTIVE},
-        {"start": _today() + timedelta(days=1)},
-        {"end": _today() - timedelta(days=1)},
+        {"start_offset": 1},
+        {"end_offset": -1},
     ],
 )
 def test_has_active_seva_rejects_inactive_or_out_of_window(session: Session, kwargs) -> None:
+    kwargs = dict(kwargs)
+    if "start_offset" in kwargs:
+        kwargs["start"] = _today() + timedelta(days=kwargs.pop("start_offset"))
+    if "end_offset" in kwargs:
+        kwargs["end"] = _today() + timedelta(days=kwargs.pop("end_offset"))
     centre, sevadar = _world(session)
     _seva(session, centre, sevadar, **kwargs)
     assert has_active_seva(session, sevadar_id=sevadar.id, on_day=_today()) is False
