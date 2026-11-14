@@ -13,8 +13,8 @@ function entry(id: string, name: string, rowVersion: number) {
     card_id: "C-1",
     centre_name: "Centre",
     business_day: "2026-11-01",
-    start_time: "09:00:00",
-    end_time: "11:00:00",
+    start_time: "2026-11-01T09:00:00",
+    end_time: rowVersion === 5 ? "2026-11-02T01:00:00" : "2026-11-01T11:00:00",
     days_back: 13,
     back_dated: true,
     over_daily_cap: false,
@@ -177,5 +177,20 @@ describe("Waiting decisions", () => {
     expect(
       within(row).getByRole("button", { name: "Approve Asha Rao" }),
     ).toBeVisible();
+  });
+});
+
+describe("Waiting entry times", () => {
+  it("shows plain check-in text with no bracketed date", () => {
+    render(<WaitingPanel centreId={null} />);
+    expect(
+      screen.getByText(/Check-in \d\d:\d\d [ap]m · Check-out \d\d:\d\d [ap]m/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Check-in \d\d:\d\d [ap]m · Not checked out/),
+    ).toBeVisible();
+    for (const el of screen.getAllByText(/Check-in/)) {
+      expect(el.textContent).not.toContain("(");
+    }
   });
 });

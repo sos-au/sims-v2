@@ -5,7 +5,8 @@ import { Badge, type BadgeKind } from "@/components/primitives";
 import { Button } from "@/components/ui/button";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
 import { REVIEW_PAGE_SIZE } from "@/lib/attendance-review-api";
-import { formatDisplayDate, formatTimeRange } from "@/lib/utils";
+import { attendanceSessionText } from "@/lib/attendance-labels";
+import { formatDisplayDate } from "@/lib/utils";
 
 type Entry = AttendanceReviewEntryRead;
 
@@ -44,7 +45,7 @@ export function WhenCell({ entry }: { entry: Entry }) {
     <div className="grid">
       <span>{formatDisplayDate(entry.business_day)}</span>
       <span className="faint">
-        {formatTimeRange(entry.start_time, entry.end_time)}
+        {attendanceSessionText(entry.start_time, entry.end_time, null)}
       </span>
       <span className="faint">
         {entry.days_back === 1 ? "1 day back" : `${entry.days_back} days back`}

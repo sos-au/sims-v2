@@ -59,12 +59,10 @@ import {
 import {
   ATTENDANCE_CORRECT_ACTION_LABEL,
   ATTENDANCE_VOID_ACTION_LABEL,
+  attendanceSessionText,
+  visibleSevaArea,
 } from "@/lib/attendance-labels";
-import {
-  formatDisplayDate,
-  formatTimeRange,
-  getTodayIsoDate,
-} from "@/lib/utils";
+import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
 import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
@@ -1645,6 +1643,8 @@ function AttendanceRow({
   const [endTime, setEndTime] = React.useState(endParts.time);
   const badge = ATT_BADGE[record.source];
   const dur = fmtDuration(record.duration_minutes);
+  const area = visibleSevaArea(record.seva_area);
+  const comment = record.manual_reason?.trim() || null;
   const busy = voidMutation.isPending || correctMutation.isPending;
   const fieldStyle: React.CSSProperties = {
     width: "100%",
@@ -1730,10 +1730,17 @@ function AttendanceRow({
             {formatDisplayDate(record.start_time) ?? "—"}
           </div>
           <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-            {formatTimeRange(record.start_time, record.end_time)}
-            {dur ? ` · ${dur}` : ""}
-            {record.seva_area ? ` · ${record.seva_area}` : ""}
+            {attendanceSessionText(record.start_time, record.end_time, dur)}
+            {area ? ` · ${area}` : ""}
           </div>
+          {comment && (
+            <div
+              className="faint"
+              style={{ fontSize: 12, marginTop: 2, overflowWrap: "anywhere" }}
+            >
+              Comment: {comment}
+            </div>
+          )}
         </div>
         <div
           className="row sevadar-attendance-record-actions"

@@ -226,19 +226,6 @@ export function formatDisplayTime(
   return formatDateValue(value, "time", timeZone);
 }
 
-export function formatTimeRange(
-  start: DateValue,
-  end: DateValue,
-  timeZone?: string,
-): string {
-  const startTime = formatDisplayTime(start, timeZone) ?? "";
-  if (!end) return startTime;
-  const endTime = formatDisplayTime(end, timeZone) ?? "";
-  const endDate = formatDisplayDate(end, timeZone);
-  const sameDay = endDate === formatDisplayDate(start, timeZone);
-  return `${startTime} – ${endTime}${sameDay || !endDate ? "" : ` (${endDate})`}`;
-}
-
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
