@@ -89,10 +89,9 @@ export default function DocumentTypesPage() {
   }
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-list-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings</div>
           <h1 className="title">Document Types</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             What documents sevadars can upload, and which ones are required

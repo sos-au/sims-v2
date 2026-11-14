@@ -349,10 +349,9 @@ export default function CentresPage() {
       : null;
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-list-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Admin</div>
           <h1 className="title">Centres</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Centre identity, lifecycle and parent catalogue ownership

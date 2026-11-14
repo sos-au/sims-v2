@@ -220,10 +220,9 @@ function ActivityLogView() {
   }
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-list-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings</div>
           <h1 className="title">
             {isRecordScoped ? "Record History" : "Activity Log"}
           </h1>

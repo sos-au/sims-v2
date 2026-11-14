@@ -3791,8 +3791,13 @@ h2.sec,
 }
 /* With no kicker, the title and subtitle are the only rows: close the 28px grid gap between them. */
 .settings-hub-page .page-head,
-.settings-detail-page .page-head {
+.settings-detail-page .page-head,
+.settings-list-page .page-head {
   row-gap: 4px;
+}
+/* The base rule puts the action group in row 2, under a kicker; without one it belongs on the title row. */
+.settings-list-page .page-head > :not(:first-child) {
+  grid-row: 1;
 }
 @media (max-width: 860px) {
   /* 16px keeps body text off the screen edge; the base phone gutter is 14px. */
@@ -4887,17 +4892,17 @@ h2.sec,
 .qr-check-in-surface .qr-check-in-alert-body li + li {
   margin-top: 8px;
 }
-.qr-check-in-surface .qr-check-in-alert-instruction {
-  display: block;
-  margin-top: 12px;
-  font-weight: 700;
-}
 /* Only the blocked-sevadar alert is centred; refusal alerts stay start-aligned with their lists. */
 .qr-check-in-surface .qr-check-in-alert.is-centred {
   text-align: center;
 }
 .qr-check-in-surface .qr-check-in-alert.is-centred .qr-check-in-alert-band {
   justify-content: center;
+}
+.qr-check-in-surface .qr-check-in-alert-instruction {
+  display: block;
+  margin-top: 12px;
+  font-weight: 700;
 }
 @media (max-width: 860px) {
   .qr-check-in-surface .qr-check-in-alert-heading {
