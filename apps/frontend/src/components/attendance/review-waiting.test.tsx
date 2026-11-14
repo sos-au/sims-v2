@@ -54,6 +54,14 @@ afterEach(cleanup);
 
 const SHARE = "Show this comment to the person who sent it";
 
+describe("Waiting table", () => {
+  it("scrolls sideways inside a scroll cue", () => {
+    render(<WaitingPanel centreId={null} />);
+    const table = screen.getByRole("table");
+    expect(table.closest(".scroll-cue__viewport")).not.toBeNull();
+  });
+});
+
 describe("Waiting decisions", () => {
   it("opens the approve form with an optional comment and an unticked box", async () => {
     const user = userEvent.setup();

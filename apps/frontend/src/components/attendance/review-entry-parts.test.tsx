@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
 import { setDisplayTimeZone } from "@/lib/utils";
-import { WhenCell } from "./review-entry-parts";
+import { SevadarCell, WhenCell } from "./review-entry-parts";
 
 function entry(end: string | null) {
   return {
@@ -18,6 +18,36 @@ beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
 afterEach(() => {
   cleanup();
   setDisplayTimeZone(null);
+});
+
+describe("SevadarCell", () => {
+  const sevadar = (cardId: string | null, centre: string | null) =>
+    ({
+      sevadar_name: "Test Person",
+      card_id: cardId,
+      centre_name: centre,
+    }) as AttendanceReviewEntryRead;
+
+  it("keeps the separator with the card ID, never alone on a line", () => {
+    render(<SevadarCell entry={sevadar("C-1", "Centre")} />);
+
+    const group = screen.getByText("C-1 ·");
+    expect(group).toHaveClass("whitespace-nowrap");
+    expect(group.parentElement).toHaveTextContent(/^C-1 · Centre$/);
+  });
+
+  it("keeps the separator with the placeholder when there is no card ID", () => {
+    render(<SevadarCell entry={sevadar(null, "Centre")} />);
+
+    expect(screen.getByText("No card ID ·")).toHaveClass("whitespace-nowrap");
+  });
+
+  it("shows no separator when there is no centre name", () => {
+    render(<SevadarCell entry={sevadar("C-1", null)} />);
+
+    expect(screen.getByText("C-1")).toHaveClass("whitespace-nowrap");
+    expect(screen.queryByText(/·/)).toBeNull();
+  });
 });
 
 describe("WhenCell", () => {

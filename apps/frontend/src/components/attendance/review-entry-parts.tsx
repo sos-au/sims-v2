@@ -33,9 +33,13 @@ export function SevadarCell({ entry }: { entry: Entry }) {
   return (
     <div className="grid">
       <strong>{entry.sevadar_name ?? "Unnamed sevadar"}</strong>
+      {/* A phone column is narrow: keep the separator with the card ID so it never sits alone on a line. */}
       <span className="faint">
-        {entry.card_id ?? "No card ID"}
-        {entry.centre_name ? ` · ${entry.centre_name}` : ""}
+        <span className="whitespace-nowrap">
+          {entry.card_id ?? "No card ID"}
+          {entry.centre_name ? " ·" : ""}
+        </span>
+        {entry.centre_name ? ` ${entry.centre_name}` : ""}
       </span>
     </div>
   );

@@ -764,6 +764,11 @@ h2.sec,
 .tbl.tbl-static tbody tr {
   cursor: default;
 }
+/* The last column ends at the scroll box edge; the card padding keeps its
+   content off that edge. */
+.tbl.tbl-static :is(th, td):last-child {
+  padding-right: 16px;
+}
 
 .events-form-grid {
   display: grid;
@@ -5336,6 +5341,8 @@ h2.sec,
    (ScrollCue). */
 .scroll-cue {
   position: relative;
+  /* A grid or flex parent would otherwise grow to the table width. */
+  min-width: 0;
 }
 .scroll-cue__viewport {
   overflow-x: auto;
@@ -5437,6 +5444,8 @@ h2.sec,
 .waiting-tbl .waiting-decision {
   position: sticky;
   right: 0;
+  /* Above the ScrollCue edge shade, so the pinned column is never dimmed. */
+  z-index: 4;
   border-left: 1px solid var(--line);
 }
 .waiting-tbl thead .waiting-decision {

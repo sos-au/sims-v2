@@ -2,6 +2,7 @@
 
 /** Entries the signed-in person sent for approval. Read-only. */
 import * as React from "react";
+import { ScrollCue } from "@/components/scroll-cue";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
 import { useReviewEntries } from "@/lib/attendance-review-api";
 import {
@@ -31,7 +32,7 @@ function DecisionCell({ entry }: { entry: AttendanceReviewEntryRead }) {
 
 function MineTable({ entries }: { entries: AttendanceReviewEntryRead[] }) {
   return (
-    <div className="overflow-x-auto">
+    <ScrollCue>
       <table className="tbl tbl-static">
         <thead>
           <tr>
@@ -65,7 +66,7 @@ function MineTable({ entries }: { entries: AttendanceReviewEntryRead[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollCue>
   );
 }
 
