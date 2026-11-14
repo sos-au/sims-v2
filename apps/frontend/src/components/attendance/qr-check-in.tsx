@@ -18,7 +18,7 @@ import type {
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
 import { extractQrToken } from "@/lib/qr-checkin";
-import { normalizeApiError } from "@/lib/api-error";
+import { getApiErrorDetail, normalizeApiError } from "@/lib/api-error";
 import { formatDisplayTime } from "@/lib/utils";
 
 function apiDetail(error: unknown, fallback: string): string {
@@ -96,21 +96,34 @@ type Outcome =
       message: string;
       retryable: boolean;
       notFound?: boolean;
+      refused?: boolean;
       fromServer: boolean;
     };
 
-// 404 and 410 are final answers: the server's sentence is shown as sent.
+// 404 and 410 are final answers: the server's sentence is shown as sent. So is
+// a refusal for no active seva: trying the same scan again cannot change it.
+function isNoActiveSeva(error: unknown): boolean {
+  const detail = getApiErrorDetail(error);
+  return (
+    typeof detail === "object" &&
+    detail !== null &&
+    (detail as { code?: unknown }).code === "NO_ACTIVE_SEVA"
+  );
+}
+
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
   const status = apiStatus(error);
   const notFound = status === 404 || status === 410;
+  const refused = isNoActiveSeva(error);
   const message = notFound
     ? serverMessage(error, fallback)
     : apiDetail(error, fallback);
   return {
     kind: "error",
     message,
-    retryable: !notFound,
+    retryable: !notFound && !refused,
     notFound,
+    refused,
     fromServer: message !== fallback,
   };
 }
@@ -611,7 +624,7 @@ function OutcomeCard({
       ? "Attendance recorded"
       : outcome.kind === "cancelled"
         ? "Attendance not recorded"
-        : outcome.notFound
+        : outcome.notFound || outcome.refused
           ? "Attendance not recorded"
           : "Attendance Error";
   const message =

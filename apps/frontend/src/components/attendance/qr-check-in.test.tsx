@@ -366,6 +366,34 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
+  it("shows the no active seva sentence in full and offers no retry", async () => {
+    const user = userEvent.setup({ delay: null });
+    const message =
+      "Check-in not recorded. Asha Test has no active seva at this centre. Please see the admin office.";
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: { detail: { code: "NO_ACTIVE_SEVA", message } },
+        },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(screen.getByText(message)).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Attendance not recorded" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the server text for a 410 on the preview and offers no retry", async () => {
     const detail =
       "Check-in cannot be completed because this QR code was turned off. See the office.";

@@ -391,7 +391,12 @@ def _checked_attendance(
     assert_centre_access(access, centre)
     action = "Check in" if permission == "attendance.qr" else "Record attendance"
     _require_permission_at(access, permission, centre, action)
-    assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
+    assert_check_in_allowed(
+        db,
+        centre_id=centre,
+        sevadar_id=sevadar_id,
+        include_active_seva=permission == "attendance.qr",
+    )
     lock_active_sevadar(db, sevadar_id)
     return centre, _attendance_values(body, centre_timezone(db, centre))
 

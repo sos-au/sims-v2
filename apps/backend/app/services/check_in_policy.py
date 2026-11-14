@@ -172,8 +172,98 @@ def _pool_seva(db: Session, sevadar_id: str, centre_id: str, today: date) -> str
     return row.name if row else None
 
 
+ATTENDANCE_REGISTER_AREA = "attendance register"
+ACTIVE_SEVA_CODE = "ACTIVE_SEVA"
+
+
+def has_active_seva(db: Session, *, sevadar_id: str, on_day: date) -> bool:
+    """True when the sevadar holds a live seva on an active event covering ``on_day``.
+
+    Any centre's event and any area counts, except the attendance register area, which
+    records presence and is not a seva.
+    """
+    row = db.execute(
+        text(
+            "SELECT 1 FROM seva s "
+            "JOIN event e ON e.id = s.event_id "
+            "JOIN seva_area area ON area.id = s.seva_area_id "
+            "WHERE s.sevadar_id = :sid "
+            "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL AND e.is_active = 1 "
+            "AND (e.start_date IS NULL OR e.start_date <= :day) "
+            "AND (e.end_date IS NULL OR e.end_date >= :day) "
+            "AND LOWER(TRIM(area.name)) <> :register "
+            "LIMIT 1"
+        ),
+        {"sid": sevadar_id, "day": on_day, "register": ATTENDANCE_REGISTER_AREA},
+    ).first()
+    return row is not None
+
+
+def _no_active_seva_message(db: Session, sevadar_id: str) -> str:
+    row = db.execute(
+        text(
+            "SELECT m.first_name, m.last_name, m.preferred_name FROM sevadar s "
+            "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    full_name = " ".join(p for p in (row.first_name, row.last_name) if p).strip() if row else ""
+    name = full_name or ((row.preferred_name or "").strip() if row else "") or "Unnamed sevadar"
+    return (
+        f"Check-in not recorded. {name} has no active seva at this centre. "
+        "Please see the admin office."
+    )
+
+
+def _active_seva_gate(db: Session, sevadar_id: str, centre_id: str, today: date) -> CheckInGateRead:
+    del centre_id
+    if has_active_seva(db, sevadar_id=sevadar_id, on_day=today):
+        return CheckInGateRead(
+            code=ACTIVE_SEVA_CODE,
+            label="Active seva",
+            status=CheckInGateStatus.PASS,
+            detail="Has an active seva",
+        )
+    return CheckInGateRead(
+        code=ACTIVE_SEVA_CODE,
+        label="Active seva",
+        status=CheckInGateStatus.BLOCKED,
+        detail=_no_active_seva_message(db, sevadar_id),
+        blocks_check_in=True,
+    )
+
+
+def _active_seva_rule_is_on(db: Session, centre_id: str) -> bool:
+    today = centre_today(db, centre_id)
+    rows = db.execute(
+        text(
+            "SELECT is_active, effective_from, effective_to FROM check_in_rule "
+            "WHERE centre_id = :cid AND rule_type = :rule_type"
+        ),
+        {"cid": centre_id, "rule_type": CheckInRuleType.REQUIRED_ACTIVE_SEVA.value},
+    ).all()
+    return any(_rule_is_effective(row, today) for row in rows)
+
+
+def assert_active_seva_rule(db: Session, *, centre_id: str, sevadar_id: str, on_day: date) -> None:
+    """Refuse with 409 NO_ACTIVE_SEVA when the centre rule is on and the sevadar has none."""
+    if not _active_seva_rule_is_on(db, centre_id):
+        return
+    if has_active_seva(db, sevadar_id=sevadar_id, on_day=on_day):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "NO_ACTIVE_SEVA", "message": _no_active_seva_message(db, sevadar_id)},
+    )
+
+
 def evaluate_check_in_gates(
-    db: Session, *, centre_id: str, sevadar_id: str, today: date | None = None
+    db: Session,
+    *,
+    centre_id: str,
+    sevadar_id: str,
+    today: date | None = None,
+    include_active_seva: bool = True,
 ) -> tuple[list[CheckInGateRead], str | None]:
     """Return all configured gate results and any current Pool-seva label."""
     effective_today = today or centre_today(db, centre_id)
@@ -195,6 +285,8 @@ def evaluate_check_in_gates(
             gates.append(_certificate_gate(db, sevadar_id, row, effective_today))
         elif row.rule_type == CheckInRuleType.REQUIRED_TOUR_ASSIGNMENT:
             gates.append(_tour_gate(db, sevadar_id, centre_id, effective_today))
+        elif row.rule_type == CheckInRuleType.REQUIRED_ACTIVE_SEVA and include_active_seva:
+            gates.append(_active_seva_gate(db, sevadar_id, centre_id, effective_today))
     if not gates:
         gates.append(
             CheckInGateRead(
@@ -208,10 +300,20 @@ def evaluate_check_in_gates(
 
 
 def assert_check_in_allowed(
-    db: Session, *, centre_id: str, sevadar_id: str
+    db: Session, *, centre_id: str, sevadar_id: str, include_active_seva: bool = True
 ) -> list[CheckInGateRead]:
-    gates, _ = evaluate_check_in_gates(db, centre_id=centre_id, sevadar_id=sevadar_id)
+    """Raise when a gate blocks. Manual entries pass ``include_active_seva=False``
+    and check the day they record through ``assert_active_seva_rule`` instead."""
+    gates, _ = evaluate_check_in_gates(
+        db, centre_id=centre_id, sevadar_id=sevadar_id, include_active_seva=include_active_seva
+    )
     blocked = [gate for gate in gates if gate.blocks_check_in]
+    for gate in blocked:
+        if gate.code == ACTIVE_SEVA_CODE:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "NO_ACTIVE_SEVA", "message": gate.detail},
+            )
     if blocked:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

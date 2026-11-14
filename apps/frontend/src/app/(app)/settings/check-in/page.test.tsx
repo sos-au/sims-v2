@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CheckInSettingsPage from "./page";
 
@@ -87,5 +88,59 @@ describe("CheckInSettingsPage", () => {
     expect(help).toMatch(/only while a Master Tour is running at this centre/i);
     expect(help).toMatch(/both a start and an end date/i);
     expect(help).toMatch(/lets check-ins through/i);
+  });
+});
+
+describe("CheckInSettingsPage active seva rule", () => {
+  it("shows the rule off until an admin turns it on", () => {
+    render(<CheckInSettingsPage />);
+
+    const box = screen.getByRole("checkbox", {
+      name: /Active seva needed to record attendance/,
+    });
+    expect(box).not.toBeChecked();
+  });
+
+  it("turns the rule on without a certificate or dates", async () => {
+    render(<CheckInSettingsPage />);
+
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Active seva needed to record attendance/,
+      }),
+    );
+
+    expect(mutate).toHaveBeenCalledWith(
+      {
+        centre_id: "centre-mel",
+        rule_type: "REQUIRED_ACTIVE_SEVA",
+        is_active: true,
+        certificate_type_id: null,
+        effective_from: null,
+        effective_to: null,
+      },
+      expect.any(Object),
+    );
+  });
+
+  it("shows the rule on when it is switched on", () => {
+    useCheckInRules.mockReturnValue({
+      data: [
+        {
+          id: "r1",
+          centre_id: "centre-mel",
+          rule_type: "REQUIRED_ACTIVE_SEVA",
+          is_active: true,
+        },
+      ],
+      isLoading: false,
+    });
+    render(<CheckInSettingsPage />);
+
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Active seva needed to record attendance/,
+      }),
+    ).toBeChecked();
   });
 });
