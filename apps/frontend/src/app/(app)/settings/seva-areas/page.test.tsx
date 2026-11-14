@@ -152,6 +152,12 @@ describe("groupCategoriesByEventType", () => {
 });
 
 describe("SevaAreasPage", () => {
+  it("has no kicker above the title", () => {
+    renderPage();
+    const title = screen.getByRole("heading", { level: 1, name: "Seva Areas" });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("renders names without internal taxonomy references", () => {
     renderPage();
     expect(screen.queryByText("regular_seva")).not.toBeInTheDocument();

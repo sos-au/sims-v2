@@ -480,9 +480,10 @@ and an explicit message. Disabled fields reduce opacity and block interaction.
 
 ### Navigation
 
-The shell uses a dark 248px sidebar with 14px navigation labels, 19px icons and
-9px item corners. Hover uses the sidebar accent. Active navigation uses a light
-indigo wash, deep indigo text, heavier weight and a 3px marker. The topbar is a
+The shell uses a dark 248px sidebar with 14px navigation labels, 11.5px section
+labels and version text, 19px icons and 9px item corners. Hover uses the
+sidebar accent. Active navigation uses a light indigo wash, deep indigo text,
+heavier weight and a 3px marker. The topbar is a
 64px translucent surface with a 10px blur and bottom rule. On mobile the sidebar is
 an 82vw-or-less drawer with full labels and a dimmed backdrop.
 
@@ -504,7 +505,8 @@ card and a `.scroll-cue__viewport` that scrolls. A soft 28px inset shade in
 `oklch(0.3 0.02 262 / 0.42)` fades in on each edge that has more columns past it,
 over the header and the rows alike, and fades out at the ends. No shade shows when
 the table fits. Use it for every wide register instead of an unmarked
-`overflow-x: auto`.
+`overflow-x: auto`. A column pinned with `position: sticky` (the Waiting approvals
+Decision column) takes `z-index: 4`, above the shade, so the shade never dims it.
 
 ### ID Card Face
 
@@ -538,9 +540,11 @@ action follows the final field, and export controls remain reachable on mobile.
 - **Do** use the UI primitives for new work and preserve their focus and disabled
   behaviour.
 - **Do** use tabular numerals wherever values are compared.
-- **Do** fix known contrast failures before using muted tokens for readable text:
-  `ink-mute` is 3.60:1 on paper, `ink-faint` is 2.26:1, and sidebar labels are
-  3.75:1. Use `ink-soft` for body-level text and darken tokens before reuse.
+- **Do** check muted tokens before reuse, and use `ink-soft` for body-level text.
+  Measured on surface, paper and field paper: `ink-mute` is 5.88:1, 5.56:1 and
+  5.41:1; `ink-faint` is 5.43:1, 5.14:1 and 4.99:1. On the sidebar ground the section
+  labels are 8.26:1, the version text 7.71:1 and the build suffix 5.33:1. All pass
+  4.5:1.
 - **Do** provide labels or icons alongside every status colour.
 - **Do** honour `prefers-reduced-motion` for shell, drawer and fade transitions.
 - **Do** keep primary actions visible in the first common desktop viewport.

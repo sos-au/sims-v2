@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -79,6 +85,22 @@ function resolveWith(preview: QrCheckInPreviewResponse) {
 
 async function waitForPreviewResolution() {
   await waitFor(() => expect(previewMutate).toHaveBeenCalledOnce());
+}
+
+// The alert sets its instruction in bold, so match the paragraph's whole text.
+function paragraphsWithText(text: string) {
+  return screen.queryAllByText(
+    (_content, element) =>
+      element?.tagName === "P" && element.textContent === text,
+  );
+}
+
+// The alert reads out its own content, so it carries no separate name.
+function alertWithHeading(name: string) {
+  const alert = screen.getByRole("alert");
+  expect(within(alert).getByRole("heading", { name })).toBeVisible();
+  expect(alert).not.toHaveAttribute("aria-labelledby");
+  return alert;
 }
 
 beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
@@ -366,6 +388,216 @@ describe("QrCheckIn", () => {
     expect(screen.getByRole("link", { name: "Back to SIMS" })).toBeVisible();
   });
 
+  it("shows the blocked active seva sentence once with no second instruction", async () => {
+    const sentence =
+      "Check-in not recorded. Akashdeep Singh has no active seva at this centre. Please see the admin office.";
+    resolveWith(
+      previewFor({
+        can_check_in: false,
+        gates: [
+          {
+            code: "ACTIVE_SEVA",
+            label: "Active seva",
+            status: "BLOCKED",
+            detail: sentence,
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    const alert = alertWithHeading("Attendance not recorded");
+    const paragraphs = paragraphsWithText(sentence);
+    expect(paragraphs).toHaveLength(1);
+    expect(alert).toContainElement(paragraphs[0]);
+    expect(screen.getAllByText(/Please see the admin office/)).toHaveLength(1);
+    expect(
+      screen.queryByText(/Please check with office/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Check in" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists every blocking rule once in one alert with one instruction", async () => {
+    resolveWith(
+      previewFor({
+        can_check_in: false,
+        gates: [
+          {
+            code: "ACTIVE_SEVA",
+            label: "Active seva",
+            status: "BLOCKED",
+            detail:
+              "Check-in not recorded. Akashdeep Singh has no active seva at this centre. Please see the admin office.",
+            blocks_check_in: true,
+          },
+          {
+            code: "CERTIFICATE:white-card",
+            label: "White Card",
+            status: "BLOCKED",
+            detail:
+              "Required certificate is missing. Please see the admin office.",
+            blocks_check_in: true,
+          },
+          {
+            code: "TOUR_ASSIGNMENT",
+            label: "Tour assignment",
+            status: "BLOCKED",
+            detail: "No active Tour assignment for Spring Tour",
+            blocks_check_in: true,
+          },
+          {
+            code: "CERTIFICATE:first-aid",
+            label: "First Aid",
+            status: "PASS",
+            detail: "Valid certificate recorded",
+            blocks_check_in: false,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    const alert = alertWithHeading("Attendance not recorded");
+    for (const reason of [
+      "Check-in not recorded. Akashdeep Singh has no active seva at this centre.",
+      "White Card: Required certificate is missing.",
+      "Tour assignment: No active Tour assignment for Spring Tour.",
+    ]) {
+      expect(screen.getAllByText(reason)).toHaveLength(1);
+      expect(alert).toContainElement(screen.getByText(reason));
+    }
+    expect(screen.getAllByText(/Please see the admin office/)).toHaveLength(1);
+    expect(screen.queryByText(/check with office/)).not.toBeInTheDocument();
+    expect(screen.getByText("Valid certificate recorded")).toBeVisible();
+  });
+
+  it("shows an inactive sevadar's refusal in the alert with one instruction", async () => {
+    resolveWith(
+      previewFor({
+        person_status: "Inactive",
+        can_check_in: false,
+        gates: [
+          {
+            code: "ACTIVE_SEVA",
+            label: "Active seva",
+            status: "BLOCKED",
+            detail:
+              "Check-in not recorded. Akashdeep Singh has no active seva at this centre. Please see the admin office.",
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    const alert = alertWithHeading("Attendance not recorded");
+    expect(alert).toHaveTextContent("Sevadar not Active!");
+    expect(alert).toHaveTextContent(
+      "Check-in not recorded. Akashdeep Singh has no active seva at this centre.",
+    );
+    expect(screen.getAllByText(/Please see the admin office/)).toHaveLength(1);
+    expect(screen.queryByText(/check with office/)).not.toBeInTheDocument();
+  });
+
+  it("centres the entry-not-allowed alert only", async () => {
+    resolveWith(previewFor({ person_status: "Blocked" }));
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(alertWithHeading("ENTRY NOT ALLOWED")).toHaveClass("is-centred");
+  });
+
+  it("keeps the attendance-not-recorded alert start-aligned", async () => {
+    resolveWith(previewFor({ person_status: "Inactive", can_check_in: false }));
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(alertWithHeading("Attendance not recorded")).not.toHaveClass(
+      "is-centred",
+    );
+  });
+
+  it("keeps the alert away from allowed check-ins", async () => {
+    resolveWith(previewFor());
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check in" })).toBeEnabled();
+  });
+
+  it("does not say check-in was refused when the sevadar is already in", async () => {
+    resolveWith(
+      previewFor({
+        attendance_status: "CHECKED_IN",
+        can_check_in: false,
+        gates: [
+          {
+            code: "ACTIVE_SEVA",
+            label: "Active seva",
+            status: "BLOCKED",
+            detail:
+              "Check-in not recorded. Akashdeep Singh has no active seva at this centre. Please see the admin office.",
+            blocks_check_in: true,
+          },
+        ],
+      }),
+    );
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(screen.queryByText(/Check-in not recorded/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Please check with office/),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check out" })).toBeEnabled();
+  });
+
+  it("shows the no active seva sentence in full and offers no retry", async () => {
+    const user = userEvent.setup({ delay: null });
+    const message =
+      "Check-in not recorded. Asha Test has no active seva at this centre. Please see the admin office.";
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError({
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: { detail: { code: "NO_ACTIVE_SEVA", message } },
+        },
+      });
+    });
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    const paragraphs = paragraphsWithText(message);
+    expect(paragraphs).toHaveLength(1);
+    expect(paragraphs[0]).toBeVisible();
+    expect(alertWithHeading("Attendance not recorded")).toContainElement(
+      paragraphs[0],
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the server text for a 410 on the preview and offers no retry", async () => {
     const detail =
       "Check-in cannot be completed because this QR code was turned off. See the office.";
@@ -455,6 +687,9 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "ENTRY NOT ALLOWED" }),
     ).toBeVisible();
+    const alert = alertWithHeading("ENTRY NOT ALLOWED");
+    expect(alert).toHaveTextContent("DO NOT ENTER");
+    expect(alert).toHaveTextContent("Please Turn Back");
     expect(
       screen.queryByRole("button", { name: "Check in" }),
     ).not.toBeInTheDocument();

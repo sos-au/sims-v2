@@ -20,6 +20,14 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 
 afterEach(cleanup);
 
+describe("settings hub heading", () => {
+  it("has no kicker above the title", () => {
+    render(<SettingsPage />);
+    const title = screen.getByRole("heading", { level: 1, name: "Settings" });
+    expect(title.previousElementSibling).toBeNull();
+  });
+});
+
 describe("settings hub: Attendance approvals card", () => {
   it("shows for national role.manage", () => {
     user = { isNational: true, perms: ["role.manage"] };

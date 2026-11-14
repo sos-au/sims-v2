@@ -73,6 +73,15 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("ActivityLogPage", () => {
+  it("has no kicker above the title", () => {
+    render(<ActivityLogPage />);
+    const title = screen.getByRole("heading", {
+      level: 1,
+      name: "Activity Log",
+    });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("shows plain words and no raw codes in the table", () => {
     const { container } = render(<ActivityLogPage />);
     const row = screen.getAllByRole("row")[1];

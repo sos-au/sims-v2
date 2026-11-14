@@ -57,6 +57,14 @@ afterEach(cleanup);
 
 const ASK = "Ask an approver if you need the reason.";
 
+describe("Sent by me table", () => {
+  it("scrolls sideways inside a scroll cue", () => {
+    render(<MinePanel centreId={null} />);
+    const table = screen.getByRole("table");
+    expect(table.closest(".scroll-cue__viewport")).not.toBeNull();
+  });
+});
+
 describe("Sent by me decision column", () => {
   it("shows a shared comment under the approver's name", () => {
     render(<MinePanel centreId={null} />);

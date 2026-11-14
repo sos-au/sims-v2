@@ -13,6 +13,7 @@ from app.models.base import AuditBase
 class CheckInRuleType(str, Enum):
     REQUIRED_CERTIFICATE = "REQUIRED_CERTIFICATE"
     REQUIRED_TOUR_ASSIGNMENT = "REQUIRED_TOUR_ASSIGNMENT"
+    REQUIRED_ACTIVE_SEVA = "REQUIRED_ACTIVE_SEVA"
 
 
 class CheckInRule(AuditBase, table=True):
@@ -42,6 +43,8 @@ class CheckInRuleUpsert(SQLModel):
             raise ValueError("certificate_type_id is required for certificate rules")
         if self.rule_type == CheckInRuleType.REQUIRED_TOUR_ASSIGNMENT and self.certificate_type_id:
             raise ValueError("certificate_type_id is not valid for Tour assignment rules")
+        if self.rule_type == CheckInRuleType.REQUIRED_ACTIVE_SEVA and self.certificate_type_id:
+            raise ValueError("certificate_type_id is not valid for active seva rules")
         if self.effective_from and self.effective_to and self.effective_to < self.effective_from:
             raise ValueError("effective_to must not be before effective_from")
         return self

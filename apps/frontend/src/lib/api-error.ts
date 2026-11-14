@@ -135,6 +135,14 @@ function safeStringDetail(detail: unknown): string | null {
   return value;
 }
 
+function isNoActiveSeva(detail: unknown): boolean {
+  return (
+    typeof detail === "object" &&
+    detail !== null &&
+    (detail as { code?: unknown }).code === "NO_ACTIVE_SEVA"
+  );
+}
+
 function isNetworkFailure(error: unknown, status?: number): boolean {
   if (status != null) return false;
   const shape = errorShape(error);
@@ -186,6 +194,15 @@ export function normalizeApiError(
   }
 
   if (status === 409) {
+    // Nothing to refresh: the sentence already says what to do.
+    if (isNoActiveSeva(detail)) {
+      return {
+        title: context.title,
+        description: explicitDetail ?? context.description,
+        status,
+        retryable: false,
+      };
+    }
     return {
       title: context.title,
       description: explicitDetail ?? "Refresh the record and try again.",

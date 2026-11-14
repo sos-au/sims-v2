@@ -5195,7 +5195,7 @@ export interface components {
          * CheckInRuleType
          * @enum {string}
          */
-        CheckInRuleType: "REQUIRED_CERTIFICATE" | "REQUIRED_TOUR_ASSIGNMENT";
+        CheckInRuleType: "REQUIRED_CERTIFICATE" | "REQUIRED_TOUR_ASSIGNMENT" | "REQUIRED_ACTIVE_SEVA";
         /** CheckInRuleUpsert */
         CheckInRuleUpsert: {
             /** Centre Id */

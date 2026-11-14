@@ -1,11 +1,13 @@
 "use client";
 
 /** Small pieces shared by the Waiting and Sent by me lists. */
+import * as React from "react";
 import { Badge, type BadgeKind } from "@/components/primitives";
 import { Button } from "@/components/ui/button";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
 import { REVIEW_PAGE_SIZE } from "@/lib/attendance-review-api";
-import { formatDisplayDate, formatTimeRange } from "@/lib/utils";
+import { attendanceSessionParts } from "@/lib/attendance-labels";
+import { formatDisplayDate } from "@/lib/utils";
 
 type Entry = AttendanceReviewEntryRead;
 
@@ -31,9 +33,13 @@ export function SevadarCell({ entry }: { entry: Entry }) {
   return (
     <div className="grid">
       <strong>{entry.sevadar_name ?? "Unnamed sevadar"}</strong>
+      {/* A phone column is narrow: keep the separator with the card ID so it never sits alone on a line. */}
       <span className="faint">
-        {entry.card_id ?? "No card ID"}
-        {entry.centre_name ? ` · ${entry.centre_name}` : ""}
+        <span className="whitespace-nowrap">
+          {entry.card_id ?? "No card ID"}
+          {entry.centre_name ? " ·" : ""}
+        </span>
+        {entry.centre_name ? ` ${entry.centre_name}` : ""}
       </span>
     </div>
   );
@@ -43,8 +49,16 @@ export function WhenCell({ entry }: { entry: Entry }) {
   return (
     <div className="grid">
       <span>{formatDisplayDate(entry.business_day)}</span>
+      {/* The column is narrow on a phone: break between parts, never inside one. */}
       <span className="faint">
-        {formatTimeRange(entry.start_time, entry.end_time)}
+        {attendanceSessionParts(entry.start_time, entry.end_time, null).map(
+          (part, index) => (
+            <React.Fragment key={part}>
+              {index > 0 && " · "}
+              <span className="whitespace-nowrap">{part}</span>
+            </React.Fragment>
+          ),
+        )}
       </span>
       <span className="faint">
         {entry.days_back === 1 ? "1 day back" : `${entry.days_back} days back`}

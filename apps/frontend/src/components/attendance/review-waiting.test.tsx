@@ -13,8 +13,8 @@ function entry(id: string, name: string, rowVersion: number) {
     card_id: "C-1",
     centre_name: "Centre",
     business_day: "2026-11-01",
-    start_time: "09:00:00",
-    end_time: "11:00:00",
+    start_time: "2026-11-01T09:00:00",
+    end_time: rowVersion === 5 ? "2026-11-02T01:00:00" : "2026-11-01T11:00:00",
     days_back: 13,
     back_dated: true,
     over_daily_cap: false,
@@ -53,6 +53,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const SHARE = "Show this comment to the person who sent it";
+
+describe("Waiting table", () => {
+  it("scrolls sideways inside a scroll cue", () => {
+    render(<WaitingPanel centreId={null} />);
+    const table = screen.getByRole("table");
+    expect(table.closest(".scroll-cue__viewport")).not.toBeNull();
+  });
+});
 
 describe("Waiting decisions", () => {
   it("opens the approve form with an optional comment and an unticked box", async () => {
@@ -177,5 +185,28 @@ describe("Waiting decisions", () => {
     expect(
       within(row).getByRole("button", { name: "Approve Asha Rao" }),
     ).toBeVisible();
+  });
+});
+
+describe("Waiting entry times", () => {
+  it("shows plain check-in text with no bracketed date", () => {
+    render(<WaitingPanel centreId={null} />);
+    // Each part is its own no-wrap span, so match the cell's whole text.
+    const sessionLine = (pattern: RegExp) =>
+      screen.getByText(
+        (_content, element) =>
+          element?.tagName === "SPAN" &&
+          element.classList.contains("faint") &&
+          pattern.test(element.textContent ?? ""),
+      );
+    expect(
+      sessionLine(/^Check-in \d\d:\d\d [ap]m · Check-out \d\d:\d\d [ap]m$/),
+    ).toBeVisible();
+    expect(
+      sessionLine(/^Check-in \d\d:\d\d [ap]m · Not checked out$/),
+    ).toBeVisible();
+    for (const el of screen.getAllByText(/Check-in/)) {
+      expect(el.textContent).not.toContain("(");
+    }
   });
 });

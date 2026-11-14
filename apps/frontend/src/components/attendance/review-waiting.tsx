@@ -10,6 +10,7 @@ import { feedback } from "@/lib/feedback";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ScrollCue } from "@/components/scroll-cue";
 import type {
   AttendanceReviewBulkResult,
   AttendanceReviewEntryRead,
@@ -434,7 +435,7 @@ function WaitingTable({
 }) {
   const [form, setForm] = React.useState<OpenForm>(null);
   return (
-    <div className="overflow-x-auto">
+    <ScrollCue>
       <table className="tbl tbl-static waiting-tbl">
         <thead>
           <tr>
@@ -467,7 +468,7 @@ function WaitingTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollCue>
   );
 }
 

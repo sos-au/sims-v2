@@ -104,7 +104,7 @@ const CARDS: SettingsCard[] = [
     href: "/settings/check-in",
     icon: "id",
     title: "Check-in Policy",
-    desc: "Set certificate and Tour gates for attendance check-in.",
+    desc: "Set certificate, Tour and active seva rules for check-in.",
     perm: "check_in_policy.manage",
     centreScoped: true,
   },
@@ -130,10 +130,9 @@ export default function SettingsPage() {
   });
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-hub-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Admin</div>
           <h1 className="title">Settings</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Roles, activity and system configuration

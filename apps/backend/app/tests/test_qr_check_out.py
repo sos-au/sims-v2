@@ -488,3 +488,19 @@ def test_qr_check_out_replaced_code_returns_410(authz_client, session: Session):
     assert session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
     ).all()
+
+
+def test_qr_check_in_response_hides_details_from_qr_only_user(authz_client, session: Session):
+    centre = _make_centre(session, "QR-HIDE")
+    _sevadar, token = _issue(session, centre.id)
+    scanner = _make_user(session, "qr-only-scanner", centre.id, Role.QR_CHECKIN)
+    authz_client.set_user(scanner)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["seva_area"] is None
+    assert response.json()["manual_reason"] is None

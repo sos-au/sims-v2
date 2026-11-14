@@ -47,6 +47,12 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("SuburbsSettingsPage", () => {
+  it("has no kicker above the title", () => {
+    render(<SuburbsSettingsPage />);
+    const title = screen.getByRole("heading", { level: 1, name: "Suburbs" });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("renders the canonical catalogue and creates a state-scoped suburb", async () => {
     const user = userEvent.setup({ delay: null });
     render(<SuburbsSettingsPage />);

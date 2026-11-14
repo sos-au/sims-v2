@@ -95,6 +95,12 @@ afterEach(() => {
 });
 
 describe("CentresPage", () => {
+  it("has no kicker above the title", () => {
+    renderPage();
+    const title = screen.getByRole("heading", { level: 1, name: "Centres" });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("shows centre hierarchy and catalogue ownership", () => {
     renderPage();
 

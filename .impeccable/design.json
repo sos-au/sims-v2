@@ -1202,7 +1202,7 @@
       "Do make state, provenance and centre scope visible beside the record.",
       "Do use the UI primitives for new work and preserve their focus and disabled behaviour.",
       "Do use tabular numerals wherever values are compared.",
-      "Do fix known contrast failures before using muted tokens for readable text: `ink-mute` is 3.60:1 on paper, `ink-faint` is 2.26:1, and sidebar labels are 3.75:1. Use `ink-soft` for body-level text and darken tokens before reuse.",
+      "Do check muted tokens before reuse, and use `ink-soft` for body-level text. Measured on surface, paper and field paper: `ink-mute` is 5.88:1, 5.56:1 and 5.41:1; `ink-faint` is 5.43:1, 5.14:1 and 4.99:1. On the sidebar ground the section labels are 8.26:1, the version text 7.71:1 and the build suffix 5.33:1. All pass 4.5:1.",
       "Do provide labels or icons alongside every status colour.",
       "Do honour `prefers-reduced-motion` for shell, drawer and fade transitions.",
       "Do keep primary actions visible in the first common desktop viewport."

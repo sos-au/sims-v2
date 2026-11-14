@@ -172,7 +172,9 @@ def insert_manual_attendance(
     ``created_by`` entered the record; ``actor_id`` is the audit actor, which is
     the approver when a queued entry is approved.
     """
-    assert_check_in_allowed(db, centre_id=centre_id, sevadar_id=sevadar_id)
+    assert_check_in_allowed(
+        db, centre_id=centre_id, sevadar_id=sevadar_id, include_active_seva=False
+    )
     lock_active_sevadar(db, sevadar_id)
     if open_session(db, sevadar_id=sevadar_id, business_day=values.business_day) is not None:
         raise already_checked_in()

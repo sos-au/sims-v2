@@ -213,6 +213,8 @@ describe("approvals page: Waiting tab", () => {
     expect(results).toHaveTextContent("Sevadar is inactive.");
   });
 
+  // 50 clicks each re-render a 51-row table; under parallel coverage runs
+  // this nears the 5 s default.
   it("stops selecting at 50 entries", async () => {
     const many = Array.from({ length: 51 }, (_, i) =>
       entry({ id: `x${i}`, sevadar_name: `Person ${i}` }),
@@ -227,7 +229,7 @@ describe("approvals page: Waiting tab", () => {
     expect(
       screen.getByRole("button", { name: "Approve selected (50)" }),
     ).toBeEnabled();
-  });
+  }, 15_000);
 
   it("pages through the waiting list", async () => {
     listResult.mockImplementation((view: string, offset: number) =>

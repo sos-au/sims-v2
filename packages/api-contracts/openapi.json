@@ -4099,7 +4099,8 @@
       "CheckInRuleType": {
         "enum": [
           "REQUIRED_CERTIFICATE",
-          "REQUIRED_TOUR_ASSIGNMENT"
+          "REQUIRED_TOUR_ASSIGNMENT",
+          "REQUIRED_ACTIVE_SEVA"
         ],
         "title": "CheckInRuleType",
         "type": "string"
