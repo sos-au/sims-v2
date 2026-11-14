@@ -5,9 +5,11 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlmodel import Session
 
 from app.api.routes.attendance import attendance_dashboard, list_attendance
+from app.core.sql import duration_minutes_expr
 from app.core.time import centre_today
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
@@ -340,6 +342,64 @@ def test_dashboard_counts_a_late_night_check_in_in_the_local_month(
 
     assert [(m.month, m.sessions) for m in dashboard.by_month] == [("2026-10", 1)]
     assert dashboard.by_sevadar[0].months == {"2026-10": 1}
+
+
+def _sevadar_with_sessions(
+    session: Session, sessions: list[tuple[datetime, datetime]]
+) -> tuple[Centre, Sevadar]:
+    centre = Centre(name="Duration Centre", code="DUR", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Duration", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    session.add(sevadar)
+    session.flush()
+    for start, end in sessions:
+        session.add(
+            SevadarAttendance(
+                sevadar_id=sevadar.id,
+                centre_id=centre.id,
+                start_time=start,
+                event_time=start,
+                business_day=start.date(),
+                end_time=end,
+                event_end_time=end,
+                source=AttendanceSource.MANUAL,
+            )
+        )
+    session.commit()
+    return centre, sevadar
+
+
+OVERNIGHT_SESSION = (datetime(2026, 7, 20, 21, 45), datetime(2026, 7, 21, 1, 0))
+PART_MINUTE_SESSION = (datetime(2026, 7, 22, 8, 45, 30), datetime(2026, 7, 22, 12, 0))
+
+
+@pytest.mark.parametrize(
+    ("sessions", "minutes"),
+    [([OVERNIGHT_SESSION], 195), ([PART_MINUTE_SESSION], 194)],
+    ids=["exact-195", "part-minute-rounds-down"],
+)
+def test_duration_is_exact_whole_minutes(
+    migrated_session: Session, sessions: list[tuple[datetime, datetime]], minutes: int
+) -> None:
+    centre, sevadar = _sevadar_with_sessions(migrated_session, sessions)
+    (item,) = _list_items(migrated_session, centre, sevadar, {"attendance.read"})
+    assert item.duration_minutes == minutes
+
+
+def test_duration_total_adds_exact_minutes(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_sessions(migrated_session, [OVERNIGHT_SESSION, PART_MINUTE_SESSION])
+    duration = duration_minutes_expr("event_time", "event_end_time", migrated_session)
+    total = migrated_session.execute(
+        text(f"SELECT SUM({duration}) FROM sevadar_attendance WHERE sevadar_id = :sid"),
+        {"sid": sevadar.id},
+    ).scalar()
+    assert total == 389
 
 
 def _row_with_area(session: Session, *, area_names: list[str], reason: str | None):
