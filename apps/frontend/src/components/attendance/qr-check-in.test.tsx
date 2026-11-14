@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -87,6 +93,14 @@ function paragraphsWithText(text: string) {
     (_content, element) =>
       element?.tagName === "P" && element.textContent === text,
   );
+}
+
+// The alert reads out its own content, so it carries no separate name.
+function alertWithHeading(name: string) {
+  const alert = screen.getByRole("alert");
+  expect(within(alert).getByRole("heading", { name })).toBeVisible();
+  expect(alert).not.toHaveAttribute("aria-labelledby");
+  return alert;
 }
 
 beforeEach(() => setDisplayTimeZone("Australia/Melbourne"));
@@ -395,9 +409,7 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
     await waitForPreviewResolution();
 
-    const alert = screen.getByRole("alert", {
-      name: "Attendance not recorded",
-    });
+    const alert = alertWithHeading("Attendance not recorded");
     const paragraphs = paragraphsWithText(sentence);
     expect(paragraphs).toHaveLength(1);
     expect(alert).toContainElement(paragraphs[0]);
@@ -453,9 +465,7 @@ describe("QrCheckIn", () => {
     await waitForPreviewResolution();
 
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    const alert = screen.getByRole("alert", {
-      name: "Attendance not recorded",
-    });
+    const alert = alertWithHeading("Attendance not recorded");
     for (const reason of [
       "Check-in not recorded. Akashdeep Singh has no active seva at this centre.",
       "White Card: Required certificate is missing.",
@@ -490,9 +500,7 @@ describe("QrCheckIn", () => {
     render(<QrCheckIn initialToken="opaque-token" />);
     await waitForPreviewResolution();
 
-    const alert = screen.getByRole("alert", {
-      name: "Attendance not recorded",
-    });
+    const alert = alertWithHeading("Attendance not recorded");
     expect(alert).toHaveTextContent("Sevadar not Active!");
     expect(alert).toHaveTextContent(
       "Check-in not recorded. Akashdeep Singh has no active seva at this centre.",
@@ -562,9 +570,9 @@ describe("QrCheckIn", () => {
     const paragraphs = paragraphsWithText(message);
     expect(paragraphs).toHaveLength(1);
     expect(paragraphs[0]).toBeVisible();
-    expect(
-      screen.getByRole("alert", { name: "Attendance not recorded" }),
-    ).toContainElement(paragraphs[0]);
+    expect(alertWithHeading("Attendance not recorded")).toContainElement(
+      paragraphs[0],
+    );
     expect(
       screen.queryByRole("button", { name: "Retry" }),
     ).not.toBeInTheDocument();
@@ -659,7 +667,7 @@ describe("QrCheckIn", () => {
     expect(
       screen.getByRole("heading", { name: "ENTRY NOT ALLOWED" }),
     ).toBeVisible();
-    const alert = screen.getByRole("alert", { name: "ENTRY NOT ALLOWED" });
+    const alert = alertWithHeading("ENTRY NOT ALLOWED");
     expect(alert).toHaveTextContent("DO NOT ENTER");
     expect(alert).toHaveTextContent("Please Turn Back");
     expect(

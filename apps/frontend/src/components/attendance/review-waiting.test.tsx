@@ -183,11 +183,19 @@ describe("Waiting decisions", () => {
 describe("Waiting entry times", () => {
   it("shows plain check-in text with no bracketed date", () => {
     render(<WaitingPanel centreId={null} />);
+    // Each part is its own no-wrap span, so match the cell's whole text.
+    const sessionLine = (pattern: RegExp) =>
+      screen.getByText(
+        (_content, element) =>
+          element?.tagName === "SPAN" &&
+          element.classList.contains("faint") &&
+          pattern.test(element.textContent ?? ""),
+      );
     expect(
-      screen.getByText(/Check-in \d\d:\d\d [ap]m · Check-out \d\d:\d\d [ap]m/),
+      sessionLine(/^Check-in \d\d:\d\d [ap]m · Check-out \d\d:\d\d [ap]m$/),
     ).toBeVisible();
     expect(
-      screen.getByText(/Check-in \d\d:\d\d [ap]m · Not checked out/),
+      sessionLine(/^Check-in \d\d:\d\d [ap]m · Not checked out$/),
     ).toBeVisible();
     for (const el of screen.getAllByText(/Check-in/)) {
       expect(el.textContent).not.toContain("(");

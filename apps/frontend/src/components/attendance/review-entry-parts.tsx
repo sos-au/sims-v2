@@ -1,11 +1,12 @@
 "use client";
 
 /** Small pieces shared by the Waiting and Sent by me lists. */
+import * as React from "react";
 import { Badge, type BadgeKind } from "@/components/primitives";
 import { Button } from "@/components/ui/button";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
 import { REVIEW_PAGE_SIZE } from "@/lib/attendance-review-api";
-import { attendanceSessionText } from "@/lib/attendance-labels";
+import { attendanceSessionParts } from "@/lib/attendance-labels";
 import { formatDisplayDate } from "@/lib/utils";
 
 type Entry = AttendanceReviewEntryRead;
@@ -44,8 +45,16 @@ export function WhenCell({ entry }: { entry: Entry }) {
   return (
     <div className="grid">
       <span>{formatDisplayDate(entry.business_day)}</span>
+      {/* The column is narrow on a phone: break between parts, never inside one. */}
       <span className="faint">
-        {attendanceSessionText(entry.start_time, entry.end_time, null)}
+        {attendanceSessionParts(entry.start_time, entry.end_time, null).map(
+          (part, index) => (
+            <React.Fragment key={part}>
+              {index > 0 && " · "}
+              <span className="whitespace-nowrap">{part}</span>
+            </React.Fragment>
+          ),
+        )}
       </span>
       <span className="faint">
         {entry.days_back === 1 ? "1 day back" : `${entry.days_back} days back`}

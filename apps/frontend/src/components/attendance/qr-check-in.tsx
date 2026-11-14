@@ -87,9 +87,17 @@ function refusalFor(
   };
 }
 
+function serverRefusal(heading: string, message: string): Refusal {
+  return {
+    heading,
+    reasons: [withoutInstruction(message)],
+    instruction: OFFICE_INSTRUCTION,
+  };
+}
+
 // One box for every refusal, built to be read at a glance in daylight.
+// role="alert" reads the box's own text, so it takes no separate name.
 function RefusalAlert({ refusal }: { refusal: Refusal }) {
-  const headingId = React.useId();
   const instruction = (
     <strong className="qr-check-in-alert-instruction">
       {refusal.instruction}
@@ -97,16 +105,10 @@ function RefusalAlert({ refusal }: { refusal: Refusal }) {
   );
   return (
     <div className="qr-check-in-status" style={{ flexShrink: 0 }}>
-      <div
-        className="qr-check-in-alert"
-        role="alert"
-        aria-labelledby={headingId}
-      >
+      <div className="qr-check-in-alert" role="alert">
         <div className="qr-check-in-alert-band">
           <XCircleIcon className="qr-check-in-alert-icon" aria-hidden="true" />
-          <h1 id={headingId} className="qr-check-in-alert-heading">
-            {refusal.heading}
-          </h1>
+          <h1 className="qr-check-in-alert-heading">{refusal.heading}</h1>
         </div>
         <div className="qr-check-in-alert-body">
           {refusal.reasons.length === 1 ? (
@@ -730,20 +732,7 @@ function OutcomeCard({
   onRetry?: () => void;
   kioskMode?: boolean;
 }) {
-  const title =
-    outcome.kind === "success"
-      ? "Attendance recorded"
-      : outcome.kind === "cancelled"
-        ? "Attendance not recorded"
-        : outcome.notFound || outcome.refused
-          ? "Attendance not recorded"
-          : "Attendance Error";
-  const message =
-    outcome.kind === "success"
-      ? `Checked ${outcome.action === "checkin" ? "in" : "out"}`
-      : outcome.kind === "cancelled"
-        ? `Check ${outcome.action === "checkin" ? "in" : "out"} cancelled`
-        : outcome.message;
+  const { title, message } = outcomeText(outcome);
 
   return (
     <div
@@ -781,6 +770,24 @@ function OutcomeCard({
   );
 }
 
+function outcomeText(outcome: Outcome): { title: string; message: string } {
+  const title =
+    outcome.kind === "success"
+      ? "Attendance recorded"
+      : outcome.kind === "cancelled"
+        ? "Attendance not recorded"
+        : outcome.notFound || outcome.refused
+          ? "Attendance not recorded"
+          : "Attendance Error";
+  const message =
+    outcome.kind === "success"
+      ? `Checked ${outcome.action === "checkin" ? "in" : "out"}`
+      : outcome.kind === "cancelled"
+        ? `Check ${outcome.action === "checkin" ? "in" : "out"} cancelled`
+        : outcome.message;
+  return { title, message };
+}
+
 function OutcomeStatus({
   outcome,
   title,
@@ -791,12 +798,7 @@ function OutcomeStatus({
   message: string;
 }) {
   if (outcome.kind === "error" && outcome.refused) {
-    const refusal = {
-      heading: title,
-      reasons: [withoutInstruction(message)],
-      instruction: OFFICE_INSTRUCTION,
-    };
-    return <RefusalAlert refusal={refusal} />;
+    return <RefusalAlert refusal={serverRefusal(title, message)} />;
   }
   if (outcome.kind === "error") {
     return (

@@ -18,21 +18,30 @@ export function visibleSevaArea(
 }
 
 /** A check-out on a later local day, or equal to check-in, is shown as not checked out. */
-export function attendanceSessionText(
+export function attendanceSessionParts(
   start: DateValue,
   end: DateValue | null | undefined,
   duration: string | null,
   timeZone?: string,
-): string {
+): string[] {
   const checkIn = `Check-in ${formatDisplayTime(start, timeZone) ?? ""}`;
   const sameDay =
     !!end &&
     formatDisplayDate(end, timeZone) === formatDisplayDate(start, timeZone);
   const endTime = sameDay ? formatDisplayTime(end, timeZone) : null;
   if (!endTime || endTime === formatDisplayTime(start, timeZone)) {
-    return `${checkIn} · Not checked out`;
+    return [checkIn, "Not checked out"];
   }
   const parts = [checkIn, `Check-out ${endTime}`];
   if (duration) parts.push(duration);
-  return parts.join(" · ");
+  return parts;
+}
+
+export function attendanceSessionText(
+  start: DateValue,
+  end: DateValue | null | undefined,
+  duration: string | null,
+  timeZone?: string,
+): string {
+  return attendanceSessionParts(start, end, duration, timeZone).join(" · ");
 }
