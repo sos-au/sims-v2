@@ -104,7 +104,7 @@ const CARDS: SettingsCard[] = [
     href: "/settings/check-in",
     icon: "id",
     title: "Check-in Policy",
-    desc: "Set certificate and Tour gates for attendance check-in.",
+    desc: "Set certificate, Tour and active seva rules for check-in.",
     perm: "check_in_policy.manage",
     centreScoped: true,
   },

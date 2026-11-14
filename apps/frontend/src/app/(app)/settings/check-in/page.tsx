@@ -187,9 +187,9 @@ export default function CheckInSettingsPage() {
           <span className="settings-policy-copy">
             <strong>Active seva needed to record attendance</strong>
             <span className="settings-help">
-              Blocks QR check-in and hand-entered attendance for a sevadar with
-              no active seva. Any seva on a running event counts, including
-              Pool. A hand entry is checked against the day it records. Imports,
+              Blocks QR check-in and Manual Attendance for a sevadar with no
+              active seva. Any seva on a running event counts, including Pool. A
+              manual entry is checked against the day it records. Imports,
               check-out, corrections and voids are not blocked.
             </span>
           </span>
