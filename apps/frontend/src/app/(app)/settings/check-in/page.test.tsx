@@ -59,6 +59,30 @@ afterEach(() => {
 });
 
 describe("CheckInSettingsPage", () => {
+  it("has no kicker above the title", () => {
+    render(<CheckInSettingsPage />);
+
+    const title = screen.getByRole("heading", {
+      level: 1,
+      name: "Check-in Policy",
+    });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
+  it("has no kicker above the title when the user lacks permission", () => {
+    useCurrentUser.mockReturnValue({
+      canInCentre: () => false,
+      isLoading: false,
+    });
+    render(<CheckInSettingsPage />);
+
+    const title = screen.getByRole("heading", {
+      level: 1,
+      name: "Check-in Policy",
+    });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("hides backend certificate codes from the policy screen", () => {
     render(<CheckInSettingsPage />);
 

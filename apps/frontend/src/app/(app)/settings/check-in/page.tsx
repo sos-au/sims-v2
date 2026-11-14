@@ -30,7 +30,6 @@ export default function CheckInSettingsPage() {
       <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
         <div className="page-head">
           <div>
-            <div className="eyebrow">Settings</div>
             <h1 className="title">Check-in Policy</h1>
             <p className="subtitle settings-detail-intro">
               Choose which checks operators must pass before attendance is
@@ -134,7 +133,6 @@ export default function CheckInSettingsPage() {
     <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings</div>
           <h1 className="title">Check-in Policy</h1>
           <p className="subtitle settings-detail-intro">
             Choose which checks operators must pass before attendance is

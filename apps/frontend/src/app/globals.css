@@ -3789,6 +3789,17 @@ h2.sec,
 .settings-detail-page {
   max-width: 1560px;
 }
+/* With no kicker, the title and subtitle are the only rows: close the 28px grid gap between them. */
+.settings-hub-page .page-head,
+.settings-detail-page .page-head {
+  row-gap: 4px;
+}
+@media (max-width: 860px) {
+  /* 16px keeps body text off the screen edge; the base phone gutter is 14px. */
+  .settings-detail-page {
+    padding-inline: 16px;
+  }
+}
 .settings-detail-page .settings-detail-intro {
   color: var(--field-ink-soft);
   max-width: 70ch;

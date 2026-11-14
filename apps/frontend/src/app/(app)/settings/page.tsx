@@ -130,10 +130,9 @@ export default function SettingsPage() {
   });
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-hub-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Admin</div>
           <h1 className="title">Settings</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Roles, activity and system configuration
