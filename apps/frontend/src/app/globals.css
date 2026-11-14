@@ -852,7 +852,9 @@ h2.sec,
   color: oklch(0.9 0.01 262);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Visible, not hidden: the collapse button sits half outside the sidebar and
+     hidden clipped its outer half and its focus ring. The nav scrolls itself. */
+  overflow: visible;
   position: relative;
 }
 .sidebar-brand {
@@ -884,7 +886,7 @@ h2.sec,
   overflow: hidden;
   margin-left: auto;
   color: oklch(0.76 0.025 262);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -893,7 +895,7 @@ h2.sec,
   white-space: nowrap;
 }
 .brand-build {
-  color: oklch(0.61 0.025 262);
+  color: oklch(0.66 0.025 262);
   font-weight: 500;
 }
 .brand-sub {
@@ -906,7 +908,7 @@ h2.sec,
   padding: 14px 12px 4px;
 }
 .nav-label {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
@@ -5062,8 +5064,33 @@ h2.sec,
   outline: 3px solid var(--field-ring);
   outline-offset: 2px;
 }
+.toaster [data-sonner-toast].cn-toast {
+  /* Body size or larger: the toast is the only place a refusal is read. */
+  font-size: 15px;
+  /* Room for the 44px close target so text never runs under it. */
+  padding-inline-end: 48px;
+}
+/* A 44px square target in the toast's top corner. Sonner's own button is a
+   20px circle that sits half outside the toast. */
 .toaster [data-sonner-toast].cn-toast [data-close-button] {
-  color: var(--ink-soft);
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 44px;
+  height: 44px;
+  transform: none;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+}
+.toaster [data-sonner-toast].cn-toast [data-close-button]:hover {
+  border: 0;
+  background: color-mix(in oklch, var(--ink) 8%, transparent);
+}
+.toaster [data-sonner-toast].cn-toast [data-close-button] svg {
+  width: 18px;
+  height: 18px;
 }
 @media (max-width: 640px) {
   .toaster {
