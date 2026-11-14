@@ -509,6 +509,26 @@ describe("QrCheckIn", () => {
     expect(screen.queryByText(/check with office/)).not.toBeInTheDocument();
   });
 
+  it("centres the entry-not-allowed alert only", async () => {
+    resolveWith(previewFor({ person_status: "Blocked" }));
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(alertWithHeading("ENTRY NOT ALLOWED")).toHaveClass("is-centred");
+  });
+
+  it("keeps the attendance-not-recorded alert start-aligned", async () => {
+    resolveWith(previewFor({ person_status: "Inactive", can_check_in: false }));
+
+    render(<QrCheckIn initialToken="opaque-token" />);
+    await waitForPreviewResolution();
+
+    expect(alertWithHeading("Attendance not recorded")).not.toHaveClass(
+      "is-centred",
+    );
+  });
+
   it("keeps the alert away from allowed check-ins", async () => {
     resolveWith(previewFor());
 

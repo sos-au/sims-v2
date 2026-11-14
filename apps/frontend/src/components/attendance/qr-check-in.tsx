@@ -40,7 +40,12 @@ function formatRecordedAt(value: string | null | undefined) {
 const ACTIVE_SEVA_GATE = "ACTIVE_SEVA";
 const OFFICE_INSTRUCTION = "Please see the admin office.";
 
-type Refusal = { heading: string; reasons: string[]; instruction: string };
+type Refusal = {
+  heading: string;
+  reasons: string[];
+  instruction: string;
+  centred?: boolean;
+};
 
 function isBlocking(gate: CheckInGateRead): boolean {
   return gate.status === "BLOCKED" || gate.blocks_check_in;
@@ -72,6 +77,7 @@ function refusalFor(
       heading: "ENTRY NOT ALLOWED",
       reasons: ["DO NOT ENTER"],
       instruction: "Please Turn Back",
+      centred: true,
     };
   }
   const inactive = preview.person_status !== "Active";
@@ -105,7 +111,12 @@ function RefusalAlert({ refusal }: { refusal: Refusal }) {
   );
   return (
     <div className="qr-check-in-status" style={{ flexShrink: 0 }}>
-      <div className="qr-check-in-alert" role="alert">
+      <div
+        className={
+          refusal.centred ? "qr-check-in-alert is-centred" : "qr-check-in-alert"
+        }
+        role="alert"
+      >
         <div className="qr-check-in-alert-band">
           <XCircleIcon className="qr-check-in-alert-icon" aria-hidden="true" />
           <h1 className="qr-check-in-alert-heading">{refusal.heading}</h1>

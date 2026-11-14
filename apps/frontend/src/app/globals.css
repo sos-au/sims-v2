@@ -4892,6 +4892,13 @@ h2.sec,
   margin-top: 12px;
   font-weight: 700;
 }
+/* Only the blocked-sevadar alert is centred; refusal alerts stay start-aligned with their lists. */
+.qr-check-in-surface .qr-check-in-alert.is-centred {
+  text-align: center;
+}
+.qr-check-in-surface .qr-check-in-alert.is-centred .qr-check-in-alert-band {
+  justify-content: center;
+}
 @media (max-width: 860px) {
   .qr-check-in-surface .qr-check-in-alert-heading {
     font-size: 24px;
