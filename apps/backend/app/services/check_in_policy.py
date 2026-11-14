@@ -10,6 +10,7 @@ from sqlmodel import Session
 from app.core.time import centre_today
 from app.models.check_in import CheckInGateRead, CheckInGateStatus, CheckInRuleType
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
+from app.services import card_messages
 
 
 def _rule_is_effective(row: Any, today: date) -> bool:
@@ -202,13 +203,12 @@ def has_active_seva(db: Session, *, sevadar_id: str, on_day: date) -> bool:
 def _no_active_seva_message(db: Session, sevadar_id: str) -> str:
     row = db.execute(
         text(
-            "SELECT m.first_name, m.last_name, m.preferred_name FROM sevadar s "
+            "SELECT m.first_name, m.last_name FROM sevadar s "
             "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
     ).first()
-    full_name = " ".join(p for p in (row.first_name, row.last_name) if p).strip() if row else ""
-    name = full_name or ((row.preferred_name or "").strip() if row else "") or "Unnamed sevadar"
+    name = card_messages.full_name(row.first_name, row.last_name) if row else "This sevadar"
     return (
         f"Check-in not recorded. {name} has no active seva at this centre. "
         "Please see the admin office."
