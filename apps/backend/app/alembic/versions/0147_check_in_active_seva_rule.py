@@ -30,7 +30,6 @@ def upgrade() -> None:
         ["centre_id"],
         unique=True,
         sqlite_where=sa.text(PREDICATE),
-        postgresql_where=sa.text(PREDICATE),
     )
 
 
