@@ -84,7 +84,7 @@ from app.services.attendance_write import (
 )
 from app.services.auth import EffectiveAccess
 from app.services.card_messages import refusal
-from app.services.check_in_policy import assert_check_in_allowed
+from app.services.check_in_policy import assert_active_seva_rule, assert_check_in_allowed
 from app.services.display_time import database_today, export_month
 from app.services.export_presentation import public_export_headers
 from app.services.files import photo_url as _photo_url
@@ -398,7 +398,12 @@ def _checked_attendance(
         include_active_seva=permission == "attendance.qr",
     )
     lock_active_sevadar(db, sevadar_id)
-    return centre, _attendance_values(body, centre_timezone(db, centre))
+    values = _attendance_values(body, centre_timezone(db, centre))
+    if permission != "attendance.qr":
+        assert_active_seva_rule(
+            db, centre_id=centre, sevadar_id=sevadar_id, on_day=values.business_day
+        )
+    return centre, values
 
 
 def _assess_manual(

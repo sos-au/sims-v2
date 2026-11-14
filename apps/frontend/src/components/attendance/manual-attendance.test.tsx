@@ -103,6 +103,40 @@ describe("ManualAttendance", () => {
     );
   });
 
+  it("shows the no active seva sentence in full and records nothing", async () => {
+    const user = userEvent.setup({ delay: null });
+    const message =
+      "Check-in not recorded. Asha Singh has no active seva at this centre. Please see the admin office.";
+    sevadarsHook = { data: { items: [sevadar] }, isFetching: false };
+    recordMutate.mockImplementation((_body, options) =>
+      options.onError({
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: { detail: { code: "NO_ACTIVE_SEVA", message } },
+        },
+      }),
+    );
+    render(<ManualAttendance centreId="centre-1" />);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Search sevadar" }),
+      "Asha",
+    );
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.change(screen.getByLabelText("Check-in date"), {
+      target: { value: "2000-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Check-in time"), {
+      target: { value: "09:00" },
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Add Manual Attendance" }),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+
   it("explains the missing sevadar before attempting a write", async () => {
     const user = userEvent.setup({ delay: null });
     render(<ManualAttendance centreId="centre-1" />);
