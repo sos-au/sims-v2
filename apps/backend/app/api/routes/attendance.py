@@ -162,6 +162,12 @@ def can_see_attendance_details(access: EffectiveAccess, centre_id: str) -> bool:
     return bool(_DETAIL_PERMISSIONS & access.permissions_for(centre_id))
 
 
+def sevadar_details_visible(db, access: EffectiveAccess, sevadar_id: str) -> bool:
+    """One rule for every attendance response: the sevadar's home centre decides."""
+    centre = _sevadar_centre_id(db, sevadar_id)
+    return centre is not None and can_see_attendance_details(access, centre)
+
+
 def _visible_area(name: str | None, *, show_details: bool) -> str | None:
     cleaned = (name or "").strip()
     if not show_details or not cleaned or cleaned.lower() == _BRIDGE_AREA_NAME:
@@ -262,7 +268,7 @@ def list_attendance(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
-    show_details = can_see_attendance_details(access, centre)
+    show_details = sevadar_details_visible(db, access, sevadar_id)
 
     summary_duration = duration_minutes_expr("event_time", "event_end_time", db)
     today = datetime.now(centre_timezone(db, centre)).date()
@@ -482,7 +488,7 @@ def record_attendance(
     attendance_id = row.id
     db.commit()
     return _attendance_record(
-        db, attendance_id, show_details=can_see_attendance_details(access, centre)
+        db, attendance_id, show_details=sevadar_details_visible(db, access, sevadar_id)
     )
 
 
@@ -561,7 +567,7 @@ def record_qr_attendance(
     )
     db.commit()
     return _attendance_record(
-        db, attendance_id, show_details=can_see_attendance_details(access, centre)
+        db, attendance_id, show_details=sevadar_details_visible(db, access, sevadar_id)
     )
 
 
@@ -679,7 +685,7 @@ def checkout_attendance(
         ),
         {"id": row.id},
     ).first()
-    return _record(out, show_details=can_see_attendance_details(access, centre))
+    return _record(out, show_details=sevadar_details_visible(db, access, sevadar_id))
 
 
 def _require_reason(reason: str) -> str:
@@ -741,7 +747,7 @@ def void_attendance(
     )
     db.commit()
     return _attendance_record(
-        db, row.id, show_details=can_see_attendance_details(access, row.centre_id)
+        db, row.id, show_details=sevadar_details_visible(db, access, sevadar_id)
     )
 
 
@@ -826,7 +832,7 @@ def correct_attendance(
     )
     db.commit()
     return _attendance_record(
-        db, replacement.id, show_details=can_see_attendance_details(access, row.centre_id)
+        db, replacement.id, show_details=sevadar_details_visible(db, access, sevadar_id)
     )
 
 

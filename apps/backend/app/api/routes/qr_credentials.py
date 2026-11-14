@@ -22,10 +22,10 @@ from app.api.routes.attendance import (
     _attendance_record,
     _event_values,
     _open_attendance_row,
-    can_see_attendance_details,
     get_sevadar_status,
     lock_active_sevadar,
     record_qr_attendance,
+    sevadar_details_visible,
 )
 from app.core.time import centre_timezone, centre_today
 from app.models.attendance import AttendanceCreate, AttendanceRecord
@@ -859,5 +859,5 @@ def check_out_qr(
     )
     db.commit()
     return _attendance_record(
-        db, row.id, show_details=can_see_attendance_details(access, row.centre_id)
+        db, row.id, show_details=sevadar_details_visible(db, access, credential.sevadar_id)
     )
