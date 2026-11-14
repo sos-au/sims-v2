@@ -4821,6 +4821,64 @@ h2.sec,
 .qr-check-in-surface .qr-check-in-status-detail {
   font-size: 16px;
 }
+/* A refused check-in must read at arm's length in daylight. The band uses the
+   danger hover mix: white on it is 8.3:1, ink on the tint is 14:1. */
+.qr-check-in-surface .qr-check-in-alert {
+  --qr-alert-red: color-mix(in oklch, var(--danger) 80%, #000);
+  overflow: hidden;
+  border: 3px solid var(--qr-alert-red);
+  border-radius: 12px;
+  background: var(--danger-tint);
+  color: var(--ink);
+  text-align: start;
+}
+.qr-check-in-surface .qr-check-in-alert-band {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--qr-alert-red);
+  color: #ffffff;
+}
+.qr-check-in-surface .qr-check-in-alert-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+}
+.qr-check-in-surface .qr-check-in-alert-heading {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.3px;
+  text-wrap: balance;
+}
+.qr-check-in-surface .qr-check-in-alert-body {
+  padding: 14px 18px 18px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.qr-check-in-surface .qr-check-in-alert-body p,
+.qr-check-in-surface .qr-check-in-alert-body ul {
+  margin: 0;
+}
+.qr-check-in-surface .qr-check-in-alert-body ul {
+  padding-inline-start: 24px;
+  list-style: disc;
+}
+.qr-check-in-surface .qr-check-in-alert-body li + li {
+  margin-top: 8px;
+}
+.qr-check-in-surface .qr-check-in-alert-instruction {
+  display: block;
+  margin-top: 12px;
+  font-weight: 700;
+}
+@media (max-width: 860px) {
+  .qr-check-in-surface .qr-check-in-alert-heading {
+    font-size: 24px;
+  }
+}
 .qr-check-in-surface .qr-check-in-scroll {
   display: flex;
   flex: 1 1 auto;

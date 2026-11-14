@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
+import { XCircleIcon } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { serverMessage } from "@/components/id-cards/server-message";
 import {
@@ -37,6 +38,96 @@ function formatRecordedAt(value: string | null | undefined) {
 }
 
 const ACTIVE_SEVA_GATE = "ACTIVE_SEVA";
+const OFFICE_INSTRUCTION = "Please see the admin office.";
+
+type Refusal = { heading: string; reasons: string[]; instruction: string };
+
+function isBlocking(gate: CheckInGateRead): boolean {
+  return gate.status === "BLOCKED" || gate.blocks_check_in;
+}
+
+// Server sentences carry their own instruction; the alert gives it once.
+function withoutInstruction(text: string): string {
+  const trimmed = text.trim();
+  const reason = trimmed.endsWith(OFFICE_INSTRUCTION)
+    ? trimmed.slice(0, -OFFICE_INSTRUCTION.length).trim()
+    : trimmed;
+  return /[.!?]$/.test(reason) ? reason : `${reason}.`;
+}
+
+function gateReason(gate: CheckInGateRead): string {
+  const reason = withoutInstruction(gate.detail);
+  return gate.code === ACTIVE_SEVA_GATE
+    ? reason
+    : `${gate.label.trim()}: ${reason}`;
+}
+
+function refusalFor(
+  preview: QrCheckInPreviewResponse,
+  blockedGates: CheckInGateRead[],
+  checkedIn: boolean,
+): Refusal | null {
+  if (preview.person_status === "Blocked") {
+    return {
+      heading: "ENTRY NOT ALLOWED",
+      reasons: ["DO NOT ENTER"],
+      instruction: "Please Turn Back",
+    };
+  }
+  const inactive = preview.person_status !== "Active";
+  if (!inactive && (checkedIn || blockedGates.length === 0)) return null;
+  const reasons = [
+    ...(inactive ? ["Sevadar not Active!"] : []),
+    ...blockedGates.map(gateReason),
+  ];
+  return {
+    heading: "Attendance not recorded",
+    reasons: Array.from(new Set(reasons)),
+    instruction: OFFICE_INSTRUCTION,
+  };
+}
+
+// One box for every refusal, built to be read at a glance in daylight.
+function RefusalAlert({ refusal }: { refusal: Refusal }) {
+  const headingId = React.useId();
+  const instruction = (
+    <strong className="qr-check-in-alert-instruction">
+      {refusal.instruction}
+    </strong>
+  );
+  return (
+    <div className="qr-check-in-status" style={{ flexShrink: 0 }}>
+      <div
+        className="qr-check-in-alert"
+        role="alert"
+        aria-labelledby={headingId}
+      >
+        <div className="qr-check-in-alert-band">
+          <XCircleIcon className="qr-check-in-alert-icon" aria-hidden="true" />
+          <h1 id={headingId} className="qr-check-in-alert-heading">
+            {refusal.heading}
+          </h1>
+        </div>
+        <div className="qr-check-in-alert-body">
+          {refusal.reasons.length === 1 ? (
+            <p>
+              {refusal.reasons[0]} {instruction}
+            </p>
+          ) : (
+            <>
+              <ul>
+                {refusal.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+              <p>{instruction}</p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function GateRow({ gate }: { gate: CheckInGateRead }) {
   const blocked = gate.status === "BLOCKED" || gate.blocks_check_in;
@@ -438,25 +529,12 @@ function PreviewCard({
   const gates = checkedIn
     ? preview.gates.filter((gate) => gate.code !== ACTIVE_SEVA_GATE)
     : preview.gates;
-  const blockedGate = gates.find(
-    (gate) => gate.status === "BLOCKED" || gate.blocks_check_in,
-  );
-  const sentenceInHeader = blockedGate?.code === ACTIVE_SEVA_GATE;
+  const refusal = refusalFor(preview, gates.filter(isBlocking), checkedIn);
+  const refused = refusal !== null;
+  // A refusal already names every blocking rule, so the list keeps the rest.
   const listedGates = gates.filter(
-    (gate) =>
-      gate.status !== "INFO" && !(sentenceInHeader && gate === blockedGate),
+    (gate) => gate.status !== "INFO" && !(refused && isBlocking(gate)),
   );
-  const hardBlocked = preview.person_status === "Blocked";
-  const inactive = preview.person_status !== "Active";
-  const gateRefusesCheckIn = Boolean(blockedGate) && !checkedIn;
-  const refused = hardBlocked || inactive || gateRefusesCheckIn;
-  const heading = hardBlocked
-    ? "ENTRY NOT ALLOWED"
-    : refused
-      ? "Attendance not recorded"
-      : checkedIn
-        ? "Attendance check out"
-        : "Attendance check in";
 
   return (
     <div
@@ -468,122 +546,141 @@ function PreviewCard({
         flexDirection: "column",
       }}
     >
-      <div
-        className="qr-check-in-status"
-        role="status"
-        style={{ flexShrink: 0 }}
-      >
-        <h1
-          className="qr-check-in-heading"
-          style={{
-            margin: 0,
-            color: hardBlocked ? "var(--danger)" : undefined,
-            fontSize: hardBlocked ? 26 : undefined,
-            lineHeight: 1.1,
-          }}
-        >
-          {heading}
-        </h1>
-        {hardBlocked ? (
-          <p
-            style={{
-              margin: "10px 0 0",
-              fontWeight: 800,
-              color: "var(--danger)",
-            }}
-          >
-            DO NOT ENTER
-            <br />
-            <span style={{ fontWeight: 600 }}>Please Turn Back</span>
-          </p>
-        ) : inactive ? (
-          <p style={{ margin: "10px 0 0", color: "var(--warn)" }}>
-            <strong>Sevadar not Active!</strong>
-            <br />
-            Please check with office
-          </p>
-        ) : blockedGate ? (
-          <p style={{ margin: "10px 0 0", color: "var(--danger)" }}>
-            <strong>{blockedGate.label}</strong>
-            <br />
-            {blockedGate.detail}
-            {!sentenceInHeader && (
-              <>
-                <br />
-                Please check with office
-              </>
-            )}
-          </p>
-        ) : null}
-        {!refused && checkedIn && (
-          <p
-            className="qr-check-in-status-detail faint"
-            style={{ margin: "10px 0 0" }}
-          >
-            Checked in at {formatRecordedAt(preview.attendance_started_at)}
-          </p>
-        )}
-      </div>
-
-      <QrDetailsRegion
-        style={{
-          display: "flex",
-          flex: 1,
-          minHeight: 0,
-          flexDirection: "column",
-          paddingTop: 12,
-        }}
-      >
-        <PersonDetails preview={preview} />
-
-        {listedGates.length > 0 && (
-          <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
-            {listedGates.map((gate) => (
-              <GateRow key={gate.code} gate={gate} />
-            ))}
-          </ul>
-        )}
-
-        {preview.pool_seva != null && (
-          <p
-            className="qr-check-in-pool-seva"
-            style={{ fontSize: 16, margin: "12px 0 0" }}
-          >
-            Pool seva: <strong>{preview.pool_seva}</strong>
-          </p>
-        )}
-      </QrDetailsRegion>
-
-      {!refused ? (
-        <div className="qr-check-in-actions">
-          <button
-            className="btn btn-primary qr-check-in-action"
-            type="button"
-            onClick={checkedIn ? onCheckOut : onCheckIn}
-            disabled={pending}
-          >
-            {pending
-              ? checkedIn
-                ? "Checking out…"
-                : "Checking in…"
-              : checkedIn
-                ? "Check out"
-                : "Check in"}
-          </button>
-          <button
-            className="btn btn-ghost qr-check-in-cancel"
-            type="button"
-            onClick={onCancel}
-            disabled={pending}
-          >
-            Cancel
-          </button>
-        </div>
+      {refusal ? (
+        <RefusalAlert refusal={refusal} />
       ) : (
-        <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
-          <BackToSims kioskMode={kioskMode} />
-        </div>
+        <PreviewStatus
+          checkedIn={checkedIn}
+          startedAt={preview.attendance_started_at}
+        />
       )}
+
+      <PreviewDetails preview={preview} listedGates={listedGates} />
+
+      <PreviewActions
+        refused={refused}
+        checkedIn={checkedIn}
+        pending={pending}
+        onConfirm={checkedIn ? onCheckOut : onCheckIn}
+        onCancel={onCancel}
+        kioskMode={kioskMode}
+      />
+    </div>
+  );
+}
+
+function PreviewDetails({
+  preview,
+  listedGates,
+}: {
+  preview: QrCheckInPreviewResponse;
+  listedGates: CheckInGateRead[];
+}) {
+  return (
+    <QrDetailsRegion
+      style={{
+        display: "flex",
+        flex: 1,
+        minHeight: 0,
+        flexDirection: "column",
+        paddingTop: 12,
+      }}
+    >
+      <PersonDetails preview={preview} />
+
+      {listedGates.length > 0 && (
+        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+          {listedGates.map((gate) => (
+            <GateRow key={gate.code} gate={gate} />
+          ))}
+        </ul>
+      )}
+
+      {preview.pool_seva != null && (
+        <p
+          className="qr-check-in-pool-seva"
+          style={{ fontSize: 16, margin: "12px 0 0" }}
+        >
+          Pool seva: <strong>{preview.pool_seva}</strong>
+        </p>
+      )}
+    </QrDetailsRegion>
+  );
+}
+
+function PreviewStatus({
+  checkedIn,
+  startedAt,
+}: {
+  checkedIn: boolean;
+  startedAt: QrCheckInPreviewResponse["attendance_started_at"];
+}) {
+  return (
+    <div className="qr-check-in-status" role="status" style={{ flexShrink: 0 }}>
+      <h1
+        className="qr-check-in-heading"
+        style={{ margin: 0, lineHeight: 1.1 }}
+      >
+        {checkedIn ? "Attendance check out" : "Attendance check in"}
+      </h1>
+      {checkedIn && (
+        <p
+          className="qr-check-in-status-detail faint"
+          style={{ margin: "10px 0 0" }}
+        >
+          Checked in at {formatRecordedAt(startedAt)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PreviewActions({
+  refused,
+  checkedIn,
+  pending,
+  onConfirm,
+  onCancel,
+  kioskMode,
+}: {
+  refused: boolean;
+  checkedIn: boolean;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  kioskMode?: boolean;
+}) {
+  if (refused) {
+    return (
+      <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
+        <BackToSims kioskMode={kioskMode} />
+      </div>
+    );
+  }
+  return (
+    <div className="qr-check-in-actions">
+      <button
+        className="btn btn-primary qr-check-in-action"
+        type="button"
+        onClick={onConfirm}
+        disabled={pending}
+      >
+        {pending
+          ? checkedIn
+            ? "Checking out…"
+            : "Checking in…"
+          : checkedIn
+            ? "Check out"
+            : "Check in"}
+      </button>
+      <button
+        className="btn btn-ghost qr-check-in-cancel"
+        type="button"
+        onClick={onCancel}
+        disabled={pending}
+      >
+        Cancel
+      </button>
     </div>
   );
 }
@@ -658,46 +755,7 @@ function OutcomeCard({
         flexDirection: "column",
       }}
     >
-      {outcome.kind === "error" ? (
-        <div
-          className="qr-check-in-status"
-          style={{ flexShrink: 0, padding: "10px 0 0" }}
-        >
-          <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
-            {title}
-          </h1>
-          <InlineFeedback variant="error" description={message} />
-          {!outcome.fromServer && (
-            <p
-              className="qr-check-in-status-detail"
-              style={{ margin: "12px 0 0" }}
-            >
-              Please check with office
-            </p>
-          )}
-        </div>
-      ) : (
-        <div
-          className="qr-check-in-status"
-          role="status"
-          style={{
-            flexShrink: 0,
-            padding: "10px 0 0",
-            color:
-              outcome.kind === "success" ? "var(--ok)" : "var(--gold-tint-ink)",
-          }}
-        >
-          <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
-            {title}
-          </h1>
-          <p
-            className="qr-check-in-status-detail"
-            style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
-          >
-            {message}
-          </p>
-        </div>
-      )}
+      <OutcomeStatus outcome={outcome} title={title} message={message} />
       {preview && (
         <QrDetailsRegion style={{ flex: 1, minHeight: 0, paddingTop: 12 }}>
           <PersonDetails preview={preview} />
@@ -719,6 +777,68 @@ function OutcomeCard({
           <BackToSims className="qr-check-in-back-link" kioskMode={kioskMode} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function OutcomeStatus({
+  outcome,
+  title,
+  message,
+}: {
+  outcome: Outcome;
+  title: string;
+  message: string;
+}) {
+  if (outcome.kind === "error" && outcome.refused) {
+    const refusal = {
+      heading: title,
+      reasons: [withoutInstruction(message)],
+      instruction: OFFICE_INSTRUCTION,
+    };
+    return <RefusalAlert refusal={refusal} />;
+  }
+  if (outcome.kind === "error") {
+    return (
+      <div
+        className="qr-check-in-status"
+        style={{ flexShrink: 0, padding: "10px 0 0" }}
+      >
+        <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+          {title}
+        </h1>
+        <InlineFeedback variant="error" description={message} />
+        {!outcome.fromServer && (
+          <p
+            className="qr-check-in-status-detail"
+            style={{ margin: "12px 0 0" }}
+          >
+            Please check with office
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div
+      className="qr-check-in-status"
+      role="status"
+      style={{
+        flexShrink: 0,
+        padding: "10px 0 0",
+        color:
+          outcome.kind === "success" ? "var(--ok)" : "var(--gold-tint-ink)",
+      }}
+    >
+      <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+        {title}
+      </h1>
+      <p
+        className="qr-check-in-status-detail"
+        style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
+      >
+        {message}
+      </p>
     </div>
   );
 }

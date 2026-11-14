@@ -1729,14 +1729,14 @@ function AttendanceRow({
           <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
             {formatDisplayDate(record.start_time) ?? "—"}
           </div>
-          <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
+          <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
             {attendanceSessionText(record.start_time, record.end_time, dur)}
             {area ? ` · ${area}` : ""}
           </div>
           {comment && (
             <div
               className="faint"
-              style={{ fontSize: 12, marginTop: 2, overflowWrap: "anywhere" }}
+              style={{ fontSize: 13, marginTop: 2, overflowWrap: "anywhere" }}
             >
               Comment: {comment}
             </div>
