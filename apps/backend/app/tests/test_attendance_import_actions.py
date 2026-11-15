@@ -55,6 +55,7 @@ from app.services.attendance_import_actions import (
 from app.services.attendance_import_matcher import RankedCandidate
 from app.services.attendance_review import manual_entries_today
 from app.services.seva_service import assert_no_open_attendance_before_status_change
+from app.services.sevadar_attendance_report import build_sevadar_attendance_report
 
 API = "/api/v1"
 MELBOURNE = ZoneInfo("Australia/Melbourne")
@@ -1250,3 +1251,50 @@ def test_import_permissions_at_another_centre_refuse_every_write(
     assert authz_client.get(f"{url}/actions", params={"centre_id": centre.id}).status_code == 403
     assert _fresh(session, second).state == IntakeRecordState.SUGGESTIONS_READY
     assert _fresh(session, first).state == IntakeRecordState.PUBLISHED
+
+
+# --- counting ---------------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.authorisation_unit
+def test_import_attendance_counts_as_distinct_days_everywhere(
+    authz_client, session: Session
+) -> None:
+    centre, admin_id = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    records = _upload(
+        session,
+        centre.id,
+        admin_id,
+        [_row("1"), _row("2", at=CHECK_IN + timedelta(minutes=7))],
+    )
+    _match(session, centre.id, sevadar, records, admin_id)
+    authz_client.set_user(session.get(User, admin_id))
+
+    assert len(_live(session, sevadar.id)) == 2
+    assert _attendance_list(authz_client, sevadar)["summary"]["total_sessions"] == 1
+    report = build_sevadar_attendance_report(
+        session, allowed_centres=None, centre_id=centre.id, search=None
+    )
+    [report_row] = [row for row in report.rows if row.sevadar_id == sevadar.id]
+    assert report_row.attendance_count == 1
+
+
+@pytest.mark.unit
+@pytest.mark.authorisation_unit
+def test_void_import_attendance_never_counts(authz_client, session: Session) -> None:
+    centre, admin_id = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    [record] = _upload(session, centre.id, admin_id, [_row("1")])
+    _match(session, centre.id, sevadar, [record], admin_id)
+    authz_client.set_user(session.get(User, admin_id))
+    assert _attendance_list(authz_client, sevadar)["summary"]["total_sessions"] == 1
+
+    _undo(session, centre.id, [record], admin_id)
+
+    assert _attendance_list(authz_client, sevadar)["summary"]["total_sessions"] == 0
+    report = build_sevadar_attendance_report(
+        session, allowed_centres=None, centre_id=centre.id, search=None
+    )
+    assert [row for row in report.rows if row.sevadar_id == sevadar.id] == []

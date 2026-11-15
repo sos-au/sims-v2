@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import event
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.models.attendance import SevadarAttendance
 from app.models.attendance_intake import (
@@ -30,6 +30,7 @@ from app.models.attendance_reconciliation import (
     AttendanceReconciliationDecision,
     AttendanceSubjectLink,
     IntakeRecordState,
+    TemporaryCardOperation,
     TemporaryCardTransitionCommand,
     TemporaryCardTransitionType,
 )
@@ -552,40 +553,109 @@ def test_active_link_event_is_unique_per_issuer(migrated_session: Session) -> No
     assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 1
 
 
-def test_purge_redacts_published_closed_import_data(migrated_session: Session) -> None:
+def _snapshot(session: Session, batch_id: str) -> list[dict]:
+    records = session.exec(
+        select(AttendanceIntakeRecord)
+        .where(AttendanceIntakeRecord.batch_id == batch_id)
+        .order_by(col(AttendanceIntakeRecord.source_row_reference))
+        .execution_options(populate_existing=True)
+    ).all()
+    return [record.model_dump() for record in records]
+
+
+def test_purge_leaves_import_rows_untouched(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
+    old = datetime(2021, 3, 5, 9, tzinfo=UTC)
+    rows = [
+        AttendanceImportRow(
+            source_row_reference=ref,
+            first_name="Asha",
+            last_name="Singh",
+            mobile="0400000001",
+            event_time=old + timedelta(days=offset),
+            logical_event_key=f"{ref}@{offset}",
+        )
+        for ref, offset in (("open", 0), ("done", 1))
+    ]
     batch = attendance_reconciliation.create_import_batch(
         migrated_session,
-        body=_batch_body(centre.id, source_revision="purge-published"),
+        body=AttendanceImportBatchCreate(
+            centre_id=centre.id,
+            source_system="legacy-register",
+            source_issuer="register-v1",
+            source_revision="retention",
+            rows=rows,
+        ),
         actor_id=actor_id,
     )
-    record = _record_of(migrated_session, batch.id)
-    _match_ref(
-        migrated_session, centre.id, RowRef(record.id, record.row_version), sevadar.id, actor_id
-    )
-    record = migrated_session.get(AttendanceIntakeRecord, record.id)
-    batch = migrated_session.get(type(batch), batch.id)
-    record.purge_after = datetime(2025, 8, 1, tzinfo=UTC)
-    batch.status = AttendanceImportBatchStatus.CLOSED
-    batch.closed_at = datetime(2025, 8, 1, tzinfo=UTC)
-    migrated_session.add_all([record, batch])
-    migrated_session.commit()
-
-    assert (
-        attendance_reconciliation.purge_expired_intake_data(
-            migrated_session, now=datetime(2026, 8, 20, tzinfo=UTC)
+    done = migrated_session.exec(
+        select(AttendanceIntakeRecord).where(
+            AttendanceIntakeRecord.batch_id == batch.id,
+            AttendanceIntakeRecord.source_row_reference == "done",
         )
-        == 1
+    ).one()
+    _match_ref(migrated_session, centre.id, RowRef(done.id, done.row_version), sevadar.id, actor_id)
+    batch = migrated_session.get(type(batch), batch.id)
+    batch.submitted_at = datetime(2024, 9, 1, tzinfo=UTC)
+    migrated_session.add(batch)
+    migrated_session.commit()
+    before = _snapshot(migrated_session, batch.id)
+    assert {row["state"] for row in before} == {
+        IntakeRecordState.SUGGESTIONS_READY,
+        IntakeRecordState.PUBLISHED,
+    }
+
+    purged = attendance_reconciliation.purge_expired_intake_data(
+        migrated_session, now=datetime(2026, 11, 15, tzinfo=UTC)
     )
-    record = migrated_session.get(AttendanceIntakeRecord, record.id)
-    decision = migrated_session.exec(select(AttendanceReconciliationDecision)).one()
-    candidate = migrated_session.exec(select(AttendanceMatchCandidate)).one()
-    assert record.raw_first_name is None
-    assert record.normalised_name is None
-    assert record.raw_payload_json == '{"purged":true}'
-    assert decision.evidence_snapshot_json == '{"purged":true}'
-    assert candidate.signals_json == '{"purged":true}'
-    assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 1
+
+    assert purged == 0
+    assert _snapshot(migrated_session, batch.id) == before
+    batch = migrated_session.get(type(batch), batch.id)
+    assert batch.closed_at is None
+    assert batch.status != AttendanceImportBatchStatus.CLOSED
+    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all()
+
+
+def test_upload_does_not_set_purge_after(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    batch = attendance_reconciliation.create_import_batch(
+        migrated_session,
+        body=_batch_body(centre.id, source_revision="no-expiry"),
+        actor_id=actor_id,
+    )
+
+    assert _record_of(migrated_session, batch.id).purge_after is None
+
+
+def test_purge_still_handles_temporary_card_operations(migrated_session: Session) -> None:
+    centre, _, _ = _world(migrated_session)
+    now = datetime(2026, 11, 15, tzinfo=UTC)
+    fresh = TemporaryCardOperation(
+        centre_id=centre.id,
+        operation_kind="ISSUE",
+        idempotency_key_digest="a" * 64,
+        payload_hash="b" * 64,
+        result_json='{"card":"x"}',
+        expires_at=now - timedelta(hours=1),
+    )
+    tombstone = TemporaryCardOperation(
+        centre_id=centre.id,
+        operation_kind="ISSUE",
+        idempotency_key_digest="c" * 64,
+        payload_hash="d" * 64,
+        result_json='{"expired":true}',
+        expires_at=now - timedelta(days=31),
+    )
+    migrated_session.add_all([fresh, tombstone])
+    migrated_session.commit()
+    fresh_id, tombstone_id = fresh.id, tombstone.id
+
+    attendance_reconciliation.purge_expired_intake_data(migrated_session, now=now)
+
+    migrated_session.expire_all()
+    assert migrated_session.get(TemporaryCardOperation, fresh_id).result_json == '{"expired":true}'
+    assert migrated_session.get(TemporaryCardOperation, tombstone_id) is None
 
 
 CSV_HEADER = (

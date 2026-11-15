@@ -12,16 +12,14 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import and_, exists, or_, update
+from sqlalchemy import or_, update
 from sqlmodel import Session, col, select
 
 from app.core.time import as_utc, centre_timezone, utc_now
-from app.models.attendance import SevadarAttendance
 from app.models.attendance_intake import (
     TemporaryAttendanceSubject,
     TemporaryCardAssignment,
     TemporaryCardStatus,
-    TemporarySubjectAttendance,
     TemporarySubjectStatus,
 )
 from app.models.attendance_reconciliation import (
@@ -33,12 +31,9 @@ from app.models.attendance_reconciliation import (
     AttendanceImportBatchStatus,
     AttendanceImportRow,
     AttendanceIntakeRecord,
-    AttendanceMatchCandidate,
     AttendanceReconciliationDecision,
     AttendanceSubjectKind,
-    AttendanceSubjectLink,
     IntakeRecordState,
-    ReconciliationDecisionType,
     TemporaryCardOperation,
     TemporaryCardTransition,
     TemporaryCardTransitionCommand,
@@ -60,7 +55,6 @@ from app.services.audit_contract import AuditSource
 
 TEMPORARY_ASSIGNMENT_TTL = timedelta(hours=24)
 TEMPORARY_OPERATION_TTL = timedelta(hours=24)
-INTAKE_RETENTION_PERIOD = timedelta(days=365)
 TEMPORARY_TRANSITION_REPLAY_TTL = timedelta(minutes=5)
 TEMPORARY_OPERATION_TOMBSTONE_TTL = timedelta(days=30)
 PURGE_CHUNK_SIZE = 500
@@ -468,7 +462,6 @@ def _new_intake_record(
         event_end_time=event_end,
         logical_event_key=event_key,
         state=IntakeRecordState.RECEIVED,
-        purge_after=utc_now() + timedelta(days=30 if event_time is None else 365),
         created_by=actor_id,
         updated_by=actor_id,
     )
@@ -901,8 +894,6 @@ def transition_temporary_card(
 
 def purge_expired_intake_data(db: Session, *, now: datetime | None = None) -> int:
     cutoff = now or utc_now()
-    retention_deadline = cutoff - INTAKE_RETENTION_PERIOD
-    absolute_deadline = cutoff - (INTAKE_RETENTION_PERIOD * 2)
     purged = 0
     expired_operations = db.exec(
         select(TemporaryCardOperation)
@@ -916,231 +907,6 @@ def purge_expired_intake_data(db: Session, *, now: datetime | None = None) -> in
             operation.result_json = _json({"expired": True})
             db.add(operation)
     temporary_subject_ids: set[str] = set()
-    terminal_states = [
-        IntakeRecordState.INVALID,
-        IntakeRecordState.PUBLISHED,
-        IntakeRecordState.REJECTED,
-        IntakeRecordState.NOT_A_MATCH,
-        IntakeRecordState.SUPERSEDED,
-        IntakeRecordState.WITHDRAWN,
-    ]
-    batches = db.exec(
-        select(AttendanceImportBatch).where(
-            AttendanceImportBatch.status.in_(
-                [
-                    AttendanceImportBatchStatus.INVALID,
-                    AttendanceImportBatchStatus.READY,
-                    AttendanceImportBatchStatus.PUBLISHED,
-                ]
-            ),
-            AttendanceImportBatch.closed_at.is_(None),
-        )
-    ).all()
-    for batch in batches:
-        open_record = db.exec(
-            select(AttendanceIntakeRecord.id).where(
-                AttendanceIntakeRecord.batch_id == batch.id,
-                AttendanceIntakeRecord.state.notin_(terminal_states),
-            )
-        ).first()
-        if open_record is not None and batch.submitted_at <= retention_deadline:
-            stale_records = db.exec(
-                select(AttendanceIntakeRecord)
-                .where(
-                    AttendanceIntakeRecord.batch_id == batch.id,
-                    AttendanceIntakeRecord.state.notin_(terminal_states),
-                )
-                .with_for_update()
-            ).all()
-            for record in stale_records:
-                previous_state = record.state
-                warnings = json.loads(record.validation_warnings_json)
-                if "retention_expired" not in warnings:
-                    warnings.append("retention_expired")
-                expected_version = record.row_version
-                retention_decision = AttendanceReconciliationDecision(
-                    intake_record_id=record.id,
-                    decision=ReconciliationDecisionType.REJECTED,
-                    expected_row_version=expected_version,
-                    row_version_after=expected_version + 1,
-                    decision_key=_purged_digest("retention-decision", record.id),
-                    payload_hash=_hash({"decision": "REJECTED", "reason": "retention_expired"}),
-                    reason="Retention deadline expired",
-                    previous_decision_id=record.current_decision_id,
-                    evidence_snapshot_json=_json({"system": "retention"}),
-                    actor_user_id=batch.actor_user_id,
-                    created_by=batch.actor_user_id,
-                    updated_by=batch.actor_user_id,
-                )
-                db.add(retention_decision)
-                db.flush()
-                record.state = IntakeRecordState.REJECTED
-                record.row_version = expected_version + 1
-                record.current_decision_id = retention_decision.id
-                record.validation_warnings_json = _json(warnings)
-                db.add(record)
-                audit_service.record_registered(
-                    db,
-                    entity_type="attendance_intake_record",
-                    entity_id=record.id,
-                    action="attendance.import.retention_reject",
-                    actor_id="system",
-                    centre_id=record.centre_id,
-                    field="state",
-                    old_value=previous_state.value,
-                    new_value="REJECTED",
-                    source=AuditSource.SYSTEM,
-                )
-            batch.status = AttendanceImportBatchStatus.CLOSED
-            batch.closed_at = cutoff
-            db.add(batch)
-            continue
-        if open_record is None:
-            batch.status = AttendanceImportBatchStatus.CLOSED
-            batch.closed_at = batch.published_at or batch.submitted_at
-            db.add(batch)
-    db.flush()
-    records = db.exec(
-        select(AttendanceIntakeRecord)
-        .join(AttendanceImportBatch, AttendanceImportBatch.id == AttendanceIntakeRecord.batch_id)
-        .where(
-            AttendanceImportBatch.status.in_(
-                [AttendanceImportBatchStatus.CLOSED, AttendanceImportBatchStatus.PUBLISHED]
-            ),
-            AttendanceImportBatch.closed_at.is_not(None),
-            or_(
-                AttendanceImportBatch.closed_at <= retention_deadline,
-                AttendanceIntakeRecord.event_time <= absolute_deadline,
-                and_(
-                    AttendanceIntakeRecord.event_time.is_(None),
-                    AttendanceIntakeRecord.purge_after <= cutoff,
-                ),
-            ),
-            AttendanceIntakeRecord.state.in_(terminal_states),
-            AttendanceIntakeRecord.purged_at.is_(None),
-        )
-        .with_for_update()
-        .limit(PURGE_CHUNK_SIZE)
-    ).all()
-    for record in records:
-        if record.state not in terminal_states:
-            continue
-        decisions = db.exec(
-            select(AttendanceReconciliationDecision).where(
-                AttendanceReconciliationDecision.intake_record_id == record.id
-            )
-        ).all()
-        for decision in decisions:
-            if (
-                decision.target_kind is AttendanceSubjectKind.TEMPORARY
-                and decision.target_id is not None
-            ):
-                temporary_subject_ids.add(decision.target_id)
-            decision.evidence_snapshot_json = _json({"purged": True})
-            decision.reason = "purged"
-            db.add(decision)
-        candidates = db.exec(
-            select(AttendanceMatchCandidate).where(
-                AttendanceMatchCandidate.intake_record_id == record.id
-            )
-        ).all()
-        for candidate in candidates:
-            candidate.signals_json = _json({"purged": True})
-            db.add(candidate)
-        links = db.exec(
-            select(AttendanceSubjectLink).where(AttendanceSubjectLink.intake_record_id == record.id)
-        ).all()
-        for link in links:
-            if link.subject_kind is AttendanceSubjectKind.PERMANENT:
-                attendance = db.get(SevadarAttendance, link.attendance_id)
-            else:
-                attendance = db.get(TemporarySubjectAttendance, link.attendance_id)
-            if attendance is not None:
-                attendance.source_issuer = _purged_digest(
-                    "attendance-source-issuer", attendance.source_issuer or ""
-                )
-                attendance.logical_event_key = _purged_digest(
-                    "attendance-logical-event", attendance.logical_event_key or ""
-                )
-                if isinstance(attendance, TemporarySubjectAttendance):
-                    attendance.source_row_reference = _purged_digest(
-                        "attendance-source-row", attendance.source_row_reference or ""
-                    )
-                db.add(attendance)
-            link.source_issuer = _purged_digest("attendance-source-issuer", link.source_issuer)
-            link.logical_event_key = _purged_digest(
-                "attendance-logical-event", link.logical_event_key
-            )
-            db.add(link)
-        record.raw_first_name = None
-        record.raw_last_name = None
-        record.raw_mobile = None
-        record.raw_email = None
-        record.raw_centre_location = None
-        record.raw_vaccination_status = None
-        record.raw_visitor_status = None
-        record.raw_company_name = None
-        record.raw_signed_declaration = None
-        record.normalised_name = None
-        record.normalised_mobile = None
-        record.normalised_email = None
-        record.raw_payload_json = _json({"purged": True})
-        record.content_hash = _purged_digest("attendance-record", record.id)
-        record.source_row_reference = _purged_digest(
-            "attendance-source-row", record.source_row_reference
-        )
-        record.source_revision = _purged_digest(
-            "attendance-source-revision", record.source_revision
-        )
-        record.logical_event_key = _purged_digest(
-            "attendance-logical-event", record.logical_event_key
-        )
-        record.validation_warnings_json = _json(["raw_values_purged"])
-        record.purged_at = cutoff
-        db.add(record)
-        batch = db.get(AttendanceImportBatch, record.batch_id)
-        if batch is None:
-            continue
-        audit_service.record_registered(
-            db,
-            entity_type="attendance_intake_record",
-            entity_id=record.id,
-            action="attendance.import.purge",
-            actor_id="system",
-            centre_id=record.centre_id,
-            field="purged_at",
-            old_value=None,
-            new_value=cutoff.isoformat(),
-            source=AuditSource.SYSTEM,
-        )
-        purged += 1
-    purged_batches = db.exec(
-        select(AttendanceImportBatch)
-        .join(AttendanceIntakeRecord, AttendanceIntakeRecord.batch_id == AttendanceImportBatch.id)
-        .where(AttendanceIntakeRecord.purged_at.is_not(None))
-        .where(
-            ~exists(
-                select(AttendanceIntakeRecord.id)
-                .where(
-                    AttendanceIntakeRecord.batch_id == AttendanceImportBatch.id,
-                    AttendanceIntakeRecord.purged_at.is_(None),
-                )
-                .correlate(AttendanceImportBatch)
-            )
-        )
-        .distinct()
-        .limit(PURGE_CHUNK_SIZE)
-    ).all()
-    for batch in purged_batches:
-        manifest = json.loads(batch.manifest_json)
-        manifest["filename"] = None
-        redacted_manifest_hash = _purged_digest("attendance-manifest", batch.id)
-        for key in ("hash", "source_file_hash", "content_hash"):
-            if key in manifest:
-                manifest[key] = redacted_manifest_hash
-        batch.manifest_json = _json(manifest)
-        batch.source_file_hash = redacted_manifest_hash
-        db.add(batch)
     db.flush()
     temporary_subject_ids.update(
         db.exec(
@@ -1210,5 +976,6 @@ def purge_expired_intake_data(db: Session, *, now: datetime | None = None) -> in
             new_value=cutoff.isoformat(),
             source=AuditSource.SYSTEM,
         )
+        purged += 1
     db.commit()
     return purged
