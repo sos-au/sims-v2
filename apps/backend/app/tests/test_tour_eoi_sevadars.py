@@ -582,6 +582,9 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
         {"category": "Satsang", "area": "Audio Visual"},
         {"category": "Satsang", "area": "Kitchen"},
     ]
+    assert body["sub_areas"] == [
+        {"category": "Satsang", "area": "Audio Visual", "sub_area": "Sound desk"},
+    ]
     assert body["satsang_areas"] == [
         {"area": "Audio Visual", "total": 2, "submitted": 1, "missing": 1},
         {"area": "Kitchen", "total": 1, "submitted": 0, "missing": 1},
@@ -600,6 +603,14 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
     assert legacy(eoi="not_submitted", seva_category="Satsang") == [202, 303]
     assert legacy(eoi="not_submitted", seva_category="Property", seva_area="Cleaning") == [404]
     assert legacy(seva_area="Attendance Register") == []
+    # Sub-area (the team) narrows within an area, matched case-insensitively.
+    assert legacy(
+        seva_category="Satsang", seva_area="Audio Visual", seva_sub_area="sound DESK"
+    ) == [
+        101,
+        202,
+    ]
+    assert legacy(seva_category="Satsang", seva_area="Kitchen", seva_sub_area="Sound desk") == []
     assert authz_client.get(LIST, params={"seva_category": "Spiritual"}).status_code == 422
 
 

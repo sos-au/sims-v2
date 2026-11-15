@@ -234,6 +234,10 @@ const coverageData: TourEoiCoverage = {
     { category: "Satsang", area: "Hall" },
     { category: "Property", area: "Gardens" },
   ],
+  sub_areas: [
+    { category: "Satsang", area: "Hall", sub_area: "Stage" },
+    { category: "Satsang", area: "Hall", sub_area: "Sound desk" },
+  ],
   satsang_areas: [
     { area: "Hall", total: 4, submitted: 3, missing: 1 },
     { area: "Library", total: 2, submitted: 2, missing: 0 },
@@ -614,6 +618,30 @@ describe("TourEoiPage", () => {
       sevaCategory: "Property",
       sevaArea: undefined,
     });
+  });
+
+  it("filters Sub area only once an area is chosen and clears it with the area", async () => {
+    const user = userEvent.setup();
+    render(<TourEoiPage />);
+
+    expect(screen.getByLabelText("Sub area")).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Seva"), "Satsang");
+    expect(screen.getByLabelText("Sub area")).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Area"), "Hall");
+    expect(
+      within(screen.getByLabelText("Sub area"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["All Hall sub areas", "Stage", "Sound desk"]);
+    await user.selectOptions(screen.getByLabelText("Sub area"), "Stage");
+    expect(lastParams()).toMatchObject({
+      sevaArea: "Hall",
+      sevaSubArea: "Stage",
+    });
+
+    // Changing the area clears the sub area.
+    await user.selectOptions(screen.getByLabelText("Area"), "");
+    expect(lastParams()).toMatchObject({ sevaSubArea: undefined });
   });
 
   it("debounces search and attendance bounds, including 'between' with one box", async () => {

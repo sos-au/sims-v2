@@ -9201,6 +9201,8 @@ export interface components {
             /** Satsang Areas */
             satsang_areas: components["schemas"]["TourEoiAreaCoverageRead"][];
             status: components["schemas"]["TourEoiStatusRead"];
+            /** Sub Areas */
+            sub_areas: components["schemas"]["TourEoiSevaSubAreaOptionRead"][];
         };
         /** TourEoiExistingSevaRead */
         TourEoiExistingSevaRead: {
@@ -9323,6 +9325,18 @@ export interface components {
             area: string;
             /** Category */
             category: string;
+        };
+        /**
+         * TourEoiSevaSubAreaOptionRead
+         * @description A sub-area (team) under a logical area, for the Tour EOI sub-area filter.
+         */
+        TourEoiSevaSubAreaOptionRead: {
+            /** Area */
+            area: string;
+            /** Category */
+            category: string;
+            /** Sub Area */
+            sub_area: string;
         };
         /**
          * TourEoiSevadarCountsRead
@@ -17632,6 +17646,7 @@ export interface operations {
                 availability?: ("yes" | "partial" | "no" | "unknown") | null;
                 seva_category?: ("Satsang" | "Property") | null;
                 seva_area?: string | null;
+                seva_sub_area?: string | null;
                 attendance_day?: "all" | "saturday" | "sunday";
                 attendance_min?: number | null;
                 attendance_max?: number | null;

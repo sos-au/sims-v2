@@ -264,6 +264,14 @@ class TourEoiSevaAreaOptionRead(SQLModel):
     area: str
 
 
+class TourEoiSevaSubAreaOptionRead(SQLModel):
+    """A sub-area (team) under a logical area, for the Tour EOI sub-area filter."""
+
+    category: str
+    area: str
+    sub_area: str
+
+
 class TourEoiAreaCoverageRead(SQLModel):
     """Submission coverage for one logical Satsang area."""
 
@@ -291,4 +299,5 @@ class TourEoiCoverageResponse(SQLModel):
     status: TourEoiStatusRead
     categories: list[str]
     areas: list[TourEoiSevaAreaOptionRead]
+    sub_areas: list[TourEoiSevaSubAreaOptionRead]
     satsang_areas: list[TourEoiAreaCoverageRead]
