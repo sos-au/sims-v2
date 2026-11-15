@@ -1822,11 +1822,6 @@
             "title": "Sessions This Year",
             "type": "integer"
           },
-          "total_hours": {
-            "default": 0.0,
-            "title": "Total Hours",
-            "type": "number"
-          },
           "total_sessions": {
             "default": 0,
             "title": "Total Sessions",

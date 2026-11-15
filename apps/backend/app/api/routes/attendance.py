@@ -270,16 +270,14 @@ def list_attendance(
     assert_centre_access(access, centre)
     show_details = sevadar_details_visible(db, access, sevadar_id)
 
-    summary_duration = duration_minutes_expr("event_time", "event_end_time", db)
     today = datetime.now(centre_timezone(db, centre)).date()
     year_start = date(today.year, 1, 1)
     next_year = date(today.year + 1, 1, 1)
 
     srow = db.execute(
         text(
-            f"""
+            """
             SELECT COUNT(DISTINCT business_day) AS n,
-                   COALESCE(SUM({summary_duration}), 0) AS mins,
                    MAX(COALESCE(event_end_time, event_time)) AS last_at,
                    MIN(event_time) AS first_at,
                    COUNT(DISTINCT CASE
@@ -295,7 +293,6 @@ def list_attendance(
     lifetime_sessions = int(srow.n or 0)
     summary = AttendanceSummary(
         total_sessions=lifetime_sessions,
-        total_hours=round(float(srow.mins or 0) / 60, 1),
         last_attended=_api_utc(srow.last_at),
         first_attended=_api_utc(srow.first_at),
         sessions_this_year=int(srow.this_year or 0),

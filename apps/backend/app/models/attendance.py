@@ -126,7 +126,6 @@ class AttendanceSummary(SQLModel):
     """Roll-up across a sevadar's attendance."""
 
     total_sessions: int = 0
-    total_hours: float = 0.0
     last_attended: Optional[datetime] = None
     sessions_this_year: int = 0
     first_attended: Optional[datetime] = None

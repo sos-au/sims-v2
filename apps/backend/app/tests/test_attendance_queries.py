@@ -153,6 +153,62 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     assert filtered.by_sevadar[0].sessions == 1
 
 
+def test_attendance_summary_has_no_total_hours(migrated_session: Session) -> None:
+    session = migrated_session
+    centre = Centre(name="Melbourne", code="MEL", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Summary",
+        last_name="Singh",
+        gender=GenderEnum.FEMALE,
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, birth_year=1990)
+    session.add(sevadar)
+    session.flush()
+    start = datetime.combine(date(2026, 7, 30), time(9))
+    session.add_all(
+        [
+            SevadarAttendance(
+                sevadar_id=sevadar.id,
+                centre_id=centre.id,
+                start_time=start,
+                event_time=start,
+                business_day=start.date(),
+                end_time=start + timedelta(hours=2),
+                event_end_time=start + timedelta(hours=2),
+                source=AttendanceSource.MANUAL,
+            ),
+            SevadarAttendance(
+                sevadar_id=sevadar.id,
+                centre_id=centre.id,
+                start_time=start + timedelta(days=1),
+                event_time=start + timedelta(days=1),
+                business_day=(start + timedelta(days=1)).date(),
+                source=AttendanceSource.MANUAL,
+            ),
+        ]
+    )
+    session.commit()
+
+    history = list_attendance(
+        db=session,
+        current_user=None,
+        access=_attendance_access(centre.id),
+        sevadar_id=sevadar.id,
+        limit=50,
+        offset=0,
+        date_from=None,
+        date_to=None,
+    )
+
+    assert "total_hours" not in history.summary.model_dump()
+    assert history.summary.total_sessions == 2
+
+
 def test_attendance_history_filters_by_date_range(migrated_session: Session) -> None:
     """The profile history narrows to a range while the summary stays lifetime.
 
