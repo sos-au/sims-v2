@@ -68,6 +68,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
+  comment: string;
   manually_verified: boolean;
 }
 
@@ -79,6 +80,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
+    comment: "",
     manually_verified: false,
   };
 }
@@ -472,6 +474,7 @@ function AddSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+          comment: r.comment.trim() || null,
           review_status: "SIGHTED" as const,
           manually_verified: r.manually_verified,
         })),
@@ -888,6 +891,17 @@ function AddSevadarForm({
                     value={row.expiry_date}
                     onChange={(e) =>
                       setCert(row.key, { expiry_date: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Comment">
+                  <input
+                    style={inputStyle}
+                    maxLength={255}
+                    placeholder="e.g. class or category"
+                    value={row.comment}
+                    onChange={(e) =>
+                      setCert(row.key, { comment: e.target.value })
                     }
                   />
                 </Field>

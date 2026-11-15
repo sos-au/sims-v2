@@ -140,6 +140,8 @@ class SevadarCertificate(AuditBase, table=True):
     )
     id_number: Optional[str] = Field(default=None, max_length=100, nullable=True)
     expiry_date: Optional[date] = Field(default=None, nullable=True)
+    # Free-text classification, e.g. the class held on a Heavy Vehicle licence.
+    comment: Optional[str] = Field(default=None, max_length=255, nullable=True)
     review_status: CertificateReviewStatus = Field(
         default=CertificateReviewStatus.NOT_SIGHTED, max_length=16, nullable=False
     )

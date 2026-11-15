@@ -173,7 +173,14 @@ _SEVADAR_RESOURCE_SPECS = (
     (
         "certificates",
         "sevadar_certificate",
-        ("certificate_type_id", "id_number", "expiry_date", "review_status", "waived_at"),
+        (
+            "certificate_type_id",
+            "id_number",
+            "expiry_date",
+            "comment",
+            "review_status",
+            "waived_at",
+        ),
     ),
     (
         "emergency_contacts",
@@ -269,6 +276,7 @@ class CertItem(SQLModel):
     name: str
     id_number: Optional[str] = None
     expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+    comment: Optional[str] = None
     status: str  # expiry status, or "NOT_SIGHTED" / "WAIVED" for review outcomes
     file_id: Optional[str] = None
     has_evidence: bool = False
@@ -379,6 +387,7 @@ class CertEdit(SQLModel):
     certificate_type_id: str = Field(max_length=36)
     id_number: Optional[str] = Field(default=None, max_length=100)
     expiry_date: Optional[date] = None
+    comment: Optional[str] = Field(default=None, max_length=255)
     # Retained for storage/API compatibility; operator UI no longer edits this.
     review_status: CertificateReviewStatus = CertificateReviewStatus.SIGHTED
     # When set, drives the Verified/Not Verified toggle on create/replace.
@@ -945,10 +954,10 @@ def _replace_sevadar_certificates(
         db.execute(
             text(
                 "INSERT INTO sevadar_certificate (id, sevadar_id, "
-                "certificate_type_id, id_number, expiry_date, file_id, review_status, "
-                "waived_at, waiver_note, manually_verified, manually_verified_at, "
+                "certificate_type_id, id_number, expiry_date, comment, file_id, "
+                "review_status, waived_at, waiver_note, manually_verified, manually_verified_at, "
                 "manually_verified_by, created_at, updated_at) "
-                "VALUES (:id, :sid, :ctid, :idn, :exp, :fid, :review_status, NULL, NULL, "
+                "VALUES (:id, :sid, :ctid, :idn, :exp, :comment, :fid, :review_status, NULL, NULL, "
                 ":manually_verified, :manually_verified_at, :manually_verified_by, "
                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
@@ -958,6 +967,7 @@ def _replace_sevadar_certificates(
                 "ctid": type_id,
                 "idn": c.get("id_number") or None,
                 "exp": c.get("expiry_date") or None,
+                "comment": (c.get("comment") or "").strip() or None,
                 "fid": preserved.get(type_id),
                 "review_status": (
                     c.get("review_status").value
@@ -979,7 +989,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
         text(
             "SELECT sc.id, sc.certificate_type_id, ct.name, sc.id_number, sc.expiry_date, "
             "sc.file_id, f.deleted_at, sc.review_status, sc.waived_at, ct.requires_expiry, "
-            "sc.manually_verified, sc.manually_verified_at "
+            "sc.manually_verified, sc.manually_verified_at, sc.comment "
             "FROM sevadar_certificate sc "
             "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
             "LEFT JOIN file f ON f.id = sc.file_id "
@@ -1004,6 +1014,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             requires_expiry,
             manually_verified,
             manually_verified_at,
+            comment,
         ) = row
         expiry: Optional[date] = None
         if expiry_raw:
@@ -1024,6 +1035,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             requires_expiry,
             manually_verified,
             manually_verified_at,
+            comment,
         )
         if type_id not in best:
             best[type_id] = candidate
@@ -1047,6 +1059,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             requires_expiry,
             manually_verified,
             manually_verified_at,
+            comment,
         ) = best[type_id]
         result.append(
             CertItem(
@@ -1055,6 +1068,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 name=cert_name,
                 id_number=id_number or None,
                 expiry_date=expiry.isoformat() if expiry else None,
+                comment=comment or None,
                 status=_cert_display_status(
                     expiry,
                     requires_expiry=bool(requires_expiry),
