@@ -4471,11 +4471,6 @@ export interface components {
              */
             sessions_this_year: number;
             /**
-             * Total Hours
-             * @default 0
-             */
-            total_hours: number;
-            /**
              * Total Sessions
              * @default 0
              */
