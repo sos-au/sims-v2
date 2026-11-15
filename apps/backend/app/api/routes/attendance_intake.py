@@ -19,9 +19,6 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.attendance_reconciliation import (
-    AttendanceBulkApplyCommand,
-    AttendanceBulkOperation,
-    AttendanceBulkPreviewCommand,
     AttendanceCsvImportForm,
     AttendanceDecisionCommand,
     AttendanceImportBatch,
@@ -104,15 +101,6 @@ class AttendanceDecisionRead(SQLModel):
     reason: str | None
 
 
-class AttendanceBulkOperationRead(SQLModel):
-    id: str
-    centre_id: str
-    status: str
-    payload_hash: str
-    expires_at: datetime
-    result: dict[str, object] | None = None
-
-
 def _batch_read(batch: AttendanceImportBatch) -> AttendanceImportBatchRead:
     return AttendanceImportBatchRead(
         id=batch.id,
@@ -180,27 +168,16 @@ def _record_read(
     )
 
 
-def _operation_read(operation: AttendanceBulkOperation) -> AttendanceBulkOperationRead:
-    return AttendanceBulkOperationRead(
-        id=operation.id,
-        centre_id=operation.centre_id,
-        status=operation.status.value,
-        payload_hash=operation.payload_hash,
-        expires_at=operation.expires_at,
-        result=json.loads(operation.result_json) if operation.result_json else None,
-    )
-
-
 def _has_raw_intake_access(access: CurrentAccess, centre_id: str) -> bool:
-    """Raw intake evidence is restricted to existing attendance operators."""
-    return "attendance.import" in access.permissions_for(centre_id)
+    """Raw intake evidence is restricted to import operators."""
+    return "attendance_import.read" in access.permissions_for(centre_id)
 
 
 @router.post(
     "/batches",
     response_model=AttendanceImportBatchRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("attendance_import.upload"))],
 )
 def create_batch(
     *,
@@ -210,7 +187,7 @@ def create_batch(
     form: Annotated[AttendanceCsvImportForm, Depends(_attendance_csv_form)],
     file: UploadFile = FileParam(...),
 ) -> AttendanceImportBatchRead:
-    assert_centre_permission(access, "attendance.import", form.centre_id)
+    assert_centre_permission(access, "attendance_import.upload", form.centre_id)
     filename = file.filename or "attendance.csv"
     if not filename.casefold().endswith(".csv"):
         raise HTTPException(status_code=415, detail="Attendance import must be a CSV file")
@@ -229,7 +206,7 @@ def create_batch(
 @router.get(
     "/batches",
     response_model=list[AttendanceImportBatchRead],
-    dependencies=[Depends(require_permission("attendance.read"))],
+    dependencies=[Depends(require_permission("attendance_import.read"))],
 )
 def list_batches(
     *,
@@ -237,7 +214,7 @@ def list_batches(
     access: CurrentAccess,
     centre_id: Annotated[str, Query(min_length=1, max_length=36)],
 ) -> list[AttendanceImportBatchRead]:
-    assert_centre_permission(access, "attendance.read", centre_id)
+    assert_centre_permission(access, "attendance_import.read", centre_id)
     batches = db.exec(
         select(AttendanceImportBatch)
         .where(AttendanceImportBatch.centre_id == centre_id)
@@ -250,7 +227,7 @@ def list_batches(
 @router.get(
     "/records",
     response_model=list[AttendanceIntakeRecordRead],
-    dependencies=[Depends(require_permission("attendance.read"))],
+    dependencies=[Depends(require_permission("attendance_import.read"))],
 )
 def list_records(
     *,
@@ -264,7 +241,7 @@ def list_records(
     after_created_at: datetime | None = Query(default=None),
     after_id: str | None = Query(default=None, max_length=36),
 ) -> list[AttendanceIntakeRecordRead]:
-    assert_centre_permission(access, "attendance.read", centre_id)
+    assert_centre_permission(access, "attendance_import.read", centre_id)
     if (after_created_at is None) != (after_id is None):
         raise HTTPException(
             status_code=422,
@@ -276,7 +253,7 @@ def list_records(
     if batch_id is not None:
         statement = statement.where(AttendanceIntakeRecord.batch_id == batch_id)
     if search and search.strip():
-        if "attendance.import" not in access.permissions_for(centre_id):
+        if "attendance_import.read" not in access.permissions_for(centre_id):
             raise HTTPException(status_code=403, detail="Sensitive intake search is restricted")
         term = f"%{search.strip()}%"
         statement = statement.where(
@@ -306,7 +283,7 @@ def list_records(
 @router.get(
     "/records/{record_id}",
     response_model=AttendanceIntakeRecordRead,
-    dependencies=[Depends(require_permission("attendance.read"))],
+    dependencies=[Depends(require_permission("attendance_import.read"))],
 )
 def get_record(
     *, db: SessionDep, access: CurrentAccess, record_id: str
@@ -314,14 +291,14 @@ def get_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance.read", record.centre_id)
+    assert_centre_permission(access, "attendance_import.read", record.centre_id)
     return _record_read(db, record, include_raw=_has_raw_intake_access(access, record.centre_id))
 
 
 @router.post(
     "/records/{record_id}/decision",
     response_model=AttendanceDecisionRead,
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("attendance_import.match"))],
 )
 def decide_record(
     *,
@@ -334,7 +311,7 @@ def decide_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance.import", record.centre_id)
+    assert_centre_permission(access, "attendance_import.match", record.centre_id)
     decision = reconciliation.decide_record(
         db, record_id=record_id, body=body, actor_id=current_user.id
     )
@@ -352,7 +329,7 @@ def decide_record(
 @router.post(
     "/records/{record_id}/publish",
     response_model=dict[str, object],
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("attendance_import.match"))],
 )
 def publish_record(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, record_id: str
@@ -360,47 +337,8 @@ def publish_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance.import", record.centre_id)
+    assert_centre_permission(access, "attendance_import.match", record.centre_id)
     return reconciliation.publish_record(db, record_id=record_id, actor_id=current_user.id)
-
-
-@router.post(
-    "/bulk/preview",
-    response_model=AttendanceBulkOperationRead,
-    dependencies=[Depends(require_permission("attendance.import"))],
-)
-def preview_bulk(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    body: AttendanceBulkPreviewCommand,
-) -> AttendanceBulkOperationRead:
-    assert_centre_permission(access, "attendance.import", body.centre_id)
-    return _operation_read(
-        reconciliation.preview_bulk_assignment(db, body=body, actor_id=current_user.id)
-    )
-
-
-@router.post(
-    "/bulk/apply",
-    response_model=AttendanceBulkOperationRead,
-    dependencies=[Depends(require_permission("attendance.import"))],
-)
-def apply_bulk(
-    *,
-    db: SessionDep,
-    access: CurrentAccess,
-    current_user: CurrentUser,
-    body: AttendanceBulkApplyCommand,
-) -> AttendanceBulkOperationRead:
-    operation = db.get(AttendanceBulkOperation, body.operation_id)
-    if operation is None:
-        raise HTTPException(status_code=404, detail="Bulk operation not found")
-    assert_centre_permission(access, "attendance.import", operation.centre_id)
-    return _operation_read(
-        reconciliation.apply_bulk_assignment(db, body=body, actor_id=current_user.id)
-    )
 
 
 @router.post(

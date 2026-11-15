@@ -22,40 +22,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/attendance-intake/bulk/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Apply Bulk */
-        post: operations["apply_bulk_api_v1_attendance_intake_bulk_apply_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/attendance-intake/bulk/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Preview Bulk */
-        post: operations["preview_bulk_api_v1_attendance_intake_bulk_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/attendance-intake/records": {
         parameters: {
             query?: never;
@@ -3972,47 +3938,6 @@ export interface components {
             /** Seva Area Id */
             seva_area_id?: string | null;
         };
-        /** AttendanceBulkApplyCommand */
-        AttendanceBulkApplyCommand: {
-            /** Operation Id */
-            operation_id: string;
-            /** Payload Hash */
-            payload_hash: string;
-        };
-        /** AttendanceBulkOperationRead */
-        AttendanceBulkOperationRead: {
-            /** Centre Id */
-            centre_id: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /** Id */
-            id: string;
-            /** Payload Hash */
-            payload_hash: string;
-            /** Result */
-            result?: {
-                [key: string]: unknown;
-            } | null;
-            /** Status */
-            status: string;
-        };
-        /** AttendanceBulkPreviewCommand */
-        AttendanceBulkPreviewCommand: {
-            /** Centre Id */
-            centre_id: string;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Reason */
-            reason: string;
-            /** Record Ids */
-            record_ids: string[];
-            /** Target Id */
-            target_id: string;
-            target_kind: components["schemas"]["AttendanceSubjectKind"];
-        };
         /**
          * AttendanceCaptureMethod
          * @enum {string}
@@ -6631,7 +6556,7 @@ export interface components {
          * IntakeRecordState
          * @enum {string}
          */
-        IntakeRecordState: "RECEIVED" | "INVALID" | "UNMATCHED" | "SUGGESTIONS_READY" | "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "PUBLISHED" | "REJECTED" | "SUPERSEDED" | "WITHDRAWN";
+        IntakeRecordState: "RECEIVED" | "INVALID" | "UNMATCHED" | "SUGGESTIONS_READY" | "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "PUBLISHED" | "REJECTED" | "SUPERSEDED" | "WITHDRAWN" | "ALREADY_RECORDED";
         /** LanguageCatalogItem */
         LanguageCatalogItem: {
             /** Code */
@@ -9913,72 +9838,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceImportBatchRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    apply_bulk_api_v1_attendance_intake_bulk_apply_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceBulkApplyCommand"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceBulkOperationRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_bulk_api_v1_attendance_intake_bulk_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceBulkPreviewCommand"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceBulkOperationRead"];
                 };
             };
             /** @description Validation Error */

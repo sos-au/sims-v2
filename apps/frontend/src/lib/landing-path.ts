@@ -7,7 +7,7 @@ export function landingPath(
   if (can("waitlist.read")) return "/waitlist";
   if (can("sevadar.read")) return "/sevadars";
   if (can("sangat_attendance.read")) return "/sangat-attendance";
-  if (can("attendance.read")) return "/attendance-intake";
+  if (can("attendance_import.read")) return "/attendance-intake";
   if (can("seva_demand.read")) return "/allocation";
   if (can("rotation.read")) return "/rotation";
   if (can("id_cards.read")) return "/id-cards";

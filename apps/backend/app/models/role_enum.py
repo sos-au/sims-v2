@@ -68,6 +68,11 @@ PERMISSIONS: dict[str, str] = {
     "attendance.approve": "Approve or reject manual attendance that needs review",
     "attendance.delete": "Delete attendance records",
     "attendance.export": "Export sevadar attendance",
+    "attendance_import.read": "See the attendance import queue and its rows",
+    "attendance_import.upload": "Upload attendance import files",
+    "attendance_import.match": "Match, undo and rematch imported attendance rows",
+    "attendance_import.delete": "Delete and restore imported attendance rows",
+    "attendance_import.bulk": "Use bulk actions on imported attendance rows",
     "rotation.read": "View rotation cycles and proposals",
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
@@ -136,8 +141,8 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 # Read codes that VIEWER and NATIONAL_VIEWER must not inherit from the blanket
-# ``.read`` rule. Comms previews expose phone numbers.
-_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read"})
+# ``.read`` rule. Comms previews and import rows expose phone numbers.
+_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read", "attendance_import.read"})
 READ_PERMISSIONS: frozenset[str] = frozenset(
     p for p in PERMISSIONS if p.endswith(".read") and p not in _RESTRICTED_READ_PERMISSIONS
 )

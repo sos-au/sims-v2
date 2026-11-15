@@ -217,124 +217,6 @@
         "title": "AreaCount",
         "type": "object"
       },
-      "AttendanceBulkApplyCommand": {
-        "properties": {
-          "operation_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Operation Id",
-            "type": "string"
-          },
-          "payload_hash": {
-            "maxLength": 64,
-            "minLength": 64,
-            "title": "Payload Hash",
-            "type": "string"
-          }
-        },
-        "required": [
-          "operation_id",
-          "payload_hash"
-        ],
-        "title": "AttendanceBulkApplyCommand",
-        "type": "object"
-      },
-      "AttendanceBulkOperationRead": {
-        "properties": {
-          "centre_id": {
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "payload_hash": {
-            "title": "Payload Hash",
-            "type": "string"
-          },
-          "result": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "centre_id",
-          "status",
-          "payload_hash",
-          "expires_at"
-        ],
-        "title": "AttendanceBulkOperationRead",
-        "type": "object"
-      },
-      "AttendanceBulkPreviewCommand": {
-        "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "maxLength": 128,
-            "minLength": 16,
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "record_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 5000,
-            "minItems": 1,
-            "title": "Record Ids",
-            "type": "array"
-          },
-          "target_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Target Id",
-            "type": "string"
-          },
-          "target_kind": {
-            "$ref": "#/components/schemas/AttendanceSubjectKind"
-          }
-        },
-        "required": [
-          "centre_id",
-          "record_ids",
-          "target_kind",
-          "target_id",
-          "reason",
-          "idempotency_key"
-        ],
-        "title": "AttendanceBulkPreviewCommand",
-        "type": "object"
-      },
       "AttendanceCaptureMethod": {
         "enum": [
           "CARD_SCAN",
@@ -8987,7 +8869,8 @@
           "PUBLISHED",
           "REJECTED",
           "SUPERSEDED",
-          "WITHDRAWN"
+          "WITHDRAWN",
+          "ALREADY_RECORDED"
         ],
         "title": "IntakeRecordState",
         "type": "string"
@@ -20394,88 +20277,6 @@
           }
         },
         "summary": "Create Batch",
-        "tags": [
-          "attendance-intake"
-        ]
-      }
-    },
-    "/api/v1/attendance-intake/bulk/apply": {
-      "post": {
-        "operationId": "apply_bulk_api_v1_attendance_intake_bulk_apply_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AttendanceBulkApplyCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendanceBulkOperationRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Apply Bulk",
-        "tags": [
-          "attendance-intake"
-        ]
-      }
-    },
-    "/api/v1/attendance-intake/bulk/preview": {
-      "post": {
-        "operationId": "preview_bulk_api_v1_attendance_intake_bulk_preview_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AttendanceBulkPreviewCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendanceBulkOperationRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Preview Bulk",
         "tags": [
           "attendance-intake"
         ]

@@ -1,15 +1,15 @@
-"""Decision 022 attendance intake, reconciliation and durable bulk state."""
+"""Decision 022 attendance intake and reconciliation state."""
 
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
 from pydantic import Field as PydanticField
 from pydantic import field_validator
-from sqlalchemy import Column, ForeignKeyConstraint, Index, Text, UniqueConstraint
+from sqlalchemy import Column, ForeignKeyConstraint, Index, Text, UniqueConstraint, text
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime, utc_now
@@ -17,10 +17,6 @@ from app.models.base import AuditBase
 
 MAX_IMPORT_ROWS = 10_000
 MAX_IMPORT_BYTES = 25 * 1024 * 1024
-MAX_BULK_ROWS = 5_000
-MAX_BULK_CHUNK_ROWS = 250
-MAX_BULK_BYTES = 10 * 1024 * 1024
-BULK_PREVIEW_TTL = timedelta(minutes=10)
 
 
 class AttendanceImportBatchStatus(str, Enum):
@@ -45,6 +41,7 @@ class IntakeRecordState(str, Enum):
     REJECTED = "REJECTED"
     SUPERSEDED = "SUPERSEDED"
     WITHDRAWN = "WITHDRAWN"
+    ALREADY_RECORDED = "ALREADY_RECORDED"
 
 
 class CandidateState(str, Enum):
@@ -66,24 +63,6 @@ class ReconciliationDecisionType(str, Enum):
 class AttendanceSubjectKind(str, Enum):
     PERMANENT = "PERMANENT"
     TEMPORARY = "TEMPORARY"
-
-
-class AttendanceBulkOperationStatus(str, Enum):
-    PENDING = "PENDING"
-    RUNNING = "RUNNING"
-    CANCELLING = "CANCELLING"
-    COMPLETED = "COMPLETED"
-    COMPLETED_WITH_CONFLICTS = "COMPLETED_WITH_CONFLICTS"
-    CANCELLED = "CANCELLED"
-    EXPIRED = "EXPIRED"
-
-
-class AttendanceBulkChunkStatus(str, Enum):
-    PENDING = "PENDING"
-    LEASED = "LEASED"
-    APPLIED = "APPLIED"
-    CONFLICT = "CONFLICT"
-    CANCELLED = "CANCELLED"
 
 
 class TemporaryCardTransitionType(str, Enum):
@@ -130,6 +109,15 @@ class AttendanceIntakeRecord(AuditBase, table=True):
         UniqueConstraint("batch_id", "source_row_reference", name="uq_attendance_intake_batch_row"),
         Index("ix_attendance_intake_centre_state", "centre_id", "state"),
         Index("ix_attendance_intake_batch_state", "batch_id", "state"),
+        Index("ix_attendance_intake_centre_person", "centre_id", "person_key"),
+        Index(
+            "uq_attendance_intake_event_active",
+            "centre_id",
+            "source_issuer",
+            "logical_event_key",
+            unique=True,
+            sqlite_where=text("state NOT IN ('SUPERSEDED', 'WITHDRAWN')"),
+        ),
     )
 
     batch_id: str = Field(foreign_key="attendance_import_batch.id", max_length=36, nullable=False)
@@ -151,6 +139,17 @@ class AttendanceIntakeRecord(AuditBase, table=True):
     normalised_name: str | None = Field(default=None, max_length=356, nullable=True)
     normalised_mobile: str | None = Field(default=None, max_length=32, nullable=True)
     normalised_email: str | None = Field(default=None, max_length=255, nullable=True)
+    source_issuer: str | None = Field(default=None, max_length=128, nullable=True)
+    person_key: str | None = Field(default=None, max_length=64, nullable=True)
+    likely_contractor: bool = Field(default=False, nullable=False)
+    likely_contractor_source: str | None = Field(default=None, max_length=16, nullable=True)
+    corrected_first_name: str | None = Field(default=None, max_length=100, nullable=True)
+    corrected_last_name: str | None = Field(default=None, max_length=255, nullable=True)
+    corrected_mobile: str | None = Field(default=None, max_length=64, nullable=True)
+    corrected_email: str | None = Field(default=None, max_length=255, nullable=True)
+    corrected_normalised_name: str | None = Field(default=None, max_length=356, nullable=True)
+    corrected_normalised_mobile: str | None = Field(default=None, max_length=32, nullable=True)
+    corrected_normalised_email: str | None = Field(default=None, max_length=255, nullable=True)
     raw_payload_json: str = Field(sa_column=Column(Text, nullable=False))
     content_hash: str = Field(max_length=64, nullable=False, index=True)
     validation_warnings_json: str = Field(sa_column=Column(Text, nullable=False))
@@ -186,6 +185,7 @@ class AttendanceMatchCandidate(AuditBase, table=True):
     score: float = Field(nullable=False)
     signals_json: str = Field(sa_column=Column(Text, nullable=False))
     algorithm_version: str = Field(max_length=32, nullable=False)
+    value_set: str | None = Field(default=None, max_length=16, nullable=True)
     state: CandidateState = Field(default=CandidateState.SUGGESTED, nullable=False)
     generated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
 
@@ -216,17 +216,31 @@ class AttendanceReconciliationDecision(AuditBase, table=True):
     )
     evidence_snapshot_json: str = Field(sa_column=Column(Text, nullable=False))
     actor_user_id: str = Field(foreign_key="user.id", max_length=36, nullable=False)
+    action_id: str | None = Field(
+        default=None,
+        foreign_key="attendance_import_action.id",
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
 
 
 class AttendanceSubjectLink(AuditBase, table=True):
     __tablename__ = "attendance_subject_link"
     __table_args__ = (
-        UniqueConstraint("intake_record_id", name="uq_attendance_subject_link_record"),
-        UniqueConstraint(
+        Index(
+            "uq_attendance_subject_link_record",
+            "intake_record_id",
+            unique=True,
+            sqlite_where=text("state = 'ACTIVE'"),
+        ),
+        Index(
+            "uq_attendance_subject_link_event",
             "centre_id",
             "source_issuer",
             "logical_event_key",
-            name="uq_attendance_subject_link_event",
+            unique=True,
+            sqlite_where=text("state = 'ACTIVE'"),
         ),
         ForeignKeyConstraint(
             ["intake_record_id", "centre_id"],
@@ -249,45 +263,22 @@ class AttendanceSubjectLink(AuditBase, table=True):
     )
     state: str = Field(default="ACTIVE", max_length=16, nullable=False)
     revision: int = Field(default=1, nullable=False)
+    created_attendance: bool = Field(default=True, nullable=False)
 
 
-class AttendanceBulkOperation(AuditBase, table=True):
-    __tablename__ = "attendance_bulk_operation"
-    __table_args__ = (
-        UniqueConstraint(
-            "centre_id", "idempotency_key_digest", name="uq_attendance_bulk_operation"
-        ),
-        Index("ix_attendance_bulk_centre_status", "centre_id", "status"),
-    )
+class AttendanceImportAction(AuditBase, table=True):
+    __tablename__ = "attendance_import_action"
+    __table_args__ = (Index("ix_attendance_import_action_centre", "centre_id", "created_at"),)
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False)
     actor_user_id: str = Field(foreign_key="user.id", max_length=36, nullable=False)
-    status: AttendanceBulkOperationStatus = Field(nullable=False)
-    idempotency_key_digest: str = Field(max_length=64, nullable=False)
-    payload_hash: str = Field(max_length=64, nullable=False)
-    selection_json: str = Field(sa_column=Column(Text, nullable=False))
-    reason: str = Field(max_length=500, nullable=False)
-    expires_at: datetime = Field(sa_type=UTCDateTime, nullable=False)
-    fence: int = Field(default=1, nullable=False)
-    result_json: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
-
-
-class AttendanceBulkChunk(AuditBase, table=True):
-    __tablename__ = "attendance_bulk_chunk"
-    __table_args__ = (
-        UniqueConstraint("operation_id", "chunk_number", name="uq_attendance_bulk_chunk"),
-    )
-
-    operation_id: str = Field(
-        foreign_key="attendance_bulk_operation.id", max_length=36, nullable=False, index=True
-    )
-    chunk_number: int = Field(nullable=False)
-    row_ids_json: str = Field(sa_column=Column(Text, nullable=False))
-    status: AttendanceBulkChunkStatus = Field(nullable=False)
-    lease_owner: str | None = Field(default=None, max_length=128, nullable=True)
-    lease_expires_at: datetime | None = Field(default=None, sa_type=UTCDateTime, nullable=True)
-    fence: int = Field(default=1, nullable=False)
-    outcome_json: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    kind: str = Field(max_length=32, nullable=False)
+    reason: str | None = Field(default=None, max_length=500, nullable=True)
+    target_id: str | None = Field(default=None, max_length=36, nullable=True)
+    summary_json: str = Field(sa_column=Column(Text, nullable=False))
+    undone_at: datetime | None = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    undone_by: str | None = Field(default=None, max_length=36, nullable=True)
+    undo_of_action_id: str | None = Field(default=None, max_length=36, nullable=True)
 
 
 class TemporaryCardOperation(AuditBase, table=True):
@@ -374,20 +365,6 @@ class AttendanceDecisionCommand(SQLModel):
     target_id: str | None = Field(default=None, max_length=36)
     reason: str | None = Field(default=None, max_length=500)
     idempotency_key: str = Field(min_length=16, max_length=128)
-
-
-class AttendanceBulkPreviewCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
-    record_ids: list[str] = Field(min_length=1, max_length=MAX_BULK_ROWS)
-    target_kind: AttendanceSubjectKind
-    target_id: str = Field(min_length=1, max_length=36)
-    reason: str = Field(min_length=1, max_length=500)
-    idempotency_key: str = Field(min_length=16, max_length=128)
-
-
-class AttendanceBulkApplyCommand(SQLModel):
-    operation_id: str = Field(min_length=1, max_length=36)
-    payload_hash: str = Field(min_length=64, max_length=64)
 
 
 class TemporaryCardTransitionCommand(SQLModel):

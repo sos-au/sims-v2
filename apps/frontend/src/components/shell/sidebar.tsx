@@ -133,7 +133,7 @@ export function Sidebar({
           href: "/attendance-intake",
           label: "Attendance Import",
           icon: "attendance",
-          perm: "attendance.read",
+          perm: "attendance_import.read",
         },
       ],
     },

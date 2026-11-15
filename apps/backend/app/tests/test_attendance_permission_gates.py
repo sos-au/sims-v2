@@ -263,7 +263,7 @@ def test_edit_only_can_correct(authz_client, session: Session):
 
 def test_import_only_can_create_batch(authz_client, session: Session):
     centre = _centre(session)
-    user = _user_with(session, "import-only", centre.id, {"attendance.import"})
+    user = _user_with(session, "import-only", centre.id, {"attendance_import.upload"})
     authz_client.set_user(user)
     csv = (
         b"ID,first name,last name,phone number,checkin time\n"

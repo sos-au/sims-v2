@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -19,11 +19,6 @@ from app.models.attendance_intake import (
 )
 from app.models.attendance_reconciliation import (
     MAX_IMPORT_ROWS,
-    AttendanceBulkApplyCommand,
-    AttendanceBulkChunk,
-    AttendanceBulkChunkStatus,
-    AttendanceBulkOperationStatus,
-    AttendanceBulkPreviewCommand,
     AttendanceDecisionCommand,
     AttendanceImportBatchCreate,
     AttendanceImportBatchStatus,
@@ -742,174 +737,6 @@ def test_logical_event_dedup_is_scoped_by_source_issuer(migrated_session: Sessio
     assert first["replayed"] is False
     assert other_issuer["replayed"] is False
     assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 2
-
-
-def test_bulk_conflict_rolls_back_other_rows_in_chunk(migrated_session: Session) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    body = AttendanceImportBatchCreate(
-        centre_id=centre.id,
-        source_system="legacy-register",
-        source_issuer="bulk-register",
-        source_revision="bulk-conflict",
-        rows=[
-            AttendanceImportRow(
-                source_row_reference="bulk-1",
-                first_name="Asha",
-                event_time=datetime(2026, 8, 19, 10, tzinfo=UTC),
-            ),
-            AttendanceImportRow(
-                source_row_reference="bulk-2",
-                first_name="Asha",
-                event_time=datetime(2026, 8, 19, 12, tzinfo=UTC),
-            ),
-        ],
-    )
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session, body=body, actor_id=actor_id
-    )
-    records = migrated_session.exec(
-        select(AttendanceIntakeRecord)
-        .where(AttendanceIntakeRecord.batch_id == batch.id)
-        .order_by(AttendanceIntakeRecord.source_row_reference)
-    ).all()
-    preview = attendance_reconciliation.preview_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkPreviewCommand(
-            centre_id=centre.id,
-            record_ids=[record.id for record in records],
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            reason="confirmed bulk match",
-            idempotency_key="bulk-conflict-preview-1",
-        ),
-        actor_id=actor_id,
-    )
-    attendance_reconciliation.decide_record(
-        migrated_session,
-        record_id=records[1].id,
-        body=AttendanceDecisionCommand(
-            expected_row_version=records[1].row_version,
-            decision=ReconciliationDecisionType.MATCHED,
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            idempotency_key="bulk-conflict-existing-1",
-        ),
-        actor_id=actor_id,
-    )
-    result = attendance_reconciliation.apply_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkApplyCommand(operation_id=preview.id, payload_hash=preview.payload_hash),
-        actor_id=actor_id,
-    )
-    assert result.status == AttendanceBulkOperationStatus.COMPLETED_WITH_CONFLICTS
-    assert migrated_session.get(AttendanceIntakeRecord, records[0].id).row_version == 1
-    assert len(migrated_session.exec(select(AttendanceReconciliationDecision)).all()) == 1
-    chunk = migrated_session.exec(
-        select(AttendanceBulkChunk).where(AttendanceBulkChunk.operation_id == preview.id)
-    ).one()
-    assert chunk.status == AttendanceBulkChunkStatus.CONFLICT
-
-
-def test_bulk_lease_does_not_steal_live_chunk_and_reclaims_expired_chunk(
-    migrated_session: Session,
-) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="bulk-lease"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    preview = attendance_reconciliation.preview_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkPreviewCommand(
-            centre_id=centre.id,
-            record_ids=[record.id],
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            reason="confirmed bulk match",
-            idempotency_key="bulk-lease-preview-1",
-        ),
-        actor_id=actor_id,
-    )
-    chunk = migrated_session.exec(
-        select(AttendanceBulkChunk).where(AttendanceBulkChunk.operation_id == preview.id)
-    ).one()
-    operation = migrated_session.get(type(preview), preview.id)
-    operation.status = AttendanceBulkOperationStatus.RUNNING
-    chunk.status = AttendanceBulkChunkStatus.LEASED
-    chunk.lease_owner = "other-worker"
-    chunk.lease_expires_at = attendance_reconciliation.utc_now() + timedelta(minutes=5)
-    migrated_session.add_all([operation, chunk])
-    migrated_session.commit()
-
-    first = attendance_reconciliation.apply_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkApplyCommand(operation_id=preview.id, payload_hash=preview.payload_hash),
-        actor_id=actor_id,
-    )
-    assert first.status == AttendanceBulkOperationStatus.RUNNING
-    migrated_session.refresh(chunk)
-    assert chunk.lease_owner == "other-worker"
-
-    chunk.lease_expires_at = attendance_reconciliation.utc_now() - timedelta(minutes=1)
-    migrated_session.add(chunk)
-    migrated_session.commit()
-    second = attendance_reconciliation.apply_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkApplyCommand(operation_id=preview.id, payload_hash=preview.payload_hash),
-        actor_id=actor_id,
-    )
-    assert second.status == AttendanceBulkOperationStatus.COMPLETED
-    migrated_session.refresh(chunk)
-    assert chunk.status == AttendanceBulkChunkStatus.APPLIED
-    assert chunk.fence == 2
-
-
-def test_expired_running_bulk_operation_cannot_resume(
-    migrated_session: Session,
-) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="bulk-expired-running"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    preview = attendance_reconciliation.preview_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkPreviewCommand(
-            centre_id=centre.id,
-            record_ids=[record.id],
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            reason="confirmed bulk match",
-            idempotency_key="bulk-expired-running-1",
-        ),
-        actor_id=actor_id,
-    )
-    operation = migrated_session.get(type(preview), preview.id)
-    operation.status = AttendanceBulkOperationStatus.RUNNING
-    operation.expires_at = attendance_reconciliation.utc_now() - timedelta(minutes=1)
-    migrated_session.add(operation)
-    migrated_session.commit()
-
-    with pytest.raises(HTTPException, match="expired"):
-        attendance_reconciliation.apply_bulk_assignment(
-            migrated_session,
-            body=AttendanceBulkApplyCommand(
-                operation_id=preview.id,
-                payload_hash=preview.payload_hash,
-            ),
-            actor_id=actor_id,
-        )
-    migrated_session.refresh(operation)
-    assert operation.status == AttendanceBulkOperationStatus.EXPIRED
-    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
 
 
 def test_purge_redacts_published_closed_import_data(migrated_session: Session) -> None:
