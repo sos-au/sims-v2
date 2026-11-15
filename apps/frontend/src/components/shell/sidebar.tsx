@@ -135,6 +135,12 @@ export function Sidebar({
           icon: "attendance",
           perm: "attendance_import.read",
         },
+        {
+          href: "/temporary-cards",
+          label: "Temporary cards",
+          icon: "id",
+          perm: "attendance.import",
+        },
       ],
     },
     {

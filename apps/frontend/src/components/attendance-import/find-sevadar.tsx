@@ -1,0 +1,105 @@
+"use client";
+
+import * as React from "react";
+import {
+  SEVADAR_SEARCH_MIN_CHARS,
+  type SevadarCandidate,
+  useSevadarSearch,
+} from "@/lib/attendance-intake-api";
+import { NO_CONTACT } from "./import-copy";
+import { SevadarStatus } from "./sevadar-status";
+
+type Props = {
+  centreId: string;
+  onChoose: (sevadar: SevadarCandidate) => void;
+  onClose: () => void;
+};
+
+function SearchMessage({
+  term,
+  searching,
+  failed,
+  empty,
+}: {
+  term: string;
+  searching: boolean;
+  failed: boolean;
+  empty: boolean;
+}) {
+  if (term.length < SEVADAR_SEARCH_MIN_CHARS) {
+    return <p>Type at least 2 letters or digits.</p>;
+  }
+  if (failed) {
+    return (
+      <p>The search did not finish. Check the connection, then type again.</p>
+    );
+  }
+  if (searching) return <p>Searching…</p>;
+  if (empty) {
+    return (
+      <p>
+        No sevadar found for “{term}”. Check the spelling, or search by mobile.
+      </p>
+    );
+  }
+  return null;
+}
+
+export function FindSevadar({ centreId, onChoose, onClose }: Props) {
+  const inputId = React.useId();
+  const [query, setQuery] = React.useState("");
+  const term = React.useDeferredValue(query.trim());
+  const search = useSevadarSearch(centreId, term);
+  const results = search.data ?? [];
+  const settled = !search.isFetching && search.data !== undefined;
+
+  return (
+    <div className="import-find">
+      <label htmlFor={inputId}>Search all sevadars by name or mobile</label>
+      <div className="import-find__row">
+        <input
+          id={inputId}
+          type="search"
+          autoComplete="off"
+          // The panel opens on request, so the search box takes focus.
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") onClose();
+          }}
+        />
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+      <div className="import-find__message" aria-live="polite">
+        <SearchMessage
+          term={term}
+          searching={search.isFetching}
+          failed={search.isError}
+          empty={settled && results.length === 0}
+        />
+      </div>
+      {results.length > 0 && (
+        <ul className="import-find__results">
+          {results.map((sevadar) => (
+            <li key={sevadar.target_id}>
+              <button type="button" onClick={() => onChoose(sevadar)}>
+                <span className="import-choice__name">
+                  <strong>{sevadar.display_name}</strong>
+                  <SevadarStatus status={sevadar.status} />
+                </span>
+                <span className="import-choice__contact">
+                  {[sevadar.mobile, sevadar.email]
+                    .filter(Boolean)
+                    .join(" · ") || NO_CONTACT}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

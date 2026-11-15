@@ -1,0 +1,321 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PersonGroup } from "./import-copy";
+import { PersonCard } from "./person-card";
+
+const matchMutate = vi.fn();
+let perms = new Set([
+  "attendance_import.read",
+  "attendance_import.match",
+  "attendance_import.delete",
+]);
+let checkIns: Array<Record<string, unknown>> = [];
+
+vi.mock("@/lib/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({
+    isLoading: false,
+    can: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
+    canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
+  }),
+}));
+
+vi.mock("@/lib/attendance-intake-api", () => ({
+  useMatchPerson: () => ({ mutate: matchMutate, isPending: false }),
+  useDeleteRecords: () => ({ mutate: vi.fn(), isPending: false }),
+  useSevadarSearch: () => ({ data: [], isFetching: false, isError: false }),
+  useImportRecords: () => ({
+    data: checkIns,
+    isLoading: false,
+    isError: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: vi.fn(),
+  }),
+}));
+
+afterEach(() => {
+  cleanup();
+  matchMutate.mockReset();
+  perms = new Set([
+    "attendance_import.read",
+    "attendance_import.match",
+    "attendance_import.delete",
+  ]);
+  checkIns = [];
+});
+
+function candidate(
+  id: string,
+  name: string,
+  status: string,
+  signals: string[],
+): PersonGroup["candidates"][number] {
+  return {
+    target_id: id,
+    display_name: name,
+    status,
+    mobile: "0412 345 678",
+    email: `${id}@example.com`,
+    signals,
+  };
+}
+
+function makePerson(overrides: Partial<PersonGroup> = {}): PersonGroup {
+  return {
+    person_key: "pk-1",
+    first_name: "Rajes",
+    last_name: "Kumar",
+    mobile: "0412 345 678",
+    email: "raj@example.com",
+    corrected: { first_name: "Rajesh" },
+    visitor_statuses: ["SEVADAR"],
+    company_names: ["Acme Builders"],
+    row_count: 47,
+    tagged_count: 0,
+    warning_count: 0,
+    first_event_time: "2022-03-04T22:04:00",
+    last_event_time: "2024-06-18T01:00:00",
+    rows: Array.from({ length: 47 }, (_, i) => ({
+      record_id: `r${i}`,
+      row_version: 1,
+    })),
+    candidates: [
+      candidate("s-1", "Rajesh Kumar", "Active", [
+        "mobile_exact",
+        "last_name_exact",
+        "first_name_similar:0.86",
+        "full_name_similar:0.93",
+      ]),
+      candidate("s-2", "Asha Kumar", "On Break", [
+        "mobile_exact",
+        "last_name_exact",
+      ]),
+      candidate("s-3", "Ravi Kumar", "Blocked", ["last_name_exact"]),
+      candidate("s-4", "R Kumar", "Active", ["full_name_similar"]),
+      candidate("s-5", "Raj Kumari", "Active", ["first_name_similar"]),
+    ],
+    clear: false,
+    bulk_acceptable: false,
+    ...overrides,
+  };
+}
+
+function renderCard(person = makePerson()) {
+  return render(
+    <PersonCard
+      centreId="c-1"
+      person={person}
+      position={12}
+      total={3848}
+      onSkip={vi.fn()}
+      onActed={vi.fn()}
+    />,
+  );
+}
+
+describe("PersonCard", () => {
+  it("asks who this is and counts the person", () => {
+    renderCard();
+    expect(
+      screen.getByRole("heading", { name: "Who is this?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Person 12 of 3,848")).toBeInTheDocument();
+  });
+
+  it("shows what they typed with the old error file correction", () => {
+    renderCard();
+    const typed = within(
+      screen.getByRole("region", { name: "What they typed" }),
+    );
+    expect(typed.getByText("Rajes")).toBeInTheDocument();
+    expect(typed.getByText("Kumar")).toBeInTheDocument();
+    expect(typed.getByText("0412 345 678")).toBeInTheDocument();
+    expect(typed.getByText("raj@example.com")).toBeInTheDocument();
+    expect(typed.getByText("SEVADAR")).toBeInTheDocument();
+    expect(typed.getByText("Acme Builders")).toBeInTheDocument();
+    expect(
+      typed.getByText("Corrected in the old error file: Rajesh"),
+    ).toBeInTheDocument();
+  });
+
+  it("states the check-in count and date range", () => {
+    renderCard();
+    expect(
+      screen.getByText("47 check-ins, 05 Mar 2022 to 18 Jun 2024"),
+    ).toBeInTheDocument();
+  });
+
+  it("says when likely contractor check-ins are included", () => {
+    renderCard(makePerson({ tagged_count: 3 }));
+    expect(
+      screen.getByText("Includes 3 check-ins marked likely contractor."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows at most three suggestions until asked for more", async () => {
+    renderCard();
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show more suggestions" }),
+    );
+    expect(screen.getAllByRole("radio")).toHaveLength(5);
+  });
+
+  it("gives reasons in words and never shows a score", () => {
+    const { container } = renderCard();
+    const first = screen.getAllByRole("radio")[0].closest("label")!;
+    expect(first).toHaveTextContent(
+      "Same mobile · Same last name · Similar name",
+    );
+    expect(container.textContent).not.toMatch(/%/);
+    expect(container.textContent).not.toMatch(/\d\.\d/);
+  });
+
+  it("keeps the match button disabled until a choice is made", async () => {
+    renderCard();
+    const button = screen.getByRole("button", {
+      name: "Match all 47 check-ins",
+    });
+    expect(button).toBeDisabled();
+    await userEvent.click(screen.getAllByRole("radio")[0]);
+    expect(
+      screen.getByRole("button", {
+        name: "Match all 47 check-ins to Rajesh Kumar",
+      }),
+    ).toBeEnabled();
+  });
+
+  it("names a single check-in match", () => {
+    renderCard(
+      makePerson({
+        row_count: 1,
+        rows: [{ record_id: "r0", row_version: 1 }],
+        clear: true,
+      }),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Match this check-in to Rajesh Kumar",
+      }),
+    ).toBeEnabled();
+  });
+
+  it("pre-selects a clear suggestion", () => {
+    renderCard(makePerson({ clear: true }));
+    expect(screen.getAllByRole("radio")[0]).toBeChecked();
+    expect(
+      screen.getByRole("button", {
+        name: "Match all 47 check-ins to Rajesh Kumar",
+      }),
+    ).toBeEnabled();
+  });
+
+  it("explains a non-Active choice beside the match button", async () => {
+    renderCard();
+    await userEvent.click(screen.getAllByRole("radio")[1]);
+    expect(
+      screen.getByText(
+        "Asha Kumar is On Break. Attendance will still be added to their record.",
+      ),
+    ).toBeInTheDocument();
+    const second = screen.getAllByRole("radio")[1].closest("label")!;
+    expect(within(second).getByText("On Break")).toBeInTheDocument();
+  });
+
+  it("chooses with number keys and matches with Enter", () => {
+    renderCard();
+    fireEvent.keyDown(document.body, { key: "2" });
+    expect(screen.getAllByRole("radio")[1]).toBeChecked();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(matchMutate).toHaveBeenCalledTimes(1);
+    expect(matchMutate.mock.calls[0][0]).toEqual({
+      centre_id: "c-1",
+      person_key: "pk-1",
+      target_id: "s-2",
+      rows: makePerson().rows,
+    });
+  });
+
+  it("offers the other actions in plain words", () => {
+    renderCard();
+    for (const name of [
+      "Find someone else",
+      "Skip for now",
+      "Not a sevadar: delete",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("shows no action buttons to a user who cannot match", () => {
+    perms = new Set(["attendance_import.read"]);
+    renderCard(makePerson({ clear: true }));
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Match/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Find someone else" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Not a sevadar: delete" }),
+    ).toBeNull();
+    expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
+  });
+
+  it("explains a person with no suggestion", () => {
+    renderCard(makePerson({ candidates: [] }));
+    expect(
+      screen.getByText(
+        "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("lists every check-in with its status and warnings in words", async () => {
+    checkIns = [
+      {
+        id: "r1",
+        state: "SUGGESTIONS_READY",
+        event_time: "2026-04-04T15:30:00",
+        event_end_time: null,
+        validation_warnings: ["ambiguous_dst_checkin"],
+        likely_contractor: false,
+        matched_sevadar: null,
+        delete_reason: null,
+      },
+      {
+        id: "r2",
+        state: "ALREADY_RECORDED",
+        event_time: "2022-03-04T22:04:00",
+        event_end_time: null,
+        validation_warnings: [],
+        likely_contractor: false,
+        matched_sevadar: {
+          id: "s-1",
+          display_name: "Rajesh Kumar",
+          status: "Active",
+        },
+        delete_reason: null,
+      },
+    ];
+    renderCard();
+    await userEvent.click(screen.getByRole("button", { name: "See all" }));
+    expect(
+      screen.getByText(
+        "Time falls in the hour repeated when daylight saving ended. SIMS used the first 02:30 am.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Already in SIMS: Rajesh Kumar already has this check-in (05 Mar 2022, 09:04 am). Nothing was added.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("To review")).toBeInTheDocument();
+  });
+});
