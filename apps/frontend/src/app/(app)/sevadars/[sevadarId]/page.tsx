@@ -909,6 +909,7 @@ interface CertDraft {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
+  comment: string;
   manually_verified: boolean;
   file: File | null;
 }
@@ -917,6 +918,7 @@ const BLANK_CERT_DRAFT: CertDraft = {
   certificate_type_id: "",
   id_number: "",
   expiry_date: "",
+  comment: "",
   manually_verified: false,
   file: null,
 };
@@ -971,6 +973,7 @@ function CertsLangs({
           certificate_type_id: c.certificate_type_id,
           id_number: c.id_number ?? null,
           expiry_date: c.expiry_date ?? null,
+          comment: c.comment ?? null,
           review_status: "SIGHTED" as const,
           manually_verified: c.manually_verified,
         })),
@@ -978,6 +981,7 @@ function CertsLangs({
           certificate_type_id: draft.certificate_type_id,
           id_number: draft.id_number.trim() || null,
           expiry_date: draft.expiry_date || null,
+          comment: draft.comment.trim() || null,
           review_status: "SIGHTED" as const,
           manually_verified: draft.manually_verified,
         },
@@ -1095,6 +1099,16 @@ function CertsLangs({
                   setDraft({ ...draft, expiry_date: e.target.value })
                 }
               />
+              <input
+                style={certFieldStyle}
+                aria-label="Comment"
+                placeholder="Comment (e.g. class or category)"
+                maxLength={255}
+                value={draft.comment}
+                onChange={(e) =>
+                  setDraft({ ...draft, comment: e.target.value })
+                }
+              />
               <select
                 style={certFieldStyle}
                 aria-label="Verification status"
@@ -1203,6 +1217,14 @@ function CertsLangs({
                         {expiry ? ` · expires ${expiry}` : ""}
                         {c.has_evidence ? " · scan on file" : " · no scan"}
                       </div>
+                      {c.comment ? (
+                        <div
+                          className="faint"
+                          style={{ fontSize: 12, marginTop: 3 }}
+                        >
+                          {c.comment}
+                        </div>
+                      ) : null}
                       <div
                         className="row"
                         style={{ gap: 10, marginTop: 8, flexWrap: "wrap" }}

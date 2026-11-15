@@ -4926,6 +4926,8 @@ export interface components {
         CertEdit: {
             /** Certificate Type Id */
             certificate_type_id: string;
+            /** Comment */
+            comment?: string | null;
             /** Expiry Date */
             expiry_date?: string | null;
             /** Id Number */
@@ -4939,6 +4941,8 @@ export interface components {
         CertItem: {
             /** Certificate Type Id */
             certificate_type_id: string;
+            /** Comment */
+            comment?: string | null;
             /** Expiry Date */
             expiry_date?: string | null;
             /** File Id */
