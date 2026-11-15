@@ -4066,6 +4066,7 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
+            summary: components["schemas"]["ImportUploadSummary"];
             /** Valid Count */
             valid_count: number;
             /** Validated At */
@@ -4527,7 +4528,7 @@ export interface components {
              */
             intent: string;
             /** Source Revision */
-            source_revision: string;
+            source_revision?: string | null;
             /**
              * Source System
              * @default attendance-csv
@@ -6498,6 +6499,39 @@ export interface components {
          * @enum {string}
          */
         IdentifierType: "human_ref" | "legacy" | "home_sevadar";
+        /** ImportUploadSummary */
+        ImportUploadSummary: {
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
+            /**
+             * Already In Queue
+             * @default 0
+             */
+            already_in_queue: number;
+            /**
+             * Already In Sims
+             * @default 0
+             */
+            already_in_sims: number;
+            /**
+             * Duplicates In File
+             * @default 0
+             */
+            duplicates_in_file: number;
+            /**
+             * Rows In File
+             * @default 0
+             */
+            rows_in_file: number;
+            /**
+             * Unreadable
+             * @default 0
+             */
+            unreadable: number;
+        };
         /** InductionReportResponse */
         InductionReportResponse: {
             /** Rows */

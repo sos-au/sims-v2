@@ -25,6 +25,7 @@ from app.models.attendance_reconciliation import (
     AttendanceImportBatchStatus,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
+    ImportUploadSummary,
     IntakeRecordState,
     TemporaryCardTransitionCommand,
 )
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
 
 def _attendance_csv_form(
     centre_id: Annotated[str, Form(min_length=1, max_length=36)],
-    source_revision: Annotated[str, Form(min_length=1, max_length=128)],
+    source_revision: Annotated[str | None, Form(min_length=1, max_length=128)] = None,
     source_system: Annotated[str, Form(min_length=1, max_length=64)] = "attendance-csv",
     intent: Annotated[str, Form(min_length=1, max_length=64)] = "ATTENDANCE",
 ) -> AttendanceCsvImportForm:
@@ -62,6 +63,7 @@ class AttendanceImportBatchRead(SQLModel):
     invalid_count: int
     submitted_at: datetime
     validated_at: datetime | None = None
+    summary: ImportUploadSummary
 
 
 class AttendanceIntakeRecordRead(SQLModel):
@@ -101,6 +103,11 @@ class AttendanceDecisionRead(SQLModel):
     reason: str | None
 
 
+def _upload_summary(batch: AttendanceImportBatch) -> ImportUploadSummary:
+    stored = json.loads(batch.manifest_json).get("summary")
+    return ImportUploadSummary(**stored) if isinstance(stored, dict) else ImportUploadSummary()
+
+
 def _batch_read(batch: AttendanceImportBatch) -> AttendanceImportBatchRead:
     return AttendanceImportBatchRead(
         id=batch.id,
@@ -116,6 +123,7 @@ def _batch_read(batch: AttendanceImportBatch) -> AttendanceImportBatchRead:
         invalid_count=batch.invalid_count,
         submitted_at=batch.submitted_at,
         validated_at=batch.validated_at,
+        summary=_upload_summary(batch),
     )
 
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -457,7 +459,7 @@ def test_attendance_csv_parser_maps_supplied_export() -> None:
 
     rows = attendance_reconciliation.parse_attendance_csv(
         csv_data, timezone=ZoneInfo("Australia/Melbourne")
-    )
+    ).rows
 
     assert len(rows) == 1
     assert rows[0].source_row_reference == "001"
@@ -475,7 +477,7 @@ def test_attendance_csv_parser_accepts_tab_delimited_export() -> None:
         "\tUnspecified\tSEVADAR\tExample Company\tTRUE\n"
     ).encode()
 
-    rows = attendance_reconciliation.parse_attendance_csv(csv_data)
+    rows = attendance_reconciliation.parse_attendance_csv(csv_data).rows
 
     assert rows[0].last_name == "Sample"
 
@@ -486,7 +488,7 @@ def test_attendance_csv_parser_allows_ignored_columns_to_be_absent() -> None:
         "001,Alex,Sample,0491 570 006,01/01/2025 09:00,01/01/2025 09:30\n"
     ).encode()
 
-    rows = attendance_reconciliation.parse_attendance_csv(csv_data)
+    rows = attendance_reconciliation.parse_attendance_csv(csv_data).rows
 
     assert rows[0].email is None
     assert rows[0].company_name is None
@@ -498,10 +500,10 @@ def test_attendance_csv_parser_allows_checkout_column_to_be_absent() -> None:
         "001,Alex,Sample,0491 570 006,01/01/2025 09:00\n"
     ).encode()
 
-    rows = attendance_reconciliation.parse_attendance_csv(csv_data)
+    rows = attendance_reconciliation.parse_attendance_csv(csv_data).rows
 
     assert rows[0].event_time is None
-    assert "timezone_required_checkin_time_row_2" in rows[0].parser_warnings
+    assert "invalid_checkin_time" in rows[0].parser_warnings
     assert rows[0].event_end_time is None
 
 
@@ -625,7 +627,7 @@ def test_decision_compare_and_swap_rejects_stale_writer(migrated_session: Sessio
 def test_invalid_record_cannot_receive_decision_or_publish(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
     body = _batch_body(centre.id, source_revision="invalid-row")
-    body.rows[0].parser_warnings = ["invalid_checkin"]
+    body.rows[0].parser_warnings = ["missing_checkin_time"]
     batch = attendance_reconciliation.create_import_batch(
         migrated_session, body=body, actor_id=actor_id
     )
@@ -700,7 +702,9 @@ def test_logical_event_dedup_is_scoped_by_source_issuer(migrated_session: Sessio
                 centre.id,
                 source_revision=revision,
                 source_issuer=issuer,
-                logical_event_key="same-logical-event",
+                logical_event_key=(
+                    "same-logical-event-2" if revision.endswith("a-2") else "same-logical-event"
+                ),
                 event_end_time=checkout,
             ),
             actor_id=actor_id,
@@ -727,6 +731,12 @@ def test_logical_event_dedup_is_scoped_by_source_issuer(migrated_session: Sessio
     first = attendance_reconciliation.publish_record(
         migrated_session, record_id=records[0].id, actor_id=actor_id
     )
+    # Upload now refuses a second live row with the same event key, so the guard in
+    # publish is reached by moving the second row onto the key after the first is withdrawn.
+    records[0].state = IntakeRecordState.WITHDRAWN
+    migrated_session.flush()
+    records[1].logical_event_key = "same-logical-event"
+    migrated_session.commit()
     with pytest.raises(HTTPException, match="already linked"):
         attendance_reconciliation.publish_record(
             migrated_session, record_id=records[1].id, actor_id=actor_id
@@ -787,3 +797,193 @@ def test_purge_redacts_published_closed_import_data(migrated_session: Session) -
     assert decision.evidence_snapshot_json == '{"purged":true}'
     assert candidate.signals_json == '{"purged":true}'
     assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 1
+
+
+CSV_HEADER = (
+    "ID,first name,last name,phone number,center location,checkin time,checkout time,"
+    "email address,vaccination status,visitor status,company name,signed declaration"
+)
+MELBOURNE = ZoneInfo("Australia/Melbourne")
+
+
+def _csv_line(
+    row_id: str = "123",
+    first: str = "Raj",
+    last: str = "Kumar",
+    mobile: str = "0412 345 678",
+    checkin: str = "05/03/2022 8:04",
+    checkout: str = "",
+    location: str = "",
+) -> str:
+    return f"{row_id},{first},{last},{mobile},{location},{checkin},{checkout},,,,,"
+
+
+def _csv(*lines: str) -> bytes:
+    return ("\n".join([CSV_HEADER, *lines]) + "\n").encode()
+
+
+def _parse(*lines: str) -> attendance_reconciliation.ParsedCsv:
+    return attendance_reconciliation.parse_attendance_csv(_csv(*lines), timezone=MELBOURNE)
+
+
+def _upload(
+    session: Session, centre_id: str, actor_id: str, raw: bytes, filename: str
+) -> attendance_reconciliation.AttendanceImportBatch:
+    return attendance_reconciliation.create_csv_import_batch(
+        session,
+        form=attendance_reconciliation.AttendanceCsvImportForm(centre_id=centre_id),
+        raw_csv=raw,
+        filename=filename,
+        actor_id=actor_id,
+    )
+
+
+def test_csv_same_id_different_checkin_are_two_events() -> None:
+    parsed = _parse(
+        _csv_line(checkin="05/03/2022 8:04"),
+        _csv_line(checkin="05/03/2024 9:10"),
+    )
+
+    assert [row.logical_event_key for row in parsed.rows] == [
+        "123@2022-03-04T21:04Z",
+        "123@2024-03-04T22:10Z",
+    ]
+    assert parsed.duplicates_in_file == 0
+
+
+def test_csv_identical_duplicate_counted_not_rejected() -> None:
+    parsed = _parse(_csv_line(), _csv_line())
+
+    assert len(parsed.rows) == 1
+    assert parsed.duplicates_in_file == 1
+
+
+def test_csv_conflicting_duplicate_keeps_first_with_variant() -> None:
+    parsed = _parse(_csv_line(last="Kumar"), _csv_line(last="Kumari"))
+
+    assert len(parsed.rows) == 1
+    row = parsed.rows[0]
+    assert row.last_name == "Kumar"
+    assert "conflicting_duplicate_in_file" in row.parser_warnings
+    assert len(row.payload["variants"]) == 1
+    assert row.payload["variants"][0]["last name"] == "Kumari"
+
+
+def test_only_missing_checkin_is_invalid(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(
+        _csv_line("1", last="", checkin="05/03/2022 8:04"),
+        _csv_line("2", mobile="", checkin="05/03/2022 8:05"),
+        _csv_line("3", location="Somewhere Else", checkin="05/03/2022 8:06"),
+        _csv_line("4", first="", checkin="05/03/2022 8:07"),
+        _csv_line("5", checkin=""),
+    )
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    states = {
+        record.source_row_reference: record.state
+        for record in migrated_session.exec(
+            select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
+        ).all()
+    }
+
+    for row_id in ("1", "2", "3", "4"):
+        assert states[row_id] in (
+            IntakeRecordState.SUGGESTIONS_READY,
+            IntakeRecordState.UNMATCHED,
+        )
+    assert states["5"] == IntakeRecordState.INVALID
+
+
+def test_repeated_dst_hour_takes_first_occurrence() -> None:
+    parsed = _parse(
+        _csv_line("1", checkin="05/04/2026 2:30"),
+        _csv_line("2", checkin="04/10/2026 2:30"),
+    )
+
+    repeated, skipped = parsed.rows
+    assert repeated.event_time == datetime(2026, 4, 4, 15, 30, tzinfo=UTC)
+    assert "ambiguous_dst_checkin" in repeated.parser_warnings
+    assert skipped.event_time is None
+    assert "nonexistent_local_time" in skipped.parser_warnings
+    assert "nonexistent_local_time" in attendance_reconciliation.BLOCKING_WARNINGS
+
+
+def test_checkout_before_checkin_dropped_with_warning() -> None:
+    parsed = _parse(_csv_line(checkin="05/03/2022 9:00", checkout="05/03/2022 8:00"))
+
+    row = parsed.rows[0]
+    assert row.event_end_time is None
+    assert row.event_time is not None
+    assert "checkout_before_checkin" in row.parser_warnings
+
+
+def test_corrected_columns_are_stored_and_normalised(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = (
+        CSV_HEADER
+        + ",corrected first name,corrected last name,corrected phone number,"
+        + "corrected email address\n"
+        + _csv_line()
+        + ",Rajesh, KUMAR ,0412 345 679,Raj@Example.TEST\n"
+    ).encode()
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    record = migrated_session.exec(
+        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
+    ).one()
+
+    assert record.corrected_first_name == "Rajesh"
+    assert record.corrected_last_name == "KUMAR"
+    assert record.corrected_mobile == "0412 345 679"
+    assert record.corrected_email == "Raj@Example.TEST"
+    assert record.corrected_normalised_name == "rajesh kumar"
+    assert record.corrected_normalised_mobile == "412345679"
+    assert record.corrected_normalised_email == "raj@example.test"
+    assert record.source_issuer == "attendance-csv"
+    assert record.person_key is not None
+
+
+def test_same_id_two_events_in_one_upload_are_both_stored(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(_csv_line(checkin="05/03/2022 8:04"), _csv_line(checkin="05/03/2024 9:10"))
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+
+    keys = migrated_session.exec(
+        select(AttendanceIntakeRecord.logical_event_key).where(
+            AttendanceIntakeRecord.batch_id == batch.id
+        )
+    ).all()
+    assert sorted(keys) == ["123@2022-03-04T21:04Z", "123@2024-03-04T22:10Z"]
+
+
+def test_reupload_skips_rows_already_in_queue(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    line_a = _csv_line("1", checkin="05/03/2022 8:04")
+    line_b = _csv_line("2", checkin="05/03/2022 8:05")
+    _upload(migrated_session, centre.id, actor_id, _csv(line_a), "a.csv")
+    batch = _upload(migrated_session, centre.id, actor_id, _csv(line_a, line_b), "b.csv")
+
+    summary = json.loads(batch.manifest_json)["summary"]
+    assert summary["rows_in_file"] == 2
+    assert summary["already_in_queue"] == 1
+    assert summary["added"] == 1
+    assert summary["already_in_sims"] == 0
+    assert summary["duplicates_in_file"] == 0
+    assert summary["unreadable"] == 0
+
+
+def test_same_file_twice_returns_existing_batch(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(_csv_line())
+    first = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    second = _upload(migrated_session, centre.id, actor_id, raw, "renamed.csv")
+
+    assert first.id == second.id
+
+
+def test_upload_without_source_revision_uses_file_name_and_time(
+    migrated_session: Session,
+) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    batch = _upload(migrated_session, centre.id, actor_id, _csv(_csv_line()), "history.csv")
+
+    assert re.fullmatch(r"history\.csv \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ", batch.source_revision)

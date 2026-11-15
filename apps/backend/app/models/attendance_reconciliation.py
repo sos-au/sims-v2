@@ -326,6 +326,10 @@ class AttendanceImportRow(SQLModel):
     visitor_status: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=255)
     signed_declaration: str | None = Field(default=None, max_length=32)
+    corrected_first_name: str | None = Field(default=None, max_length=100)
+    corrected_last_name: str | None = Field(default=None, max_length=255)
+    corrected_mobile: str | None = Field(default=None, max_length=64)
+    corrected_email: str | None = Field(default=None, max_length=255)
     event_time: datetime | None = None
     event_end_time: datetime | None = None
     logical_event_key: str | None = Field(default=None, max_length=255)
@@ -352,10 +356,19 @@ class AttendanceImportBatchCreate(SQLModel):
 
 class AttendanceCsvImportForm(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
-    source_revision: str = Field(min_length=1, max_length=128)
+    source_revision: str | None = Field(default=None, min_length=1, max_length=128)
     source_system: str = Field(default="attendance-csv", min_length=1, max_length=64)
     source_issuer: str = Field(default="attendance-csv", min_length=1, max_length=128)
     intent: str = Field(default="ATTENDANCE", min_length=1, max_length=64)
+
+
+class ImportUploadSummary(SQLModel):
+    rows_in_file: int = 0
+    added: int = 0
+    already_in_sims: int = 0
+    already_in_queue: int = 0
+    duplicates_in_file: int = 0
+    unreadable: int = 0
 
 
 class AttendanceDecisionCommand(SQLModel):

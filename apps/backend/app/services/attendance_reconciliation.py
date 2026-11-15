@@ -7,6 +7,7 @@ import difflib
 import hashlib
 import io
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,7 +15,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import and_, exists, or_, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.time import as_utc, centre_timezone, utc_now
 from app.models.attendance import (
@@ -54,6 +55,13 @@ from app.models.attendance_reconciliation import (
 )
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.attendance_import_normalise import (
+    normalise_email,
+    normalise_phone,
+    normalise_text,
+    normalised_name,
+    person_key,
+)
 from app.services.audit_contract import AuditSource
 
 MATCH_ALGORITHM_VERSION = "plan07-candidates-v1"
@@ -86,38 +94,10 @@ def _purged_digest(scope: str, value: str) -> str:
     return hashlib.sha256(message).hexdigest()
 
 
-def _normalise_text(value: str | None) -> str:
-    return " ".join((value or "").casefold().split())
-
-
-def _normalise_phone(value: str | None) -> str:
-    return "".join(char for char in (value or "") if char.isdigit())
-
-
-def _normalise_email(value: str | None) -> str:
-    return _normalise_text(value)
-
-
-def _normalised_name(first_name: str | None, last_name: str | None) -> str:
-    return _normalise_text(f"{first_name or ''} {last_name or ''}")
-
-
 def _event_value(value: datetime | None) -> datetime | None:
     if value is None:
         return None
     return as_utc(value).replace(tzinfo=None)
-
-
-def _local_csv_datetime(value: datetime, timezone: ZoneInfo) -> datetime:
-    candidates: dict[datetime, datetime] = {}
-    for fold in (0, 1):
-        aware = value.replace(tzinfo=timezone, fold=fold)
-        utc_value = aware.astimezone(UTC)
-        if utc_value.astimezone(timezone).replace(tzinfo=None) == value:
-            candidates[utc_value] = aware
-    if len(candidates) != 1:
-        raise ValueError(f"ambiguous or invalid local timestamp in {timezone.key}")
-    return next(iter(candidates)).replace(tzinfo=UTC)
 
 
 def _row_payload(row: AttendanceImportRow) -> dict[str, Any]:
@@ -129,11 +109,11 @@ def _candidate_score(
 ) -> tuple[float, list[str]]:
     signals: list[str] = []
     score = 0.0
-    candidate_name = _normalised_name(candidate["first_name"], candidate["last_name"])
-    if record.normalised_email and record.normalised_email == _normalise_email(candidate["email"]):
+    candidate_name = normalised_name(candidate["first_name"], candidate["last_name"])
+    if record.normalised_email and record.normalised_email == normalise_email(candidate["email"]):
         score = max(score, 0.98)
         signals.append("email_exact")
-    if record.normalised_mobile and record.normalised_mobile == _normalise_phone(
+    if record.normalised_mobile and record.normalised_mobile == normalise_phone(
         candidate["mobile"]
     ):
         score = max(score, 0.9)
@@ -217,7 +197,7 @@ def _write_candidates(
 def _record_state(
     candidates: list[AttendanceMatchCandidate], warnings: list[str]
 ) -> IntakeRecordState:
-    if warnings:
+    if BLOCKING_WARNINGS.intersection(warnings):
         return IntakeRecordState.INVALID
     if candidates:
         return IntakeRecordState.SUGGESTIONS_READY
@@ -253,6 +233,9 @@ def _update_batch_terminal_state(db: Session, batch_id: str, *, now: datetime) -
     db.add(batch)
 
 
+BLOCKING_WARNINGS = frozenset(
+    {"missing_checkin_time", "invalid_checkin_time", "nonexistent_local_time"}
+)
 CSV_HEADER_MAP = {
     "id": "source_row_reference",
     "first name": "first_name",
@@ -266,6 +249,10 @@ CSV_HEADER_MAP = {
     "visitor status": "visitor_status",
     "company name": "company_name",
     "signed declaration": "signed_declaration",
+    "corrected first name": "corrected_first_name",
+    "corrected last name": "corrected_last_name",
+    "corrected phone number": "corrected_mobile",
+    "corrected email address": "corrected_email",
 }
 CSV_REQUIRED_FIELDS = frozenset(
     {
@@ -276,36 +263,152 @@ CSV_REQUIRED_FIELDS = frozenset(
         "event_time",
     }
 )
+CSV_DATETIME_FORMATS = ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S")
+EVENT_KEY_LOOKUP_CHUNK = 500
 
 
-def _parse_csv_datetime(
-    value: str, *, row_number: int, label: str, timezone: ZoneInfo | None
-) -> tuple[datetime | None, str | None]:
-    if not value:
-        return None, None
-    formats = ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S")
-    for date_format in formats:
+@dataclass
+class ParsedCsv:
+    rows: list[AttendanceImportRow]
+    duplicates_in_file: int
+
+
+def _local_csv_datetime(value: datetime, timezone: ZoneInfo) -> tuple[datetime, bool]:
+    """Return the UTC time and whether the local time has two readings.
+
+    At the end of daylight saving the same local hour happens twice; the first
+    reading (fold=0) wins. A time inside the skipped hour has no reading.
+    """
+    readings: dict[datetime, None] = {}
+    for fold in (0, 1):
+        utc_value = value.replace(tzinfo=timezone, fold=fold).astimezone(UTC)
+        if utc_value.astimezone(timezone).replace(tzinfo=None) == value:
+            readings.setdefault(utc_value)
+    if not readings:
+        raise ValueError("nonexistent")
+    return next(iter(readings)), len(readings) > 1
+
+
+def _read_csv_datetime(value: str) -> datetime | None:
+    for date_format in CSV_DATETIME_FORMATS:
         try:
-            parsed = datetime.strptime(value, date_format)
-            if timezone is None:
-                return None, f"timezone_required_{label}_time_row_{row_number}"
-            return _local_csv_datetime(parsed, timezone), None
+            return datetime.strptime(value, date_format)
         except ValueError:
             continue
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            if timezone is None:
-                return None, f"timezone_required_{label}_time_row_{row_number}"
-            parsed = _local_csv_datetime(parsed, timezone)
-        return parsed, None
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
-        return None, f"invalid_{label}_time_row_{row_number}"
+        return None
 
 
-def parse_attendance_csv(
-    raw_csv: bytes, *, timezone: ZoneInfo | None = None
-) -> list[AttendanceImportRow]:
+def _parse_csv_datetime(
+    value: str, *, label: str, timezone: ZoneInfo | None
+) -> tuple[datetime | None, list[str]]:
+    if not value:
+        return None, []
+    parsed = _read_csv_datetime(value)
+    if parsed is None:
+        return None, [f"invalid_{label}_time"]
+    if parsed.tzinfo is not None:
+        return parsed.astimezone(UTC), []
+    if timezone is None:
+        return None, [f"invalid_{label}_time"]
+    try:
+        utc_value, ambiguous = _local_csv_datetime(parsed, timezone)
+    except ValueError:
+        code = "nonexistent_local_time" if label == "checkin" else "invalid_checkout_time"
+        return None, [code]
+    return utc_value, [f"ambiguous_dst_{label}"] if ambiguous else []
+
+
+def _csv_name_warnings(values: dict[str, str]) -> list[str]:
+    warnings = [f"missing_{field}" for field in ("first_name", "last_name") if not values[field]]
+    if not values["mobile"]:
+        warnings.append("missing_mobile")
+    elif not normalise_phone(values["mobile"]):
+        warnings.append("unreadable_mobile")
+    return warnings
+
+
+def _csv_row(
+    raw_row: dict[str, str | None],
+    by_key: dict[str, str],
+    *,
+    row_number: int,
+    timezone: ZoneInfo | None,
+) -> AttendanceImportRow:
+    values = {field: (raw_row.get(header) or "").strip() for field, header in by_key.items()}
+    values.update({field: "" for field in CSV_HEADER_MAP.values() if field not in values})
+    warnings = _csv_name_warnings(values)
+    event_time, checkin_warnings = _parse_csv_datetime(
+        values["event_time"], label="checkin", timezone=timezone
+    )
+    event_end_time, checkout_warnings = _parse_csv_datetime(
+        values["event_end_time"], label="checkout", timezone=timezone
+    )
+    warnings.extend(checkin_warnings)
+    warnings.extend(checkout_warnings)
+    if not values["event_time"]:
+        warnings.append("missing_checkin_time")
+    if event_time and event_end_time and event_end_time < event_time:
+        event_end_time = None
+        warnings.append("checkout_before_checkin")
+    payload = {
+        (key.strip() if key is not None else ""): (value or "").strip()
+        for key, value in raw_row.items()
+        if key is not None
+    }
+    source_id = values["source_row_reference"] or f"row-{row_number}"
+    if event_time is None:
+        event_key = f"{source_id}@unreadable-{_hash(payload)[:12]}"
+    else:
+        event_key = f"{source_id}@{event_time:%Y-%m-%dT%H:%MZ}"
+    return AttendanceImportRow(
+        source_row_reference=source_id,
+        first_name=values["first_name"] or None,
+        last_name=values["last_name"] or None,
+        mobile=values["mobile"] or None,
+        email=values["email"] or None,
+        centre_location=values["centre_location"] or None,
+        vaccination_status=values["vaccination_status"] or None,
+        visitor_status=values["visitor_status"] or None,
+        company_name=values["company_name"] or None,
+        signed_declaration=values["signed_declaration"] or None,
+        corrected_first_name=values["corrected_first_name"] or None,
+        corrected_last_name=values["corrected_last_name"] or None,
+        corrected_mobile=values["corrected_mobile"] or None,
+        corrected_email=values["corrected_email"] or None,
+        event_time=event_time,
+        event_end_time=event_end_time,
+        logical_event_key=event_key,
+        parser_warnings=warnings,
+        payload=payload,
+    )
+
+
+def _collapse_duplicates(candidates: list[AttendanceImportRow]) -> ParsedCsv:
+    kept: dict[str, AttendanceImportRow] = {}
+    originals: dict[str, dict[str, Any]] = {}
+    duplicates = 0
+    for row in candidates:
+        key = row.logical_event_key or ""
+        first = kept.get(key)
+        if first is None:
+            kept[key] = row
+            originals[key] = dict(row.payload)
+            continue
+        duplicates += 1
+        variants: list[dict[str, Any]] = first.payload.setdefault("variants", [])
+        if row.payload != originals[key] and row.payload not in variants:
+            variants.append(row.payload)
+            if "conflicting_duplicate_in_file" not in first.parser_warnings:
+                first.parser_warnings.append("conflicting_duplicate_in_file")
+        if not variants:
+            del first.payload["variants"]
+    return ParsedCsv(rows=list(kept.values()), duplicates_in_file=duplicates)
+
+
+def parse_attendance_csv(raw_csv: bytes, *, timezone: ZoneInfo | None = None) -> ParsedCsv:
     """Parse supplied attendance export columns without changing source values."""
     try:
         text_value = raw_csv.decode("utf-8-sig")
@@ -316,13 +419,12 @@ def parse_attendance_csv(
     first_line = text_value.splitlines()[0]
     delimiter = "\t" if "\t" in first_line and "," not in first_line else ","
     reader = csv.DictReader(io.StringIO(text_value), delimiter=delimiter)
-    headers = reader.fieldnames or []
     by_key: dict[str, str] = {}
-    for header in headers:
+    for header in reader.fieldnames or []:
         key = header.strip().casefold()
         if key in CSV_HEADER_MAP:
             field = CSV_HEADER_MAP[key]
-            if field in by_key.values():
+            if field in by_key:
                 raise ValueError(f"CSV contains duplicate header: {header}")
             by_key[field] = header
     missing = sorted(CSV_REQUIRED_FIELDS - set(by_key))
@@ -330,62 +432,16 @@ def parse_attendance_csv(
         expected = ", ".join(CSV_HEADER_MAP)
         raise ValueError(f"CSV headers missing: {', '.join(missing)}. Expected: {expected}")
 
-    rows: list[AttendanceImportRow] = []
-    seen_ids: set[str] = set()
+    candidates: list[AttendanceImportRow] = []
     for row_number, raw_row in enumerate(reader, start=2):
         if row_number > MAX_IMPORT_ROWS + 1:
             raise ValueError(f"CSV contains more than {MAX_IMPORT_ROWS} rows")
         if None in raw_row:
             raise ValueError(f"CSV contains extra fields on row {row_number}")
-        values = {field: (raw_row.get(header) or "").strip() for field, header in by_key.items()}
-        values.update({field: "" for field in CSV_HEADER_MAP.values() if field not in values})
-        source_id = values["source_row_reference"]
-        warnings: list[str] = []
-        if not source_id:
-            source_id = f"row-{row_number}"
-            warnings.append(f"missing_id_row_{row_number}")
-        if source_id in seen_ids:
-            raise ValueError(f"CSV contains duplicate ID: {source_id}")
-        seen_ids.add(source_id)
-        for field in ("first_name", "last_name", "mobile"):
-            if not values[field]:
-                warnings.append(f"missing_{field}_row_{row_number}")
-        event_time, event_warning = _parse_csv_datetime(
-            values["event_time"], row_number=row_number, label="checkin", timezone=timezone
-        )
-        event_end_time, end_warning = _parse_csv_datetime(
-            values["event_end_time"], row_number=row_number, label="checkout", timezone=timezone
-        )
-        warnings.extend(item for item in (event_warning, end_warning) if item)
-        if event_time is None:
-            warnings.append(f"missing_checkin_time_row_{row_number}")
-        payload = {
-            (key.strip() if key is not None else ""): (value or "").strip()
-            for key, value in raw_row.items()
-            if key is not None
-        }
-        rows.append(
-            AttendanceImportRow(
-                source_row_reference=source_id,
-                first_name=values["first_name"] or None,
-                last_name=values["last_name"] or None,
-                mobile=values["mobile"] or None,
-                email=values["email"] or None,
-                centre_location=values["centre_location"] or None,
-                vaccination_status=values["vaccination_status"] or None,
-                visitor_status=values["visitor_status"] or None,
-                company_name=values["company_name"] or None,
-                signed_declaration=values["signed_declaration"] or None,
-                event_time=event_time,
-                event_end_time=event_end_time,
-                logical_event_key=source_id,
-                parser_warnings=warnings,
-                payload=payload,
-            )
-        )
-    if not rows:
+        candidates.append(_csv_row(raw_row, by_key, row_number=row_number, timezone=timezone))
+    if not candidates:
         raise ValueError("CSV contains no attendance rows")
-    return rows
+    return _collapse_duplicates(candidates)
 
 
 def _batch_hash(body: AttendanceImportBatchCreate) -> str:
@@ -401,6 +457,152 @@ def _batch_hash(body: AttendanceImportBatchCreate) -> str:
     )
 
 
+def _batch_by_file_hash(
+    db: Session, *, centre_id: str, source_file_hash: str
+) -> AttendanceImportBatch | None:
+    return db.exec(
+        select(AttendanceImportBatch).where(
+            AttendanceImportBatch.centre_id == centre_id,
+            AttendanceImportBatch.source_file_hash == source_file_hash,
+        )
+    ).first()
+
+
+def _existing_batch(
+    db: Session, body: AttendanceImportBatchCreate, source_hash: str
+) -> AttendanceImportBatch | None:
+    repeat = _batch_by_file_hash(db, centre_id=body.centre_id, source_file_hash=source_hash)
+    if repeat is not None:
+        return repeat
+    same_revision = db.exec(
+        select(AttendanceImportBatch).where(
+            AttendanceImportBatch.centre_id == body.centre_id,
+            AttendanceImportBatch.source_issuer == body.source_issuer,
+            AttendanceImportBatch.source_revision == body.source_revision,
+        )
+    ).first()
+    if same_revision is not None:
+        raise HTTPException(
+            status_code=409, detail="Source revision already contains different data"
+        )
+    return None
+
+
+def _queued_event_keys(db: Session, *, centre_id: str, issuer: str, keys: list[str]) -> set[str]:
+    found: set[str] = set()
+    for start in range(0, len(keys), EVENT_KEY_LOOKUP_CHUNK):
+        chunk = keys[start : start + EVENT_KEY_LOOKUP_CHUNK]
+        found.update(
+            db.exec(
+                select(AttendanceIntakeRecord.logical_event_key).where(
+                    AttendanceIntakeRecord.centre_id == centre_id,
+                    AttendanceIntakeRecord.source_issuer == issuer,
+                    col(AttendanceIntakeRecord.logical_event_key).in_(chunk),
+                    col(AttendanceIntakeRecord.state).not_in(
+                        [IntakeRecordState.SUPERSEDED, IntakeRecordState.WITHDRAWN]
+                    ),
+                )
+            ).all()
+        )
+    return found
+
+
+def _row_warnings(
+    row: AttendanceImportRow, centre: Centre, *, is_csv: bool
+) -> tuple[list[str], datetime | None, datetime | None]:
+    warnings = list(row.parser_warnings)
+    event_time = _event_value(row.event_time)
+    event_end = _event_value(row.event_end_time)
+    if event_time is None and not BLOCKING_WARNINGS.intersection(warnings):
+        warnings.append("missing_checkin_time")
+    if event_time and event_end and event_end < event_time:
+        event_end = None
+        warnings.append("checkout_before_checkin")
+    if is_csv and row.centre_location:
+        centre_values = {normalise_text(centre.name), normalise_text(centre.code)}
+        if normalise_text(row.centre_location) not in centre_values:
+            warnings.append("centre_location_mismatch")
+    return warnings, event_time, event_end
+
+
+def _new_intake_record(
+    *,
+    batch: AttendanceImportBatch,
+    body: AttendanceImportBatchCreate,
+    row: AttendanceImportRow,
+    event_key: str,
+    reference: str,
+    warnings: list[str],
+    event_time: datetime | None,
+    event_end: datetime | None,
+    actor_id: str,
+) -> AttendanceIntakeRecord:
+    payload = _row_payload(row)
+    record = AttendanceIntakeRecord(
+        batch_id=batch.id,
+        centre_id=body.centre_id,
+        source_row_reference=reference,
+        source_revision=body.source_revision,
+        source_issuer=body.source_issuer,
+        raw_first_name=row.first_name,
+        raw_last_name=row.last_name,
+        raw_mobile=row.mobile,
+        raw_email=row.email,
+        raw_centre_location=row.centre_location,
+        raw_vaccination_status=row.vaccination_status,
+        raw_visitor_status=row.visitor_status,
+        raw_company_name=row.company_name,
+        raw_signed_declaration=row.signed_declaration,
+        corrected_first_name=row.corrected_first_name,
+        corrected_last_name=row.corrected_last_name,
+        corrected_mobile=row.corrected_mobile,
+        corrected_email=row.corrected_email,
+        normalised_name=normalised_name(row.first_name, row.last_name) or None,
+        normalised_mobile=normalise_phone(row.mobile) or None,
+        normalised_email=normalise_email(row.email) or None,
+        corrected_normalised_name=normalised_name(row.corrected_first_name, row.corrected_last_name)
+        or None,
+        corrected_normalised_mobile=normalise_phone(row.corrected_mobile) or None,
+        corrected_normalised_email=normalise_email(row.corrected_email) or None,
+        raw_payload_json=_json(payload),
+        content_hash=_hash(payload),
+        validation_warnings_json=_json(warnings),
+        event_time=event_time,
+        event_end_time=event_end,
+        logical_event_key=event_key,
+        state=IntakeRecordState.RECEIVED,
+        purge_after=utc_now() + timedelta(days=30 if event_time is None else 365),
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    record.person_key = person_key(
+        record_id=record.id,
+        first=row.first_name,
+        last=row.last_name,
+        mobile=row.mobile,
+        email=row.email,
+        corrected_first=row.corrected_first_name,
+        corrected_last=row.corrected_last_name,
+        corrected_mobile=row.corrected_mobile,
+        corrected_email=row.corrected_email,
+    )
+    return record
+
+
+def _import_manifest(
+    source_hash: str, filename: str | None, *, is_csv: bool, summary: dict[str, int]
+) -> str:
+    return _json(
+        {
+            "rows": summary["rows_in_file"],
+            "hash": source_hash,
+            "filename": filename,
+            "format": "csv" if is_csv else "structured",
+            "summary": summary,
+        }
+    )
+
+
 def create_import_batch(
     db: Session,
     *,
@@ -408,24 +610,24 @@ def create_import_batch(
     actor_id: str,
     source_file_hash: str | None = None,
     source_filename: str | None = None,
+    duplicates_in_file: int = 0,
 ) -> AttendanceImportBatch:
     centre = db.get(Centre, body.centre_id)
     if centre is None:
         raise HTTPException(status_code=422, detail="centre_id not found")
     source_hash = source_file_hash or _batch_hash(body)
-    existing = db.exec(
-        select(AttendanceImportBatch).where(
-            AttendanceImportBatch.centre_id == body.centre_id,
-            AttendanceImportBatch.source_issuer == body.source_issuer,
-            AttendanceImportBatch.source_revision == body.source_revision,
-        )
-    ).first()
+    existing = _existing_batch(db, body, source_hash)
     if existing is not None:
-        if existing.source_file_hash == source_hash:
-            return existing
-        raise HTTPException(
-            status_code=409, detail="Source revision already contains different data"
-        )
+        return existing
+    is_csv = source_file_hash is not None
+    summary = {
+        "rows_in_file": len(body.rows) + duplicates_in_file,
+        "added": 0,
+        "already_in_sims": 0,
+        "already_in_queue": 0,
+        "duplicates_in_file": duplicates_in_file,
+        "unreadable": 0,
+    }
     batch = AttendanceImportBatch(
         source_system=body.source_system,
         source_issuer=body.source_issuer,
@@ -434,14 +636,9 @@ def create_import_batch(
         centre_id=body.centre_id,
         intent=body.intent,
         status=AttendanceImportBatchStatus.RECEIVED,
-        row_count=len(body.rows),
-        manifest_json=_json(
-            {
-                "rows": len(body.rows),
-                "hash": source_hash,
-                "filename": source_filename,
-                "format": "csv" if source_file_hash else "structured",
-            }
+        row_count=0,
+        manifest_json=_import_manifest(
+            source_hash, source_filename, is_csv=is_csv, summary=summary
         ),
         actor_user_id=actor_id,
         created_by=actor_id,
@@ -449,67 +646,57 @@ def create_import_batch(
     )
     db.add(batch)
     db.flush()
-    valid = 0
-    invalid = 0
-    for row in body.rows:
-        warnings = list(row.parser_warnings)
-        event_time = _event_value(row.event_time)
-        event_end = _event_value(row.event_end_time)
-        if event_time is None:
-            warnings.append("retention_unknown")
-        if event_time and event_end and event_end < event_time:
-            warnings.append("event_end_before_event_time")
-        if source_file_hash and row.centre_location:
-            centre_values = {
-                _normalise_text(centre.name),
-                _normalise_text(centre.code),
-            }
-            if _normalise_text(row.centre_location) not in centre_values:
-                warnings.append("centre_location_mismatch")
-        payload = _row_payload(row)
-        record = AttendanceIntakeRecord(
-            batch_id=batch.id,
-            centre_id=body.centre_id,
-            source_row_reference=row.source_row_reference,
-            source_revision=body.source_revision,
-            raw_first_name=row.first_name,
-            raw_last_name=row.last_name,
-            raw_mobile=row.mobile,
-            raw_email=row.email,
-            raw_centre_location=row.centre_location,
-            raw_vaccination_status=row.vaccination_status,
-            raw_visitor_status=row.visitor_status,
-            raw_company_name=row.company_name,
-            raw_signed_declaration=row.signed_declaration,
-            normalised_name=_normalised_name(row.first_name, row.last_name) or None,
-            normalised_mobile=_normalise_phone(row.mobile) or None,
-            normalised_email=_normalise_email(row.email) or None,
-            raw_payload_json=_json(payload),
-            content_hash=_hash(payload),
-            validation_warnings_json=_json(warnings),
+    event_keys = [
+        row.logical_event_key
+        or f"{body.source_issuer}:{body.source_revision}:{row.source_row_reference}"
+        for row in body.rows
+    ]
+    queued = _queued_event_keys(
+        db, centre_id=body.centre_id, issuer=body.source_issuer, keys=event_keys
+    )
+    seen_keys: set[str] = set()
+    seen_references: set[str] = set()
+    for row, event_key in zip(body.rows, event_keys, strict=True):
+        if event_key in queued:
+            summary["already_in_queue"] += 1
+            continue
+        if event_key in seen_keys:
+            summary["duplicates_in_file"] += 1
+            continue
+        seen_keys.add(event_key)
+        reference = row.source_row_reference
+        if reference in seen_references:
+            reference = event_key[:128]
+        seen_references.add(reference)
+        warnings, event_time, event_end = _row_warnings(row, centre, is_csv=is_csv)
+        record = _new_intake_record(
+            batch=batch,
+            body=body,
+            row=row,
+            event_key=event_key,
+            reference=reference,
+            warnings=warnings,
             event_time=event_time,
-            event_end_time=event_end,
-            logical_event_key=row.logical_event_key
-            or f"{body.source_issuer}:{body.source_revision}:{row.source_row_reference}",
-            state=IntakeRecordState.RECEIVED,
-            purge_after=utc_now() + timedelta(days=30 if event_time is None else 365),
-            created_by=actor_id,
-            updated_by=actor_id,
+            event_end=event_end,
+            actor_id=actor_id,
         )
         db.add(record)
         db.flush()
-        candidates = _write_candidates(db, record) if not warnings else []
+        unreadable = bool(BLOCKING_WARNINGS.intersection(warnings))
+        candidates = [] if unreadable else _write_candidates(db, record)
         record.state = _record_state(candidates, warnings)
         record.updated_at = utc_now()
-        if warnings:
-            invalid += 1
-        else:
-            valid += 1
-    batch.valid_count = valid
-    batch.invalid_count = invalid
+        summary["unreadable" if unreadable else "added"] += 1
+    stored = summary["added"] + summary["unreadable"]
+    batch.row_count = stored
+    batch.valid_count = summary["added"]
+    batch.invalid_count = summary["unreadable"]
+    batch.manifest_json = _import_manifest(
+        source_hash, source_filename, is_csv=is_csv, summary=summary
+    )
     batch.status = (
         AttendanceImportBatchStatus.INVALID
-        if invalid == len(body.rows)
+        if stored and summary["unreadable"] == stored
         else AttendanceImportBatchStatus.READY
     )
     batch.validated_at = utc_now()
@@ -522,11 +709,16 @@ def create_import_batch(
         centre_id=batch.centre_id,
         field="status",
         old_value=None,
-        new_value={"rows": batch.row_count, "valid": valid, "invalid": invalid},
+        new_value={"rows": stored, "valid": summary["added"], "invalid": summary["unreadable"]},
     )
     db.commit()
     db.refresh(batch)
     return batch
+
+
+def _default_source_revision(filename: str | None) -> str:
+    stamp = f"{utc_now():%Y-%m-%d %H:%M:%S}Z"
+    return f"{(filename or 'upload')[:100]} {stamp}"
 
 
 def create_csv_import_batch(
@@ -541,17 +733,26 @@ def create_csv_import_batch(
         raise HTTPException(status_code=413, detail="CSV exceeds the 25 MiB limit")
     if db.get(Centre, form.centre_id) is None:
         raise HTTPException(status_code=422, detail="centre_id not found")
+    file_hash = hashlib.sha256(raw_csv).hexdigest()
+    repeat = _batch_by_file_hash(db, centre_id=form.centre_id, source_file_hash=file_hash)
+    if repeat is not None:
+        return repeat
     try:
-        rows = parse_attendance_csv(raw_csv, timezone=centre_timezone(db, form.centre_id))
-        body = AttendanceImportBatchCreate(**form.model_dump(), rows=rows)
+        parsed = parse_attendance_csv(raw_csv, timezone=centre_timezone(db, form.centre_id))
+        body = AttendanceImportBatchCreate(
+            **form.model_dump(exclude={"source_revision"}),
+            source_revision=form.source_revision or _default_source_revision(filename),
+            rows=parsed.rows,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return create_import_batch(
         db,
         body=body,
         actor_id=actor_id,
-        source_file_hash=hashlib.sha256(raw_csv).hexdigest(),
+        source_file_hash=file_hash,
         source_filename=filename,
+        duplicates_in_file=parsed.duplicates_in_file,
     )
 
 

@@ -584,6 +584,9 @@
             "title": "Submitted At",
             "type": "string"
           },
+          "summary": {
+            "$ref": "#/components/schemas/ImportUploadSummary"
+          },
           "valid_count": {
             "title": "Valid Count",
             "type": "integer"
@@ -613,7 +616,8 @@
           "row_count",
           "valid_count",
           "invalid_count",
-          "submitted_at"
+          "submitted_at",
+          "summary"
         ],
         "title": "AttendanceImportBatchRead",
         "type": "object"
@@ -2128,10 +2132,17 @@
             "type": "string"
           },
           "source_revision": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Source Revision",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision"
           },
           "source_system": {
             "default": "attendance-csv",
@@ -2143,8 +2154,7 @@
         },
         "required": [
           "file",
-          "centre_id",
-          "source_revision"
+          "centre_id"
         ],
         "title": "Body_create_batch_api_v1_attendance_intake_batches_post",
         "type": "object"
@@ -8674,6 +8684,42 @@
         ],
         "title": "IdentifierType",
         "type": "string"
+      },
+      "ImportUploadSummary": {
+        "properties": {
+          "added": {
+            "default": 0,
+            "title": "Added",
+            "type": "integer"
+          },
+          "already_in_queue": {
+            "default": 0,
+            "title": "Already In Queue",
+            "type": "integer"
+          },
+          "already_in_sims": {
+            "default": 0,
+            "title": "Already In Sims",
+            "type": "integer"
+          },
+          "duplicates_in_file": {
+            "default": 0,
+            "title": "Duplicates In File",
+            "type": "integer"
+          },
+          "rows_in_file": {
+            "default": 0,
+            "title": "Rows In File",
+            "type": "integer"
+          },
+          "unreadable": {
+            "default": 0,
+            "title": "Unreadable",
+            "type": "integer"
+          }
+        },
+        "title": "ImportUploadSummary",
+        "type": "object"
       },
       "InductionReportResponse": {
         "properties": {
