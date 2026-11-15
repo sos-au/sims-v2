@@ -267,8 +267,26 @@ def _create_bulk_tables() -> None:
     )
 
 
+def _refuse_duplicate_live_events(bind: sa.Connection) -> None:
+    groups = bind.execute(
+        sa.text(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM attendance_intake_record r "
+            "JOIN attendance_import_batch b ON b.id = r.batch_id "
+            "WHERE r.state NOT IN ('SUPERSEDED', 'WITHDRAWN') "
+            "GROUP BY r.centre_id, b.source_issuer, r.logical_event_key HAVING COUNT(*) > 1)"
+        )
+    ).scalar_one()
+    if groups:
+        raise RuntimeError(
+            f"Cannot upgrade to 0148 because {groups} group(s) of import rows record the same "
+            "check-in more than once. Resolve the live duplicates (mark them superseded or "
+            "withdrawn) before upgrading."
+        )
+
+
 def upgrade() -> None:
     bind = op.get_bind()
+    _refuse_duplicate_live_events(bind)
     _create_action_table()
     for name, type_, nullable, default in INTAKE_COLUMNS:
         op.add_column(

@@ -326,3 +326,90 @@ def test_0148_downgrade_restores_triggers_on_recreated_bulk_tables(upgraded) -> 
     assert "trg_attendance_bulk_chunk_updated_at" in triggers
     assert "trg_attendance_subject_link_updated_at" in triggers
     _alembic(db_url, "upgrade", AFTER)
+
+
+def test_0148_refuses_duplicate_live_events(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'dupes.db'}"
+    _alembic(db_url, "upgrade", BEFORE)
+    engine = _engine(db_url)
+    with engine.begin() as connection:
+        _insert_world(connection)
+        _insert_record(connection, "rec-1", "event-1")
+        _insert_record(connection, "rec-2", "event-1")
+        _insert_record(connection, "rec-3", "event-1", state="SUPERSEDED")
+    with pytest.raises(RuntimeError, match=r"1 group\(s\) of import rows"):
+        _alembic(db_url, "upgrade", AFTER)
+    engine.dispose()
+
+
+def _backfill_key(tmp_path: Path, *, mobile: str | None, email: str | None) -> str:
+    db_url = f"sqlite:///{tmp_path / 'key.db'}"
+    _alembic(db_url, "upgrade", BEFORE)
+    engine = _engine(db_url)
+    with engine.begin() as connection:
+        _insert_world(connection)
+        _insert_record(connection, "rec-d", "event-1")
+        connection.execute(
+            text(
+                "UPDATE attendance_intake_record SET raw_first_name = ' Raj ', "
+                "raw_last_name = 'KUMAR', raw_mobile = :mobile, raw_email = :email "
+                "WHERE id = 'rec-d'"
+            ),
+            {"mobile": mobile, "email": email},
+        )
+    _alembic(db_url, "upgrade", AFTER)
+    with engine.connect() as connection:
+        key = connection.execute(
+            text("SELECT person_key FROM attendance_intake_record WHERE id = 'rec-d'")
+        ).scalar_one()
+    engine.dispose()
+    return key
+
+
+def test_0148_person_key_matches_frozen_algorithm(tmp_path: Path) -> None:
+    # Literal digests of "raj|kumar|412345678||||" and the variants below, computed
+    # from the key definition, not by calling the migration function.
+    typed = _backfill_key(tmp_path, mobile="+61 412 345 678", email=None)
+    assert typed == "1f11745d90a9c3f3efacef6b5d10f14d912666465932daf9be6c1084bc305d9e"
+    (tmp_path / "key.db").unlink()
+    with_email = _backfill_key(tmp_path, mobile=None, email="Raj@Example.test")
+    assert with_email == "f798cedd5e78db9e75f4aaf210b7675a32eecec7f535b5e7260f0585314cdaff"
+    (tmp_path / "key.db").unlink()
+    nothing = _backfill_key(tmp_path, mobile="", email=None)
+    assert nothing == "dae081a6d61cbfd75a8bf219f0468268f54a949a261f9634e577fcba117c5b2a"
+    (tmp_path / "key.db").unlink()
+    excel = _backfill_key(tmp_path, mobile="4.12E+08", email="raj@example.test")
+    assert excel == "f798cedd5e78db9e75f4aaf210b7675a32eecec7f535b5e7260f0585314cdaff"
+
+
+def test_0148_person_key_with_corrected_values_matches_frozen_algorithm() -> None:
+    # Corrected columns do not exist before 0148, so only the function can see them.
+    from importlib import import_module
+
+    module = import_module("app.alembic.versions.0148_attendance_import_fixes")
+    key = module._person_key(
+        "rec-d",
+        first=" Raj ",
+        last="KUMAR",
+        mobile="+61 412 345 678",
+        raw_email=None,
+        corrected_first="Rajesh",
+        corrected_last=None,
+        corrected_mobile="0412 345 679",
+        corrected_email=None,
+    )
+    assert key == "58449efb83f8927b8deb1f8e5c88c0bbffe0fb5d636e1043b52fb828059ed411"
+
+
+def test_0148_downgrade_refuses_when_import_history_exists(upgraded) -> None:
+    db_url, engine = upgraded
+    with engine.begin() as connection:
+        _insert_live_record(connection, "rec-1", "event-1")
+        _insert_link(connection, "link-1", "rec-1", "event-1", "REVERSED")
+    with pytest.raises(RuntimeError, match=r"1 reversed attendance link\(s\)"):
+        _alembic(db_url, "downgrade", BEFORE)
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM attendance_subject_link"))
+        connection.execute(text("UPDATE attendance_intake_record SET state = 'ALREADY_RECORDED'"))
+    with pytest.raises(RuntimeError, match=r"1 import row\(s\) are already recorded"):
+        _alembic(db_url, "downgrade", BEFORE)

@@ -54,7 +54,6 @@ INTERNAL_REFERENCE_TEXT = "Internal reference"
 
 ENTITY_LABELS: dict[str, str] = {
     "allocation_report_export": "Allocation report export",
-    "attendance_bulk_operation": "Bulk attendance change",
     "attendance_export": "Attendance export",
     "attendance_import_batch": "Attendance import",
     "attendance_import_record": "Attendance import row",
