@@ -411,7 +411,6 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
             "centre_id": centre.id,
             "first_name": "Existing",
             "last_name": "Person",
-            "suburb": "Clayton",
             "gender": "FEMALE",
             "mobile": "0400000000",
             "email": "submitted@example.com",
