@@ -181,6 +181,7 @@ ACTION_LABELS: dict[str, str] = {
     "temp.card.transition": "Temporary card status changed",
     "attendance.import.receive": "Attendance import received",
     "attendance.import.decision": "Attendance import decision recorded",
+    "attendance.import.tag": "Attendance import likely contractor tag changed",
     "attendance.import.publish": "Attendance import row published",
     "attendance.import.purge": "Attendance import data deleted",
     "temp.subject.purge": "Temporary attendee data deleted",

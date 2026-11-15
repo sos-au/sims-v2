@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/attendance-intake/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Actions */
+        get: operations["list_actions_api_v1_attendance_intake_actions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance-intake/actions/{action_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Import Action */
+        post: operations["undo_import_action_api_v1_attendance_intake_actions__action_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance-intake/batches": {
         parameters: {
             query?: never;
@@ -56,6 +90,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance-intake/records/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Records */
+        post: operations["delete_records_api_v1_attendance_intake_records_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance-intake/records/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Records */
+        post: operations["restore_records_api_v1_attendance_intake_records_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance-intake/records/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tag Records */
+        post: operations["tag_records_api_v1_attendance_intake_records_tag_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance-intake/records/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Records */
+        post: operations["undo_records_api_v1_attendance_intake_records_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance-intake/records/{record_id}": {
         parameters: {
             query?: never;
@@ -73,7 +175,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/attendance-intake/records/{record_id}/decision": {
+    "/api/v1/attendance-intake/records/{record_id}/match": {
         parameters: {
             query?: never;
             header?: never;
@@ -82,25 +184,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Decide Record */
-        post: operations["decide_record_api_v1_attendance_intake_records__record_id__decision_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/attendance-intake/records/{record_id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish Record */
-        post: operations["publish_record_api_v1_attendance_intake_records__record_id__publish_post"];
+        /** Match Record */
+        post: operations["match_record_api_v1_attendance_intake_records__record_id__match_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3889,6 +3974,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionResult */
+        ActionResult: {
+            /** Action Id */
+            action_id?: string | null;
+            /**
+             * Already Recorded
+             * @default 0
+             */
+            already_recorded: number;
+            /**
+             * Deleted
+             * @default 0
+             */
+            deleted: number;
+            /**
+             * Matched
+             * @default 0
+             */
+            matched: number;
+            /**
+             * Restored
+             * @default 0
+             */
+            restored: number;
+            /** Skipped */
+            skipped?: components["schemas"]["SkippedRow"][];
+            /**
+             * Tagged
+             * @default 0
+             */
+            tagged: number;
+            /**
+             * Undone
+             * @default 0
+             */
+            undone: number;
+        };
         /** AdminPasswordReset */
         AdminPasswordReset: {
             /** New Password */
@@ -4027,35 +4149,51 @@ export interface components {
              */
             total_sessions: number;
         };
-        /** AttendanceDecisionCommand */
-        AttendanceDecisionCommand: {
-            decision: components["schemas"]["ReconciliationDecisionType"];
-            /** Expected Row Version */
-            expected_row_version: number;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Reason */
-            reason?: string | null;
-            /** Target Id */
-            target_id?: string | null;
-            target_kind?: components["schemas"]["AttendanceSubjectKind"] | null;
+        /** AttendanceDeleteCommand */
+        AttendanceDeleteCommand: {
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Reason Code
+             * @enum {string}
+             */
+            reason_code: "CONTRACTOR" | "DELIVERY" | "VISITOR" | "TEST_OR_JUNK" | "OTHER";
+            /** Reason Text */
+            reason_text?: string | null;
+            /** Rows */
+            rows: components["schemas"]["ImportRowRef"][];
         };
-        /** AttendanceDecisionRead */
-        AttendanceDecisionRead: {
-            /** Decision */
-            decision: string;
+        /** AttendanceImportActionRead */
+        AttendanceImportActionRead: {
+            /** Actor User Id */
+            actor_user_id: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Id */
             id: string;
-            /** Intake Record Id */
-            intake_record_id: string;
+            /** Kind */
+            kind: string;
             /** Reason */
             reason: string | null;
-            /** Row Version After */
-            row_version_after: number;
+            /** Row Count */
+            row_count: number;
             /** Target Id */
             target_id: string | null;
-            /** Target Kind */
-            target_kind: string | null;
+            /** Undo Of Action Id */
+            undo_of_action_id: string | null;
+            /** Undone At */
+            undone_at: string | null;
+            /** Undone By */
+            undone_by: string | null;
         };
         /** AttendanceImportBatchRead */
         AttendanceImportBatchRead: {
@@ -4104,23 +4242,42 @@ export interface components {
             }[];
             /** Centre Id */
             centre_id: string;
+            /** Corrected Email */
+            corrected_email: string | null;
+            /** Corrected First Name */
+            corrected_first_name: string | null;
+            /** Corrected Last Name */
+            corrected_last_name: string | null;
+            /** Corrected Mobile */
+            corrected_mobile: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Delete Reason */
+            delete_reason: string | null;
             /** Event End Time */
             event_end_time: string | null;
             /** Event Time */
             event_time: string | null;
             /** Id */
             id: string;
+            /** Likely Contractor */
+            likely_contractor: boolean;
+            /** Likely Contractor Source */
+            likely_contractor_source: string | null;
+            /** Link Created Attendance */
+            link_created_attendance: boolean | null;
+            matched_sevadar: components["schemas"]["MatchedSevadarRead"] | null;
             /** Normalised Email */
             normalised_email: string | null;
             /** Normalised Mobile */
             normalised_mobile: string | null;
             /** Normalised Name */
             normalised_name: string | null;
+            /** Person Key */
+            person_key: string | null;
             /** Raw Centre Location */
             raw_centre_location: string | null;
             /** Raw Company Name */
@@ -4156,6 +4313,13 @@ export interface components {
             summary: components["schemas"]["AttendanceSummary"];
             /** Total */
             total: number;
+        };
+        /** AttendanceMatchCommand */
+        AttendanceMatchCommand: {
+            /** Expected Row Version */
+            expected_row_version: number;
+            /** Target Id */
+            target_id: string;
         };
         /** AttendanceMatchingRunCommand */
         AttendanceMatchingRunCommand: {
@@ -4215,6 +4379,13 @@ export interface components {
             source: components["schemas"]["AttendanceSource"];
             /** Start Time */
             start_time?: string | null;
+        };
+        /** AttendanceRestoreCommand */
+        AttendanceRestoreCommand: {
+            /** Centre Id */
+            centre_id: string;
+            /** Rows */
+            rows: components["schemas"]["ImportRowRef"][];
         };
         /** AttendanceReviewApprove */
         AttendanceReviewApprove: {
@@ -4402,11 +4573,6 @@ export interface components {
          */
         AttendanceSource: "MANUAL" | "QR" | "LEGACY" | "IMPORT";
         /**
-         * AttendanceSubjectKind
-         * @enum {string}
-         */
-        AttendanceSubjectKind: "PERMANENT" | "TEMPORARY";
-        /**
          * AttendanceSummary
          * @description Roll-up across a sevadar's attendance.
          */
@@ -4426,6 +4592,15 @@ export interface components {
              */
             total_sessions: number;
         };
+        /** AttendanceTagCommand */
+        AttendanceTagCommand: {
+            /** Centre Id */
+            centre_id: string;
+            /** Likely Contractor */
+            likely_contractor: boolean;
+            /** Record Ids */
+            record_ids: string[];
+        };
         /**
          * AttendanceTodayStatus
          * @description Today's check-in state for a sevadar — drives the check-in/out button.
@@ -4439,6 +4614,15 @@ export interface components {
             start_time?: string | null;
             /** Status */
             status: string;
+        };
+        /** AttendanceUndoCommand */
+        AttendanceUndoCommand: {
+            /** Centre Id */
+            centre_id: string;
+            /** Reason */
+            reason: string;
+            /** Rows */
+            rows: components["schemas"]["ImportRowRef"][];
         };
         /**
          * AttendanceVoidRequest
@@ -6523,6 +6707,13 @@ export interface components {
          * @enum {string}
          */
         IdentifierType: "human_ref" | "legacy" | "home_sevadar";
+        /** ImportRowRef */
+        ImportRowRef: {
+            /** Record Id */
+            record_id: string;
+            /** Row Version */
+            row_version: number;
+        };
         /** ImportUploadSummary */
         ImportUploadSummary: {
             /**
@@ -6688,6 +6879,15 @@ export interface components {
             password_change_required: boolean;
             /** Username */
             username: string;
+        };
+        /** MatchedSevadarRead */
+        MatchedSevadarRead: {
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
         };
         /** MatchingRunResult */
         MatchingRunResult: {
@@ -7252,11 +7452,6 @@ export interface components {
          * @enum {string}
          */
         RecommendedAction: "KEEP" | "ROTATE" | "DISCONTINUE";
-        /**
-         * ReconciliationDecisionType
-         * @enum {string}
-         */
-        ReconciliationDecisionType: "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "REJECTED" | "UNDO";
         /**
          * ReprintReason
          * @enum {string}
@@ -8843,6 +9038,16 @@ export interface components {
             simsv1_sevadar_id?: number | null;
             status: components["schemas"]["SevadarStatus"];
         };
+        /** SkippedRow */
+        SkippedRow: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "changed" | "wrong_state" | "attendance_changed" | "not_in_person" | "target_not_in_centre" | "not_clear";
+            /** Record Id */
+            record_id: string;
+        };
         /** SuburbCreate */
         SuburbCreate: {
             /** Name */
@@ -9852,6 +10057,70 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_actions_api_v1_attendance_intake_actions_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+                mine?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceImportActionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_import_action_api_v1_attendance_intake_actions__action_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_batches_api_v1_attendance_intake_batches_get: {
         parameters: {
             query: {
@@ -9986,6 +10255,138 @@ export interface operations {
             };
         };
     };
+    delete_records_api_v1_attendance_intake_records_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceDeleteCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_records_api_v1_attendance_intake_records_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceRestoreCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tag_records_api_v1_attendance_intake_records_tag_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceTagCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_records_api_v1_attendance_intake_records_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceUndoCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_record_api_v1_attendance_intake_records__record_id__get: {
         parameters: {
             query?: never;
@@ -10017,7 +10418,7 @@ export interface operations {
             };
         };
     };
-    decide_record_api_v1_attendance_intake_records__record_id__decision_post: {
+    match_record_api_v1_attendance_intake_records__record_id__match_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -10028,7 +10429,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AttendanceDecisionCommand"];
+                "application/json": components["schemas"]["AttendanceMatchCommand"];
             };
         };
         responses: {
@@ -10038,40 +10439,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AttendanceDecisionRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    publish_record_api_v1_attendance_intake_records__record_id__publish_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                record_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ActionResult"];
                 };
             };
             /** @description Validation Error */

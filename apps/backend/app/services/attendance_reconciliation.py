@@ -12,17 +12,11 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import and_, exists, or_, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import and_, exists, or_, update
 from sqlmodel import Session, col, select
 
 from app.core.time import as_utc, centre_timezone, utc_now
-from app.models.attendance import (
-    AttendanceCaptureMethod,
-    AttendanceProvenanceConfidence,
-    AttendanceSource,
-    SevadarAttendance,
-)
+from app.models.attendance import SevadarAttendance
 from app.models.attendance_intake import (
     TemporaryAttendanceSubject,
     TemporaryCardAssignment,
@@ -34,7 +28,6 @@ from app.models.attendance_reconciliation import (
     MAX_IMPORT_BYTES,
     MAX_IMPORT_ROWS,
     AttendanceCsvImportForm,
-    AttendanceDecisionCommand,
     AttendanceImportBatch,
     AttendanceImportBatchCreate,
     AttendanceImportBatchStatus,
@@ -53,6 +46,7 @@ from app.models.attendance_reconciliation import (
 )
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.attendance_import_actions import link_upload_rows
 from app.services.attendance_import_matcher import run_matching
 from app.services.attendance_import_normalise import (
     normalise_email,
@@ -61,6 +55,7 @@ from app.services.attendance_import_normalise import (
     normalised_name,
     person_key,
 )
+from app.services.attendance_import_rows import update_batch_terminal_state
 from app.services.audit_contract import AuditSource
 
 TEMPORARY_ASSIGNMENT_TTL = timedelta(hours=24)
@@ -100,35 +95,6 @@ def _event_value(value: datetime | None) -> datetime | None:
 
 def _row_payload(row: AttendanceImportRow) -> dict[str, Any]:
     return row.model_dump(mode="json")
-
-
-def _update_batch_terminal_state(db: Session, batch_id: str, *, now: datetime) -> None:
-    batch = db.exec(
-        select(AttendanceImportBatch).where(AttendanceImportBatch.id == batch_id).with_for_update()
-    ).first()
-    if batch is None:
-        return
-    states = db.exec(
-        select(AttendanceIntakeRecord.state).where(AttendanceIntakeRecord.batch_id == batch_id)
-    ).all()
-    if not states or any(state not in TERMINAL_INTAKE_STATES for state in states):
-        if batch.status == AttendanceImportBatchStatus.CLOSED:
-            batch.status = AttendanceImportBatchStatus.READY
-            batch.closed_at = None
-            batch.published_at = None
-            batch.row_version += 1
-            db.add(batch)
-        return
-    if all(state == IntakeRecordState.PUBLISHED for state in states):
-        batch.status = AttendanceImportBatchStatus.PUBLISHED
-        batch.published_at = now
-        batch.closed_at = now
-    else:
-        batch.status = AttendanceImportBatchStatus.CLOSED
-        batch.closed_at = now
-        batch.published_at = None
-    batch.row_version += 1
-    db.add(batch)
 
 
 BLOCKING_WARNINGS = frozenset(
@@ -650,10 +616,11 @@ def _finish_batch(
     summary: dict[str, int],
     actor_id: str,
 ) -> None:
-    stored = summary["added"] + summary["unreadable"]
+    valid = summary["added"] + summary["already_in_sims"]
+    stored = valid + summary["unreadable"]
     now = utc_now()
     batch.row_count = stored
-    batch.valid_count = summary["added"]
+    batch.valid_count = valid
     batch.invalid_count = summary["unreadable"]
     batch.manifest_json = _import_manifest(
         batch.source_file_hash, source_filename, is_csv=is_csv, summary=summary
@@ -675,8 +642,19 @@ def _finish_batch(
         centre_id=batch.centre_id,
         field="status",
         old_value=None,
-        new_value={"rows": stored, "valid": summary["added"], "invalid": summary["unreadable"]},
+        new_value={"rows": stored, "valid": valid, "invalid": summary["unreadable"]},
     )
+
+
+def _score_and_link(
+    db: Session, *, centre_id: str, readable: list[str], actor_id: str, summary: dict[str, int]
+) -> None:
+    """Score the new rows, then link those already in SIMS (spec 6.5); creates no attendance."""
+    # After every row is stored, so rows of one typed person are scored once.
+    run_matching(db, centre_id=centre_id, record_ids=readable, actor_id=actor_id)
+    linked = link_upload_rows(db, centre_id=centre_id, record_ids=readable, actor_id=actor_id)
+    summary["already_in_sims"] = linked
+    summary["added"] -= linked
 
 
 def create_import_batch(
@@ -722,8 +700,9 @@ def create_import_batch(
         is_csv=is_csv,
         summary=summary,
     )
-    # After every row is stored, so rows of one typed person are scored once.
-    run_matching(db, centre_id=body.centre_id, record_ids=readable, actor_id=actor_id)
+    _score_and_link(
+        db, centre_id=body.centre_id, readable=readable, actor_id=actor_id, summary=summary
+    )
     _finish_batch(
         db,
         batch,
@@ -732,6 +711,8 @@ def create_import_batch(
         summary=summary,
         actor_id=actor_id,
     )
+    if summary["already_in_sims"]:
+        update_batch_terminal_state(db, batch.id, now=utc_now())
     db.commit()
     db.refresh(batch)
     return batch
@@ -775,499 +756,6 @@ def create_csv_import_batch(
         source_filename=filename,
         duplicates_in_file=parsed.duplicates_in_file,
     )
-
-
-def decide_record(
-    db: Session,
-    *,
-    record_id: str,
-    body: AttendanceDecisionCommand,
-    actor_id: str,
-    commit: bool = True,
-) -> AttendanceReconciliationDecision:
-    record = db.get(AttendanceIntakeRecord, record_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Intake record not found")
-    if record.state == IntakeRecordState.INVALID:
-        raise HTTPException(
-            status_code=409, detail="Invalid intake record cannot receive a decision"
-        )
-    decision_key = _hash(body.idempotency_key)
-    payload_hash = _decision_payload_hash(body)
-    existing = db.exec(
-        select(AttendanceReconciliationDecision).where(
-            AttendanceReconciliationDecision.decision_key == decision_key
-        )
-    ).first()
-    if existing is not None:
-        if existing.intake_record_id != record_id:
-            raise HTTPException(status_code=409, detail="Decision key belongs to another record")
-        if existing.payload_hash != payload_hash:
-            raise HTTPException(status_code=409, detail="Decision idempotency payload changed")
-        return existing
-    if record.row_version != body.expected_row_version:
-        raise HTTPException(status_code=409, detail="Intake record changed; refresh review")
-    if record.purged_at is not None:
-        raise HTTPException(status_code=409, detail="Purged intake record cannot be changed")
-    editable_states = {
-        IntakeRecordState.RECEIVED,
-        IntakeRecordState.UNMATCHED,
-        IntakeRecordState.SUGGESTIONS_READY,
-    }
-    if body.decision == ReconciliationDecisionType.UNDO:
-        if record.current_decision_id is None or record.state not in {
-            IntakeRecordState.MATCHED,
-            IntakeRecordState.TEMPORARY_SUBJECT,
-            IntakeRecordState.NEEDS_INFORMATION,
-            IntakeRecordState.NOT_A_MATCH,
-            IntakeRecordState.REJECTED,
-        }:
-            raise HTTPException(status_code=409, detail="Intake record cannot be reopened")
-    elif record.state not in editable_states:
-        raise HTTPException(status_code=409, detail="Intake record requires an explicit reopen")
-    if (
-        body.decision == ReconciliationDecisionType.MATCHED
-        and body.target_kind is not AttendanceSubjectKind.PERMANENT
-    ):
-        raise HTTPException(status_code=422, detail="MATCHED decisions require a permanent target")
-    if (
-        body.decision
-        in {
-            ReconciliationDecisionType.NOT_A_MATCH,
-            ReconciliationDecisionType.NEEDS_INFORMATION,
-            ReconciliationDecisionType.REJECTED,
-            ReconciliationDecisionType.UNDO,
-        }
-        and not (body.reason or "").strip()
-    ):
-        raise HTTPException(status_code=422, detail="A reason is required for this decision")
-    if (
-        body.decision == ReconciliationDecisionType.TEMPORARY_SUBJECT
-        and body.target_kind is not AttendanceSubjectKind.TEMPORARY
-    ):
-        raise HTTPException(
-            status_code=422,
-            detail="TEMPORARY_SUBJECT decisions require a temporary target",
-        )
-    if body.decision not in {
-        ReconciliationDecisionType.MATCHED,
-        ReconciliationDecisionType.TEMPORARY_SUBJECT,
-    } and (body.target_kind is not None or body.target_id is not None):
-        raise HTTPException(status_code=422, detail="This decision must not include a target")
-    next_state = {
-        ReconciliationDecisionType.MATCHED: IntakeRecordState.MATCHED,
-        ReconciliationDecisionType.TEMPORARY_SUBJECT: IntakeRecordState.TEMPORARY_SUBJECT,
-        ReconciliationDecisionType.NEEDS_INFORMATION: IntakeRecordState.NEEDS_INFORMATION,
-        ReconciliationDecisionType.NOT_A_MATCH: IntakeRecordState.NOT_A_MATCH,
-        ReconciliationDecisionType.REJECTED: IntakeRecordState.REJECTED,
-        ReconciliationDecisionType.UNDO: (
-            IntakeRecordState.SUGGESTIONS_READY
-            if db.exec(
-                select(AttendanceMatchCandidate.id).where(
-                    AttendanceMatchCandidate.intake_record_id == record.id
-                )
-            ).first()
-            else IntakeRecordState.UNMATCHED
-        ),
-    }[body.decision]
-    savepoint = db.begin_nested()
-    try:
-        target_id = body.target_id
-        if body.decision == ReconciliationDecisionType.UNDO:
-            previous_decision = db.get(AttendanceReconciliationDecision, record.current_decision_id)
-            if previous_decision is not None:
-                _cleanup_auto_temporary_subject(db, record, previous_decision, actor_id=actor_id)
-        if body.decision in {
-            ReconciliationDecisionType.MATCHED,
-            ReconciliationDecisionType.TEMPORARY_SUBJECT,
-        }:
-            if body.target_kind is None:
-                raise HTTPException(status_code=422, detail="target_kind is required")
-            if target_id is None and body.decision == ReconciliationDecisionType.TEMPORARY_SUBJECT:
-                collected_at = record.event_time or utc_now()
-                subject = TemporaryAttendanceSubject(
-                    centre_id=record.centre_id,
-                    first_name=record.raw_first_name,
-                    last_name=record.raw_last_name,
-                    mobile=record.raw_mobile,
-                    email=record.raw_email,
-                    source_reference=f"{record.batch_id}:{record.source_row_reference}",
-                    collected_at=collected_at,
-                    review_due_at=as_utc(collected_at) + timedelta(days=365),
-                    created_by=actor_id,
-                    updated_by=actor_id,
-                )
-                db.add(subject)
-                db.flush()
-                target_id = subject.id
-            _assert_target(db, record.centre_id, body.target_kind, target_id)
-        decision = AttendanceReconciliationDecision(
-            intake_record_id=record.id,
-            decision=body.decision,
-            target_kind=body.target_kind,
-            target_id=target_id,
-            expected_row_version=body.expected_row_version,
-            row_version_after=body.expected_row_version + 1,
-            decision_key=decision_key,
-            payload_hash=payload_hash,
-            reason=body.reason,
-            previous_decision_id=record.current_decision_id,
-            evidence_snapshot_json=_json(_candidate_snapshot(db, record.id)),
-            actor_user_id=actor_id,
-            created_by=actor_id,
-            updated_by=actor_id,
-        )
-        db.add(decision)
-        db.flush()
-        changed = db.execute(
-            update(AttendanceIntakeRecord)
-            .where(
-                AttendanceIntakeRecord.id == record.id,
-                AttendanceIntakeRecord.row_version == body.expected_row_version,
-                AttendanceIntakeRecord.state.notin_(
-                    [
-                        IntakeRecordState.INVALID,
-                        IntakeRecordState.PUBLISHED,
-                        IntakeRecordState.SUPERSEDED,
-                        IntakeRecordState.WITHDRAWN,
-                    ]
-                ),
-            )
-            .values(
-                state=next_state,
-                row_version=body.expected_row_version + 1,
-                current_decision_id=decision.id,
-                updated_by=actor_id,
-            )
-        ).rowcount
-        if changed != 1:
-            raise HTTPException(status_code=409, detail="Intake record changed; refresh review")
-        _update_batch_terminal_state(db, record.batch_id, now=utc_now())
-        audit_service.record_audit(
-            db,
-            entity_type="attendance_intake_record",
-            entity_id=record.id,
-            action="attendance.import.decision",
-            actor_id=actor_id,
-            centre_id=record.centre_id,
-            field="state",
-            old_value=None,
-            new_value={"decision": body.decision.value, "target_id": target_id},
-        )
-        savepoint.commit()
-    except IntegrityError:
-        savepoint.rollback()
-        existing = db.exec(
-            select(AttendanceReconciliationDecision).where(
-                AttendanceReconciliationDecision.decision_key == decision_key
-            )
-        ).first()
-        if existing is None:
-            raise
-        if existing.intake_record_id != record_id:
-            raise HTTPException(status_code=409, detail="Decision key belongs to another record")
-        if existing.payload_hash != payload_hash:
-            raise HTTPException(status_code=409, detail="Decision idempotency payload changed")
-        return existing
-    except Exception:
-        savepoint.rollback()
-        raise
-    if commit:
-        db.commit()
-        db.refresh(decision)
-    return decision
-
-
-def _cleanup_auto_temporary_subject(
-    db: Session,
-    record: AttendanceIntakeRecord,
-    decision: AttendanceReconciliationDecision,
-    *,
-    actor_id: str,
-) -> None:
-    if decision.target_kind is not AttendanceSubjectKind.TEMPORARY or decision.target_id is None:
-        return
-    subject = db.get(TemporaryAttendanceSubject, decision.target_id)
-    source_reference = f"{record.batch_id}:{record.source_row_reference}"
-    if subject is None or subject.source_reference != source_reference:
-        return
-    other_decision = db.exec(
-        select(AttendanceReconciliationDecision.id).where(
-            AttendanceReconciliationDecision.target_kind == AttendanceSubjectKind.TEMPORARY,
-            AttendanceReconciliationDecision.target_id == subject.id,
-            AttendanceReconciliationDecision.id != decision.id,
-        )
-    ).first()
-    assignment = db.exec(
-        select(TemporaryCardAssignment.id)
-        .where(TemporaryCardAssignment.temporary_subject_id == subject.id)
-        .limit(1)
-    ).first()
-    attendance = db.exec(
-        select(TemporarySubjectAttendance.id)
-        .where(TemporarySubjectAttendance.temporary_subject_id == subject.id)
-        .limit(1)
-    ).first()
-    if other_decision is not None or assignment is not None or attendance is not None:
-        return
-    previous_status = subject.status
-    subject.status = TemporarySubjectStatus.ENDED.value
-    subject.first_name = None
-    subject.last_name = None
-    subject.mobile = None
-    subject.email = None
-    subject.notes = None
-    subject.source_reference = None
-    subject.review_due_at = None
-    subject.purged_at = utc_now()
-    subject.revision += 1
-    db.add(subject)
-    audit_service.record_registered(
-        db,
-        action="temp.subject.redact",
-        entity_type="temporary_attendance_subject",
-        entity_id=subject.id,
-        actor_id=actor_id,
-        centre_id=subject.centre_id,
-        field="status",
-        old_value=previous_status,
-        new_value=TemporarySubjectStatus.ENDED.value,
-        reason="Automatic temporary subject cleanup after undo",
-    )
-
-
-def _decision_payload_hash(body: AttendanceDecisionCommand) -> str:
-    return _hash(
-        {
-            "expected_row_version": body.expected_row_version,
-            "decision": body.decision.value,
-            "target_kind": body.target_kind.value if body.target_kind else None,
-            "target_id": body.target_id,
-            "reason": body.reason,
-        }
-    )
-
-
-def _assert_target(
-    db: Session,
-    centre_id: str,
-    target_kind: AttendanceSubjectKind,
-    target_id: str | None,
-) -> None:
-    if target_id is None:
-        raise HTTPException(status_code=422, detail="target_id is required")
-    if target_kind is AttendanceSubjectKind.TEMPORARY:
-        subject = db.get(TemporaryAttendanceSubject, target_id)
-        if (
-            subject is None
-            or subject.centre_id != centre_id
-            or subject.status != TemporarySubjectStatus.ACTIVE.value
-        ):
-            raise HTTPException(status_code=422, detail="Temporary target is outside centre scope")
-        return
-    row = db.execute(
-        text(
-            "SELECT sd.id FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
-            "WHERE sd.id = :id AND m.centre_id = :centre_id AND sd.status = 'Active' "
-        ),
-        {"id": target_id, "centre_id": centre_id},
-    ).first()
-    if row is None:
-        raise HTTPException(status_code=422, detail="Permanent target is outside centre scope")
-
-
-def _candidate_snapshot(db: Session, record_id: str) -> list[dict[str, Any]]:
-    candidates = db.exec(
-        select(AttendanceMatchCandidate).where(
-            AttendanceMatchCandidate.intake_record_id == record_id
-        )
-    ).all()
-    return [
-        {
-            "target_kind": candidate.target_kind.value,
-            "target_id": candidate.target_id,
-            "score": candidate.score,
-            "signals": json.loads(candidate.signals_json),
-            "algorithm_version": candidate.algorithm_version,
-        }
-        for candidate in candidates
-    ]
-
-
-def publish_record(db: Session, *, record_id: str, actor_id: str) -> dict[str, Any]:
-    record = db.exec(
-        select(AttendanceIntakeRecord)
-        .where(AttendanceIntakeRecord.id == record_id)
-        .with_for_update()
-    ).first()
-    if record is None:
-        raise HTTPException(status_code=404, detail="Intake record not found")
-    if record.state == IntakeRecordState.INVALID:
-        raise HTTPException(status_code=409, detail="Invalid intake record cannot be published")
-    link = db.exec(
-        select(AttendanceSubjectLink).where(AttendanceSubjectLink.intake_record_id == record_id)
-    ).first()
-    if link is not None:
-        return {"record_id": record_id, "attendance_id": link.attendance_id, "replayed": True}
-    decision = db.get(AttendanceReconciliationDecision, record.current_decision_id)
-    if decision is None or decision.target_kind is None or decision.target_id is None:
-        raise HTTPException(status_code=409, detail="Record has no publishable subject decision")
-    if record.state not in {IntakeRecordState.MATCHED, IntakeRecordState.TEMPORARY_SUBJECT}:
-        raise HTTPException(status_code=409, detail="Record is not ready for publication")
-    batch = db.get(AttendanceImportBatch, record.batch_id)
-    if batch is None:
-        raise HTTPException(status_code=409, detail="Import batch not found")
-    duplicate = _published_duplicate(db, record, batch.source_issuer)
-    if duplicate is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Attendance event is already linked to another intake record",
-        )
-    if record.event_time is None:
-        raise HTTPException(status_code=409, detail="Record has no event time")
-    previous_state = record.state
-    event_time = _event_value(record.event_time)
-    event_end_time = _event_value(record.event_end_time)
-    local_day = (
-        event_time.replace(tzinfo=UTC).astimezone(centre_timezone(db, record.centre_id)).date()
-    )
-    savepoint = db.begin_nested()
-    try:
-        if decision.target_kind is AttendanceSubjectKind.PERMANENT:
-            attendance = SevadarAttendance(
-                sevadar_id=decision.target_id,
-                centre_id=record.centre_id,
-                event_time=event_time,
-                start_time=event_time,
-                end_time=event_end_time,
-                event_end_time=event_end_time,
-                business_day=local_day,
-                source=AttendanceSource.IMPORT,
-                capture_method=AttendanceCaptureMethod.IMPORT,
-                provenance_confidence=AttendanceProvenanceConfidence.LIKELY,
-                recorded_at=utc_now(),
-                import_batch_id=record.batch_id,
-                source_issuer=batch.source_issuer,
-                logical_event_key=record.logical_event_key,
-                created_by=actor_id,
-                updated_by=actor_id,
-            )
-        else:
-            attendance = TemporarySubjectAttendance(
-                temporary_subject_id=decision.target_id,
-                centre_id=record.centre_id,
-                event_time=event_time,
-                start_time=event_time,
-                end_time=event_end_time,
-                event_end_time=event_end_time,
-                business_day=local_day,
-                source=AttendanceSource.IMPORT,
-                capture_method=AttendanceCaptureMethod.IMPORT,
-                provenance_confidence=AttendanceProvenanceConfidence.LIKELY,
-                recorded_at=utc_now(),
-                import_batch_id=record.batch_id,
-                source_issuer=batch.source_issuer,
-                source_row_reference=record.source_row_reference,
-                logical_event_key=record.logical_event_key,
-                created_by=actor_id,
-                updated_by=actor_id,
-            )
-        db.add(attendance)
-        db.flush()
-        subject_link = AttendanceSubjectLink(
-            intake_record_id=record.id,
-            centre_id=record.centre_id,
-            source_issuer=batch.source_issuer,
-            logical_event_key=record.logical_event_key,
-            attendance_id=attendance.id,
-            subject_kind=decision.target_kind,
-            subject_id=decision.target_id,
-            source_decision_id=decision.id,
-            created_by=actor_id,
-            updated_by=actor_id,
-        )
-        db.add(subject_link)
-        db.flush()
-        if isinstance(attendance, TemporarySubjectAttendance):
-            attendance.subject_link_id = subject_link.id
-            db.add(attendance)
-        changed = db.execute(
-            update(AttendanceIntakeRecord)
-            .where(
-                AttendanceIntakeRecord.id == record.id,
-                AttendanceIntakeRecord.row_version == record.row_version,
-                AttendanceIntakeRecord.current_decision_id == decision.id,
-                AttendanceIntakeRecord.state.in_(
-                    [IntakeRecordState.MATCHED, IntakeRecordState.TEMPORARY_SUBJECT]
-                ),
-            )
-            .values(
-                state=IntakeRecordState.PUBLISHED,
-                row_version=record.row_version + 1,
-                updated_by=actor_id,
-            )
-        ).rowcount
-        if changed != 1:
-            raise HTTPException(status_code=409, detail="Intake decision changed; refresh review")
-        _update_batch_terminal_state(db, batch.id, now=utc_now())
-        audit_service.record_audit(
-            db,
-            entity_type="attendance_import_record",
-            entity_id=record.id,
-            action="attendance.import.publish",
-            actor_id=actor_id,
-            centre_id=record.centre_id,
-            field="state",
-            old_value=previous_state.value,
-            new_value=IntakeRecordState.PUBLISHED.value,
-        )
-        savepoint.commit()
-    except IntegrityError:
-        savepoint.rollback()
-        duplicate = _published_duplicate(db, record, batch.source_issuer)
-        if duplicate is None:
-            raise HTTPException(
-                status_code=409,
-                detail="Attendance record conflicts with an existing session",
-            )
-        if duplicate.intake_record_id != record_id:
-            raise HTTPException(
-                status_code=409,
-                detail="Attendance event is already linked to another intake record",
-            )
-        return {"record_id": record_id, "attendance_id": duplicate.attendance_id, "replayed": True}
-    except Exception:
-        savepoint.rollback()
-        raise
-    db.commit()
-    return {"record_id": record.id, "attendance_id": attendance.id, "replayed": False}
-
-
-def _published_duplicate(
-    db: Session, record: AttendanceIntakeRecord, source_issuer: str
-) -> AttendanceSubjectLink | None:
-    duplicate = db.exec(
-        select(AttendanceSubjectLink).where(
-            AttendanceSubjectLink.centre_id == record.centre_id,
-            AttendanceSubjectLink.source_issuer == source_issuer,
-            AttendanceSubjectLink.logical_event_key == record.logical_event_key,
-        )
-    ).first()
-    if duplicate is not None:
-        return duplicate
-    return db.exec(
-        select(AttendanceSubjectLink)
-        .join(
-            AttendanceIntakeRecord,
-            AttendanceIntakeRecord.id == AttendanceSubjectLink.intake_record_id,
-        )
-        .join(AttendanceImportBatch, AttendanceImportBatch.id == AttendanceIntakeRecord.batch_id)
-        .where(
-            AttendanceIntakeRecord.centre_id == record.centre_id,
-            AttendanceImportBatch.source_issuer == source_issuer,
-            AttendanceIntakeRecord.logical_event_key == record.logical_event_key,
-        )
-    ).first()
 
 
 def transition_temporary_card(

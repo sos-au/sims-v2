@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field as PydanticField
 from pydantic import field_validator
@@ -390,13 +390,88 @@ class MatchingRunResult(SQLModel):
     people_newly_suggested: int
 
 
-class AttendanceDecisionCommand(SQLModel):
+MAX_ACTION_ROWS = 5_000
+SkipReason = Literal[
+    "changed",
+    "wrong_state",
+    "attendance_changed",
+    "not_in_person",
+    "target_not_in_centre",
+    "not_clear",
+]
+DeleteReasonCode = Literal["CONTRACTOR", "DELIVERY", "VISITOR", "TEST_OR_JUNK", "OTHER"]
+RecordId = Annotated[str, Field(min_length=1, max_length=36)]
+
+
+class SkippedRow(SQLModel):
+    record_id: str
+    reason: SkipReason
+
+
+class ActionResult(SQLModel):
+    action_id: str | None = None
+    matched: int = 0
+    already_recorded: int = 0
+    undone: int = 0
+    deleted: int = 0
+    restored: int = 0
+    tagged: int = 0
+    skipped: list[SkippedRow] = PydanticField(default_factory=list)
+
+
+class ImportRowRef(SQLModel):
+    record_id: str = Field(min_length=1, max_length=36)
+    row_version: int = Field(ge=1)
+
+
+class AttendanceMatchCommand(SQLModel):
+    target_id: str = Field(min_length=1, max_length=36)
     expected_row_version: int = Field(ge=1)
-    decision: ReconciliationDecisionType
-    target_kind: AttendanceSubjectKind | None = None
-    target_id: str | None = Field(default=None, max_length=36)
-    reason: str | None = Field(default=None, max_length=500)
-    idempotency_key: str = Field(min_length=16, max_length=128)
+
+
+class AttendanceUndoCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    rows: list[ImportRowRef] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class AttendanceDeleteCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    rows: list[ImportRowRef] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
+    reason_code: DeleteReasonCode
+    reason_text: str | None = Field(default=None, max_length=500)
+
+
+class AttendanceRestoreCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    rows: list[ImportRowRef] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
+
+
+class AttendanceTagCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    record_ids: list[RecordId] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
+    likely_contractor: bool
+
+
+class MatchedSevadarRead(SQLModel):
+    id: str
+    display_name: str
+    status: str
+
+
+class AttendanceImportActionRead(SQLModel):
+    id: str
+    centre_id: str
+    actor_user_id: str
+    kind: str
+    reason: str | None
+    target_id: str | None
+    created_at: datetime
+    undone_at: datetime | None
+    undone_by: str | None
+    undo_of_action_id: str | None
+    row_count: int
+    counts: dict[str, int]
 
 
 class TemporaryCardTransitionCommand(SQLModel):

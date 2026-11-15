@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
 from fastapi import File as FileParam
 from sqlalchemy import or_
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, SQLModel, col, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -19,20 +20,35 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.attendance_reconciliation import (
+    ActionResult,
     AttendanceCsvImportForm,
-    AttendanceDecisionCommand,
+    AttendanceDeleteCommand,
+    AttendanceImportAction,
+    AttendanceImportActionRead,
     AttendanceImportBatch,
     AttendanceImportBatchStatus,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
+    AttendanceMatchCommand,
     AttendanceMatchingRunCommand,
+    AttendanceReconciliationDecision,
+    AttendanceRestoreCommand,
+    AttendanceSubjectLink,
+    AttendanceTagCommand,
+    AttendanceUndoCommand,
+    ImportRowRef,
     ImportUploadSummary,
     IntakeRecordState,
+    MatchedSevadarRead,
     MatchingRunResult,
     TemporaryCardTransitionCommand,
 )
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
+from app.services import attendance_import_actions as actions
 from app.services import attendance_import_matcher as matcher
 from app.services import attendance_reconciliation as reconciliation
+from app.services.attendance_import_rows import ACTIVE_LINK
 
 router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
 
@@ -88,22 +104,22 @@ class AttendanceIntakeRecordRead(SQLModel):
     normalised_name: str | None
     normalised_mobile: str | None
     normalised_email: str | None
+    corrected_first_name: str | None
+    corrected_last_name: str | None
+    corrected_mobile: str | None
+    corrected_email: str | None
+    person_key: str | None
+    likely_contractor: bool
+    likely_contractor_source: str | None
     event_time: datetime | None
     event_end_time: datetime | None
     state: IntakeRecordState
     row_version: int
     validation_warnings: list[str]
     candidates: list[dict[str, object]]
-
-
-class AttendanceDecisionRead(SQLModel):
-    id: str
-    intake_record_id: str
-    decision: str
-    target_kind: str | None
-    target_id: str | None
-    row_version_after: int
-    reason: str | None
+    matched_sevadar: MatchedSevadarRead | None
+    link_created_attendance: bool | None
+    delete_reason: str | None
 
 
 def _upload_summary(batch: AttendanceImportBatch) -> ImportUploadSummary:
@@ -130,58 +146,112 @@ def _batch_read(batch: AttendanceImportBatch) -> AttendanceImportBatchRead:
     )
 
 
-def _record_read(
-    db: Session, record: AttendanceIntakeRecord, *, include_raw: bool
-) -> AttendanceIntakeRecordRead:
-    candidates = db.exec(
+def _candidates_by_record(db: Session, ids: Sequence[str]) -> dict[str, list[dict[str, object]]]:
+    rows = db.exec(
         select(AttendanceMatchCandidate)
-        .where(AttendanceMatchCandidate.intake_record_id == record.id)
-        .order_by(AttendanceMatchCandidate.score.desc())
+        .where(col(AttendanceMatchCandidate.intake_record_id).in_(ids))
+        .order_by(col(AttendanceMatchCandidate.score).desc())
     ).all()
-    return AttendanceIntakeRecordRead(
-        id=record.id,
-        batch_id=record.batch_id,
-        centre_id=record.centre_id,
-        source_row_reference=record.source_row_reference,
-        source_revision=record.source_revision,
-        created_at=record.created_at,
-        raw_first_name=record.raw_first_name if include_raw else None,
-        raw_last_name=record.raw_last_name if include_raw else None,
-        raw_mobile=record.raw_mobile if include_raw else None,
-        raw_email=record.raw_email if include_raw else None,
-        raw_centre_location=record.raw_centre_location if include_raw else None,
-        raw_vaccination_status=record.raw_vaccination_status if include_raw else None,
-        raw_visitor_status=record.raw_visitor_status if include_raw else None,
-        raw_company_name=record.raw_company_name if include_raw else None,
-        raw_signed_declaration=record.raw_signed_declaration if include_raw else None,
-        normalised_name=record.normalised_name if include_raw else None,
-        normalised_mobile=record.normalised_mobile if include_raw else None,
-        normalised_email=record.normalised_email if include_raw else None,
-        event_time=record.event_time,
-        event_end_time=record.event_end_time,
-        state=record.state,
-        row_version=record.row_version,
-        validation_warnings=json.loads(record.validation_warnings_json),
-        candidates=(
-            [
-                {
-                    "target_kind": candidate.target_kind.value,
-                    "target_id": candidate.target_id,
-                    "score": candidate.score,
-                    "signals": json.loads(candidate.signals_json),
-                    "algorithm_version": candidate.algorithm_version,
-                }
-                for candidate in candidates
-            ]
-            if include_raw
-            else []
-        ),
+    found: dict[str, list[dict[str, object]]] = {}
+    for candidate in rows:
+        found.setdefault(candidate.intake_record_id, []).append(
+            {
+                "target_kind": candidate.target_kind.value,
+                "target_id": candidate.target_id,
+                "score": candidate.score,
+                "signals": json.loads(candidate.signals_json),
+                "algorithm_version": candidate.algorithm_version,
+                "value_set": candidate.value_set,
+            }
+        )
+    return found
+
+
+def _active_links(db: Session, ids: Sequence[str]) -> dict[str, AttendanceSubjectLink]:
+    rows = db.exec(
+        select(AttendanceSubjectLink).where(
+            col(AttendanceSubjectLink.intake_record_id).in_(ids),
+            AttendanceSubjectLink.state == ACTIVE_LINK,
+        )
+    ).all()
+    return {link.intake_record_id: link for link in rows}
+
+
+def _sevadar_reads(db: Session, ids: set[str]) -> dict[str, MatchedSevadarRead]:
+    rows = db.exec(
+        select(Sevadar.id, Sangat.first_name, Sangat.last_name, Sevadar.status)
+        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        .where(col(Sevadar.id).in_(ids))
+    ).all()
+    return {
+        sevadar_id: MatchedSevadarRead(
+            id=sevadar_id,
+            display_name=" ".join(f"{first or ''} {last or ''}".split()),
+            status=SevadarStatus(sevadar_status).value,
+        )
+        for sevadar_id, first, last, sevadar_status in rows
+    }
+
+
+def _delete_reasons(db: Session, records: Sequence[AttendanceIntakeRecord]) -> dict[str, str]:
+    decision_ids = [
+        record.current_decision_id
+        for record in records
+        if record.state == IntakeRecordState.REJECTED and record.current_decision_id
+    ]
+    if not decision_ids:
+        return {}
+    rows = db.exec(
+        select(AttendanceReconciliationDecision.id, AttendanceReconciliationDecision.reason).where(
+            col(AttendanceReconciliationDecision.id).in_(decision_ids)
+        )
+    ).all()
+    return {decision_id: reason for decision_id, reason in rows if reason}
+
+
+def _record_read(
+    record: AttendanceIntakeRecord,
+    candidates: list[dict[str, object]],
+    link: AttendanceSubjectLink | None,
+    sevadar: MatchedSevadarRead | None,
+    delete_reason: str | None,
+) -> AttendanceIntakeRecordRead:
+    return AttendanceIntakeRecordRead.model_validate(
+        record,
+        update={
+            "validation_warnings": json.loads(record.validation_warnings_json),
+            "candidates": candidates,
+            "matched_sevadar": sevadar,
+            "link_created_attendance": link.created_attendance if link else None,
+            "delete_reason": delete_reason,
+        },
     )
 
 
-def _has_raw_intake_access(access: CurrentAccess, centre_id: str) -> bool:
-    """Raw intake evidence is restricted to import operators."""
-    return "attendance_import.read" in access.permissions_for(centre_id)
+def _record_reads(
+    db: Session, records: Sequence[AttendanceIntakeRecord]
+) -> list[AttendanceIntakeRecordRead]:
+    """One page of rows with their candidates, active match and delete reason."""
+    ids = [record.id for record in records]
+    if not ids:
+        return []
+    candidates = _candidates_by_record(db, ids)
+    links = _active_links(db, ids)
+    sevadars = _sevadar_reads(db, {link.subject_id for link in links.values()})
+    reasons = _delete_reasons(db, records)
+    reads = []
+    for record in records:
+        link = links.get(record.id)
+        reads.append(
+            _record_read(
+                record,
+                candidates.get(record.id, []),
+                link,
+                sevadars.get(link.subject_id) if link else None,
+                reasons.get(record.current_decision_id or ""),
+            )
+        )
+    return reads
 
 
 @router.post(
@@ -287,8 +357,7 @@ def list_records(
             limit
         )
     ).all()
-    include_raw = _has_raw_intake_access(access, centre_id)
-    return [_record_read(db, record, include_raw=include_raw) for record in records]
+    return _record_reads(db, records)
 
 
 @router.get(
@@ -303,7 +372,7 @@ def get_record(
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
     assert_centre_permission(access, "attendance_import.read", record.centre_id)
-    return _record_read(db, record, include_raw=_has_raw_intake_access(access, record.centre_id))
+    return _record_reads(db, [record])[0]
 
 
 @router.post(
@@ -326,50 +395,201 @@ def run_import_matching(
     return result
 
 
+def _row_refs(rows: Sequence[ImportRowRef]) -> list[actions.RowRef]:
+    return [actions.RowRef(record_id=row.record_id, row_version=row.row_version) for row in rows]
+
+
 @router.post(
-    "/records/{record_id}/decision",
-    response_model=AttendanceDecisionRead,
+    "/records/{record_id}/match",
+    response_model=ActionResult,
     dependencies=[Depends(require_permission("attendance_import.match"))],
 )
-def decide_record(
+def match_record(
     *,
     db: SessionDep,
     access: CurrentAccess,
     current_user: CurrentUser,
     record_id: str,
-    body: AttendanceDecisionCommand,
-) -> AttendanceDecisionRead:
+    body: AttendanceMatchCommand,
+) -> ActionResult:
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
-        raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance_import.match", record.centre_id)
-    decision = reconciliation.decide_record(
-        db, record_id=record_id, body=body, actor_id=current_user.id
+        raise HTTPException(
+            status_code=404,
+            detail="The check-in was not matched: it was not found. Refresh the page.",
+        )
+    centre_id = record.centre_id
+    assert_centre_permission(access, "attendance_import.match", centre_id)
+    result = actions.match_records(
+        db,
+        centre_id=centre_id,
+        target_id=body.target_id,
+        rows=[actions.RowRef(record_id=record_id, row_version=body.expected_row_version)],
+        actor_id=current_user.id,
+        kind="MATCH",
     )
-    return AttendanceDecisionRead(
-        id=decision.id,
-        intake_record_id=decision.intake_record_id,
-        decision=decision.decision.value,
-        target_kind=decision.target_kind.value if decision.target_kind else None,
-        target_id=decision.target_id,
-        row_version_after=decision.row_version_after,
-        reason=decision.reason,
-    )
+    db.commit()
+    return result
 
 
 @router.post(
-    "/records/{record_id}/publish",
-    response_model=dict[str, object],
+    "/records/undo",
+    response_model=ActionResult,
     dependencies=[Depends(require_permission("attendance_import.match"))],
 )
-def publish_record(
-    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, record_id: str
-) -> dict[str, object]:
-    record = db.get(AttendanceIntakeRecord, record_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance_import.match", record.centre_id)
-    return reconciliation.publish_record(db, record_id=record_id, actor_id=current_user.id)
+def undo_records(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: AttendanceUndoCommand,
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    result = actions.undo_records(
+        db,
+        centre_id=body.centre_id,
+        rows=_row_refs(body.rows),
+        actor_id=current_user.id,
+        reason=body.reason,
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/records/delete",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.delete"))],
+)
+def delete_records(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: AttendanceDeleteCommand,
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.delete", body.centre_id)
+    result = actions.delete_records(
+        db,
+        centre_id=body.centre_id,
+        rows=_row_refs(body.rows),
+        actor_id=current_user.id,
+        reason_code=body.reason_code,
+        reason_text=body.reason_text,
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/records/restore",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.delete"))],
+)
+def restore_records(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: AttendanceRestoreCommand,
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.delete", body.centre_id)
+    result = actions.restore_records(
+        db, centre_id=body.centre_id, rows=_row_refs(body.rows), actor_id=current_user.id
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/records/tag",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.match"))],
+)
+def tag_records(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: AttendanceTagCommand,
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    result = actions.set_tag(
+        db,
+        centre_id=body.centre_id,
+        record_ids=body.record_ids,
+        likely_contractor=body.likely_contractor,
+        actor_id=current_user.id,
+    )
+    db.commit()
+    return result
+
+
+def _action_read(action: AttendanceImportAction) -> AttendanceImportActionRead:
+    summary = json.loads(action.summary_json)
+    counts = summary.get("counts", {})
+    return AttendanceImportActionRead.model_validate(
+        action,
+        update={
+            "row_count": len(summary.get("record_ids", [])),
+            "counts": {key: int(value) for key, value in counts.items()},
+        },
+    )
+
+
+@router.get(
+    "/actions",
+    response_model=list[AttendanceImportActionRead],
+    dependencies=[Depends(require_permission("attendance_import.read"))],
+)
+def list_actions(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    centre_id: Annotated[str, Query(min_length=1, max_length=36)],
+    mine: bool = True,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> list[AttendanceImportActionRead]:
+    assert_centre_permission(access, "attendance_import.read", centre_id)
+    found = actions.list_actions(
+        db, centre_id=centre_id, actor_id=current_user.id if mine else None, limit=limit
+    )
+    return [_action_read(action) for action in found]
+
+
+def _undo_permissions(kind: str) -> list[str]:
+    needed = ["attendance_import.match"]
+    if kind in actions.DELETE_KINDS:
+        needed.append("attendance_import.delete")
+    if kind.startswith("BULK_"):
+        needed.append("attendance_import.bulk")
+    return needed
+
+
+@router.post(
+    "/actions/{action_id}/undo",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.match"))],
+)
+def undo_import_action(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    action_id: str,
+) -> ActionResult:
+    action = db.get(AttendanceImportAction, action_id)
+    if action is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Undo was not done: this action was not found. Refresh the page.",
+        )
+    for permission in _undo_permissions(action.kind):
+        assert_centre_permission(access, permission, action.centre_id)
+    result = actions.undo_action(db, action_id=action_id, actor_id=current_user.id)
+    db.commit()
+    return result
 
 
 @router.post(
