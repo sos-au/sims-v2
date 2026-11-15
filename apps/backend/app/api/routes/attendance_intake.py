@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
 from fastapi import File as FileParam
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlmodel import Session, SQLModel, col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.api.deps import (
     CurrentAccess,
@@ -305,6 +306,33 @@ def list_batches(
     return [_batch_read(batch) for batch in batches]
 
 
+def _filter_records(
+    statement: SelectOfScalar[AttendanceIntakeRecord],
+    *,
+    person_key: str | None,
+    likely_contractor: str,
+    visitor_status: str | None,
+    event_from: datetime | None,
+    event_to: datetime | None,
+) -> SelectOfScalar[AttendanceIntakeRecord]:
+    record = AttendanceIntakeRecord
+    if person_key is not None:
+        statement = statement.where(func.coalesce(record.person_key, record.id) == person_key)
+    if likely_contractor == "hide":
+        statement = statement.where(col(record.likely_contractor).is_(False))
+    elif likely_contractor == "only":
+        statement = statement.where(col(record.likely_contractor).is_(True))
+    if visitor_status is not None and visitor_status.strip():
+        statement = statement.where(
+            func.lower(func.trim(record.raw_visitor_status)) == visitor_status.strip().casefold()
+        )
+    if event_from is not None:
+        statement = statement.where(col(record.event_time) >= event_from)
+    if event_to is not None:
+        statement = statement.where(col(record.event_time) <= event_to)
+    return statement
+
+
 @router.get(
     "/records",
     response_model=list[AttendanceIntakeRecordRead],
@@ -318,6 +346,11 @@ def list_records(
     state: IntakeRecordState | None = None,
     batch_id: str | None = Query(default=None, max_length=36),
     search: str | None = Query(default=None, max_length=100),
+    person_key: str | None = Query(default=None, max_length=64),
+    likely_contractor: Literal["hide", "only", "all"] = "all",
+    visitor_status: str | None = Query(default=None, max_length=64),
+    event_from: datetime | None = None,
+    event_to: datetime | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     after_created_at: datetime | None = Query(default=None),
     after_id: str | None = Query(default=None, max_length=36),
@@ -333,6 +366,14 @@ def list_records(
         statement = statement.where(AttendanceIntakeRecord.state == state)
     if batch_id is not None:
         statement = statement.where(AttendanceIntakeRecord.batch_id == batch_id)
+    statement = _filter_records(
+        statement,
+        person_key=person_key,
+        likely_contractor=likely_contractor,
+        visitor_status=visitor_status,
+        event_from=event_from,
+        event_to=event_to,
+    )
     if search and search.strip():
         if "attendance_import.read" not in access.permissions_for(centre_id):
             raise HTTPException(status_code=403, detail="Sensitive intake search is restricted")

@@ -479,3 +479,142 @@ class TemporaryCardTransitionCommand(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     transition: TemporaryCardTransitionType
     idempotency_key: str = Field(min_length=16, max_length=128)
+
+
+# --- review by person and bulk actions --------------------------------------------------------
+
+MAX_PERSON_ROWS = 1_000
+MAX_PERSON_CANDIDATES = 10
+BULK_ROWS_REFUSAL = (
+    "Nothing was changed: more than 5,000 check-ins were selected. "
+    "Select 5,000 or fewer and try again."
+)
+
+
+def _bounded_rows(value: list[Any]) -> list[Any]:
+    if len(value) > MAX_ACTION_ROWS:
+        raise ValueError(BULK_ROWS_REFUSAL)
+    return value
+
+
+class RowRefRead(SQLModel):
+    record_id: str = Field(min_length=1, max_length=36)
+    row_version: int = Field(ge=1)
+
+
+class CandidateRead(SQLModel):
+    target_id: str
+    display_name: str
+    status: str
+    mobile: str | None
+    email: str | None
+    signals: list[str]
+
+
+class PersonGroupRead(SQLModel):
+    person_key: str
+    first_name: str | None
+    last_name: str | None
+    mobile: str | None
+    email: str | None
+    corrected: dict[str, str]
+    visitor_statuses: list[str]
+    company_names: list[str]
+    row_count: int
+    tagged_count: int
+    warning_count: int
+    first_event_time: datetime | None
+    last_event_time: datetime | None
+    rows: list[RowRefRead]
+    candidates: list[CandidateRead]
+    clear: bool
+    bulk_acceptable: bool
+
+
+class PeoplePage(SQLModel):
+    items: list[PersonGroupRead]
+    total: int
+
+
+class ImportSummary(SQLModel):
+    review_people: int = 0
+    review_rows: int = 0
+    contractor_people: int = 0
+    contractor_rows: int = 0
+    matched_rows: int = 0
+    already_recorded_rows: int = 0
+    deleted_rows: int = 0
+    invalid_rows: int = 0
+    bulk_people: int = 0
+    bulk_rows: int = 0
+
+
+class AcceptClearItem(SQLModel):
+    person_key: str = Field(min_length=1, max_length=64)
+    target_id: str = Field(min_length=1, max_length=36)
+    display_name: str = Field(max_length=500)
+    signals: list[str] = PydanticField(default_factory=list, max_length=50)
+    rows: list[RowRefRead] = Field(max_length=MAX_PERSON_ROWS)
+
+
+class PersonMatchCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    person_key: str = Field(min_length=1, max_length=64)
+    target_id: str = Field(min_length=1, max_length=36)
+    rows: list[RowRefRead] = Field(min_length=1)
+
+    @field_validator("rows")
+    @classmethod
+    def bound_rows(cls, value: list[RowRefRead]) -> list[RowRefRead]:
+        return _bounded_rows(value)
+
+
+class BulkAssignCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    target_id: str = Field(min_length=1, max_length=36)
+    rows: list[RowRefRead] = Field(min_length=1)
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("rows")
+    @classmethod
+    def bound_rows(cls, value: list[RowRefRead]) -> list[RowRefRead]:
+        return _bounded_rows(value)
+
+
+class BulkDeleteCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    rows: list[RowRefRead] = Field(min_length=1)
+    reason_code: DeleteReasonCode
+    reason_text: str | None = Field(default=None, max_length=500)
+
+    @field_validator("rows")
+    @classmethod
+    def bound_rows(cls, value: list[RowRefRead]) -> list[RowRefRead]:
+        return _bounded_rows(value)
+
+
+class BulkTagCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    record_ids: list[RecordId] = Field(min_length=1)
+    likely_contractor: bool
+
+    @field_validator("record_ids")
+    @classmethod
+    def bound_rows(cls, value: list[str]) -> list[str]:
+        return _bounded_rows(value)
+
+
+class AcceptClearPreviewCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+
+
+class AcceptClearApplyCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    items: list[AcceptClearItem] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
+
+    @field_validator("items")
+    @classmethod
+    def bound_rows(cls, value: list[AcceptClearItem]) -> list[AcceptClearItem]:
+        if sum(len(item.rows) for item in value) > MAX_ACTION_ROWS:
+            raise ValueError(BULK_ROWS_REFUSAL)
+        return value

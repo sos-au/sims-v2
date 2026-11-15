@@ -154,6 +154,43 @@ def _match_row(
     _attach(run, record, expected=expected, target_id=target_id, reason=reason, existing=existing)
 
 
+def _match_group(
+    run: ActionRun, target_id: str, rows: Sequence[RowRef], reason: str | None
+) -> None:
+    if not _target_in_centre(run.db, run.centre_id, target_id):
+        run.result.skipped.extend(
+            SkippedRow(record_id=ref.record_id, reason="target_not_in_centre") for ref in rows
+        )
+        return
+    records = load_records(run.db, run.centre_id, [ref.record_id for ref in rows])
+    for ref in rows:
+        run_row(
+            run,
+            ref.record_id,
+            records.get(ref.record_id),
+            partial(_match_row, run, expected=ref.row_version, target_id=target_id, reason=reason),
+        )
+
+
+def match_groups(
+    db: Session,
+    *,
+    centre_id: str,
+    groups: Sequence[tuple[str, Sequence[RowRef]]],
+    actor_id: str,
+    kind: str,
+    reason: str | None = None,
+    target_id: str | None = None,
+) -> ActionResult:
+    """One action over rows matched to different sevadars; target_id is for single-target kinds."""
+    run = start_action(
+        db, centre_id=centre_id, actor_id=actor_id, kind=kind, reason=reason, target_id=target_id
+    )
+    for group_target, rows in groups:
+        _match_group(run, group_target, rows, reason)
+    return finish_action(run)
+
+
 def match_records(
     db: Session,
     *,
@@ -165,24 +202,15 @@ def match_records(
     reason: str | None = None,
 ) -> ActionResult:
     """Match rows to one sevadar of the centre, whatever the sevadar's status."""
-    if not _target_in_centre(db, centre_id, target_id):
-        return ActionResult(
-            skipped=[
-                SkippedRow(record_id=ref.record_id, reason="target_not_in_centre") for ref in rows
-            ]
-        )
-    run = start_action(
-        db, centre_id=centre_id, actor_id=actor_id, kind=kind, reason=reason, target_id=target_id
+    return match_groups(
+        db,
+        centre_id=centre_id,
+        groups=[(target_id, rows)],
+        actor_id=actor_id,
+        kind=kind,
+        reason=reason,
+        target_id=target_id,
     )
-    records = load_records(db, centre_id, [ref.record_id for ref in rows])
-    for ref in rows:
-        run_row(
-            run,
-            ref.record_id,
-            records.get(ref.record_id),
-            partial(_match_row, run, expected=ref.row_version, target_id=target_id, reason=reason),
-        )
-    return finish_action(run)
 
 
 # --- undo, delete, restore --------------------------------------------------------------------

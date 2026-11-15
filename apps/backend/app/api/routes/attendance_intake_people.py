@@ -1,0 +1,206 @@
+"""Review-by-person and bulk routes of the attendance import (spec sections 9 and 10)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    assert_centre_permission,
+    require_permission,
+)
+from app.models.attendance_reconciliation import (
+    AcceptClearApplyCommand,
+    AcceptClearItem,
+    AcceptClearPreviewCommand,
+    ActionResult,
+    BulkAssignCommand,
+    BulkDeleteCommand,
+    BulkTagCommand,
+    CandidateRead,
+    ImportSummary,
+    PeoplePage,
+    PersonMatchCommand,
+    RowRefRead,
+)
+from app.services import attendance_import_actions as actions
+from app.services import attendance_import_bulk as bulk
+from app.services import attendance_import_people as people
+
+router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
+CentreQuery = Annotated[str, Query(min_length=1, max_length=36)]
+
+
+def _refs(rows: Sequence[RowRefRead]) -> list[actions.RowRef]:
+    return [actions.RowRef(record_id=row.record_id, row_version=row.row_version) for row in rows]
+
+
+@router.get(
+    "/summary",
+    response_model=ImportSummary,
+    dependencies=[Depends(require_permission("attendance_import.read"))],
+)
+def get_summary(*, db: SessionDep, access: CurrentAccess, centre_id: CentreQuery) -> ImportSummary:
+    assert_centre_permission(access, "attendance_import.read", centre_id)
+    return people.import_summary(db, centre_id=centre_id)
+
+
+@router.get(
+    "/people",
+    response_model=PeoplePage,
+    dependencies=[Depends(require_permission("attendance_import.read"))],
+)
+def get_people(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    centre_id: CentreQuery,
+    view: people.View = "review",
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
+) -> PeoplePage:
+    assert_centre_permission(access, "attendance_import.read", centre_id)
+    return people.list_people(db, centre_id=centre_id, view=view, limit=limit, offset=offset)
+
+
+@router.get(
+    "/sevadar-search",
+    response_model=list[CandidateRead],
+    dependencies=[Depends(require_permission("attendance_import.read"))],
+)
+def find_sevadars(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    centre_id: CentreQuery,
+    q: str = Query(min_length=2, max_length=100),
+) -> list[CandidateRead]:
+    assert_centre_permission(access, "attendance_import.read", centre_id)
+    return people.search_sevadars(db, centre_id=centre_id, q=q)
+
+
+@router.post(
+    "/people/match",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.match"))],
+)
+def match_whole_person(
+    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: PersonMatchCommand
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    result = people.match_person(
+        db,
+        centre_id=body.centre_id,
+        person_key=body.person_key,
+        target_id=body.target_id,
+        rows=_refs(body.rows),
+        actor_id=current_user.id,
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/bulk/accept-clear/preview",
+    response_model=list[AcceptClearItem],
+    dependencies=[Depends(require_permission("attendance_import.bulk"))],
+)
+def preview_accept_clear(
+    *, db: SessionDep, access: CurrentAccess, body: AcceptClearPreviewCommand
+) -> list[AcceptClearItem]:
+    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    return bulk.preview_accept_clear(db, centre_id=body.centre_id)
+
+
+@router.post(
+    "/bulk/accept-clear/apply",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.bulk"))],
+)
+def apply_accept_clear(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: AcceptClearApplyCommand,
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    result = bulk.apply_accept_clear(
+        db, centre_id=body.centre_id, items=body.items, actor_id=current_user.id
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/bulk/assign",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.bulk"))],
+)
+def bulk_assign(
+    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: BulkAssignCommand
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    result = actions.match_records(
+        db,
+        centre_id=body.centre_id,
+        target_id=body.target_id,
+        rows=_refs(body.rows),
+        actor_id=current_user.id,
+        kind="BULK_ASSIGN",
+        reason=body.reason,
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/bulk/delete",
+    response_model=ActionResult,
+    dependencies=[
+        Depends(require_permission("attendance_import.bulk")),
+        Depends(require_permission("attendance_import.delete")),
+    ],
+)
+def bulk_delete(
+    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: BulkDeleteCommand
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    assert_centre_permission(access, "attendance_import.delete", body.centre_id)
+    result = actions.delete_records(
+        db,
+        centre_id=body.centre_id,
+        rows=_refs(body.rows),
+        actor_id=current_user.id,
+        reason_code=body.reason_code,
+        reason_text=body.reason_text,
+        kind="BULK_DELETE",
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/bulk/tag",
+    response_model=ActionResult,
+    dependencies=[Depends(require_permission("attendance_import.bulk"))],
+)
+def bulk_tag(
+    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: BulkTagCommand
+) -> ActionResult:
+    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    result = actions.set_tag(
+        db,
+        centre_id=body.centre_id,
+        record_ids=body.record_ids,
+        likely_contractor=body.likely_contractor,
+        actor_id=current_user.id,
+        kind="BULK_TAG",
+    )
+    db.commit()
+    return result
