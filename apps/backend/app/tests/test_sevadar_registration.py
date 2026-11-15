@@ -39,6 +39,32 @@ def test_malformed_emergency_contact_decision_is_rejected() -> None:
         )
 
 
+def test_register_email_and_occupation_are_optional_and_blank_becomes_none() -> None:
+    omitted = SevadarRegister.model_validate(
+        {
+            "centre_id": "centre-1",
+            "first_name": "Synthetic",
+            "last_name": "Person",
+            "suburb": "Clayton",
+            "gender": "FEMALE",
+        }
+    )
+    blank = SevadarRegister.model_validate(
+        {
+            "centre_id": "centre-1",
+            "first_name": "Synthetic",
+            "last_name": "Person",
+            "suburb": "Clayton",
+            "gender": "FEMALE",
+            "email": "  ",
+            "current_occupation": "",
+        }
+    )
+    for body in (omitted, blank):
+        assert body.email is None
+        assert body.current_occupation is None
+
+
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
 
@@ -385,6 +411,7 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
             "centre_id": centre.id,
             "first_name": "Existing",
             "last_name": "Person",
+            "suburb": "Clayton",
             "gender": "FEMALE",
             "mobile": "0400000000",
             "email": "submitted@example.com",
