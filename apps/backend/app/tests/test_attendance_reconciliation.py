@@ -541,7 +541,7 @@ def test_active_link_event_is_unique_per_issuer(migrated_session: Session) -> No
     other_issuer = _match_ref(migrated_session, centre.id, refs[2], sevadar.id, actor_id)
 
     assert first.matched == 1
-    assert [row.reason for row in same_issuer.skipped] == ["changed"]
+    assert [row.reason for row in same_issuer.skipped] == ["duplicate_event"]
     assert other_issuer.already_recorded == 1
     active = migrated_session.exec(
         select(AttendanceSubjectLink.intake_record_id).where(

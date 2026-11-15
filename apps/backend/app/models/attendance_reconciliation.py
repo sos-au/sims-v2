@@ -395,6 +395,7 @@ SkipReason = Literal[
     "changed",
     "wrong_state",
     "attendance_changed",
+    "duplicate_event",
     "not_in_person",
     "target_not_in_centre",
     "not_clear",

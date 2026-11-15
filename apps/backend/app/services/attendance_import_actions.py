@@ -44,6 +44,7 @@ from app.services.attendance_import_rows import (
     attendance_to_void,
     audit_decision,
     candidate_snapshot,
+    check_event_free,
     check_row,
     claim,
     copy_attendance,
@@ -64,7 +65,10 @@ ACTION_UNDONE_REASON = "Action undone"
 TAG_KINDS = frozenset({"TAG", "BULK_TAG"})
 NOT_UNDOABLE_KINDS = frozenset({"UNDO", "UNDO_ACTION"})
 DELETE_KINDS = frozenset({"DELETE", "BULK_DELETE", "RESTORE"})
+ALREADY_UNDONE = "Undo was not done: this action was already undone. Refresh the page."
 REJECTED = IntakeRecordState.REJECTED
+INVALID = IntakeRecordState.INVALID
+DELETABLE_STATES = (*QUEUE_STATES, *MATCHED_STATES, INVALID)
 
 
 @dataclass(frozen=True)
@@ -95,6 +99,7 @@ def _attach(
     existing: str | None,
 ) -> None:
     """Link the row to existing attendance, or copy it into attendance when none exists."""
+    check_event_free(run, record)
     old_state = record.state
     state = IntakeRecordState.ALREADY_RECORDED if existing else IntakeRecordState.PUBLISHED
     decision = add_decision(
@@ -264,21 +269,21 @@ def _delete_row(
     evidence: dict[str, str | None],
 ) -> None:
     """Reject the row; a matched row is undone first, so no active copy is left."""
-    check_row(record, expected, (*QUEUE_STATES, *MATCHED_STATES))
+    check_row(record, expected, DELETABLE_STATES)
     old_state = record.state
-    previous = record.current_decision_id
-    version = expected
+    undo = None
     if old_state in MATCHED_STATES:
-        previous = _reverse_match(run, record, expected=expected, reason=reason).id
-        version = expected + 1
+        undo = _reverse_match(run, record, expected=expected, reason=reason)
+    version = expected + 1 if undo else expected
     decision = add_decision(
         run,
         record,
         ReconciliationDecisionType.REJECTED,
         expected=version,
         reason=reason,
-        previous=previous,
-        evidence=dict(evidence),
+        previous=undo.id if undo else record.current_decision_id,
+        # Restore puts an unreadable row back as INVALID, not into the queue.
+        evidence={**evidence, "state_before": old_state.value},
     )
     claim(
         run,
@@ -289,6 +294,8 @@ def _delete_row(
         decision_id=decision.id,
         version_after=version + 1,
     )
+    if undo is not None:
+        audit_decision(run, record.id, undo, old_state=old_state, new_state=REJECTED)
     audit_decision(run, record.id, decision, old_state=old_state, new_state=REJECTED)
     run.result.deleted += 1
 
@@ -324,8 +331,17 @@ def delete_records(
     return finish_action(run, extra=dict(evidence))
 
 
+def _restored_state(run: ActionRun, record: AttendanceIntakeRecord) -> IntakeRecordState:
+    rejected = run.db.get(AttendanceReconciliationDecision, record.current_decision_id or "")
+    evidence = json.loads(rejected.evidence_snapshot_json) if rejected else {}
+    if isinstance(evidence, dict) and evidence.get("state_before") == INVALID.value:
+        return INVALID
+    return queue_state(run, record.id)
+
+
 def _restore_row(run: ActionRun, record: AttendanceIntakeRecord, expected: int) -> None:
     check_row(record, expected, (REJECTED,))
+    state = _restored_state(run, record)
     decision = add_decision(
         run,
         record,
@@ -333,7 +349,6 @@ def _restore_row(run: ActionRun, record: AttendanceIntakeRecord, expected: int) 
         expected=expected,
         previous=record.current_decision_id,
     )
-    state = queue_state(run, record.id)
     claim(
         run,
         record,
@@ -407,7 +422,7 @@ def _reject_again(
     if rejected is None or rejected.decision != ReconciliationDecisionType.REJECTED:
         raise RowSkipped("wrong_state")
     expected = record.row_version
-    check_row(record, expected, QUEUE_STATES)
+    check_row(record, expected, (*QUEUE_STATES, INVALID))
     old_state = record.state
     decision = add_decision(
         run,
@@ -507,10 +522,7 @@ def _mark_undone(db: Session, action: AttendanceImportAction, actor_id: str) -> 
         .execution_options(synchronize_session=False)
     )
     if db.execute(statement).rowcount != 1:
-        raise HTTPException(
-            status_code=409,
-            detail="Undo was not done: this action was already undone. Refresh the page.",
-        )
+        raise HTTPException(status_code=409, detail=ALREADY_UNDONE)
     db.expire(action)
 
 
@@ -529,15 +541,19 @@ def undo_action(db: Session, *, action_id: str, actor_id: str) -> ActionResult:
                 "Match or delete the check-ins again instead."
             ),
         )
-    kind, centre_id = action.kind, action.centre_id
-    _mark_undone(db, action, actor_id)
+    if action.undone_at is not None:
+        raise HTTPException(status_code=409, detail=ALREADY_UNDONE)
     run = start_action(
-        db, centre_id=centre_id, actor_id=actor_id, kind="UNDO_ACTION", undo_of=action_id
+        db, centre_id=action.centre_id, actor_id=actor_id, kind="UNDO_ACTION", undo_of=action_id
     )
-    if kind in TAG_KINDS:
+    if action.kind in TAG_KINDS:
         _undo_tags(run, action)
     else:
         _undo_decisions(run, action_id)
+    # An undo that changed no row leaves the action open, so it can be tried
+    # again once the cause (for example a corrected attendance) is fixed.
+    if run.changed:
+        _mark_undone(db, action, actor_id)
     return finish_action(run)
 
 

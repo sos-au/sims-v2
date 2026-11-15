@@ -169,7 +169,8 @@ def run_row(
         run.result.skipped.append(SkippedRow(record_id=record_id, reason=skipped.reason))
         return False
     except IntegrityError:
-        # An active-link index refused the row: another row already holds this event.
+        # check_event_free reports a held event first, so a unique index that
+        # still refuses the row means its links changed while it was read.
         savepoint.rollback()
         run.result.skipped.append(SkippedRow(record_id=record_id, reason="changed"))
         return False
@@ -322,6 +323,23 @@ def copy_attendance(run: ActionRun, record: AttendanceIntakeRecord, target_id: s
     )
     run.db.add(attendance)
     return attendance.id
+
+
+def check_event_free(run: ActionRun, record: AttendanceIntakeRecord) -> None:
+    """Stop the row when another row already holds an active link for this event."""
+    holder = run.db.exec(
+        select(AttendanceSubjectLink.id)
+        .where(
+            AttendanceSubjectLink.centre_id == record.centre_id,
+            AttendanceSubjectLink.source_issuer == issuer_of(run, record),
+            AttendanceSubjectLink.logical_event_key == record.logical_event_key,
+            AttendanceSubjectLink.state == ACTIVE_LINK,
+            AttendanceSubjectLink.intake_record_id != record.id,
+        )
+        .limit(1)
+    ).first()
+    if holder is not None:
+        raise RowSkipped("duplicate_event")
 
 
 def add_link(
@@ -605,7 +623,12 @@ def update_batch_terminal_state(db: Session, batch_id: str, *, now: datetime) ->
         select(AttendanceIntakeRecord.state).where(AttendanceIntakeRecord.batch_id == batch_id)
     ).all()
     if not states or any(state not in BATCH_DONE_STATES for state in states):
-        if batch.status == AttendanceImportBatchStatus.CLOSED:
+        # Undo and delete can take a row out of a fully matched batch, so a
+        # PUBLISHED batch reopens as well as a CLOSED one.
+        if batch.status in (
+            AttendanceImportBatchStatus.CLOSED,
+            AttendanceImportBatchStatus.PUBLISHED,
+        ):
             batch.status = AttendanceImportBatchStatus.READY
             batch.closed_at = None
             batch.published_at = None

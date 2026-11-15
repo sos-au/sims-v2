@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import update
 from sqlmodel import Session, col, select
 
 from app.models.attendance import (
@@ -20,13 +22,16 @@ from app.models.attendance import (
 from app.models.attendance_reconciliation import (
     ActionResult,
     AttendanceImportAction,
+    AttendanceImportBatch,
     AttendanceImportBatchCreate,
+    AttendanceImportBatchStatus,
     AttendanceImportRow,
     AttendanceIntakeRecord,
     AttendanceReconciliationDecision,
     AttendanceSubjectLink,
     IntakeRecordState,
 )
+from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.check_in import CheckInRule, CheckInRuleType
@@ -583,6 +588,64 @@ def test_delete_published_row_undoes_match_first(migrated_session: Session) -> N
     [attendance] = _rows_of(migrated_session, sevadar.id)
     assert attendance.deleted_at is not None
     assert _links(migrated_session, record.id)[0].state == "REVERSED"
+    audits = migrated_session.exec(
+        select(AuditLog).where(
+            AuditLog.entity_id == record.id,
+            AuditLog.action == "attendance.import.decision",
+            AuditLog.correlation_id == result.action_id,
+        )
+    ).all()
+    # Audit values are stored as text, so read the decision word from it.
+    decisions = sorted(
+        re.findall(r"'decision': '(\w+)'", " ".join(a.new_value or "" for a in audits))
+    )
+    assert decisions == ["REJECTED", "UNDO"]
+
+
+@pytest.mark.integration
+def test_invalid_row_can_be_deleted_and_restored(migrated_session: Session) -> None:
+    centre, actor_id = _world(migrated_session)
+    invalid = _row("1")
+    invalid.parser_warnings = ["missing_checkin_time"]
+    [record] = _upload(migrated_session, centre.id, actor_id, [invalid])
+    assert record.state == IntakeRecordState.INVALID
+
+    deleted = delete_records(
+        migrated_session,
+        centre_id=centre.id,
+        rows=_refs([record]),
+        actor_id=actor_id,
+        reason_code="TEST_OR_JUNK",
+        reason_text=None,
+    )
+    migrated_session.commit()
+    assert deleted.deleted == 1
+    assert _fresh(migrated_session, record).state == IntakeRecordState.REJECTED
+    restored = restore_records(
+        migrated_session,
+        centre_id=centre.id,
+        rows=_refs([_fresh(migrated_session, record)]),
+        actor_id=actor_id,
+    )
+    migrated_session.commit()
+
+    assert restored.restored == 1
+    assert _fresh(migrated_session, record).state == IntakeRecordState.INVALID
+    # Undo of the restore rejects the row again; restoring it once more still gives INVALID.
+    assert restored.action_id is not None
+    undone = undo_action(migrated_session, action_id=restored.action_id, actor_id=actor_id)
+    migrated_session.commit()
+    assert undone.deleted == 1
+    assert _fresh(migrated_session, record).state == IntakeRecordState.REJECTED
+    again = restore_records(
+        migrated_session,
+        centre_id=centre.id,
+        rows=_refs([_fresh(migrated_session, record)]),
+        actor_id=actor_id,
+    )
+    migrated_session.commit()
+    assert again.restored == 1
+    assert _fresh(migrated_session, record).state == IntakeRecordState.INVALID
 
 
 @pytest.mark.integration
@@ -736,6 +799,129 @@ def test_latest_action_is_newest_not_undone_of_that_operator(migrated_session: S
         "UNDO_ACTION",
         newer.action_id,
     )
+
+
+@pytest.mark.integration
+def test_undo_action_with_nothing_undone_can_be_retried(migrated_session: Session) -> None:
+    centre, actor_id = _world(migrated_session)
+    sevadar = _sevadar(migrated_session, centre.id)
+    [record] = _upload(migrated_session, centre.id, actor_id, [_row("1")])
+    matched = _match(migrated_session, centre.id, sevadar, [record], actor_id)
+    [attendance] = _rows_of(migrated_session, sevadar.id)
+    attendance.deleted_at = datetime.now(UTC)
+    attendance.void_reason = "Voided by an admin"
+    migrated_session.commit()
+    assert matched.action_id is not None
+
+    first = undo_action(migrated_session, action_id=matched.action_id, actor_id=actor_id)
+    migrated_session.commit()
+
+    assert (first.undone, first.action_id) == (0, None)
+    assert _skips(first) == [(record.id, "attendance_changed")]
+    action = migrated_session.get(AttendanceImportAction, matched.action_id, populate_existing=True)
+    assert action is not None and action.undone_at is None
+    # The cause is fixed (the void is reversed), so the same undo now works.
+    attendance = _rows_of(migrated_session, sevadar.id)[0]
+    attendance.deleted_at = None
+    attendance.void_reason = None
+    migrated_session.commit()
+
+    second = undo_action(migrated_session, action_id=matched.action_id, actor_id=actor_id)
+    migrated_session.commit()
+
+    assert second.undone == 1
+    action = migrated_session.get(AttendanceImportAction, matched.action_id, populate_existing=True)
+    assert action is not None and action.undone_at is not None
+
+
+@pytest.mark.integration
+def test_undo_reopens_published_batch(migrated_session: Session) -> None:
+    centre, actor_id = _world(migrated_session)
+    sevadar = _sevadar(migrated_session, centre.id)
+    records = _upload(
+        migrated_session,
+        centre.id,
+        actor_id,
+        [_row(str(day), at=CHECK_IN + timedelta(days=day)) for day in range(2)],
+    )
+
+    def batch() -> AttendanceImportBatch:
+        found = migrated_session.get(
+            AttendanceImportBatch, records[0].batch_id, populate_existing=True
+        )
+        assert found is not None
+        return found
+
+    def reopened() -> bool:
+        current = batch()
+        return (current.status, current.closed_at, current.published_at) == (
+            AttendanceImportBatchStatus.READY,
+            None,
+            None,
+        )
+
+    _match(migrated_session, centre.id, sevadar, records, actor_id)
+    assert batch().status == AttendanceImportBatchStatus.PUBLISHED
+    assert batch().closed_at is not None
+    _undo(migrated_session, centre.id, [records[0]], actor_id)
+    assert reopened()
+
+    _match(migrated_session, centre.id, sevadar, [_fresh(migrated_session, records[0])], actor_id)
+    assert batch().status == AttendanceImportBatchStatus.PUBLISHED
+    delete_records(
+        migrated_session,
+        centre_id=centre.id,
+        rows=_refs([_fresh(migrated_session, records[0])]),
+        actor_id=actor_id,
+        reason_code="VISITOR",
+        reason_text=None,
+    )
+    migrated_session.commit()
+    assert batch().status == AttendanceImportBatchStatus.CLOSED
+    restore_records(
+        migrated_session,
+        centre_id=centre.id,
+        rows=_refs([_fresh(migrated_session, records[0])]),
+        actor_id=actor_id,
+    )
+    migrated_session.commit()
+    assert reopened()
+
+
+@pytest.mark.integration
+def test_one_action_recovers_after_a_row_integrity_error(migrated_session: Session) -> None:
+    centre, actor_id = _world(migrated_session)
+    sevadar = _sevadar(migrated_session, centre.id)
+    broken, good = _upload(
+        migrated_session,
+        centre.id,
+        actor_id,
+        [_row("1"), _row("2", at=CHECK_IN + timedelta(days=1))],
+    )
+    _match(migrated_session, centre.id, sevadar, [broken], actor_id)
+    # Back in the queue with its link still active, so a second link for the row
+    # breaks the one-active-link-per-row index inside the next action.
+    migrated_session.execute(
+        update(AttendanceIntakeRecord)
+        .where(col(AttendanceIntakeRecord.id) == broken.id)
+        .values(state=IntakeRecordState.SUGGESTIONS_READY)
+    )
+    migrated_session.commit()
+
+    result = _match(
+        migrated_session,
+        centre.id,
+        sevadar,
+        [_fresh(migrated_session, broken), _fresh(migrated_session, good)],
+        actor_id,
+    )
+
+    assert _skips(result) == [(broken.id, "changed")]
+    assert result.matched == 1
+    assert _fresh(migrated_session, good).state == IntakeRecordState.PUBLISHED
+    assert _fresh(migrated_session, broken).state == IntakeRecordState.SUGGESTIONS_READY
+    assert len(_links(migrated_session, broken.id)) == 1
+    assert len(_live(migrated_session, sevadar.id)) == 2
 
 
 # --- upload-time link (spec 6.5) --------------------------------------------------------------
@@ -1016,3 +1202,51 @@ def test_action_routes_need_their_permissions(authz_client, session: Session) ->
     )
     assert mine.status_code == 200
     assert [item["kind"] for item in mine.json()] == ["UNDO_ACTION"]
+
+
+@pytest.mark.unit
+@pytest.mark.authorisation_unit
+def test_import_permissions_at_another_centre_refuse_every_write(
+    authz_client, session: Session
+) -> None:
+    centre, admin_id = _world(session)
+    elsewhere = Centre(name="Elsewhere Centre", code=f"ACT-{new_uuid()[-8:].upper()}", state="VIC")
+    session.add(elsewhere)
+    session.commit()
+    sevadar = _sevadar(session, centre.id)
+    first, second = _upload(
+        session, centre.id, admin_id, [_row("1"), _row("2", at=CHECK_IN + timedelta(days=1))]
+    )
+    matched = _match(session, centre.id, sevadar, [first], admin_id)
+    all_codes = {
+        "attendance_import.read",
+        "attendance_import.upload",
+        "attendance_import.match",
+        "attendance_import.delete",
+        "attendance_import.bulk",
+    }
+    outsider = _route_user(session, "actions-outsider", all_codes, elsewhere.id)
+    authz_client.set_user(outsider)
+    url = f"{API}/attendance-intake"
+    rows = {"centre_id": centre.id, "rows": [{"record_id": second.id, "row_version": 1}]}
+    writes = [
+        (
+            f"{url}/records/{second.id}/match",
+            {"target_id": sevadar.id, "expected_row_version": second.row_version},
+        ),
+        (f"{url}/records/undo", {**rows, "reason": "Wrong person"}),
+        (f"{url}/records/delete", {**rows, "reason_code": "VISITOR"}),
+        (f"{url}/records/restore", rows),
+        (
+            f"{url}/records/tag",
+            {"centre_id": centre.id, "record_ids": [second.id], "likely_contractor": True},
+        ),
+        (f"{url}/actions/{matched.action_id}/undo", None),
+        (f"{url}/matching/run", {"centre_id": centre.id, "record_ids": [second.id]}),
+    ]
+
+    for path, body in writes:
+        assert authz_client.post(path, json=body).status_code == 403, path
+    assert authz_client.get(f"{url}/actions", params={"centre_id": centre.id}).status_code == 403
+    assert _fresh(session, second).state == IntakeRecordState.SUGGESTIONS_READY
+    assert _fresh(session, first).state == IntakeRecordState.PUBLISHED
