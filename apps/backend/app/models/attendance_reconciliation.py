@@ -106,7 +106,13 @@ class AttendanceIntakeRecord(AuditBase, table=True):
     __tablename__ = "attendance_intake_record"
     __table_args__ = (
         UniqueConstraint("id", "centre_id", name="uq_attendance_intake_id_centre"),
-        UniqueConstraint("batch_id", "source_row_reference", name="uq_attendance_intake_batch_row"),
+        Index(
+            "uq_attendance_intake_batch_event",
+            "batch_id",
+            "logical_event_key",
+            unique=True,
+            sqlite_where=text("state NOT IN ('SUPERSEDED', 'WITHDRAWN')"),
+        ),
         Index("ix_attendance_intake_centre_state", "centre_id", "state"),
         Index("ix_attendance_intake_batch_state", "batch_id", "state"),
         Index("ix_attendance_intake_centre_person", "centre_id", "person_key"),

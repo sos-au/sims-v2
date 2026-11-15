@@ -330,6 +330,15 @@ def upgrade() -> None:
         unique=True,
         sqlite_where=sa.text("state = 'ACTIVE'"),
     )
+    with op.batch_alter_table("attendance_intake_record") as batch_op:
+        batch_op.drop_constraint("uq_attendance_intake_batch_row", type_="unique")
+    op.create_index(
+        "uq_attendance_intake_batch_event",
+        "attendance_intake_record",
+        ["batch_id", "logical_event_key"],
+        unique=True,
+        sqlite_where=sa.text(LIVE_EVENT_PREDICATE),
+    )
     _backfill_intake(bind)
     op.create_index(
         "ix_attendance_intake_centre_person",
@@ -359,6 +368,19 @@ def _refuse_if_new_data_exists(bind: sa.Connection) -> None:
             "The older schema allows one link per row. Restore the database from the backup "
             "taken before the upgrade instead of downgrading."
         )
+    repeated_ids = bind.execute(
+        sa.text(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM attendance_intake_record "
+            "GROUP BY batch_id, source_row_reference HAVING COUNT(*) > 1)"
+        )
+    ).scalar_one()
+    if repeated_ids:
+        raise RuntimeError(
+            f"Cannot downgrade 0148 because {repeated_ids} upload(s) hold the same source ID "
+            "at more than one check-in. The older schema allows one row per ID in an upload. "
+            "Restore the database from the backup taken before the upgrade instead of "
+            "downgrading."
+        )
     recorded = bind.execute(
         sa.text("SELECT COUNT(*) FROM attendance_intake_record WHERE state = 'ALREADY_RECORDED'")
     ).scalar_one()
@@ -376,6 +398,7 @@ def downgrade() -> None:
     _remove_permissions(bind)
     _create_bulk_tables()
     op.drop_index("uq_attendance_intake_event_active", table_name="attendance_intake_record")
+    op.drop_index("uq_attendance_intake_batch_event", table_name="attendance_intake_record")
     op.drop_index("ix_attendance_intake_centre_person", table_name="attendance_intake_record")
     op.drop_index("uq_attendance_subject_link_event", table_name="attendance_subject_link")
     op.drop_index("uq_attendance_subject_link_record", table_name="attendance_subject_link")
@@ -398,6 +421,9 @@ def downgrade() -> None:
     with op.batch_alter_table("attendance_match_candidate") as batch_op:
         batch_op.drop_column("value_set")
     with op.batch_alter_table("attendance_intake_record") as batch_op:
+        batch_op.create_unique_constraint(
+            "uq_attendance_intake_batch_row", ["batch_id", "source_row_reference"]
+        )
         for name, _type, _nullable, _default in reversed(INTAKE_COLUMNS):
             batch_op.drop_column(name)
     op.drop_index("ix_attendance_import_action_centre", table_name="attendance_import_action")

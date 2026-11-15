@@ -413,3 +413,37 @@ def test_0148_downgrade_refuses_when_import_history_exists(upgraded) -> None:
         connection.execute(text("UPDATE attendance_intake_record SET state = 'ALREADY_RECORDED'"))
     with pytest.raises(RuntimeError, match=r"1 import row\(s\) are already recorded"):
         _alembic(db_url, "downgrade", BEFORE)
+
+
+def test_0148_batch_may_repeat_source_id_but_not_event(upgraded) -> None:
+    _db_url, engine = upgraded
+    with engine.begin() as connection:
+        _insert_live_record(connection, "rec-1", "event-1")
+        _insert_live_record(connection, "rec-2", "event-2")
+        connection.execute(text("UPDATE attendance_intake_record SET source_row_reference = '123'"))
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            _insert_live_record(connection, "rec-3", "event-1")
+    indexes = {item["name"] for item in inspect(engine).get_indexes("attendance_intake_record")}
+    assert "uq_attendance_intake_batch_event" in indexes
+    constraints = {
+        item["name"] for item in inspect(engine).get_unique_constraints("attendance_intake_record")
+    }
+    assert "uq_attendance_intake_batch_row" not in constraints
+
+
+def test_0148_downgrade_refuses_when_source_id_repeats_in_a_batch(upgraded) -> None:
+    db_url, engine = upgraded
+    with engine.begin() as connection:
+        _insert_live_record(connection, "rec-1", "event-1")
+        _insert_live_record(connection, "rec-2", "event-2")
+        connection.execute(text("UPDATE attendance_intake_record SET source_row_reference = '123'"))
+    with pytest.raises(RuntimeError, match=r"1 upload\(s\) hold the same source ID"):
+        _alembic(db_url, "downgrade", BEFORE)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE attendance_intake_record SET source_row_reference = id"))
+    _alembic(db_url, "downgrade", BEFORE)
+    constraints = {
+        item["name"] for item in inspect(engine).get_unique_constraints("attendance_intake_record")
+    }
+    assert "uq_attendance_intake_batch_row" in constraints

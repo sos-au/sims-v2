@@ -334,7 +334,6 @@ def _csv_row(
     raw_row: dict[str, str | None],
     by_key: dict[str, str],
     *,
-    row_number: int,
     timezone: ZoneInfo | None,
 ) -> AttendanceImportRow:
     values = {field: (raw_row.get(header) or "").strip() for field, header in by_key.items()}
@@ -358,7 +357,10 @@ def _csv_row(
         for key, value in raw_row.items()
         if key is not None
     }
-    source_id = values["source_row_reference"] or f"row-{row_number}"
+    source_id = values["source_row_reference"]
+    if not source_id:
+        source_id = _blank_source_id(values)
+        warnings.append("missing_source_id")
     if event_time is None:
         event_key = f"{source_id}@unreadable-{_hash(payload)[:12]}"
     else:
@@ -386,25 +388,53 @@ def _csv_row(
     )
 
 
+def _blank_source_id(values: dict[str, str]) -> str:
+    """Stand-in ID for a row without one, so the same person re-uploaded keys the same."""
+    basis = "|".join(
+        (
+            normalise_text(values["first_name"]),
+            normalise_text(values["last_name"]),
+            normalise_phone(values["mobile"]),
+        )
+    )
+    return f"blank-{hashlib.sha256(basis.encode('utf-8')).hexdigest()[:12]}"
+
+
+def _row_signature(row: AttendanceImportRow) -> tuple[str, ...]:
+    mobile = normalise_phone(row.mobile) or normalise_text(row.mobile)
+    end = f"{row.event_end_time:%Y-%m-%dT%H:%MZ}" if row.event_end_time else ""
+    return (
+        normalised_name(row.first_name, row.last_name),
+        mobile,
+        normalise_email(row.email),
+        end,
+        normalise_text(row.visitor_status),
+        normalise_text(row.company_name),
+        normalised_name(row.corrected_first_name, row.corrected_last_name),
+        normalise_phone(row.corrected_mobile),
+        normalise_email(row.corrected_email),
+    )
+
+
 def _collapse_duplicates(candidates: list[AttendanceImportRow]) -> ParsedCsv:
     kept: dict[str, AttendanceImportRow] = {}
-    originals: dict[str, dict[str, Any]] = {}
+    seen: dict[str, set[tuple[str, ...]]] = {}
     duplicates = 0
     for row in candidates:
         key = row.logical_event_key or ""
+        signature = _row_signature(row)
         first = kept.get(key)
         if first is None:
             kept[key] = row
-            originals[key] = dict(row.payload)
+            seen[key] = {signature}
             continue
         duplicates += 1
-        variants: list[dict[str, Any]] = first.payload.setdefault("variants", [])
-        if row.payload != originals[key] and row.payload not in variants:
-            variants.append(row.payload)
-            if "conflicting_duplicate_in_file" not in first.parser_warnings:
-                first.parser_warnings.append("conflicting_duplicate_in_file")
-        if not variants:
-            del first.payload["variants"]
+        if signature in seen[key]:
+            continue
+        seen[key].add(signature)
+        first.payload.setdefault("variants", []).append(row.payload)
+        if "conflicting_duplicate_in_file" not in first.parser_warnings:
+            first.parser_warnings.append("conflicting_duplicate_in_file")
     return ParsedCsv(rows=list(kept.values()), duplicates_in_file=duplicates)
 
 
@@ -438,7 +468,7 @@ def parse_attendance_csv(raw_csv: bytes, *, timezone: ZoneInfo | None = None) ->
             raise ValueError(f"CSV contains more than {MAX_IMPORT_ROWS} rows")
         if None in raw_row:
             raise ValueError(f"CSV contains extra fields on row {row_number}")
-        candidates.append(_csv_row(raw_row, by_key, row_number=row_number, timezone=timezone))
+        candidates.append(_csv_row(raw_row, by_key, timezone=timezone))
     if not candidates:
         raise ValueError("CSV contains no attendance rows")
     return _collapse_duplicates(candidates)
@@ -483,7 +513,11 @@ def _existing_batch(
     ).first()
     if same_revision is not None:
         raise HTTPException(
-            status_code=409, detail="Source revision already contains different data"
+            status_code=409,
+            detail=(
+                "This upload could not be saved: another file was already uploaded with the "
+                "same name and time. Upload the file again."
+            ),
         )
     return None
 
@@ -531,7 +565,6 @@ def _new_intake_record(
     body: AttendanceImportBatchCreate,
     row: AttendanceImportRow,
     event_key: str,
-    reference: str,
     warnings: list[str],
     event_time: datetime | None,
     event_end: datetime | None,
@@ -541,7 +574,7 @@ def _new_intake_record(
     record = AttendanceIntakeRecord(
         batch_id=batch.id,
         centre_id=body.centre_id,
-        source_row_reference=reference,
+        source_row_reference=row.source_row_reference,
         source_revision=body.source_revision,
         source_issuer=body.source_issuer,
         raw_first_name=row.first_name,
@@ -603,6 +636,146 @@ def _import_manifest(
     )
 
 
+def _start_batch(
+    db: Session,
+    *,
+    body: AttendanceImportBatchCreate,
+    actor_id: str,
+    source_hash: str,
+    source_filename: str | None,
+    is_csv: bool,
+    summary: dict[str, int],
+) -> AttendanceImportBatch:
+    batch = AttendanceImportBatch(
+        source_system=body.source_system,
+        source_issuer=body.source_issuer,
+        source_file_hash=source_hash,
+        source_revision=body.source_revision,
+        centre_id=body.centre_id,
+        intent=body.intent,
+        status=AttendanceImportBatchStatus.RECEIVED,
+        row_count=0,
+        manifest_json=_import_manifest(
+            source_hash, source_filename, is_csv=is_csv, summary=summary
+        ),
+        actor_user_id=actor_id,
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(batch)
+    db.flush()
+    return batch
+
+
+def _store_row(
+    db: Session,
+    *,
+    batch: AttendanceImportBatch,
+    body: AttendanceImportBatchCreate,
+    centre: Centre,
+    row: AttendanceImportRow,
+    event_key: str,
+    actor_id: str,
+    is_csv: bool,
+) -> bool:
+    """Store one row; return True when it is unreadable (blocked by a warning)."""
+    warnings, event_time, event_end = _row_warnings(row, centre, is_csv=is_csv)
+    record = _new_intake_record(
+        batch=batch,
+        body=body,
+        row=row,
+        event_key=event_key,
+        warnings=warnings,
+        event_time=event_time,
+        event_end=event_end,
+        actor_id=actor_id,
+    )
+    db.add(record)
+    db.flush()
+    unreadable = bool(BLOCKING_WARNINGS.intersection(warnings))
+    candidates = [] if unreadable else _write_candidates(db, record)
+    record.state = _record_state(candidates, warnings)
+    record.updated_at = utc_now()
+    return unreadable
+
+
+def _store_rows(
+    db: Session,
+    *,
+    batch: AttendanceImportBatch,
+    body: AttendanceImportBatchCreate,
+    centre: Centre,
+    actor_id: str,
+    is_csv: bool,
+    summary: dict[str, int],
+) -> None:
+    event_keys = [
+        row.logical_event_key
+        or f"{body.source_issuer}:{body.source_revision}:{row.source_row_reference}"
+        for row in body.rows
+    ]
+    queued = _queued_event_keys(
+        db, centre_id=body.centre_id, issuer=body.source_issuer, keys=event_keys
+    )
+    seen_keys: set[str] = set()
+    for row, event_key in zip(body.rows, event_keys, strict=True):
+        if event_key in queued:
+            summary["already_in_queue"] += 1
+        elif event_key in seen_keys:
+            summary["duplicates_in_file"] += 1
+        else:
+            seen_keys.add(event_key)
+            unreadable = _store_row(
+                db,
+                batch=batch,
+                body=body,
+                centre=centre,
+                row=row,
+                event_key=event_key,
+                actor_id=actor_id,
+                is_csv=is_csv,
+            )
+            summary["unreadable" if unreadable else "added"] += 1
+
+
+def _finish_batch(
+    db: Session,
+    batch: AttendanceImportBatch,
+    *,
+    source_filename: str | None,
+    is_csv: bool,
+    summary: dict[str, int],
+    actor_id: str,
+) -> None:
+    stored = summary["added"] + summary["unreadable"]
+    now = utc_now()
+    batch.row_count = stored
+    batch.valid_count = summary["added"]
+    batch.invalid_count = summary["unreadable"]
+    batch.manifest_json = _import_manifest(
+        batch.source_file_hash, source_filename, is_csv=is_csv, summary=summary
+    )
+    if stored == 0:
+        batch.status = AttendanceImportBatchStatus.CLOSED
+        batch.closed_at = now
+    elif summary["unreadable"] == stored:
+        batch.status = AttendanceImportBatchStatus.INVALID
+    else:
+        batch.status = AttendanceImportBatchStatus.READY
+    batch.validated_at = now
+    audit_service.record_audit(
+        db,
+        entity_type="attendance_import_batch",
+        entity_id=batch.id,
+        action="attendance.import.receive",
+        actor_id=actor_id,
+        centre_id=batch.centre_id,
+        field="status",
+        old_value=None,
+        new_value={"rows": stored, "valid": summary["added"], "invalid": summary["unreadable"]},
+    )
+
+
 def create_import_batch(
     db: Session,
     *,
@@ -628,97 +801,40 @@ def create_import_batch(
         "duplicates_in_file": duplicates_in_file,
         "unreadable": 0,
     }
-    batch = AttendanceImportBatch(
-        source_system=body.source_system,
-        source_issuer=body.source_issuer,
-        source_file_hash=source_hash,
-        source_revision=body.source_revision,
-        centre_id=body.centre_id,
-        intent=body.intent,
-        status=AttendanceImportBatchStatus.RECEIVED,
-        row_count=0,
-        manifest_json=_import_manifest(
-            source_hash, source_filename, is_csv=is_csv, summary=summary
-        ),
-        actor_user_id=actor_id,
-        created_by=actor_id,
-        updated_by=actor_id,
-    )
-    db.add(batch)
-    db.flush()
-    event_keys = [
-        row.logical_event_key
-        or f"{body.source_issuer}:{body.source_revision}:{row.source_row_reference}"
-        for row in body.rows
-    ]
-    queued = _queued_event_keys(
-        db, centre_id=body.centre_id, issuer=body.source_issuer, keys=event_keys
-    )
-    seen_keys: set[str] = set()
-    seen_references: set[str] = set()
-    for row, event_key in zip(body.rows, event_keys, strict=True):
-        if event_key in queued:
-            summary["already_in_queue"] += 1
-            continue
-        if event_key in seen_keys:
-            summary["duplicates_in_file"] += 1
-            continue
-        seen_keys.add(event_key)
-        reference = row.source_row_reference
-        if reference in seen_references:
-            reference = event_key[:128]
-        seen_references.add(reference)
-        warnings, event_time, event_end = _row_warnings(row, centre, is_csv=is_csv)
-        record = _new_intake_record(
-            batch=batch,
-            body=body,
-            row=row,
-            event_key=event_key,
-            reference=reference,
-            warnings=warnings,
-            event_time=event_time,
-            event_end=event_end,
-            actor_id=actor_id,
-        )
-        db.add(record)
-        db.flush()
-        unreadable = bool(BLOCKING_WARNINGS.intersection(warnings))
-        candidates = [] if unreadable else _write_candidates(db, record)
-        record.state = _record_state(candidates, warnings)
-        record.updated_at = utc_now()
-        summary["unreadable" if unreadable else "added"] += 1
-    stored = summary["added"] + summary["unreadable"]
-    batch.row_count = stored
-    batch.valid_count = summary["added"]
-    batch.invalid_count = summary["unreadable"]
-    batch.manifest_json = _import_manifest(
-        source_hash, source_filename, is_csv=is_csv, summary=summary
-    )
-    batch.status = (
-        AttendanceImportBatchStatus.INVALID
-        if stored and summary["unreadable"] == stored
-        else AttendanceImportBatchStatus.READY
-    )
-    batch.validated_at = utc_now()
-    audit_service.record_audit(
+    batch = _start_batch(
         db,
-        entity_type="attendance_import_batch",
-        entity_id=batch.id,
-        action="attendance.import.receive",
+        body=body,
         actor_id=actor_id,
-        centre_id=batch.centre_id,
-        field="status",
-        old_value=None,
-        new_value={"rows": stored, "valid": summary["added"], "invalid": summary["unreadable"]},
+        source_hash=source_hash,
+        source_filename=source_filename,
+        is_csv=is_csv,
+        summary=summary,
+    )
+    _store_rows(
+        db,
+        batch=batch,
+        body=body,
+        centre=centre,
+        actor_id=actor_id,
+        is_csv=is_csv,
+        summary=summary,
+    )
+    _finish_batch(
+        db,
+        batch,
+        source_filename=source_filename,
+        is_csv=is_csv,
+        summary=summary,
+        actor_id=actor_id,
     )
     db.commit()
     db.refresh(batch)
     return batch
 
 
-def _default_source_revision(filename: str | None) -> str:
+def _default_source_revision(filename: str | None, source_hash: str) -> str:
     stamp = f"{utc_now():%Y-%m-%d %H:%M:%S}Z"
-    return f"{(filename or 'upload')[:100]} {stamp}"
+    return f"{(filename or 'upload')[:90]} {stamp} {source_hash[:8]}"
 
 
 def create_csv_import_batch(
@@ -741,7 +857,7 @@ def create_csv_import_batch(
         parsed = parse_attendance_csv(raw_csv, timezone=centre_timezone(db, form.centre_id))
         body = AttendanceImportBatchCreate(
             **form.model_dump(exclude={"source_revision"}),
-            source_revision=form.source_revision or _default_source_revision(filename),
+            source_revision=form.source_revision or _default_source_revision(filename, file_hash),
             rows=parsed.rows,
         )
     except ValueError as exc:
