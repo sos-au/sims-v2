@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.models.attendance_reconciliation import (
+    ActionResult,
     AttendanceImportAction,
     IntakeRecordState,
     PersonGroupRead,
@@ -512,12 +513,12 @@ def test_bulk_routes_work_end_to_end_with_their_kinds(
     preview = authz_client.post(f"{url}/bulk/accept-clear/preview", json={"centre_id": centre.id})
     assert preview.status_code == 200, preview.text
     items = preview.json()
-    assert [len(item["rows"]) for item in items] == [2]
+    assert [len(item["rows"]) for item in items] == [1]
     apply = authz_client.post(
         f"{url}/bulk/accept-clear/apply", json={"centre_id": centre.id, "items": items}
     )
     assert apply.status_code == 200, apply.text
-    assert apply.json()["matched"] == 2
+    assert apply.json()["matched"] == 1
 
     kinds = session.exec(
         select(AttendanceImportAction.kind).where(AttendanceImportAction.centre_id == centre.id)
@@ -636,3 +637,137 @@ def test_records_filters_by_person_and_tag(authz_client, session: Session) -> No
         asha_later.id,
         ravi.id,
     }
+
+
+# --- review fixes -----------------------------------------------------------------------------
+
+
+def _action_count(session: Session, centre_id: str) -> int:
+    return len(
+        session.exec(
+            select(AttendanceImportAction.id).where(AttendanceImportAction.centre_id == centre_id)
+        ).all()
+    )
+
+
+@pytest.mark.authorisation_unit
+def test_refused_target_writes_no_action(authz_client, session: Session) -> None:
+    centre, actor = _world(session)
+    other = Centre(name="Elsewhere", code="ELSE-1", state="VIC", timezone="Australia/Melbourne")
+    session.add(other)
+    session.commit()
+    foreign = _sevadar(session, other.id)
+    [record] = _upload(session, centre.id, actor, [_row("1")])
+    ref = RowRef(record.id, record.row_version)
+
+    direct = match_records(
+        session, centre_id=centre.id, target_id=foreign.id, rows=[ref], actor_id=actor, kind="MATCH"
+    )
+    person = match_person(
+        session,
+        centre_id=centre.id,
+        person_key=record.person_key or "",
+        target_id=foreign.id,
+        rows=[ref],
+        actor_id=actor,
+    )
+    authz_client.set_user(session.get(User, actor))
+    response = authz_client.post(
+        f"{API}/attendance-intake/bulk/assign",
+        json={
+            "centre_id": centre.id,
+            "target_id": foreign.id,
+            "rows": [{"record_id": record.id, "row_version": record.row_version}],
+        },
+    )
+
+    for result in (direct, person, ActionResult(**response.json())):
+        assert result.action_id is None
+        assert [(s.record_id, s.reason) for s in result.skipped] == [
+            (record.id, "target_not_in_centre")
+        ]
+    assert _action_count(session, centre.id) == 0
+
+
+def test_accept_clear_leaves_tagged_rows_in_queue(session: Session, threshold: None) -> None:
+    centre, actor = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    records = _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(3)])
+    set_tag(
+        session,
+        centre_id=centre.id,
+        record_ids=[records[0].id],
+        likely_contractor=True,
+        actor_id=actor,
+    )
+    session.commit()
+
+    [item] = preview_accept_clear(session, centre_id=centre.id)
+    assert {row.record_id for row in item.rows} == {records[1].id, records[2].id}
+    # A row tagged after the preview is left alone at apply.
+    set_tag(
+        session,
+        centre_id=centre.id,
+        record_ids=[records[1].id],
+        likely_contractor=True,
+        actor_id=actor,
+    )
+    session.commit()
+    result = apply_accept_clear(session, centre_id=centre.id, items=[item], actor_id=actor)
+    session.commit()
+
+    assert result.matched == 1
+    assert [(s.record_id, s.reason) for s in result.skipped] == [(records[1].id, "not_clear")]
+    assert _fresh(session, records[2]).state == IntakeRecordState.PUBLISHED
+    assert _fresh(session, records[0]).state != IntakeRecordState.PUBLISHED
+    assert _fresh(session, records[1]).state != IntakeRecordState.PUBLISHED
+    assert sevadar.id
+
+
+def test_person_cap_sets_truncated(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import attendance_import_people as people_module
+
+    monkeypatch.setattr(people_module, "PERSON_CAP", 2)
+    centre, actor = _world(session)
+    _upload(
+        session,
+        centre.id,
+        actor,
+        [_row(str(n), first=f"P{n}", mobile=f"0400 000 10{n}") for n in range(3)],
+    )
+
+    page = list_people(session, centre_id=centre.id, view="review")
+    summary = import_summary(session, centre_id=centre.id)
+
+    assert (page.total, page.truncated) == (2, True)
+    assert summary.truncated is True
+    monkeypatch.setattr(people_module, "PERSON_CAP", 3)
+    assert list_people(session, centre_id=centre.id, view="review").truncated is False
+
+
+def test_sevadar_search_sorts_by_name_before_the_limit(session: Session) -> None:
+    centre, _ = _world(session)
+    for name in ("Zara", "Anna", "Mina"):
+        _sevadar(session, centre.id, name, "Kaur", mobile=None)
+
+    found = search_sevadars(session, centre_id=centre.id, q="kaur", limit=2)
+
+    assert [c.display_name for c in found] == ["Anna Kaur", "Mina Kaur"]
+
+
+def test_candidate_of_missing_sevadar_does_not_make_person_clear(session: Session) -> None:
+    centre, actor = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    _upload(session, centre.id, actor, [_row("1")])
+    from sqlalchemy import update
+
+    from app.models.attendance_reconciliation import AttendanceMatchCandidate
+
+    session.execute(update(AttendanceMatchCandidate).values(target_id="00000000-gone"))
+    session.commit()
+
+    [group] = _people(session, centre.id)
+
+    assert group.candidates == []
+    assert group.clear is False
+    assert sevadar.id

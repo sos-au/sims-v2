@@ -534,6 +534,7 @@ class PersonGroupRead(SQLModel):
 class PeoplePage(SQLModel):
     items: list[PersonGroupRead]
     total: int
+    truncated: bool = False
 
 
 class ImportSummary(SQLModel):
@@ -547,6 +548,7 @@ class ImportSummary(SQLModel):
     invalid_rows: int = 0
     bulk_people: int = 0
     bulk_rows: int = 0
+    truncated: bool = False
 
 
 class AcceptClearItem(SQLModel):

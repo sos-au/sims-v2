@@ -157,11 +157,6 @@ def _match_row(
 def _match_group(
     run: ActionRun, target_id: str, rows: Sequence[RowRef], reason: str | None
 ) -> None:
-    if not _target_in_centre(run.db, run.centre_id, target_id):
-        run.result.skipped.extend(
-            SkippedRow(record_id=ref.record_id, reason="target_not_in_centre") for ref in rows
-        )
-        return
     records = load_records(run.db, run.centre_id, [ref.record_id for ref in rows])
     for ref in rows:
         run_row(
@@ -182,13 +177,29 @@ def match_groups(
     reason: str | None = None,
     target_id: str | None = None,
 ) -> ActionResult:
-    """One action over rows matched to different sevadars; target_id is for single-target kinds."""
+    """One action over rows matched to different sevadars; target_id is for single-target kinds.
+
+    A target outside the centre is refused before any action is written.
+    """
+    refused: list[SkippedRow] = []
+    valid: list[tuple[str, Sequence[RowRef]]] = []
+    for group_target, rows in groups:
+        if _target_in_centre(db, centre_id, group_target):
+            valid.append((group_target, rows))
+        else:
+            refused.extend(
+                SkippedRow(record_id=ref.record_id, reason="target_not_in_centre") for ref in rows
+            )
+    if not valid:
+        return ActionResult(skipped=refused)
     run = start_action(
         db, centre_id=centre_id, actor_id=actor_id, kind=kind, reason=reason, target_id=target_id
     )
-    for group_target, rows in groups:
+    for group_target, rows in valid:
         _match_group(run, group_target, rows, reason)
-    return finish_action(run)
+    result = finish_action(run)
+    result.skipped = [*refused, *result.skipped]
+    return result
 
 
 def match_records(

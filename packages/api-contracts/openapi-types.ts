@@ -6993,6 +6993,11 @@ export interface components {
              * @default 0
              */
             review_rows: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
         };
         /** ImportUploadSummary */
         ImportUploadSummary: {
@@ -7319,6 +7324,11 @@ export interface components {
             items: components["schemas"]["PersonGroupRead"][];
             /** Total */
             total: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
         };
         /** PermissionCatalogueItem */
         PermissionCatalogueItem: {

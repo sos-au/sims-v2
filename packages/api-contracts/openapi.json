@@ -9353,6 +9353,11 @@
             "default": 0,
             "title": "Review Rows",
             "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
           }
         },
         "title": "ImportSummary",
@@ -10249,6 +10254,11 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
           }
         },
         "required": [

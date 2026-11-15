@@ -24,10 +24,10 @@ from app.services import attendance_import_matcher as matcher
 from app.services.attendance_import_actions import RowRef
 from app.services.attendance_import_people import (
     PersonStat,
-    _details,
-    _sevadar_reads,
     load_stats,
     ordered_people,
+    person_details,
+    sevadar_reads,
     split_person_rows,
 )
 
@@ -44,7 +44,7 @@ def _within_cap(people: Sequence[PersonStat]) -> list[PersonStat]:
     chosen: list[PersonStat] = []
     total = 0
     for stat in people:
-        rows = min(stat.row_count, MAX_PERSON_ROWS)
+        rows = min(stat.row_count - stat.tagged_count, MAX_PERSON_ROWS)
         if total + rows > MAX_ACTION_ROWS:
             break
         chosen.append(stat)
@@ -54,11 +54,13 @@ def _within_cap(people: Sequence[PersonStat]) -> list[PersonStat]:
 
 def preview_accept_clear(db: Session, *, centre_id: str) -> list[AcceptClearItem]:
     _require_threshold()
-    stats = load_stats(db, centre_id=centre_id)
+    stats = load_stats(db, centre_id=centre_id).people
     ready = [stat for stat in ordered_people(stats, review=True) if stat.bulk_acceptable]
     chosen = _within_cap(ready)
-    details = _details(db, centre_id, [stat.person_key for stat in chosen])
-    reads = _sevadar_reads(db, {stat.candidates[0].target_id for stat in chosen})
+    details = person_details(
+        db, centre_id, [stat.person_key for stat in chosen], untagged_only=True
+    )
+    reads = sevadar_reads(db, {stat.candidates[0].target_id for stat in chosen})
     items = []
     for stat in chosen:
         top = stat.candidates[0]
@@ -90,7 +92,7 @@ def apply_accept_clear(
     db: Session, *, centre_id: str, items: Sequence[AcceptClearItem], actor_id: str
 ) -> ActionResult:
     _require_threshold()
-    stats = load_stats(db, centre_id=centre_id, keys=[item.person_key for item in items])
+    stats = load_stats(db, centre_id=centre_id, keys=[item.person_key for item in items]).people
     groups: list[tuple[str, list[RowRef]]] = []
     skipped: list[SkippedRow] = []
     for item in items:
@@ -99,7 +101,7 @@ def apply_accept_clear(
             skipped.extend(SkippedRow(record_id=ref.record_id, reason="not_clear") for ref in refs)
             continue
         own, refused = split_person_rows(
-            db, centre_id=centre_id, person_key=item.person_key, rows=refs
+            db, centre_id=centre_id, person_key=item.person_key, rows=refs, untagged_only=True
         )
         skipped.extend(refused)
         groups.append((item.target_id, own))

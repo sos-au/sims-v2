@@ -55,7 +55,7 @@ from app.services.attendance_import_rows import load_records
 PERSON_CAP = 20_000
 View = Literal["review", "contractor"]
 Record = AttendanceIntakeRecord
-PERSON_KEY = func.coalesce(col(Record.person_key), col(Record.id))
+PERSON_KEY = func.coalesce(func.nullif(col(Record.person_key), ""), col(Record.id))
 EMPTY_WARNINGS = "[]"
 MIN_PARTIAL_DIGITS = 4
 
@@ -77,6 +77,16 @@ class PersonStat:
         return self.tagged_count < self.row_count
 
 
+@dataclass
+class LoadedStats:
+    people: dict[str, PersonStat]
+    truncated: bool
+
+
+def person_key_of(record: AttendanceIntakeRecord) -> str:
+    return record.person_key or record.id
+
+
 def _chunks(keys: Sequence[str]) -> Iterator[Sequence[str]]:
     for start in range(0, len(keys), ID_CHUNK):
         yield keys[start : start + ID_CHUNK]
@@ -88,13 +98,11 @@ def _queue_rows(centre_id: str) -> tuple[Any, ...]:
 
 def _count_query(centre_id: str) -> Select[Any]:
     tagged = case((col(Record.likely_contractor).is_(True), 1), else_=0)
-    warned = case((col(Record.validation_warnings_json) != EMPTY_WARNINGS, 1), else_=0)
     return (
         sa_select(
             PERSON_KEY,
             func.count(),
             func.sum(tagged),
-            func.sum(warned),
             func.min(col(Record.event_time), type_=UTCDateTime),
             func.max(col(Record.event_time), type_=UTCDateTime),
         )
@@ -103,20 +111,43 @@ def _count_query(centre_id: str) -> Select[Any]:
     )
 
 
-def _count_stats(db: Session, centre_id: str, keys: Sequence[str] | None) -> dict[str, PersonStat]:
+def _warned_rows(db: Session, centre_id: str, keys: set[str]) -> dict[str, int]:
+    """Rows with at least one warning per person; the stored JSON is decoded, not compared."""
+    rows = db.execute(
+        sa_select(PERSON_KEY, col(Record.validation_warnings_json)).where(
+            *_queue_rows(centre_id),
+            func.replace(col(Record.validation_warnings_json), " ", "") != EMPTY_WARNINGS,
+        )
+    )
+    warned: dict[str, int] = {}
+    for key, raw in rows:
+        if key in keys and json.loads(raw or EMPTY_WARNINGS):
+            warned[key] = warned.get(key, 0) + 1
+    return warned
+
+
+def _count_stats(
+    db: Session, centre_id: str, keys: Sequence[str] | None
+) -> tuple[dict[str, PersonStat], bool]:
     base = _count_query(centre_id)
+    truncated = False
     if keys is None:
-        found = db.execute(base.order_by(PERSON_KEY).limit(PERSON_CAP)).all()
+        found = db.execute(base.order_by(PERSON_KEY).limit(PERSON_CAP + 1)).all()
+        truncated = len(found) > PERSON_CAP
+        found = found[:PERSON_CAP]
     else:
         found = [
             row
             for chunk in _chunks(keys)
             for row in db.execute(base.where(PERSON_KEY.in_(chunk))).all()
         ]
-    return {
-        key: PersonStat(key, int(count), int(tagged or 0), int(warned or 0), first, last)
-        for key, count, tagged, warned, first, last in found
+    stats = {
+        key: PersonStat(key, int(count), int(tagged or 0), 0, first, last)
+        for key, count, tagged, first, last in found
     }
+    for key, count in _warned_rows(db, centre_id, set(stats)).items():
+        stats[key].warning_count = count
+    return stats, truncated
 
 
 def _candidate_order(profiles: dict[str, tuple[str, int]]) -> Any:
@@ -144,6 +175,7 @@ def _best_candidates(
             AttendanceMatchCandidate.state == CandidateState.SUGGESTED,
             AttendanceMatchCandidate.target_kind == AttendanceSubjectKind.PERMANENT,
         )
+        .order_by(col(AttendanceMatchCandidate.score).desc(), col(AttendanceMatchCandidate.id))
     )
     batches = (
         [statement] if keys is None else [statement.where(PERSON_KEY.in_(c)) for c in _chunks(keys)]
@@ -173,7 +205,8 @@ def _attach_candidates(
         stat = stats.get(key)
         if stat is None:
             continue
-        stat.candidates = sorted(per_target.values(), key=order)[:MAX_PERSON_CANDIDATES]
+        known = [c for c in per_target.values() if c.target_id in names]
+        stat.candidates = sorted(known, key=order)[:MAX_PERSON_CANDIDATES]
         warnings = ["warning"] if stat.warning_count else []
         stat.clear = is_clear(stat.candidates, warnings)
         stat.bulk_acceptable = is_bulk_acceptable(stat.candidates, warnings)
@@ -185,12 +218,12 @@ def load_stats(
     centre_id: str,
     keys: Sequence[str] | None = None,
     with_candidates: bool = True,
-) -> dict[str, PersonStat]:
+) -> LoadedStats:
     """Counts, merged candidates and clearness of the queue persons (all, or the given keys)."""
-    stats = _count_stats(db, centre_id, keys)
+    stats, truncated = _count_stats(db, centre_id, keys)
     if with_candidates and stats:
         _attach_candidates(db, centre_id, stats, None if keys is None else list(stats))
-    return stats
+    return LoadedStats(stats, truncated)
 
 
 def order_key(stat: PersonStat) -> tuple[int, float, int, str]:
@@ -249,7 +282,10 @@ def _add_row(detail: _Detail, row: Any) -> None:
         detail.companies.add(company)
 
 
-def _details(db: Session, centre_id: str, keys: Sequence[str]) -> dict[str, _Detail]:
+def person_details(
+    db: Session, centre_id: str, keys: Sequence[str], *, untagged_only: bool = False
+) -> dict[str, _Detail]:
+    extra = [col(Record.likely_contractor).is_(False)] if untagged_only else []
     details: dict[str, _Detail] = {key: _Detail() for key in keys}
     for chunk in _chunks(list(keys)):
         rows = db.execute(
@@ -268,7 +304,7 @@ def _details(db: Session, centre_id: str, keys: Sequence[str]) -> dict[str, _Det
                 col(Record.raw_company_name),
                 PERSON_KEY.label("key"),
             )
-            .where(*_queue_rows(centre_id), PERSON_KEY.in_(chunk))
+            .where(*_queue_rows(centre_id), *extra, PERSON_KEY.in_(chunk))
             .order_by(col(Record.event_time), col(Record.id))
         ).all()
         for row in rows:
@@ -276,7 +312,7 @@ def _details(db: Session, centre_id: str, keys: Sequence[str]) -> dict[str, _Det
     return details
 
 
-def _sevadar_reads(
+def sevadar_reads(
     db: Session, ids: set[str], signals: dict[str, list[str]] | None = None
 ) -> dict[str, CandidateRead]:
     found: dict[str, CandidateRead] = {}
@@ -342,19 +378,21 @@ def _group_read(
 
 def person_page(db: Session, centre_id: str, page: Sequence[PersonStat]) -> list[PersonGroupRead]:
     keys = [stat.person_key for stat in page]
-    details = _details(db, centre_id, keys)
+    details = person_details(db, centre_id, keys)
     target_ids = {c.target_id for stat in page for c in stat.candidates}
-    reads = _sevadar_reads(db, target_ids)
+    reads = sevadar_reads(db, target_ids)
     return [_group_read(stat, details[stat.person_key], reads) for stat in page]
 
 
 def list_people(
     db: Session, *, centre_id: str, view: View, limit: int = 20, offset: int = 0
 ) -> PeoplePage:
-    stats = load_stats(db, centre_id=centre_id)
-    ordered = ordered_people(stats, review=view == "review")
+    loaded = load_stats(db, centre_id=centre_id)
+    ordered = ordered_people(loaded.people, review=view == "review")
     page = ordered[offset : offset + limit]
-    return PeoplePage(items=person_page(db, centre_id, page), total=len(ordered))
+    return PeoplePage(
+        items=person_page(db, centre_id, page), total=len(ordered), truncated=loaded.truncated
+    )
 
 
 # --- summary ----------------------------------------------------------------------------------
@@ -372,7 +410,8 @@ def _state_counts(db: Session, centre_id: str) -> dict[IntakeRecordState, int]:
 def import_summary(db: Session, *, centre_id: str) -> ImportSummary:
     # Merged candidates are only needed for the bulk count, which is off until calibrated.
     bulk_on = matcher.BULK_ACCEPT_MIN_SCORE is not None and matcher.BULK_ACCEPT_MARGIN is not None
-    stats = load_stats(db, centre_id=centre_id, with_candidates=bulk_on)
+    loaded = load_stats(db, centre_id=centre_id, with_candidates=bulk_on)
+    stats = loaded.people
     review = [stat for stat in stats.values() if stat.in_review]
     contractor = [stat for stat in stats.values() if not stat.in_review]
     bulk = [stat for stat in review if stat.bulk_acceptable]
@@ -388,6 +427,7 @@ def import_summary(db: Session, *, centre_id: str) -> ImportSummary:
         invalid_rows=states.get(IntakeRecordState.INVALID, 0),
         bulk_people=len(bulk),
         bulk_rows=sum(stat.row_count for stat in bulk),
+        truncated=loaded.truncated,
     )
 
 
@@ -409,12 +449,14 @@ def search_sevadars(db: Session, *, centre_id: str, q: str, limit: int = 20) -> 
     digits = normalise_phone(q) or "".join(char for char in q if char.isdigit())
     if not tokens and not digits:
         return []
-    found = [
+    matches = [
         profile
         for profile in load_centre_sevadars(db, centre_id)
         if _profile_matches(profile, tokens, digits)
-    ][:limit]
-    reads = _sevadar_reads(db, {profile.id for profile in found})
+    ]
+    matches.sort(key=lambda p: (p.display_name.casefold(), p.display_name, p.id))
+    found = matches[:limit]
+    reads = sevadar_reads(db, {profile.id for profile in found})
     return [reads[profile.id] for profile in found if profile.id in reads]
 
 
@@ -422,17 +464,26 @@ def search_sevadars(db: Session, *, centre_id: str, q: str, limit: int = 20) -> 
 
 
 def split_person_rows(
-    db: Session, *, centre_id: str, person_key: str, rows: Sequence[RowRef]
+    db: Session,
+    *,
+    centre_id: str,
+    person_key: str,
+    rows: Sequence[RowRef],
+    untagged_only: bool = False,
 ) -> tuple[list[RowRef], list[SkippedRow]]:
-    """Separate rows of this person from rows of someone else, which are skipped."""
+    """Separate rows of this person from rows of someone else, which are skipped.
+
+    With untagged_only, a row that is tagged as likely contractor is skipped too."""
     records = load_records(db, centre_id, [ref.record_id for ref in rows])
     own: list[RowRef] = []
     refused: list[SkippedRow] = []
     for ref in rows:
         record = records.get(ref.record_id)
         # A missing row stays in the list so the match reports it as changed.
-        if record is not None and (record.person_key or record.id) != person_key:
+        if record is not None and person_key_of(record) != person_key:
             refused.append(SkippedRow(record_id=ref.record_id, reason="not_in_person"))
+        elif record is not None and untagged_only and record.likely_contractor:
+            refused.append(SkippedRow(record_id=ref.record_id, reason="not_clear"))
         else:
             own.append(ref)
     return own, refused

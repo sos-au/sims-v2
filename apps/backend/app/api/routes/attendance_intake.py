@@ -317,7 +317,9 @@ def _filter_records(
 ) -> SelectOfScalar[AttendanceIntakeRecord]:
     record = AttendanceIntakeRecord
     if person_key is not None:
-        statement = statement.where(func.coalesce(record.person_key, record.id) == person_key)
+        statement = statement.where(
+            func.coalesce(func.nullif(record.person_key, ""), record.id) == person_key
+        )
     if likely_contractor == "hide":
         statement = statement.where(col(record.likely_contractor).is_(False))
     elif likely_contractor == "only":
