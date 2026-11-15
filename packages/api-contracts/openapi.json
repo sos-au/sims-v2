@@ -3259,6 +3259,18 @@
             "title": "Certificate Type Id",
             "type": "string"
           },
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
           "expiry_date": {
             "anyOf": [
               {
@@ -3310,6 +3322,17 @@
           "certificate_type_id": {
             "title": "Certificate Type Id",
             "type": "string"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
           },
           "expiry_date": {
             "anyOf": [

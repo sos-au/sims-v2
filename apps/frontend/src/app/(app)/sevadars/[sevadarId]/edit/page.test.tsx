@@ -211,6 +211,58 @@ describe("Sevadar edit certificate scan", () => {
   });
 });
 
+describe("Sevadar edit certificate comment", () => {
+  it("shows the saved comment and sends an edited one", async () => {
+    const user = userEvent.setup({ delay: null });
+    mocks.useLanguageCatalog.mockReturnValue({
+      data: [{ id: "lang-1", name: "Gujarati" }],
+      isLoading: false,
+      isError: false,
+    });
+    mocks.useCertTypeCatalog.mockReturnValue({
+      data: [{ id: "cert-type-1", name: "Heavy Vehicle" }],
+      isLoading: false,
+      isError: false,
+    });
+    mocks.useSevadar.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSevadar,
+        title: "Mrs",
+        birth_year: 1980,
+        mobile: "+61400000000",
+        email: "harpreet@example.org",
+        current_occupation: "Teacher",
+        certificates: [
+          {
+            id: "cert-1",
+            certificate_type_id: "cert-type-1",
+            name: "Heavy Vehicle",
+            comment: "Class HR",
+            manually_verified: false,
+            has_evidence: false,
+            review_status: "SIGHTED",
+            status: "VALID",
+          },
+        ],
+      } as SevadarDetail,
+    });
+    render(<EditSevadarPage />);
+
+    const comment = screen.getByPlaceholderText("e.g. class or category");
+    expect(comment).toHaveValue("Class HR");
+    await user.clear(comment);
+    await user.type(comment, "Class MC");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(mocks.updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        certificates: [expect.objectContaining({ comment: "Class MC" })],
+      }),
+    );
+  });
+});
+
 describe("Sevadar edit centre change", () => {
   beforeEach(() => {
     // The default fixture fails the language catalogue and is an Active record
