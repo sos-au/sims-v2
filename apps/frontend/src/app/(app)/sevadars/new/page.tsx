@@ -449,10 +449,6 @@ function AddSevadarForm({
         return feedback.error("Birth year is required to activate");
       if (!(form.mobile ?? "").trim())
         return feedback.error("Mobile is required to activate");
-      if (!(form.email ?? "").trim())
-        return feedback.error("Email is required to activate");
-      if (!(form.current_occupation ?? "").trim())
-        return feedback.error("Current occupation is required to activate");
     }
     const payload: SevadarRegister = {
       ...form,
@@ -656,7 +652,7 @@ function AddSevadarForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
-          <Field label="Email" required>
+          <Field label="Email">
             <input
               style={inputStyle}
               value={form.email ?? ""}
@@ -718,7 +714,7 @@ function AddSevadarForm({
               </p>
             )}
           </Field>
-          <Field label="Current occupation" required>
+          <Field label="Current occupation">
             <input
               style={inputStyle}
               value={form.current_occupation ?? ""}

@@ -245,6 +245,13 @@ def _resource_count(db: SessionDep, *, table: str, sevadar_id: str) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _blank_to_none(value: Optional[str]) -> Optional[str]:
+    """Optional free-text fields: treat blank input as not provided."""
+    if value is None:
+        return None
+    return value.strip() or None
+
+
 class SevaAreaSummary(SQLModel):
     category: Optional[str] = None
     area: Optional[str] = None
@@ -470,6 +477,9 @@ class SevadarUpdate(SQLModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    _blank_optional = field_validator("email", "current_occupation", "previous_occupation")(
+        _blank_to_none
+    )
     _check_first_name = field_validator("first_name")(require_text("First name"))
     _check_last_name = field_validator("last_name")(require_text("Family name"))
     _check_gender = field_validator("gender")(reject_null("Gender"))
@@ -565,6 +575,9 @@ class SevadarRegister(SQLModel):
         },
     )
 
+    _blank_optional = field_validator("email", "current_occupation", "previous_occupation")(
+        _blank_to_none
+    )
     _check_first_name = field_validator("first_name")(require_text("First name"))
     _check_last_name = field_validator("last_name")(require_text("Family name"))
 
