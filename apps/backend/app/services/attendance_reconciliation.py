@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import difflib
 import hashlib
 import io
 import json
@@ -45,7 +44,6 @@ from app.models.attendance_reconciliation import (
     AttendanceReconciliationDecision,
     AttendanceSubjectKind,
     AttendanceSubjectLink,
-    CandidateState,
     IntakeRecordState,
     ReconciliationDecisionType,
     TemporaryCardOperation,
@@ -55,6 +53,7 @@ from app.models.attendance_reconciliation import (
 )
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.attendance_import_matcher import run_matching
 from app.services.attendance_import_normalise import (
     normalise_email,
     normalise_phone,
@@ -64,7 +63,6 @@ from app.services.attendance_import_normalise import (
 )
 from app.services.audit_contract import AuditSource
 
-MATCH_ALGORITHM_VERSION = "plan07-candidates-v1"
 TEMPORARY_ASSIGNMENT_TTL = timedelta(hours=24)
 TEMPORARY_OPERATION_TTL = timedelta(hours=24)
 INTAKE_RETENTION_PERIOD = timedelta(days=365)
@@ -102,106 +100,6 @@ def _event_value(value: datetime | None) -> datetime | None:
 
 def _row_payload(row: AttendanceImportRow) -> dict[str, Any]:
     return row.model_dump(mode="json")
-
-
-def _candidate_score(
-    record: AttendanceIntakeRecord, candidate: dict[str, Any]
-) -> tuple[float, list[str]]:
-    signals: list[str] = []
-    score = 0.0
-    candidate_name = normalised_name(candidate["first_name"], candidate["last_name"])
-    if record.normalised_email and record.normalised_email == normalise_email(candidate["email"]):
-        score = max(score, 0.98)
-        signals.append("email_exact")
-    if record.normalised_mobile and record.normalised_mobile == normalise_phone(
-        candidate["mobile"]
-    ):
-        score = max(score, 0.9)
-        signals.append("mobile_exact")
-    if record.normalised_name and candidate_name:
-        name_score = difflib.SequenceMatcher(None, record.normalised_name, candidate_name).ratio()
-        if name_score >= 0.45:
-            score = max(score, name_score * 0.8)
-            signals.append(f"name_similarity:{name_score:.2f}")
-    return score, signals
-
-
-def _candidate_targets(db: Session, record: AttendanceIntakeRecord) -> list[dict[str, Any]]:
-    people = db.execute(
-        text(
-            "SELECT sd.id, m.first_name, m.last_name, m.mobile, sd.email "
-            "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
-            "WHERE m.centre_id = :centre_id AND sd.status = 'Active' "
-            "ORDER BY sd.id LIMIT 500"
-        ),
-        {"centre_id": record.centre_id},
-    ).all()
-    targets = [
-        {
-            "target_kind": AttendanceSubjectKind.PERMANENT,
-            "target_id": row[0],
-            "first_name": row[1],
-            "last_name": row[2],
-            "mobile": row[3],
-            "email": row[4],
-        }
-        for row in people
-    ]
-    temporary = db.exec(
-        select(TemporaryAttendanceSubject).where(
-            TemporaryAttendanceSubject.centre_id == record.centre_id,
-            TemporaryAttendanceSubject.status == TemporarySubjectStatus.ACTIVE.value,
-        )
-    ).all()
-    targets.extend(
-        {
-            "target_kind": AttendanceSubjectKind.TEMPORARY,
-            "target_id": row.id,
-            "first_name": row.first_name,
-            "last_name": row.last_name,
-            "mobile": row.mobile,
-            "email": row.email,
-        }
-        for row in temporary[:500]
-    )
-    return targets
-
-
-def _write_candidates(
-    db: Session, record: AttendanceIntakeRecord
-) -> list[AttendanceMatchCandidate]:
-    candidates: list[AttendanceMatchCandidate] = []
-    ranked: list[tuple[float, dict[str, Any], list[str]]] = []
-    for target in _candidate_targets(db, record):
-        score, signals = _candidate_score(record, target)
-        if score >= 0.45 and signals:
-            ranked.append((score, target, signals))
-    ranked.sort(key=lambda item: (-item[0], item[1]["target_id"]))
-    for score, target, signals in ranked[:10]:
-        candidate = AttendanceMatchCandidate(
-            intake_record_id=record.id,
-            target_kind=target["target_kind"],
-            target_id=target["target_id"],
-            score=score,
-            signals_json=_json(signals),
-            algorithm_version=MATCH_ALGORITHM_VERSION,
-            state=CandidateState.SUGGESTED,
-            created_by=record.created_by,
-            updated_by=record.updated_by,
-        )
-        db.add(candidate)
-        candidates.append(candidate)
-    return candidates
-
-
-def _record_state(
-    candidates: list[AttendanceMatchCandidate], warnings: list[str]
-) -> IntakeRecordState:
-    if BLOCKING_WARNINGS.intersection(warnings):
-        return IntakeRecordState.INVALID
-    if candidates:
-        return IntakeRecordState.SUGGESTIONS_READY
-    return IntakeRecordState.UNMATCHED
 
 
 def _update_batch_terminal_state(db: Session, batch_id: str, *, now: datetime) -> None:
@@ -677,8 +575,8 @@ def _store_row(
     event_key: str,
     actor_id: str,
     is_csv: bool,
-) -> bool:
-    """Store one row; return True when it is unreadable (blocked by a warning)."""
+) -> AttendanceIntakeRecord:
+    """Store one row: INVALID when a blocking warning makes it unreadable, else RECEIVED."""
     warnings, event_time, event_end = _row_warnings(row, centre, is_csv=is_csv)
     record = _new_intake_record(
         batch=batch,
@@ -690,13 +588,11 @@ def _store_row(
         event_end=event_end,
         actor_id=actor_id,
     )
+    if BLOCKING_WARNINGS.intersection(warnings):
+        record.state = IntakeRecordState.INVALID
     db.add(record)
     db.flush()
-    unreadable = bool(BLOCKING_WARNINGS.intersection(warnings))
-    candidates = [] if unreadable else _write_candidates(db, record)
-    record.state = _record_state(candidates, warnings)
-    record.updated_at = utc_now()
-    return unreadable
+    return record
 
 
 def _store_rows(
@@ -708,7 +604,8 @@ def _store_rows(
     actor_id: str,
     is_csv: bool,
     summary: dict[str, int],
-) -> None:
+) -> list[str]:
+    """Store the new rows of the batch; return the IDs of the readable ones."""
     event_keys = [
         row.logical_event_key
         or f"{body.source_issuer}:{body.source_revision}:{row.source_row_reference}"
@@ -718,6 +615,7 @@ def _store_rows(
         db, centre_id=body.centre_id, issuer=body.source_issuer, keys=event_keys
     )
     seen_keys: set[str] = set()
+    readable: list[str] = []
     for row, event_key in zip(body.rows, event_keys, strict=True):
         if event_key in queued:
             summary["already_in_queue"] += 1
@@ -725,7 +623,7 @@ def _store_rows(
             summary["duplicates_in_file"] += 1
         else:
             seen_keys.add(event_key)
-            unreadable = _store_row(
+            record = _store_row(
                 db,
                 batch=batch,
                 body=body,
@@ -735,7 +633,12 @@ def _store_rows(
                 actor_id=actor_id,
                 is_csv=is_csv,
             )
-            summary["unreadable" if unreadable else "added"] += 1
+            if record.state == IntakeRecordState.INVALID:
+                summary["unreadable"] += 1
+            else:
+                summary["added"] += 1
+                readable.append(record.id)
+    return readable
 
 
 def _finish_batch(
@@ -810,7 +713,7 @@ def create_import_batch(
         is_csv=is_csv,
         summary=summary,
     )
-    _store_rows(
+    readable = _store_rows(
         db,
         batch=batch,
         body=body,
@@ -819,6 +722,8 @@ def create_import_batch(
         is_csv=is_csv,
         summary=summary,
     )
+    # After every row is stored, so rows of one typed person are scored once.
+    run_matching(db, centre_id=body.centre_id, record_ids=readable, actor_id=actor_id)
     _finish_batch(
         db,
         batch,

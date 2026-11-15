@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import Field as PydanticField
 from pydantic import field_validator
@@ -375,6 +375,19 @@ class ImportUploadSummary(SQLModel):
     already_in_queue: int = 0
     duplicates_in_file: int = 0
     unreadable: int = 0
+
+
+class AttendanceMatchingRunCommand(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    # None re-scores every row of the centre that is still in the queue.
+    record_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] | None = Field(
+        default=None, max_length=MAX_IMPORT_ROWS
+    )
+
+
+class MatchingRunResult(SQLModel):
+    rescored: int
+    people_newly_suggested: int
 
 
 class AttendanceDecisionCommand(SQLModel):

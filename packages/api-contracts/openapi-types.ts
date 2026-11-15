@@ -22,6 +22,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance-intake/matching/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Import Matching */
+        post: operations["run_import_matching_api_v1_attendance_intake_matching_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance-intake/records": {
         parameters: {
             query?: never;
@@ -4140,6 +4157,13 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** AttendanceMatchingRunCommand */
+        AttendanceMatchingRunCommand: {
+            /** Centre Id */
+            centre_id: string;
+            /** Record Ids */
+            record_ids?: string[] | null;
+        };
         /**
          * AttendanceProvenanceConfidence
          * @enum {string}
@@ -6664,6 +6688,13 @@ export interface components {
             password_change_required: boolean;
             /** Username */
             username: string;
+        };
+        /** MatchingRunResult */
+        MatchingRunResult: {
+            /** People Newly Suggested */
+            people_newly_suggested: number;
+            /** Rescored */
+            rescored: number;
         };
         /** MeResponse */
         MeResponse: {
@@ -9872,6 +9903,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceImportBatchRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_import_matching_api_v1_attendance_intake_matching_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMatchingRunCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingRunResult"];
                 };
             };
             /** @description Validation Error */

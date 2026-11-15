@@ -25,10 +25,13 @@ from app.models.attendance_reconciliation import (
     AttendanceImportBatchStatus,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
+    AttendanceMatchingRunCommand,
     ImportUploadSummary,
     IntakeRecordState,
+    MatchingRunResult,
     TemporaryCardTransitionCommand,
 )
+from app.services import attendance_import_matcher as matcher
 from app.services import attendance_reconciliation as reconciliation
 
 router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
@@ -301,6 +304,26 @@ def get_record(
         raise HTTPException(status_code=404, detail="Intake record not found")
     assert_centre_permission(access, "attendance_import.read", record.centre_id)
     return _record_read(db, record, include_raw=_has_raw_intake_access(access, record.centre_id))
+
+
+@router.post(
+    "/matching/run",
+    response_model=MatchingRunResult,
+    dependencies=[Depends(require_permission("attendance_import.match"))],
+)
+def run_import_matching(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: AttendanceMatchingRunCommand,
+) -> MatchingRunResult:
+    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    result = matcher.run_matching(
+        db, centre_id=body.centre_id, record_ids=body.record_ids, actor_id=current_user.id
+    )
+    db.commit()
+    return result
 
 
 @router.post(

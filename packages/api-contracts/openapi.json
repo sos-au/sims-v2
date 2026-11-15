@@ -894,6 +894,38 @@
         "title": "AttendanceListResponse",
         "type": "object"
       },
+      "AttendanceMatchingRunCommand": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "record_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ids"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "AttendanceMatchingRunCommand",
+        "type": "object"
+      },
       "AttendanceProvenanceConfidence": {
         "enum": [
           "CONFIRMED",
@@ -9176,6 +9208,24 @@
           "csrf_token"
         ],
         "title": "LoginResponse",
+        "type": "object"
+      },
+      "MatchingRunResult": {
+        "properties": {
+          "people_newly_suggested": {
+            "title": "People Newly Suggested",
+            "type": "integer"
+          },
+          "rescored": {
+            "title": "Rescored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rescored",
+          "people_newly_suggested"
+        ],
+        "title": "MatchingRunResult",
         "type": "object"
       },
       "MeResponse": {
@@ -20323,6 +20373,47 @@
           }
         },
         "summary": "Create Batch",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/matching/run": {
+      "post": {
+        "operationId": "run_import_matching_api_v1_attendance_intake_matching_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceMatchingRunCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingRunResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Import Matching",
         "tags": [
           "attendance-intake"
         ]
