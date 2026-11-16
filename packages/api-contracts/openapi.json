@@ -18092,6 +18092,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/TourEoiStatusRead"
+          },
+          "sub_areas": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiSevaSubAreaOptionRead"
+            },
+            "title": "Sub Areas",
+            "type": "array"
           }
         },
         "required": [
@@ -18099,6 +18106,7 @@
           "status",
           "categories",
           "areas",
+          "sub_areas",
           "satsang_areas"
         ],
         "title": "TourEoiCoverageResponse",
@@ -18517,6 +18525,30 @@
           "area"
         ],
         "title": "TourEoiSevaAreaOptionRead",
+        "type": "object"
+      },
+      "TourEoiSevaSubAreaOptionRead": {
+        "description": "A sub-area (team) under a logical area, for the Tour EOI sub-area filter.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "sub_area": {
+            "title": "Sub Area",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "area",
+          "sub_area"
+        ],
+        "title": "TourEoiSevaSubAreaOptionRead",
         "type": "object"
       },
       "TourEoiSevadarCountsRead": {
@@ -34633,6 +34665,23 @@
                 }
               ],
               "title": "Seva Area"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seva_sub_area",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Sub Area"
             }
           },
           {

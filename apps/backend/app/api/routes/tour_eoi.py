@@ -54,6 +54,7 @@ from app.models.tour_eoi import (
     TourEoiSevadarCountsRead,
     TourEoiSevadarListResponse,
     TourEoiSevadarRowRead,
+    TourEoiSevaSubAreaOptionRead,
     TourEoiStatusRead,
     TourEoiSubmission,
     TourEoiSyncRun,
@@ -212,6 +213,7 @@ def _matching_seva_area_ids(
     paths: dict[str, _SevaAreaPath],
     category: SevaCategoryFilter | None,
     area: str | None,
+    sub_area: str | None = None,
 ) -> set[str] | None:
     """Taxonomy node IDs matching a logical category/area filter.
 
@@ -219,16 +221,18 @@ def _matching_seva_area_ids(
     node under more than one event type, but operational reporting should treat
     those as one area.
     """
-    if category is None and area is None:
+    if category is None and area is None and sub_area is None:
         return None
     category_key = _name_key(category) if category else None
     area_key = _name_key(area) if area else None
+    sub_area_key = _name_key(sub_area) if sub_area else None
     return {
         area_id
         for area_id, path in paths.items()
         if not path.excluded
         and (category_key is None or _name_key(path.category) == category_key)
         and (area_key is None or _name_key(path.area) == area_key)
+        and (sub_area_key is None or _name_key(path.sub_area) == sub_area_key)
     }
 
 
@@ -505,6 +509,7 @@ def list_tour_eoi_sevadars(
     availability: AvailabilityFilter | None = Query(default=None),
     seva_category: SevaCategoryFilter | None = Query(default=None),
     seva_area: str | None = Query(default=None, max_length=100),
+    seva_sub_area: str | None = Query(default=None, max_length=100),
     attendance_day: AttendanceDay = Query(default="all"),
     attendance_min: int | None = Query(default=None, ge=0, le=1000),
     attendance_max: int | None = Query(default=None, ge=0, le=1000),
@@ -621,7 +626,7 @@ def list_tour_eoi_sevadars(
     attendance_12m = _attendance_12m_by_sevadar(db, visible_ids, attendance_day, today)
     tour_seva = _last_tour_seva_by_sevadar(db, visible_ids, paths)
 
-    matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area)
+    matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area, seva_sub_area)
     active_areas = (
         _active_areas_by_sevadar(db, visible_ids, today) if matching_area_ids is not None else {}
     )
@@ -850,6 +855,8 @@ def get_tour_eoi_coverage(
     # seva_area filter matches them; display_names keeps one readable name each.
     memberships: dict[tuple[str, str], set[str]] = {}
     spellings: dict[tuple[str, str], dict[str, int]] = {}
+    # Sub-areas (the actual teams) offered by the sub-area filter, per area.
+    sub_area_spellings: dict[tuple[str, str, str], dict[str, int]] = {}
     if eligible_ids:
         assignments = db.exec(
             select(Seva.sevadar_id, Seva.seva_area_id).where(
@@ -872,6 +879,10 @@ def get_tour_eoi_coverage(
             counts = spellings.setdefault(key, {})
             counts[spelling] = counts.get(spelling, 0) + 1
             memberships.setdefault(key, set()).add(sevadar_id)
+            if path.sub_area:
+                sub_spelling = " ".join(path.sub_area.split())
+                sub_counts = sub_area_spellings.setdefault((*key, _name_key(path.sub_area)), {})
+                sub_counts[sub_spelling] = sub_counts.get(sub_spelling, 0) + 1
 
     # Most-used spelling of each area, ties broken alphabetically (deterministic).
     display_names = {
@@ -887,6 +898,14 @@ def get_tour_eoi_coverage(
     areas = [
         TourEoiSevaAreaOptionRead(category=key[0], area=display_names[key])
         for key in sorted(memberships)
+    ]
+    sub_areas = [
+        TourEoiSevaSubAreaOptionRead(
+            category=key[0],
+            area=display_names[(key[0], key[1])],
+            sub_area=min(counts, key=lambda name: (-counts[name], name)),
+        )
+        for key, counts in sorted(sub_area_spellings.items())
     ]
     satsang_areas = []
     for key, sevadar_ids in sorted(memberships.items()):
@@ -909,6 +928,7 @@ def get_tour_eoi_coverage(
         status=_status(db),
         categories=categories,
         areas=areas,
+        sub_areas=sub_areas,
         satsang_areas=satsang_areas,
     )
 

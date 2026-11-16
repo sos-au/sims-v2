@@ -51,6 +51,7 @@ export interface TourEoiSevadarParams {
   availability?: string;
   sevaCategory?: TourEoiSevaCategory;
   sevaArea?: string;
+  sevaSubArea?: string;
   /** Count attendance on every day (default) or only Saturdays / Sundays. */
   attendanceDay?: TourEoiAttendanceDay;
   /** Inclusive bounds on the attendance count. */
@@ -79,6 +80,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
     availability,
     sevaCategory,
     sevaArea,
+    sevaSubArea,
     attendanceDay = "all",
     attendanceMin,
     attendanceMax,
@@ -99,6 +101,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
       availability ?? "",
       sevaCategory ?? "",
       sevaArea ?? "",
+      sevaSubArea ?? "",
       attendanceDay,
       attendanceMin ?? null,
       attendanceMax ?? null,
@@ -124,6 +127,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
             availability: availability || undefined,
             seva_category: sevaCategory || undefined,
             seva_area: sevaArea || undefined,
+            seva_sub_area: sevaSubArea || undefined,
             attendance_day: attendanceDay,
             attendance_min: attendanceMin,
             attendance_max: attendanceMax,

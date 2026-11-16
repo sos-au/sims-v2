@@ -627,6 +627,7 @@ export default function TourEoiPage() {
     "" | TourEoiSevaCategory
   >("");
   const [sevaArea, setSevaArea] = React.useState("");
+  const [sevaSubArea, setSevaSubArea] = React.useState("");
   const [attendanceDay, setAttendanceDay] = React.useState("");
   const [attendanceOp, setAttendanceOp] = React.useState<AttendanceOp>("");
   const [attendanceA, setAttendanceA] = React.useState("");
@@ -667,6 +668,7 @@ export default function TourEoiPage() {
     availability,
     sevaCategory,
     sevaArea,
+    sevaSubArea,
     attendanceDay,
     bounds,
     lastTour,
@@ -688,6 +690,7 @@ export default function TourEoiPage() {
     availability: availability || undefined,
     sevaCategory: sevaCategory || undefined,
     sevaArea: sevaArea || undefined,
+    sevaSubArea: sevaSubArea || undefined,
     attendanceDay: (attendanceDay || "all") as TourEoiAttendanceDay,
     ...attendanceParams(bounds),
     lastTour: lastTour || undefined,
@@ -736,6 +739,16 @@ export default function TourEoiPage() {
         .map((option) => ({ value: option.area, label: option.area })),
     [coverage.data?.areas, sevaCategory],
   );
+  const subAreaOptions = React.useMemo(
+    () =>
+      (coverage.data?.sub_areas ?? [])
+        .filter(
+          (option) =>
+            option.category === sevaCategory && option.area === sevaArea,
+        )
+        .map((option) => ({ value: option.sub_area, label: option.sub_area })),
+    [coverage.data?.sub_areas, sevaCategory, sevaArea],
+  );
   // An area drops out of the catalog once its last active seva ends; clear the
   // filter rather than keep applying one the dropdown can no longer show.
   if (
@@ -744,6 +757,13 @@ export default function TourEoiPage() {
     !areaOptions.some((option) => option.value === sevaArea)
   ) {
     setSevaArea("");
+  }
+  if (
+    coverage.data &&
+    sevaSubArea &&
+    !subAreaOptions.some((option) => option.value === sevaSubArea)
+  ) {
+    setSevaSubArea("");
   }
   const lastTourOptions = React.useMemo(
     () => [
@@ -793,6 +813,7 @@ export default function TourEoiPage() {
     availability ||
     sevaCategory ||
     sevaArea ||
+    sevaSubArea ||
     attendanceApplied(bounds) ||
     lastTour ||
     gender ||
@@ -807,6 +828,7 @@ export default function TourEoiPage() {
     setAvailability("");
     setSevaCategory("");
     setSevaArea("");
+    setSevaSubArea("");
     setAttendanceOp("");
     setAttendanceA("");
     setAttendanceB("");
@@ -818,6 +840,11 @@ export default function TourEoiPage() {
   const selectSevaCategory = (value: string) => {
     setSevaCategory(value as "" | TourEoiSevaCategory);
     setSevaArea("");
+    setSevaSubArea("");
+  };
+  const selectSevaArea = (value: string) => {
+    setSevaArea(value);
+    setSevaSubArea("");
   };
   const viewArea = (area: string, eoiFilter: TourEoiEoiFilter) => {
     clearFilters();
@@ -1027,7 +1054,7 @@ export default function TourEoiPage() {
                   <FilterSelect
                     label="Area"
                     value={sevaArea}
-                    onChange={setSevaArea}
+                    onChange={selectSevaArea}
                     options={areaOptions}
                     allLabel={
                       sevaCategory
@@ -1035,6 +1062,18 @@ export default function TourEoiPage() {
                         : "Choose seva first"
                     }
                     disabled={!sevaCategory || coverage.isLoading}
+                  />
+                  <FilterSelect
+                    label="Sub area"
+                    value={sevaSubArea}
+                    onChange={setSevaSubArea}
+                    options={subAreaOptions}
+                    allLabel={
+                      sevaArea
+                        ? `All ${sevaArea} sub areas`
+                        : "Choose area first"
+                    }
+                    disabled={!sevaArea || coverage.isLoading}
                   />
                   <FilterSelect
                     label="Last tour seva"
