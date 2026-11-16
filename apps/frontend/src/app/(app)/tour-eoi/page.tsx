@@ -1152,6 +1152,12 @@ export default function TourEoiPage() {
                     onChange={setGender}
                     options={GENDER_OPTS}
                   />
+                </div>
+
+                <div
+                  className="row"
+                  style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}
+                >
                   <FilterSelect
                     label="Age"
                     value={ageBand}
@@ -1177,12 +1183,6 @@ export default function TourEoiPage() {
                       />
                     </>
                   )}
-                </div>
-
-                <div
-                  className="row"
-                  style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}
-                >
                   <FilterSelect
                     label="Attendance"
                     value={attendancePeriod}
