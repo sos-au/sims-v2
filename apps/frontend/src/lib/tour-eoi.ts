@@ -17,7 +17,9 @@ import type {
   TourEoiStatus,
 } from "@/lib/api-types";
 import type {
+  TourEoiAgeBand,
   TourEoiAttendanceDay,
+  TourEoiAttendancePeriod,
   TourEoiEoiFilter,
   TourEoiSort,
 } from "@/lib/tour-eoi-api";
@@ -100,12 +102,33 @@ export const GENDER_OPTS: TourEoiOption[] = [
   { value: "F", label: "Female" },
   { value: "M", label: "Male" },
 ];
-// From the recorded birth year; bands don't overlap (50 is in 18–50).
+// From the recorded birth year. Bands don't overlap: each starts the year after
+// the previous one ends (40 is in 18–40, 41 in 41–50), so a person is in one band.
 export const AGE_BAND_OPTS: TourEoiOption[] = [
   { value: "under_18", label: "Under 18" },
-  { value: "18_50", label: "18–50" },
-  { value: "over_50", label: "Over 50" },
+  { value: "18_40", label: "18–40" },
+  { value: "40_50", label: "41–50" },
+  { value: "50_60", label: "51–60" },
+  { value: "60_70", label: "61–70" },
+  { value: "over_70", label: "Over 70" },
+  { value: "custom", label: "Custom" },
 ];
+/** Highest age the backend accepts as a custom bound. */
+export const AGE_MAX = 120;
+
+// The default (last 12 months) is the select's "all" entry.
+export const ATTENDANCE_PERIOD_OPTS: TourEoiOption[] = [
+  { value: "6m", label: "Last 6 months" },
+  { value: "1m", label: "Last 1 month" },
+  { value: "custom", label: "Custom" },
+];
+export const ATTENDANCE_PERIOD_LABEL: Record<TourEoiAttendancePeriod, string> =
+  {
+    "12m": "12m",
+    "6m": "6m",
+    "1m": "1m",
+    custom: "custom",
+  };
 export const SEVA_CATEGORY_OPTS: TourEoiOption[] = [
   { value: "Satsang", label: "Satsang" },
   { value: "Property", label: "Property" },
@@ -410,4 +433,78 @@ export function segmentCount(
 
 export function coveragePercent(row: TourEoiAreaCoverage): number {
   return row.total === 0 ? 0 : Math.round((row.submitted / row.total) * 100);
+}
+
+function toAge(raw: string): number | undefined {
+  if (raw === "") return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n)
+    ? Math.min(Math.max(Math.trunc(n), 0), AGE_MAX)
+    : undefined;
+}
+
+/** API params for the age filter. A custom range with neither box filled filters
+ *  nothing yet; a reversed pair is put in order, as an attendance "between" is. */
+export function ageParams(
+  band: string,
+  minRaw: string,
+  maxRaw: string,
+): { ageBand?: TourEoiAgeBand; ageMin?: number; ageMax?: number } {
+  if (!band) return {};
+  if (band !== "custom") return { ageBand: band as TourEoiAgeBand };
+  const a = toAge(minRaw);
+  const b = toAge(maxRaw);
+  if (a === undefined && b === undefined) return {};
+  const low = a !== undefined && b !== undefined ? Math.min(a, b) : a;
+  const high = a !== undefined && b !== undefined ? Math.max(a, b) : b;
+  return {
+    ageBand: "custom",
+    ...(low !== undefined && { ageMin: low }),
+    ...(high !== undefined && { ageMax: high }),
+  };
+}
+
+/** Whether the age filter currently narrows the list. */
+export function ageApplied(band: string, minRaw: string, maxRaw: string) {
+  return !!ageParams(band, minRaw, maxRaw).ageBand;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** API params for the attendance period. A custom period needs both dates, so it
+ *  filters nothing (the default 12 months) until they are chosen; a reversed pair
+ *  is put in order. ISO dates compare correctly as text. */
+export function attendancePeriodParams(
+  period: string,
+  from: string,
+  to: string,
+): {
+  attendancePeriod: TourEoiAttendancePeriod;
+  attendanceFrom?: string;
+  attendanceTo?: string;
+} {
+  if (period === "6m" || period === "1m") return { attendancePeriod: period };
+  if (period !== "custom" || !ISO_DATE.test(from) || !ISO_DATE.test(to)) {
+    return { attendancePeriod: "12m" };
+  }
+  return {
+    attendancePeriod: "custom",
+    attendanceFrom: from <= to ? from : to,
+    attendanceTo: from <= to ? to : from,
+  };
+}
+
+/** Column/filter wording for the attendance window the API actually counted. */
+export function attendancePeriodText(
+  period: string | null | undefined,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): string {
+  if (period === "custom" && from && to) {
+    return `${formatDisplayDate(from)} – ${formatDisplayDate(to)}`;
+  }
+  return (
+    ATTENDANCE_PERIOD_LABEL[(period || "12m") as TourEoiAttendancePeriod] ??
+    "12m"
+  );
 }

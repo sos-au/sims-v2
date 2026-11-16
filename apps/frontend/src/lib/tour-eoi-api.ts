@@ -4,7 +4,7 @@
  * Tour EOI data layer — a read-only mirror of the tour EOI system's verified
  * submissions for the EOI centre (Melbourne by default), synced by the backend.
  *  - GET  /tour-eoi/sevadars?search=&eoi=&match_status=&availability=&seva_category=
- *         &seva_area=&attendance_day=&attendance_min=&attendance_max=&last_tour=&age_band=&gender=
+ *         &seva_area=&attendance_day=&attendance_period=&attendance_from=&attendance_to=&attendance_min=&attendance_max=&last_tour=&age_band=&age_min=&age_max=&gender=
  *         &answer=<question id>:<token>(repeatable)&sort=&offset=&limit=
  *         -> every active sevadar of the EOI centre (with their EOI) + EOIs not linked to one
  *  - GET  /tour-eoi/coverage -> Satsang completion report + filter catalog
@@ -34,7 +34,9 @@ export type TourEoiMatchStatus =
 /** Filter value for the list endpoint — `unknown` selects not-recorded rows. */
 export type TourEoiAvailabilityFilter = "yes" | "partial" | "no" | "unknown";
 export type TourEoiEoiFilter = "all" | "submitted" | "not_submitted";
-export type TourEoiAgeBand = "under_18" | "18_50" | "over_50";
+export type TourEoiAgeBand =
+  "under_18" | "18_40" | "40_50" | "50_60" | "60_70" | "over_70" | "custom";
+export type TourEoiAttendancePeriod = "12m" | "6m" | "1m" | "custom";
 export type TourEoiGender = "M" | "F";
 export type TourEoiSort = "name" | "attendance" | "submitted";
 export type TourEoiSevaCategory = "Satsang" | "Property";
@@ -59,8 +61,15 @@ export interface TourEoiSevadarParams {
   attendanceMax?: number;
   /** A last-tour area name, `any` or `none`. */
   lastTour?: string;
-  /** Under 18, 18–50 (inclusive) or over 50 (51+), from the recorded birth year. */
+  /** Count attendance over the last 12 / 6 / 1 months (default 12m) or a custom range. */
+  attendancePeriod?: TourEoiAttendancePeriod;
+  /** `yyyy-mm-dd`, inclusive; both are required with the `custom` period. */
+  attendanceFrom?: string;
+  attendanceTo?: string;
+  /** A fixed age band, or `custom` with ageMin/ageMax (inclusive), from the recorded birth year. */
   ageBand?: TourEoiAgeBand;
+  ageMin?: number;
+  ageMax?: number;
   gender?: TourEoiGender;
   /** `<question id>:<yes|no|answered|unanswered|option:<text>>`, all must match. */
   answers?: string[];
@@ -82,10 +91,15 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
     sevaArea,
     sevaSubArea,
     attendanceDay = "all",
+    attendancePeriod = "12m",
+    attendanceFrom,
+    attendanceTo,
     attendanceMin,
     attendanceMax,
     lastTour,
     ageBand,
+    ageMin,
+    ageMax,
     gender,
     answers = [],
     sort = "name",
@@ -103,10 +117,15 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
       sevaArea ?? "",
       sevaSubArea ?? "",
       attendanceDay,
+      attendancePeriod,
+      attendanceFrom ?? "",
+      attendanceTo ?? "",
       attendanceMin ?? null,
       attendanceMax ?? null,
       lastTour ?? "",
       ageBand ?? "",
+      ageMin ?? null,
+      ageMax ?? null,
       gender ?? "",
       answers.join("\n"),
       sort,
@@ -129,10 +148,15 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
             seva_area: sevaArea || undefined,
             seva_sub_area: sevaSubArea || undefined,
             attendance_day: attendanceDay,
+            attendance_period: attendancePeriod,
+            attendance_from: attendanceFrom || undefined,
+            attendance_to: attendanceTo || undefined,
             attendance_min: attendanceMin,
             attendance_max: attendanceMax,
             last_tour: lastTour || undefined,
             age_band: ageBand || undefined,
+            age_min: ageMin,
+            age_max: ageMax,
             gender: gender || undefined,
             answer: answers.length ? answers : undefined,
             sort,
