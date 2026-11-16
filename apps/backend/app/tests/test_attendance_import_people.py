@@ -994,7 +994,7 @@ def test_import_summary_people_profiles_files(session: Session) -> None:
         session,
         centre.id,
         actor,
-        [_row("4", first="Neha", last="Grewal", mobile="0433 000 111")],
+        [_row("4", first="Neha", last="Grewal", mobile="0433 000 111", at=_day(3))],
     )
     by_ref = {record.source_row_reference: record for record in [*first, *second]}
     for ref, sevadar in (("1", one), ("3", two)):
@@ -1006,19 +1006,77 @@ def test_import_summary_people_profiles_files(session: Session) -> None:
             actor_id=actor,
             kind="MATCH",
         )
-    undone = match_records(
+    three = _sevadar(session, centre.id, "Meera", "Kaur", mobile="0400 000 005")
+
+    def match_then_undo(ref: str, target_id: str) -> None:
+        done = match_records(
+            session,
+            centre_id=centre.id,
+            target_id=target_id,
+            rows=[RowRef(by_ref[ref].id, _fresh(session, by_ref[ref]).row_version)],
+            actor_id=actor,
+            kind="MATCH",
+        )
+        assert done.action_id is not None
+        undo_action(session, action_id=done.action_id, actor_id=actor)
+
+    # Row 2 leaves PUBLISHED; row 4 stays PUBLISHED through a rematch, keeping a REVERSED link.
+    match_then_undo("2", three.id)
+    match_then_undo("4", three.id)
+    match_records(
         session,
         centre_id=centre.id,
         target_id=two.id,
-        rows=[RowRef(by_ref["4"].id, by_ref["4"].row_version)],
+        rows=[RowRef(by_ref["4"].id, _fresh(session, by_ref["4"]).row_version)],
         actor_id=actor,
         kind="MATCH",
     )
-    assert undone.action_id is not None
-    undo_action(session, action_id=undone.action_id, actor_id=actor)
+    assert _fresh(session, by_ref["4"]).state == IntakeRecordState.PUBLISHED
     session.commit()
 
     summary = import_summary(session, centre_id=centre.id)
 
     assert (summary.batch_count, summary.people, summary.total_rows) == (2, 3, 4)
     assert summary.matched_profiles == 2
+
+
+def test_people_table_mobile_search_needs_four_digits_after_the_zero(session: Session) -> None:
+    centre, actor = _world(session)
+    _upload(
+        session, centre.id, actor, [_row("1", first="Raj", last="Kumar", mobile="0412 345 679")]
+    )
+
+    def found(term: str) -> int:
+        return len(_table(session, centre.id, search=term).items)
+
+    assert found("04123") == 1
+    assert found("0412") == 0
+
+
+def test_people_table_batch_and_visitor_filters_choose_check_ins(session: Session) -> None:
+    centre, actor = _world(session)
+    first = _upload(
+        session,
+        centre.id,
+        actor,
+        [_row("1", at=_day(0), visitor="Visitor"), _row("2", at=_day(1), visitor="Contractor")],
+    )
+    second = _upload(
+        session,
+        centre.id,
+        actor,
+        [_row("3", at=_day(2), visitor="Visitor"), _row("4", at=_day(3), visitor="Visitor")],
+    )
+
+    by_batch = _table(session, centre.id, batch_id=first[0].batch_id).items
+    by_visitor = _table(session, centre.id, visitor_status=" visitor ").items
+    both = _table(session, centre.id, batch_id=second[0].batch_id, visitor_status="Contractor")
+
+    [batch_item] = by_batch
+    assert batch_item.row_count == 2
+    assert {ref.record_id for ref in batch_item.rows} == {r.id for r in first}
+    assert (batch_item.first_event_time, batch_item.last_event_time) == (_day(0), _day(1))
+    [visitor_item] = by_visitor
+    assert visitor_item.row_count == 3 and len(visitor_item.rows) == 3
+    assert visitor_item.last_event_time == _day(3)
+    assert (both.items, both.total) == ([], 0)
