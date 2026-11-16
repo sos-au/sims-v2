@@ -4366,6 +4366,8 @@ export interface components {
             row_count: number;
             /** Target Id */
             target_id: string | null;
+            /** Target Name */
+            target_name: string | null;
             /** Undo Of Action Id */
             undo_of_action_id: string | null;
             /** Undone At */

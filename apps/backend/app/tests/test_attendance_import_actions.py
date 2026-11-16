@@ -1154,6 +1154,41 @@ def test_undo_subset_of_person_match_leaves_rest_matched(authz_client, session: 
 
 @pytest.mark.unit
 @pytest.mark.authorisation_unit
+def test_list_actions_includes_target_name(authz_client, session: Session) -> None:
+    """The last action bar names the sevadar without a sevadar.read lookup."""
+    centre, admin_id = _world(session)
+    sevadar = _sevadar(session, centre.id, "Rajesh", "Kumar")
+    records = _upload(
+        session,
+        centre.id,
+        admin_id,
+        [_row(str(day), at=CHECK_IN + timedelta(days=day)) for day in range(2)],
+    )
+    matched = _match(session, centre.id, sevadar, [records[0]], admin_id)
+    deleted = delete_records(
+        session,
+        centre_id=centre.id,
+        rows=_refs([records[1]]),
+        actor_id=admin_id,
+        reason_code="CONTRACTOR",
+        reason_text=None,
+    )
+    session.commit()
+    reader = _route_user(session, "actions-names", {"attendance_import.read"}, centre.id)
+    authz_client.set_user(reader)
+
+    response = authz_client.get(
+        f"{API}/attendance-intake/actions", params={"centre_id": centre.id, "mine": "false"}
+    )
+
+    assert response.status_code == 200, response.text
+    names = {item["id"]: item["target_name"] for item in response.json()}
+    assert names[matched.action_id] == "Rajesh Kumar"
+    assert names[deleted.action_id] is None
+
+
+@pytest.mark.unit
+@pytest.mark.authorisation_unit
 def test_action_routes_need_their_permissions(authz_client, session: Session) -> None:
     centre, admin_id = _world(session)
     sevadar = _sevadar(session, centre.id)

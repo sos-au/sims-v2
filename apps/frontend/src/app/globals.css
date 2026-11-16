@@ -2424,6 +2424,12 @@ h2.sec,
   background: var(--field-teal-wash);
   color: var(--field-ink);
 }
+.import-last-action--empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
 .import-last-action__icon {
   width: 20px;
   height: 20px;
@@ -2492,6 +2498,16 @@ h2.sec,
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.03em;
+}
+/* Focus lands here after the card changes; a ring shows only for keyboard users. */
+.import-person__head h2:focus,
+.attendance-import-page .import-empty:focus {
+  outline: none;
+}
+.import-person__head h2:focus-visible,
+.attendance-import-page .import-empty:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 4px;
 }
 .import-person__counter {
   margin: 0;

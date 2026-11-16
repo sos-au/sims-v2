@@ -11,8 +11,7 @@ import {
   useUndoImportAction,
 } from "@/lib/attendance-intake-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { useSevadar } from "@/lib/people-api";
-import { actionResultText } from "./import-copy";
+import { DELETE_KINDS, actionResultText } from "./import-copy";
 
 /** A result the server's action list cannot hold: skipped rows, or a step that writes no action. */
 export type ImportNotice = {
@@ -25,18 +24,18 @@ export type ImportNotice = {
 type Props = {
   centreId: string;
   notice: ImportNotice | null;
-  /** Sevadar names already on screen, so a fresh result needs no lookup. */
-  names?: Record<string, string>;
   onUndone?: (result: ActionResult) => void;
 };
 
 // An undo cannot itself be undone (the server refuses it).
 const NOT_UNDOABLE = new Set(["UNDO", "UNDO_ACTION"]);
-const DELETE_KINDS = new Set(["DELETE", "BULK_DELETE", "RESTORE"]);
 
 function undoPermissions(kind: string): string[] {
   const needed = ["attendance_import.match"];
-  if (DELETE_KINDS.has(kind)) needed.push("attendance_import.delete");
+  // The server also asks for .delete to undo a restore.
+  if (DELETE_KINDS.has(kind) || kind === "RESTORE") {
+    needed.push("attendance_import.delete");
+  }
   if (kind.startsWith("BULK_")) needed.push("attendance_import.bulk");
   return needed;
 }
@@ -47,11 +46,13 @@ function barLines(
   newer: ImportNotice | null,
   action: ImportAction | null,
   notice: ImportNotice | null,
-  name: string | null,
 ): Line[] {
   if (newer) return [{ text: newer.text, tone: newer.tone }];
-  const lines: Line[] = [{ text: actionResultText(action!, name) }];
-  if (action && notice?.actionId === action.id) {
+  if (!action) return [];
+  const lines: Line[] = [
+    { text: actionResultText(action, action.target_name ?? null) },
+  ];
+  if (notice?.actionId === action.id) {
     lines.push({ text: notice.text, tone: notice.tone });
   }
   return lines;
@@ -63,22 +64,6 @@ function isUndoable(action: ImportAction): boolean {
     !action.undone_at &&
     !action.undo_of_action_id
   );
-}
-
-function useTargetName(
-  action: ImportAction | null,
-  names: Record<string, string>,
-) {
-  const targetId = action?.target_id ?? undefined;
-  const known = targetId ? names[targetId] : undefined;
-  const sevadar = useSevadar(known ? undefined : targetId);
-  const fetched = [sevadar.data?.first_name, sevadar.data?.last_name]
-    .filter(Boolean)
-    .join(" ");
-  return {
-    name: known ?? (fetched || null),
-    waiting: !known && !!targetId && !!sevadar.isLoading,
-  };
 }
 
 function useUndoAction(
@@ -113,34 +98,36 @@ function useUndoAction(
   return { run, error, pending: undo.isPending };
 }
 
-export function LastActionBar({
-  centreId,
-  notice,
-  names = {},
-  onUndone,
-}: Props) {
+export function LastActionBar({ centreId, notice, onUndone }: Props) {
   const { canInCentre } = useCurrentUser();
   const { data: actions } = useImportActions(centreId);
   const undo = useUndoAction(centreId, onUndone);
   const newer = notice?.actionId === null ? notice : null;
   const action = newer ? null : (actions?.[0] ?? null);
-  const { name, waiting } = useTargetName(action, names);
-
-  if (waiting || (!newer && !action)) return null;
-  const lines = barLines(newer, action, notice, name);
-  const Icon = lines[0].tone === "warning" ? TriangleAlert : CircleCheck;
+  const lines = barLines(newer, action, notice);
+  const Icon = lines[0]?.tone === "warning" ? TriangleAlert : CircleCheck;
   const canUndo =
     !!action &&
     isUndoable(action) &&
     undoPermissions(action.kind).every((p) => canInCentre(p, centreId));
 
   return (
-    <section className="import-last-action" aria-label="Last action">
-      <Icon
-        className="import-last-action__icon"
-        data-tone={lines[0].tone}
-        aria-hidden="true"
-      />
+    // The live region stays mounted while empty, so the first result is announced.
+    <section
+      className={
+        lines.length > 0
+          ? "import-last-action"
+          : "import-last-action import-last-action--empty"
+      }
+      aria-label={lines.length > 0 ? "Last action" : undefined}
+    >
+      {lines.length > 0 && (
+        <Icon
+          className="import-last-action__icon"
+          data-tone={lines[0].tone}
+          aria-hidden="true"
+        />
+      )}
       <div className="import-last-action__text" role="status">
         {lines.map((line) => (
           <p key={line.text} data-tone={line.tone}>

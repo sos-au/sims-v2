@@ -15,10 +15,7 @@ import {
   type ImportNotice,
   LastActionBar,
 } from "@/components/attendance-import/last-action-bar";
-import {
-  type Acted,
-  PersonCard,
-} from "@/components/attendance-import/person-card";
+import { PersonCard } from "@/components/attendance-import/person-card";
 import { UploadDialog } from "@/components/attendance-import/upload-dialog";
 import { normalizeApiError } from "@/lib/api-error";
 import {
@@ -70,7 +67,6 @@ function TitleBar({
 /** What the last action bar shows beside the server action list. */
 function useImportNotice() {
   const [notice, setNotice] = React.useState<ImportNotice | null>(null);
-  const [names, setNames] = React.useState<Record<string, string>>({});
 
   // Skipped rows exist only in the reply, so they ride beside their action.
   const showResult = React.useCallback((result: ActionResult) => {
@@ -86,15 +82,7 @@ function useImportNotice() {
     );
   }, []);
 
-  const onActed = React.useCallback(
-    ({ result, target }: Acted) => {
-      if (target) setNames((known) => ({ ...known, [target.id]: target.name }));
-      showResult(result);
-    },
-    [showResult],
-  );
-
-  return { notice, setNotice, names, showResult, onActed };
+  return { notice, setNotice, showResult };
 }
 
 function ImportScreen({
@@ -105,7 +93,7 @@ function ImportScreen({
   centreName: string | null;
 }) {
   const summary = useImportSummary(centreId);
-  const { notice, setNotice, names, showResult, onActed } = useImportNotice();
+  const { notice, setNotice, showResult } = useImportNotice();
 
   return (
     <div className="page fade-in field-sheet attendance-import-page">
@@ -123,10 +111,9 @@ function ImportScreen({
           <LastActionBar
             centreId={centreId}
             notice={notice}
-            names={names}
             onUndone={showResult}
           />
-          <GuidedReview centreId={centreId} onActed={onActed} />
+          <GuidedReview centreId={centreId} onActed={showResult} />
           <SecondaryControls
             centreId={centreId}
             onChecked={(people) =>
@@ -142,6 +129,26 @@ function ImportScreen({
       )}
     </div>
   );
+}
+
+/**
+ * When the card changes under the operator (match, skip, delete), the control
+ * they used is gone and focus falls to the page; put it on the new question.
+ */
+function useFocusOnChange(
+  key: string | null,
+  heading: React.RefObject<HTMLHeadingElement | null>,
+  empty: React.RefObject<HTMLParagraphElement | null>,
+) {
+  const previous = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (key === null) return;
+    const changed = previous.current !== null && previous.current !== key;
+    previous.current = key;
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    if (changed && lost) (heading.current ?? empty.current)?.focus();
+  }, [key, heading, empty]);
 }
 
 type Current = { person: PersonGroup; wrapped: boolean } | null;
@@ -172,8 +179,10 @@ function GuidedReview({
   onActed,
 }: {
   centreId: string;
-  onActed: (acted: Acted) => void;
+  onActed: (result: ActionResult) => void;
 }) {
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const empty = React.useRef<HTMLParagraphElement>(null);
   const [skipped, setSkipped] = React.useState<string[]>([]);
   const [decided, setDecided] = React.useState(0);
   // Skipped people sit at the front of the server order.
@@ -183,6 +192,12 @@ function GuidedReview({
   const first = useImportPeople(centreId, "review", 0);
   const deep = useImportPeople(centreId, "review", deepOffset);
   const pick = pickPerson([first.data?.items, deep.data?.items], skipped);
+  const settled = !first.isLoading && !first.isError;
+  useFocusOnChange(
+    settled ? (pick?.person.person_key ?? "empty") : null,
+    heading,
+    empty,
+  );
 
   if (first.isLoading) {
     return (
@@ -202,7 +217,11 @@ function GuidedReview({
     );
   }
   if (!pick) {
-    return <p className="import-message import-empty">{EMPTY_QUEUE_TEXT}</p>;
+    return (
+      <p ref={empty} tabIndex={-1} className="import-message import-empty">
+        {EMPTY_QUEUE_TEXT}
+      </p>
+    );
   }
 
   const { person, wrapped } = pick;
@@ -213,6 +232,7 @@ function GuidedReview({
       key={person.person_key}
       centreId={centreId}
       person={person}
+      headingRef={heading}
       position={Math.min(decided + Math.max(passed, 0) + 1, total)}
       total={total}
       onSkip={() =>
@@ -221,12 +241,12 @@ function GuidedReview({
           person.person_key,
         ])
       }
-      onActed={(acted) => {
-        if (acted.result.action_id && !acted.result.skipped?.length) {
+      onActed={(result) => {
+        if (result.action_id && !result.skipped?.length) {
           setDecided((count) => count + 1);
           setSkipped((keys) => keys.filter((key) => key !== person.person_key));
         }
-        onActed(acted);
+        onActed(result);
       }}
     />
   );

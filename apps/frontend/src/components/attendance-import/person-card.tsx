@@ -27,19 +27,15 @@ import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
 
-export type Acted = {
-  result: ActionResult;
-  /** The sevadar the check-ins went to; null for a delete. */
-  target: { id: string; name: string } | null;
-};
-
 type Props = {
   centreId: string;
   person: PersonGroup;
   position: number;
   total: number;
   onSkip: () => void;
-  onActed: (acted: Acted) => void;
+  onActed: (result: ActionResult) => void;
+  /** Receives the "Who is this?" heading, so the page can move focus to it. */
+  headingRef?: React.Ref<HTMLHeadingElement>;
 };
 
 function typedName(person: PersonGroup): string {
@@ -311,7 +307,7 @@ function useMatchSubmit(
   centreId: string,
   person: PersonGroup,
   chosen: Candidate | null,
-  onActed: (acted: Acted) => void,
+  onActed: (result: ActionResult) => void,
 ) {
   const match = useMatchPerson();
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -326,11 +322,7 @@ function useMatchSubmit(
         rows: person.rows,
       },
       {
-        onSuccess: (result) =>
-          onActed({
-            result,
-            target: { id: chosen.target_id, name: chosen.display_name },
-          }),
+        onSuccess: (result) => onActed(result),
         onError: (caught) =>
           setProblem(
             normalizeApiError(caught, {
@@ -357,7 +349,7 @@ function OtherActions({
   person: PersonGroup;
   canMatch: boolean;
   onSkip: () => void;
-  onActed: (acted: Acted) => void;
+  onActed: (result: ActionResult) => void;
   onFound: (sevadar: Candidate) => void;
 }) {
   const [finding, setFinding] = React.useState(false);
@@ -381,7 +373,7 @@ function OtherActions({
           centreId={centreId}
           rows={person.rows}
           personName={typedName(person)}
-          onDone={(result) => onActed({ result, target: null })}
+          onDone={onActed}
         />
       </div>
       {finding && (
@@ -405,6 +397,7 @@ export function PersonCard({
   total,
   onSkip,
   onActed,
+  headingRef,
 }: Props) {
   const { canInCentre } = useCurrentUser();
   const canMatch = canInCentre("attendance_import.match", centreId);
@@ -421,7 +414,12 @@ export function PersonCard({
 
   return (
     <section className="import-person" aria-labelledby={headingId}>
-      <CardHead id={headingId} position={position} total={total} />
+      <CardHead
+        id={headingId}
+        headingRef={headingRef}
+        position={position}
+        total={total}
+      />
       <div className="import-person__body">
         <div className="import-person__facts">
           <TypedValues person={person} />
@@ -468,16 +466,20 @@ export function PersonCard({
 
 function CardHead({
   id,
+  headingRef,
   position,
   total,
 }: {
   id: string;
+  headingRef?: React.Ref<HTMLHeadingElement>;
   position: number;
   total: number;
 }) {
   return (
     <header className="import-person__head">
-      <h2 id={id}>Who is this?</h2>
+      <h2 id={id} ref={headingRef} tabIndex={-1}>
+        Who is this?
+      </h2>
       <p className="import-person__counter">
         {personCounterText(position, total)}
       </p>

@@ -568,12 +568,16 @@ def tag_records(
     return result
 
 
-def _action_read(action: AttendanceImportAction) -> AttendanceImportActionRead:
+def _action_read(
+    action: AttendanceImportAction, names: dict[str, MatchedSevadarRead]
+) -> AttendanceImportActionRead:
     summary = json.loads(action.summary_json)
     counts = summary.get("counts", {})
+    target = names.get(action.target_id or "")
     return AttendanceImportActionRead.model_validate(
         action,
         update={
+            "target_name": target.display_name if target else None,
             "row_count": len(summary.get("record_ids", [])),
             "counts": {key: int(value) for key, value in counts.items()},
         },
@@ -598,7 +602,8 @@ def list_actions(
     found = actions.list_actions(
         db, centre_id=centre_id, actor_id=current_user.id if mine else None, limit=limit
     )
-    return [_action_read(action) for action in found]
+    names = _sevadar_reads(db, {action.target_id for action in found if action.target_id})
+    return [_action_read(action, names) for action in found]
 
 
 def _undo_permissions(kind: str) -> list[str]:

@@ -467,6 +467,8 @@ class AttendanceImportActionRead(SQLModel):
     kind: str
     reason: str | None
     target_id: str | None
+    # The target sevadar's name, so readers need no sevadar.read to see it.
+    target_name: str | None
     created_at: datetime
     undone_at: datetime | None
     undone_by: str | None

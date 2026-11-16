@@ -176,6 +176,20 @@ describe("PersonCard", () => {
     );
     expect(container.textContent).not.toMatch(/%/);
     expect(container.textContent).not.toMatch(/\d\.\d/);
+    const reasons = [...container.querySelectorAll(".import-choice__reasons")];
+    expect(reasons.map((node) => node.textContent)).toEqual([
+      "Same mobile · Same last name · Similar name",
+      "Same mobile · Same last name",
+      "Same last name",
+    ]);
+    // Only the contact line and the key cap may hold digits: no bare score either.
+    for (const label of screen
+      .getAllByRole("radio")
+      .map((r) => r.closest("label")!)) {
+      const name = label.querySelector(".import-choice__name")!.textContent;
+      const why = label.querySelector(".import-choice__reasons")!.textContent;
+      expect(`${name} ${why}`).not.toMatch(/\d/);
+    }
   });
 
   it("keeps the match button disabled until a choice is made", async () => {

@@ -659,6 +659,17 @@
             ],
             "title": "Target Id"
           },
+          "target_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Name"
+          },
           "undo_of_action_id": {
             "anyOf": [
               {
@@ -701,6 +712,7 @@
           "kind",
           "reason",
           "target_id",
+          "target_name",
           "created_at",
           "undone_at",
           "undone_by",

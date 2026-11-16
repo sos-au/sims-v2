@@ -225,7 +225,7 @@ export type ActionSummary = {
 };
 
 const MATCH_KINDS = new Set(["MATCH", "MATCH_PERSON", "BULK_ASSIGN"]);
-const DELETE_KINDS = new Set(["DELETE", "BULK_DELETE"]);
+export const DELETE_KINDS = new Set(["DELETE", "BULK_DELETE"]);
 const BACK_TO_QUEUE = "back in the queue to review.";
 
 function wereAlready(count: number): string {

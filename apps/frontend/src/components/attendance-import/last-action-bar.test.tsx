@@ -24,16 +24,14 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useUndoImportAction: () => ({ mutate: undoMutate, isPending: false }),
 }));
 
-vi.mock("@/lib/people-api", () => ({
-  useSevadar: (id: string | undefined) => ({
-    data: id ? { first_name: "Rajesh", last_name: "Kumar" } : undefined,
-    isError: false,
-  }),
-}));
+// The bar must not look sevadars up: readers may lack sevadar.read.
+const { sevadarLookup } = vi.hoisted(() => ({ sevadarLookup: vi.fn() }));
+vi.mock("@/lib/people-api", () => ({ useSevadar: sevadarLookup }));
 
 afterEach(() => {
   cleanup();
   undoMutate.mockReset();
+  sevadarLookup.mockReset();
   actions = [];
   perms = new Set([
     "attendance_import.match",
@@ -53,6 +51,7 @@ function action(overrides: Partial<ImportAction>): ImportAction {
     reason: null,
     row_count: 47,
     target_id: "s-1",
+    target_name: "Rajesh Kumar",
     undo_of_action_id: null,
     undone_at: null,
     undone_by: null,
@@ -71,6 +70,15 @@ describe("LastActionBar", () => {
       screen.getByText("Matched 47 check-ins to Rajesh Kumar."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+  });
+
+  it("names the sevadar from the action read and never looks them up", () => {
+    actions = [action({ target_name: "Ravi Kumar", counts: { matched: 2 } })];
+    render(<LastActionBar centreId="c-1" notice={null} />);
+    expect(
+      screen.getByText("Matched 2 check-ins to Ravi Kumar."),
+    ).toBeInTheDocument();
+    expect(sevadarLookup).not.toHaveBeenCalled();
   });
 
   it("says how many check-ins were already in SIMS", () => {
@@ -198,10 +206,17 @@ describe("LastActionBar", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows nothing before the first action", () => {
-    const { container } = render(
+  it("keeps its live region mounted, empty, before the first action", () => {
+    const { container, rerender } = render(
       <LastActionBar centreId="c-1" notice={null} />,
     );
-    expect(container).toBeEmptyDOMElement();
+    const live = screen.getByRole("status");
+    expect(live).toBeEmptyDOMElement();
+    expect(container).toHaveTextContent("");
+    expect(screen.queryByRole("button")).toBeNull();
+    actions = [action({ counts: { matched: 47 } })];
+    rerender(<LastActionBar centreId="c-1" notice={null} />);
+    expect(screen.getByRole("status")).toBe(live);
+    expect(live).toHaveTextContent("Matched 47 check-ins to Rajesh Kumar.");
   });
 });
