@@ -895,7 +895,6 @@ def _build_tour_eoi_csv(
         }
     },
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
