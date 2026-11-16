@@ -18582,6 +18582,35 @@
             "title": "Attendance Day",
             "type": "string"
           },
+          "attendance_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance From"
+          },
+          "attendance_period": {
+            "default": "12m",
+            "title": "Attendance Period",
+            "type": "string"
+          },
+          "attendance_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance To"
+          },
           "centre": {
             "$ref": "#/components/schemas/TourEoiCentreRead"
           },
@@ -34701,6 +34730,56 @@
           },
           {
             "in": "query",
+            "name": "attendance_period",
+            "required": false,
+            "schema": {
+              "default": "12m",
+              "enum": [
+                "12m",
+                "6m",
+                "1m",
+                "custom"
+              ],
+              "title": "Attendance Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance To"
+            }
+          },
+          {
+            "in": "query",
             "name": "attendance_min",
             "required": false,
             "schema": {
@@ -34761,8 +34840,12 @@
                 {
                   "enum": [
                     "under_18",
-                    "18_50",
-                    "over_50"
+                    "18_40",
+                    "40_50",
+                    "50_60",
+                    "60_70",
+                    "over_70",
+                    "custom"
                   ],
                   "type": "string"
                 },
@@ -34771,6 +34854,42 @@
                 }
               ],
               "title": "Age Band"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 120,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 120,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Max"
             }
           },
           {

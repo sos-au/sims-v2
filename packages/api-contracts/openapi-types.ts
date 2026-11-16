@@ -9361,6 +9361,15 @@ export interface components {
              * @default all
              */
             attendance_day: string;
+            /** Attendance From */
+            attendance_from?: string | null;
+            /**
+             * Attendance Period
+             * @default 12m
+             */
+            attendance_period: string;
+            /** Attendance To */
+            attendance_to?: string | null;
             centre: components["schemas"]["TourEoiCentreRead"];
             counts: components["schemas"]["TourEoiSevadarCountsRead"];
             /** Items */
@@ -17652,10 +17661,15 @@ export interface operations {
                 seva_area?: string | null;
                 seva_sub_area?: string | null;
                 attendance_day?: "all" | "saturday" | "sunday";
+                attendance_period?: "12m" | "6m" | "1m" | "custom";
+                attendance_from?: string | null;
+                attendance_to?: string | null;
                 attendance_min?: number | null;
                 attendance_max?: number | null;
                 last_tour?: string | null;
-                age_band?: ("under_18" | "18_50" | "over_50") | null;
+                age_band?: ("under_18" | "18_40" | "40_50" | "50_60" | "60_70" | "over_70" | "custom") | null;
+                age_min?: number | null;
+                age_max?: number | null;
                 gender?: ("M" | "F") | null;
                 answer?: string[];
                 sort?: "name" | "attendance" | "submitted";

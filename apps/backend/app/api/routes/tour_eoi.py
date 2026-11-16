@@ -13,6 +13,7 @@ Datetimes are UTC and serialised with a trailing ``Z``.
 
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -74,14 +75,23 @@ AttendanceDay = Literal["all", "saturday", "sunday"]
 SevaCategoryFilter = Literal["Satsang", "Property"]
 EoiFilter = Literal["all", "submitted", "not_submitted"]
 SortKey = Literal["name", "attendance", "submitted"]
-AgeBand = Literal["under_18", "18_50", "over_50"]
+AgeBand = Literal["under_18", "18_40", "40_50", "50_60", "60_70", "over_70", "custom"]
+AttendancePeriod = Literal["12m", "6m", "1m", "custom"]
 GenderFilter = Literal["M", "F"]
-# Inclusive (min, max) age per band; None = unbounded.
+# Inclusive (min, max) age per band; None = unbounded. Each band starts the year
+# after the previous one ends, so a person is in exactly one band ("18–40" ends
+# at 40, "40–50" starts at 41). "custom" takes its bounds from age_min/age_max.
 _AGE_BANDS: dict[str, tuple[int | None, int | None]] = {
     "under_18": (None, 17),
-    "18_50": (18, 50),
-    "over_50": (51, None),
+    "18_40": (18, 40),
+    "40_50": (41, 50),
+    "50_60": (51, 60),
+    "60_70": (61, 70),
+    "over_70": (71, None),
 }
+_MAX_AGE = 120
+# Calendar months counted back from today for each attendance preset.
+_ATTENDANCE_PERIOD_MONTHS = {"12m": 12, "6m": 6, "1m": 1}
 # ISO weekday (Monday = 1 … Sunday = 7) of the centre-local business day.
 _ISO_WEEKDAY = {"saturday": 6, "sunday": 7}
 _GENDER_CODES = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
@@ -89,7 +99,6 @@ _GENDER_CODES = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
 EXCLUDED_SEVA_AREA_NAMES = {"attendance register"}
 TOUR_EOI_SEVA_CATEGORIES = ("Satsang", "Property")
 _YEAR_IN_NAME = re.compile(r"\b(?:19|20)\d{2}\b")
-_ATTENDANCE_WINDOW_DAYS = 365
 # Sorts rows without an EOI after every submission date.
 _NO_SUBMISSION = datetime.min.replace(tzinfo=UTC)
 
@@ -244,10 +253,59 @@ def _active_seva_filters(today: date) -> list[Any]:
     ]
 
 
-def _attendance_12m_by_sevadar(
-    db: Session, sevadar_ids: set[str], day: AttendanceDay, today: date
+def _months_before(today: date, months: int) -> date:
+    """The same day-of-month *months* earlier, clamped to the month's last day."""
+    index = today.year * 12 + (today.month - 1) - months
+    year, month = divmod(index, 12)
+    month += 1
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+
+
+def _invalid(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+
+
+def _attendance_window(
+    period: AttendancePeriod,
+    start: date | None,
+    end: date | None,
+    today: date,
+) -> tuple[date, date | None]:
+    """Inclusive [start, end] business days to count; end is None for the presets
+    (everything from the start up to now). A custom range needs both dates."""
+    if period != "custom":
+        if start is not None or end is not None:
+            raise _invalid("attendance_from and attendance_to need attendance_period=custom.")
+        return _months_before(today, _ATTENDANCE_PERIOD_MONTHS[period]), None
+    if start is None or end is None:
+        raise _invalid("A custom attendance period needs attendance_from and attendance_to.")
+    if start > end:
+        raise _invalid("attendance_from must not be after attendance_to.")
+    return start, end
+
+
+def _age_range(
+    band: AgeBand | None, age_min: int | None, age_max: int | None
+) -> tuple[int | None, int | None] | None:
+    """Inclusive (min, max) age for the age filter; None when no age filter is set."""
+    if band != "custom":
+        if age_min is not None or age_max is not None:
+            raise _invalid("age_min and age_max need age_band=custom.")
+        return None if band is None else _AGE_BANDS[band]
+    if age_min is None and age_max is None:
+        raise _invalid("A custom age range needs age_min or age_max.")
+    if age_min is not None and age_max is not None and age_min > age_max:
+        raise _invalid("age_min must not be above age_max.")
+    return age_min, age_max
+
+
+def _attendance_by_sevadar(
+    db: Session,
+    sevadar_ids: set[str],
+    day: AttendanceDay,
+    window: tuple[date, date | None],
 ) -> dict[str, int]:
-    """Distinct business days attended in the trailing 12 months.
+    """Distinct business days attended within the attendance window.
 
     ``business_day`` is already the centre-local calendar day; *day* narrows the
     count to Saturdays or Sundays."""
@@ -264,7 +322,8 @@ def _attendance_12m_by_sevadar(
             SevadarAttendance.sevadar_id.in_(sevadar_ids),
             SevadarAttendance.deleted_at.is_(None),
             SevadarAttendance.business_day.is_not(None),
-            SevadarAttendance.business_day >= today - timedelta(days=_ATTENDANCE_WINDOW_DAYS),
+            SevadarAttendance.business_day >= window[0],
+            *([SevadarAttendance.business_day <= window[1]] if window[1] is not None else []),
             *day_filters,
         )
         .group_by(SevadarAttendance.sevadar_id)
@@ -511,10 +570,15 @@ def list_tour_eoi_sevadars(
     seva_area: str | None = Query(default=None, max_length=100),
     seva_sub_area: str | None = Query(default=None, max_length=100),
     attendance_day: AttendanceDay = Query(default="all"),
+    attendance_period: AttendancePeriod = Query(default="12m"),
+    attendance_from: date | None = Query(default=None),
+    attendance_to: date | None = Query(default=None),
     attendance_min: int | None = Query(default=None, ge=0, le=1000),
     attendance_max: int | None = Query(default=None, ge=0, le=1000),
     last_tour: str | None = Query(default=None, max_length=100),
     age_band: AgeBand | None = Query(default=None),
+    age_min: int | None = Query(default=None, ge=0, le=_MAX_AGE),
+    age_max: int | None = Query(default=None, ge=0, le=_MAX_AGE),
     gender: GenderFilter | None = Query(default=None),
     answer: list[str] = Query(default=[], max_length=20),
     sort: SortKey = Query(default="name"),
@@ -623,7 +687,9 @@ def list_tour_eoi_sevadars(
 
     visible_ids = {row.sevadar_id for row in all_rows if row.visible and row.sevadar_id}
     paths = _seva_area_paths(db)
-    attendance_12m = _attendance_12m_by_sevadar(db, visible_ids, attendance_day, today)
+    attendance_window = _attendance_window(attendance_period, attendance_from, attendance_to, today)
+    age_range = _age_range(age_band, age_min, age_max)
+    attendance_12m = _attendance_by_sevadar(db, visible_ids, attendance_day, attendance_window)
     tour_seva = _last_tour_seva_by_sevadar(db, visible_ids, paths)
 
     matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area, seva_sub_area)
@@ -670,9 +736,9 @@ def list_tour_eoi_sevadars(
                 return False
         if gender is not None and (not row.visible or _gender(row.gender) != gender):
             return False
-        if age_band is not None:
+        if age_range is not None:
             age = _age(row.birth_year, today.year) if row.visible else None
-            low, high = _AGE_BANDS[age_band]
+            low, high = age_range
             if age is None or (low is not None and age < low) or (high is not None and age > high):
                 return False
         if last_tour_key is not None:
@@ -786,6 +852,9 @@ def list_tour_eoi_sevadars(
         total=len(kept),
         counts=counts,
         attendance_day=attendance_day,
+        attendance_period=attendance_period,
+        attendance_from=attendance_window[0],
+        attendance_to=attendance_window[1],
         questions=[
             TourEoiQuestionRead(
                 id=q.remote_id,
