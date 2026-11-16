@@ -175,6 +175,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance-intake/people-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get People Table */
+        get: operations["get_people_table_api_v1_attendance_intake_people_table_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance-intake/people/match": {
         parameters: {
             query?: never;
@@ -6951,6 +6968,11 @@ export interface components {
              */
             already_recorded_rows: number;
             /**
+             * Batch Count
+             * @default 0
+             */
+            batch_count: number;
+            /**
              * Bulk People
              * @default 0
              */
@@ -6981,10 +7003,20 @@ export interface components {
              */
             invalid_rows: number;
             /**
+             * Matched Profiles
+             * @default 0
+             */
+            matched_profiles: number;
+            /**
              * Matched Rows
              * @default 0
              */
             matched_rows: number;
+            /**
+             * People
+             * @default 0
+             */
+            people: number;
             /**
              * Review People
              * @default 0
@@ -6995,6 +7027,11 @@ export interface components {
              * @default 0
              */
             review_rows: number;
+            /**
+             * Total Rows
+             * @default 0
+             */
+            total_rows: number;
             /**
              * Truncated
              * @default false
@@ -7176,6 +7213,15 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** MatchedToRead */
+        MatchedToRead: {
+            /** Count */
+            count: number;
+            /** Display Name */
+            display_name: string;
+            /** Target Id */
+            target_id: string;
+        };
         /** MatchingRunResult */
         MatchingRunResult: {
             /** People Newly Suggested */
@@ -7332,6 +7378,18 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** PeopleTablePage */
+        PeopleTablePage: {
+            /** Items */
+            items: components["schemas"]["PersonSummaryRead"][];
+            /** Total */
+            total: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
         /** PermissionCatalogueItem */
         PermissionCatalogueItem: {
             /** Code */
@@ -7440,6 +7498,43 @@ export interface components {
             rows: components["schemas"]["RowRefRead"][];
             /** Target Id */
             target_id: string;
+        };
+        /** PersonSummaryRead */
+        PersonSummaryRead: {
+            /** Already Count */
+            already_count: number;
+            /** Contractor Count */
+            contractor_count: number;
+            /** Corrected */
+            corrected: {
+                [key: string]: string;
+            };
+            /** Deleted Count */
+            deleted_count: number;
+            /** Email */
+            email: string | null;
+            /** First Event Time */
+            first_event_time: string | null;
+            /** First Name */
+            first_name: string | null;
+            /** Invalid Count */
+            invalid_count: number;
+            /** Last Event Time */
+            last_event_time: string | null;
+            /** Last Name */
+            last_name: string | null;
+            /** Matched */
+            matched: components["schemas"]["MatchedToRead"][];
+            /** Mobile */
+            mobile: string | null;
+            /** Person Key */
+            person_key: string;
+            /** Review Count */
+            review_count: number;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["RowRefRead"][];
         };
         /** PhoneTreeAssignmentList */
         PhoneTreeAssignmentList: {
@@ -10760,6 +10855,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PeoplePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_people_table_api_v1_attendance_intake_people_table_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+                search?: string | null;
+                status?: ("review" | "matched" | "already" | "deleted" | "invalid") | null;
+                likely_contractor?: "hide" | "only" | "all";
+                batch_id?: string | null;
+                visitor_status?: string | null;
+                event_from?: string | null;
+                event_to?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleTablePage"];
                 };
             };
             /** @description Validation Error */

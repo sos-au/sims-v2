@@ -173,6 +173,29 @@ describe("import queries", () => {
     );
   });
 
+  it("people table sends the filters and the page offset", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { items: [], total: 0, truncated: false },
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(
+      () => hooks.useImportPeopleTable(CENTRE, { search: "raj" }, 2),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.get).toHaveBeenCalledWith(
+      "/api/v1/attendance-intake/people-table",
+      expect.objectContaining({
+        params: expect.objectContaining({
+          centre_id: CENTRE,
+          search: "raj",
+          limit: 25,
+          offset: 50,
+        }),
+      }),
+    );
+  });
+
   it("sevadar search waits for two characters", async () => {
     const { wrapper } = setup();
     renderHook(() => hooks.useSevadarSearch(CENTRE, "a"), { wrapper });

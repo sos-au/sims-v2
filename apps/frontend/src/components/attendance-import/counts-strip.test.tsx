@@ -18,6 +18,10 @@ const summary: ImportSummary = {
   bulk_people: 0,
   bulk_rows: 0,
   truncated: false,
+  total_rows: 24000,
+  batch_count: 4,
+  people: 4000,
+  matched_profiles: 900,
 };
 
 function group(label: string) {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -25,6 +26,7 @@ from app.models.attendance_reconciliation import (
     CandidateRead,
     ImportSummary,
     PeoplePage,
+    PeopleTablePage,
     PersonMatchCommand,
     RowRefRead,
 )
@@ -66,6 +68,39 @@ def get_people(
 ) -> PeoplePage:
     assert_centre_permission(access, "attendance_import.read", centre_id)
     return people.list_people(db, centre_id=centre_id, view=view, limit=limit, offset=offset)
+
+
+@router.get(
+    "/people-table",
+    response_model=PeopleTablePage,
+    dependencies=[Depends(require_permission("attendance_import.read"))],
+)
+def get_people_table(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    centre_id: CentreQuery,
+    search: str | None = Query(default=None, max_length=100),
+    status: people.TableStatus | None = None,
+    likely_contractor: people.ContractorMode = "hide",
+    batch_id: str | None = Query(default=None, max_length=36),
+    visitor_status: str | None = Query(default=None, max_length=64),
+    event_from: datetime | None = None,
+    event_to: datetime | None = None,
+    limit: int = Query(default=25, ge=1, le=50),
+    offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
+) -> PeopleTablePage:
+    assert_centre_permission(access, "attendance_import.read", centre_id)
+    filters = people.PeopleFilters(
+        search=search,
+        status=status,
+        likely_contractor=likely_contractor,
+        batch_id=batch_id,
+        visitor_status=visitor_status,
+        event_from=event_from,
+        event_to=event_to,
+    )
+    return people.people_table(db, centre_id=centre_id, filters=filters, limit=limit, offset=offset)
 
 
 @router.get(

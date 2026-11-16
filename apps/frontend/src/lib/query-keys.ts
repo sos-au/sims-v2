@@ -133,6 +133,10 @@ export const queryKeys = {
       ["attendance-intake", centreId, "people"] as const,
     people: (centreId: string, view: string, offset: number) =>
       ["attendance-intake", centreId, "people", view, offset] as const,
+    peopleTableAll: (centreId: string) =>
+      ["attendance-intake", centreId, "people-table"] as const,
+    peopleTable: (centreId: string, filters: object, page: number) =>
+      ["attendance-intake", centreId, "people-table", filters, page] as const,
     recordsAll: (centreId: string) =>
       ["attendance-intake", centreId, "records"] as const,
     records: (centreId: string, filters: object) =>

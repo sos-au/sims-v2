@@ -16,8 +16,10 @@ from app.models.attendance_reconciliation import (
     PersonGroupRead,
 )
 from app.models.centre import Centre
+from app.models.role_enum import Role
 from app.models.sevadar import SevadarStatus
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services import attendance_import_matcher as matcher
 from app.services.attendance_import_actions import (
     RowRef,
@@ -29,9 +31,11 @@ from app.services.attendance_import_actions import (
 from app.services.attendance_import_bulk import apply_accept_clear, preview_accept_clear
 from app.services.attendance_import_people import (
     PERSON_CAP,
+    PeopleFilters,
     import_summary,
     list_people,
     match_person,
+    people_table,
     search_sevadars,
 )
 from app.tests.test_attendance_import_actions import (
@@ -771,3 +775,250 @@ def test_candidate_of_missing_sevadar_does_not_make_person_clear(session: Sessio
     assert group.candidates == []
     assert group.clear is False
     assert sevadar.id
+
+
+# --- people table -----------------------------------------------------------------------------
+
+
+def _table(session: Session, centre_id: str, limit: int = 50, offset: int = 0, **filters):
+    return people_table(
+        session,
+        centre_id=centre_id,
+        filters=PeopleFilters(**filters),
+        limit=limit,
+        offset=offset,
+    )
+
+
+def _six_check_ins(session: Session):
+    """One person, six check-ins: 3 matched to the sevadar, 1 in review, 1 recorded, 1 deleted."""
+    centre, actor = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    records = _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(6)])
+    by_ref = {record.source_row_reference: record for record in records}
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=sevadar.id,
+        rows=[RowRef(by_ref[n].id, by_ref[n].row_version) for n in ("0", "1", "2")],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    _attendance(session, sevadar, centre.id, _day(4))
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=sevadar.id,
+        rows=[RowRef(by_ref["4"].id, _fresh(session, by_ref["4"]).row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    delete_records(
+        session,
+        centre_id=centre.id,
+        rows=[RowRef(by_ref["5"].id, by_ref["5"].row_version)],
+        actor_id=actor,
+        reason_code="TEST_OR_JUNK",
+        reason_text=None,
+    )
+    session.commit()
+    return centre, actor, sevadar, by_ref
+
+
+def test_people_table_groups_by_person_with_state_counts(session: Session) -> None:
+    centre, _, sevadar, _ = _six_check_ins(session)
+
+    page = _table(session, centre.id)
+
+    assert (page.total, page.truncated) == (1, False)
+    [item] = page.items
+    assert item.row_count == 6
+    assert [(m.target_id, m.display_name, m.count) for m in item.matched] == [
+        (sevadar.id, "Asha Singh", 3)
+    ]
+    assert (item.review_count, item.already_count, item.deleted_count) == (1, 1, 1)
+    assert (item.invalid_count, item.contractor_count) == (0, 0)
+    assert len(item.rows) == 6
+    assert (item.first_name, item.last_name) == ("Asha", "Singh")
+    assert (item.first_event_time, item.last_event_time) == (_day(0), _day(5))
+
+
+def test_people_table_filters_choose_check_ins(session: Session) -> None:
+    centre, _, _, _ = _six_check_ins(session)
+
+    ranged = _table(session, centre.id, event_from=_day(2), event_to=_day(3)).items
+    review = _table(session, centre.id, status="review").items
+    invalid = _table(session, centre.id, status="invalid")
+
+    [item] = ranged
+    assert item.row_count == 2 and len(item.rows) == 2
+    assert (item.first_event_time, item.last_event_time) == (_day(2), _day(3))
+    assert (item.review_count, [m.count for m in item.matched]) == (1, [1])
+    assert [(i.row_count, i.review_count) for i in review] == [(1, 1)]
+    assert (invalid.items, invalid.total) == ([], 0)
+
+
+def test_people_table_likely_contractor_filter_chooses_people(session: Session) -> None:
+    centre, actor = _world(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("1", first="Tom", last="Courier", mobile="0499 000 009"),
+            _row("2", first="Mixed", last="Person", mobile="0433 000 222"),
+            _row("3", first="Mixed", last="Person", mobile="0433 000 222", at=_day(1)),
+        ],
+    )
+    by_ref = {record.source_row_reference: record for record in records}
+    set_tag(
+        session,
+        centre_id=centre.id,
+        record_ids=[by_ref["1"].id, by_ref["2"].id],
+        likely_contractor=True,
+        actor_id=actor,
+    )
+    session.commit()
+
+    def names(mode: str) -> list[str | None]:
+        return [i.first_name for i in _table(session, centre.id, likely_contractor=mode).items]
+
+    assert names("hide") == ["Mixed"]
+    assert names("only") == ["Tom"]
+    assert sorted(names("all"), key=str) == ["Mixed", "Tom"]
+    [mixed] = _table(session, centre.id).items
+    assert (mixed.review_count, mixed.contractor_count) == (1, 1)
+
+
+def test_people_table_search_name_and_mobile(session: Session) -> None:
+    centre, actor = _world(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("1", first="Raj", last="Kumar", mobile="0412 345 679"),
+            _row("2", first="Meera", last="Kaur", mobile="0455 111 222"),
+            _row("3", first="Ravi", last="Bedi", mobile="0466 777 888"),
+        ],
+    )
+    by_ref = {record.source_row_reference: record for record in records}
+    record = by_ref["2"]
+    record.corrected_mobile = "0477 888 999"
+    record.corrected_last_name = "Gill"
+    session.add(record)
+    session.commit()
+
+    def found(term: str) -> list[str | None]:
+        return [i.first_name for i in _table(session, centre.id, search=term).items]
+
+    assert found("RAJ") == ["Raj"]
+    assert found("0412 345") == ["Raj"]
+    assert found("0477 888") == ["Meera"]
+    assert found("gill") == ["Meera"]
+    assert found("412") == []
+    assert found("zzz") == []
+
+
+def test_people_table_order_and_paging(session: Session) -> None:
+    centre, actor = _world(session)
+    rows = [
+        _row(f"b{n}", first="Bea", last="Bell", mobile="0411 000 002", at=_day(n)) for n in (0, 1)
+    ]
+    rows += [
+        _row(f"a{n}", first="Abe", last="Able", mobile="0411 000 001", at=_day(n)) for n in (0, 1)
+    ]
+    rows += [
+        _row(f"c{n}", first="Cal", last="Cole", mobile="0411 000 003", at=_day(n))
+        for n in (0, 1, 2)
+    ]
+    rows.append(_row("d", first="Dot", last="Day", mobile="0411 000 004"))
+    _upload(session, centre.id, actor, rows)
+
+    everyone = [i.first_name for i in _table(session, centre.id).items]
+    first = _table(session, centre.id, limit=2, offset=0)
+    second = _table(session, centre.id, limit=2, offset=2)
+
+    assert everyone == ["Cal", "Abe", "Bea", "Dot"]
+    assert [i.first_name for i in first.items] == ["Cal", "Abe"]
+    assert [i.first_name for i in second.items] == ["Bea", "Dot"]
+    assert (first.total, second.total) == (4, 4)
+
+
+@pytest.mark.authorisation_unit
+def test_people_table_needs_import_read(authz_client, session: Session) -> None:
+    centre, _ = _world(session)
+    url = f"{API}/attendance-intake/people-table"
+    for role in (Role.COORDINATOR, Role.NATIONAL_VIEWER):
+        user = User(username=f"table-{role.value}", email=f"table-{role.value}@example.invalid")
+        session.add(user)
+        session.commit()
+        role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+        scope = None if role == Role.NATIONAL_VIEWER else centre.id
+        session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=scope))
+        session.commit()
+        authz_client.set_user(user)
+        assert authz_client.get(url, params={"centre_id": centre.id}).status_code == 403
+
+
+@pytest.mark.authorisation_unit
+def test_people_table_names_without_sevadar_read(authz_client, session: Session) -> None:
+    centre, _, sevadar, _ = _six_check_ins(session)
+    reader = _route_user(session, "table-reader", {"attendance_import.read"}, centre.id)
+    authz_client.set_user(reader)
+
+    response = authz_client.get(
+        f"{API}/attendance-intake/people-table", params={"centre_id": centre.id}
+    )
+
+    assert response.status_code == 200, response.text
+    [item] = response.json()["items"]
+    assert item["matched"] == [{"target_id": sevadar.id, "display_name": "Asha Singh", "count": 3}]
+
+
+def test_import_summary_people_profiles_files(session: Session) -> None:
+    centre, actor = _world(session)
+    one = _sevadar(session, centre.id, "Asha", "Singh", mobile="0400 000 001")
+    two = _sevadar(session, centre.id, "Ravi", "Bedi", mobile="0400 000 003")
+    first = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("1"),
+            _row("2", at=_day(1)),
+            _row("3", first="Ravi", last="Bedi", mobile="0400 000 003"),
+        ],
+    )
+    second = _upload(
+        session,
+        centre.id,
+        actor,
+        [_row("4", first="Neha", last="Grewal", mobile="0433 000 111")],
+    )
+    by_ref = {record.source_row_reference: record for record in [*first, *second]}
+    for ref, sevadar in (("1", one), ("3", two)):
+        match_records(
+            session,
+            centre_id=centre.id,
+            target_id=sevadar.id,
+            rows=[RowRef(by_ref[ref].id, by_ref[ref].row_version)],
+            actor_id=actor,
+            kind="MATCH",
+        )
+    undone = match_records(
+        session,
+        centre_id=centre.id,
+        target_id=two.id,
+        rows=[RowRef(by_ref["4"].id, by_ref["4"].row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    assert undone.action_id is not None
+    undo_action(session, action_id=undone.action_id, actor_id=actor)
+    session.commit()
+
+    summary = import_summary(session, centre_id=centre.id)
+
+    assert (summary.batch_count, summary.people, summary.total_rows) == (2, 3, 4)
+    assert summary.matched_profiles == 2

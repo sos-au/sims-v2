@@ -9321,6 +9321,11 @@
             "title": "Already Recorded Rows",
             "type": "integer"
           },
+          "batch_count": {
+            "default": 0,
+            "title": "Batch Count",
+            "type": "integer"
+          },
           "bulk_people": {
             "default": 0,
             "title": "Bulk People",
@@ -9351,9 +9356,19 @@
             "title": "Invalid Rows",
             "type": "integer"
           },
+          "matched_profiles": {
+            "default": 0,
+            "title": "Matched Profiles",
+            "type": "integer"
+          },
           "matched_rows": {
             "default": 0,
             "title": "Matched Rows",
+            "type": "integer"
+          },
+          "people": {
+            "default": 0,
+            "title": "People",
             "type": "integer"
           },
           "review_people": {
@@ -9364,6 +9379,11 @@
           "review_rows": {
             "default": 0,
             "title": "Review Rows",
+            "type": "integer"
+          },
+          "total_rows": {
+            "default": 0,
+            "title": "Total Rows",
             "type": "integer"
           },
           "truncated": {
@@ -9891,6 +9911,29 @@
         "title": "MatchedSevadarRead",
         "type": "object"
       },
+      "MatchedToRead": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "display_name",
+          "count"
+        ],
+        "title": "MatchedToRead",
+        "type": "object"
+      },
       "MatchingRunResult": {
         "properties": {
           "people_newly_suggested": {
@@ -10280,6 +10323,32 @@
         "title": "PeoplePage",
         "type": "object"
       },
+      "PeopleTablePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonSummaryRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PeopleTablePage",
+        "type": "object"
+      },
       "PermissionCatalogueItem": {
         "properties": {
           "code": {
@@ -10667,6 +10736,147 @@
           "rows"
         ],
         "title": "PersonMatchCommand",
+        "type": "object"
+      },
+      "PersonSummaryRead": {
+        "properties": {
+          "already_count": {
+            "title": "Already Count",
+            "type": "integer"
+          },
+          "contractor_count": {
+            "title": "Contractor Count",
+            "type": "integer"
+          },
+          "corrected": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Corrected",
+            "type": "object"
+          },
+          "deleted_count": {
+            "title": "Deleted Count",
+            "type": "integer"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_event_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Event Time"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "invalid_count": {
+            "title": "Invalid Count",
+            "type": "integer"
+          },
+          "last_event_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event Time"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "matched": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedToRead"
+            },
+            "title": "Matched",
+            "type": "array"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "person_key": {
+            "title": "Person Key",
+            "type": "string"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowRefRead"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "person_key",
+          "first_name",
+          "last_name",
+          "mobile",
+          "email",
+          "corrected",
+          "row_count",
+          "first_event_time",
+          "last_event_time",
+          "review_count",
+          "contractor_count",
+          "matched",
+          "already_count",
+          "deleted_count",
+          "invalid_count",
+          "rows"
+        ],
+        "title": "PersonSummaryRead",
         "type": "object"
       },
       "PhoneTreeAssignmentList": {
@@ -21750,6 +21960,197 @@
           }
         },
         "summary": "Get People",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/people-table": {
+      "get": {
+        "operationId": "get_people_table_api_v1_attendance_intake_people_table_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Centre Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "review",
+                    "matched",
+                    "already",
+                    "deleted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "likely_contractor",
+            "required": false,
+            "schema": {
+              "default": "hide",
+              "enum": [
+                "hide",
+                "only",
+                "all"
+              ],
+              "title": "Likely Contractor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "visitor_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Visitor Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 20000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleTablePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get People Table",
         "tags": [
           "attendance-intake"
         ]

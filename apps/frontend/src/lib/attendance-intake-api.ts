@@ -23,6 +23,8 @@ export type IntakeRecord = Schema<"AttendanceIntakeRecordRead">;
 export type IntakeState = Schema<"IntakeRecordState">;
 export type ImportSummary = Schema<"ImportSummary">;
 export type PeoplePage = Schema<"PeoplePage">;
+export type PeopleTablePage = Schema<"PeopleTablePage">;
+export type PersonSummary = Schema<"PersonSummaryRead">;
 export type ImportAction = Schema<"AttendanceImportActionRead">;
 export type SevadarCandidate = Schema<"CandidateRead">;
 export type ActionResult = Schema<"ActionResult">;
@@ -32,6 +34,13 @@ export type ImportPeopleView = "review" | "contractor";
 
 type RecordsQuery =
   operations["list_records_api_v1_attendance_intake_records_get"]["parameters"]["query"];
+type PeopleTableQuery =
+  operations["get_people_table_api_v1_attendance_intake_people_table_get"]["parameters"]["query"];
+export type ImportPeopleTableFilters = Omit<
+  PeopleTableQuery,
+  "centre_id" | "limit" | "offset"
+>;
+
 export type ImportRecordFilters = Omit<
   RecordsQuery,
   "centre_id" | "limit" | "after_created_at" | "after_id"
@@ -41,6 +50,7 @@ export type CsvImportInput = { centre_id: string; file: File };
 
 export const ATTENDANCE_INTAKE_PAGE_SIZE = 100;
 export const IMPORT_PEOPLE_PAGE_SIZE = 50;
+export const PEOPLE_TABLE_PAGE_SIZE = 25;
 export const SEVADAR_SEARCH_MIN_CHARS = 2;
 const BASE = "/api/v1/attendance-intake";
 
@@ -51,6 +61,7 @@ function refreshImport(qc: QueryClient, centreId: string) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.summary(centreId) }),
     qc.invalidateQueries({ queryKey: keys.peopleAll(centreId) }),
+    qc.invalidateQueries({ queryKey: keys.peopleTableAll(centreId) }),
     qc.invalidateQueries({ queryKey: keys.recordsAll(centreId) }),
     qc.invalidateQueries({ queryKey: keys.actions(centreId) }),
   ]);
@@ -86,6 +97,33 @@ export function useImportPeople(
           view,
           limit: IMPORT_PEOPLE_PAGE_SIZE,
           offset,
+        },
+      });
+      return data;
+    },
+  });
+}
+
+export function useImportPeopleTable(
+  centreId: string | null,
+  filters: ImportPeopleTableFilters,
+  page: number,
+) {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.peopleTable(
+      centreId ?? "",
+      filters,
+      page,
+    ),
+    enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<PeopleTablePage>(`${BASE}/people-table`, {
+        params: {
+          ...filters,
+          centre_id: centreId,
+          limit: PEOPLE_TABLE_PAGE_SIZE,
+          offset: page * PEOPLE_TABLE_PAGE_SIZE,
         },
       });
       return data;

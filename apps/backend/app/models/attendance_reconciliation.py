@@ -539,6 +539,37 @@ class PeoplePage(SQLModel):
     truncated: bool = False
 
 
+class MatchedToRead(SQLModel):
+    target_id: str
+    display_name: str
+    count: int
+
+
+class PersonSummaryRead(SQLModel):
+    person_key: str
+    first_name: str | None
+    last_name: str | None
+    mobile: str | None
+    email: str | None
+    corrected: dict[str, str]
+    row_count: int
+    first_event_time: datetime | None
+    last_event_time: datetime | None
+    review_count: int
+    contractor_count: int
+    matched: list[MatchedToRead]
+    already_count: int
+    deleted_count: int
+    invalid_count: int
+    rows: list[RowRefRead]
+
+
+class PeopleTablePage(SQLModel):
+    items: list[PersonSummaryRead]
+    total: int
+    truncated: bool = False
+
+
 class ImportSummary(SQLModel):
     review_people: int = 0
     review_rows: int = 0
@@ -551,6 +582,10 @@ class ImportSummary(SQLModel):
     bulk_people: int = 0
     bulk_rows: int = 0
     truncated: bool = False
+    total_rows: int = 0
+    batch_count: int = 0
+    people: int = 0
+    matched_profiles: int = 0
 
 
 class AcceptClearItem(SQLModel):

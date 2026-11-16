@@ -23,15 +23,20 @@ from app.models.attendance_reconciliation import (
     MAX_PERSON_CANDIDATES,
     MAX_PERSON_ROWS,
     ActionResult,
+    AttendanceImportBatch,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
     AttendanceSubjectKind,
+    AttendanceSubjectLink,
     CandidateRead,
     CandidateState,
     ImportSummary,
     IntakeRecordState,
+    MatchedToRead,
     PeoplePage,
+    PeopleTablePage,
     PersonGroupRead,
+    PersonSummaryRead,
     RowRefRead,
     SkippedRow,
 )
@@ -49,7 +54,11 @@ from app.services.attendance_import_matcher import (
     is_clear,
     load_centre_sevadars,
 )
-from app.services.attendance_import_normalise import normalise_phone, normalise_text
+from app.services.attendance_import_normalise import (
+    normalise_phone,
+    normalise_text,
+    normalised_name,
+)
 from app.services.attendance_import_rows import load_records
 
 PERSON_CAP = 20_000
@@ -407,6 +416,31 @@ def _state_counts(db: Session, centre_id: str) -> dict[IntakeRecordState, int]:
     return {state: int(count) for state, count in rows}
 
 
+def _batch_count(db: Session, centre_id: str) -> int:
+    statement = sa_select(func.count()).where(AttendanceImportBatch.centre_id == centre_id)
+    return int(db.execute(statement).scalar_one())
+
+
+def _person_count(db: Session, centre_id: str) -> int:
+    statement = sa_select(func.count(PERSON_KEY.distinct())).where(Record.centre_id == centre_id)
+    return int(db.execute(statement).scalar_one())
+
+
+def _matched_profile_count(db: Session, centre_id: str) -> int:
+    link = AttendanceSubjectLink
+    statement = (
+        sa_select(func.count(col(link.subject_id).distinct()))
+        .join(Record, col(Record.id) == col(link.intake_record_id))
+        .where(
+            Record.centre_id == centre_id,
+            Record.state == IntakeRecordState.PUBLISHED,
+            link.state == "ACTIVE",
+            link.subject_kind == AttendanceSubjectKind.PERMANENT,
+        )
+    )
+    return int(db.execute(statement).scalar_one())
+
+
 def import_summary(db: Session, *, centre_id: str) -> ImportSummary:
     # Merged candidates are only needed for the bulk count, which is off until calibrated.
     bulk_on = matcher.BULK_ACCEPT_MIN_SCORE is not None and matcher.BULK_ACCEPT_MARGIN is not None
@@ -428,6 +462,251 @@ def import_summary(db: Session, *, centre_id: str) -> ImportSummary:
         bulk_people=len(bulk),
         bulk_rows=sum(stat.row_count for stat in bulk),
         truncated=loaded.truncated,
+        total_rows=sum(states.values()),
+        batch_count=_batch_count(db, centre_id),
+        people=_person_count(db, centre_id),
+        matched_profiles=_matched_profile_count(db, centre_id),
+    )
+
+
+# --- people table -----------------------------------------------------------------------------
+
+TableStatus = Literal["review", "matched", "already", "deleted", "invalid"]
+ContractorMode = Literal["hide", "only", "all"]
+MAX_MATCHED = 5
+STATUS_STATES: dict[str, tuple[IntakeRecordState, ...]] = {
+    "review": tuple(QUEUE_STATES),
+    "matched": (IntakeRecordState.PUBLISHED,),
+    "already": (IntakeRecordState.ALREADY_RECORDED,),
+    "deleted": (IntakeRecordState.REJECTED,),
+    "invalid": (IntakeRecordState.INVALID,),
+}
+
+
+@dataclass(frozen=True)
+class PeopleFilters:
+    search: str | None = None
+    status: TableStatus | None = None
+    likely_contractor: ContractorMode = "hide"
+    batch_id: str | None = None
+    visitor_status: str | None = None
+    event_from: datetime | None = None
+    event_to: datetime | None = None
+
+
+@dataclass
+class _Tally:
+    detail: _Detail = field(default_factory=_Detail)
+    row_count: int = 0
+    first: datetime | None = None
+    last: datetime | None = None
+    review: int = 0
+    contractor: int = 0
+    already: int = 0
+    deleted: int = 0
+    invalid: int = 0
+    matched: dict[str, int] = field(default_factory=dict)
+
+
+def _check_in_filters(centre_id: str, filters: PeopleFilters) -> list[Any]:
+    wanted: list[Any] = [Record.centre_id == centre_id]
+    if filters.status is not None:
+        wanted.append(col(Record.state).in_(STATUS_STATES[filters.status]))
+    if filters.batch_id is not None:
+        wanted.append(Record.batch_id == filters.batch_id)
+    if filters.visitor_status is not None and filters.visitor_status.strip():
+        wanted.append(
+            func.lower(func.trim(Record.raw_visitor_status))
+            == filters.visitor_status.strip().casefold()
+        )
+    if filters.event_from is not None:
+        wanted.append(col(Record.event_time) >= filters.event_from)
+    if filters.event_to is not None:
+        wanted.append(col(Record.event_time) <= filters.event_to)
+    return wanted
+
+
+def _table_query(centre_id: str, filters: PeopleFilters) -> Select[Any]:
+    link = AttendanceSubjectLink
+    return (
+        sa_select(
+            col(Record.id),
+            col(Record.row_version),
+            col(Record.state),
+            col(Record.likely_contractor),
+            col(Record.event_time),
+            col(Record.raw_first_name),
+            col(Record.raw_last_name),
+            col(Record.raw_mobile),
+            col(Record.raw_email),
+            col(Record.corrected_first_name),
+            col(Record.corrected_last_name),
+            col(Record.corrected_mobile),
+            col(Record.corrected_email),
+            col(Record.raw_visitor_status),
+            col(Record.raw_company_name),
+            col(link.subject_id).label("subject_id"),
+            col(link.subject_kind).label("subject_kind"),
+            PERSON_KEY.label("key"),
+        )
+        .select_from(Record)
+        .outerjoin(
+            link,
+            (col(link.intake_record_id) == col(Record.id)) & (col(link.state) == "ACTIVE"),
+        )
+        .where(*_check_in_filters(centre_id, filters))
+        .order_by(col(Record.event_time), col(Record.id))
+    )
+
+
+def _count_state(tally: _Tally, row: Any) -> None:
+    state = row.state
+    if state in QUEUE_STATES:
+        if row.likely_contractor:
+            tally.contractor += 1
+        else:
+            tally.review += 1
+    elif state == IntakeRecordState.ALREADY_RECORDED:
+        tally.already += 1
+    elif state == IntakeRecordState.REJECTED:
+        tally.deleted += 1
+    elif state == IntakeRecordState.INVALID:
+        tally.invalid += 1
+    elif state == IntakeRecordState.PUBLISHED and row.subject_id:
+        if row.subject_kind == AttendanceSubjectKind.PERMANENT:
+            tally.matched[row.subject_id] = tally.matched.get(row.subject_id, 0) + 1
+
+
+def _tally_rows(db: Session, centre_id: str, filters: PeopleFilters) -> dict[str, _Tally]:
+    tallies: dict[str, _Tally] = {}
+    for row in db.execute(_table_query(centre_id, filters)):
+        tally = tallies.setdefault(row.key, _Tally())
+        _add_row(tally.detail, row)
+        tally.row_count += 1
+        tally.first = tally.first or row.event_time
+        tally.last = row.event_time
+        _count_state(tally, row)
+    return tallies
+
+
+def _digits_of(term: str) -> str:
+    digits = normalise_phone(term) or "".join(char for char in term if char.isdigit())
+    # Typed numbers start with 0 but the stored rule compares from the first digit after it.
+    if len(digits) > MIN_PARTIAL_DIGITS and digits.startswith("0"):
+        return digits[1:]
+    return digits
+
+
+def _value_profile(first: str | None, last: str | None, mobile: str | None) -> SevadarProfile:
+    return SevadarProfile(
+        id="",
+        first=normalise_text(first),
+        last=normalise_text(last),
+        full=normalised_name(first, last),
+        mobile9=normalise_phone(mobile),
+        email="",
+        status="",
+        display_name="",
+    )
+
+
+def _search_matches(detail: _Detail, tokens: list[str], digits: str) -> bool:
+    typed = detail.typed
+    corrected = detail.corrected
+    profiles = (
+        _value_profile(typed.get("first_name"), typed.get("last_name"), typed.get("mobile")),
+        _value_profile(
+            corrected.get("first_name"), corrected.get("last_name"), corrected.get("mobile")
+        ),
+    )
+    return any(_profile_matches(profile, tokens, digits) for profile in profiles)
+
+
+def _by_search(tallies: dict[str, _Tally], term: str | None) -> dict[str, _Tally]:
+    if term is None or not term.strip():
+        return tallies
+    tokens = normalise_text(term).split()
+    digits = _digits_of(term)
+    return {
+        key: tally
+        for key, tally in tallies.items()
+        if _search_matches(tally.detail, tokens, digits)
+    }
+
+
+def _by_contractor(
+    db: Session, centre_id: str, tallies: dict[str, _Tally], mode: ContractorMode
+) -> dict[str, _Tally]:
+    if mode == "all":
+        return tallies
+    stats = load_stats(db, centre_id=centre_id, with_candidates=False).people
+    wanted_contractor = mode == "only"
+    return {
+        key: tally
+        for key, tally in tallies.items()
+        if (key in stats and not stats[key].in_review) == wanted_contractor
+    }
+
+
+def _table_order(item: tuple[str, _Tally]) -> tuple[int, str, str, str]:
+    key, tally = item
+    typed = tally.detail.typed
+    return (
+        -tally.row_count,
+        (typed.get("last_name") or "").casefold(),
+        (typed.get("first_name") or "").casefold(),
+        key,
+    )
+
+
+def _top_matches(tally: _Tally) -> list[tuple[str, int]]:
+    ranked = sorted(tally.matched.items(), key=lambda pair: (-pair[1], pair[0]))
+    return ranked[:MAX_MATCHED]
+
+
+def _summary_read(key: str, tally: _Tally, names: dict[str, CandidateRead]) -> PersonSummaryRead:
+    detail = tally.detail
+    return PersonSummaryRead(
+        person_key=key,
+        first_name=detail.typed.get("first_name"),
+        last_name=detail.typed.get("last_name"),
+        mobile=detail.typed.get("mobile"),
+        email=detail.typed.get("email"),
+        corrected=detail.corrected,
+        row_count=tally.row_count,
+        first_event_time=tally.first,
+        last_event_time=tally.last,
+        review_count=tally.review,
+        contractor_count=tally.contractor,
+        matched=[
+            MatchedToRead(target_id=target, display_name=names[target].display_name, count=count)
+            for target, count in _top_matches(tally)
+            if target in names
+        ],
+        already_count=tally.already,
+        deleted_count=tally.deleted,
+        invalid_count=tally.invalid,
+        rows=detail.rows,
+    )
+
+
+def people_table(
+    db: Session, *, centre_id: str, filters: PeopleFilters, limit: int = 25, offset: int = 0
+) -> PeopleTablePage:
+    """One row per typed person; a person is listed when a check-in passes every filter."""
+    tallies = _tally_rows(db, centre_id, filters)
+    tallies = _by_contractor(db, centre_id, tallies, filters.likely_contractor)
+    tallies = _by_search(tallies, filters.search)
+    ordered = sorted(tallies.items(), key=_table_order)
+    truncated = len(ordered) > PERSON_CAP
+    ordered = ordered[:PERSON_CAP]
+    page = ordered[offset : offset + limit]
+    targets = {target for _, tally in page for target, _ in _top_matches(tally)}
+    names = sevadar_reads(db, targets)
+    return PeopleTablePage(
+        items=[_summary_read(key, tally, names) for key, tally in page],
+        total=len(ordered),
+        truncated=truncated,
     )
 
 
