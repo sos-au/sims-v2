@@ -5,7 +5,12 @@ import AttendanceImportPage from "./page";
 
 let perms = new Set<string>(["attendance.read"]);
 let people = { items: [] as unknown[], total: 0, truncated: false };
+let table = { items: [] as unknown[], total: 0, truncated: false };
+let opened: unknown = null;
+let records: unknown[] = [];
+let summary: unknown = undefined;
 const matchMutate = vi.fn();
+const peopleViews: string[] = [];
 
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({
@@ -22,21 +27,52 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
   }),
 }));
 
-vi.mock("@/lib/attendance-intake-api", () => ({
-  useImportSummary: () => ({ data: undefined, isLoading: false }),
-  useImportPeople: () => ({ data: people, isLoading: false, isError: false }),
-  useImportActions: () => ({ data: [], isLoading: false }),
-  useUndoImportAction: () => ({ mutate: vi.fn(), isPending: false }),
-  useCreateAttendanceImport: () => ({ mutate: vi.fn(), isPending: false }),
-  useRunMatching: () => ({ mutate: vi.fn(), isPending: false }),
-  useMatchPerson: () => ({ mutate: matchMutate, isPending: false }),
-  useDeleteRecords: () => ({ mutate: vi.fn(), isPending: false }),
-  useSevadarSearch: () => ({ data: undefined, isFetching: false }),
-  useImportRecords: () => ({ data: [], isLoading: false }),
-  IMPORT_PEOPLE_PAGE_SIZE: 50,
+const { idle } = vi.hoisted(() => ({
+  idle: () => ({ mutate: () => undefined, isPending: false }),
 }));
 
-function person(key: string, first: string) {
+vi.mock("@/lib/attendance-intake-api", () => ({
+  useImportSummary: () => ({ data: summary, isLoading: false }),
+  useImportPeople: (_centre: string, view: string) => {
+    peopleViews.push(view);
+    return { data: people, isLoading: false, isError: false };
+  },
+  useImportPerson: (_centre: string, key: string | null) => ({
+    data: key ? opened : undefined,
+    isLoading: false,
+    isError: false,
+  }),
+  useImportPeopleTable: () => ({ data: table, isLoading: false }),
+  useImportBatches: () => ({ data: [] }),
+  useImportActions: () => ({ data: [], isLoading: false }),
+  useUndoImportAction: idle,
+  useCreateAttendanceImport: idle,
+  useRunMatching: idle,
+  useMatchPerson: () => ({ mutate: matchMutate, isPending: false }),
+  useDeleteRecords: idle,
+  useTagRecords: idle,
+  useUndoRecords: idle,
+  useRestoreRecords: idle,
+  useBulkAssign: idle,
+  useBulkDelete: idle,
+  useBulkTag: idle,
+  useAcceptClearPreview: idle,
+  useApplyAcceptClear: idle,
+  useSevadarSearch: () => ({ data: undefined, isFetching: false }),
+  useImportRecords: () => ({
+    data: records,
+    isLoading: false,
+    isError: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: vi.fn(),
+  }),
+  IMPORT_PEOPLE_PAGE_SIZE: 50,
+  PEOPLE_TABLE_PAGE_SIZE: 25,
+  SEVADAR_SEARCH_MIN_CHARS: 2,
+}));
+
+function person(key: string, first: string, tagged = 0) {
   return {
     person_key: key,
     first_name: first,
@@ -47,7 +83,7 @@ function person(key: string, first: string) {
     visitor_statuses: ["SEVADAR"],
     company_names: [],
     row_count: 1,
-    tagged_count: 0,
+    tagged_count: tagged,
     warning_count: 0,
     first_event_time: "2022-03-04T22:04:00",
     last_event_time: "2022-03-04T22:04:00",
@@ -67,10 +103,55 @@ function person(key: string, first: string) {
   };
 }
 
+function tableRow(key: string, first: string) {
+  return {
+    person_key: key,
+    first_name: first,
+    last_name: "Kumar",
+    mobile: "0412 345 678",
+    email: null,
+    corrected: {},
+    row_count: 1,
+    first_event_time: "2022-03-04T22:04:00",
+    last_event_time: "2022-03-04T22:04:00",
+    review_count: 1,
+    contractor_count: 0,
+    matched: [],
+    already_count: 0,
+    deleted_count: 0,
+    invalid_count: 0,
+    rows: [{ record_id: `${key}-r`, row_version: 1 }],
+    top_candidate: null,
+  };
+}
+
+const SUMMARY = {
+  review_people: 1,
+  review_rows: 1,
+  contractor_people: 1,
+  contractor_rows: 2,
+  matched_rows: 0,
+  already_recorded_rows: 0,
+  deleted_rows: 0,
+  invalid_rows: 0,
+  bulk_people: 0,
+  bulk_rows: 0,
+  truncated: false,
+  total_rows: 3,
+  batch_count: 1,
+  people: 2,
+  matched_profiles: 0,
+};
+
 afterEach(() => {
   cleanup();
   perms = new Set(["attendance.read"]);
   people = { items: [], total: 0, truncated: false };
+  table = { items: [], total: 0, truncated: false };
+  opened = null;
+  records = [];
+  summary = undefined;
+  peopleViews.length = 0;
   matchMutate.mockReset();
 });
 
@@ -86,7 +167,7 @@ describe("Attendance Import page", () => {
   });
 
   it("shows the empty queue in plain words", () => {
-    perms = new Set(["attendance_import.read"]);
+    perms = new Set(["attendance_import.read", "attendance_import.delete"]);
     render(<AttendanceImportPage />);
     expect(
       screen.getByRole("heading", { name: "Attendance Import" }),
@@ -99,6 +180,106 @@ describe("Attendance Import page", () => {
     expect(
       screen.queryByRole("button", { name: "Check for new matches" }),
     ).toBeNull();
+  });
+});
+
+describe("read-only view", () => {
+  it("shows the summary and the people table, never the guided card", () => {
+    perms = new Set(["attendance_import.read"]);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    table = { items: [tableRow("pk-1", "Rajes")], total: 1, truncated: false };
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    expect(
+      screen.getByRole("button", { name: "Check-ins: 3 from 1 file" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Rajes Kumar · 0412 345 678 · 1 check-in, 05 Mar 2022"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Who is this?" })).toBeNull();
+    for (const name of [
+      "Skip for now",
+      "Upload file",
+      "List view",
+      "Recent actions",
+      "Check for new matches",
+    ]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+});
+
+describe("operator views", () => {
+  it("starts on the guided card; List view opens the people table", async () => {
+    perms = new Set(["attendance_import.read", "attendance_import.match"]);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    render(<AttendanceImportPage />);
+    expect(
+      screen.getByRole("heading", { name: "Who is this?" }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "List view" }));
+    expect(screen.queryByRole("heading", { name: "Who is this?" })).toBeNull();
+    expect(
+      screen.getByText("No people match these filters."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Guided view" }));
+    expect(
+      screen.getByRole("heading", { name: "Who is this?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("Show runs the guided view over likely contractors", async () => {
+    perms = new Set([
+      "attendance_import.read",
+      "attendance_import.match",
+      "attendance_import.delete",
+    ]);
+    people = { items: [person("pk-1", "Tom", 1)], total: 1, truncated: false };
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(peopleViews).toContain("contractor");
+    expect(screen.getByText("Showing likely contractors.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Not a contractor: move to review" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Back to review" }),
+    );
+    expect(screen.queryByText("Showing likely contractors.")).toBeNull();
+  });
+
+  it("Open puts the chosen person first in the guided view", async () => {
+    perms = new Set(["attendance_import.read", "attendance_import.match"]);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    table = { items: [tableRow("pk-2", "Meena")], total: 1, truncated: false };
+    opened = person("pk-2", "Meena");
+    records = [
+      {
+        id: "pk-2-r",
+        row_version: 1,
+        state: "SUGGESTIONS_READY",
+        person_key: "pk-2",
+        event_time: "2022-03-04T22:04:00",
+        event_end_time: null,
+        likely_contractor: false,
+        matched_sevadar: null,
+        delete_reason: null,
+        validation_warnings: [],
+      },
+    ];
+    render(<AttendanceImportPage />);
+    await userEvent.click(screen.getByRole("button", { name: "List view" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Meena Kumar/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Open check-in/ }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Who is this?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Meena")).toBeInTheDocument();
+    expect(screen.queryByText("Rajes")).toBeNull();
   });
 });
 

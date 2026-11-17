@@ -2,8 +2,11 @@
 // API (states, signals, warnings, skip reasons) never reach the screen.
 import type {
   ActionResult,
+  ImportBatch,
+  ImportSummary,
   IntakeRecord,
   PeoplePage,
+  PersonSummary,
 } from "@/lib/attendance-intake-api";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/utils";
 import type { components } from "../../../../../packages/api-contracts/openapi-types";
@@ -39,6 +42,151 @@ export function checkInsText(value: number): string {
 
 export function peopleText(value: number): string {
   return plural(value, "person", "people");
+}
+
+// --- summary (owner wording, 17 Nov) -------------------------------------------
+
+/** One summary line: "{label}: {value}{rest}", with the value as the figure. */
+export type SummaryPart = { label: string; value: string; rest: string };
+
+export function summaryParts(summary: ImportSummary) {
+  return {
+    checkIns: {
+      label: "Check-ins",
+      value: formatCount(summary.total_rows),
+      rest: ` from ${plural(summary.batch_count, "file", "files")}`,
+    },
+    people: {
+      label: "People",
+      value: formatCount(summary.people),
+      rest: " (by name and mobile as typed)",
+    },
+    matched: {
+      label: "Matched",
+      value: checkInsText(summary.matched_rows),
+      rest: `, to ${plural(summary.matched_profiles, "SIMS profile", "SIMS profiles")}`,
+    },
+    review: {
+      label: "To review",
+      value: checkInsText(summary.review_rows),
+      rest: ` (${peopleText(summary.review_people)})`,
+    },
+    already: {
+      label: "Already in SIMS",
+      value: checkInsText(summary.already_recorded_rows),
+      rest: " (not added again)",
+    },
+    contractor: {
+      label: "Likely contractor",
+      value: checkInsText(summary.contractor_rows),
+      rest: " (hidden)",
+    },
+    deleted: {
+      label: "Deleted",
+      value: formatCount(summary.deleted_rows),
+      rest: "",
+    },
+    invalid: {
+      label: "Can't be read",
+      value: formatCount(summary.invalid_rows),
+      rest: "",
+    },
+  } satisfies Record<string, SummaryPart>;
+}
+
+// --- people table (owner wording, 17 Nov) ----------------------------------------
+
+type PersonLine = Pick<
+  PersonSummary,
+  | "first_name"
+  | "last_name"
+  | "mobile"
+  | "row_count"
+  | "first_event_time"
+  | "last_event_time"
+>;
+
+type PersonCounts = Pick<
+  PersonSummary,
+  | "matched"
+  | "review_count"
+  | "contractor_count"
+  | "already_count"
+  | "deleted_count"
+  | "invalid_count"
+>;
+
+export const NO_PEOPLE_MATCH = "No people match these filters.";
+export const CONTRACTOR_VIEW_TEXT = "Showing likely contractors.";
+export const NO_RECENT_ACTIONS = "No recent actions.";
+
+export function personNameText(person: {
+  first_name?: string | null;
+  last_name?: string | null;
+}): string {
+  return (
+    [person.first_name, person.last_name].filter(Boolean).join(" ") ||
+    NOT_SUPPLIED
+  );
+}
+
+export function personLineText(person: PersonLine): string {
+  const range = checkInRangeText(
+    person.row_count,
+    person.first_event_time,
+    person.last_event_time,
+  );
+  return [personNameText(person), person.mobile || NOT_SUPPLIED, range].join(
+    " · ",
+  );
+}
+
+export function personStatusText(person: PersonCounts): string {
+  const parts = person.matched.map(
+    (match) => `${formatCount(match.count)} matched to ${match.display_name}`,
+  );
+  const counted: Array<[number, string]> = [
+    [person.review_count, "to review"],
+    [person.contractor_count, "likely contractor"],
+    [person.already_count, "already in SIMS"],
+    [person.deleted_count, "deleted"],
+    [person.invalid_count, "can't be read"],
+  ];
+  for (const [count, words] of counted) {
+    if (count > 0) parts.push(`${formatCount(count)} ${words}`);
+  }
+  return parts.join(" · ");
+}
+
+export function selectedText(count: number): string {
+  return `${checkInsText(count)} selected`;
+}
+
+export function pageRangeText(from: number, to: number, total: number) {
+  return `${formatCount(from)} to ${formatCount(to)} of ${peopleText(total)}`;
+}
+
+export function assignWarningText(people: number): string {
+  return `For ${formatCount(people)} of the selected people, SIMS suggested someone else.`;
+}
+
+// SIMS names an upload "<file name> <UTC stamp> <hash>"; the stamp and hash stay off screen.
+const REVISION_SUFFIX = / \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}Z [0-9a-f]{8}$/;
+
+export function fileOptionText(
+  batch: Pick<ImportBatch, "source_revision" | "submitted_at">,
+): string {
+  const name = batch.source_revision.replace(REVISION_SUFFIX, "");
+  const date = formatDisplayDate(batch.submitted_at);
+  return date ? `${name} (${date})` : name;
+}
+
+export function acceptClearButtonText(people: number): string {
+  return `Accept clear matches (${peopleText(people)})`;
+}
+
+export function acceptClearApplyText(people: number, rows: number): string {
+  return `Match ${peopleText(people)} (${checkInsText(rows)})`;
 }
 
 // --- person card -------------------------------------------------------------

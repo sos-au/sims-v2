@@ -3,8 +3,12 @@
 import * as React from "react";
 import { useCentre } from "@/components/centre-context";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
-import { CountsStrip } from "@/components/attendance-import/counts-strip";
 import {
+  type CountFilter,
+  CountsStrip,
+} from "@/components/attendance-import/counts-strip";
+import {
+  CONTRACTOR_VIEW_TEXT,
   EMPTY_QUEUE_TEXT,
   NO_ACCESS_TEXT,
   type PersonGroup,
@@ -15,13 +19,20 @@ import {
   type ImportNotice,
   LastActionBar,
 } from "@/components/attendance-import/last-action-bar";
+import {
+  DEFAULT_TABLE_FILTERS,
+  type TableFilters,
+} from "@/components/attendance-import/people-filters";
+import { PeopleTable } from "@/components/attendance-import/people-table";
 import { PersonCard } from "@/components/attendance-import/person-card";
 import { UploadDialog } from "@/components/attendance-import/upload-dialog";
 import { normalizeApiError } from "@/lib/api-error";
 import {
   type ActionResult,
   IMPORT_PEOPLE_PAGE_SIZE,
+  type ImportPeopleView,
   useImportPeople,
+  useImportPerson,
   useImportSummary,
   useRunMatching,
 } from "@/lib/attendance-intake-api";
@@ -85,6 +96,45 @@ function useImportNotice() {
   return { notice, setNotice, showResult };
 }
 
+type Mode = "guided" | "contractor" | "table";
+
+/**
+ * The main area. Operators (match or delete) start on the guided card; every
+ * other reader only ever sees the people table (spec 10.13).
+ */
+function useMainView(operator: boolean) {
+  const [chosen, setChosen] = React.useState<Mode>("guided");
+  const [filters, setFilters] = React.useState<TableFilters>(
+    DEFAULT_TABLE_FILTERS,
+  );
+  // A count opens a fresh table: new filters, first page, nothing ticked.
+  const [tableKey, setTableKey] = React.useState(0);
+  const [opened, setOpened] = React.useState<string | null>(null);
+  const [moved, setMoved] = React.useState(false);
+  const go = (mode: Mode, person: string | null = null) => {
+    setChosen(mode);
+    setOpened(person);
+    setMoved(true);
+  };
+  return {
+    mode: operator ? chosen : ("table" as Mode),
+    filters,
+    setFilters,
+    tableKey,
+    opened,
+    moved,
+    closeOpened: React.useCallback(() => setOpened(null), []),
+    openTable: (filter: CountFilter) => {
+      setFilters({ ...DEFAULT_TABLE_FILTERS, ...filter });
+      setTableKey((key) => key + 1);
+      go("table");
+    },
+    go,
+  };
+}
+
+type MainView = ReturnType<typeof useMainView>;
+
 function ImportScreen({
   centreId,
   centreName,
@@ -92,8 +142,13 @@ function ImportScreen({
   centreId: string | null;
   centreName: string | null;
 }) {
+  const { canInCentre } = useCurrentUser();
+  const operator =
+    canInCentre("attendance_import.match", centreId) ||
+    canInCentre("attendance_import.delete", centreId);
   const summary = useImportSummary(centreId);
   const { notice, setNotice, showResult } = useImportNotice();
+  const view = useMainView(operator);
 
   return (
     <div className="page fade-in field-sheet attendance-import-page">
@@ -107,19 +162,28 @@ function ImportScreen({
       </TitleBar>
       {centreId ? (
         <>
-          <CountsStrip summary={summary.data} />
+          <CountsStrip
+            summary={summary.data}
+            onOpenTable={view.openTable}
+            onShowContractors={
+              operator ? () => view.go("contractor") : undefined
+            }
+          />
           <LastActionBar
             centreId={centreId}
             notice={notice}
             onUndone={showResult}
           />
-          <GuidedReview centreId={centreId} onActed={showResult} />
-          <SecondaryControls
-            centreId={centreId}
-            onChecked={(people) =>
-              setNotice({ text: newMatchesText(people), actionId: null })
-            }
-          />
+          <MainArea centreId={centreId} view={view} onActed={showResult} />
+          {operator && (
+            <SecondaryControls
+              centreId={centreId}
+              view={view}
+              onChecked={(people) =>
+                setNotice({ text: newMatchesText(people), actionId: null })
+              }
+            />
+          )}
         </>
       ) : (
         <p className="import-message">
@@ -131,24 +195,79 @@ function ImportScreen({
   );
 }
 
+function MainArea({
+  centreId,
+  view,
+  onActed,
+}: {
+  centreId: string;
+  view: MainView;
+  onActed: (result: ActionResult) => void;
+}) {
+  if (view.mode === "table") {
+    return (
+      <PeopleTable
+        key={view.tableKey}
+        centreId={centreId}
+        filters={view.filters}
+        onFiltersChange={view.setFilters}
+        onActed={onActed}
+        onOpen={(personKey) => view.go("guided", personKey)}
+        autoFocus={view.moved}
+      />
+    );
+  }
+  const contractor = view.mode === "contractor";
+  return (
+    <>
+      {contractor && (
+        <p className="import-view-note">
+          <span>{CONTRACTOR_VIEW_TEXT}</span>
+          <button
+            type="button"
+            className="import-link-button"
+            onClick={() => view.go("guided")}
+          >
+            Back to review
+          </button>
+        </p>
+      )}
+      <GuidedReview
+        key={view.mode}
+        centreId={centreId}
+        view={contractor ? "contractor" : "review"}
+        openedKey={view.opened}
+        onOpenedDone={view.closeOpened}
+        autoFocus={view.moved}
+        onActed={onActed}
+      />
+    </>
+  );
+}
+
 /**
  * When the card changes under the operator (match, skip, delete), the control
  * they used is gone and focus falls to the page; put it on the new question.
+ * A card shown after a change of view takes focus at once.
  */
 function useFocusOnChange(
   key: string | null,
+  autoFocus: boolean,
   heading: React.RefObject<HTMLHeadingElement | null>,
   empty: React.RefObject<HTMLParagraphElement | null>,
 ) {
   const previous = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (key === null) return;
-    const changed = previous.current !== null && previous.current !== key;
+    const first = previous.current === null;
+    const changed = !first && previous.current !== key;
     previous.current = key;
     const active = document.activeElement;
     const lost = !active || active === document.body;
-    if (changed && lost) (heading.current ?? empty.current)?.focus();
-  }, [key, heading, empty]);
+    if ((changed && lost) || (first && autoFocus)) {
+      (heading.current ?? empty.current)?.focus();
+    }
+  }, [key, autoFocus, heading, empty]);
 }
 
 type Current = { person: PersonGroup; wrapped: boolean } | null;
@@ -170,36 +289,86 @@ function pickPerson(
   return first[0] ? { person: first[0], wrapped: true } : null;
 }
 
-/**
- * One person at a time in the server's order. Skip only reorders this
- * session; matched and deleted people leave the queue on the server.
- */
-function GuidedReview({
-  centreId,
-  onActed,
-}: {
+type GuidedProps = {
   centreId: string;
+  view: ImportPeopleView;
+  /** A person opened from the list view goes first, outside the queue order. */
+  openedKey: string | null;
+  onOpenedDone: () => void;
+  autoFocus: boolean;
   onActed: (result: ActionResult) => void;
-}) {
-  const heading = React.useRef<HTMLHeadingElement>(null);
-  const empty = React.useRef<HTMLParagraphElement>(null);
+};
+
+/** The person opened from the list view; null once they have left the queue. */
+function useOpenedPerson(
+  centreId: string,
+  openedKey: string | null,
+  onOpenedDone: () => void,
+) {
+  const opened = useImportPerson(centreId, openedKey);
+  const gone = !!openedKey && opened.data === null;
+  React.useEffect(() => {
+    if (gone) onOpenedDone();
+  }, [gone, onOpenedDone]);
+  return {
+    person: openedKey ? (opened.data ?? null) : null,
+    loading: !!openedKey && opened.isLoading,
+  };
+}
+
+/** Skip only reorders this session; matched and deleted people leave the queue on the server. */
+function useQueue(centreId: string, view: ImportPeopleView) {
   const [skipped, setSkipped] = React.useState<string[]>([]);
   const [decided, setDecided] = React.useState(0);
   // Skipped people sit at the front of the server order.
   const deepOffset =
     Math.floor(skipped.length / IMPORT_PEOPLE_PAGE_SIZE) *
     IMPORT_PEOPLE_PAGE_SIZE;
-  const first = useImportPeople(centreId, "review", 0);
-  const deep = useImportPeople(centreId, "review", deepOffset);
+  const first = useImportPeople(centreId, view, 0);
+  const deep = useImportPeople(centreId, view, deepOffset);
   const pick = pickPerson([first.data?.items, deep.data?.items], skipped);
-  const settled = !first.isLoading && !first.isError;
+  const total = (first.data?.total ?? 0) + decided;
+  return {
+    first,
+    pick,
+    total,
+    position: (current: NonNullable<Current>) => {
+      const key = current.person.person_key;
+      const passed = current.wrapped ? skipped.indexOf(key) : skipped.length;
+      return Math.min(decided + Math.max(passed, 0) + 1, total);
+    },
+    skip: (key: string) =>
+      setSkipped((keys) => [...keys.filter((k) => k !== key), key]),
+    decide: (key: string) => {
+      setDecided((count) => count + 1);
+      setSkipped((keys) => keys.filter((k) => k !== key));
+    },
+  };
+}
+
+function GuidedReview({
+  centreId,
+  view,
+  openedKey,
+  onOpenedDone,
+  autoFocus,
+  onActed,
+}: GuidedProps) {
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const empty = React.useRef<HTMLParagraphElement>(null);
+  const queue = useQueue(centreId, view);
+  const opened = useOpenedPerson(centreId, openedKey, onOpenedDone);
+  const person = opened.person ?? queue.pick?.person ?? null;
+  const settled =
+    !queue.first.isLoading && !queue.first.isError && !opened.loading;
   useFocusOnChange(
-    settled ? (pick?.person.person_key ?? "empty") : null,
+    settled ? (person?.person_key ?? "empty") : null,
+    autoFocus,
     heading,
     empty,
   );
 
-  if (first.isLoading) {
+  if (queue.first.isLoading || opened.loading) {
     return (
       <div
         className="import-person import-person--loading"
@@ -208,7 +377,7 @@ function GuidedReview({
       />
     );
   }
-  if (first.isError) {
+  if (queue.first.isError) {
     return (
       <p className="import-message" role="alert">
         The people to review could not be loaded. Check the connection, then
@@ -216,7 +385,7 @@ function GuidedReview({
       </p>
     );
   }
-  if (!pick) {
+  if (!person) {
     return (
       <p ref={empty} tabIndex={-1} className="import-message import-empty">
         {EMPTY_QUEUE_TEXT}
@@ -224,35 +393,58 @@ function GuidedReview({
     );
   }
 
-  const { person, wrapped } = pick;
-  const total = (first.data?.total ?? 0) + decided;
-  const passed = wrapped ? skipped.indexOf(person.person_key) : skipped.length;
+  const fromList = opened.person !== null;
+  const done = (result: ActionResult) => {
+    if (result.action_id && !result.skipped?.length) {
+      if (fromList) onOpenedDone();
+      else queue.decide(person.person_key);
+    }
+    onActed(result);
+  };
   return (
     <PersonCard
       key={person.person_key}
       centreId={centreId}
       person={person}
       headingRef={heading}
-      position={Math.min(decided + Math.max(passed, 0) + 1, total)}
-      total={total}
-      onSkip={() =>
-        setSkipped((keys) => [
-          ...keys.filter((key) => key !== person.person_key),
-          person.person_key,
-        ])
+      position={
+        fromList || !queue.pick ? undefined : queue.position(queue.pick)
       }
-      onActed={(result) => {
-        if (result.action_id && !result.skipped?.length) {
-          setDecided((count) => count + 1);
-          setSkipped((keys) => keys.filter((key) => key !== person.person_key));
-        }
-        onActed(result);
-      }}
+      total={fromList ? undefined : queue.total}
+      contractor={
+        view === "contractor" || person.tagged_count >= person.row_count
+      }
+      onSkip={() => (fromList ? onOpenedDone() : queue.skip(person.person_key))}
+      onActed={done}
     />
   );
 }
 
 function SecondaryControls({
+  centreId,
+  view,
+  onChecked,
+}: {
+  centreId: string;
+  view: MainView;
+  onChecked: (people: number) => void;
+}) {
+  const listed = view.mode === "table";
+  return (
+    <div className="import-secondary">
+      <button
+        type="button"
+        className="btn btn-ghost"
+        onClick={() => view.go(listed ? "guided" : "table")}
+      >
+        {listed ? "Guided view" : "List view"}
+      </button>
+      <CheckForMatches centreId={centreId} onChecked={onChecked} />
+    </div>
+  );
+}
+
+function CheckForMatches({
   centreId,
   onChecked,
 }: {
@@ -283,7 +475,7 @@ function SecondaryControls({
   }
 
   return (
-    <div className="import-secondary">
+    <>
       <button
         type="button"
         className="btn btn-ghost"
@@ -299,6 +491,6 @@ function SecondaryControls({
           description={problem}
         />
       )}
-    </div>
+    </>
   );
 }

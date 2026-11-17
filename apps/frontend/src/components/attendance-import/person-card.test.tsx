@@ -11,6 +11,7 @@ import type { PersonGroup } from "./import-copy";
 import { PersonCard } from "./person-card";
 
 const matchMutate = vi.fn();
+const tagMutate = vi.fn();
 let perms = new Set([
   "attendance_import.read",
   "attendance_import.match",
@@ -29,6 +30,8 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 vi.mock("@/lib/attendance-intake-api", () => ({
   useMatchPerson: () => ({ mutate: matchMutate, isPending: false }),
   useDeleteRecords: () => ({ mutate: vi.fn(), isPending: false }),
+  useBulkDelete: () => ({ mutate: vi.fn(), isPending: false }),
+  useTagRecords: () => ({ mutate: tagMutate, isPending: false }),
   useSevadarSearch: () => ({ data: [], isFetching: false, isError: false }),
   useImportRecords: () => ({
     data: checkIns,
@@ -43,6 +46,7 @@ vi.mock("@/lib/attendance-intake-api", () => ({
 afterEach(() => {
   cleanup();
   matchMutate.mockReset();
+  tagMutate.mockReset();
   perms = new Set([
     "attendance_import.read",
     "attendance_import.match",
@@ -331,5 +335,76 @@ describe("PersonCard", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("To review")).toBeInTheDocument();
+  });
+});
+
+describe("PersonCard in the likely-contractor view", () => {
+  function renderContractor() {
+    return render(
+      <PersonCard
+        centreId="c-1"
+        person={makePerson({ tagged_count: 47 })}
+        position={1}
+        total={3}
+        contractor
+        onSkip={vi.fn()}
+        onActed={vi.fn()}
+      />,
+    );
+  }
+
+  it("adds the two contractor actions", () => {
+    renderContractor();
+    expect(
+      screen.getByRole("button", { name: "Not a contractor: move to review" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Delete: contractor" }),
+    ).toBeInTheDocument();
+  });
+
+  it("clears the tag on the person's check-ins", async () => {
+    renderContractor();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Not a contractor: move to review" }),
+    );
+    const body = tagMutate.mock.calls[0][0];
+    expect(body.centre_id).toBe("c-1");
+    expect(body.likely_contractor).toBe(false);
+    expect(body.record_ids).toHaveLength(47);
+    expect(body.record_ids[0]).toBe("r0");
+  });
+
+  it("deletes with Contractor already chosen", async () => {
+    renderContractor();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete: contractor" }),
+    );
+    expect(screen.getByRole("radio", { name: "Contractor" })).toBeChecked();
+  });
+
+  it("hides each contractor action without its permission", () => {
+    perms = new Set(["attendance_import.read", "attendance_import.delete"]);
+    renderContractor();
+    expect(
+      screen.queryByRole("button", {
+        name: "Not a contractor: move to review",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Delete: contractor" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no contractor actions in the review view", () => {
+    renderCard();
+    expect(
+      screen.queryByRole("button", {
+        name: "Not a contractor: move to review",
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Delete: contractor" }),
+    ).toBeNull();
   });
 });

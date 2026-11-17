@@ -13,6 +13,7 @@ import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { normalizeApiError } from "@/lib/api-error";
 import {
   type ActionResult,
+  useBulkDelete,
   useDeleteRecords,
 } from "@/lib/attendance-intake-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -30,14 +31,23 @@ type RowRef = { record_id: string; row_version: number };
 type Props = {
   centreId: string;
   rows: RowRef[];
-  personName: string;
+  /** The person whose check-ins go; null for a selection in the people table. */
+  personName: string | null;
   onDone: (result: ActionResult) => void;
+  label?: string;
+  initialReason?: DeleteReasonCode;
+  /** A selection delete is a bulk action: it also needs the bulk permission. */
+  bulk?: boolean;
 };
 
-export function DeleteDialog({ centreId, rows, personName, onDone }: Props) {
+export function DeleteDialog(props: Props) {
+  const { centreId, bulk = false, label = "Not a sevadar: delete" } = props;
   const { canInCentre } = useCurrentUser();
   const [open, setOpen] = React.useState(false);
-  if (!canInCentre("attendance_import.delete", centreId)) return null;
+  const allowed =
+    canInCentre("attendance_import.delete", centreId) &&
+    (!bulk || canInCentre("attendance_import.bulk", centreId));
+  if (!allowed) return null;
   return (
     <>
       <button
@@ -45,18 +55,10 @@ export function DeleteDialog({ centreId, rows, personName, onDone }: Props) {
         className="btn btn-ghost"
         onClick={() => setOpen(true)}
       >
-        Not a sevadar: delete
+        {label}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        {open && (
-          <DeleteForm
-            centreId={centreId}
-            rows={rows}
-            personName={personName}
-            close={() => setOpen(false)}
-            onDone={onDone}
-          />
-        )}
+        {open && <DeleteForm {...props} close={() => setOpen(false)} />}
       </Dialog>
     </>
   );
@@ -111,10 +113,17 @@ function ReasonChoices({
 }
 
 function useDeleteSubmit(
-  { centreId, rows, onDone }: Pick<Props, "centreId" | "rows" | "onDone">,
+  {
+    centreId,
+    rows,
+    onDone,
+    bulk,
+  }: Pick<Props, "centreId" | "rows" | "onDone" | "bulk">,
   close: () => void,
 ) {
-  const remove = useDeleteRecords();
+  const single = useDeleteRecords();
+  const many = useBulkDelete();
+  const remove = bulk ? many : single;
   const [problem, setProblem] = React.useState<string | null>(null);
 
   function confirm(reason: DeleteReasonCode | null, other: string) {
@@ -153,9 +162,14 @@ function useDeleteSubmit(
 
 function DeleteForm(props: Props & { close: () => void }) {
   const { rows, personName, close } = props;
-  const [reason, setReason] = React.useState<DeleteReasonCode | null>(null);
+  const [reason, setReason] = React.useState<DeleteReasonCode | null>(
+    props.initialReason ?? null,
+  );
   const [other, setOther] = React.useState("");
   const { confirm, problem, setProblem, busy } = useDeleteSubmit(props, close);
+  const title = personName
+    ? `Delete ${personName}'s check-ins?`
+    : "Delete the selected check-ins?";
 
   return (
     <DialogContent
@@ -163,7 +177,7 @@ function DeleteForm(props: Props & { close: () => void }) {
       showCloseButton={!busy}
     >
       <DialogHeader>
-        <DialogTitle>Delete {personName}&apos;s check-ins?</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           {checkInsText(rows.length)} will be taken out of the queue and never
           count as attendance. You can undo this afterwards.

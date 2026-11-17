@@ -1,57 +1,90 @@
 "use client";
 
 import type { ImportSummary } from "@/lib/attendance-intake-api";
-import { checkInsText, peopleText } from "./import-copy";
+import { type SummaryPart, summaryParts } from "./import-copy";
+import type { TableFilters } from "./people-filters";
+
+/** The table filter a count opens: its check-ins, and whether likely contractors show. */
+export type CountFilter = Pick<TableFilters, "status" | "likely_contractor">;
 
 type Props = {
   summary: ImportSummary | undefined;
-  /** The likely-contractor view; without it the strip offers no "Show". */
+  onOpenTable: (filter: CountFilter) => void;
+  /** Operators get the likely-contractor guided view; without it "Show" opens the table. */
   onShowContractors?: () => void;
 };
 
-function Count({ label, value }: { label: string; value: number }) {
+const EVERYTHING: CountFilter = { status: null, likely_contractor: "all" };
+const CONTRACTORS: CountFilter = {
+  status: "review",
+  likely_contractor: "only",
+};
+
+function Count({
+  part,
+  filter,
+  onOpenTable,
+}: {
+  part: SummaryPart;
+  filter: CountFilter;
+  onOpenTable: Props["onOpenTable"];
+}) {
   return (
-    <div className="import-count">
-      <dt>{label}</dt>
-      <dd>{checkInsText(value)}</dd>
-    </div>
+    <button
+      type="button"
+      className="import-count"
+      onClick={() => onOpenTable(filter)}
+    >
+      <span className="import-count__label">{part.label}:</span>{" "}
+      <strong>{part.value}</strong>
+      {part.rest}
+    </button>
   );
 }
 
-export function CountsStrip({ summary, onShowContractors }: Props) {
+export function CountsStrip({
+  summary,
+  onOpenTable,
+  onShowContractors,
+}: Props) {
   if (!summary) return null;
+  const parts = summaryParts(summary);
+  const line = (part: SummaryPart, filter: CountFilter) => (
+    <Count part={part} filter={filter} onOpenTable={onOpenTable} />
+  );
   return (
     <section className="import-counts" aria-label="Check-ins in this centre">
-      <dl>
-        <div className="import-count import-count--review">
-          <dt>To review</dt>
-          <dd>
-            <strong>{peopleText(summary.review_people)}</strong>
-            <span>{checkInsText(summary.review_rows)}</span>
-          </dd>
-        </div>
-        <Count label="Matched" value={summary.matched_rows} />
-        <Count label="Already in SIMS" value={summary.already_recorded_rows} />
-        <Count label="Deleted" value={summary.deleted_rows} />
-        <Count label="Can't be read" value={summary.invalid_rows} />
-      </dl>
-      <p className="import-counts__hidden">
-        <span>
-          Likely contractor: {peopleText(summary.contractor_people)} (hidden)
-        </span>
-        {onShowContractors && (
-          <>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              className="import-link-button"
-              onClick={onShowContractors}
-            >
-              Show
-            </button>
-          </>
-        )}
-      </p>
+      <ul>
+        <li>{line(parts.checkIns, EVERYTHING)}</li>
+        <li>{line(parts.people, EVERYTHING)}</li>
+        <li>
+          {line(parts.matched, { status: "matched", likely_contractor: "all" })}
+        </li>
+        <li className="import-counts__review">
+          {line(parts.review, { status: "review", likely_contractor: "hide" })}
+        </li>
+        <li>
+          {line(parts.already, { status: "already", likely_contractor: "all" })}
+        </li>
+        <li>
+          {line(parts.contractor, CONTRACTORS)}
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="import-link-button"
+            onClick={() =>
+              onShowContractors ? onShowContractors() : onOpenTable(CONTRACTORS)
+            }
+          >
+            Show
+          </button>
+        </li>
+        <li>
+          {line(parts.deleted, { status: "deleted", likely_contractor: "all" })}
+          <span aria-hidden="true">·</span>
+          {line(parts.invalid, { status: "invalid", likely_contractor: "all" })}
+        </li>
+      </ul>
     </section>
   );
 }

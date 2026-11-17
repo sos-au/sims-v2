@@ -3,6 +3,10 @@ import { setDisplayTimeZone } from "@/lib/utils";
 import {
   actionResultText,
   alreadyInSimsText,
+  assignWarningText,
+  fileOptionText,
+  personLineText,
+  personStatusText,
   deleteReasonLabel,
   matchButtonText,
   reasonText,
@@ -196,5 +200,78 @@ describe("import copy", () => {
     expect(matchButtonText(1, "Rajesh Kumar")).toBe(
       "Match this check-in to Rajesh Kumar",
     );
+  });
+});
+
+describe("people table copy", () => {
+  const raj = {
+    first_name: "Raj",
+    last_name: "Kumar",
+    mobile: "0412 345 679",
+    row_count: 47,
+    first_event_time: "2022-03-04T22:04:00",
+    last_event_time: "2024-06-18T01:00:00",
+    review_count: 5,
+    contractor_count: 3,
+    matched: [
+      { target_id: "s-1", display_name: "Rajesh Kumar", count: 40 },
+      { target_id: "s-2", display_name: "Raj Kumari", count: 1 },
+    ],
+    already_count: 2,
+    deleted_count: 4,
+    invalid_count: 1,
+  };
+
+  it("writes line 1 with the typed name, mobile and range", () => {
+    expect(personLineText(raj)).toBe(
+      "Raj Kumar · 0412 345 679 · 47 check-ins, 05 Mar 2022 to 18 Jun 2024",
+    );
+    expect(
+      personLineText({
+        ...raj,
+        last_name: null,
+        mobile: "",
+        row_count: 1,
+        last_event_time: raj.first_event_time,
+      }),
+    ).toBe("Raj · Not supplied · 1 check-in, 05 Mar 2022");
+  });
+
+  it("writes line 2 in the owner's order, without zero parts", () => {
+    expect(personStatusText(raj)).toBe(
+      "40 matched to Rajesh Kumar · 1 matched to Raj Kumari · 5 to review · 3 likely contractor · 2 already in SIMS · 4 deleted · 1 can't be read",
+    );
+    expect(
+      personStatusText({
+        ...raj,
+        matched: [],
+        review_count: 0,
+        contractor_count: 0,
+        already_count: 1200,
+        deleted_count: 0,
+        invalid_count: 0,
+      }),
+    ).toBe("1,200 already in SIMS");
+  });
+
+  it("warns at assign in plain words", () => {
+    expect(assignWarningText(2)).toBe(
+      "For 2 of the selected people, SIMS suggested someone else.",
+    );
+  });
+
+  it("names a source file by its name and upload date", () => {
+    expect(
+      fileOptionText({
+        source_revision: "legacy-march.csv 2026-11-16 00:20:13Z abcd1234",
+        submitted_at: "2026-11-16T00:20:13",
+      }),
+    ).toBe("legacy-march.csv (16 Nov 2026)");
+    expect(
+      fileOptionText({
+        source_revision: "typed revision",
+        submitted_at: "2026-11-16T00:20:13",
+      }),
+    ).toBe("typed revision (16 Nov 2026)");
   });
 });

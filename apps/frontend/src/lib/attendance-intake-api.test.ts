@@ -196,6 +196,45 @@ describe("import queries", () => {
     );
   });
 
+  it("one person is read by person key", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { items: [{ person_key: "pk-1" }], total: 1, truncated: false },
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => hooks.useImportPerson(CENTRE, "pk-1"), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({ person_key: "pk-1" });
+    expect(api.get).toHaveBeenCalledWith("/api/v1/attendance-intake/people", {
+      params: { centre_id: CENTRE, person_key: "pk-1" },
+    });
+  });
+
+  it("one person who left the queue reads as null", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { items: [], total: 0, truncated: false },
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => hooks.useImportPerson(CENTRE, "pk-1"), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
+  });
+
+  it("lists the centre's upload files", async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => hooks.useImportBatches(CENTRE), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.get).toHaveBeenCalledWith("/api/v1/attendance-intake/batches", {
+      params: { centre_id: CENTRE },
+    });
+  });
+
   it("sevadar search waits for two characters", async () => {
     const { wrapper } = setup();
     renderHook(() => hooks.useSevadarSearch(CENTRE, "a"), { wrapper });

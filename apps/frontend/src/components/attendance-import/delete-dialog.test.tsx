@@ -15,6 +15,7 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 
 vi.mock("@/lib/attendance-intake-api", () => ({
   useDeleteRecords: () => ({ mutate: deleteMutate, isPending: false }),
+  useBulkDelete: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 afterEach(() => {

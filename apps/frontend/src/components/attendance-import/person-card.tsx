@@ -4,7 +4,11 @@ import * as React from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { normalizeApiError } from "@/lib/api-error";
-import { type ActionResult, useMatchPerson } from "@/lib/attendance-intake-api";
+import {
+  type ActionResult,
+  useMatchPerson,
+  useTagRecords,
+} from "@/lib/attendance-intake-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { DeleteDialog } from "./delete-dialog";
 import { FindSevadar } from "./find-sevadar";
@@ -30,8 +34,11 @@ const SHOWN_SUGGESTIONS = 3;
 type Props = {
   centreId: string;
   person: PersonGroup;
-  position: number;
-  total: number;
+  /** Place in the queue; absent for a person opened from the list view. */
+  position?: number;
+  total?: number;
+  /** The likely-contractor view adds its two actions (spec 10.9). */
+  contractor?: boolean;
   onSkip: () => void;
   onActed: (result: ActionResult) => void;
   /** Receives the "Who is this?" heading, so the page can move focus to it. */
@@ -337,10 +344,80 @@ function useMatchSubmit(
   return { submit, problem, pending: match.isPending };
 }
 
+/** "Not a contractor: move to review" (clears the tag) and "Delete: contractor". */
+function ContractorActions({
+  centreId,
+  person,
+  canMatch,
+  onActed,
+}: {
+  centreId: string;
+  person: PersonGroup;
+  canMatch: boolean;
+  onActed: (result: ActionResult) => void;
+}) {
+  const tag = useTagRecords();
+  const [problem, setProblem] = React.useState<string | null>(null);
+
+  function moveToReview() {
+    setProblem(null);
+    tag.mutate(
+      {
+        centre_id: centreId,
+        likely_contractor: false,
+        record_ids: person.rows.map((row) => row.record_id),
+      },
+      {
+        onSuccess: (result) => onActed(result),
+        onError: (caught) =>
+          setProblem(
+            normalizeApiError(caught, {
+              title: "The check-ins were not moved to review",
+              description:
+                "The server did not answer. Check the connection, then try again.",
+            }).description,
+          ),
+      },
+    );
+  }
+
+  return (
+    <>
+      {canMatch && (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={tag.isPending}
+          onClick={moveToReview}
+        >
+          Not a contractor: move to review
+        </button>
+      )}
+      <DeleteDialog
+        centreId={centreId}
+        rows={person.rows}
+        personName={typedName(person)}
+        label="Delete: contractor"
+        initialReason="CONTRACTOR"
+        onDone={onActed}
+      />
+      {problem && (
+        <InlineFeedback
+          className="import-person__problem"
+          variant="error"
+          title="The check-ins were not moved to review"
+          description={problem}
+        />
+      )}
+    </>
+  );
+}
+
 function OtherActions({
   centreId,
   person,
   canMatch,
+  contractor,
   onSkip,
   onActed,
   onFound,
@@ -348,6 +425,7 @@ function OtherActions({
   centreId: string;
   person: PersonGroup;
   canMatch: boolean;
+  contractor: boolean;
   onSkip: () => void;
   onActed: (result: ActionResult) => void;
   onFound: (sevadar: Candidate) => void;
@@ -375,6 +453,14 @@ function OtherActions({
           personName={typedName(person)}
           onDone={onActed}
         />
+        {contractor && (
+          <ContractorActions
+            centreId={centreId}
+            person={person}
+            canMatch={canMatch}
+            onActed={onActed}
+          />
+        )}
       </div>
       {finding && (
         <FindSevadar
@@ -395,6 +481,7 @@ export function PersonCard({
   person,
   position,
   total,
+  contractor = false,
   onSkip,
   onActed,
   headingRef,
@@ -454,6 +541,7 @@ export function PersonCard({
             centreId={centreId}
             person={person}
             canMatch={canMatch}
+            contractor={contractor}
             onSkip={onSkip}
             onActed={onActed}
             onFound={pickFound}
@@ -472,17 +560,19 @@ function CardHead({
 }: {
   id: string;
   headingRef?: React.Ref<HTMLHeadingElement>;
-  position: number;
-  total: number;
+  position?: number;
+  total?: number;
 }) {
   return (
     <header className="import-person__head">
       <h2 id={id} ref={headingRef} tabIndex={-1}>
         Who is this?
       </h2>
-      <p className="import-person__counter">
-        {personCounterText(position, total)}
-      </p>
+      {position !== undefined && total !== undefined && (
+        <p className="import-person__counter">
+          {personCounterText(position, total)}
+        </p>
+      )}
     </header>
   );
 }

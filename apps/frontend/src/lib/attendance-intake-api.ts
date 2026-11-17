@@ -29,6 +29,7 @@ export type ImportAction = Schema<"AttendanceImportActionRead">;
 export type SevadarCandidate = Schema<"CandidateRead">;
 export type ActionResult = Schema<"ActionResult">;
 export type AcceptClearItem = Schema<"AcceptClearItem">;
+export type ImportBatch = Schema<"AttendanceImportBatchRead">;
 
 export type ImportPeopleView = "review" | "contractor";
 
@@ -64,6 +65,7 @@ function refreshImport(qc: QueryClient, centreId: string) {
     qc.invalidateQueries({ queryKey: keys.peopleTableAll(centreId) }),
     qc.invalidateQueries({ queryKey: keys.recordsAll(centreId) }),
     qc.invalidateQueries({ queryKey: keys.actions(centreId) }),
+    qc.invalidateQueries({ queryKey: keys.batches(centreId) }),
   ]);
 }
 
@@ -98,6 +100,41 @@ export function useImportPeople(
           limit: IMPORT_PEOPLE_PAGE_SIZE,
           offset,
         },
+      });
+      return data;
+    },
+  });
+}
+
+/** One person's guided card, whichever view they belong to; null once they left the queue. */
+export function useImportPerson(
+  centreId: string | null,
+  personKey: string | null,
+) {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.person(
+      centreId ?? "",
+      personKey ?? "",
+    ),
+    enabled: !!centreId && !!personKey,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<PeoplePage>(`${BASE}/people`, {
+        params: { centre_id: centreId, person_key: personKey },
+      });
+      return data.items[0] ?? null;
+    },
+  });
+}
+
+export function useImportBatches(centreId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.batches(centreId ?? ""),
+    enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<ImportBatch[]>(`${BASE}/batches`, {
+        params: { centre_id: centreId },
       });
       return data;
     },
