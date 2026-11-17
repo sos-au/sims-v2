@@ -129,10 +129,10 @@ describe("import copy", () => {
 
   it("names the step that frees a check-in whose attendance was corrected", () => {
     expect(skipReasonText("attendance_corrected")).toBe(
-      "This check-in was not changed because its attendance was corrected on the sevadar's record. To undo it, first void the corrected attendance on that record, then try again.",
+      "1 check-in was not changed because its attendance was corrected on the sevadar's record. First void the corrected attendance on that record, then try again.",
     );
     expect(skipReasonText("attendance_corrected", 3)).toBe(
-      "3 check-ins were not changed because their attendance was corrected on the sevadar's record. To undo them, first void the corrected attendance on that record, then try again.",
+      "3 check-ins were not changed because their attendance was corrected on the sevadar's record. First void the corrected attendance on that record, then try again.",
     );
   });
 

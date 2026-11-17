@@ -509,9 +509,9 @@ const SKIP_WORDS: Record<SkipReason, SkipWords> = {
       `${n} check-ins were not changed because they were already matched, deleted or undone. The screen now shows the latest version.`,
   },
   attendance_corrected: {
-    one: "This check-in was not changed because its attendance was corrected on the sevadar's record. To undo it, first void the corrected attendance on that record, then try again.",
+    one: "1 check-in was not changed because its attendance was corrected on the sevadar's record. First void the corrected attendance on that record, then try again.",
     many: (n) =>
-      `${n} check-ins were not changed because their attendance was corrected on the sevadar's record. To undo them, first void the corrected attendance on that record, then try again.`,
+      `${n} check-ins were not changed because their attendance was corrected on the sevadar's record. First void the corrected attendance on that record, then try again.`,
   },
   not_in_person: {
     one: "This check-in was not changed because it no longer belongs to this person. The screen now shows the latest version.",
