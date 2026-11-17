@@ -33,6 +33,42 @@
             "title": "Display Name",
             "type": "string"
           },
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
           "person_key": {
             "maxLength": 64,
             "minLength": 1,
@@ -10856,6 +10892,16 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "top_candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopCandidateRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -18743,6 +18789,24 @@
         "title": "TitleEnum",
         "type": "string"
       },
+      "TopCandidateRead": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "display_name"
+        ],
+        "title": "TopCandidateRead",
+        "type": "object"
+      },
       "TourCanonicalisationVersion": {
         "enum": [
           "RFC8785-1"
@@ -21934,6 +21998,23 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person Key"
             }
           }
         ],

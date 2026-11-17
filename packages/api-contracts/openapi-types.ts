@@ -4155,6 +4155,12 @@ export interface components {
         AcceptClearItem: {
             /** Display Name */
             display_name: string;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
             /** Person Key */
             person_key: string;
             /** Rows */
@@ -7535,6 +7541,7 @@ export interface components {
             row_count: number;
             /** Rows */
             rows: components["schemas"]["RowRefRead"][];
+            top_candidate?: components["schemas"]["TopCandidateRead"] | null;
         };
         /** PhoneTreeAssignmentList */
         PhoneTreeAssignmentList: {
@@ -9675,6 +9682,13 @@ export interface components {
          * @enum {string}
          */
         TitleEnum: "MR" | "MRS" | "MS" | "OTHER";
+        /** TopCandidateRead */
+        TopCandidateRead: {
+            /** Display Name */
+            display_name: string;
+            /** Target Id */
+            target_id: string;
+        };
         /**
          * TourCanonicalisationVersion
          * @enum {string}
@@ -10841,6 +10855,7 @@ export interface operations {
                 view?: "review" | "contractor";
                 limit?: number;
                 offset?: number;
+                person_key?: string | null;
             };
             header?: never;
             path?: never;

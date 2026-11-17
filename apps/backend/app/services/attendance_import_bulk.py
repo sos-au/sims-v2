@@ -67,11 +67,15 @@ def preview_accept_clear(db: Session, *, centre_id: str) -> list[AcceptClearItem
         read = reads.get(top.target_id)
         if read is None:
             continue
+        typed = details[stat.person_key].typed
         items.append(
             AcceptClearItem(
                 person_key=stat.person_key,
                 target_id=top.target_id,
                 display_name=read.display_name,
+                first_name=typed.get("first_name"),
+                last_name=typed.get("last_name"),
+                mobile=typed.get("mobile"),
                 signals=list(top.signals),
                 rows=details[stat.person_key].rows,
             )

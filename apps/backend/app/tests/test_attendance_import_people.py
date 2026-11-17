@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.models.attendance_reconciliation import (
+    AcceptClearItem,
     ActionResult,
     AttendanceImportAction,
     IntakeRecordState,
@@ -21,6 +22,7 @@ from app.models.sevadar import SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import attendance_import_matcher as matcher
+from app.services import attendance_import_people as people_service
 from app.services.attendance_import_actions import (
     RowRef,
     delete_records,
@@ -1080,3 +1082,128 @@ def test_people_table_batch_and_visitor_filters_choose_check_ins(session: Sessio
     assert visitor_item.row_count == 3 and len(visitor_item.rows) == 3
     assert visitor_item.last_event_time == _day(3)
     assert (both.items, both.total) == ([], 0)
+
+
+# --- reads for the list view and bulk review (Task 10) ----------------------------------------
+
+
+def test_people_person_key_returns_that_person_in_any_view(session: Session) -> None:
+    centre, actor = _world(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("1"),
+            _row("2", first="Tom", last="Courier", mobile="0499 000 009"),
+            _row("3", first="Tom", last="Courier", mobile="0499 000 009", at=_day(1)),
+        ],
+    )
+    by_ref = {record.source_row_reference: record for record in records}
+    set_tag(
+        session,
+        centre_id=centre.id,
+        record_ids=[by_ref["2"].id, by_ref["3"].id],
+        likely_contractor=True,
+        actor_id=actor,
+    )
+    session.commit()
+    tom = by_ref["2"].person_key or by_ref["2"].id
+
+    found = list_people(session, centre_id=centre.id, view="review", person_key=tom)
+    missing = list_people(session, centre_id=centre.id, view="review", person_key="no-such-key")
+
+    assert (found.total, [g.first_name for g in found.items]) == (1, ["Tom"])
+    assert found.items[0].tagged_count == 2 and len(found.items[0].rows) == 2
+    assert (missing.total, missing.items) == (0, [])
+
+
+@pytest.mark.authorisation_unit
+def test_people_route_filters_by_person_key(authz_client, session: Session) -> None:
+    centre, actor = _world(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [_row("1"), _row("2", first="Ravi", last="Bedi", mobile="0400 000 009")],
+    )
+    ravi = next(record for record in records if record.raw_first_name == "Ravi")
+    reader = _route_user(session, "people-key-reader", {"attendance_import.read"}, centre.id)
+    authz_client.set_user(reader)
+
+    response = authz_client.get(
+        f"{API}/attendance-intake/people",
+        params={"centre_id": centre.id, "person_key": ravi.person_key or ravi.id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert [item["first_name"] for item in response.json()["items"]] == ["Ravi"]
+
+
+def test_accept_clear_preview_carries_typed_values(session: Session, threshold: None) -> None:
+    centre, actor = _world(session)
+    _sevadar(session, centre.id)
+    _upload(session, centre.id, actor, [_row("1", first="Asha", last="Singh")])
+
+    [item] = preview_accept_clear(session, centre_id=centre.id)
+
+    assert (item.first_name, item.last_name, item.mobile) == ("Asha", "Singh", "0400 000 001")
+
+
+def test_accept_clear_apply_body_without_typed_values_is_valid() -> None:
+    item = AcceptClearItem.model_validate(
+        {
+            "person_key": "k",
+            "target_id": "t",
+            "display_name": "Asha Singh",
+            "rows": [{"record_id": "r", "row_version": 1}],
+        }
+    )
+
+    assert (item.first_name, item.last_name, item.mobile) == (None, None, None)
+
+
+def test_people_table_top_candidate_for_page_people_only(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    centre, actor, sevadar, _ = _six_check_ins(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("n1", first="Ravi", last="Bedi", mobile="0411 111 111"),
+            _row("m1", first="Meera", last="Kaur", mobile="0422 222 222"),
+        ],
+    )
+    other = _sevadar(session, centre.id, "Meera", "Kaur", mobile="0422 222 222")
+    meera = next(record for record in records if record.raw_first_name == "Meera")
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=other.id,
+        rows=[RowRef(meera.id, _fresh(session, meera).row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    session.commit()
+    seen: list[list[str] | None] = []
+    original = people_service._attach_candidates
+
+    def spy(db: Session, centre_id: str, stats: dict, keys: list[str] | None) -> None:
+        seen.append(None if keys is None else sorted(keys))
+        original(db, centre_id, stats, keys)
+
+    monkeypatch.setattr(people_service, "_attach_candidates", spy)
+
+    page = _table(session, centre.id, likely_contractor="all", limit=2)
+    tops = {item.first_name: item.top_candidate for item in page.items}
+
+    assert [item.first_name for item in page.items] == ["Asha", "Ravi"]
+    asha_top = tops["Asha"]
+    assert asha_top is not None
+    assert (asha_top.target_id, asha_top.display_name) == (sevadar.id, "Asha Singh")
+    assert tops["Ravi"] is None
+    assert seen == [sorted(item.person_key for item in page.items)]
+    [meera_item] = _table(session, centre.id, likely_contractor="all", offset=2).items
+    assert meera_item.first_name == "Meera" and meera_item.top_candidate is None

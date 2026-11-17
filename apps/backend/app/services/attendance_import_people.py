@@ -39,6 +39,7 @@ from app.models.attendance_reconciliation import (
     PersonSummaryRead,
     RowRefRead,
     SkippedRow,
+    TopCandidateRead,
 )
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -394,8 +395,18 @@ def person_page(db: Session, centre_id: str, page: Sequence[PersonStat]) -> list
 
 
 def list_people(
-    db: Session, *, centre_id: str, view: View, limit: int = 20, offset: int = 0
+    db: Session,
+    *,
+    centre_id: str,
+    view: View,
+    limit: int = 20,
+    offset: int = 0,
+    person_key: str | None = None,
 ) -> PeoplePage:
+    if person_key is not None:
+        # One person opened from the list view, whichever view they belong to.
+        found = list(load_stats(db, centre_id=centre_id, keys=[person_key]).people.values())
+        return PeoplePage(items=person_page(db, centre_id, found), total=len(found))
     loaded = load_stats(db, centre_id=centre_id)
     ordered = ordered_people(loaded.people, review=view == "review")
     page = ordered[offset : offset + limit]
@@ -664,7 +675,24 @@ def _top_matches(tally: _Tally) -> list[tuple[str, int]]:
     return ranked[:MAX_MATCHED]
 
 
-def _summary_read(key: str, tally: _Tally, names: dict[str, CandidateRead]) -> PersonSummaryRead:
+def _top_targets(db: Session, centre_id: str, keys: Sequence[str]) -> dict[str, str]:
+    """The best suggestion of each listed person with check-ins in the queue."""
+    if not keys:
+        return {}
+    stats = load_stats(db, centre_id=centre_id, keys=keys).people
+    return {key: stat.candidates[0].target_id for key, stat in stats.items() if stat.candidates}
+
+
+def _top_read(target_id: str | None, names: dict[str, CandidateRead]) -> TopCandidateRead | None:
+    read = names.get(target_id or "")
+    if read is None:
+        return None
+    return TopCandidateRead(target_id=read.target_id, display_name=read.display_name)
+
+
+def _summary_read(
+    key: str, tally: _Tally, names: dict[str, CandidateRead], top: str | None
+) -> PersonSummaryRead:
     detail = tally.detail
     return PersonSummaryRead(
         person_key=key,
@@ -687,6 +715,7 @@ def _summary_read(key: str, tally: _Tally, names: dict[str, CandidateRead]) -> P
         deleted_count=tally.deleted,
         invalid_count=tally.invalid,
         rows=detail.rows,
+        top_candidate=_top_read(top, names),
     )
 
 
@@ -701,10 +730,11 @@ def people_table(
     truncated = len(ordered) > PERSON_CAP
     ordered = ordered[:PERSON_CAP]
     page = ordered[offset : offset + limit]
+    tops = _top_targets(db, centre_id, [key for key, _ in page])
     targets = {target for _, tally in page for target, _ in _top_matches(tally)}
-    names = sevadar_reads(db, targets)
+    names = sevadar_reads(db, targets | set(tops.values()))
     return PeopleTablePage(
-        items=[_summary_read(key, tally, names) for key, tally in page],
+        items=[_summary_read(key, tally, names, tops.get(key)) for key, tally in page],
         total=len(ordered),
         truncated=truncated,
     )

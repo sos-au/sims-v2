@@ -545,6 +545,11 @@ class MatchedToRead(SQLModel):
     count: int
 
 
+class TopCandidateRead(SQLModel):
+    target_id: str
+    display_name: str
+
+
 class PersonSummaryRead(SQLModel):
     person_key: str
     first_name: str | None
@@ -562,6 +567,7 @@ class PersonSummaryRead(SQLModel):
     deleted_count: int
     invalid_count: int
     rows: list[RowRefRead]
+    top_candidate: TopCandidateRead | None = None
 
 
 class PeopleTablePage(SQLModel):
@@ -592,6 +598,9 @@ class AcceptClearItem(SQLModel):
     person_key: str = Field(min_length=1, max_length=64)
     target_id: str = Field(min_length=1, max_length=36)
     display_name: str = Field(max_length=500)
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=255)
+    mobile: str | None = Field(default=None, max_length=64)
     signals: list[str] = PydanticField(default_factory=list, max_length=50)
     rows: list[RowRefRead] = Field(max_length=MAX_PERSON_ROWS)
 

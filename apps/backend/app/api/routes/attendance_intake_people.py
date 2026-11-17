@@ -65,9 +65,12 @@ def get_people(
     view: people.View = "review",
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
+    person_key: str | None = Query(default=None, max_length=64),
 ) -> PeoplePage:
     assert_centre_permission(access, "attendance_import.read", centre_id)
-    return people.list_people(db, centre_id=centre_id, view=view, limit=limit, offset=offset)
+    return people.list_people(
+        db, centre_id=centre_id, view=view, limit=limit, offset=offset, person_key=person_key
+    )
 
 
 @router.get(
