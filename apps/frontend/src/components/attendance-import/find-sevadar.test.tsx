@@ -78,6 +78,40 @@ describe("FindSevadar", () => {
     expect(onChoose).toHaveBeenCalledWith(chosen);
   });
 
+  it("links each result to the profile without choosing it", async () => {
+    results = [sevadar("s-3", "Ravi Kumar", "Blocked")];
+    const onChoose = vi.fn();
+    render(
+      <FindSevadar
+        centreId="c-1"
+        profiles
+        onChoose={onChoose}
+        onClose={vi.fn()}
+      />,
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Ravi",
+    );
+    const link = screen.getByRole("link", {
+      name: "View Ravi Kumar's profile (opens in a new tab)",
+    });
+    expect(link).toHaveAttribute("href", "/sevadars/s-3");
+    expect(link).toHaveAttribute("target", "_blank");
+    await userEvent.click(link);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("adds no profile link unless asked", async () => {
+    results = [sevadar("s-3", "Ravi Kumar", "Blocked")];
+    render(<FindSevadar centreId="c-1" onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Ravi",
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("says when nobody matches the search", async () => {
     render(<FindSevadar centreId="c-1" onChoose={vi.fn()} onClose={vi.fn()} />);
     await userEvent.type(

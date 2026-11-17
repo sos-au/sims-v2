@@ -7,10 +7,13 @@ import {
   useSevadarSearch,
 } from "@/lib/attendance-intake-api";
 import { NO_CONTACT } from "./import-copy";
+import { ProfileLink } from "./profile-link";
 import { SevadarStatus } from "./sevadar-status";
 
 type Props = {
   centreId: string;
+  /** A "View profile" link beside each result. */
+  profiles?: boolean;
   onChoose: (sevadar: SevadarCandidate) => void;
   onClose: () => void;
 };
@@ -45,7 +48,12 @@ function SearchMessage({
   return null;
 }
 
-export function FindSevadar({ centreId, onChoose, onClose }: Props) {
+export function FindSevadar({
+  centreId,
+  profiles = false,
+  onChoose,
+  onClose,
+}: Props) {
   const inputId = React.useId();
   const [query, setQuery] = React.useState("");
   const term = React.useDeferredValue(query.trim());
@@ -96,6 +104,12 @@ export function FindSevadar({ centreId, onChoose, onClose }: Props) {
                     .join(" · ") || NO_CONTACT}
                 </span>
               </button>
+              {profiles && (
+                <ProfileLink
+                  id={sevadar.target_id}
+                  name={sevadar.display_name}
+                />
+              )}
             </li>
           ))}
         </ul>

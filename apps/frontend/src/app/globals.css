@@ -2659,6 +2659,22 @@ label.import-choice[data-chosen="true"]:hover {
   gap: 4px;
   min-width: 0;
 }
+/* The profile link sits beside the name and drops below the text when the row is narrow. */
+.import-choice__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-width: 0;
+}
+.import-choice__main > .import-choice__body {
+  flex: 1 1 16rem;
+}
+.import-choice__main > .import-link-button,
+.import-find__results li > .import-link-button {
+  white-space: nowrap;
+}
 .import-choice__name {
   display: flex;
   flex-wrap: wrap;
@@ -2787,6 +2803,15 @@ label.import-choice[data-chosen="true"]:hover {
   padding: 0;
   overflow-y: auto;
   list-style: none;
+}
+.import-find__results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.import-find__results li > button {
+  flex: 1 1 14rem;
 }
 .import-find__results button {
   display: grid;

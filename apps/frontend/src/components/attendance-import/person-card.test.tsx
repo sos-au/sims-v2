@@ -18,6 +18,7 @@ let perms = new Set([
   "attendance_import.delete",
 ]);
 let checkIns: Array<Record<string, unknown>> = [];
+let searchResults: Array<Record<string, unknown>> = [];
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
@@ -32,7 +33,12 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useDeleteRecords: () => ({ mutate: vi.fn(), isPending: false }),
   useBulkDelete: () => ({ mutate: vi.fn(), isPending: false }),
   useTagRecords: () => ({ mutate: tagMutate, isPending: false }),
-  useSevadarSearch: () => ({ data: [], isFetching: false, isError: false }),
+  SEVADAR_SEARCH_MIN_CHARS: 2,
+  useSevadarSearch: () => ({
+    data: searchResults,
+    isFetching: false,
+    isError: false,
+  }),
   useImportRecords: () => ({
     data: checkIns,
     isLoading: false,
@@ -53,6 +59,7 @@ afterEach(() => {
     "attendance_import.delete",
   ]);
   checkIns = [];
+  searchResults = [];
 });
 
 function candidate(
@@ -335,6 +342,108 @@ describe("PersonCard", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("To review")).toBeInTheDocument();
+  });
+});
+
+describe("PersonCard profile links", () => {
+  const PROFILE = /^View .+'s profile \(opens in a new tab\)$/;
+
+  it("links each suggestion to the sevadar's profile in a new tab", () => {
+    perms.add("sevadar.read");
+    renderCard();
+    const links = screen.getAllByRole("link", { name: PROFILE });
+    expect(links).toHaveLength(3);
+    const link = screen.getByRole("link", {
+      name: "View Rajesh Kumar's profile (opens in a new tab)",
+    });
+    expect(link).toHaveTextContent("View profile");
+    expect(link).toHaveAttribute("href", "/sevadars/s-1");
+    expect(link).toHaveAttribute("target", "_blank");
+    // The radio keeps the suggestion's own name; the link is not part of it.
+    expect(
+      screen.getByRole("radio", {
+        name: (name) =>
+          name.includes("Rajesh Kumar") && !name.includes("profile"),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the chosen suggestion when a profile link is clicked", () => {
+    perms.add("sevadar.read");
+    renderCard(makePerson({ clear: true }));
+    const [first, second] = screen.getAllByRole("radio");
+    expect(first).toBeChecked();
+    // A real click: user-event clicks a label's radio for any click inside
+    // the label, which browsers do not do for a link.
+    fireEvent.click(
+      screen.getByRole("link", {
+        name: "View Asha Kumar's profile (opens in a new tab)",
+      }),
+    );
+    expect(first).toBeChecked();
+    expect(second).not.toBeChecked();
+    expect(
+      screen.getByRole("button", {
+        name: "Match all 47 check-ins to Rajesh Kumar",
+      }),
+    ).toBeEnabled();
+  });
+
+  it("links the results of Find someone else", async () => {
+    perms.add("sevadar.read");
+    searchResults = [
+      {
+        target_id: "s-9",
+        display_name: "Rohan Mehta",
+        status: "On Break",
+        mobile: null,
+        email: null,
+        signals: [],
+      },
+    ];
+    renderCard();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find someone else" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rohan",
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "View Rohan Mehta's profile (opens in a new tab)",
+      }),
+    ).toHaveAttribute("href", "/sevadars/s-9");
+  });
+
+  it("shows the links in the read-only view too", () => {
+    perms = new Set(["attendance_import.read", "sevadar.read"]);
+    renderCard();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getAllByRole("link", { name: PROFILE })).toHaveLength(3);
+  });
+
+  it("shows no profile link without the sevadar read permission", async () => {
+    searchResults = [
+      {
+        target_id: "s-9",
+        display_name: "Rohan Mehta",
+        status: "On Break",
+        mobile: null,
+        email: null,
+        signals: [],
+      },
+    ];
+    renderCard();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find someone else" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rohan",
+    );
+    expect(screen.getByRole("button", { name: /Rohan Mehta/ })).toBeVisible();
+    expect(screen.queryByRole("link", { name: PROFILE })).toBeNull();
   });
 });
 

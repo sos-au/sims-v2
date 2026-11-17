@@ -27,6 +27,7 @@ import {
   taggedText,
 } from "./import-copy";
 import { PersonCheckIns } from "./person-check-ins";
+import { ProfileLink } from "./profile-link";
 import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
@@ -152,11 +153,11 @@ function CheckInSummary({
   );
 }
 
-function ChoiceText({ choice }: { choice: Candidate }) {
+function ChoiceText({ id, choice }: { id?: string; choice: Candidate }) {
   const reasons = reasonsText(choice.signals);
   const contact = [choice.mobile, choice.email].filter(Boolean).join(" · ");
   return (
-    <span className="import-choice__body">
+    <span id={id} className="import-choice__body">
       <span className="import-choice__name">
         <strong>{choice.display_name}</strong>
         <SevadarStatus status={choice.status} />
@@ -169,11 +170,57 @@ function ChoiceText({ choice }: { choice: Candidate }) {
   );
 }
 
+/** One suggestion; the radio is named by the text alone, not by the profile link. */
+function Choice({
+  name,
+  choice,
+  index,
+  chosen,
+  interactive,
+  profiles,
+  onChoose,
+}: {
+  name: string;
+  choice: Candidate;
+  index: number;
+  chosen: boolean;
+  interactive: boolean;
+  profiles: boolean;
+  onChoose: (id: string) => void;
+}) {
+  const textId = React.useId();
+  const main = (
+    <span className="import-choice__main">
+      <ChoiceText id={textId} choice={choice} />
+      {profiles && (
+        <ProfileLink id={choice.target_id} name={choice.display_name} />
+      )}
+    </span>
+  );
+  if (!interactive) return <div className="import-choice">{main}</div>;
+  return (
+    <label className="import-choice" data-chosen={chosen}>
+      <input
+        type="radio"
+        name={name}
+        value={choice.target_id}
+        checked={chosen}
+        aria-labelledby={textId}
+        aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
+        onChange={() => onChoose(choice.target_id)}
+      />
+      {index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}
+      {main}
+    </label>
+  );
+}
+
 function Suggestions({
   name,
   choices,
   chosenId,
   interactive,
+  profiles,
   hidden,
   onChoose,
   onShowMore,
@@ -182,6 +229,7 @@ function Suggestions({
   choices: Candidate[];
   chosenId: string | null;
   interactive: boolean;
+  profiles: boolean;
   hidden: number;
   onChoose: (id: string) => void;
   onShowMore: () => void;
@@ -192,30 +240,18 @@ function Suggestions({
       {choices.length === 0 && (
         <p className="import-person__note">{NO_SUGGESTIONS_TEXT}</p>
       )}
-      {choices.map((choice, index) =>
-        interactive ? (
-          <label
-            key={choice.target_id}
-            className="import-choice"
-            data-chosen={choice.target_id === chosenId}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={choice.target_id}
-              checked={choice.target_id === chosenId}
-              aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-              onChange={() => onChoose(choice.target_id)}
-            />
-            {index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}
-            <ChoiceText choice={choice} />
-          </label>
-        ) : (
-          <div key={choice.target_id} className="import-choice">
-            <ChoiceText choice={choice} />
-          </div>
-        ),
-      )}
+      {choices.map((choice, index) => (
+        <Choice
+          key={choice.target_id}
+          name={name}
+          choice={choice}
+          index={index}
+          chosen={choice.target_id === chosenId}
+          interactive={interactive}
+          profiles={profiles}
+          onChoose={onChoose}
+        />
+      ))}
       {hidden > 0 && (
         <button
           type="button"
@@ -431,6 +467,7 @@ function OtherActions({
   centreId,
   person,
   canMatch,
+  canViewProfile,
   contractor,
   onSkip,
   onActed,
@@ -439,6 +476,7 @@ function OtherActions({
   centreId: string;
   person: PersonGroup;
   canMatch: boolean;
+  canViewProfile: boolean;
   contractor: boolean;
   onSkip: () => void;
   onActed: (result: ActionResult) => void;
@@ -479,6 +517,7 @@ function OtherActions({
       {finding && (
         <FindSevadar
           centreId={centreId}
+          profiles={canViewProfile}
           onClose={() => setFinding(false)}
           onChoose={(sevadar) => {
             onFound(sevadar);
@@ -502,6 +541,8 @@ export function PersonCard({
 }: Props) {
   const { canInCentre } = useCurrentUser();
   const canMatch = canInCentre("attendance_import.match", centreId);
+  // The profile page reads the sevadar with this permission.
+  const canViewProfile = canInCentre("sevadar.read", centreId);
   const headingId = React.useId();
   const { choices, hidden, chosen, chosenId, setChosenId, showAll, pickFound } =
     useChoiceState(person);
@@ -538,6 +579,7 @@ export function PersonCard({
               choices={choices}
               chosenId={chosenId}
               interactive={canMatch}
+              profiles={canViewProfile}
               hidden={hidden}
               onChoose={setChosenId}
               onShowMore={showAll}
@@ -555,6 +597,7 @@ export function PersonCard({
             centreId={centreId}
             person={person}
             canMatch={canMatch}
+            canViewProfile={canViewProfile}
             contractor={contractor}
             onSkip={onSkip}
             onActed={onActed}
