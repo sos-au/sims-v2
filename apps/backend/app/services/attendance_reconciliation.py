@@ -76,11 +76,6 @@ def _hash(value: Any) -> str:
     return hashlib.sha256(_json(value).encode("utf-8")).hexdigest()
 
 
-def _purged_digest(scope: str, value: str) -> str:
-    message = f"{scope}:{value}".encode("utf-8")
-    return hashlib.sha256(message).hexdigest()
-
-
 def _event_value(value: datetime | None) -> datetime | None:
     if value is None:
         return None

@@ -569,6 +569,66 @@ function OtherActions({
   );
 }
 
+/** Earlier matches, suggestions, Match and the other actions. */
+function DecideColumn({
+  person,
+  contractor,
+  onSkip,
+  onActed,
+}: Pick<Props, "person" | "onSkip" | "onActed"> & { contractor: boolean }) {
+  const can = useImportCan();
+  const canMatch = can("attendance_import.match");
+  // The profile page reads the sevadar with this permission.
+  const canViewProfile = can("sevadar.read");
+  const { choices, hidden, chosen, chosenId, setChosenId, showAll, pickFound } =
+    useChoiceState(person);
+  const { submit, problem, pending } = useMatchSubmit(person, chosen, onActed);
+  useChoiceKeys(canMatch, choices, setChosenId, submit);
+
+  return (
+    <div className="import-person__decide">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <EarlierMatches
+          matches={person.earlier_matches}
+          profiles={canViewProfile}
+        />
+        <Suggestions
+          name={`import-choice-${person.person_key}`}
+          choices={choices}
+          chosenId={chosenId}
+          interactive={canMatch}
+          profiles={canViewProfile}
+          hidden={hidden}
+          onChoose={setChosenId}
+          onShowMore={showAll}
+        />
+        {canMatch && (
+          <MatchButton
+            count={person.row_count}
+            chosen={chosen}
+            pending={pending}
+            problem={problem}
+          />
+        )}
+      </form>
+      <OtherActions
+        person={person}
+        canMatch={canMatch}
+        canViewProfile={canViewProfile}
+        contractor={contractor}
+        onSkip={onSkip}
+        onActed={onActed}
+        onFound={pickFound}
+      />
+    </div>
+  );
+}
+
 export function PersonCard({
   person,
   position,
@@ -578,15 +638,7 @@ export function PersonCard({
   onActed,
   headingRef,
 }: Props) {
-  const can = useImportCan();
-  const canMatch = can("attendance_import.match");
-  // The profile page reads the sevadar with this permission.
-  const canViewProfile = can("sevadar.read");
   const headingId = React.useId();
-  const { choices, hidden, chosen, chosenId, setChosenId, showAll, pickFound } =
-    useChoiceState(person);
-  const { submit, problem, pending } = useMatchSubmit(person, chosen, onActed);
-  useChoiceKeys(canMatch, choices, setChosenId, submit);
 
   return (
     <section className="import-person" aria-labelledby={headingId}>
@@ -601,46 +653,12 @@ export function PersonCard({
           <TypedValues person={person} />
           <CheckInSummary person={person} />
         </div>
-        <div className="import-person__decide">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit();
-            }}
-          >
-            <EarlierMatches
-              matches={person.earlier_matches}
-              profiles={canViewProfile}
-            />
-            <Suggestions
-              name={`import-choice-${person.person_key}`}
-              choices={choices}
-              chosenId={chosenId}
-              interactive={canMatch}
-              profiles={canViewProfile}
-              hidden={hidden}
-              onChoose={setChosenId}
-              onShowMore={showAll}
-            />
-            {canMatch && (
-              <MatchButton
-                count={person.row_count}
-                chosen={chosen}
-                pending={pending}
-                problem={problem}
-              />
-            )}
-          </form>
-          <OtherActions
-            person={person}
-            canMatch={canMatch}
-            canViewProfile={canViewProfile}
-            contractor={contractor}
-            onSkip={onSkip}
-            onActed={onActed}
-            onFound={pickFound}
-          />
-        </div>
+        <DecideColumn
+          person={person}
+          contractor={contractor}
+          onSkip={onSkip}
+          onActed={onActed}
+        />
       </div>
     </section>
   );
