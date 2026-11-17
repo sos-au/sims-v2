@@ -18,6 +18,13 @@ const MAX_ROWS = 1000;
 
 type Cell = (record: IntakeRecord) => React.ReactNode;
 
+const HEADS = {
+  date: "Date",
+  in: "Check-in",
+  out: "Check-out",
+  status: "Status",
+} as const;
+
 type Props = {
   id: string;
   centreId: string;
@@ -44,6 +51,15 @@ function statusText(record: IntakeRecord): string {
   return stateLabel(record);
 }
 
+/** Names the value for a screen reader where phones hide the header row. */
+function Label({ text }: { text: string }) {
+  return (
+    <>
+      <span className="import-checkins__label">{text}</span>{" "}
+    </>
+  );
+}
+
 function CheckInRow({
   record,
   select,
@@ -56,16 +72,20 @@ function CheckInRow({
   return (
     <tr>
       {select && <td className="import-checkins__select">{select(record)}</td>}
-      <td className="import-checkins__when">
+      <td className="import-checkins__when import-checkins__date">
+        <Label text={HEADS.date} />
         {formatDisplayDate(record.event_time) ?? NOT_SUPPLIED}
       </td>
-      <td className="import-checkins__when">
+      <td className="import-checkins__when import-checkins__in">
+        <Label text={HEADS.in} />
         {formatDisplayTime(record.event_time) ?? NOT_SUPPLIED}
       </td>
-      <td className="import-checkins__when">
+      <td className="import-checkins__when import-checkins__out">
+        <Label text={HEADS.out} />
         {formatDisplayTime(record.event_end_time) ?? NOT_SUPPLIED}
       </td>
-      <td>
+      <td className="import-checkins__status">
+        <Label text={HEADS.status} />
         <span>{statusText(record)}</span>
         {record.validation_warnings.length > 0 && (
           <ul className="import-checkins__warnings">
@@ -89,10 +109,10 @@ function CheckInHead({ select, action }: { select: boolean; action: boolean }) {
             <span className="sr-only">Select</span>
           </th>
         )}
-        <th scope="col">Date</th>
-        <th scope="col">Check-in</th>
-        <th scope="col">Check-out</th>
-        <th scope="col">Status</th>
+        <th scope="col">{HEADS.date}</th>
+        <th scope="col">{HEADS.in}</th>
+        <th scope="col">{HEADS.out}</th>
+        <th scope="col">{HEADS.status}</th>
         {action && (
           <th scope="col">
             <span className="sr-only">Action</span>
@@ -163,7 +183,7 @@ export function PersonCheckIns({
     );
   }
   return (
-    <div id={id} className="import-checkins">
+    <div id={id} className="import-checkins import-checkins--stack">
       <table>
         <CheckInHead select={!!select} action={!!action} />
         <tbody>
