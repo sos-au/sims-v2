@@ -50,7 +50,7 @@ describe("attendance permission gates", () => {
   it("shows the import menu item and landing only for attendance_import.read", () => {
     const sidebar = lib("../components/shell/sidebar.tsx");
     expect(sidebar).toMatch(
-      /label: "Attendance Import",\s+icon: "attendance",\s+perm: "attendance_import.read"/,
+      /label: "Attendance Import",\s+icon: "attendance",\s+homeCentrePerm: "attendance_import.read"/,
     );
     const landing = lib("landing-path.ts");
     expect(landing).toContain(

@@ -32,6 +32,7 @@ const tagMutate = vi.fn();
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     can: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
@@ -41,11 +42,7 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
 vi.mock("@/lib/attendance-intake-api", () => ({
   PEOPLE_TABLE_PAGE_SIZE: 25,
   SEVADAR_SEARCH_MIN_CHARS: 2,
-  useImportPeopleTable: (
-    _centre: string,
-    filters: Record<string, unknown>,
-    page: number,
-  ) => {
+  useImportPeopleTable: (filters: Record<string, unknown>, page: number) => {
     tableCalls.push([filters, page]);
     return {
       data: { items: people, total, truncated: false },
@@ -76,7 +73,7 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useBulkDelete: () => ({ mutate: bulkDeleteMutate, isPending: false }),
   useDeleteRecords: () => ({ mutate: vi.fn(), isPending: false }),
   useBulkTag: () => ({ mutate: tagMutate, isPending: false }),
-  useSevadarSearch: (_centre: string, q: string) => ({
+  useSevadarSearch: (q: string) => ({
     data:
       q.length >= 2
         ? [
@@ -194,7 +191,6 @@ function Harness({ onOpen = vi.fn() }: { onOpen?: (key: string) => void }) {
   );
   return (
     <PeopleTable
-      centreId="c-1"
       filters={filters}
       onFiltersChange={setFilters}
       onActed={vi.fn()}
@@ -396,7 +392,6 @@ describe("PeopleTable permissions", () => {
     );
     const body = undoMutate.mock.calls[0][0];
     expect(body).toEqual({
-      centre_id: "c-1",
       reason: "Undone from the list view",
       rows: refs("raj", 47).slice(0, 10),
     });
@@ -488,7 +483,6 @@ describe("PeopleTable actions", () => {
       }),
     );
     expect(assignMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       target_id: "s-1",
       rows: [...refs("raj", 47), ...refs("asha", 1)],
     });
@@ -506,7 +500,6 @@ describe("PeopleTable actions", () => {
       screen.getByRole("button", { name: "Mark as likely contractor" }),
     );
     expect(tagMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       likely_contractor: true,
       record_ids: ["asha-1"],
     });
@@ -528,7 +521,6 @@ describe("PeopleTable actions", () => {
       screen.getByRole("button", { name: /^Undo check-in/ }),
     );
     expect(undoMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       reason: "Undone from the list view",
       rows: [{ record_id: "raj-1", row_version: 2 }],
     });
@@ -536,7 +528,6 @@ describe("PeopleTable actions", () => {
       screen.getByRole("button", { name: /^Restore check-in/ }),
     );
     expect(restoreMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       rows: [{ record_id: "raj-2", row_version: 3 }],
     });
     await userEvent.click(

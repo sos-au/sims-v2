@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AttendanceImportPage from "./page";
 
 let perms = new Set<string>(["attendance.read"]);
+let databaseCentre: string | null = "c-db";
 let people = { items: [] as unknown[], total: 0, truncated: false };
 let table = { items: [] as unknown[], total: 0, truncated: false };
 let opened: unknown = null;
@@ -12,18 +13,20 @@ let summary: unknown = undefined;
 const matchMutate = vi.fn();
 const peopleViews: string[] = [];
 
+// The top-bar centre is another centre; the page must never read it.
 vi.mock("@/components/centre-context", () => ({
-  useCentre: () => ({
-    centreId: "c-1",
-    centre: { id: "c-1", name: "Example Centre" },
-  }),
+  useCentre: () => {
+    throw new Error("The import page must not read the top-bar centre");
+  },
 }));
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
     isLoading: false,
+    user: { database_centre_id: databaseCentre },
     can: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
-    canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
+    canInCentre: (p: string | string[], centre: string | null) =>
+      centre === "c-db" && [p].flat().some((x) => perms.has(x)),
   }),
 }));
 
@@ -33,11 +36,11 @@ const { idle } = vi.hoisted(() => ({
 
 vi.mock("@/lib/attendance-intake-api", () => ({
   useImportSummary: () => ({ data: summary, isLoading: false }),
-  useImportPeople: (_centre: string, view: string) => {
+  useImportPeople: (view: string) => {
     peopleViews.push(view);
     return { data: people, isLoading: false, isError: false };
   },
-  useImportPerson: (_centre: string, key: string | null) => ({
+  useImportPerson: (key: string | null) => ({
     data: key ? opened : undefined,
     isLoading: false,
     isError: false,
@@ -126,6 +129,7 @@ function tableRow(key: string, first: string) {
 }
 
 const SUMMARY = {
+  centre_name: "Example Centre",
   review_people: 1,
   review_rows: 1,
   contractor_people: 1,
@@ -145,6 +149,7 @@ const SUMMARY = {
 
 afterEach(() => {
   cleanup();
+  databaseCentre = "c-db";
   perms = new Set(["attendance.read"]);
   people = { items: [], total: 0, truncated: false };
   table = { items: [], total: 0, truncated: false };
@@ -180,6 +185,30 @@ describe("Attendance Import page", () => {
     expect(
       screen.queryByRole("button", { name: "Check for new matches" }),
     ).toBeNull();
+  });
+});
+
+describe("database centre", () => {
+  it("opens for a reader whose permission is on the database centre only", () => {
+    perms = new Set(["attendance_import.read"]);
+    summary = { ...SUMMARY, centre_name: "Home Centre" };
+    render(<AttendanceImportPage />);
+    expect(screen.getByText("Home Centre")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Check-ins: 3 from 1 file" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when the database has no home centre", () => {
+    perms = new Set(["attendance_import.read"]);
+    databaseCentre = null;
+    render(<AttendanceImportPage />);
+    expect(
+      screen.getByText(
+        "Attendance import is not available: this database has no home centre set. Ask the system administrator to set it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload file" })).toBeNull();
   });
 });
 

@@ -129,13 +129,11 @@ function assignNotices(
 
 /** The confirm step: only check-ins still to review are counted and sent. */
 function AssignConfirm({
-  centreId,
   picked,
   chosen,
   onClose,
   onDone,
 }: {
-  centreId: string;
   picked: readonly Picked[];
   chosen: SevadarCandidate;
   onClose: () => void;
@@ -163,10 +161,7 @@ function AssignConfirm({
           className="btn btn-primary"
           disabled={assign.isPending || waiting === 0}
           onClick={() =>
-            assign.mutate(
-              { centre_id: centreId, target_id: chosen.target_id, rows },
-              handlers,
-            )
+            assign.mutate({ target_id: chosen.target_id, rows }, handlers)
           }
         >
           {assign.isPending
@@ -189,37 +184,25 @@ function AssignConfirm({
 }
 
 function AssignPanel(props: {
-  centreId: string;
   picked: readonly Picked[];
   onClose: () => void;
   onDone: Done;
 }) {
   const [chosen, setChosen] = React.useState<SevadarCandidate | null>(null);
   if (!chosen) {
-    return (
-      <FindSevadar
-        centreId={props.centreId}
-        onChoose={setChosen}
-        onClose={props.onClose}
-      />
-    );
+    return <FindSevadar onChoose={setChosen} onClose={props.onClose} />;
   }
   return <AssignConfirm {...props} chosen={chosen} />;
 }
 
 type Props = {
-  centreId: string;
   picked: readonly Picked[];
   access: SelectionAccess;
   onDone: Done;
 };
 
 /** Undo selected and the two tag actions, each sent at once with the ticked rows. */
-function useSelectionCommands(
-  centreId: string,
-  picked: readonly Picked[],
-  onDone: Done,
-) {
+function useSelectionCommands(picked: readonly Picked[], onDone: Done) {
   const undo = useUndoRecords();
   const tag = useBulkTag();
   const { problem, handlers } = useCommand(onDone);
@@ -229,7 +212,6 @@ function useSelectionCommands(
     undo: () =>
       undo.mutate(
         {
-          centre_id: centreId,
           reason: LIST_UNDO_REASON,
           rows: refsOf(picked),
         },
@@ -238,7 +220,6 @@ function useSelectionCommands(
     tag: (on: boolean) =>
       tag.mutate(
         {
-          centre_id: centreId,
           likely_contractor: on,
           record_ids: picked.map((row) => row.record_id),
         },
@@ -272,7 +253,6 @@ function ActionButton({
 }
 
 function SelectionActions({
-  centreId,
   picked,
   access,
   run,
@@ -301,7 +281,6 @@ function SelectionActions({
         />
       )}
       <DeleteDialog
-        centreId={centreId}
         rows={refsOf(picked)}
         personName={null}
         label="Delete"
@@ -328,9 +307,9 @@ function SelectionActions({
 }
 
 export function SelectionBar(props: Props) {
-  const { centreId, picked, onDone } = props;
+  const { picked, onDone } = props;
   const [assigning, setAssigning] = React.useState(false);
-  const run = useSelectionCommands(centreId, picked, onDone);
+  const run = useSelectionCommands(picked, onDone);
   return (
     <section className="import-selection" aria-label="Selected check-ins">
       <div className="import-selection__bar">
@@ -346,7 +325,6 @@ export function SelectionBar(props: Props) {
       </div>
       {assigning && (
         <AssignPanel
-          centreId={centreId}
           picked={picked}
           onClose={() => setAssigning(false)}
           onDone={onDone}

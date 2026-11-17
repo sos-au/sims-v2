@@ -15,6 +15,7 @@ const undoMutate = vi.fn();
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     can: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
@@ -49,7 +50,7 @@ function action(
     kind,
     counts,
     actor_user_id: "u-1",
-    centre_id: "c-1",
+    centre_id: "c-db",
     created_at: "2026-11-17T01:00:00",
     reason: null,
     row_count: 1,
@@ -89,7 +90,7 @@ describe("RecentActions", () => {
         { target_id: "s-1", target_name: "Rajesh Kumar" },
       ),
     ];
-    render(<RecentActions centreId="c-1" />);
+    render(<RecentActions />);
     const list = await openPanel();
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
@@ -109,7 +110,6 @@ describe("RecentActions", () => {
       within(items[2]).getByRole("button", { name: "Undo" }),
     );
     expect(undoMutate.mock.calls[0][0]).toEqual({
-      centreId: "c-1",
       actionId: "a-1",
     });
   });
@@ -133,7 +133,7 @@ describe("RecentActions", () => {
         ],
       }),
     );
-    render(<RecentActions centreId="c-1" />);
+    render(<RecentActions />);
     const list = await openPanel();
     await userEvent.click(within(list).getByRole("button", { name: "Undo" }));
     expect(within(list).queryByRole("button", { name: "Undo" })).toBeNull();
@@ -145,13 +145,13 @@ describe("RecentActions", () => {
   it("hides Undo when the user lacks the permission the server asks for", async () => {
     perms = new Set(["attendance_import.read", "attendance_import.match"]);
     actions = [action("a-1", "BULK_TAG", { tagged: 3 })];
-    render(<RecentActions centreId="c-1" />);
+    render(<RecentActions />);
     const list = await openPanel();
     expect(within(list).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("says when there is nothing yet", async () => {
-    render(<RecentActions centreId="c-1" />);
+    render(<RecentActions />);
     await userEvent.click(
       screen.getByRole("button", { name: "Recent actions" }),
     );

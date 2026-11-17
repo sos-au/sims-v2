@@ -3,12 +3,6 @@
     "schemas": {
       "AcceptClearApplyCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AcceptClearItem"
@@ -20,7 +14,6 @@
           }
         },
         "required": [
-          "centre_id",
           "items"
         ],
         "title": "AcceptClearApplyCommand",
@@ -105,21 +98,6 @@
           "rows"
         ],
         "title": "AcceptClearItem",
-        "type": "object"
-      },
-      "AcceptClearPreviewCommand": {
-        "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "centre_id"
-        ],
-        "title": "AcceptClearPreviewCommand",
         "type": "object"
       },
       "ActionResult": {
@@ -592,12 +570,6 @@
       },
       "AttendanceDeleteCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "reason_code": {
             "enum": [
               "CONTRACTOR",
@@ -632,7 +604,6 @@
           }
         },
         "required": [
-          "centre_id",
           "rows",
           "reason_code"
         ],
@@ -1250,12 +1221,6 @@
       },
       "AttendanceMatchingRunCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "record_ids": {
             "anyOf": [
               {
@@ -1274,9 +1239,6 @@
             "title": "Record Ids"
           }
         },
-        "required": [
-          "centre_id"
-        ],
         "title": "AttendanceMatchingRunCommand",
         "type": "object"
       },
@@ -1471,12 +1433,6 @@
       },
       "AttendanceRestoreCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/ImportRowRef"
@@ -1488,7 +1444,6 @@
           }
         },
         "required": [
-          "centre_id",
           "rows"
         ],
         "title": "AttendanceRestoreCommand",
@@ -2122,12 +2077,6 @@
       },
       "AttendanceTagCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "likely_contractor": {
             "title": "Likely Contractor",
             "type": "boolean"
@@ -2145,7 +2094,6 @@
           }
         },
         "required": [
-          "centre_id",
           "record_ids",
           "likely_contractor"
         ],
@@ -2203,12 +2151,6 @@
       },
       "AttendanceUndoCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "reason": {
             "maxLength": 500,
             "minLength": 1,
@@ -2226,7 +2168,6 @@
           }
         },
         "required": [
-          "centre_id",
           "rows",
           "reason"
         ],
@@ -2580,12 +2521,6 @@
       },
       "Body_create_batch_api_v1_attendance_intake_batches_post": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "file": {
             "contentMediaType": "application/octet-stream",
             "title": "File",
@@ -2620,8 +2555,7 @@
           }
         },
         "required": [
-          "file",
-          "centre_id"
+          "file"
         ],
         "title": "Body_create_batch_api_v1_attendance_intake_batches_post",
         "type": "object"
@@ -2772,12 +2706,6 @@
       },
       "BulkAssignCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "reason": {
             "anyOf": [
               {
@@ -2806,7 +2734,6 @@
           }
         },
         "required": [
-          "centre_id",
           "target_id",
           "rows"
         ],
@@ -2815,12 +2742,6 @@
       },
       "BulkDeleteCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "reason_code": {
             "enum": [
               "CONTRACTOR",
@@ -2854,7 +2775,6 @@
           }
         },
         "required": [
-          "centre_id",
           "rows",
           "reason_code"
         ],
@@ -3002,12 +2922,6 @@
       },
       "BulkTagCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "likely_contractor": {
             "title": "Likely Contractor",
             "type": "boolean"
@@ -3024,7 +2938,6 @@
           }
         },
         "required": [
-          "centre_id",
           "record_ids",
           "likely_contractor"
         ],
@@ -9372,6 +9285,11 @@
             "title": "Bulk Rows",
             "type": "integer"
           },
+          "centre_name": {
+            "default": "",
+            "title": "Centre Name",
+            "type": "string"
+          },
           "contractor_people": {
             "default": 0,
             "title": "Contractor People",
@@ -10738,12 +10656,6 @@
       },
       "PersonMatchCommand": {
         "properties": {
-          "centre_id": {
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Centre Id",
-            "type": "string"
-          },
           "person_key": {
             "maxLength": 64,
             "minLength": 1,
@@ -10766,7 +10678,6 @@
           }
         },
         "required": [
-          "centre_id",
           "person_key",
           "target_id",
           "rows"
@@ -21504,17 +21415,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "mine",
             "required": false,
             "schema": {
@@ -21613,19 +21513,6 @@
     "/api/v1/attendance-intake/batches": {
       "get": {
         "operationId": "list_batches_api_v1_attendance_intake_batches_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -21640,16 +21527,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
         "summary": "List Batches",
@@ -21741,16 +21618,6 @@
     "/api/v1/attendance-intake/bulk/accept-clear/preview": {
       "post": {
         "operationId": "preview_accept_clear_api_v1_attendance_intake_bulk_accept_clear_preview_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptClearPreviewCommand"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -21765,16 +21632,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
         "summary": "Preview Accept Clear",
@@ -21953,17 +21810,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "view",
             "required": false,
             "schema": {
@@ -22050,17 +21896,6 @@
       "get": {
         "operationId": "get_people_table_api_v1_attendance_intake_people_table_get",
         "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
           {
             "in": "query",
             "name": "search",
@@ -22282,17 +22117,6 @@
       "get": {
         "operationId": "list_records_api_v1_attendance_intake_records_get",
         "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
           {
             "in": "query",
             "name": "state",
@@ -22769,17 +22593,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "q",
             "required": true,
             "schema": {
@@ -22825,19 +22638,6 @@
     "/api/v1/attendance-intake/summary": {
       "get": {
         "operationId": "get_summary_api_v1_attendance_intake_summary_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": true,
-            "schema": {
-              "maxLength": 36,
-              "minLength": 1,
-              "title": "Centre Id",
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -22848,16 +22648,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
         "summary": "Get Summary",

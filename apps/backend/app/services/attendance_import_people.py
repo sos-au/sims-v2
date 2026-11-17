@@ -41,6 +41,7 @@ from app.models.attendance_reconciliation import (
     SkippedRow,
     TopCandidateRead,
 )
+from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import attendance_import_actions as actions
@@ -460,8 +461,10 @@ def import_summary(db: Session, *, centre_id: str) -> ImportSummary:
     review = [stat for stat in stats.values() if stat.in_review]
     contractor = [stat for stat in stats.values() if not stat.in_review]
     bulk = [stat for stat in review if stat.bulk_acceptable]
+    centre = db.get(Centre, centre_id)
     states = _state_counts(db, centre_id)
     return ImportSummary(
+        centre_name=centre.name if centre is not None else "",
         review_people=len(review),
         review_rows=sum(stat.row_count for stat in review),
         contractor_people=len(contractor),

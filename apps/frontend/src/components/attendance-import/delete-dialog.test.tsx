@@ -8,6 +8,7 @@ let perms = new Set(["attendance_import.delete"]);
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
   }),
@@ -31,12 +32,7 @@ const rows = [
 
 function renderDialog() {
   render(
-    <DeleteDialog
-      centreId="c-1"
-      rows={rows}
-      personName="Rajes Kumar"
-      onDone={vi.fn()}
-    />,
+    <DeleteDialog rows={rows} personName="Rajes Kumar" onDone={vi.fn()} />,
   );
 }
 
@@ -71,7 +67,6 @@ describe("DeleteDialog", () => {
     );
     expect(deleteMutate).toHaveBeenCalledTimes(1);
     expect(deleteMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       rows,
       reason_code: "CONTRACTOR",
       reason_text: null,

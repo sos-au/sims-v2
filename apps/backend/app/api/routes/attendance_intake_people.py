@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
@@ -18,7 +17,6 @@ from app.api.deps import (
 from app.models.attendance_reconciliation import (
     AcceptClearApplyCommand,
     AcceptClearItem,
-    AcceptClearPreviewCommand,
     ActionResult,
     BulkAssignCommand,
     BulkDeleteCommand,
@@ -33,9 +31,9 @@ from app.models.attendance_reconciliation import (
 from app.services import attendance_import_actions as actions
 from app.services import attendance_import_bulk as bulk
 from app.services import attendance_import_people as people
+from app.services.attendance_import_rows import import_centre_id
 
 router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
-CentreQuery = Annotated[str, Query(min_length=1, max_length=36)]
 
 
 def _refs(rows: Sequence[RowRefRead]) -> list[actions.RowRef]:
@@ -47,7 +45,8 @@ def _refs(rows: Sequence[RowRefRead]) -> list[actions.RowRef]:
     response_model=ImportSummary,
     dependencies=[Depends(require_permission("attendance_import.read"))],
 )
-def get_summary(*, db: SessionDep, access: CurrentAccess, centre_id: CentreQuery) -> ImportSummary:
+def get_summary(*, db: SessionDep, access: CurrentAccess) -> ImportSummary:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     return people.import_summary(db, centre_id=centre_id)
 
@@ -61,12 +60,12 @@ def get_people(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: CentreQuery,
     view: people.View = "review",
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
     person_key: str | None = Query(default=None, max_length=64),
 ) -> PeoplePage:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     return people.list_people(
         db, centre_id=centre_id, view=view, limit=limit, offset=offset, person_key=person_key
@@ -82,7 +81,6 @@ def get_people_table(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: CentreQuery,
     search: str | None = Query(default=None, max_length=100),
     status: people.TableStatus | None = None,
     likely_contractor: people.ContractorMode = "hide",
@@ -93,6 +91,7 @@ def get_people_table(
     limit: int = Query(default=25, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
 ) -> PeopleTablePage:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     filters = people.PeopleFilters(
         search=search,
@@ -115,9 +114,9 @@ def find_sevadars(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: CentreQuery,
     q: str = Query(min_length=2, max_length=100),
 ) -> list[CandidateRead]:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     return people.search_sevadars(db, centre_id=centre_id, q=q)
 
@@ -130,10 +129,11 @@ def find_sevadars(
 def match_whole_person(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: PersonMatchCommand
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.match", centre_id)
     result = people.match_person(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         person_key=body.person_key,
         target_id=body.target_id,
         rows=_refs(body.rows),
@@ -148,11 +148,10 @@ def match_whole_person(
     response_model=list[AcceptClearItem],
     dependencies=[Depends(require_permission("attendance_import.bulk"))],
 )
-def preview_accept_clear(
-    *, db: SessionDep, access: CurrentAccess, body: AcceptClearPreviewCommand
-) -> list[AcceptClearItem]:
-    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
-    return bulk.preview_accept_clear(db, centre_id=body.centre_id)
+def preview_accept_clear(*, db: SessionDep, access: CurrentAccess) -> list[AcceptClearItem]:
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.bulk", centre_id)
+    return bulk.preview_accept_clear(db, centre_id=centre_id)
 
 
 @router.post(
@@ -167,9 +166,10 @@ def apply_accept_clear(
     current_user: CurrentUser,
     body: AcceptClearApplyCommand,
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.bulk", centre_id)
     result = bulk.apply_accept_clear(
-        db, centre_id=body.centre_id, items=body.items, actor_id=current_user.id
+        db, centre_id=centre_id, items=body.items, actor_id=current_user.id
     )
     db.commit()
     return result
@@ -183,10 +183,11 @@ def apply_accept_clear(
 def bulk_assign(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: BulkAssignCommand
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.bulk", centre_id)
     result = actions.match_records(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         target_id=body.target_id,
         rows=_refs(body.rows),
         actor_id=current_user.id,
@@ -208,11 +209,12 @@ def bulk_assign(
 def bulk_delete(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: BulkDeleteCommand
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
-    assert_centre_permission(access, "attendance_import.delete", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.bulk", centre_id)
+    assert_centre_permission(access, "attendance_import.delete", centre_id)
     result = actions.delete_records(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         rows=_refs(body.rows),
         actor_id=current_user.id,
         reason_code=body.reason_code,
@@ -231,10 +233,11 @@ def bulk_delete(
 def bulk_tag(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, body: BulkTagCommand
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.bulk", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.bulk", centre_id)
     result = actions.set_tag(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         record_ids=body.record_ids,
         likely_contractor=body.likely_contractor,
         actor_id=current_user.id,

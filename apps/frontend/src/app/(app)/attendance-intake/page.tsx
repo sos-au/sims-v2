@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useCentre } from "@/components/centre-context";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { AcceptClearReview } from "@/components/attendance-import/accept-clear-review";
 import {
@@ -12,6 +11,7 @@ import {
   CONTRACTOR_VIEW_TEXT,
   EMPTY_QUEUE_TEXT,
   NO_ACCESS_TEXT,
+  NO_HOME_CENTRE_TEXT,
   type PersonGroup,
   newMatchesText,
   skippedText,
@@ -39,21 +39,28 @@ import {
   useRunMatching,
 } from "@/lib/attendance-intake-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 
 export default function AttendanceImportPage() {
-  const { centreId, centre } = useCentre();
-  const { canInCentre, isLoading } = useCurrentUser();
+  const { user, canInCentre, isLoading } = useCurrentUser();
   if (isLoading) return <div className="page fade-in empty">Loading…</div>;
-  if (!canInCentre("attendance_import.read", centreId)) {
+  const centreId = user?.database_centre_id ?? null;
+  const refusal =
+    user && centreId === null
+      ? NO_HOME_CENTRE_TEXT
+      : !canInCentre("attendance_import.read", centreId)
+        ? NO_ACCESS_TEXT
+        : null;
+  if (refusal) {
     return (
       <div className="page fade-in field-sheet attendance-import-page">
         <p role="alert" className="import-message">
-          {NO_ACCESS_TEXT}
+          {refusal}
         </p>
       </div>
     );
   }
-  return <ImportScreen centreId={centreId} centreName={centre?.name ?? null} />;
+  return <ImportScreen />;
 }
 
 function TitleBar({
@@ -69,7 +76,7 @@ function TitleBar({
       <div className="import-titlebar__side">
         <div className="attendance-title-meta">
           <span>Centre</span>
-          <strong>{centreName ?? "No centre selected"}</strong>
+          <strong>{centreName}</strong>
         </div>
         {children}
       </div>
@@ -137,74 +144,46 @@ function useMainView(operator: boolean) {
 
 type MainView = ReturnType<typeof useMainView>;
 
-function ImportScreen({
-  centreId,
-  centreName,
-}: {
-  centreId: string | null;
-  centreName: string | null;
-}) {
-  const { canInCentre } = useCurrentUser();
+function ImportScreen() {
+  const can = useImportCan();
   const operator =
-    canInCentre("attendance_import.match", centreId) ||
-    canInCentre("attendance_import.delete", centreId);
-  const summary = useImportSummary(centreId);
+    can("attendance_import.match") || can("attendance_import.delete");
+  const summary = useImportSummary();
   const { notice, setNotice, showResult } = useImportNotice();
   const view = useMainView(operator);
 
   return (
     <div className="page fade-in field-sheet attendance-import-page">
-      <TitleBar centreName={centreName}>
-        {centreId && (
-          <UploadDialog
-            centreId={centreId}
-            onUploaded={(text) => setNotice({ text, actionId: null })}
-          />
-        )}
+      <TitleBar centreName={summary.data?.centre_name ?? null}>
+        <UploadDialog
+          onUploaded={(text) => setNotice({ text, actionId: null })}
+        />
       </TitleBar>
-      {centreId ? (
-        <>
-          <CountsStrip
-            summary={summary.data}
-            onOpenTable={view.openTable}
-            onShowContractors={
-              operator ? () => view.go("contractor") : undefined
-            }
-          />
-          <LastActionBar
-            centreId={centreId}
-            notice={notice}
-            onUndone={showResult}
-          />
-          {operator && (
-            <SecondaryControls
-              centreId={centreId}
-              view={view}
-              bulkPeople={summary.data?.bulk_people ?? 0}
-              onActed={showResult}
-              onChecked={(people) =>
-                setNotice({ text: newMatchesText(people), actionId: null })
-              }
-            />
-          )}
-          <MainArea centreId={centreId} view={view} onActed={showResult} />
-        </>
-      ) : (
-        <p className="import-message">
-          Choose one centre in the centre switcher at the top to review its
-          imported check-ins.
-        </p>
+      <CountsStrip
+        summary={summary.data}
+        onOpenTable={view.openTable}
+        onShowContractors={operator ? () => view.go("contractor") : undefined}
+      />
+      <LastActionBar notice={notice} onUndone={showResult} />
+      {operator && (
+        <SecondaryControls
+          view={view}
+          bulkPeople={summary.data?.bulk_people ?? 0}
+          onActed={showResult}
+          onChecked={(people) =>
+            setNotice({ text: newMatchesText(people), actionId: null })
+          }
+        />
       )}
+      <MainArea view={view} onActed={showResult} />
     </div>
   );
 }
 
 function MainArea({
-  centreId,
   view,
   onActed,
 }: {
-  centreId: string;
   view: MainView;
   onActed: (result: ActionResult) => void;
 }) {
@@ -212,7 +191,6 @@ function MainArea({
     return (
       <PeopleTable
         key={view.tableKey}
-        centreId={centreId}
         filters={view.filters}
         onFiltersChange={view.setFilters}
         onActed={onActed}
@@ -238,7 +216,6 @@ function MainArea({
       )}
       <GuidedReview
         key={view.mode}
-        centreId={centreId}
         view={contractor ? "contractor" : "review"}
         openedKey={view.opened}
         onOpenedDone={view.closeOpened}
@@ -294,7 +271,6 @@ function pickPerson(
 }
 
 type GuidedProps = {
-  centreId: string;
   view: ImportPeopleView;
   /** A person opened from the list view goes first, outside the queue order. */
   openedKey: string | null;
@@ -304,12 +280,8 @@ type GuidedProps = {
 };
 
 /** The person opened from the list view; null once they have left the queue. */
-function useOpenedPerson(
-  centreId: string,
-  openedKey: string | null,
-  onOpenedDone: () => void,
-) {
-  const opened = useImportPerson(centreId, openedKey);
+function useOpenedPerson(openedKey: string | null, onOpenedDone: () => void) {
+  const opened = useImportPerson(openedKey);
   const gone = !!openedKey && opened.data === null;
   React.useEffect(() => {
     if (gone) onOpenedDone();
@@ -321,15 +293,15 @@ function useOpenedPerson(
 }
 
 /** Skip only reorders this session; matched and deleted people leave the queue on the server. */
-function useQueue(centreId: string, view: ImportPeopleView) {
+function useQueue(view: ImportPeopleView) {
   const [skipped, setSkipped] = React.useState<string[]>([]);
   const [decided, setDecided] = React.useState(0);
   // Skipped people sit at the front of the server order.
   const deepOffset =
     Math.floor(skipped.length / IMPORT_PEOPLE_PAGE_SIZE) *
     IMPORT_PEOPLE_PAGE_SIZE;
-  const first = useImportPeople(centreId, view, 0);
-  const deep = useImportPeople(centreId, view, deepOffset);
+  const first = useImportPeople(view, 0);
+  const deep = useImportPeople(view, deepOffset);
   const pick = pickPerson([first.data?.items, deep.data?.items], skipped);
   const total = (first.data?.total ?? 0) + decided;
   return {
@@ -370,7 +342,6 @@ function QueueStatus({ loading }: { loading: boolean }) {
 
 /** The card on screen: a person opened from the list goes back to the queue order after it. */
 function CurrentCard({
-  centreId,
   view,
   person,
   queue,
@@ -378,7 +349,7 @@ function CurrentCard({
   heading,
   onOpenedDone,
   onActed,
-}: Pick<GuidedProps, "centreId" | "view" | "onOpenedDone" | "onActed"> & {
+}: Pick<GuidedProps, "view" | "onOpenedDone" | "onActed"> & {
   person: PersonGroup;
   queue: ReturnType<typeof useQueue>;
   fromList: boolean;
@@ -395,7 +366,6 @@ function CurrentCard({
   return (
     <PersonCard
       key={person.person_key}
-      centreId={centreId}
       person={person}
       headingRef={heading}
       position={counted && queue.pick ? queue.position(queue.pick) : undefined}
@@ -410,11 +380,11 @@ function CurrentCard({
 }
 
 function GuidedReview(props: GuidedProps) {
-  const { centreId, view, openedKey, onOpenedDone, autoFocus } = props;
+  const { view, openedKey, onOpenedDone, autoFocus } = props;
   const heading = React.useRef<HTMLHeadingElement>(null);
   const empty = React.useRef<HTMLParagraphElement>(null);
-  const queue = useQueue(centreId, view);
-  const opened = useOpenedPerson(centreId, openedKey, onOpenedDone);
+  const queue = useQueue(view);
+  const opened = useOpenedPerson(openedKey, onOpenedDone);
   const person = opened.person ?? queue.pick?.person ?? null;
   const loading = queue.first.isLoading || opened.loading;
   useFocusOnChange(
@@ -446,13 +416,11 @@ function GuidedReview(props: GuidedProps) {
 }
 
 function SecondaryControls({
-  centreId,
   view,
   bulkPeople,
   onActed,
   onChecked,
 }: {
-  centreId: string;
   view: MainView;
   bulkPeople: number;
   onActed: (result: ActionResult) => void;
@@ -468,33 +436,27 @@ function SecondaryControls({
       >
         {listed ? "Guided view" : "List view"}
       </button>
-      <AcceptClearReview
-        centreId={centreId}
-        bulkPeople={bulkPeople}
-        onActed={onActed}
-      />
-      <CheckForMatches centreId={centreId} onChecked={onChecked} />
-      <RecentActions centreId={centreId} onUndone={onActed} />
+      <AcceptClearReview bulkPeople={bulkPeople} onActed={onActed} />
+      <CheckForMatches onChecked={onChecked} />
+      <RecentActions onUndone={onActed} />
     </div>
   );
 }
 
 function CheckForMatches({
-  centreId,
   onChecked,
 }: {
-  centreId: string;
   onChecked: (people: number) => void;
 }) {
-  const { canInCentre } = useCurrentUser();
+  const can = useImportCan();
   const run = useRunMatching();
   const [problem, setProblem] = React.useState<string | null>(null);
-  if (!canInCentre("attendance_import.match", centreId)) return null;
+  if (!can("attendance_import.match")) return null;
 
   function check() {
     setProblem(null);
     run.mutate(
-      { centre_id: centreId },
+      {},
       {
         onSuccess: (result) => onChecked(result.people_newly_suggested),
         onError: (caught) =>

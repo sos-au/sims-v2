@@ -4,13 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SevadarCandidate } from "@/lib/attendance-intake-api";
 import { FindSevadar } from "./find-sevadar";
 
-const searchCalls: Array<[string | null, string]> = [];
+const searchCalls: string[] = [];
 let results: SevadarCandidate[] = [];
 
 vi.mock("@/lib/attendance-intake-api", () => ({
   SEVADAR_SEARCH_MIN_CHARS: 2,
-  useSevadarSearch: (centreId: string | null, q: string) => {
-    searchCalls.push([centreId, q]);
+  useSevadarSearch: (q: string) => {
+    searchCalls.push(q);
     return {
       data: q.trim().length >= 2 ? results : undefined,
       isFetching: false,
@@ -37,24 +37,24 @@ function sevadar(id: string, name: string, status: string): SevadarCandidate {
 }
 
 describe("FindSevadar", () => {
-  it("searches all sevadars of the centre, whatever their status", async () => {
+  it("searches all sevadars, whatever their status", async () => {
     results = [
       sevadar("s-1", "Rajesh Kumar", "Active"),
       sevadar("s-3", "Ravi Kumar", "Blocked"),
       sevadar("s-2", "Asha Kumar", "On Break"),
     ];
-    render(<FindSevadar centreId="c-1" onChoose={vi.fn()} onClose={vi.fn()} />);
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
     await userEvent.type(
       screen.getByLabelText("Search all sevadars by name or mobile"),
       "Kumar",
     );
-    expect(searchCalls.at(-1)).toEqual(["c-1", "Kumar"]);
+    expect(searchCalls.at(-1)).toBe("Kumar");
     expect(screen.getAllByRole("button", { name: /Kumar/ })).toHaveLength(3);
   });
 
   it("shows the status beside each name", async () => {
     results = [sevadar("s-3", "Ravi Kumar", "Blocked")];
-    render(<FindSevadar centreId="c-1" onChoose={vi.fn()} onClose={vi.fn()} />);
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
     await userEvent.type(
       screen.getByLabelText("Search all sevadars by name or mobile"),
       "Ravi",
@@ -67,9 +67,7 @@ describe("FindSevadar", () => {
     const chosen = sevadar("s-3", "Ravi Kumar", "Blocked");
     results = [chosen];
     const onChoose = vi.fn();
-    render(
-      <FindSevadar centreId="c-1" onChoose={onChoose} onClose={vi.fn()} />,
-    );
+    render(<FindSevadar onChoose={onChoose} onClose={vi.fn()} />);
     await userEvent.type(
       screen.getByLabelText("Search all sevadars by name or mobile"),
       "Ravi",
@@ -81,14 +79,7 @@ describe("FindSevadar", () => {
   it("links each result to the profile without choosing it", async () => {
     results = [sevadar("s-3", "Ravi Kumar", "Blocked")];
     const onChoose = vi.fn();
-    render(
-      <FindSevadar
-        centreId="c-1"
-        profiles
-        onChoose={onChoose}
-        onClose={vi.fn()}
-      />,
-    );
+    render(<FindSevadar profiles onChoose={onChoose} onClose={vi.fn()} />);
     await userEvent.type(
       screen.getByLabelText("Search all sevadars by name or mobile"),
       "Ravi",
@@ -104,7 +95,7 @@ describe("FindSevadar", () => {
 
   it("adds no profile link unless asked", async () => {
     results = [sevadar("s-3", "Ravi Kumar", "Blocked")];
-    render(<FindSevadar centreId="c-1" onChoose={vi.fn()} onClose={vi.fn()} />);
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
     await userEvent.type(
       screen.getByLabelText("Search all sevadars by name or mobile"),
       "Ravi",
@@ -113,7 +104,7 @@ describe("FindSevadar", () => {
   });
 
   it("says when nobody matches the search", async () => {
-    render(<FindSevadar centreId="c-1" onChoose={vi.fn()} onClose={vi.fn()} />);
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
     await userEvent.type(
       screen.getByLabelText("Search all sevadars by name or mobile"),
       "Zed",

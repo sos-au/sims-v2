@@ -461,7 +461,7 @@ def test_bulk_assign_cap_5000(authz_client, session: Session) -> None:
 
     response = authz_client.post(
         f"{API}/attendance-intake/bulk/assign",
-        json={"centre_id": centre.id, "target_id": sevadar.id, "rows": rows, "reason": "x"},
+        json={"target_id": sevadar.id, "rows": rows, "reason": "x"},
     )
 
     assert response.status_code == 422
@@ -485,26 +485,23 @@ def test_bulk_routes_work_end_to_end_with_their_kinds(
     authz_client.set_user(session.get(User, actor))
     url = f"{API}/attendance-intake"
 
-    summary = authz_client.get(f"{url}/summary", params={"centre_id": centre.id})
+    summary = authz_client.get(f"{url}/summary")
     assert summary.status_code == 200
     assert summary.json()["review_people"] == 1
-    people = authz_client.get(
-        f"{url}/people", params={"centre_id": centre.id, "view": "review", "limit": 5}
-    )
+    people = authz_client.get(f"{url}/people", params={"view": "review", "limit": 5})
     assert people.status_code == 200
     assert people.json()["total"] == 1
-    found = authz_client.get(f"{url}/sevadar-search", params={"centre_id": centre.id, "q": "Asha"})
+    found = authz_client.get(f"{url}/sevadar-search", params={"q": "Asha"})
     assert [item["target_id"] for item in found.json()] == [sevadar.id]
 
     tag = authz_client.post(
         f"{url}/bulk/tag",
-        json={"centre_id": centre.id, "record_ids": [first.id], "likely_contractor": True},
+        json={"record_ids": [first.id], "likely_contractor": True},
     )
     assert tag.status_code == 200 and tag.json()["tagged"] == 1
     delete = authz_client.post(
         f"{url}/bulk/delete",
         json={
-            "centre_id": centre.id,
             "rows": [{"record_id": second.id, "row_version": _fresh(session, second).row_version}],
             "reason_code": "VISITOR",
         },
@@ -513,20 +510,17 @@ def test_bulk_routes_work_end_to_end_with_their_kinds(
     assign = authz_client.post(
         f"{url}/bulk/assign",
         json={
-            "centre_id": centre.id,
             "target_id": sevadar.id,
             "rows": [{"record_id": third.id, "row_version": _fresh(session, third).row_version}],
             "reason": "Checked",
         },
     )
     assert assign.status_code == 200 and assign.json()["matched"] == 1
-    preview = authz_client.post(f"{url}/bulk/accept-clear/preview", json={"centre_id": centre.id})
+    preview = authz_client.post(f"{url}/bulk/accept-clear/preview")
     assert preview.status_code == 200, preview.text
     items = preview.json()
     assert [len(item["rows"]) for item in items] == [1]
-    apply = authz_client.post(
-        f"{url}/bulk/accept-clear/apply", json={"centre_id": centre.id, "items": items}
-    )
+    apply = authz_client.post(f"{url}/bulk/accept-clear/apply", json={"items": items})
     assert apply.status_code == 200, apply.text
     assert apply.json()["matched"] == 1
 
@@ -554,7 +548,6 @@ def test_bulk_delete_needs_delete_and_bulk_permissions(authz_client, session: Se
     )
     url = f"{API}/attendance-intake/bulk/delete"
     body = {
-        "centre_id": centre.id,
         "rows": [{"record_id": record.id, "row_version": record.row_version}],
         "reason_code": "VISITOR",
     }
@@ -578,7 +571,7 @@ def test_people_routes_need_their_permissions(authz_client, session: Session) ->
     nothing = _route_user(session, "people-none", {"attendance_import.upload"}, centre.id)
     reader = _route_user(session, "people-read", {"attendance_import.read"}, centre.id)
     url = f"{API}/attendance-intake"
-    params = {"centre_id": centre.id}
+    params: dict[str, str] = {}
 
     authz_client.set_user(nothing)
     assert authz_client.get(f"{url}/summary", params=params).status_code == 403
@@ -628,9 +621,7 @@ def test_records_filters_by_person_and_tag(authz_client, session: Session) -> No
     authz_client.set_user(session.get(User, actor))
 
     def ids(**params: str) -> set[str]:
-        response = authz_client.get(
-            f"{API}/attendance-intake/records", params={"centre_id": centre.id, **params}
-        )
+        response = authz_client.get(f"{API}/attendance-intake/records", params=params)
         assert response.status_code == 200, response.text
         return {item["id"] for item in response.json()}
 
@@ -685,7 +676,6 @@ def test_refused_target_writes_no_action(authz_client, session: Session) -> None
     response = authz_client.post(
         f"{API}/attendance-intake/bulk/assign",
         json={
-            "centre_id": centre.id,
             "target_id": foreign.id,
             "rows": [{"record_id": record.id, "row_version": record.row_version}],
         },
@@ -964,7 +954,7 @@ def test_people_table_needs_import_read(authz_client, session: Session) -> None:
         session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=scope))
         session.commit()
         authz_client.set_user(user)
-        assert authz_client.get(url, params={"centre_id": centre.id}).status_code == 403
+        assert authz_client.get(url).status_code == 403
 
 
 @pytest.mark.authorisation_unit
@@ -973,9 +963,7 @@ def test_people_table_names_without_sevadar_read(authz_client, session: Session)
     reader = _route_user(session, "table-reader", {"attendance_import.read"}, centre.id)
     authz_client.set_user(reader)
 
-    response = authz_client.get(
-        f"{API}/attendance-intake/people-table", params={"centre_id": centre.id}
-    )
+    response = authz_client.get(f"{API}/attendance-intake/people-table")
 
     assert response.status_code == 200, response.text
     [item] = response.json()["items"]
@@ -1137,7 +1125,7 @@ def test_people_route_filters_by_person_key(authz_client, session: Session) -> N
 
     response = authz_client.get(
         f"{API}/attendance-intake/people",
-        params={"centre_id": centre.id, "person_key": ravi.person_key or ravi.id},
+        params={"person_key": ravi.person_key or ravi.id},
     )
 
     assert response.status_code == 200, response.text

@@ -33,21 +33,23 @@ export type ImportBatch = Schema<"AttendanceImportBatchRead">;
 
 export type ImportPeopleView = "review" | "contractor";
 
-type RecordsQuery =
-  operations["list_records_api_v1_attendance_intake_records_get"]["parameters"]["query"];
-type PeopleTableQuery =
-  operations["get_people_table_api_v1_attendance_intake_people_table_get"]["parameters"]["query"];
+type RecordsQuery = NonNullable<
+  operations["list_records_api_v1_attendance_intake_records_get"]["parameters"]["query"]
+>;
+type PeopleTableQuery = NonNullable<
+  operations["get_people_table_api_v1_attendance_intake_people_table_get"]["parameters"]["query"]
+>;
 export type ImportPeopleTableFilters = Omit<
   PeopleTableQuery,
-  "centre_id" | "limit" | "offset"
+  "limit" | "offset"
 >;
 
 export type ImportRecordFilters = Omit<
   RecordsQuery,
-  "centre_id" | "limit" | "after_created_at" | "after_id"
+  "limit" | "after_created_at" | "after_id"
 >;
 
-export type CsvImportInput = { centre_id: string; file: File };
+export type CsvImportInput = { file: File };
 
 export const ATTENDANCE_INTAKE_PAGE_SIZE = 100;
 export const IMPORT_PEOPLE_PAGE_SIZE = 50;
@@ -57,45 +59,36 @@ const BASE = "/api/v1/attendance-intake";
 
 type IntakeCursor = { created_at: string; id: string };
 
-function refreshImport(qc: QueryClient, centreId: string) {
+function refreshImport(qc: QueryClient) {
   const keys = queryKeys.attendanceIntake;
   return Promise.all([
-    qc.invalidateQueries({ queryKey: keys.summary(centreId) }),
-    qc.invalidateQueries({ queryKey: keys.peopleAll(centreId) }),
-    qc.invalidateQueries({ queryKey: keys.peopleTableAll(centreId) }),
-    qc.invalidateQueries({ queryKey: keys.recordsAll(centreId) }),
-    qc.invalidateQueries({ queryKey: keys.actions(centreId) }),
-    qc.invalidateQueries({ queryKey: keys.batches(centreId) }),
+    qc.invalidateQueries({ queryKey: keys.summary() }),
+    qc.invalidateQueries({ queryKey: keys.peopleAll() }),
+    qc.invalidateQueries({ queryKey: keys.peopleTableAll() }),
+    qc.invalidateQueries({ queryKey: keys.recordsAll() }),
+    qc.invalidateQueries({ queryKey: keys.actions() }),
+    qc.invalidateQueries({ queryKey: keys.batches() }),
   ]);
 }
 
-export function useImportSummary(centreId: string | null) {
+export function useImportSummary() {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.summary(centreId ?? ""),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.summary(),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<ImportSummary>(`${BASE}/summary`, {
-        params: { centre_id: centreId },
-      });
+      const { data } = await api.get<ImportSummary>(`${BASE}/summary`);
       return data;
     },
   });
 }
 
-export function useImportPeople(
-  centreId: string | null,
-  view: ImportPeopleView,
-  offset: number,
-) {
+export function useImportPeople(view: ImportPeopleView, offset: number) {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.people(centreId ?? "", view, offset),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.people(view, offset),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<PeoplePage>(`${BASE}/people`, {
         params: {
-          centre_id: centreId,
           view,
           limit: IMPORT_PEOPLE_PAGE_SIZE,
           offset,
@@ -107,58 +100,42 @@ export function useImportPeople(
 }
 
 /** One person's guided card, whichever view they belong to; null once they left the queue. */
-export function useImportPerson(
-  centreId: string | null,
-  personKey: string | null,
-) {
+export function useImportPerson(personKey: string | null) {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.person(
-      centreId ?? "",
-      personKey ?? "",
-    ),
-    enabled: !!centreId && !!personKey,
+    queryKey: queryKeys.attendanceIntake.person(personKey ?? ""),
+    enabled: !!personKey,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<PeoplePage>(`${BASE}/people`, {
-        params: { centre_id: centreId, person_key: personKey },
+        params: { person_key: personKey },
       });
       return data.items[0] ?? null;
     },
   });
 }
 
-export function useImportBatches(centreId: string | null) {
+export function useImportBatches() {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.batches(centreId ?? ""),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.batches(),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<ImportBatch[]>(`${BASE}/batches`, {
-        params: { centre_id: centreId },
-      });
+      const { data } = await api.get<ImportBatch[]>(`${BASE}/batches`);
       return data;
     },
   });
 }
 
 export function useImportPeopleTable(
-  centreId: string | null,
   filters: ImportPeopleTableFilters,
   page: number,
 ) {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.peopleTable(
-      centreId ?? "",
-      filters,
-      page,
-    ),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.peopleTable(filters, page),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<PeopleTablePage>(`${BASE}/people-table`, {
         params: {
           ...filters,
-          centre_id: centreId,
           limit: PEOPLE_TABLE_PAGE_SIZE,
           offset: page * PEOPLE_TABLE_PAGE_SIZE,
         },
@@ -168,20 +145,15 @@ export function useImportPeopleTable(
   });
 }
 
-export function useImportRecords(
-  centreId: string | null,
-  filters: ImportRecordFilters,
-) {
+export function useImportRecords(filters: ImportRecordFilters) {
   const query = useInfiniteQuery({
-    queryKey: queryKeys.attendanceIntake.records(centreId ?? "", filters),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.records(filters),
     staleTime: CACHE_POLICY.operational,
     initialPageParam: null as IntakeCursor | null,
     queryFn: async ({ pageParam }) => {
       const { data } = await api.get<IntakeRecord[]>(`${BASE}/records`, {
         params: {
           ...filters,
-          centre_id: centreId,
           limit: ATTENDANCE_INTAKE_PAGE_SIZE,
           after_created_at: pageParam?.created_at,
           after_id: pageParam?.id,
@@ -204,30 +176,27 @@ export function useImportRecords(
   };
 }
 
-export function useImportActions(centreId: string | null) {
+export function useImportActions() {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.actions(centreId ?? ""),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.actions(),
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<ImportAction[]>(`${BASE}/actions`, {
-        params: { centre_id: centreId },
-      });
+      const { data } = await api.get<ImportAction[]>(`${BASE}/actions`);
       return data;
     },
   });
 }
 
-export function useSevadarSearch(centreId: string | null, q: string) {
+export function useSevadarSearch(q: string) {
   const term = q.trim();
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.sevadarSearch(centreId ?? "", term),
-    enabled: !!centreId && term.length >= SEVADAR_SEARCH_MIN_CHARS,
+    queryKey: queryKeys.attendanceIntake.sevadarSearch(term),
+    enabled: term.length >= SEVADAR_SEARCH_MIN_CHARS,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevadarCandidate[]>(
         `${BASE}/sevadar-search`,
-        { params: { centre_id: centreId, q: term } },
+        { params: { q: term } },
       );
       return data;
     },
@@ -239,7 +208,6 @@ export function useCreateAttendanceImport() {
   return useMutation({
     mutationFn: async (body: CsvImportInput) => {
       const form = new FormData();
-      form.append("centre_id", body.centre_id);
       form.append("source_system", "attendance-csv");
       form.append("intent", "ATTENDANCE");
       form.append("file", body.file);
@@ -248,80 +216,74 @@ export function useCreateAttendanceImport() {
       });
       return data;
     },
-    onSuccess: (_data, variables) => refreshImport(qc, variables.centre_id),
+    onSuccess: () => refreshImport(qc),
   });
 }
 
-type CentreBody = { centre_id: string };
-
-// Every command body names its centre, so one factory covers them all.
-function useCentreCommand<TBody extends CentreBody, TResult = ActionResult>(
-  path: string,
-) {
+function useImportCommand<TBody, TResult = ActionResult>(path: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: TBody) => {
       const { data } = await api.post<TResult>(`${BASE}${path}`, body);
       return data;
     },
-    onSuccess: (_data, variables) => refreshImport(qc, variables.centre_id),
+    onSuccess: () => refreshImport(qc),
   });
 }
 
 type Body<Name extends keyof components["schemas"]> = Schema<Name>;
 
 export function useRunMatching() {
-  return useCentreCommand<
+  return useImportCommand<
     Body<"AttendanceMatchingRunCommand">,
     Schema<"MatchingRunResult">
   >("/matching/run");
 }
 
 export function useMatchPerson() {
-  return useCentreCommand<Body<"PersonMatchCommand">>("/people/match");
+  return useImportCommand<Body<"PersonMatchCommand">>("/people/match");
 }
 
 export function useUndoRecords() {
-  return useCentreCommand<Body<"AttendanceUndoCommand">>("/records/undo");
+  return useImportCommand<Body<"AttendanceUndoCommand">>("/records/undo");
 }
 
 export function useDeleteRecords() {
-  return useCentreCommand<Body<"AttendanceDeleteCommand">>("/records/delete");
+  return useImportCommand<Body<"AttendanceDeleteCommand">>("/records/delete");
 }
 
 export function useRestoreRecords() {
-  return useCentreCommand<Body<"AttendanceRestoreCommand">>("/records/restore");
+  return useImportCommand<Body<"AttendanceRestoreCommand">>("/records/restore");
 }
 
 export function useTagRecords() {
-  return useCentreCommand<Body<"AttendanceTagCommand">>("/records/tag");
+  return useImportCommand<Body<"AttendanceTagCommand">>("/records/tag");
 }
 
 export function useApplyAcceptClear() {
-  return useCentreCommand<Body<"AcceptClearApplyCommand">>(
+  return useImportCommand<Body<"AcceptClearApplyCommand">>(
     "/bulk/accept-clear/apply",
   );
 }
 
 export function useBulkAssign() {
-  return useCentreCommand<Body<"BulkAssignCommand">>("/bulk/assign");
+  return useImportCommand<Body<"BulkAssignCommand">>("/bulk/assign");
 }
 
 export function useBulkDelete() {
-  return useCentreCommand<Body<"BulkDeleteCommand">>("/bulk/delete");
+  return useImportCommand<Body<"BulkDeleteCommand">>("/bulk/delete");
 }
 
 export function useBulkTag() {
-  return useCentreCommand<Body<"BulkTagCommand">>("/bulk/tag");
+  return useImportCommand<Body<"BulkTagCommand">>("/bulk/tag");
 }
 
 // A preview reads only; it must not refresh or discard the operator's lists.
 export function useAcceptClearPreview() {
   return useMutation({
-    mutationFn: async (body: Body<"AcceptClearPreviewCommand">) => {
+    mutationFn: async () => {
       const { data } = await api.post<AcceptClearItem[]>(
         `${BASE}/bulk/accept-clear/preview`,
-        body,
       );
       return data;
     },
@@ -335,7 +297,6 @@ export function useMatchRecord() {
       recordId,
       body,
     }: {
-      centreId: string;
       recordId: string;
       body: Body<"AttendanceMatchCommand">;
     }) => {
@@ -345,25 +306,20 @@ export function useMatchRecord() {
       );
       return data;
     },
-    onSuccess: (_data, variables) => refreshImport(qc, variables.centreId),
+    onSuccess: () => refreshImport(qc),
   });
 }
 
 export function useUndoImportAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      actionId,
-    }: {
-      centreId: string;
-      actionId: string;
-    }) => {
+    mutationFn: async ({ actionId }: { actionId: string }) => {
       const { data } = await api.post<ActionResult>(
         `${BASE}/actions/${actionId}/undo`,
       );
       return data;
     },
-    onSuccess: (_data, variables) => refreshImport(qc, variables.centreId),
+    onSuccess: () => refreshImport(qc),
   });
 }
 
@@ -387,7 +343,6 @@ export function useTransitionTemporaryCard() {
       const { data } = await api.post(
         `/api/v1/attendance-intake/temporary-cards/${assignmentId}/transition`,
         {
-          centre_id: centreId,
           transition,
           idempotency_key: idempotencyKey,
         },

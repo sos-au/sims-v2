@@ -23,6 +23,8 @@ export const EMPTY_QUEUE_TEXT =
   "Nothing to review. All uploaded check-ins are matched, already in SIMS or deleted.";
 export const NO_ACCESS_TEXT =
   "You cannot open Attendance Import because your role does not include the attendance import queue. Ask a national administrator if you need it.";
+export const NO_HOME_CENTRE_TEXT =
+  "Attendance import is not available: this database has no home centre set. Ask the system administrator to set it.";
 export const NO_SUGGESTIONS_TEXT =
   "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.";
 export const NOT_SUPPLIED = "Not supplied";

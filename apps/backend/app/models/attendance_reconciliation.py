@@ -378,7 +378,6 @@ class ImportUploadSummary(SQLModel):
 
 
 class AttendanceMatchingRunCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     # None re-scores every row of the centre that is still in the queue.
     record_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] | None = Field(
         default=None, max_length=MAX_IMPORT_ROWS
@@ -431,25 +430,21 @@ class AttendanceMatchCommand(SQLModel):
 
 
 class AttendanceUndoCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     rows: list[ImportRowRef] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
     reason: str = Field(min_length=1, max_length=500)
 
 
 class AttendanceDeleteCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     rows: list[ImportRowRef] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
     reason_code: DeleteReasonCode
     reason_text: str | None = Field(default=None, max_length=500)
 
 
 class AttendanceRestoreCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     rows: list[ImportRowRef] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
 
 
 class AttendanceTagCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     record_ids: list[RecordId] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
     likely_contractor: bool
 
@@ -577,6 +572,7 @@ class PeopleTablePage(SQLModel):
 
 
 class ImportSummary(SQLModel):
+    centre_name: str = ""
     review_people: int = 0
     review_rows: int = 0
     contractor_people: int = 0
@@ -606,7 +602,6 @@ class AcceptClearItem(SQLModel):
 
 
 class PersonMatchCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     person_key: str = Field(min_length=1, max_length=64)
     target_id: str = Field(min_length=1, max_length=36)
     rows: list[RowRefRead] = Field(min_length=1)
@@ -618,7 +613,6 @@ class PersonMatchCommand(SQLModel):
 
 
 class BulkAssignCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     target_id: str = Field(min_length=1, max_length=36)
     rows: list[RowRefRead] = Field(min_length=1)
     reason: str | None = Field(default=None, max_length=500)
@@ -630,7 +624,6 @@ class BulkAssignCommand(SQLModel):
 
 
 class BulkDeleteCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     rows: list[RowRefRead] = Field(min_length=1)
     reason_code: DeleteReasonCode
     reason_text: str | None = Field(default=None, max_length=500)
@@ -642,7 +635,6 @@ class BulkDeleteCommand(SQLModel):
 
 
 class BulkTagCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     record_ids: list[RecordId] = Field(min_length=1)
     likely_contractor: bool
 
@@ -652,12 +644,7 @@ class BulkTagCommand(SQLModel):
         return _bounded_rows(value)
 
 
-class AcceptClearPreviewCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
-
-
 class AcceptClearApplyCommand(SQLModel):
-    centre_id: str = Field(min_length=1, max_length=36)
     items: list[AcceptClearItem] = Field(min_length=1, max_length=MAX_ACTION_ROWS)
 
     @field_validator("items")

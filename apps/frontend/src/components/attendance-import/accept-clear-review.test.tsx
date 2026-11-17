@@ -10,6 +10,7 @@ const applyMutate = vi.fn();
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     can: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
@@ -63,17 +64,13 @@ function previewReturns(items: AcceptClearItem[]) {
 
 describe("AcceptClearReview", () => {
   it("is hidden while no person is clear", () => {
-    render(
-      <AcceptClearReview centreId="c-1" bulkPeople={0} onActed={vi.fn()} />,
-    );
+    render(<AcceptClearReview bulkPeople={0} onActed={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /Accept clear/ })).toBeNull();
   });
 
   it("is hidden without the bulk permission", () => {
     perms = new Set(["attendance_import.read", "attendance_import.match"]);
-    render(
-      <AcceptClearReview centreId="c-1" bulkPeople={312} onActed={vi.fn()} />,
-    );
+    render(<AcceptClearReview bulkPeople={312} onActed={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /Accept clear/ })).toBeNull();
   });
 
@@ -89,9 +86,7 @@ describe("AcceptClearReview", () => {
         },
       }),
     );
-    render(
-      <AcceptClearReview centreId="c-1" bulkPeople={312} onActed={vi.fn()} />,
-    );
+    render(<AcceptClearReview bulkPeople={312} onActed={vi.fn()} />);
     await userEvent.click(
       screen.getByRole("button", { name: "Accept clear matches (312 people)" }),
     );
@@ -105,16 +100,11 @@ describe("AcceptClearReview", () => {
 
   it("opens a review list with every person ticked", async () => {
     previewReturns(ITEMS);
-    render(
-      <AcceptClearReview centreId="c-1" bulkPeople={3} onActed={vi.fn()} />,
-    );
+    render(<AcceptClearReview bulkPeople={3} onActed={vi.fn()} />);
     await userEvent.click(
       screen.getByRole("button", { name: "Accept clear matches (3 people)" }),
     );
-    expect(previewMutate).toHaveBeenCalledWith(
-      { centre_id: "c-1" },
-      expect.anything(),
-    );
+    expect(previewMutate).toHaveBeenCalledWith(undefined, expect.anything());
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes).toHaveLength(3);
     for (const box of boxes) expect(box).toBeChecked();
@@ -135,9 +125,7 @@ describe("AcceptClearReview", () => {
     applyMutate.mockImplementation((_body, options) =>
       options.onSuccess({ action_id: "x", matched: 41, skipped: [] }),
     );
-    render(
-      <AcceptClearReview centreId="c-1" bulkPeople={3} onActed={onActed} />,
-    );
+    render(<AcceptClearReview bulkPeople={3} onActed={onActed} />);
     await userEvent.click(
       screen.getByRole("button", { name: "Accept clear matches (3 people)" }),
     );
@@ -148,7 +136,6 @@ describe("AcceptClearReview", () => {
       screen.getByRole("button", { name: "Match 2 people (41 check-ins)" }),
     );
     expect(applyMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       items: [ITEMS[0], ITEMS[2]],
     });
     expect(onActed).toHaveBeenCalledWith({
@@ -161,9 +148,7 @@ describe("AcceptClearReview", () => {
 
   it("uses the singular for one person and one check-in", async () => {
     previewReturns([ITEMS[2]]);
-    render(
-      <AcceptClearReview centreId="c-1" bulkPeople={1} onActed={vi.fn()} />,
-    );
+    render(<AcceptClearReview bulkPeople={1} onActed={vi.fn()} />);
     await userEvent.click(
       screen.getByRole("button", { name: "Accept clear matches (1 person)" }),
     );

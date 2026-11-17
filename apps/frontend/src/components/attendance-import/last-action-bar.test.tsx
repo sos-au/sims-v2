@@ -14,6 +14,7 @@ let perms = new Set([
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
   }),
@@ -44,7 +45,7 @@ function action(overrides: Partial<ImportAction>): ImportAction {
   return {
     id: "a-1",
     actor_user_id: "u-1",
-    centre_id: "c-1",
+    centre_id: "c-db",
     counts: {},
     created_at: "2026-11-15T01:00:00",
     kind: "MATCH_PERSON",
@@ -65,7 +66,7 @@ describe("LastActionBar", () => {
       action({ counts: { matched: 47 } }),
       action({ id: "older", counts: { matched: 3 } }),
     ];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     expect(
       screen.getByText("Matched 47 check-ins to Rajesh Kumar."),
     ).toBeInTheDocument();
@@ -74,7 +75,7 @@ describe("LastActionBar", () => {
 
   it("names the sevadar from the action read and never looks them up", () => {
     actions = [action({ target_name: "Ravi Kumar", counts: { matched: 2 } })];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     expect(
       screen.getByText("Matched 2 check-ins to Ravi Kumar."),
     ).toBeInTheDocument();
@@ -83,7 +84,7 @@ describe("LastActionBar", () => {
 
   it("says how many check-ins were already in SIMS", () => {
     actions = [action({ counts: { matched: 45, already_recorded: 2 } })];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     expect(
       screen.getByText(
         "Matched 45 check-ins to Rajesh Kumar. 2 were already in SIMS, so nothing was added for them.",
@@ -93,11 +94,10 @@ describe("LastActionBar", () => {
 
   it("undoes the whole action through the action undo", async () => {
     actions = [action({ counts: { matched: 47 } })];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(undoMutate).toHaveBeenCalledTimes(1);
     expect(undoMutate.mock.calls[0][0]).toEqual({
-      centreId: "c-1",
       actionId: "a-1",
     });
   });
@@ -111,7 +111,7 @@ describe("LastActionBar", () => {
         counts: { undone: 47 },
       }),
     ];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     expect(
       screen.getByText(
         "Match undone. 47 check-ins are back in the queue to review.",
@@ -129,7 +129,7 @@ describe("LastActionBar", () => {
         counts: { restored: 3 },
       }),
     ];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     const text = screen.getByText(
       "3 check-ins are back in the queue to review.",
     );
@@ -146,7 +146,7 @@ describe("LastActionBar", () => {
         counts: { deleted: 47 },
       }),
     ];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     expect(
       screen.getByText("Deleted 47 check-ins. Reason: Contractor."),
     ).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("LastActionBar", () => {
         counts: { deleted: 47 },
       }),
     ];
-    render(<LastActionBar centreId="c-1" notice={null} />);
+    render(<LastActionBar notice={null} />);
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
@@ -171,7 +171,6 @@ describe("LastActionBar", () => {
     actions = [action({ counts: { matched: 47 } })];
     render(
       <LastActionBar
-        centreId="c-1"
         notice={{
           text: "Found suggestions for 14 people who had none.",
           actionId: null,
@@ -189,7 +188,6 @@ describe("LastActionBar", () => {
     actions = [action({ counts: { matched: 46, skipped: 1 } })];
     render(
       <LastActionBar
-        centreId="c-1"
         notice={{
           text: "This check-in changed after you opened it. The screen now shows the latest version.",
           actionId: "a-1",
@@ -207,15 +205,13 @@ describe("LastActionBar", () => {
   });
 
   it("keeps its live region mounted, empty, before the first action", () => {
-    const { container, rerender } = render(
-      <LastActionBar centreId="c-1" notice={null} />,
-    );
+    const { container, rerender } = render(<LastActionBar notice={null} />);
     const live = screen.getByRole("status");
     expect(live).toBeEmptyDOMElement();
     expect(container).toHaveTextContent("");
     expect(screen.queryByRole("button")).toBeNull();
     actions = [action({ counts: { matched: 47 } })];
-    rerender(<LastActionBar centreId="c-1" notice={null} />);
+    rerender(<LastActionBar notice={null} />);
     expect(screen.getByRole("status")).toBe(live);
     expect(live).toHaveTextContent("Matched 47 check-ins to Rajesh Kumar.");
   });

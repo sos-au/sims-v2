@@ -90,7 +90,6 @@ function useTypedFilter(committed: string, commit: (value: string) => void) {
 }
 
 type Props = {
-  centreId: string;
   filters: TableFilters;
   onChange: (next: TableFilters) => void;
 };
@@ -153,8 +152,8 @@ function Typed({
   );
 }
 
-function useFilterState({ centreId, filters, onChange }: Props) {
-  const batches = useImportBatches(centreId).data ?? [];
+function useFilterState({ filters, onChange }: Props) {
+  const batches = useImportBatches().data ?? [];
   const set = (patch: Partial<TableFilters>) =>
     onChange({ ...filters, ...patch });
   const search = useTypedFilter(filters.search, (value) =>

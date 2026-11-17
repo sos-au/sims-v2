@@ -35,6 +35,7 @@ from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.check_in import CheckInRule, CheckInRuleType
+from app.models.database_centre import DatabaseCentre
 from app.models.role_enum import Role, permission_id
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -89,6 +90,8 @@ def _world(session: Session) -> tuple[Centre, str]:
         timezone="Australia/Melbourne",
     )
     session.add(centre)
+    session.commit()
+    session.add(DatabaseCentre(centre_id=centre.id))
     session.commit()
     return centre, _admin(session, f"actions-{new_uuid()[:8]}").id
 
@@ -1135,7 +1138,6 @@ def test_undo_subset_of_person_match_leaves_rest_matched(authz_client, session: 
     response = authz_client.post(
         f"{API}/attendance-intake/records/undo",
         json={
-            "centre_id": centre.id,
             "rows": [{"record_id": r.id, "row_version": r.row_version} for r in chosen],
             "reason": "Two check-ins belong to someone else",
         },
@@ -1177,9 +1179,7 @@ def test_list_actions_includes_target_name(authz_client, session: Session) -> No
     reader = _route_user(session, "actions-names", {"attendance_import.read"}, centre.id)
     authz_client.set_user(reader)
 
-    response = authz_client.get(
-        f"{API}/attendance-intake/actions", params={"centre_id": centre.id, "mine": "false"}
-    )
+    response = authz_client.get(f"{API}/attendance-intake/actions", params={"mine": "false"})
 
     assert response.status_code == 200, response.text
     names = {item["id"]: item["target_name"] for item in response.json()}
@@ -1217,10 +1217,10 @@ def test_action_routes_need_their_permissions(authz_client, session: Session) ->
         centre.id,
     )
     url = f"{API}/attendance-intake"
-    rows = {"centre_id": centre.id, "rows": [{"record_id": records[2].id, "row_version": 9}]}
+    rows = {"rows": [{"record_id": records[2].id, "row_version": 9}]}
 
     authz_client.set_user(reader)
-    assert authz_client.get(f"{url}/actions", params={"centre_id": centre.id}).status_code == 200
+    assert authz_client.get(f"{url}/actions").status_code == 200
     assert authz_client.post(f"{url}/records/undo", json={**rows, "reason": "x"}).status_code == 403
     assert authz_client.post(f"{url}/actions/{matched.action_id}/undo").status_code == 403
 
@@ -1233,9 +1233,7 @@ def test_action_routes_need_their_permissions(authz_client, session: Session) ->
     response = authz_client.post(f"{url}/actions/{matched.action_id}/undo")
     assert response.status_code == 200, response.text
     assert response.json()["undone"] == 1
-    mine = authz_client.get(
-        f"{url}/actions", params={"centre_id": centre.id, "mine": "true", "limit": 5}
-    )
+    mine = authz_client.get(f"{url}/actions", params={"mine": "true", "limit": 5})
     assert mine.status_code == 200
     assert [item["kind"] for item in mine.json()] == ["UNDO_ACTION"]
 
@@ -1264,7 +1262,7 @@ def test_import_permissions_at_another_centre_refuse_every_write(
     outsider = _route_user(session, "actions-outsider", all_codes, elsewhere.id)
     authz_client.set_user(outsider)
     url = f"{API}/attendance-intake"
-    rows = {"centre_id": centre.id, "rows": [{"record_id": second.id, "row_version": 1}]}
+    rows = {"rows": [{"record_id": second.id, "row_version": 1}]}
     writes = [
         (
             f"{url}/records/{second.id}/match",
@@ -1275,15 +1273,15 @@ def test_import_permissions_at_another_centre_refuse_every_write(
         (f"{url}/records/restore", rows),
         (
             f"{url}/records/tag",
-            {"centre_id": centre.id, "record_ids": [second.id], "likely_contractor": True},
+            {"record_ids": [second.id], "likely_contractor": True},
         ),
         (f"{url}/actions/{matched.action_id}/undo", None),
-        (f"{url}/matching/run", {"centre_id": centre.id, "record_ids": [second.id]}),
+        (f"{url}/matching/run", {"record_ids": [second.id]}),
     ]
 
     for path, body in writes:
         assert authz_client.post(path, json=body).status_code == 403, path
-    assert authz_client.get(f"{url}/actions", params={"centre_id": centre.id}).status_code == 403
+    assert authz_client.get(f"{url}/actions").status_code == 403
     assert _fresh(session, second).state == IntakeRecordState.SUGGESTIONS_READY
     assert _fresh(session, first).state == IntakeRecordState.PUBLISHED
 

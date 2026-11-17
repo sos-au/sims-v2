@@ -27,7 +27,6 @@ const HEADS = {
 
 type Props = {
   id: string;
-  centreId: string;
   personKey: string;
   /** Only these check-ins (the people table's filtered rows); all when absent. */
   rowIds?: ReadonlySet<string>;
@@ -124,13 +123,9 @@ function CheckInHead({ select, action }: { select: boolean; action: boolean }) {
 }
 
 /** Every check-in of one person (or the given ones), in date order. */
-function usePersonRecords(
-  centreId: string,
-  personKey: string,
-  rowIds?: ReadonlySet<string>,
-) {
+function usePersonRecords(personKey: string, rowIds?: ReadonlySet<string>) {
   const filters = React.useMemo(() => ({ person_key: personKey }), [personKey]);
-  const records = useImportRecords(centreId, filters);
+  const records = useImportRecords(filters);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = records;
   const loaded = records.data.length;
 
@@ -154,18 +149,13 @@ function usePersonRecords(
 
 export function PersonCheckIns({
   id,
-  centreId,
   personKey,
   rowIds,
   select,
   action,
   retryHint = "press See all again",
 }: Props) {
-  const { rows, loading, failed } = usePersonRecords(
-    centreId,
-    personKey,
-    rowIds,
-  );
+  const { rows, loading, failed } = usePersonRecords(personKey, rowIds);
 
   if (failed) {
     return (

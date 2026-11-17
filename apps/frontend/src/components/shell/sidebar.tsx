@@ -12,6 +12,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { logout } from "@/lib/api";
 import { useReviewCount, useReviewQueueOn } from "@/lib/attendance-review-api";
 
@@ -25,6 +26,8 @@ interface NavItem {
   badge?: "live" | number;
   /** Permission required to see this item; omitted → always visible. */
   perm?: string | string[];
+  /** Permission required on the database centre, for features that work on that centre only. */
+  homeCentrePerm?: string;
   /** Role required in addition to the permission; omitted → any role. */
   role?: string | string[];
   /** Hidden by runtime state, whatever the permissions say. */
@@ -50,6 +53,7 @@ export function Sidebar({
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const { can, hasRole, fullName, highestRoleLabel, isQrOnly } =
     useCurrentUser();
+  const canImport = useImportCan();
   const isApprover = !isQrOnly && can("attendance.approve");
   const waiting = useReviewCount(isApprover).data ?? 0;
   const isManualOnly = !isQrOnly && !isApprover && can("attendance.manual");
@@ -133,7 +137,7 @@ export function Sidebar({
           href: "/attendance-intake",
           label: "Attendance Import",
           icon: "attendance",
-          perm: "attendance_import.read",
+          homeCentrePerm: "attendance_import.read",
         },
         {
           href: "/temporary-cards",
@@ -211,6 +215,7 @@ export function Sidebar({
         (it) =>
           !it.hidden &&
           (!it.perm || can(it.perm)) &&
+          (!it.homeCentrePerm || canImport(it.homeCentrePerm)) &&
           (!it.role || hasRole(it.role)),
       ),
     }))

@@ -807,16 +807,14 @@ def test_run_matching_route_needs_match_permission(authz_client, session: Sessio
     reader = _route_user(session, "matcher-reader", {"attendance_import.read"}, centre.id)
     [record] = _upload(session, centre.id, admin.id, [_row("1", "Neha", "Grewal", FAMILY_MOBILE)])
     _add_sevadar(session, centre.id, "Neha", "Grewal", mobile=FAMILY_MOBILE)
-    body = {"centre_id": centre.id, "record_ids": [record.id]}
+    body = {"record_ids": [record.id]}
 
     authz_client.set_user(reader)
     assert authz_client.post(f"{API}/matching/run", json=body).status_code == 403
 
     authz_client.set_user(admin)
     response = authz_client.post(f"{API}/matching/run", json=body)
-    too_many = authz_client.post(
-        f"{API}/matching/run", json={"centre_id": centre.id, "record_ids": ["x"] * 10_001}
-    )
+    too_many = authz_client.post(f"{API}/matching/run", json={"record_ids": ["x"] * 10_001})
 
     assert response.status_code == 200
     assert response.json() == {"rescored": 1, "people_newly_suggested": 1}

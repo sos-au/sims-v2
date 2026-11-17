@@ -9,7 +9,7 @@ import {
   useImportActions,
   useUndoImportAction,
 } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import {
   NO_RECENT_ACTIONS,
   actionResultText,
@@ -18,7 +18,6 @@ import {
 import { isUndoable, undoPermissions } from "./last-action-bar";
 
 type Props = {
-  centreId: string;
   onUndone?: (result: ActionResult) => void;
 };
 
@@ -29,7 +28,7 @@ type Note = { actionId: string; text: string; tone?: "error" };
  * already undone one by one, so an undo that changed nothing drops that
  * action's Undo for this session and says why.
  */
-function useListUndo(centreId: string, onUndone: Props["onUndone"]) {
+function useListUndo(onUndone: Props["onUndone"]) {
   const undo = useUndoImportAction();
   const [spent, setSpent] = React.useState<Set<string>>(new Set());
   const [note, setNote] = React.useState<Note | null>(null);
@@ -37,7 +36,7 @@ function useListUndo(centreId: string, onUndone: Props["onUndone"]) {
   function run(action: ImportAction) {
     setNote(null);
     undo.mutate(
-      { centreId, actionId: action.id },
+      { actionId: action.id },
       {
         onSuccess: (result) => {
           onUndone?.(result);
@@ -109,10 +108,10 @@ function ActionItem({
   );
 }
 
-function ActionList({ id, centreId, onUndone }: Props & { id: string }) {
-  const { canInCentre } = useCurrentUser();
-  const { data: actions, isLoading } = useImportActions(centreId);
-  const undo = useListUndo(centreId, onUndone);
+function ActionList({ id, onUndone }: Props & { id: string }) {
+  const can = useImportCan();
+  const { data: actions, isLoading } = useImportActions();
+  const undo = useListUndo(onUndone);
   if (isLoading) {
     return (
       <p id={id} className="import-message" role="status">
@@ -136,7 +135,7 @@ function ActionList({ id, centreId, onUndone }: Props & { id: string }) {
           canUndo={
             isUndoable(action) &&
             !undo.spent.has(action.id) &&
-            undoPermissions(action.kind).every((p) => canInCentre(p, centreId))
+            undoPermissions(action.kind).every(can)
           }
           pending={undo.pending}
           note={undo.note?.actionId === action.id ? undo.note : null}
@@ -148,7 +147,7 @@ function ActionList({ id, centreId, onUndone }: Props & { id: string }) {
 }
 
 /** The user's own recent actions in words, each with Undo while it can still undo. */
-export function RecentActions({ centreId, onUndone }: Props) {
+export function RecentActions({ onUndone }: Props) {
   const id = React.useId();
   const [open, setOpen] = React.useState(false);
   return (
@@ -162,7 +161,7 @@ export function RecentActions({ centreId, onUndone }: Props) {
       >
         Recent actions
       </button>
-      {open && <ActionList id={id} centreId={centreId} onUndone={onUndone} />}
+      {open && <ActionList id={id} onUndone={onUndone} />}
     </>
   );
 }

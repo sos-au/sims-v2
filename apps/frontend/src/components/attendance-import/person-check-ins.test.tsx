@@ -64,7 +64,7 @@ describe("PersonCheckIns stacked rows on phones", () => {
     render(
       <PersonCheckIns
         id="list"
-        centreId="c-1"
+
         personKey="pk-raj"
         select={(record: IntakeRecord) => (
           <input type="checkbox" aria-label={`Select ${record.id}`} />
@@ -111,7 +111,7 @@ describe("PersonCheckIns stacked rows on phones", () => {
 
   it("stacks a read-only list without tick box or action", () => {
     records = [checkIn("r-1", "SUGGESTIONS_READY", null)];
-    render(<PersonCheckIns id="list" centreId="c-1" personKey="pk-raj" />);
+    render(<PersonCheckIns id="list" personKey="pk-raj" />);
 
     const [row] = rowsOf();
     expect(row.querySelector(".import-checkins__select")).toBeNull();

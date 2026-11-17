@@ -49,19 +49,19 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import attendance_import_actions as actions
 from app.services import attendance_import_matcher as matcher
 from app.services import attendance_reconciliation as reconciliation
-from app.services.attendance_import_rows import ACTIVE_LINK
+from app.services.attendance_import_rows import ACTIVE_LINK, import_centre_id
 
 router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
 
 
 def _attendance_csv_form(
-    centre_id: Annotated[str, Form(min_length=1, max_length=36)],
+    db: SessionDep,
     source_revision: Annotated[str | None, Form(min_length=1, max_length=128)] = None,
     source_system: Annotated[str, Form(min_length=1, max_length=64)] = "attendance-csv",
     intent: Annotated[str, Form(min_length=1, max_length=64)] = "ATTENDANCE",
 ) -> AttendanceCsvImportForm:
     return AttendanceCsvImportForm(
-        centre_id=centre_id,
+        centre_id=import_centre_id(db),
         source_revision=source_revision,
         source_system=source_system,
         source_issuer="attendance-csv",
@@ -294,8 +294,8 @@ def list_batches(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: Annotated[str, Query(min_length=1, max_length=36)],
 ) -> list[AttendanceImportBatchRead]:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     batches = db.exec(
         select(AttendanceImportBatch)
@@ -344,7 +344,6 @@ def list_records(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: Annotated[str, Query(min_length=1, max_length=36)],
     state: IntakeRecordState | None = None,
     batch_id: str | None = Query(default=None, max_length=36),
     search: str | None = Query(default=None, max_length=100),
@@ -357,6 +356,7 @@ def list_records(
     after_created_at: datetime | None = Query(default=None),
     after_id: str | None = Query(default=None, max_length=36),
 ) -> list[AttendanceIntakeRecordRead]:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     if (after_created_at is None) != (after_id is None):
         raise HTTPException(
@@ -414,7 +414,10 @@ def get_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_permission(access, "attendance_import.read", record.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.read", centre_id)
+    if record.centre_id != centre_id:
+        raise HTTPException(status_code=404, detail="Intake record not found")
     return _record_reads(db, [record])[0]
 
 
@@ -430,9 +433,10 @@ def run_import_matching(
     current_user: CurrentUser,
     body: AttendanceMatchingRunCommand,
 ) -> MatchingRunResult:
-    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.match", centre_id)
     result = matcher.run_matching(
-        db, centre_id=body.centre_id, record_ids=body.record_ids, actor_id=current_user.id
+        db, centre_id=centre_id, record_ids=body.record_ids, actor_id=current_user.id
     )
     db.commit()
     return result
@@ -461,8 +465,13 @@ def match_record(
             status_code=404,
             detail="The check-in was not matched: it was not found. Refresh the page.",
         )
-    centre_id = record.centre_id
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.match", centre_id)
+    if record.centre_id != centre_id:
+        raise HTTPException(
+            status_code=404,
+            detail="The check-in was not matched: it was not found. Refresh the page.",
+        )
     result = actions.match_records(
         db,
         centre_id=centre_id,
@@ -487,10 +496,11 @@ def undo_records(
     current_user: CurrentUser,
     body: AttendanceUndoCommand,
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.match", centre_id)
     result = actions.undo_records(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         rows=_row_refs(body.rows),
         actor_id=current_user.id,
         reason=body.reason,
@@ -511,10 +521,11 @@ def delete_records(
     current_user: CurrentUser,
     body: AttendanceDeleteCommand,
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.delete", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.delete", centre_id)
     result = actions.delete_records(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         rows=_row_refs(body.rows),
         actor_id=current_user.id,
         reason_code=body.reason_code,
@@ -536,9 +547,10 @@ def restore_records(
     current_user: CurrentUser,
     body: AttendanceRestoreCommand,
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.delete", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.delete", centre_id)
     result = actions.restore_records(
-        db, centre_id=body.centre_id, rows=_row_refs(body.rows), actor_id=current_user.id
+        db, centre_id=centre_id, rows=_row_refs(body.rows), actor_id=current_user.id
     )
     db.commit()
     return result
@@ -556,10 +568,11 @@ def tag_records(
     current_user: CurrentUser,
     body: AttendanceTagCommand,
 ) -> ActionResult:
-    assert_centre_permission(access, "attendance_import.match", body.centre_id)
+    centre_id = import_centre_id(db)
+    assert_centre_permission(access, "attendance_import.match", centre_id)
     result = actions.set_tag(
         db,
-        centre_id=body.centre_id,
+        centre_id=centre_id,
         record_ids=body.record_ids,
         likely_contractor=body.likely_contractor,
         actor_id=current_user.id,
@@ -594,10 +607,10 @@ def list_actions(
     db: SessionDep,
     access: CurrentAccess,
     current_user: CurrentUser,
-    centre_id: Annotated[str, Query(min_length=1, max_length=36)],
     mine: bool = True,
     limit: int = Query(default=20, ge=1, le=100),
 ) -> list[AttendanceImportActionRead]:
+    centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     found = actions.list_actions(
         db, centre_id=centre_id, actor_id=current_user.id if mine else None, limit=limit
@@ -633,8 +646,14 @@ def undo_import_action(
             status_code=404,
             detail="Undo was not done: this action was not found. Refresh the page.",
         )
+    centre_id = import_centre_id(db)
     for permission in _undo_permissions(action.kind):
-        assert_centre_permission(access, permission, action.centre_id)
+        assert_centre_permission(access, permission, centre_id)
+    if action.centre_id != centre_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Undo was not done: this action was not found. Refresh the page.",
+        )
     result = actions.undo_action(db, action_id=action_id, actor_id=current_user.id)
     db.commit()
     return result

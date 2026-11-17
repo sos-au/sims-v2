@@ -22,6 +22,7 @@ let searchResults: Array<Record<string, unknown>> = [];
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     can: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
@@ -121,7 +122,6 @@ function makePerson(overrides: Partial<PersonGroup> = {}): PersonGroup {
 function renderCard(person = makePerson()) {
   return render(
     <PersonCard
-      centreId="c-1"
       person={person}
       position={12}
       total={3848}
@@ -261,7 +261,6 @@ describe("PersonCard", () => {
     fireEvent.keyDown(document.body, { key: "Enter" });
     expect(matchMutate).toHaveBeenCalledTimes(1);
     expect(matchMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       person_key: "pk-1",
       target_id: "s-2",
       rows: makePerson().rows,
@@ -451,7 +450,6 @@ describe("PersonCard in the likely-contractor view", () => {
   function renderContractor() {
     return render(
       <PersonCard
-        centreId="c-1"
         person={makePerson({ tagged_count: 47 })}
         position={1}
         total={3}
@@ -478,7 +476,6 @@ describe("PersonCard in the likely-contractor view", () => {
       screen.getByRole("button", { name: "Not a contractor: move to review" }),
     );
     const body = tagMutate.mock.calls[0][0];
-    expect(body.centre_id).toBe("c-1");
     expect(body.likely_contractor).toBe(false);
     expect(body.record_ids).toHaveLength(47);
     expect(body.record_ids[0]).toBe("r0");

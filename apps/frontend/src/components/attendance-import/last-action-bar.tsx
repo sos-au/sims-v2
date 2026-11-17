@@ -10,7 +10,7 @@ import {
   useImportActions,
   useUndoImportAction,
 } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { DELETE_KINDS, actionResultText } from "./import-copy";
 
 /** A result the server's action list cannot hold: skipped rows, or a step that writes no action. */
@@ -22,7 +22,6 @@ export type ImportNotice = {
 };
 
 type Props = {
-  centreId: string;
   notice: ImportNotice | null;
   onUndone?: (result: ActionResult) => void;
 };
@@ -66,10 +65,7 @@ export function isUndoable(action: ImportAction): boolean {
   );
 }
 
-function useUndoAction(
-  centreId: string,
-  onUndone?: (result: ActionResult) => void,
-) {
+function useUndoAction(onUndone?: (result: ActionResult) => void) {
   const undo = useUndoImportAction();
   const [error, setError] = React.useState<{
     actionId: string;
@@ -79,7 +75,7 @@ function useUndoAction(
   function run(target: ImportAction) {
     setError(null);
     undo.mutate(
-      { centreId, actionId: target.id },
+      { actionId: target.id },
       {
         onSuccess: (result) => onUndone?.(result),
         onError: (caught) =>
@@ -98,18 +94,16 @@ function useUndoAction(
   return { run, error, pending: undo.isPending };
 }
 
-export function LastActionBar({ centreId, notice, onUndone }: Props) {
-  const { canInCentre } = useCurrentUser();
-  const { data: actions } = useImportActions(centreId);
-  const undo = useUndoAction(centreId, onUndone);
+export function LastActionBar({ notice, onUndone }: Props) {
+  const can = useImportCan();
+  const { data: actions } = useImportActions();
+  const undo = useUndoAction(onUndone);
   const newer = notice?.actionId === null ? notice : null;
   const action = newer ? null : (actions?.[0] ?? null);
   const lines = barLines(newer, action, notice);
   const Icon = lines[0]?.tone === "warning" ? TriangleAlert : CircleCheck;
   const canUndo =
-    !!action &&
-    isUndoable(action) &&
-    undoPermissions(action.kind).every((p) => canInCentre(p, centreId));
+    !!action && isUndoable(action) && undoPermissions(action.kind).every(can);
 
   return (
     // The live region stays mounted while empty, so the first result is announced.

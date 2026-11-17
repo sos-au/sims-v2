@@ -9,7 +9,7 @@ import {
   useMatchPerson,
   useTagRecords,
 } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { DeleteDialog } from "./delete-dialog";
 import { FindSevadar } from "./find-sevadar";
 import {
@@ -33,7 +33,6 @@ import { SevadarStatus } from "./sevadar-status";
 const SHOWN_SUGGESTIONS = 3;
 
 type Props = {
-  centreId: string;
   person: PersonGroup;
   /** Place in the queue; absent for a person opened from the list view. */
   position?: number;
@@ -108,13 +107,7 @@ function TypedValues({ person }: { person: PersonGroup }) {
   );
 }
 
-function CheckInSummary({
-  centreId,
-  person,
-}: {
-  centreId: string;
-  person: PersonGroup;
-}) {
+function CheckInSummary({ person }: { person: PersonGroup }) {
   const headingId = React.useId();
   const listId = React.useId();
   const [open, setOpen] = React.useState(false);
@@ -142,13 +135,7 @@ function CheckInSummary({
       {person.tagged_count > 0 && (
         <p className="import-person__note">{taggedText(person.tagged_count)}</p>
       )}
-      {open && (
-        <PersonCheckIns
-          id={listId}
-          centreId={centreId}
-          personKey={person.person_key}
-        />
-      )}
+      {open && <PersonCheckIns id={listId} personKey={person.person_key} />}
     </section>
   );
 }
@@ -347,7 +334,6 @@ function useChoiceState(person: PersonGroup) {
 }
 
 function useMatchSubmit(
-  centreId: string,
   person: PersonGroup,
   chosen: Candidate | null,
   onActed: (result: ActionResult) => void,
@@ -359,7 +345,6 @@ function useMatchSubmit(
     setProblem(null);
     match.mutate(
       {
-        centre_id: centreId,
         person_key: person.person_key,
         target_id: chosen.target_id,
         rows: person.rows,
@@ -376,13 +361,12 @@ function useMatchSubmit(
           ),
       },
     );
-  }, [centreId, chosen, match, onActed, person.person_key, person.rows]);
+  }, [chosen, match, onActed, person.person_key, person.rows]);
   return { submit, problem, pending: match.isPending };
 }
 
 /** Clears the likely-contractor tag on the person's check-ins. */
 function useMoveToReview(
-  centreId: string,
   person: PersonGroup,
   onActed: (result: ActionResult) => void,
 ) {
@@ -393,7 +377,6 @@ function useMoveToReview(
     setProblem(null);
     tag.mutate(
       {
-        centre_id: centreId,
         likely_contractor: false,
         record_ids: person.rows.map((row) => row.record_id),
       },
@@ -416,21 +399,15 @@ function useMoveToReview(
 
 /** "Not a contractor: move to review" (clears the tag) and "Delete: contractor". */
 function ContractorActions({
-  centreId,
   person,
   canMatch,
   onActed,
 }: {
-  centreId: string;
   person: PersonGroup;
   canMatch: boolean;
   onActed: (result: ActionResult) => void;
 }) {
-  const { moveToReview, problem, pending } = useMoveToReview(
-    centreId,
-    person,
-    onActed,
-  );
+  const { moveToReview, problem, pending } = useMoveToReview(person, onActed);
   return (
     <>
       {canMatch && (
@@ -444,7 +421,6 @@ function ContractorActions({
         </button>
       )}
       <DeleteDialog
-        centreId={centreId}
         rows={person.rows}
         personName={typedName(person)}
         label="Delete: contractor"
@@ -464,7 +440,6 @@ function ContractorActions({
 }
 
 function OtherActions({
-  centreId,
   person,
   canMatch,
   canViewProfile,
@@ -473,7 +448,6 @@ function OtherActions({
   onActed,
   onFound,
 }: {
-  centreId: string;
   person: PersonGroup;
   canMatch: boolean;
   canViewProfile: boolean;
@@ -500,14 +474,12 @@ function OtherActions({
           Skip for now
         </button>
         <DeleteDialog
-          centreId={centreId}
           rows={person.rows}
           personName={typedName(person)}
           onDone={onActed}
         />
         {contractor && (
           <ContractorActions
-            centreId={centreId}
             person={person}
             canMatch={canMatch}
             onActed={onActed}
@@ -516,7 +488,6 @@ function OtherActions({
       </div>
       {finding && (
         <FindSevadar
-          centreId={centreId}
           profiles={canViewProfile}
           onClose={() => setFinding(false)}
           onChoose={(sevadar) => {
@@ -530,7 +501,6 @@ function OtherActions({
 }
 
 export function PersonCard({
-  centreId,
   person,
   position,
   total,
@@ -539,19 +509,14 @@ export function PersonCard({
   onActed,
   headingRef,
 }: Props) {
-  const { canInCentre } = useCurrentUser();
-  const canMatch = canInCentre("attendance_import.match", centreId);
+  const can = useImportCan();
+  const canMatch = can("attendance_import.match");
   // The profile page reads the sevadar with this permission.
-  const canViewProfile = canInCentre("sevadar.read", centreId);
+  const canViewProfile = can("sevadar.read");
   const headingId = React.useId();
   const { choices, hidden, chosen, chosenId, setChosenId, showAll, pickFound } =
     useChoiceState(person);
-  const { submit, problem, pending } = useMatchSubmit(
-    centreId,
-    person,
-    chosen,
-    onActed,
-  );
+  const { submit, problem, pending } = useMatchSubmit(person, chosen, onActed);
   useChoiceKeys(canMatch, choices, setChosenId, submit);
 
   return (
@@ -565,7 +530,7 @@ export function PersonCard({
       <div className="import-person__body">
         <div className="import-person__facts">
           <TypedValues person={person} />
-          <CheckInSummary centreId={centreId} person={person} />
+          <CheckInSummary person={person} />
         </div>
         <div className="import-person__decide">
           <form
@@ -594,7 +559,6 @@ export function PersonCard({
             )}
           </form>
           <OtherActions
-            centreId={centreId}
             person={person}
             canMatch={canMatch}
             canViewProfile={canViewProfile}

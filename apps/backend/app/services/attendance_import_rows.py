@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException
 from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
@@ -44,6 +45,7 @@ from app.models.attendance_reconciliation import (
 )
 from app.services import audit_service
 from app.services.attendance_import_matcher import QUEUE_STATES, RankedCandidate
+from app.services.identifiers import DatabaseCentreNotConfigured, database_centre_id
 
 MATCHED_STATES = (IntakeRecordState.PUBLISHED, IntakeRecordState.ALREADY_RECORDED)
 VOID_REASON = "Import match undone"
@@ -645,3 +647,17 @@ def update_batch_terminal_state(db: Session, batch_id: str, *, now: datetime) ->
         batch.published_at = None
     batch.row_version += 1
     db.add(batch)
+
+
+NO_HOME_CENTRE = (
+    "Attendance import is not available: this database has no home centre set. "
+    "Ask the system administrator to set it."
+)
+
+
+def import_centre_id(db: Session) -> str:
+    """The only centre this database imports attendance for."""
+    try:
+        return database_centre_id(db)
+    except DatabaseCentreNotConfigured as exc:
+        raise HTTPException(status_code=409, detail=NO_HOME_CENTRE) from exc

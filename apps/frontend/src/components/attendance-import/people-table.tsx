@@ -13,7 +13,7 @@ import {
   useRestoreRecords,
   useUndoRecords,
 } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/utils";
 import {
   NO_PEOPLE_MATCH,
@@ -33,7 +33,6 @@ import {
 } from "./selection-bar";
 
 type Props = {
-  centreId: string;
   filters: TableFilters;
   onFiltersChange: (next: TableFilters) => void;
   onActed: (result: ActionResult) => void;
@@ -47,14 +46,14 @@ const MATCHED = new Set(["PUBLISHED", "ALREADY_RECORDED"]);
 const QUEUE = new Set(["RECEIVED", "UNMATCHED", "SUGGESTIONS_READY"]);
 
 /** Each control by its permission; read-only users (no match, no delete) get none. */
-function useTableAccess(centreId: string) {
-  const { canInCentre } = useCurrentUser();
-  const match = canInCentre("attendance_import.match", centreId);
-  const remove = canInCentre("attendance_import.delete", centreId);
+function useTableAccess() {
+  const can = useImportCan();
+  const match = can("attendance_import.match");
+  const remove = can("attendance_import.delete");
   const operator = match || remove;
   const selection: SelectionAccess = {
     undo: operator && match,
-    bulk: operator && canInCentre("attendance_import.bulk", centreId),
+    bulk: operator && can("attendance_import.bulk"),
   };
   return {
     match,
@@ -95,7 +94,7 @@ function whenText(record: IntakeRecord): string {
 }
 
 /** Undo and Restore on one check-in; the result goes to the last action bar. */
-function useRowCommands(centreId: string, onDone: (r: ActionResult) => void) {
+function useRowCommands(onDone: (r: ActionResult) => void) {
   const undo = useUndoRecords();
   const restore = useRestoreRecords();
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -120,12 +119,9 @@ function useRowCommands(centreId: string, onDone: (r: ActionResult) => void) {
     problem,
     busy: undo.isPending || restore.isPending,
     undo: (record: IntakeRecord) =>
-      undo.mutate(
-        { centre_id: centreId, reason: LIST_UNDO_REASON, rows: rows(record) },
-        handlers,
-      ),
+      undo.mutate({ reason: LIST_UNDO_REASON, rows: rows(record) }, handlers),
     restore: (record: IntakeRecord) =>
-      restore.mutate({ centre_id: centreId, rows: rows(record) }, handlers),
+      restore.mutate({ rows: rows(record) }, handlers),
   };
 }
 
@@ -169,7 +165,6 @@ function CheckInAction({
 }
 
 type RowProps = {
-  centreId: string;
   person: PersonSummary;
   access: Access;
   selection: Selection;
@@ -263,7 +258,7 @@ function PersonHead({
 }
 
 function PersonRow(props: RowProps) {
-  const { centreId, person, access, selection, commands, onOpen } = props;
+  const { person, access, selection, commands, onOpen } = props;
   const listId = React.useId();
   const [open, setOpen] = React.useState(false);
   const pick = usePersonPick(person, selection);
@@ -301,7 +296,6 @@ function PersonRow(props: RowProps) {
       {open && (
         <PersonCheckIns
           id={listId}
-          centreId={centreId}
           personKey={person.person_key}
           rowIds={rowIds}
           retryHint="open the person again"
@@ -349,19 +343,17 @@ function Pager({
 }
 
 function TableBody({
-  centreId,
   query,
   page,
   onPage,
   rowProps,
 }: {
-  centreId: string;
   query: ReturnType<typeof tableQuery>;
   page: number;
   onPage: (page: number) => void;
-  rowProps: Omit<React.ComponentProps<typeof PersonRow>, "person" | "centreId">;
+  rowProps: Omit<React.ComponentProps<typeof PersonRow>, "person">;
 }) {
-  const table = useImportPeopleTable(centreId, query, page);
+  const table = useImportPeopleTable(query, page);
   if (table.isLoading) {
     return (
       <p className="import-message" role="status">
@@ -385,12 +377,7 @@ function TableBody({
     <>
       <ul className="import-rows">
         {items.map((person) => (
-          <PersonRow
-            key={person.person_key}
-            centreId={centreId}
-            person={person}
-            {...rowProps}
-          />
+          <PersonRow key={person.person_key} person={person} {...rowProps} />
         ))}
       </ul>
       <Pager page={page} total={total} onPage={onPage} />
@@ -436,7 +423,6 @@ function useFocusOnMount(autoFocus: boolean) {
 
 /** One row for each typed person (spec 10.7); operators also tick and act. */
 export function PeopleTable({
-  centreId,
   filters,
   onFiltersChange,
   onActed,
@@ -444,12 +430,12 @@ export function PeopleTable({
   autoFocus = false,
 }: Props) {
   const section = useFocusOnMount(autoFocus);
-  const access = useTableAccess(centreId);
+  const access = useTableAccess();
   const { selection, page, setPage, query, done } = useTableState(
     filters,
     onActed,
   );
-  const commands = useRowCommands(centreId, done);
+  const commands = useRowCommands(done);
   const picked = [...selection.picked.values()];
 
   return (
@@ -459,18 +445,9 @@ export function PeopleTable({
       className="import-table"
       aria-label="People"
     >
-      <PeopleFilters
-        centreId={centreId}
-        filters={filters}
-        onChange={onFiltersChange}
-      />
+      <PeopleFilters filters={filters} onChange={onFiltersChange} />
       {access.selectable && picked.length > 0 && (
-        <SelectionBar
-          centreId={centreId}
-          picked={picked}
-          access={access.selection}
-          onDone={done}
-        />
+        <SelectionBar picked={picked} access={access.selection} onDone={done} />
       )}
       {commands.problem && (
         <InlineFeedback
@@ -480,7 +457,6 @@ export function PeopleTable({
         />
       )}
       <TableBody
-        centreId={centreId}
         query={query}
         page={page}
         onPage={setPage}

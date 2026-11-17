@@ -8,6 +8,7 @@ let perms = new Set(["attendance_import.upload"]);
 
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
+    user: { database_centre_id: "c-db" },
     isLoading: false,
     canInCentre: (p: string | string[]) => [p].flat().some((x) => perms.has(x)),
   }),
@@ -36,7 +37,7 @@ const summary = {
 };
 
 async function openDialog(onUploaded = vi.fn()) {
-  render(<UploadDialog centreId="c-1" onUploaded={onUploaded} />);
+  render(<UploadDialog onUploaded={onUploaded} />);
   await userEvent.click(screen.getByRole("button", { name: "Upload file" }));
   return onUploaded;
 }
@@ -62,7 +63,6 @@ describe("UploadDialog", () => {
     await userEvent.upload(screen.getByLabelText("Choose a CSV file"), file);
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     expect(uploadMutate.mock.calls[0][0]).toEqual({
-      centre_id: "c-1",
       file,
     });
     const sentence =
@@ -92,7 +92,7 @@ describe("UploadDialog", () => {
 
   it("is hidden from a user who cannot upload", () => {
     perms = new Set(["attendance_import.read"]);
-    render(<UploadDialog centreId="c-1" onUploaded={vi.fn()} />);
+    render(<UploadDialog onUploaded={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Upload file" })).toBeNull();
   });
 });

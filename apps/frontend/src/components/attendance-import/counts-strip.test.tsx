@@ -7,6 +7,7 @@ import { CountsStrip } from "./counts-strip";
 afterEach(cleanup);
 
 const summary: ImportSummary = {
+  centre_name: "Example Centre",
   review_people: 800,
   review_rows: 3000,
   contractor_people: 12,

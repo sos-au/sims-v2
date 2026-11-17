@@ -89,7 +89,9 @@ def _make_record(
     ).one()
 
 
-def test_scoped_operator_cannot_read_foreign_intake(authz_client, session: Session) -> None:
+def test_operator_sees_only_database_centre_intake(
+    authz_client, session: Session, configure_database_centre
+) -> None:
     own = _make_centre(session, "INTAKE-OWN")
     foreign = _make_centre(session, "INTAKE-FOR")
     seed_actor = _make_user(session, "intake-scope-seed")
@@ -98,18 +100,17 @@ def test_scoped_operator_cannot_read_foreign_intake(authz_client, session: Sessi
     own_record = _make_record(session, own, seed_actor, "own-revision")
     foreign_record = _make_record(session, foreign, seed_actor, "foreign-revision")
     _assign_codes(session, operator, {"attendance_import.read"}, own.id)
+    configure_database_centre(session, own.id)
     authz_client.set_user(operator)
 
-    own_records = authz_client.get(f"{API}/records", params={"centre_id": own.id})
-    foreign_records = authz_client.get(f"{API}/records", params={"centre_id": foreign.id})
-    foreign_batches = authz_client.get(f"{API}/batches", params={"centre_id": foreign.id})
+    own_records = authz_client.get(f"{API}/records")
+    own_batches = authz_client.get(f"{API}/batches")
     foreign_detail = authz_client.get(f"{API}/records/{foreign_record.id}")
 
     assert own_records.status_code == 200
     assert [row["id"] for row in own_records.json()] == [own_record.id]
-    assert foreign_records.status_code == 403
-    assert foreign_batches.status_code == 403
-    assert foreign_detail.status_code == 403
+    assert [batch["centre_id"] for batch in own_batches.json()] == [own.id]
+    assert foreign_detail.status_code == 404
 
 
 def test_direct_role_cannot_read_inactive_centre_intake(authz_client, session: Session) -> None:
@@ -138,7 +139,7 @@ def test_attendance_read_without_import_read_is_refused(authz_client, session: S
     authz_client.set_user(reader)
 
     for path in ("/records", "/batches"):
-        response = authz_client.get(f"{API}{path}", params={"centre_id": centre.id})
+        response = authz_client.get(f"{API}{path}")
         assert response.status_code == 403, path
     assert authz_client.get(f"{API}/records/{record.id}").status_code == 403
 
@@ -152,8 +153,8 @@ def test_national_viewer_cannot_read_import_rows(authz_client, session: Session)
     _assign(session, viewer, Role.NATIONAL_VIEWER, None)
     authz_client.set_user(viewer)
 
-    assert authz_client.get(f"{API}/records", params={"centre_id": centre.id}).status_code == 403
-    assert authz_client.get(f"{API}/batches", params={"centre_id": centre.id}).status_code == 403
+    assert authz_client.get(f"{API}/records").status_code == 403
+    assert authz_client.get(f"{API}/batches").status_code == 403
     assert authz_client.get(f"{API}/records/{record.id}").status_code == 403
 
 
@@ -169,19 +170,22 @@ def test_upload_needs_upload_permission(authz_client, session: Session) -> None:
 
     response = authz_client.post(
         f"{API}/batches",
-        data={"centre_id": centre.id, "source_revision": "r1"},
+        data={"source_revision": "r1"},
         files={"file": ("a.csv", BytesIO(csv), "text/csv")},
     )
 
     assert response.status_code == 403
 
 
-def test_attendance_operator_can_read_raw_intake_fields(authz_client, session: Session) -> None:
+def test_attendance_operator_can_read_raw_intake_fields(
+    authz_client, session: Session, configure_database_centre
+) -> None:
     centre = _make_centre(session, "INTAKE-OP")
     seed_actor = _make_user(session, "intake-operator-seed")
     _assign(session, seed_actor, Role.NATIONAL_ADMIN, None)
     operator = _make_user(session, "intake-operator")
     record = _make_record(session, centre, seed_actor, "operator-revision")
+    configure_database_centre(session, centre.id)
     _assign(session, operator, Role.NATIONAL_ADMIN, None)
     authz_client.set_user(operator)
 

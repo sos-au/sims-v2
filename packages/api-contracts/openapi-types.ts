@@ -4146,8 +4146,6 @@ export interface components {
     schemas: {
         /** AcceptClearApplyCommand */
         AcceptClearApplyCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Items */
             items: components["schemas"]["AcceptClearItem"][];
         };
@@ -4169,11 +4167,6 @@ export interface components {
             signals?: string[];
             /** Target Id */
             target_id: string;
-        };
-        /** AcceptClearPreviewCommand */
-        AcceptClearPreviewCommand: {
-            /** Centre Id */
-            centre_id: string;
         };
         /** ActionResult */
         ActionResult: {
@@ -4352,8 +4345,6 @@ export interface components {
         };
         /** AttendanceDeleteCommand */
         AttendanceDeleteCommand: {
-            /** Centre Id */
-            centre_id: string;
             /**
              * Reason Code
              * @enum {string}
@@ -4526,8 +4517,6 @@ export interface components {
         };
         /** AttendanceMatchingRunCommand */
         AttendanceMatchingRunCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Record Ids */
             record_ids?: string[] | null;
         };
@@ -4585,8 +4574,6 @@ export interface components {
         };
         /** AttendanceRestoreCommand */
         AttendanceRestoreCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Rows */
             rows: components["schemas"]["ImportRowRef"][];
         };
@@ -4797,8 +4784,6 @@ export interface components {
         };
         /** AttendanceTagCommand */
         AttendanceTagCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Likely Contractor */
             likely_contractor: boolean;
             /** Record Ids */
@@ -4820,8 +4805,6 @@ export interface components {
         };
         /** AttendanceUndoCommand */
         AttendanceUndoCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Reason */
             reason: string;
             /** Rows */
@@ -4929,8 +4912,6 @@ export interface components {
         AustralianState: "NSW" | "VIC" | "WA" | "SA" | "QLD" | "ACT" | "TAS" | "NT";
         /** Body_create_batch_api_v1_attendance_intake_batches_post */
         Body_create_batch_api_v1_attendance_intake_batches_post: {
-            /** Centre Id */
-            centre_id: string;
             /** File */
             file: string;
             /**
@@ -5004,8 +4985,6 @@ export interface components {
         };
         /** BulkAssignCommand */
         BulkAssignCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Reason */
             reason?: string | null;
             /** Rows */
@@ -5015,8 +4994,6 @@ export interface components {
         };
         /** BulkDeleteCommand */
         BulkDeleteCommand: {
-            /** Centre Id */
-            centre_id: string;
             /**
              * Reason Code
              * @enum {string}
@@ -5076,8 +5053,6 @@ export interface components {
         };
         /** BulkTagCommand */
         BulkTagCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Likely Contractor */
             likely_contractor: boolean;
             /** Record Ids */
@@ -6989,6 +6964,11 @@ export interface components {
              */
             bulk_rows: number;
             /**
+             * Centre Name
+             * @default
+             */
+            centre_name: string;
+            /**
              * Contractor People
              * @default 0
              */
@@ -7496,8 +7476,6 @@ export interface components {
         };
         /** PersonMatchCommand */
         PersonMatchCommand: {
-            /** Centre Id */
-            centre_id: string;
             /** Person Key */
             person_key: string;
             /** Rows */
@@ -10524,8 +10502,7 @@ export type $defs = Record<string, never>;
 export interface operations {
     list_actions_api_v1_attendance_intake_actions_get: {
         parameters: {
-            query: {
-                centre_id: string;
+            query?: {
                 mine?: boolean;
                 limit?: number;
             };
@@ -10588,9 +10565,7 @@ export interface operations {
     };
     list_batches_api_v1_attendance_intake_batches_get: {
         parameters: {
-            query: {
-                centre_id: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -10604,15 +10579,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceImportBatchRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10690,11 +10656,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptClearPreviewCommand"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -10703,15 +10665,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcceptClearItem"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10850,8 +10803,7 @@ export interface operations {
     };
     get_people_api_v1_attendance_intake_people_get: {
         parameters: {
-            query: {
-                centre_id: string;
+            query?: {
                 view?: "review" | "contractor";
                 limit?: number;
                 offset?: number;
@@ -10885,8 +10837,7 @@ export interface operations {
     };
     get_people_table_api_v1_attendance_intake_people_table_get: {
         parameters: {
-            query: {
-                centre_id: string;
+            query?: {
                 search?: string | null;
                 status?: ("review" | "matched" | "already" | "deleted" | "invalid") | null;
                 likely_contractor?: "hide" | "only" | "all";
@@ -10958,8 +10909,7 @@ export interface operations {
     };
     list_records_api_v1_attendance_intake_records_get: {
         parameters: {
-            query: {
-                centre_id: string;
+            query?: {
                 state?: components["schemas"]["IntakeRecordState"] | null;
                 batch_id?: string | null;
                 search?: string | null;
@@ -11199,7 +11149,6 @@ export interface operations {
     find_sevadars_api_v1_attendance_intake_sevadar_search_get: {
         parameters: {
             query: {
-                centre_id: string;
                 q: string;
             };
             header?: never;
@@ -11230,9 +11179,7 @@ export interface operations {
     };
     get_summary_api_v1_attendance_intake_summary_get: {
         parameters: {
-            query: {
-                centre_id: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -11246,15 +11193,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

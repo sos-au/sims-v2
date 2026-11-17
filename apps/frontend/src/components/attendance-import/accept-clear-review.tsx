@@ -9,7 +9,7 @@ import {
   useAcceptClearPreview,
   useApplyAcceptClear,
 } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import {
   NOT_SUPPLIED,
   acceptClearApplyText,
@@ -20,7 +20,6 @@ import {
 } from "./import-copy";
 
 type Props = {
-  centreId: string;
   /** People the summary counts as clear; 0 until the threshold is set (spec 7.5). */
   bulkPeople: number;
   onActed: (result: ActionResult) => void;
@@ -66,14 +65,13 @@ function ReviewRow({
 }
 
 type ListProps = {
-  centreId: string;
   items: AcceptClearItem[];
   onClose: () => void;
   onActed: Props["onActed"];
 };
 
 /** Which people stay ticked, and the one bulk match of those people. */
-function useClearApply({ centreId, items, onClose, onActed }: ListProps) {
+function useClearApply({ items, onClose, onActed }: ListProps) {
   const apply = useApplyAcceptClear();
   const [off, setOff] = React.useState<Set<string>>(new Set());
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -94,7 +92,7 @@ function useClearApply({ centreId, items, onClose, onActed }: ListProps) {
     confirm: () => {
       setProblem(null);
       apply.mutate(
-        { centre_id: centreId, items: chosen },
+        { items: chosen },
         {
           onSuccess: (result) => {
             onClose();
@@ -184,31 +182,28 @@ function ReviewList(props: ListProps) {
 }
 
 /** "Accept clear matches" opens a review list, never a direct action (spec 10.8). */
-export function AcceptClearReview({ centreId, bulkPeople, onActed }: Props) {
-  const { canInCentre } = useCurrentUser();
+export function AcceptClearReview({ bulkPeople, onActed }: Props) {
+  const can = useImportCan();
   const preview = useAcceptClearPreview();
   const [items, setItems] = React.useState<AcceptClearItem[] | null>(null);
   const [refused, setRefused] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
-  if (!canInCentre("attendance_import.bulk", centreId)) return null;
+  if (!can("attendance_import.bulk")) return null;
 
   function open() {
     setProblem(null);
-    preview.mutate(
-      { centre_id: centreId },
-      {
-        onSuccess: (found) => setItems(found),
-        onError: (caught) => {
-          const error = normalizeApiError(caught, {
-            title: "The clear matches were not loaded",
-            description: NO_ANSWER,
-          });
-          // 409: the safety threshold is not set, so the action is not offered.
-          if (error.status === 409) setRefused(true);
-          else setProblem(error.description);
-        },
+    preview.mutate(undefined, {
+      onSuccess: (found) => setItems(found),
+      onError: (caught) => {
+        const error = normalizeApiError(caught, {
+          title: "The clear matches were not loaded",
+          description: NO_ANSWER,
+        });
+        // 409: the safety threshold is not set, so the action is not offered.
+        if (error.status === 409) setRefused(true);
+        else setProblem(error.description);
       },
-    );
+    });
   }
 
   if (refused) return null;
@@ -233,7 +228,6 @@ export function AcceptClearReview({ centreId, bulkPeople, onActed }: Props) {
       )}
       {items && (
         <ReviewList
-          centreId={centreId}
           items={items}
           onClose={() => setItems(null)}
           onActed={onActed}

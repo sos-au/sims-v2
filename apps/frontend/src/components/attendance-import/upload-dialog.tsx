@@ -13,7 +13,7 @@ import {
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { normalizeApiError } from "@/lib/api-error";
 import { useCreateAttendanceImport } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { type UploadSummary, uploadSummaryText } from "./import-copy";
 
 const CSV_TEMPLATE = [
@@ -25,7 +25,6 @@ const NO_ANSWER =
   "The server did not answer. Check the connection, then upload the file again.";
 
 type Props = {
-  centreId: string;
   /** Receives the result sentence, so the page can keep it on screen. */
   onUploaded: (sentence: string) => void;
 };
@@ -40,10 +39,10 @@ function downloadTemplate() {
   URL.revokeObjectURL(url);
 }
 
-export function UploadDialog({ centreId, onUploaded }: Props) {
-  const { canInCentre } = useCurrentUser();
+export function UploadDialog({ onUploaded }: Props) {
+  const can = useImportCan();
   const [open, setOpen] = React.useState(false);
-  if (!canInCentre("attendance_import.upload", centreId)) return null;
+  if (!can("attendance_import.upload")) return null;
   return (
     <>
       <button
@@ -56,11 +55,7 @@ export function UploadDialog({ centreId, onUploaded }: Props) {
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         {open && (
-          <UploadForm
-            centreId={centreId}
-            onUploaded={onUploaded}
-            close={() => setOpen(false)}
-          />
+          <UploadForm onUploaded={onUploaded} close={() => setOpen(false)} />
         )}
       </Dialog>
     </>
@@ -71,10 +66,7 @@ type Problem = { title: string; description: string };
 
 const NOT_UPLOADED = "The file was not uploaded";
 
-function useUploadSubmit(
-  centreId: string,
-  onUploaded: (sentence: string) => void,
-) {
+function useUploadSubmit(onUploaded: (sentence: string) => void) {
   const upload = useCreateAttendanceImport();
   const [result, setResult] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<Problem | null>(null);
@@ -89,7 +81,7 @@ function useUploadSubmit(
     }
     setProblem(null);
     upload.mutate(
-      { centre_id: centreId, file },
+      { file },
       {
         onSuccess: (batch: { summary: UploadSummary }) => {
           const sentence = uploadSummaryText(batch.summary);
@@ -153,17 +145,11 @@ function UploadFooter({
   );
 }
 
-function UploadForm({
-  centreId,
-  onUploaded,
-  close,
-}: Props & { close: () => void }) {
+function UploadForm({ onUploaded, close }: Props & { close: () => void }) {
   const fileId = React.useId();
   const [file, setFile] = React.useState<File | null>(null);
-  const { send, result, problem, setProblem, busy } = useUploadSubmit(
-    centreId,
-    onUploaded,
-  );
+  const { send, result, problem, setProblem, busy } =
+    useUploadSubmit(onUploaded);
 
   return (
     <DialogContent

@@ -11,7 +11,6 @@ import { ProfileLink } from "./profile-link";
 import { SevadarStatus } from "./sevadar-status";
 
 type Props = {
-  centreId: string;
   /** A "View profile" link beside each result. */
   profiles?: boolean;
   onChoose: (sevadar: SevadarCandidate) => void;
@@ -48,16 +47,11 @@ function SearchMessage({
   return null;
 }
 
-export function FindSevadar({
-  centreId,
-  profiles = false,
-  onChoose,
-  onClose,
-}: Props) {
+export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
   const inputId = React.useId();
   const [query, setQuery] = React.useState("");
   const term = React.useDeferredValue(query.trim());
-  const search = useSevadarSearch(centreId, term);
+  const search = useSevadarSearch(term);
   const results = search.data ?? [];
   const settled = !search.isFetching && search.data !== undefined;
 

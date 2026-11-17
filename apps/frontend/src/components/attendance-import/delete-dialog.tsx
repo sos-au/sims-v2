@@ -17,7 +17,7 @@ import {
   useBulkDelete,
   useDeleteRecords,
 } from "@/lib/attendance-intake-api";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import {
   DELETE_NO_OTHER_TEXT,
   DELETE_NO_REASON,
@@ -31,7 +31,6 @@ import {
 type RowRef = { record_id: string; row_version: number };
 
 type Props = {
-  centreId: string;
   rows: RowRef[];
   /** The person whose check-ins go; null for a selection in the people table. */
   personName: string | null;
@@ -66,12 +65,11 @@ function DeleteHeader({ rows, personName, matched = 0 }: Props) {
 }
 
 export function DeleteDialog(props: Props) {
-  const { centreId, bulk = false, label = "Not a sevadar: delete" } = props;
-  const { canInCentre } = useCurrentUser();
+  const { bulk = false, label = "Not a sevadar: delete" } = props;
+  const can = useImportCan();
   const [open, setOpen] = React.useState(false);
   const allowed =
-    canInCentre("attendance_import.delete", centreId) &&
-    (!bulk || canInCentre("attendance_import.bulk", centreId));
+    can("attendance_import.delete") && (!bulk || can("attendance_import.bulk"));
   if (!allowed) return null;
   return (
     <>
@@ -138,12 +136,7 @@ function ReasonChoices({
 }
 
 function useDeleteSubmit(
-  {
-    centreId,
-    rows,
-    onDone,
-    bulk,
-  }: Pick<Props, "centreId" | "rows" | "onDone" | "bulk">,
+  { rows, onDone, bulk }: Pick<Props, "rows" | "onDone" | "bulk">,
   close: () => void,
 ) {
   const single = useDeleteRecords();
@@ -160,7 +153,6 @@ function useDeleteSubmit(
     setProblem(null);
     remove.mutate(
       {
-        centre_id: centreId,
         rows,
         reason_code: reason,
         reason_text: reason === "OTHER" ? text : null,
