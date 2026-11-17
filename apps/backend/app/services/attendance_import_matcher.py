@@ -37,7 +37,7 @@ from app.services.attendance_import_normalise import (
     normalised_name,
 )
 
-MATCH_ALGORITHM_VERSION = "import-match-v2"
+MATCH_ALGORITHM_VERSION = "import-match-v3"
 # Below the weight of each name signal (first 0.12, last 0.08, full 0.25): a
 # runner-up that lacks a whole name signal falls outside the margin, while two
 # copies of one person, or two people with near-identical names, stay inside it.
@@ -47,7 +47,10 @@ BULK_ACCEPT_MIN_SCORE: float | None = None
 BULK_ACCEPT_MARGIN: float | None = None
 
 MAX_CANDIDATES = 10
-NAME_FLOOR = 0.45
+# Below this a name-only suggestion was noise in calibration, yet the screen
+# shows every full-name signal as "Similar name". A mobile or email candidate
+# is still kept, without a full-name signal below this.
+NAME_FLOOR = 0.75
 # Short names give jumpy ratios ("raj"/"ravi" is 0.57); below this a first or
 # last name is not shown as similar and adds nothing to the score.
 PART_SIMILAR_MIN = 0.75

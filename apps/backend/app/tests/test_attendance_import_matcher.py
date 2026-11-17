@@ -16,6 +16,8 @@ from app.models.attendance_reconciliation import (
     AttendanceImportRow,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
+    AttendanceSubjectKind,
+    CandidateState,
     IntakeRecordState,
 )
 from app.models.base import new_uuid
@@ -252,6 +254,45 @@ def test_keeps_ten_candidates_and_needs_contact_or_close_name() -> None:
 
 
 @pytest.mark.unit
+def test_name_only_candidate_needs_full_name_similarity_075() -> None:
+    close = _person("id-close", "Kiran", "Dillon")  # 0.96
+    edge = _person("id-edge", "Tara", "Dillon")  # 0.75
+    below = [
+        _person("id-074", "Kiran", "Dhaliwal"),  # 0.74
+        _person("id-069", "Kiran", "Bhullar"),  # 0.69
+        _person("id-064", "Simran", "Dhaliwal"),  # 0.64
+    ]
+    sets = _sets(raw_first_name="Kiran", raw_last_name="Dhillon", raw_mobile="0499 111 222")
+
+    ranked = rank_candidates(sets, [*below, edge, close])
+
+    assert _ids(ranked) == ["id-close", "id-edge"]
+    assert "full_name_similar:0.75" in _signals(ranked, "id-edge")
+    unrelated = _sets(raw_first_name="Dave", raw_last_name="Courier")
+    assert rank_candidates(unrelated, [_person("id-asha", "Asha", "Iyer")]) == []  # 0.48
+
+
+@pytest.mark.unit
+def test_contact_candidate_kept_with_dissimilar_name() -> None:
+    by_mobile = _person("id-mobile", "Asha", "Iyer", mobile=FAMILY_MOBILE)
+    by_email = _person("id-email", "Mohan", "Lal", email="courier@example.invalid")
+    sets = _sets(
+        raw_first_name="Dave",
+        raw_last_name="Courier",
+        raw_mobile=FAMILY_MOBILE,
+        raw_email="courier@example.invalid",
+    )
+
+    ranked = rank_candidates(sets, [by_mobile, by_email])
+
+    assert sorted(_ids(ranked)) == ["id-email", "id-mobile"]
+    # A weak full name below the floor adds no signal and no score.
+    assert _signals(ranked, "id-mobile") == ("mobile_exact",)
+    assert _signals(ranked, "id-email") == ("email_exact",)
+    assert {candidate.score for candidate in ranked} == {matcher.CONTACT_WEIGHT}
+
+
+@pytest.mark.unit
 def test_rank_candidates_equals_a_full_scan() -> None:
     rng = random.Random(22)
     firsts = ["harpreet", "harjeet", "raj", "rajesh", "ravi", "asha", "anita", "amar", "sunil"]
@@ -470,7 +511,7 @@ def test_matcher_searches_every_status_beyond_500_sevadars(migrated_session: Ses
     assert record.state == IntakeRecordState.SUGGESTIONS_READY
     top = _stored(migrated_session, record.id)[0]
     assert top.target_id == last.id
-    assert top.algorithm_version == "import-match-v2"
+    assert top.algorithm_version == "import-match-v3"
     assert top.value_set == "raw"
     assert '"first_name_exact"' in top.signals_json and '"mobile_exact"' in top.signals_json
 
@@ -504,7 +545,7 @@ def test_auto_tag_rules(migrated_session: Session) -> None:
         actor_id,
         [
             _row("1", "Bob", "Builder", "0499 000 001", visitor="CONTRACTOR"),
-            _row("2", "Asha", "Patel", "0499 000 002", visitor="CONTRACTOR"),
+            _row("2", "Ash", "Sinha", "0499 000 002", visitor="CONTRACTOR"),
             _row("3", "Dave", "Driver", "0400 000 001", visitor="CONTRACTOR"),
             _row("4", "Zed", "Quorn", "0499 000 004", visitor="SEVADAR"),
             _row("5", "Tom", "Courier", "0499 000 005", visitor="Dropping - Delivery"),
@@ -626,6 +667,61 @@ def test_run_matching_finds_sevadar_registered_later(migrated_session: Session) 
     assert record.state == IntakeRecordState.SUGGESTIONS_READY
     assert record.row_version == version + 1
     assert [c.target_id for c in _stored(migrated_session, record.id)] == [sevadar.id]
+
+
+@pytest.mark.integration
+def test_algorithm_version_v3_rescores_old_candidates(migrated_session: Session) -> None:
+    centre, actor_id = _world(migrated_session)
+    neha = _add_sevadar(migrated_session, centre.id, "Neha", "Grewal", mobile=FAMILY_MOBILE)
+    weak = _add_sevadar(migrated_session, centre.id, "Kiran", "Bhullar")
+    kept, dropped = _upload(
+        migrated_session,
+        centre.id,
+        actor_id,
+        [
+            _row("1", "Neha", "Grewal", FAMILY_MOBILE),
+            _row("2", "Kiran", "Dhillon", "0499 111 222"),
+        ],
+    )
+    assert dropped.state == IntakeRecordState.UNMATCHED
+    # Rows scored by import-match-v2: the same suggestion, and a name-only
+    # suggestion that the 0.75 floor no longer allows.
+    [current] = _stored(migrated_session, kept.id)
+    current.algorithm_version = "import-match-v2"
+    migrated_session.add(
+        AttendanceMatchCandidate(
+            intake_record_id=dropped.id,
+            target_kind=AttendanceSubjectKind.PERMANENT,
+            target_id=weak.id,
+            score=0.2925,
+            signals_json='["first_name_exact","full_name_similar:0.69"]',
+            algorithm_version="import-match-v2",
+            value_set="raw",
+            state=CandidateState.SUGGESTED,
+        )
+    )
+    dropped.state = IntakeRecordState.SUGGESTIONS_READY
+    migrated_session.commit()
+    versions = {row.id: row.row_version for row in (kept, dropped)}
+
+    result = run_matching(migrated_session, centre_id=centre.id, record_ids=None, actor_id=actor_id)
+    migrated_session.commit()
+
+    assert (result.rescored, result.people_newly_suggested) == (2, 0)
+    [fresh] = _stored(migrated_session, kept.id)
+    assert (fresh.target_id, fresh.algorithm_version) == (neha.id, "import-match-v3")
+    assert _stored(migrated_session, dropped.id) == []
+    for row in (kept, dropped):
+        migrated_session.refresh(row)
+        assert row.row_version == versions[row.id] + 1
+    assert dropped.state == IntakeRecordState.UNMATCHED
+
+    again = run_matching(migrated_session, centre_id=centre.id, record_ids=None, actor_id=actor_id)
+    migrated_session.commit()
+    assert again.rescored == 2
+    for row in (kept, dropped):
+        migrated_session.refresh(row)
+        assert row.row_version == versions[row.id] + 1
 
 
 @pytest.mark.integration
