@@ -357,9 +357,17 @@ def test_clear_needs_margin_and_no_warning() -> None:
 
 
 @pytest.mark.unit
+def test_bulk_constants_match_calibration() -> None:
+    assert matcher.BULK_ACCEPT_MIN_SCORE == 0.96
+    assert matcher.BULK_ACCEPT_MARGIN == 0.10
+
+
+@pytest.mark.unit
 def test_bulk_acceptable_false_until_constants_set(monkeypatch: pytest.MonkeyPatch) -> None:
     top = _candidate("a", 0.95, "mobile_exact", "first_name_exact", "full_name_similar:1.00")
     second = _candidate("b", 0.60, "mobile_exact")
+    monkeypatch.setattr(matcher, "BULK_ACCEPT_MIN_SCORE", None)
+    monkeypatch.setattr(matcher, "BULK_ACCEPT_MARGIN", None)
 
     assert is_clear([top, second], [])
     assert not is_bulk_acceptable([top, second], [])

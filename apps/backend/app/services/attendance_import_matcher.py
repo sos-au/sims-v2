@@ -43,8 +43,10 @@ MATCH_ALGORITHM_VERSION = "import-match-v3"
 # copies of one person, or two people with near-identical names, stay inside it.
 CLEAR_MARGIN = 0.05
 LIKENESS_NAME_MIN = 0.85
-BULK_ACCEPT_MIN_SCORE: float | None = None
-BULK_ACCEPT_MARGIN: float | None = None
+# Set from a calibration on labelled history; owner approved. A change needs a
+# new calibration and approval (7.5).
+BULK_ACCEPT_MIN_SCORE: float | None = 0.96
+BULK_ACCEPT_MARGIN: float | None = 0.10
 
 MAX_CANDIDATES = 10
 # Below this a name-only suggestion was noise in calibration, yet the screen

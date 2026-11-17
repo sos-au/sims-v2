@@ -351,7 +351,11 @@ def test_match_person_refuses_rows_of_another_person(session: Session) -> None:
     assert _fresh(session, other).state != IntakeRecordState.PUBLISHED
 
 
-def test_accept_clear_unavailable_until_threshold_set(session: Session) -> None:
+def test_accept_clear_unavailable_until_threshold_set(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(matcher, "BULK_ACCEPT_MIN_SCORE", None)
+    monkeypatch.setattr(matcher, "BULK_ACCEPT_MARGIN", None)
     centre, actor = _world(session)
     _sevadar(session, centre.id)
     _upload(session, centre.id, actor, [_row("1")])
