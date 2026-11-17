@@ -343,6 +343,7 @@ export function useTransitionTemporaryCard() {
       const { data } = await api.post(
         `/api/v1/attendance-intake/temporary-cards/${assignmentId}/transition`,
         {
+          centre_id: centreId,
           transition,
           idempotency_key: idempotencyKey,
         },

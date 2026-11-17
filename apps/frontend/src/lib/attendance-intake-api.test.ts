@@ -135,6 +135,31 @@ describe("import mutations", () => {
   });
 });
 
+describe("temporary cards", () => {
+  it("transition sends the transition, its key and the centre", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => hooks.useTransitionTemporaryCard(), {
+      wrapper,
+    });
+    await act(async () => {
+      await result.current.mutateAsync({
+        assignmentId: "as-1",
+        centreId: "c-1",
+        transition: "RETURN",
+      });
+    });
+    expect(api.post).toHaveBeenCalledWith(
+      "/api/v1/attendance-intake/temporary-cards/as-1/transition",
+      {
+        centre_id: "c-1",
+        transition: "RETURN",
+        idempotency_key: expect.any(String),
+      },
+    );
+  });
+});
+
 describe("import queries", () => {
   it("no query sends a centre", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [] });
