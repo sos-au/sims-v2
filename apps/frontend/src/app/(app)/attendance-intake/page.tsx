@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useCentre } from "@/components/centre-context";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { AcceptClearReview } from "@/components/attendance-import/accept-clear-review";
 import {
   type CountFilter,
   CountsStrip,
@@ -25,6 +26,7 @@ import {
 } from "@/components/attendance-import/people-filters";
 import { PeopleTable } from "@/components/attendance-import/people-table";
 import { PersonCard } from "@/components/attendance-import/person-card";
+import { RecentActions } from "@/components/attendance-import/recent-actions";
 import { UploadDialog } from "@/components/attendance-import/upload-dialog";
 import { normalizeApiError } from "@/lib/api-error";
 import {
@@ -179,6 +181,8 @@ function ImportScreen({
             <SecondaryControls
               centreId={centreId}
               view={view}
+              bulkPeople={summary.data?.bulk_people ?? 0}
+              onActed={showResult}
               onChecked={(people) =>
                 setNotice({ text: newMatchesText(people), actionId: null })
               }
@@ -423,10 +427,14 @@ function GuidedReview({
 function SecondaryControls({
   centreId,
   view,
+  bulkPeople,
+  onActed,
   onChecked,
 }: {
   centreId: string;
   view: MainView;
+  bulkPeople: number;
+  onActed: (result: ActionResult) => void;
   onChecked: (people: number) => void;
 }) {
   const listed = view.mode === "table";
@@ -439,7 +447,13 @@ function SecondaryControls({
       >
         {listed ? "Guided view" : "List view"}
       </button>
+      <AcceptClearReview
+        centreId={centreId}
+        bulkPeople={bulkPeople}
+        onActed={onActed}
+      />
       <CheckForMatches centreId={centreId} onChecked={onChecked} />
+      <RecentActions centreId={centreId} onUndone={onActed} />
     </div>
   );
 }

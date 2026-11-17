@@ -30,7 +30,7 @@ type Props = {
 // An undo cannot itself be undone (the server refuses it).
 const NOT_UNDOABLE = new Set(["UNDO", "UNDO_ACTION"]);
 
-function undoPermissions(kind: string): string[] {
+export function undoPermissions(kind: string): string[] {
   const needed = ["attendance_import.match"];
   // The server also asks for .delete to undo a restore.
   if (DELETE_KINDS.has(kind) || kind === "RESTORE") {
@@ -58,7 +58,7 @@ function barLines(
   return lines;
 }
 
-function isUndoable(action: ImportAction): boolean {
+export function isUndoable(action: ImportAction): boolean {
   return (
     !NOT_UNDOABLE.has(action.kind) &&
     !action.undone_at &&

@@ -2859,7 +2859,7 @@ label.import-choice[data-chosen="true"]:hover {
   margin-top: 16px;
 }
 /* Panels that open from the secondary controls take the full row. */
-.import-secondary > .import-message,
+.import-secondary > :is(.import-review, .import-recent, .import-message),
 .import-secondary > .feedback-inline {
   flex-basis: 100%;
 }
@@ -3013,7 +3013,8 @@ label.import-choice[data-chosen="true"]:hover {
   border-top: 1px solid var(--field-rule);
   background: #f7fbfb;
 }
-.import-assign__buttons {
+.import-assign__buttons,
+.import-review__buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -3130,6 +3131,71 @@ label.import-choice[data-chosen="true"]:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Accept clear matches: the review list before the one bulk match. */
+.import-review {
+  display: grid;
+  gap: 12px;
+  padding: 18px 22px 20px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.import-review h2 {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.import-review .import-checkins {
+  margin: 0;
+}
+.import-review td {
+  font-size: 14.5px;
+}
+.import-review__name {
+  display: block;
+  font-weight: 600;
+}
+
+/* Recent actions: the user's own changes in words, newest first. */
+.import-recent {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+  list-style: none;
+}
+.import-recent__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #e3eeef;
+}
+.import-recent__item:last-child {
+  border-bottom: 0;
+}
+.import-recent__item > p:first-child {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.import-recent__undone {
+  color: var(--field-ink-soft);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.import-recent__note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--gold-tint-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
 .attendance-import-page .import-empty {
   max-width: none;
   margin-top: 18px;
@@ -3250,6 +3316,9 @@ label.import-choice[data-chosen="true"]:hover {
   .import-row > .import-checkins,
   .import-row > .import-checkins__message {
     margin: 0 14px 14px;
+  }
+  .import-review {
+    padding: 16px 14px 18px;
   }
   .import-person__head,
   .import-person__facts,
