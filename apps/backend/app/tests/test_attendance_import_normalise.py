@@ -73,6 +73,15 @@ def test_person_key_separates_blank_mobile_rows() -> None:
     )
 
 
+def test_person_key_without_mobile_keeps_people_apart_by_email() -> None:
+    for mobile in (None, "4.12E+08"):
+        raj = _key("rec-a", mobile=mobile, email="raj@example.test")
+        other_raj = _key("rec-b", mobile=mobile, email="raj.k@example.test")
+        same_raj = _key("rec-c", mobile=mobile, email=" Raj@Example.TEST ")
+        assert raj != other_raj
+        assert raj == same_raj
+
+
 def test_person_key_matches_frozen_migration_literals() -> None:
     assert (
         person_key(
@@ -102,7 +111,7 @@ def test_person_key_matches_frozen_migration_literals() -> None:
         )
         == "58449efb83f8927b8deb1f8e5c88c0bbffe0fb5d636e1043b52fb828059ed411"
     )
-    email_key = "f798cedd5e78db9e75f4aaf210b7675a32eecec7f535b5e7260f0585314cdaff"
+    email_key = "5f4be30f3d20e48c8609b3d9b8c2ace33c914d7f83e42cbbfbbf8fec4da4d853"
     for mobile in (None, "4.12E+08"):
         assert (
             person_key(

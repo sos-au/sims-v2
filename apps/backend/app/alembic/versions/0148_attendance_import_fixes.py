@@ -92,8 +92,8 @@ def _person_key(
         _mobile9(corrected_mobile),
         (corrected_email or "").casefold().strip(),
     ]
-    if mobile9 == "" and (raw_email or "").casefold().strip() == "":
-        parts.append(record_id)
+    if mobile9 == "":
+        parts.append((raw_email or "").casefold().strip() or record_id)
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
 
 

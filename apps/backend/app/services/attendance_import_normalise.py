@@ -45,8 +45,9 @@ def person_key(
 ) -> str:
     """Group key for rows that belong to one person.
 
-    Must stay identical to the frozen algorithm in migration 0148. A row with no
-    readable mobile and no email gets its own key so different people never merge.
+    Must stay identical to the frozen algorithm in migration 0148. Without a
+    readable mobile the typed email keeps people apart; a row with neither gets
+    its own key so different people never merge.
     """
     mobile9 = normalise_phone(mobile)
     parts = [
@@ -58,6 +59,6 @@ def person_key(
         normalise_phone(corrected_mobile),
         normalise_email(corrected_email),
     ]
-    if mobile9 == "" and normalise_email(email) == "":
-        parts.append(record_id)
+    if mobile9 == "":
+        parts.append(normalise_email(email) or record_id)
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()

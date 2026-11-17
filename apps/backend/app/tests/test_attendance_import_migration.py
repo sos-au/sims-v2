@@ -373,13 +373,13 @@ def test_0148_person_key_matches_frozen_algorithm(tmp_path: Path) -> None:
     assert typed == "1f11745d90a9c3f3efacef6b5d10f14d912666465932daf9be6c1084bc305d9e"
     (tmp_path / "key.db").unlink()
     with_email = _backfill_key(tmp_path, mobile=None, email="Raj@Example.test")
-    assert with_email == "f798cedd5e78db9e75f4aaf210b7675a32eecec7f535b5e7260f0585314cdaff"
+    assert with_email == "5f4be30f3d20e48c8609b3d9b8c2ace33c914d7f83e42cbbfbbf8fec4da4d853"
     (tmp_path / "key.db").unlink()
     nothing = _backfill_key(tmp_path, mobile="", email=None)
     assert nothing == "dae081a6d61cbfd75a8bf219f0468268f54a949a261f9634e577fcba117c5b2a"
     (tmp_path / "key.db").unlink()
     excel = _backfill_key(tmp_path, mobile="4.12E+08", email="raj@example.test")
-    assert excel == "f798cedd5e78db9e75f4aaf210b7675a32eecec7f535b5e7260f0585314cdaff"
+    assert excel == "5f4be30f3d20e48c8609b3d9b8c2ace33c914d7f83e42cbbfbbf8fec4da4d853"
 
 
 def test_0148_person_key_with_corrected_values_matches_frozen_algorithm() -> None:
