@@ -104,7 +104,7 @@ describe("import copy", () => {
     const reasons = [
       "changed",
       "wrong_state",
-      "attendance_changed",
+      "attendance_corrected",
       "not_in_person",
       "target_not_in_centre",
       "not_clear",
@@ -124,6 +124,15 @@ describe("import copy", () => {
       ]),
     ).toBe(
       "2 check-ins changed after you opened them. The screen now shows the latest version.",
+    );
+  });
+
+  it("names the step that frees a check-in whose attendance was corrected", () => {
+    expect(skipReasonText("attendance_corrected")).toBe(
+      "This check-in was not changed because its attendance was corrected on the sevadar's record. To undo it, first void the corrected attendance on that record, then try again.",
+    );
+    expect(skipReasonText("attendance_corrected", 3)).toBe(
+      "3 check-ins were not changed because their attendance was corrected on the sevadar's record. To undo them, first void the corrected attendance on that record, then try again.",
     );
   });
 

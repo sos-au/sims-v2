@@ -54,6 +54,7 @@ REVERSED_LINK = "REVERSED"
 OPERATOR_TAG = "OPERATOR"
 DST_CHECKIN_WARNING = "ambiguous_dst_checkin"
 ID_CHUNK = 500
+CORRECTION_CHAIN_LIMIT = 100
 ONE_MINUTE = timedelta(minutes=1)
 BATCH_DONE_STATES = frozenset(
     {
@@ -425,11 +426,23 @@ def active_link(run: ActionRun, record_id: str) -> AttendanceSubjectLink | None:
     ).first()
 
 
+def _latest_correction(run: ActionRun, attendance_id: str) -> SevadarAttendance | None:
+    """The newest row of the attendance's correction chain, or None when a row is gone."""
+    row = run.db.get(SevadarAttendance, attendance_id, populate_existing=True)
+    for _ in range(CORRECTION_CHAIN_LIMIT):
+        if row is None or row.superseded_by_id is None:
+            return row
+        row = run.db.get(SevadarAttendance, row.superseded_by_id, populate_existing=True)
+    raise RowSkipped("attendance_corrected")
+
+
 def attendance_to_void(run: ActionRun, link: AttendanceSubjectLink) -> str | None:
     """The attendance this undo must void, or None when it stays.
 
     It stays when it was in SIMS before the import, or while another active link
-    (a double scan of the same check-in) still uses it. A changed row stops the undo.
+    (a double scan of the same check-in) still uses it. When the copy is gone or
+    its latest correction is void, nothing of it counts, so nothing is voided.
+    A live correction stops the undo: the operator voids it on the record first.
     """
     links = run.db.exec(
         select(
@@ -445,10 +458,12 @@ def attendance_to_void(run: ActionRun, link: AttendanceSubjectLink) -> str | Non
         return None
     if not any(created for _, _, created in links):
         return None
-    attendance = run.db.get(SevadarAttendance, link.attendance_id, populate_existing=True)
-    if attendance is None or attendance.deleted_at or attendance.superseded_by_id:
-        raise RowSkipped("attendance_changed")
-    run.db.expire(attendance)
+    latest = _latest_correction(run, link.attendance_id)
+    if latest is None or latest.deleted_at is not None:
+        return None
+    if latest.id != link.attendance_id:
+        raise RowSkipped("attendance_corrected")
+    run.db.expire(latest)
     return link.attendance_id
 
 
@@ -469,7 +484,7 @@ def void_attendance(run: ActionRun, attendance_id: str) -> None:
         .execution_options(synchronize_session=False)
     )
     if run.db.execute(statement).rowcount != 1:
-        raise RowSkipped("attendance_changed")
+        raise RowSkipped("changed")
     audit_service.record_registered(
         run.db,
         action="attendance.void",

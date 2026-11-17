@@ -470,40 +470,6 @@ def test_undo_already_recorded_never_voids_existing_attendance(migrated_session:
 
 
 @pytest.mark.integration
-def test_undo_skips_corrected_or_voided_attendance(migrated_session: Session) -> None:
-    centre, actor_id = _world(migrated_session)
-    sevadar = _sevadar(migrated_session, centre.id)
-    corrected, voided = _upload(
-        migrated_session,
-        centre.id,
-        actor_id,
-        [_row("1"), _row("2", at=CHECK_IN + timedelta(days=1))],
-    )
-    _match(migrated_session, centre.id, sevadar, [corrected, voided], actor_id)
-    first, second = _rows_of(migrated_session, sevadar.id)
-    replacement = _attendance(migrated_session, sevadar, centre.id, CHECK_IN + timedelta(minutes=5))
-    first.deleted_at = datetime.now(UTC)
-    first.superseded_by_id = replacement.id
-    second.deleted_at = datetime.now(UTC)
-    second.void_reason = "Voided by an admin"
-    migrated_session.commit()
-    versions = [_fresh(migrated_session, record).row_version for record in (corrected, voided)]
-
-    result = _undo(migrated_session, centre.id, [corrected, voided], actor_id)
-
-    assert result.undone == 0
-    assert _skips(result) == [
-        (corrected.id, "attendance_changed"),
-        (voided.id, "attendance_changed"),
-    ]
-    for record, version in zip((corrected, voided), versions, strict=True):
-        fresh = _fresh(migrated_session, record)
-        assert (fresh.state, fresh.row_version) == (IntakeRecordState.PUBLISHED, version)
-        assert [link.state for link in _links(migrated_session, record.id)] == ["ACTIVE"]
-    assert _rows_of(migrated_session, sevadar.id)[1].void_reason == "Voided by an admin"
-
-
-@pytest.mark.integration
 def test_rematch_after_undo_creates_new_row_and_keeps_void_history(
     migrated_session: Session,
 ) -> None:
@@ -561,6 +527,172 @@ def test_undo_of_last_link_voids_import_created_attendance(migrated_session: Ses
     assert shared.deleted_at is not None
     assert shared.void_reason == "Import match undone"
     assert _fresh(migrated_session, second).state == IntakeRecordState.SUGGESTIONS_READY
+
+
+# --- attendance changed on the sevadar's record -----------------------------------------------
+
+REVERSE_OPS = ("undo", "delete", "undo_action")
+
+
+def _void(session: Session, row: SevadarAttendance) -> None:
+    row.deleted_at = datetime.now(UTC)
+    row.void_reason = "Voided by an admin"
+    session.commit()
+
+
+def _correct(
+    session: Session, sevadar: Sevadar, centre_id: str, row: SevadarAttendance, minutes: int
+) -> SevadarAttendance:
+    """What a correction on the sevadar's record does (routes/attendance.py correct)."""
+    start = CHECK_IN + timedelta(minutes=minutes)
+    replacement = _attendance(session, sevadar, centre_id, start, start + timedelta(hours=1))
+    replacement.corrects_attendance_id = row.id
+    row.deleted_at = datetime.now(UTC)
+    row.superseded_by_id = replacement.id
+    session.commit()
+    return replacement
+
+
+def _change_copy(session: Session, sevadar: Sevadar, centre_id: str, state: str) -> None:
+    [copy] = _rows_of(session, sevadar.id)
+    if state == "voided":
+        _void(session, copy)
+        return
+    if state == "missing":
+        session.delete(copy)
+        session.commit()
+        return
+    latest = _correct(session, sevadar, centre_id, copy, 5)
+    if state == "corrected_twice":
+        _correct(session, sevadar, centre_id, latest, 10)
+    if state == "corrected_then_voided":
+        _void(session, latest)
+
+
+def _attendance_snapshot(session: Session, sevadar_id: str) -> list[tuple[object, ...]]:
+    return [
+        (row.id, row.deleted_at, row.void_reason, row.superseded_by_id)
+        for row in _rows_of(session, sevadar_id)
+    ]
+
+
+def _reverse(
+    session: Session, op: str, centre_id: str, record: AttendanceIntakeRecord, actor_id: str
+) -> ActionResult:
+    fresh = _fresh(session, record)
+    if op == "undo":
+        result = undo_records(
+            session, centre_id=centre_id, rows=_refs([fresh]), actor_id=actor_id, reason="Wrong"
+        )
+    elif op == "delete":
+        result = delete_records(
+            session,
+            centre_id=centre_id,
+            rows=_refs([fresh]),
+            actor_id=actor_id,
+            reason_code="CONTRACTOR",
+            reason_text=None,
+        )
+    else:
+        assert fresh.current_decision_id is not None
+        decision = session.get(AttendanceReconciliationDecision, fresh.current_decision_id)
+        assert decision is not None and decision.action_id is not None
+        result = undo_action(session, action_id=decision.action_id, actor_id=actor_id)
+    session.commit()
+    return result
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("op", REVERSE_OPS)
+@pytest.mark.parametrize("state", ["voided", "missing", "corrected_then_voided"])
+def test_reverse_proceeds_when_copy_no_longer_counts(
+    migrated_session: Session, op: str, state: str
+) -> None:
+    centre, actor_id = _world(migrated_session)
+    sevadar = _sevadar(migrated_session, centre.id)
+    [record] = _upload(migrated_session, centre.id, actor_id, [_row("1")])
+    _match(migrated_session, centre.id, sevadar, [record], actor_id)
+    _change_copy(migrated_session, sevadar, centre.id, state)
+    before = _attendance_snapshot(migrated_session, sevadar.id)
+
+    result = _reverse(migrated_session, op, centre.id, record, actor_id)
+
+    assert _skips(result) == []
+    assert (result.deleted if op == "delete" else result.undone) == 1
+    assert _attendance_snapshot(migrated_session, sevadar.id) == before
+    assert [link.state for link in _links(migrated_session, record.id)] == ["REVERSED"]
+    expected = IntakeRecordState.REJECTED if op == "delete" else IntakeRecordState.SUGGESTIONS_READY
+    assert _fresh(migrated_session, record).state == expected
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("op", REVERSE_OPS)
+@pytest.mark.parametrize("state", ["corrected", "corrected_twice"])
+def test_reverse_refuses_when_copy_was_corrected(
+    migrated_session: Session, op: str, state: str
+) -> None:
+    centre, actor_id = _world(migrated_session)
+    sevadar = _sevadar(migrated_session, centre.id)
+    [record] = _upload(migrated_session, centre.id, actor_id, [_row("1")])
+    _match(migrated_session, centre.id, sevadar, [record], actor_id)
+    _change_copy(migrated_session, sevadar, centre.id, state)
+    before = _attendance_snapshot(migrated_session, sevadar.id)
+    version = _fresh(migrated_session, record).row_version
+
+    result = _reverse(migrated_session, op, centre.id, record, actor_id)
+
+    assert _skips(result) == [(record.id, "attendance_corrected")]
+    assert (result.undone, result.deleted, result.action_id) == (0, 0, None)
+    assert _attendance_snapshot(migrated_session, sevadar.id) == before
+    assert [link.state for link in _links(migrated_session, record.id)] == ["ACTIVE"]
+    fresh = _fresh(migrated_session, record)
+    assert (fresh.state, fresh.row_version) == (IntakeRecordState.PUBLISHED, version)
+
+
+@pytest.mark.unit
+@pytest.mark.authorisation_unit
+def test_corrected_match_undoes_after_void_on_the_sevadar_record(
+    authz_client, session: Session
+) -> None:
+    centre, admin_id = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    [record] = _upload(session, centre.id, admin_id, [_row("1")])
+    _match(session, centre.id, sevadar, [record], admin_id)
+    authz_client.set_user(session.get(User, admin_id))
+    [copy] = _rows_of(session, sevadar.id)
+    corrected = authz_client.post(
+        f"{API}/sevadars/{sevadar.id}/attendance/{copy.id}/correct",
+        json={
+            "reason": "Wrong start time",
+            "start_time": "2024-03-05T09:05:00Z",
+            "end_time": "2024-03-05T10:00:00Z",
+        },
+    )
+    assert corrected.status_code == 200, corrected.text
+
+    def undo() -> dict:
+        fresh = _fresh(session, record)
+        response = authz_client.post(
+            f"{API}/attendance-intake/records/undo",
+            json={
+                "rows": [{"record_id": fresh.id, "row_version": fresh.row_version}],
+                "reason": "Wrong person",
+            },
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    refused = undo()
+    assert refused["skipped"] == [{"record_id": record.id, "reason": "attendance_corrected"}]
+    voided = authz_client.post(
+        f"{API}/sevadars/{sevadar.id}/attendance/{corrected.json()['id']}/void",
+        json={"reason": "Not this sevadar"},
+    )
+    assert voided.status_code == 200, voided.text
+
+    assert undo()["undone"] == 1
+    assert [link.state for link in _links(session, record.id)] == ["REVERSED"]
+    assert _attendance_list(authz_client, sevadar)["summary"]["total_sessions"] == 0
 
 
 # --- delete and restore -----------------------------------------------------------------------
@@ -806,29 +938,26 @@ def test_latest_action_is_newest_not_undone_of_that_operator(migrated_session: S
 
 
 @pytest.mark.integration
-def test_undo_action_with_nothing_undone_can_be_retried(migrated_session: Session) -> None:
+def test_undo_action_refused_for_corrected_attendance_works_after_its_void(
+    migrated_session: Session,
+) -> None:
     centre, actor_id = _world(migrated_session)
     sevadar = _sevadar(migrated_session, centre.id)
     [record] = _upload(migrated_session, centre.id, actor_id, [_row("1")])
     matched = _match(migrated_session, centre.id, sevadar, [record], actor_id)
-    [attendance] = _rows_of(migrated_session, sevadar.id)
-    attendance.deleted_at = datetime.now(UTC)
-    attendance.void_reason = "Voided by an admin"
-    migrated_session.commit()
+    _change_copy(migrated_session, sevadar, centre.id, "corrected")
     assert matched.action_id is not None
 
     first = undo_action(migrated_session, action_id=matched.action_id, actor_id=actor_id)
     migrated_session.commit()
 
     assert (first.undone, first.action_id) == (0, None)
-    assert _skips(first) == [(record.id, "attendance_changed")]
+    assert _skips(first) == [(record.id, "attendance_corrected")]
     action = migrated_session.get(AttendanceImportAction, matched.action_id, populate_existing=True)
     assert action is not None and action.undone_at is None
-    # The cause is fixed (the void is reversed), so the same undo now works.
-    attendance = _rows_of(migrated_session, sevadar.id)[0]
-    attendance.deleted_at = None
-    attendance.void_reason = None
-    migrated_session.commit()
+    # The step the refusal names: void the corrected attendance on the record.
+    [corrected] = _live(migrated_session, sevadar.id)
+    _void(migrated_session, corrected)
 
     second = undo_action(migrated_session, action_id=matched.action_id, actor_id=actor_id)
     migrated_session.commit()
@@ -836,6 +965,7 @@ def test_undo_action_with_nothing_undone_can_be_retried(migrated_session: Sessio
     assert second.undone == 1
     action = migrated_session.get(AttendanceImportAction, matched.action_id, populate_existing=True)
     assert action is not None and action.undone_at is not None
+    assert [link.state for link in _links(migrated_session, record.id)] == ["REVERSED"]
 
 
 @pytest.mark.integration

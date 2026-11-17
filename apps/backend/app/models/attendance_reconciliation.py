@@ -393,7 +393,7 @@ MAX_ACTION_ROWS = 5_000
 SkipReason = Literal[
     "changed",
     "wrong_state",
-    "attendance_changed",
+    "attendance_corrected",
     "duplicate_event",
     "not_in_person",
     "target_not_in_centre",
