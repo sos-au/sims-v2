@@ -176,7 +176,6 @@ function ImportScreen({
             notice={notice}
             onUndone={showResult}
           />
-          <MainArea centreId={centreId} view={view} onActed={showResult} />
           {operator && (
             <SecondaryControls
               centreId={centreId}
@@ -188,6 +187,7 @@ function ImportScreen({
               }
             />
           )}
+          <MainArea centreId={centreId} view={view} onActed={showResult} />
         </>
       ) : (
         <p className="import-message">
@@ -350,29 +350,8 @@ function useQueue(centreId: string, view: ImportPeopleView) {
   };
 }
 
-function GuidedReview({
-  centreId,
-  view,
-  openedKey,
-  onOpenedDone,
-  autoFocus,
-  onActed,
-}: GuidedProps) {
-  const heading = React.useRef<HTMLHeadingElement>(null);
-  const empty = React.useRef<HTMLParagraphElement>(null);
-  const queue = useQueue(centreId, view);
-  const opened = useOpenedPerson(centreId, openedKey, onOpenedDone);
-  const person = opened.person ?? queue.pick?.person ?? null;
-  const settled =
-    !queue.first.isLoading && !queue.first.isError && !opened.loading;
-  useFocusOnChange(
-    settled ? (person?.person_key ?? "empty") : null,
-    autoFocus,
-    heading,
-    empty,
-  );
-
-  if (queue.first.isLoading || opened.loading) {
+function QueueStatus({ loading }: { loading: boolean }) {
+  if (loading) {
     return (
       <div
         className="import-person import-person--loading"
@@ -381,23 +360,30 @@ function GuidedReview({
       />
     );
   }
-  if (queue.first.isError) {
-    return (
-      <p className="import-message" role="alert">
-        The people to review could not be loaded. Check the connection, then
-        refresh the page.
-      </p>
-    );
-  }
-  if (!person) {
-    return (
-      <p ref={empty} tabIndex={-1} className="import-message import-empty">
-        {EMPTY_QUEUE_TEXT}
-      </p>
-    );
-  }
+  return (
+    <p className="import-message" role="alert">
+      The people to review could not be loaded. Check the connection, then
+      refresh the page.
+    </p>
+  );
+}
 
-  const fromList = opened.person !== null;
+/** The card on screen: a person opened from the list goes back to the queue order after it. */
+function CurrentCard({
+  centreId,
+  view,
+  person,
+  queue,
+  fromList,
+  heading,
+  onOpenedDone,
+  onActed,
+}: Pick<GuidedProps, "centreId" | "view" | "onOpenedDone" | "onActed"> & {
+  person: PersonGroup;
+  queue: ReturnType<typeof useQueue>;
+  fromList: boolean;
+  heading: React.RefObject<HTMLHeadingElement | null>;
+}) {
   const done = (result: ActionResult) => {
     if (result.action_id && !result.skipped?.length) {
       if (fromList) onOpenedDone();
@@ -405,21 +391,56 @@ function GuidedReview({
     }
     onActed(result);
   };
+  const counted = !fromList && queue.pick !== null;
   return (
     <PersonCard
       key={person.person_key}
       centreId={centreId}
       person={person}
       headingRef={heading}
-      position={
-        fromList || !queue.pick ? undefined : queue.position(queue.pick)
-      }
-      total={fromList ? undefined : queue.total}
+      position={counted && queue.pick ? queue.position(queue.pick) : undefined}
+      total={counted ? queue.total : undefined}
       contractor={
         view === "contractor" || person.tagged_count >= person.row_count
       }
       onSkip={() => (fromList ? onOpenedDone() : queue.skip(person.person_key))}
       onActed={done}
+    />
+  );
+}
+
+function GuidedReview(props: GuidedProps) {
+  const { centreId, view, openedKey, onOpenedDone, autoFocus } = props;
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const empty = React.useRef<HTMLParagraphElement>(null);
+  const queue = useQueue(centreId, view);
+  const opened = useOpenedPerson(centreId, openedKey, onOpenedDone);
+  const person = opened.person ?? queue.pick?.person ?? null;
+  const loading = queue.first.isLoading || opened.loading;
+  useFocusOnChange(
+    !loading && !queue.first.isError ? (person?.person_key ?? "empty") : null,
+    autoFocus,
+    heading,
+    empty,
+  );
+
+  if (loading) return <QueueStatus loading />;
+  if (queue.first.isError) return <QueueStatus loading={false} />;
+  if (!person) {
+    return (
+      <p ref={empty} tabIndex={-1} className="import-message import-empty">
+        {EMPTY_QUEUE_TEXT}
+      </p>
+    );
+  }
+  return (
+    <CurrentCard
+      {...props}
+      key={person.person_key}
+      person={person}
+      queue={queue}
+      fromList={opened.person !== null}
+      heading={heading}
     />
   );
 }

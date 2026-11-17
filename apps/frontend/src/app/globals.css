@@ -2837,8 +2837,16 @@ label.import-choice[data-chosen="true"]:hover {
 .import-checkins tr:last-child td {
   border-bottom: 0;
 }
-.import-checkins td:nth-child(-n + 2) {
+.import-checkins td:nth-child(-n + 2),
+.import-checkins td.import-checkins__when {
   white-space: nowrap;
+}
+/* Narrow screens keep the columns readable; the list scrolls sideways in its frame. */
+.import-row .import-checkins table {
+  min-width: 38rem;
+}
+.import-review .import-checkins table {
+  min-width: 32rem;
 }
 .import-checkins__warnings {
   margin: 4px 0 0;
@@ -3293,6 +3301,9 @@ label.import-choice[data-chosen="true"]:hover {
   .import-filters__search,
   .import-filters__dates {
     flex-basis: 100%;
+  }
+  .import-person .import-checkins table {
+    min-width: 30rem;
   }
   /* 16px stops phones zooming into the field. */
   .import-filters :is(input, select) {

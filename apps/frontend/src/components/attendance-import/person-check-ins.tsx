@@ -56,9 +56,15 @@ function CheckInRow({
   return (
     <tr>
       {select && <td className="import-checkins__select">{select(record)}</td>}
-      <td>{formatDisplayDate(record.event_time) ?? NOT_SUPPLIED}</td>
-      <td>{formatDisplayTime(record.event_time) ?? NOT_SUPPLIED}</td>
-      <td>{formatDisplayTime(record.event_end_time) ?? NOT_SUPPLIED}</td>
+      <td className="import-checkins__when">
+        {formatDisplayDate(record.event_time) ?? NOT_SUPPLIED}
+      </td>
+      <td className="import-checkins__when">
+        {formatDisplayTime(record.event_time) ?? NOT_SUPPLIED}
+      </td>
+      <td className="import-checkins__when">
+        {formatDisplayTime(record.event_end_time) ?? NOT_SUPPLIED}
+      </td>
       <td>
         <span>{statusText(record)}</span>
         {record.validation_warnings.length > 0 && (
@@ -71,6 +77,29 @@ function CheckInRow({
       </td>
       {action && <td className="import-checkins__action">{action(record)}</td>}
     </tr>
+  );
+}
+
+function CheckInHead({ select, action }: { select: boolean; action: boolean }) {
+  return (
+    <thead>
+      <tr>
+        {select && (
+          <th scope="col">
+            <span className="sr-only">Select</span>
+          </th>
+        )}
+        <th scope="col">Date</th>
+        <th scope="col">Check-in</th>
+        <th scope="col">Check-out</th>
+        <th scope="col">Status</th>
+        {action && (
+          <th scope="col">
+            <span className="sr-only">Action</span>
+          </th>
+        )}
+      </tr>
+    </thead>
   );
 }
 
@@ -136,24 +165,7 @@ export function PersonCheckIns({
   return (
     <div id={id} className="import-checkins">
       <table>
-        <thead>
-          <tr>
-            {select && (
-              <th scope="col">
-                <span className="sr-only">Select</span>
-              </th>
-            )}
-            <th scope="col">Date</th>
-            <th scope="col">Check-in</th>
-            <th scope="col">Check-out</th>
-            <th scope="col">Status</th>
-            {action && (
-              <th scope="col">
-                <span className="sr-only">Action</span>
-              </th>
-            )}
-          </tr>
-        </thead>
+        <CheckInHead select={!!select} action={!!action} />
         <tbody>
           {rows.map((record) => (
             <CheckInRow

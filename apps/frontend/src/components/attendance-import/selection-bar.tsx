@@ -14,18 +14,27 @@ import {
 import { DeleteDialog } from "./delete-dialog";
 import { FindSevadar } from "./find-sevadar";
 import {
+  NOTHING_TO_ASSIGN,
   assignWarningText,
   matchButtonText,
   nonActiveText,
   selectedText,
 } from "./import-copy";
 
-/** A ticked check-in, with its person's top suggestion for the assign warning. */
+/** Where a ticked check-in stands, when it was ticked in the opened list. */
+export type PickedKind = "matched" | "review" | "other";
+
+/**
+ * A ticked check-in. A row ticked with its whole person has no known state
+ * (kind null); that person's counts then bound how many are matched or to review.
+ */
 export type Picked = {
   record_id: string;
   row_version: number;
   person_key: string;
   top: string | null;
+  kind: PickedKind | null;
+  person: Record<"matched" | "review", number>;
 };
 
 /** Which selection actions the user may take (each by its permission). */
@@ -44,6 +53,32 @@ function refsOf(picked: readonly Picked[]) {
     record_id,
     row_version,
   }));
+}
+
+/** Ticked check-ins of one kind: known rows, plus unknown rows up to their person's count. */
+export function countOf(
+  picked: readonly Picked[],
+  kind: "matched" | "review",
+): number {
+  const people = new Map<
+    string,
+    { known: number; unknown: number; cap: number }
+  >();
+  for (const row of picked) {
+    const entry = people.get(row.person_key) ?? {
+      known: 0,
+      unknown: 0,
+      cap: row.person[kind],
+    };
+    if (row.kind === kind) entry.known += 1;
+    if (row.kind === null) entry.unknown += 1;
+    people.set(row.person_key, entry);
+  }
+  let total = 0;
+  for (const { known, unknown, cap } of people.values()) {
+    total += known + Math.min(unknown, Math.max(cap - known, 0));
+  }
+  return total;
 }
 
 /** People whose top suggestion is a sevadar other than the chosen one. */
@@ -76,32 +111,44 @@ function useCommand(onDone: Done) {
   return { problem, setProblem, handlers };
 }
 
-function AssignPanel({
-  centreId,
-  picked,
-  onClose,
-  onDone,
-}: {
-  centreId: string;
-  picked: readonly Picked[];
-  onClose: () => void;
-  onDone: Done;
-}) {
-  const [chosen, setChosen] = React.useState<SevadarCandidate | null>(null);
-  const assign = useBulkAssign();
-  const { problem, handlers } = useCommand(onDone);
-  if (!chosen) {
-    return (
-      <FindSevadar centreId={centreId} onChoose={setChosen} onClose={onClose} />
-    );
-  }
+/** Why the confirm step may not do what the operator expects, in plain words. */
+function assignNotices(
+  picked: readonly Picked[],
+  chosen: SevadarCandidate,
+  waiting: number,
+): string[] {
   const elsewhere = suggestedElsewhere(picked, chosen.target_id);
-  const notices = [
+  return [
+    waiting === 0 ? NOTHING_TO_ASSIGN : null,
     elsewhere > 0 ? assignWarningText(elsewhere) : null,
     chosen.status !== "Active"
       ? nonActiveText(chosen.display_name, chosen.status)
       : null,
   ].filter((text): text is string => text !== null);
+}
+
+/** The confirm step: only check-ins still to review are counted and sent. */
+function AssignConfirm({
+  centreId,
+  picked,
+  chosen,
+  onClose,
+  onDone,
+}: {
+  centreId: string;
+  picked: readonly Picked[];
+  chosen: SevadarCandidate;
+  onClose: () => void;
+  onDone: Done;
+}) {
+  const assign = useBulkAssign();
+  const { problem, handlers } = useCommand(onDone);
+  const waiting = countOf(picked, "review");
+  const notices = assignNotices(picked, chosen, waiting);
+  // Rows known to be matched or closed would only come back as skipped.
+  const rows = refsOf(
+    picked.filter((row) => row.kind !== "matched" && row.kind !== "other"),
+  );
   return (
     <div className="import-assign">
       {notices.map((text) => (
@@ -114,21 +161,17 @@ function AssignPanel({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={assign.isPending}
+          disabled={assign.isPending || waiting === 0}
           onClick={() =>
             assign.mutate(
-              {
-                centre_id: centreId,
-                target_id: chosen.target_id,
-                rows: refsOf(picked),
-              },
+              { centre_id: centreId, target_id: chosen.target_id, rows },
               handlers,
             )
           }
         >
           {assign.isPending
             ? "Matching…"
-            : matchButtonText(picked.length, chosen.display_name)}
+            : matchButtonText(waiting, chosen.display_name)}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onClose}>
           Cancel
@@ -143,6 +186,25 @@ function AssignPanel({
       )}
     </div>
   );
+}
+
+function AssignPanel(props: {
+  centreId: string;
+  picked: readonly Picked[];
+  onClose: () => void;
+  onDone: Done;
+}) {
+  const [chosen, setChosen] = React.useState<SevadarCandidate | null>(null);
+  if (!chosen) {
+    return (
+      <FindSevadar
+        centreId={props.centreId}
+        onChoose={setChosen}
+        onClose={props.onClose}
+      />
+    );
+  }
+  return <AssignConfirm {...props} chosen={chosen} />;
 }
 
 type Props = {
@@ -244,6 +306,7 @@ function SelectionActions({
         personName={null}
         label="Delete"
         bulk
+        matched={countOf(picked, "matched")}
         onDone={onDone}
       />
       {access.bulk && (

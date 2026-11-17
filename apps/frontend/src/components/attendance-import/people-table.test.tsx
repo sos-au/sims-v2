@@ -484,7 +484,7 @@ describe("PeopleTable actions", () => {
     ).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", {
-        name: "Match all 48 check-ins to Rajesh Kumar",
+        name: "Match all 6 check-ins to Rajesh Kumar",
       }),
     );
     expect(assignMutate.mock.calls[0][0]).toEqual({
@@ -543,5 +543,117 @@ describe("PeopleTable actions", () => {
       screen.getByRole("button", { name: /^Open check-in/ }),
     );
     expect(onOpen).toHaveBeenCalledWith("pk-raj");
+  });
+});
+
+describe("PeopleTable safer bulk actions", () => {
+  async function chooseRajesh() {
+    await userEvent.click(
+      screen.getByRole("button", { name: "Assign to sevadar" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Raj",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Rajesh Kumar/ }),
+    );
+  }
+
+  it("says how many matched check-ins a delete removes from attendance", async () => {
+    perms = new Set([READ, MATCH, BULK, DELETE]);
+    people = [raj()];
+    total = 1;
+    render(<Harness />);
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Select Raj Kumar's check-ins" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(
+      screen.getByText(
+        "40 of these check-ins are matched. Deleting them also removes them from the sevadar's attendance.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("counts matched check-ins ticked one by one", async () => {
+    perms = new Set([READ, MATCH, BULK, DELETE]);
+    people = [raj()];
+    total = 1;
+    records = [
+      record("raj-1", 2, "PUBLISHED", 5),
+      record("raj-2", 3, "ALREADY_RECORDED", 6),
+      record("raj-3", 4, "SUGGESTIONS_READY", 7),
+    ];
+    render(<Harness />);
+    await openRaj();
+    for (const box of screen.getAllByRole("checkbox", {
+      name: /^Select check-in/,
+    })) {
+      await userEvent.click(box);
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(
+      screen.getByText(
+        "1 of these check-ins is matched. Deleting it also removes it from the sevadar's attendance.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("adds no matched line when nothing selected is matched", async () => {
+    perms = new Set([READ, MATCH, BULK, DELETE]);
+    people = [asha()];
+    total = 1;
+    render(<Harness />);
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Select Asha Singh's check-ins" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("are matched");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("is matched");
+  });
+
+  it("assigns only the ticked check-ins still to review", async () => {
+    perms = new Set([READ, MATCH, BULK]);
+    people = [raj()];
+    total = 1;
+    records = [
+      record("raj-1", 2, "PUBLISHED", 5),
+      record("raj-2", 3, "SUGGESTIONS_READY", 6),
+    ];
+    render(<Harness />);
+    await openRaj();
+    for (const box of screen.getAllByRole("checkbox", {
+      name: /^Select check-in/,
+    })) {
+      await userEvent.click(box);
+    }
+    await chooseRajesh();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Match this check-in to Rajesh Kumar",
+      }),
+    );
+    expect(assignMutate.mock.calls[0][0].rows).toEqual([
+      { record_id: "raj-2", row_version: 3 },
+    ]);
+  });
+
+  it("stops Assign when nothing selected is waiting for review", async () => {
+    perms = new Set([READ, MATCH, BULK]);
+    people = [raj()];
+    people[0].review_count = 0;
+    total = 1;
+    render(<Harness />);
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Select Raj Kumar's check-ins" }),
+    );
+    await chooseRajesh();
+    expect(
+      screen.getByText(
+        "None of the selected check-ins are waiting for review.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Match/ })).toBeDisabled();
   });
 });

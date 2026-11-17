@@ -27,6 +27,7 @@ import { PersonCheckIns } from "./person-check-ins";
 import {
   LIST_UNDO_REASON,
   type Picked,
+  type PickedKind,
   SelectionBar,
   type SelectionAccess,
 } from "./selection-bar";
@@ -167,74 +168,136 @@ function CheckInAction({
   );
 }
 
-function PersonRow({
-  centreId,
-  person,
-  access,
-  selection,
-  commands,
-  onOpen,
-}: {
+type RowProps = {
   centreId: string;
   person: PersonSummary;
   access: Access;
   selection: Selection;
   commands: RowCommands;
   onOpen: (personKey: string) => void;
+};
+
+function kindOf(state: string): PickedKind {
+  if (state === "PUBLISHED") return "matched";
+  return QUEUE.has(state) ? "review" : "other";
+}
+
+/** Ticking a whole person or one check-in; a check-in's own state is known only when ticked in the list. */
+function usePersonPick(person: PersonSummary, selection: Selection) {
+  const base = {
+    person_key: person.person_key,
+    top: person.top_candidate?.target_id ?? null,
+    person: {
+      matched: person.matched.reduce((sum, match) => sum + match.count, 0),
+      review: person.review_count + person.contractor_count,
+    },
+  };
+  const ticked = person.rows.filter((row) =>
+    selection.picked.has(row.record_id),
+  ).length;
+  return {
+    all: ticked > 0 && ticked === person.rows.length,
+    some: ticked > 0 && ticked < person.rows.length,
+    person: (on: boolean) =>
+      selection.toggle(
+        person.rows.map((row) => ({ ...base, ...row, kind: null })),
+        on,
+      ),
+    record: (record: IntakeRecord, on: boolean) =>
+      selection.toggle(
+        [
+          {
+            ...base,
+            record_id: record.id,
+            row_version: record.row_version,
+            kind: kindOf(record.state),
+          },
+        ],
+        on,
+      ),
+  };
+}
+
+function PersonHead({
+  person,
+  access,
+  pick,
+  open,
+  listId,
+  onToggle,
+}: Pick<RowProps, "person" | "access"> & {
+  pick: ReturnType<typeof usePersonPick>;
+  open: boolean;
+  listId: string;
+  onToggle: () => void;
 }) {
+  const status = personStatusText(person);
+  return (
+    <div className="import-row__head">
+      {access.selectable && (
+        <input
+          type="checkbox"
+          aria-label={`Select ${personNameText(person)}'s check-ins`}
+          checked={pick.all}
+          ref={(box) => {
+            if (box) box.indeterminate = pick.some;
+          }}
+          onChange={(event) => pick.person(event.target.checked)}
+        />
+      )}
+      <button
+        type="button"
+        className="import-row__toggle"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={onToggle}
+      >
+        <span className="import-row__text">
+          <span className="import-row__line">{personLineText(person)}</span>
+          {status && <span className="import-row__status">{status}</span>}
+        </span>
+        <ChevronDown aria-hidden="true" data-open={open} />
+      </button>
+    </div>
+  );
+}
+
+function PersonRow(props: RowProps) {
+  const { centreId, person, access, selection, commands, onOpen } = props;
   const listId = React.useId();
   const [open, setOpen] = React.useState(false);
+  const pick = usePersonPick(person, selection);
   const rowIds = React.useMemo(
     () => new Set(person.rows.map((row) => row.record_id)),
     [person.rows],
   );
-  const top = person.top_candidate?.target_id ?? null;
-  const pick = (record_id: string, row_version: number): Picked => ({
-    record_id,
-    row_version,
-    person_key: person.person_key,
-    top,
-  });
-  const ticked = person.rows.filter((row) =>
-    selection.picked.has(row.record_id),
-  ).length;
-  const status = personStatusText(person);
-  const name = personNameText(person);
-
+  const select = (record: IntakeRecord) => (
+    <input
+      type="checkbox"
+      aria-label={`Select check-in ${whenText(record)}`}
+      checked={selection.picked.has(record.id)}
+      onChange={(event) => pick.record(record, event.target.checked)}
+    />
+  );
+  const action = (record: IntakeRecord) => (
+    <CheckInAction
+      record={record}
+      personKey={person.person_key}
+      access={access}
+      commands={commands}
+      onOpen={onOpen}
+    />
+  );
   return (
     <li className="import-row" data-open={open}>
-      <div className="import-row__head">
-        {access.selectable && (
-          <input
-            type="checkbox"
-            aria-label={`Select ${name}'s check-ins`}
-            checked={ticked > 0 && ticked === person.rows.length}
-            ref={(box) => {
-              if (box)
-                box.indeterminate = ticked > 0 && ticked < person.rows.length;
-            }}
-            onChange={(event) =>
-              selection.toggle(
-                person.rows.map((row) => pick(row.record_id, row.row_version)),
-                event.target.checked,
-              )
-            }
-          />
-        )}
-        <button
-          type="button"
-          className="import-row__toggle"
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((shown) => !shown)}
-        >
-          <span className="import-row__text">
-            <span className="import-row__line">{personLineText(person)}</span>
-            {status && <span className="import-row__status">{status}</span>}
-          </span>
-          <ChevronDown aria-hidden="true" data-open={open} />
-        </button>
-      </div>
+      <PersonHead
+        person={person}
+        access={access}
+        pick={pick}
+        open={open}
+        listId={listId}
+        onToggle={() => setOpen((shown) => !shown)}
+      />
       {open && (
         <PersonCheckIns
           id={listId}
@@ -242,36 +305,8 @@ function PersonRow({
           personKey={person.person_key}
           rowIds={rowIds}
           retryHint="open the person again"
-          select={
-            access.selectable
-              ? (record) => (
-                  <input
-                    type="checkbox"
-                    aria-label={`Select check-in ${whenText(record)}`}
-                    checked={selection.picked.has(record.id)}
-                    onChange={(event) =>
-                      selection.toggle(
-                        [pick(record.id, record.row_version)],
-                        event.target.checked,
-                      )
-                    }
-                  />
-                )
-              : undefined
-          }
-          action={
-            access.operator
-              ? (record) => (
-                  <CheckInAction
-                    record={record}
-                    personKey={person.person_key}
-                    access={access}
-                    commands={commands}
-                    onOpen={onOpen}
-                  />
-                )
-              : undefined
-          }
+          select={access.selectable ? select : undefined}
+          action={access.operator ? action : undefined}
         />
       )}
     </li>
@@ -363,21 +398,14 @@ function TableBody({
   );
 }
 
-/** One row for each typed person (spec 10.7); operators also tick and act. */
-export function PeopleTable({
-  centreId,
-  filters,
-  onFiltersChange,
-  onActed,
-  onOpen,
-  autoFocus = false,
-}: Props) {
-  const section = React.useRef<HTMLElement>(null);
-  const access = useTableAccess(centreId);
+/**
+ * Page and selection follow the filters: a new filter starts again at the
+ * first page with nothing ticked, and every action clears the selection.
+ */
+function useTableState(filters: TableFilters, onActed: Props["onActed"]) {
   const selection = useSelection();
   const [page, setPage] = React.useState(0);
   const query = React.useMemo(() => tableQuery(filters), [filters]);
-  // A new filter starts again at the first page with nothing ticked.
   const queryKey = JSON.stringify(query);
   const [seenKey, setSeenKey] = React.useState(queryKey);
   if (seenKey !== queryKey) {
@@ -393,11 +421,34 @@ export function PeopleTable({
     },
     [clear, onActed],
   );
-  // Only when the table first appears, not when the flag changes later.
+  return { selection, page, setPage, query, done };
+}
+
+/** Focus moves to the table when it first appears after a change of view, never later. */
+function useFocusOnMount(autoFocus: boolean) {
+  const section = React.useRef<HTMLElement>(null);
   const focusOnMount = React.useRef(autoFocus);
   React.useEffect(() => {
     if (focusOnMount.current) section.current?.focus();
   }, []);
+  return section;
+}
+
+/** One row for each typed person (spec 10.7); operators also tick and act. */
+export function PeopleTable({
+  centreId,
+  filters,
+  onFiltersChange,
+  onActed,
+  onOpen,
+  autoFocus = false,
+}: Props) {
+  const section = useFocusOnMount(autoFocus);
+  const access = useTableAccess(centreId);
+  const { selection, page, setPage, query, done } = useTableState(
+    filters,
+    onActed,
+  );
   const commands = useRowCommands(centreId, done);
   const picked = [...selection.picked.values()];
 

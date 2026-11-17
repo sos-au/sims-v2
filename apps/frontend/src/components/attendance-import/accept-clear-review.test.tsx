@@ -77,7 +77,7 @@ describe("AcceptClearReview", () => {
     expect(screen.queryByRole("button", { name: /Accept clear/ })).toBeNull();
   });
 
-  it("hides itself when the server refuses the preview", async () => {
+  it("hides itself, with no message, when the server refuses the preview", async () => {
     previewMutate.mockImplementation((_body, options) =>
       options.onError({
         response: {
@@ -97,10 +97,10 @@ describe("AcceptClearReview", () => {
     );
     expect(screen.queryByRole("button", { name: /Accept clear/ })).toBeNull();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Accept clear matches is not available until the safety threshold is set.",
       ),
-    ).toBeInTheDocument();
+    ).toBeNull();
   });
 
   it("opens a review list with every person ticked", async () => {

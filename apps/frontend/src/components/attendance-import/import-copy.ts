@@ -170,6 +170,15 @@ export function assignWarningText(people: number): string {
   return `For ${formatCount(people)} of the selected people, SIMS suggested someone else.`;
 }
 
+export const NOTHING_TO_ASSIGN =
+  "None of the selected check-ins are waiting for review.";
+
+export function matchedDeleteText(count: number): string {
+  return count === 1
+    ? "1 of these check-ins is matched. Deleting it also removes it from the sevadar's attendance."
+    : `${formatCount(count)} of these check-ins are matched. Deleting them also removes them from the sevadar's attendance.`;
+}
+
 // SIMS names an upload "<file name> <UTC stamp> <hash>"; the stamp and hash stay off screen.
 const REVISION_SUFFIX = / \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}Z [0-9a-f]{8}$/;
 

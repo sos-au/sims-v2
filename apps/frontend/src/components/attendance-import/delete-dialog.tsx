@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { TriangleAlert } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +25,7 @@ import {
   type DeleteReasonCode,
   checkInsText,
   deleteButtonText,
+  matchedDeleteText,
 } from "./import-copy";
 
 type RowRef = { record_id: string; row_version: number };
@@ -38,7 +40,30 @@ type Props = {
   initialReason?: DeleteReasonCode;
   /** A selection delete is a bulk action: it also needs the bulk permission. */
   bulk?: boolean;
+  /** Matched check-ins in the selection: deleting them also voids their attendance. */
+  matched?: number;
 };
+
+function DeleteHeader({ rows, personName, matched = 0 }: Props) {
+  const title = personName
+    ? `Delete ${personName}'s check-ins?`
+    : "Delete the selected check-ins?";
+  return (
+    <DialogHeader>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogDescription>
+        {checkInsText(rows.length)} will be taken out of the queue and never
+        count as attendance. You can undo this afterwards.
+      </DialogDescription>
+      {matched > 0 && (
+        <p className="import-person__notice">
+          <TriangleAlert aria-hidden="true" />
+          {matchedDeleteText(matched)}
+        </p>
+      )}
+    </DialogHeader>
+  );
+}
 
 export function DeleteDialog(props: Props) {
   const { centreId, bulk = false, label = "Not a sevadar: delete" } = props;
@@ -161,28 +186,18 @@ function useDeleteSubmit(
 }
 
 function DeleteForm(props: Props & { close: () => void }) {
-  const { rows, personName, close } = props;
+  const { rows, close } = props;
   const [reason, setReason] = React.useState<DeleteReasonCode | null>(
     props.initialReason ?? null,
   );
   const [other, setOther] = React.useState("");
   const { confirm, problem, setProblem, busy } = useDeleteSubmit(props, close);
-  const title = personName
-    ? `Delete ${personName}'s check-ins?`
-    : "Delete the selected check-ins?";
-
   return (
     <DialogContent
       className="task8-dialog import-dialog"
       showCloseButton={!busy}
     >
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>
-          {checkInsText(rows.length)} will be taken out of the queue and never
-          count as attendance. You can undo this afterwards.
-        </DialogDescription>
-      </DialogHeader>
+      <DeleteHeader {...props} />
       <div className="task8-dialog-body">
         <ReasonChoices
           reason={reason}

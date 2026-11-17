@@ -211,6 +211,25 @@ describe("read-only view", () => {
 });
 
 describe("operator views", () => {
+  it("puts the secondary controls above the main area in both views", async () => {
+    perms = new Set(["attendance_import.read", "attendance_import.match"]);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    render(<AttendanceImportPage />);
+    const before = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const listButton = screen.getByRole("button", { name: "List view" });
+    expect(
+      before(listButton, screen.getByRole("heading", { name: "Who is this?" })),
+    ).toBe(true);
+    await userEvent.click(listButton);
+    expect(
+      before(
+        screen.getByRole("button", { name: "Guided view" }),
+        screen.getByRole("region", { name: "People" }),
+      ),
+    ).toBe(true);
+  });
+
   it("starts on the guided card; List view opens the people table", async () => {
     perms = new Set(["attendance_import.read", "attendance_import.match"]);
     people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };

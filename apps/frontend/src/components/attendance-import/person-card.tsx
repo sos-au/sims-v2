@@ -344,18 +344,12 @@ function useMatchSubmit(
   return { submit, problem, pending: match.isPending };
 }
 
-/** "Not a contractor: move to review" (clears the tag) and "Delete: contractor". */
-function ContractorActions({
-  centreId,
-  person,
-  canMatch,
-  onActed,
-}: {
-  centreId: string;
-  person: PersonGroup;
-  canMatch: boolean;
-  onActed: (result: ActionResult) => void;
-}) {
+/** Clears the likely-contractor tag on the person's check-ins. */
+function useMoveToReview(
+  centreId: string,
+  person: PersonGroup,
+  onActed: (result: ActionResult) => void,
+) {
   const tag = useTagRecords();
   const [problem, setProblem] = React.useState<string | null>(null);
 
@@ -381,13 +375,33 @@ function ContractorActions({
     );
   }
 
+  return { moveToReview, problem, pending: tag.isPending };
+}
+
+/** "Not a contractor: move to review" (clears the tag) and "Delete: contractor". */
+function ContractorActions({
+  centreId,
+  person,
+  canMatch,
+  onActed,
+}: {
+  centreId: string;
+  person: PersonGroup;
+  canMatch: boolean;
+  onActed: (result: ActionResult) => void;
+}) {
+  const { moveToReview, problem, pending } = useMoveToReview(
+    centreId,
+    person,
+    onActed,
+  );
   return (
     <>
       {canMatch && (
         <button
           type="button"
           className="btn btn-ghost"
-          disabled={tag.isPending}
+          disabled={pending}
           onClick={moveToReview}
         >
           Not a contractor: move to review
