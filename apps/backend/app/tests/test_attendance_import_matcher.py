@@ -358,6 +358,22 @@ def test_clear_needs_margin_and_no_warning() -> None:
 
 
 @pytest.mark.unit
+def test_shared_mobile_family_below_name_floor_is_not_clear() -> None:
+    # Full-name likeness to "Asha Singh": 0.53 and 0.67, both below the floor.
+    asha = _person("id-asha", "Asha", "Kaur", mobile=FAMILY_MOBILE)
+    amrit = _person("id-amrit", "Amrit", "Singh", mobile=FAMILY_MOBILE)
+    sets = _sets(raw_first_name="Asha", raw_last_name="Singh", raw_mobile=FAMILY_MOBILE)
+
+    ranked = rank_candidates(sets, [amrit, asha])
+
+    assert _ids(ranked) == ["id-asha", "id-amrit"]
+    assert [candidate.score for candidate in ranked] == [0.62, 0.58]
+    assert {"first_name_exact", "mobile_exact"} <= set(ranked[0].signals)
+    assert not any(s.startswith("full_name_similar") for c in ranked for s in c.signals)
+    assert not is_clear(ranked, [])
+
+
+@pytest.mark.unit
 def test_bulk_constants_match_calibration() -> None:
     assert matcher.BULK_ACCEPT_MIN_SCORE == 0.96
     assert matcher.BULK_ACCEPT_MARGIN == 0.10

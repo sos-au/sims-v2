@@ -50,8 +50,9 @@ BULK_ACCEPT_MARGIN: float | None = 0.10
 
 MAX_CANDIDATES = 10
 # The same bar as LIKENESS_NAME_MIN, so "Similar name" on screen has one
-# meaning. A mobile or email candidate is still kept, without a full-name
-# signal below this.
+# meaning. Below it a mobile or email candidate is still kept, but without a
+# full-name signal or the full-name part of its score, so name order decides
+# ties between such candidates.
 NAME_FLOOR = 0.85
 # Short names give jumpy ratios ("raj"/"ravi" is 0.57); below this a first or
 # last name is not shown as similar and adds nothing to the score.
