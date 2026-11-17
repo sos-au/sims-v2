@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import (
     CurrentAccess,
@@ -32,12 +32,36 @@ from app.services import attendance_import_actions as actions
 from app.services import attendance_import_bulk as bulk
 from app.services import attendance_import_people as people
 from app.services.attendance_import_rows import import_centre_id
+from app.services.auth import EffectiveAccess
+from app.services.card_messages import refusal
 
 router = APIRouter(prefix="/attendance-intake", tags=["attendance-intake"])
+
+GRANT_FIX = "Ask a national administrator to give you one of those permissions."
+SEARCH_CODES = frozenset({"attendance_import.match", "attendance_import.bulk"})
+SEARCH_REFUSED = refusal(
+    "Search for a sevadar",
+    "your role cannot match imported check-ins or use bulk actions",
+    GRANT_FIX,
+)
+GUIDED_CODES = frozenset({"attendance_import.match", "attendance_import.delete"})
+GUIDED_REFUSED = refusal(
+    "Show the people to review",
+    "your role cannot match or delete imported check-ins",
+    GRANT_FIX,
+)
 
 
 def _refs(rows: Sequence[RowRefRead]) -> list[actions.RowRef]:
     return [actions.RowRef(record_id=row.record_id, row_version=row.row_version) for row in rows]
+
+
+def _assert_operator(
+    access: EffectiveAccess, centre_id: str, codes: frozenset[str], refused: str
+) -> None:
+    """These reads show sevadar mobiles and emails; read-only users get names only."""
+    if not codes & access.permissions_for(centre_id):
+        raise HTTPException(status_code=403, detail=refused)
 
 
 @router.get(
@@ -67,6 +91,7 @@ def get_people(
 ) -> PeoplePage:
     centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
+    _assert_operator(access, centre_id, GUIDED_CODES, GUIDED_REFUSED)
     return people.list_people(
         db, centre_id=centre_id, view=view, limit=limit, offset=offset, person_key=person_key
     )
@@ -118,6 +143,7 @@ def find_sevadars(
 ) -> list[CandidateRead]:
     centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
+    _assert_operator(access, centre_id, SEARCH_CODES, SEARCH_REFUSED)
     return people.search_sevadars(db, centre_id=centre_id, q=q)
 
 

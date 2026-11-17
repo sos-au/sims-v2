@@ -12,6 +12,7 @@ let records: unknown[] = [];
 let summary: unknown = undefined;
 const matchMutate = vi.fn();
 const peopleViews: string[] = [];
+const contactReads: string[] = [];
 
 // The top-bar centre is another centre; the page must never read it.
 vi.mock("@/components/centre-context", () => ({
@@ -40,11 +41,14 @@ vi.mock("@/lib/attendance-intake-api", () => ({
     peopleViews.push(view);
     return { data: people, isLoading: false, isError: false };
   },
-  useImportPerson: (key: string | null) => ({
-    data: key ? opened : undefined,
-    isLoading: false,
-    isError: false,
-  }),
+  useImportPerson: (key: string | null) => {
+    contactReads.push("person");
+    return {
+      data: key ? opened : undefined,
+      isLoading: false,
+      isError: false,
+    };
+  },
   useImportPeopleTable: () => ({ data: table, isLoading: false }),
   useImportBatches: () => ({ data: [] }),
   useImportActions: () => ({ data: [], isLoading: false }),
@@ -61,7 +65,10 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useBulkTag: idle,
   useAcceptClearPreview: idle,
   useApplyAcceptClear: idle,
-  useSevadarSearch: () => ({ data: undefined, isFetching: false }),
+  useSevadarSearch: () => {
+    contactReads.push("search");
+    return { data: undefined, isFetching: false };
+  },
   useImportRecords: () => ({
     data: records,
     isLoading: false,
@@ -159,6 +166,7 @@ afterEach(() => {
   records = [];
   summary = undefined;
   peopleViews.length = 0;
+  contactReads.length = 0;
   matchMutate.mockReset();
 });
 
@@ -253,6 +261,9 @@ describe("read-only view", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    // Both reads show sevadar mobiles and emails, and refuse read-only users.
+    expect(peopleViews).toEqual([]);
+    expect(contactReads).toEqual([]);
   });
 });
 

@@ -597,6 +597,58 @@ def test_people_routes_need_their_permissions(authz_client, session: Session) ->
     )
 
 
+SEARCH_REFUSED = (
+    "Search for a sevadar cannot be completed because your role cannot match imported "
+    "check-ins or use bulk actions. Ask a national administrator to give you one of those "
+    "permissions."
+)
+GUIDED_REFUSED = (
+    "Show the people to review cannot be completed because your role cannot match or delete "
+    "imported check-ins. Ask a national administrator to give you one of those permissions."
+)
+
+
+@pytest.mark.authorisation_unit
+def test_contact_reads_need_an_operator_permission_on_the_database_centre(
+    authz_client, session: Session
+) -> None:
+    centre, _ = _world(session)
+    _sevadar(session, centre.id)
+    other = Centre(name="Other Centre", code="OTH-CONTACT", state="VIC")
+    session.add(other)
+    session.commit()
+    base = {"attendance_import.read"}
+    users = {
+        name: _route_user(session, f"contact-{name}", base | extra, centre.id)
+        for name, extra in (
+            ("reader", set()),
+            ("match", {"attendance_import.match"}),
+            ("bulk", {"attendance_import.bulk"}),
+            ("delete", {"attendance_import.delete"}),
+        )
+    }
+    elsewhere = _route_user(
+        session, "contact-elsewhere", base | {"attendance_import.match"}, other.id
+    )
+    url = f"{API}/attendance-intake"
+
+    def read(user: User) -> tuple[int, int]:
+        authz_client.set_user(user)
+        search = authz_client.get(f"{url}/sevadar-search", params={"q": "Asha"})
+        guided = authz_client.get(f"{url}/people", params={"view": "review"})
+        return search.status_code, guided.status_code
+
+    authz_client.set_user(users["reader"])
+    search = authz_client.get(f"{url}/sevadar-search", params={"q": "Asha"})
+    guided = authz_client.get(f"{url}/people", params={"view": "review"})
+    assert (search.status_code, search.json()["detail"]) == (403, SEARCH_REFUSED)
+    assert (guided.status_code, guided.json()["detail"]) == (403, GUIDED_REFUSED)
+    assert read(users["match"]) == (200, 200)
+    assert read(users["bulk"]) == (200, 403)
+    assert read(users["delete"]) == (403, 200)
+    assert read(elsewhere) == (403, 403)
+
+
 @pytest.mark.authorisation_unit
 def test_records_filters_by_person_and_tag(authz_client, session: Session) -> None:
     centre, actor = _world(session)
@@ -1123,8 +1175,13 @@ def test_people_route_filters_by_person_key(authz_client, session: Session) -> N
         [_row("1"), _row("2", first="Ravi", last="Bedi", mobile="0400 000 009")],
     )
     ravi = next(record for record in records if record.raw_first_name == "Ravi")
-    reader = _route_user(session, "people-key-reader", {"attendance_import.read"}, centre.id)
-    authz_client.set_user(reader)
+    operator = _route_user(
+        session,
+        "people-key-operator",
+        {"attendance_import.read", "attendance_import.match"},
+        centre.id,
+    )
+    authz_client.set_user(operator)
 
     response = authz_client.get(
         f"{API}/attendance-intake/people",
