@@ -12,6 +12,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.user import User
+from app.services.attendance_import_actions import set_tag
 from app.tests.test_attendance_import_actions import (
     API,
     CSV_HEADER,
@@ -89,6 +90,16 @@ def test_import_routes_use_database_centre(authz_client, session: Session) -> No
 def test_import_refuses_without_database_centre(authz_client, session: Session) -> None:
     centre, admin_id = _world(session)
     [record] = _upload(session, centre.id, admin_id, [_row("1")])
+    sevadar = _sevadar(session, centre.id)
+    tagged = set_tag(
+        session,
+        centre_id=centre.id,
+        record_ids=[record.id],
+        likely_contractor=True,
+        actor_id=admin_id,
+    )
+    session.commit()
+    rows = [{"record_id": record.id, "row_version": record.row_version}]
     authz_client.set_user(session.get(User, admin_id))
     for setting in session.exec(select(DatabaseCentre)).all():
         session.delete(setting)
@@ -103,6 +114,10 @@ def test_import_refuses_without_database_centre(authz_client, session: Session) 
         authz_client.post(
             f"{URL}/records/tag", json={"record_ids": [record.id], "likely_contractor": True}
         ),
+        authz_client.post(f"{URL}/matching/run", json={}),
+        authz_client.post(f"{URL}/bulk/assign", json={"target_id": sevadar.id, "rows": rows}),
+        authz_client.post(f"{URL}/records/undo", json={"rows": rows, "reason": "Wrong person"}),
+        authz_client.post(f"{URL}/actions/{tagged.action_id}/undo"),
     ]
 
     for response in calls:
