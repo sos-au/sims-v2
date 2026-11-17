@@ -501,11 +501,22 @@ class RowRefRead(SQLModel):
 
 class CandidateRead(SQLModel):
     target_id: str
+    human_ref: str | None
     display_name: str
     status: str
     mobile: str | None
     email: str | None
     signals: list[str]
+
+
+class EarlierMatchRead(SQLModel):
+    target_id: str
+    human_ref: str | None
+    display_name: str
+    mobile: str | None
+    email: str | None
+    status: str
+    count: int
 
 
 class PersonGroupRead(SQLModel):
@@ -524,6 +535,7 @@ class PersonGroupRead(SQLModel):
     last_event_time: datetime | None
     rows: list[RowRefRead]
     candidates: list[CandidateRead]
+    earlier_matches: list[EarlierMatchRead]
     clear: bool
     bulk_acceptable: bool
 

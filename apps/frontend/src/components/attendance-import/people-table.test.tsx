@@ -79,6 +79,7 @@ vi.mock("@/lib/attendance-intake-api", () => ({
         ? [
             {
               target_id: "s-1",
+              human_ref: "SVD-MEL-000001",
               display_name: "Rajesh Kumar",
               status: "Active",
               mobile: null,
@@ -470,7 +471,7 @@ describe("PeopleTable actions", () => {
       "Raj",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: /^Rajesh Kumar/ }),
+      screen.getByRole("button", { name: /^SVD-MEL-000001 · Rajesh Kumar/ }),
     );
     expect(
       screen.getByText(
@@ -547,7 +548,7 @@ describe("PeopleTable safer bulk actions", () => {
       "Raj",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: /^Rajesh Kumar/ }),
+      screen.getByRole("button", { name: /^SVD-MEL-000001 · Rajesh Kumar/ }),
     );
   }
 

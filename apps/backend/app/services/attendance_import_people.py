@@ -30,6 +30,7 @@ from app.models.attendance_reconciliation import (
     AttendanceSubjectLink,
     CandidateRead,
     CandidateState,
+    EarlierMatchRead,
     ImportSummary,
     IntakeRecordState,
     MatchedToRead,
@@ -62,6 +63,7 @@ from app.services.attendance_import_normalise import (
     normalised_name,
 )
 from app.services.attendance_import_rows import load_records
+from app.services.identifiers import current_human_references
 
 PERSON_CAP = 20_000
 View = Literal["review", "contractor"]
@@ -341,9 +343,11 @@ def sevadar_reads(
             .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
             .where(col(Sevadar.id).in_(chunk))
         ).all()
+        refs = current_human_references(db, entity_type="sevadar", entity_uuids=list(chunk))
         for sevadar_id, first, last, mobile, email, status in rows:
             found[sevadar_id] = CandidateRead(
                 target_id=sevadar_id,
+                human_ref=refs.get(sevadar_id),
                 display_name=" ".join(f"{first or ''} {last or ''}".split()),
                 status=SevadarStatus(status).value,
                 mobile=mobile,
@@ -363,8 +367,29 @@ def _candidate_reads(
     ]
 
 
+def _earlier_reads(
+    reads: dict[str, CandidateRead], matched: Sequence[tuple[str, int]]
+) -> list[EarlierMatchRead]:
+    return [
+        EarlierMatchRead(
+            target_id=target,
+            human_ref=reads[target].human_ref,
+            display_name=reads[target].display_name,
+            mobile=reads[target].mobile,
+            email=reads[target].email,
+            status=reads[target].status,
+            count=count,
+        )
+        for target, count in matched
+        if target in reads
+    ]
+
+
 def _group_read(
-    stat: PersonStat, detail: _Detail, reads: dict[str, CandidateRead]
+    stat: PersonStat,
+    detail: _Detail,
+    reads: dict[str, CandidateRead],
+    earlier: Sequence[tuple[str, int]],
 ) -> PersonGroupRead:
     return PersonGroupRead(
         person_key=stat.person_key,
@@ -382,6 +407,7 @@ def _group_read(
         last_event_time=stat.last_event_time,
         rows=detail.rows,
         candidates=_candidate_reads(reads, stat.candidates),
+        earlier_matches=_earlier_reads(reads, earlier),
         clear=stat.clear,
         bulk_acceptable=stat.bulk_acceptable,
     )
@@ -390,9 +416,16 @@ def _group_read(
 def person_page(db: Session, centre_id: str, page: Sequence[PersonStat]) -> list[PersonGroupRead]:
     keys = [stat.person_key for stat in page]
     details = person_details(db, centre_id, keys)
+    earlier = {
+        key: _top_matches(counts) for key, counts in _matched_counts(db, centre_id, keys).items()
+    }
     target_ids = {c.target_id for stat in page for c in stat.candidates}
+    target_ids |= {target for pairs in earlier.values() for target, _ in pairs}
     reads = sevadar_reads(db, target_ids)
-    return [_group_read(stat, details[stat.person_key], reads) for stat in page]
+    return [
+        _group_read(stat, details[stat.person_key], reads, earlier.get(stat.person_key, []))
+        for stat in page
+    ]
 
 
 def list_people(
@@ -419,6 +452,33 @@ def list_people(
 # --- summary ----------------------------------------------------------------------------------
 
 
+def _matched_rows(centre_id: str) -> tuple[Any, ...]:
+    """Check-ins matched to a sevadar: published, with an active link to a permanent profile."""
+    link = AttendanceSubjectLink
+    return (
+        Record.centre_id == centre_id,
+        Record.state == IntakeRecordState.PUBLISHED,
+        link.state == "ACTIVE",
+        link.subject_kind == AttendanceSubjectKind.PERMANENT,
+    )
+
+
+def _matched_counts(db: Session, centre_id: str, keys: Sequence[str]) -> dict[str, dict[str, int]]:
+    link = AttendanceSubjectLink
+    counts: dict[str, dict[str, int]] = {}
+    for chunk in _chunks(list(keys)):
+        rows = db.execute(
+            sa_select(PERSON_KEY, col(link.subject_id), func.count())
+            .select_from(Record)
+            .join(link, col(link.intake_record_id) == col(Record.id))
+            .where(*_matched_rows(centre_id), PERSON_KEY.in_(chunk))
+            .group_by(PERSON_KEY, col(link.subject_id))
+        )
+        for key, target, count in rows:
+            counts.setdefault(key, {})[target] = int(count)
+    return counts
+
+
 def _state_counts(db: Session, centre_id: str) -> dict[IntakeRecordState, int]:
     rows = db.execute(
         sa_select(col(Record.state), func.count())
@@ -443,12 +503,7 @@ def _matched_profile_count(db: Session, centre_id: str) -> int:
     statement = (
         sa_select(func.count(col(link.subject_id).distinct()))
         .join(Record, col(Record.id) == col(link.intake_record_id))
-        .where(
-            Record.centre_id == centre_id,
-            Record.state == IntakeRecordState.PUBLISHED,
-            link.state == "ACTIVE",
-            link.subject_kind == AttendanceSubjectKind.PERMANENT,
-        )
+        .where(*_matched_rows(centre_id))
     )
     return int(db.execute(statement).scalar_one())
 
@@ -673,8 +728,8 @@ def _table_order(item: tuple[str, _Tally]) -> tuple[int, str, str, str]:
     )
 
 
-def _top_matches(tally: _Tally) -> list[tuple[str, int]]:
-    ranked = sorted(tally.matched.items(), key=lambda pair: (-pair[1], pair[0]))
+def _top_matches(matched: dict[str, int]) -> list[tuple[str, int]]:
+    ranked = sorted(matched.items(), key=lambda pair: (-pair[1], pair[0]))
     return ranked[:MAX_MATCHED]
 
 
@@ -711,7 +766,7 @@ def _summary_read(
         contractor_count=tally.contractor,
         matched=[
             MatchedToRead(target_id=target, display_name=names[target].display_name, count=count)
-            for target, count in _top_matches(tally)
+            for target, count in _top_matches(tally.matched)
             if target in names
         ],
         already_count=tally.already,
@@ -734,7 +789,7 @@ def people_table(
     ordered = ordered[:PERSON_CAP]
     page = ordered[offset : offset + limit]
     tops = _top_targets(db, centre_id, [key for key, _ in page])
-    targets = {target for _, tally in page for target, _ in _top_matches(tally)}
+    targets = {target for _, tally in page for target, _ in _top_matches(tally.matched)}
     names = sevadar_reads(db, targets | set(tops.values()))
     return PeopleTablePage(
         items=[_summary_read(key, tally, names, tops.get(key)) for key, tally in page],

@@ -94,6 +94,7 @@ function person(key: string, first: string, tagged = 0) {
     candidates: [
       {
         target_id: "s-1",
+        human_ref: "SVD-MEL-000001",
         display_name: "Rajesh Kumar",
         status: "Active",
         mobile: null,
@@ -101,6 +102,7 @@ function person(key: string, first: string, tagged = 0) {
         signals: ["mobile_exact"],
       },
     ],
+    earlier_matches: [],
     clear: true,
     bulk_acceptable: true,
   };
@@ -197,6 +199,21 @@ describe("database centre", () => {
     expect(
       screen.getByRole("button", { name: "Check-ins: 3 from 1 file" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the centre only once the summary names it", () => {
+    perms = new Set(["attendance_import.read"]);
+    const { rerender } = render(<AttendanceImportPage />);
+    expect(screen.queryByText("Centre")).toBeNull();
+
+    summary = { ...SUMMARY, centre_name: "" };
+    rerender(<AttendanceImportPage />);
+    expect(screen.queryByText("Centre")).toBeNull();
+
+    summary = { ...SUMMARY, centre_name: "Home Centre" };
+    rerender(<AttendanceImportPage />);
+    expect(screen.getByText("Centre")).toBeInTheDocument();
+    expect(screen.getByText("Home Centre")).toBeInTheDocument();
   });
 
   it("says so when the database has no home centre", () => {

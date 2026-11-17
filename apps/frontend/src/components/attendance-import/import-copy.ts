@@ -13,6 +13,7 @@ import type { components } from "../../../../../packages/api-contracts/openapi-t
 
 export type PersonGroup = PeoplePage["items"][number];
 export type Candidate = PersonGroup["candidates"][number];
+export type EarlierMatch = PersonGroup["earlier_matches"][number];
 export type SkippedRow = NonNullable<ActionResult["skipped"]>[number];
 export type SkipReason = SkippedRow["reason"];
 export type UploadSummary = components["schemas"]["ImportUploadSummary"];
@@ -33,6 +34,14 @@ export const VIEW_PROFILE = "View profile";
 
 export function profileLinkName(name: string): string {
   return `View ${name}'s profile (opens in a new tab)`;
+}
+
+// Many names are common; the reference tells two sevadars of one name apart.
+export function sevadarRefText(
+  reference: string | null | undefined,
+  name: string,
+): string {
+  return reference ? `${reference} · ${name}` : name;
 }
 
 export function formatCount(value: number): string {
@@ -238,6 +247,19 @@ export function matchButtonText(count: number, name: string | null): string {
 
 export function nonActiveText(name: string, status: string): string {
   return `${name} is ${status}. Attendance will still be added to their record.`;
+}
+
+// Owner wording, 17 Nov.
+export const EARLIER_MATCHES_TEXT =
+  "Earlier check-ins of this person were matched to:";
+export const MATCHED_BEFORE = "Matched before";
+
+export function earlierMatchText(
+  match: Pick<EarlierMatch, "human_ref" | "display_name" | "mobile">,
+): string {
+  return [sevadarRefText(match.human_ref, match.display_name), match.mobile]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const SIGNAL_WORDS: Record<string, string> = {

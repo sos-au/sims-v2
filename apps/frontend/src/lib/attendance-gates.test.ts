@@ -54,7 +54,7 @@ describe("attendance permission gates", () => {
     );
     const landing = lib("landing-path.ts");
     expect(landing).toContain(
-      'can("attendance_import.read")) return "/attendance-intake"',
+      'canImport("attendance_import.read")) return "/attendance-intake"',
     );
     expect(landing).not.toContain('can("attendance.read")');
   });

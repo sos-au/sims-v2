@@ -17,8 +17,9 @@ from app.models.attendance_reconciliation import (
     PersonGroupRead,
 )
 from app.models.centre import Centre
+from app.models.identifier_alias import IdentifierType
 from app.models.role_enum import Role
-from app.models.sevadar import SevadarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import attendance_import_matcher as matcher
@@ -29,6 +30,7 @@ from app.services.attendance_import_actions import (
     match_records,
     set_tag,
     undo_action,
+    undo_records,
 )
 from app.services.attendance_import_bulk import apply_accept_clear, preview_accept_clear
 from app.services.attendance_import_people import (
@@ -40,6 +42,7 @@ from app.services.attendance_import_people import (
     people_table,
     search_sevadars,
 )
+from app.services.identifiers import create_external_alias
 from app.tests.test_attendance_import_actions import (
     API,
     CHECK_IN,
@@ -1199,3 +1202,130 @@ def test_people_table_top_candidate_for_page_people_only(
     assert seen == [sorted(item.person_key for item in page.items)]
     [meera_item] = _table(session, centre.id, likely_contractor="all", offset=2).items
     assert meera_item.first_name == "Meera" and meera_item.top_candidate is None
+
+
+# --- earlier matches and human references -------------------------------------------------------
+
+
+def _with_ref(session: Session, sevadar: Sevadar, centre_id: str, ref: str) -> Sevadar:
+    create_external_alias(
+        session,
+        source_system="sims",
+        namespace=ref.rsplit("-", 1)[0],
+        identifier_type=IdentifierType.HUMAN_REF,
+        entity_type="sevadar",
+        external_id=ref,
+        site_scope=centre_id,
+        entity_uuid=sevadar.id,
+    )
+    session.commit()
+    return sevadar
+
+
+def test_person_group_lists_earlier_matches(session: Session) -> None:
+    centre, actor = _world(session)
+    asha = _with_ref(session, _sevadar(session, centre.id), centre.id, "SVD-ACT-000001")
+    ravi = _sevadar(session, centre.id, "Ravi", "Bedi", mobile="0400 000 009")
+    _with_ref(session, ravi, centre.id, "SVD-ACT-000002")
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            *[_row(str(n), at=_day(n)) for n in range(5)],
+            _row("r1", first="Ravi", last="Bedi", mobile="0400 000 009", at=_day(1)),
+            _row("r2", first="Ravi", last="Bedi", mobile="0400 000 009", at=_day(2)),
+        ],
+    )
+    by_ref = {record.source_row_reference: record for record in records}
+
+    def match(target: Sevadar, *refs: str) -> None:
+        rows = [RowRef(by_ref[r].id, _fresh(session, by_ref[r]).row_version) for r in refs]
+        match_records(
+            session,
+            centre_id=centre.id,
+            target_id=target.id,
+            rows=rows,
+            actor_id=actor,
+            kind="MATCH",
+        )
+        session.commit()
+
+    match(asha, "0", "1", "2", "3")
+    undo_records(
+        session,
+        centre_id=centre.id,
+        rows=[RowRef(by_ref["3"].id, _fresh(session, by_ref["3"]).row_version)],
+        actor_id=actor,
+        reason="Wrong person",
+    )
+    session.commit()
+    match(ravi, "r1")
+
+    groups = {group.first_name: group for group in _people(session, centre.id)}
+
+    assert groups["Asha"].row_count == 2
+    [earlier] = groups["Asha"].earlier_matches
+    assert (earlier.target_id, earlier.human_ref, earlier.display_name) == (
+        asha.id,
+        "SVD-ACT-000001",
+        "Asha Singh",
+    )
+    assert (earlier.mobile, earlier.email, earlier.status, earlier.count) == (
+        "0400 000 001",
+        None,
+        "Active",
+        3,
+    )
+    [other] = groups["Ravi"].earlier_matches
+    assert (other.target_id, other.human_ref, other.count) == (ravi.id, "SVD-ACT-000002", 1)
+
+
+def test_earlier_matches_largest_first_at_most_five(session: Session) -> None:
+    centre, actor = _world(session)
+    sevadars = [_sevadar(session, centre.id, f"Asha{n}", "Singh") for n in range(6)]
+    records = _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(22)])
+    # Sevadar n gets n + 1 check-ins; the last check-in stays in the queue.
+    start = 0
+    for n, sevadar in enumerate(sevadars):
+        chosen = records[start : start + n + 1]
+        match_records(
+            session,
+            centre_id=centre.id,
+            target_id=sevadar.id,
+            rows=[RowRef(r.id, _fresh(session, r).row_version) for r in chosen],
+            actor_id=actor,
+            kind="MATCH",
+        )
+        start += n + 1
+    session.commit()
+
+    [group] = _people(session, centre.id)
+
+    assert [(m.display_name, m.count) for m in group.earlier_matches] == [
+        ("Asha5 Singh", 6),
+        ("Asha4 Singh", 5),
+        ("Asha3 Singh", 4),
+        ("Asha2 Singh", 3),
+        ("Asha1 Singh", 2),
+    ]
+    assert all(m.human_ref is None for m in group.earlier_matches)
+
+
+def test_suggestions_and_search_carry_the_human_reference(session: Session) -> None:
+    centre, actor = _world(session)
+    first = _with_ref(session, _sevadar(session, centre.id), centre.id, "SVD-ACT-000011")
+    second = _sevadar(session, centre.id, mobile="0400 000 077")
+    _with_ref(session, second, centre.id, "SVD-ACT-000012")
+    _upload(session, centre.id, actor, [_row("1")])
+
+    [group] = _people(session, centre.id)
+    found = search_sevadars(session, centre_id=centre.id, q="asha singh")
+
+    refs = {candidate.target_id: candidate.human_ref for candidate in group.candidates}
+    assert refs[first.id] == "SVD-ACT-000011"
+    assert {c.target_id: c.human_ref for c in found} == {
+        first.id: "SVD-ACT-000011",
+        second.id: "SVD-ACT-000012",
+    }
+    assert group.earlier_matches == []

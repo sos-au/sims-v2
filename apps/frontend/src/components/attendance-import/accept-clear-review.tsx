@@ -18,6 +18,7 @@ import {
   personNameText,
   reasonsText,
 } from "./import-copy";
+import { CellLabel } from "./person-check-ins";
 
 type Props = {
   /** People the summary counts as clear; 0 until the threshold is set (spec 7.5). */
@@ -27,6 +28,12 @@ type Props = {
 
 const NO_ANSWER =
   "The server did not answer. Check the connection, then try again.";
+
+const HEADS = {
+  typed: "What they typed",
+  suggestion: "Suggestion",
+  count: "Check-ins",
+} as const;
 
 function typedText(item: AcceptClearItem): string {
   return `${personNameText(item)} · ${item.mobile || NOT_SUPPLIED}`;
@@ -52,14 +59,21 @@ function ReviewRow({
           onChange={(event) => onTick(event.target.checked)}
         />
       </td>
-      <td>{typedText(item)}</td>
-      <td>
+      <td className="import-review__typed">
+        <CellLabel text={HEADS.typed} />
+        <span>{typedText(item)}</span>
+      </td>
+      <td className="import-review__suggestion">
+        <CellLabel text={HEADS.suggestion} />
         <span className="import-review__name">{item.display_name}</span>
         {reasons.length > 0 && (
           <span className="import-choice__reasons">{reasons.join(" · ")}</span>
         )}
       </td>
-      <td>{checkInsText(item.rows.length)}</td>
+      <td className="import-review__count">
+        <CellLabel text={HEADS.count} />
+        <span>{checkInsText(item.rows.length)}</span>
+      </td>
     </tr>
   );
 }
@@ -121,16 +135,16 @@ function ReviewTable({
   onTick: (key: string, on: boolean) => void;
 }) {
   return (
-    <div className="import-checkins">
+    <div className="import-checkins import-checkins--stack">
       <table>
         <thead>
           <tr>
             <th scope="col">
               <span className="sr-only">Match</span>
             </th>
-            <th scope="col">What they typed</th>
-            <th scope="col">Suggestion</th>
-            <th scope="col">Check-ins</th>
+            <th scope="col">{HEADS.typed}</th>
+            <th scope="col">{HEADS.suggestion}</th>
+            <th scope="col">{HEADS.count}</th>
           </tr>
         </thead>
         <tbody>

@@ -8,6 +8,7 @@ import {
 } from "@/lib/attendance-intake-api";
 import { NO_CONTACT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
+import { SevadarName } from "./sevadar-name";
 import { SevadarStatus } from "./sevadar-status";
 
 type Props = {
@@ -89,7 +90,10 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
             <li key={sevadar.target_id}>
               <button type="button" onClick={() => onChoose(sevadar)}>
                 <span className="import-choice__name">
-                  <strong>{sevadar.display_name}</strong>
+                  <SevadarName
+                    name={sevadar.display_name}
+                    reference={sevadar.human_ref}
+                  />
                   <SevadarStatus status={sevadar.status} />
                 </span>
                 <span className="import-choice__contact">

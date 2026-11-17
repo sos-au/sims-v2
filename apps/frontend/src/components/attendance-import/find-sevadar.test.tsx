@@ -28,12 +28,19 @@ afterEach(() => {
 function sevadar(id: string, name: string, status: string): SevadarCandidate {
   return {
     target_id: id,
+    human_ref: `SVD-MEL-00000${id.slice(2)}`,
     display_name: name,
     status,
     mobile: "0412 345 678",
     email: null,
     signals: [],
   };
+}
+
+/** The name line of a sevadar, reference included ("SVD-MEL-000123 · Ravi Kumar"). */
+function sevadarName(text: string) {
+  return (_: string, node: Element | null) =>
+    node?.tagName === "STRONG" && node.textContent === text;
 }
 
 describe("FindSevadar", () => {
@@ -61,6 +68,33 @@ describe("FindSevadar", () => {
     );
     const choice = screen.getByRole("button", { name: /Ravi Kumar/ });
     expect(within(choice).getByText("Blocked")).toBeInTheDocument();
+  });
+
+  it("shows the reference before each name, so equal names differ", async () => {
+    results = [
+      {
+        ...sevadar("s-1", "Ravi Kumar", "Active"),
+        human_ref: "SVD-MEL-000123",
+      },
+      {
+        ...sevadar("s-2", "Ravi Kumar", "Active"),
+        human_ref: "SVD-MEL-000456",
+      },
+    ];
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Ravi",
+    );
+    const [first, second] = screen.getAllByRole("button", {
+      name: /Ravi Kumar/,
+    });
+    expect(
+      within(first).getByText(sevadarName("SVD-MEL-000123 · Ravi Kumar")),
+    ).toBeVisible();
+    expect(
+      within(second).getByText(sevadarName("SVD-MEL-000456 · Ravi Kumar")),
+    ).toBeVisible();
   });
 
   it("hands the chosen sevadar back", async () => {

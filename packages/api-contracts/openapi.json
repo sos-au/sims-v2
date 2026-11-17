@@ -2979,6 +2979,17 @@
             ],
             "title": "Email"
           },
+          "human_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Ref"
+          },
           "mobile": {
             "anyOf": [
               {
@@ -3008,6 +3019,7 @@
         },
         "required": [
           "target_id",
+          "human_ref",
           "display_name",
           "status",
           "mobile",
@@ -6637,6 +6649,70 @@
           "threshold"
         ],
         "title": "DuplicateThresholdUpdate",
+        "type": "object"
+      },
+      "EarlierMatchRead": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "human_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Ref"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "human_ref",
+          "display_name",
+          "mobile",
+          "email",
+          "status",
+          "count"
+        ],
+        "title": "EarlierMatchRead",
         "type": "object"
       },
       "EmergencyContactEdit": {
@@ -10533,6 +10609,13 @@
             "title": "Corrected",
             "type": "object"
           },
+          "earlier_matches": {
+            "items": {
+              "$ref": "#/components/schemas/EarlierMatchRead"
+            },
+            "title": "Earlier Matches",
+            "type": "array"
+          },
           "email": {
             "anyOf": [
               {
@@ -10648,6 +10731,7 @@
           "last_event_time",
           "rows",
           "candidates",
+          "earlier_matches",
           "clear",
           "bulk_acceptable"
         ],

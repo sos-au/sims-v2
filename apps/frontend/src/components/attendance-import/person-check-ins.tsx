@@ -51,7 +51,7 @@ function statusText(record: IntakeRecord): string {
 }
 
 /** Names the value for a screen reader where phones hide the header row. */
-function Label({ text }: { text: string }) {
+export function CellLabel({ text }: { text: string }) {
   return (
     <>
       <span className="import-checkins__label">{text}</span>{" "}
@@ -72,19 +72,19 @@ function CheckInRow({
     <tr>
       {select && <td className="import-checkins__select">{select(record)}</td>}
       <td className="import-checkins__when import-checkins__date">
-        <Label text={HEADS.date} />
+        <CellLabel text={HEADS.date} />
         {formatDisplayDate(record.event_time) ?? NOT_SUPPLIED}
       </td>
       <td className="import-checkins__when import-checkins__in">
-        <Label text={HEADS.in} />
+        <CellLabel text={HEADS.in} />
         {formatDisplayTime(record.event_time) ?? NOT_SUPPLIED}
       </td>
       <td className="import-checkins__when import-checkins__out">
-        <Label text={HEADS.out} />
+        <CellLabel text={HEADS.out} />
         {formatDisplayTime(record.event_end_time) ?? NOT_SUPPLIED}
       </td>
       <td className="import-checkins__status">
-        <Label text={HEADS.status} />
+        <CellLabel text={HEADS.status} />
         <span>{statusText(record)}</span>
         {record.validation_warnings.length > 0 && (
           <ul className="import-checkins__warnings">

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AcceptClearItem } from "@/lib/attendance-intake-api";
@@ -117,6 +117,34 @@ describe("AcceptClearReview", () => {
     expect(
       screen.getByRole("button", { name: "Match 3 people (43 check-ins)" }),
     ).toBeInTheDocument();
+  });
+
+  it("stacks each person on phones, every value named for screen readers", async () => {
+    previewReturns([ITEMS[0]]);
+    render(<AcceptClearReview bulkPeople={1} onActed={vi.fn()} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept clear matches (1 person)" }),
+    );
+    const table = screen.getByRole("table");
+    expect(table.parentElement).toHaveClass("import-checkins--stack");
+    const cell = (name: string) =>
+      table.querySelector<HTMLElement>(`tbody .import-review__${name}`)!;
+    expect(cell("typed")).toHaveTextContent(
+      /^What they typed Raj Kumar · 0412 345 679$/,
+    );
+    expect(cell("suggestion")).toHaveTextContent(
+      /^Suggestion Rajesh Kumar\s?Same mobile · Same first name$/,
+    );
+    expect(cell("count")).toHaveTextContent(/^Check-ins 40 check-ins$/);
+    for (const [name, label] of [
+      ["typed", "What they typed"],
+      ["suggestion", "Suggestion"],
+      ["count", "Check-ins"],
+    ]) {
+      expect(within(cell(name)).getByText(label)).toHaveClass(
+        "import-checkins__label",
+      );
+    }
   });
 
   it("sends only the ticked people", async () => {

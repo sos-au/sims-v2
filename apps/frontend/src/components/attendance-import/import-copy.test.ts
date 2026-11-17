@@ -8,7 +8,11 @@ import {
   personLineText,
   personStatusText,
   deleteReasonLabel,
+  EARLIER_MATCHES_TEXT,
+  MATCHED_BEFORE,
+  earlierMatchText,
   matchButtonText,
+  sevadarRefText,
   reasonText,
   reasonsText,
   skipReasonText,
@@ -273,5 +277,38 @@ describe("people table copy", () => {
         submitted_at: "2026-11-16T00:20:13",
       }),
     ).toBe("typed revision (16 Nov 2026)");
+  });
+});
+
+describe("earlier matches copy (owner wording, 17 Nov)", () => {
+  it("introduces the earlier matches and names the choice reason", () => {
+    expect(EARLIER_MATCHES_TEXT).toBe(
+      "Earlier check-ins of this person were matched to:",
+    );
+    expect(MATCHED_BEFORE).toBe("Matched before");
+  });
+
+  it("writes each earlier match as reference, name and mobile", () => {
+    expect(
+      earlierMatchText({
+        human_ref: "SVD-PER-000123",
+        display_name: "Rajesh Kumar",
+        mobile: "0412 345 678",
+      }),
+    ).toBe("SVD-PER-000123 · Rajesh Kumar · 0412 345 678");
+    expect(
+      earlierMatchText({
+        human_ref: null,
+        display_name: "Rajesh Kumar",
+        mobile: null,
+      }),
+    ).toBe("Rajesh Kumar");
+  });
+
+  it("puts the reference in front of a sevadar's name", () => {
+    expect(sevadarRefText("SVD-PER-000123", "Rajesh Kumar")).toBe(
+      "SVD-PER-000123 · Rajesh Kumar",
+    );
+    expect(sevadarRefText(null, "Rajesh Kumar")).toBe("Rajesh Kumar");
   });
 });

@@ -14,12 +14,16 @@ import { DeleteDialog } from "./delete-dialog";
 import { FindSevadar } from "./find-sevadar";
 import {
   type Candidate,
+  EARLIER_MATCHES_TEXT,
+  type EarlierMatch,
+  MATCHED_BEFORE,
   NOT_SUPPLIED,
   NO_CONTACT,
   NO_SUGGESTIONS_TEXT,
   type PersonGroup,
   checkInRangeText,
   correctedText,
+  earlierMatchText,
   matchButtonText,
   nonActiveText,
   personCounterText,
@@ -28,9 +32,13 @@ import {
 } from "./import-copy";
 import { PersonCheckIns } from "./person-check-ins";
 import { ProfileLink } from "./profile-link";
+import { SevadarName } from "./sevadar-name";
 import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
+
+/** A suggestion, or a sevadar that earlier check-ins of this person are matched to. */
+type Choice = Candidate & { matchedBefore?: boolean };
 
 type Props = {
   person: PersonGroup;
@@ -140,13 +148,14 @@ function CheckInSummary({ person }: { person: PersonGroup }) {
   );
 }
 
-function ChoiceText({ id, choice }: { id?: string; choice: Candidate }) {
+function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
   const reasons = reasonsText(choice.signals);
+  if (choice.matchedBefore) reasons.unshift(MATCHED_BEFORE);
   const contact = [choice.mobile, choice.email].filter(Boolean).join(" · ");
   return (
     <span id={id} className="import-choice__body">
       <span className="import-choice__name">
-        <strong>{choice.display_name}</strong>
+        <SevadarName name={choice.display_name} reference={choice.human_ref} />
         <SevadarStatus status={choice.status} />
       </span>
       <span className="import-choice__contact">{contact || NO_CONTACT}</span>
@@ -168,7 +177,7 @@ function Choice({
   onChoose,
 }: {
   name: string;
-  choice: Candidate;
+  choice: Choice;
   index: number;
   chosen: boolean;
   interactive: boolean;
@@ -202,6 +211,33 @@ function Choice({
   );
 }
 
+/** Owner, 17 Nov: who earlier check-ins of this person were matched to, where the choice is made. */
+function EarlierMatches({
+  matches,
+  profiles,
+}: {
+  matches: EarlierMatch[];
+  profiles: boolean;
+}) {
+  const textId = React.useId();
+  if (matches.length === 0) return null;
+  return (
+    <div className="import-earlier">
+      <p id={textId}>{EARLIER_MATCHES_TEXT}</p>
+      <ul aria-labelledby={textId}>
+        {matches.map((match) => (
+          <li key={match.target_id}>
+            <span>{earlierMatchText(match)}</span>
+            {profiles && (
+              <ProfileLink id={match.target_id} name={match.display_name} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Suggestions({
   name,
   choices,
@@ -213,7 +249,7 @@ function Suggestions({
   onShowMore,
 }: {
   name: string;
-  choices: Candidate[];
+  choices: Choice[];
   chosenId: string | null;
   interactive: boolean;
   profiles: boolean;
@@ -297,28 +333,61 @@ function useChoiceKeys(
   }, [enabled, choices, onChoose, onSubmit]);
 }
 
-/** The visible choices; a clear suggestion starts chosen, a searched sevadar goes first. */
+/** Earlier-matched sevadars first, each marked "Matched before", then the other suggestions. */
+function allChoices(person: PersonGroup): Choice[] {
+  const suggested = new Map(person.candidates.map((c) => [c.target_id, c]));
+  const earlier: Choice[] = person.earlier_matches.map((match) => ({
+    ...(suggested.get(match.target_id) ?? {
+      target_id: match.target_id,
+      human_ref: match.human_ref,
+      display_name: match.display_name,
+      status: match.status,
+      mobile: match.mobile,
+      email: match.email,
+      signals: [],
+    }),
+    matchedBefore: true,
+  }));
+  const ids = new Set(earlier.map((choice) => choice.target_id));
+  return [
+    ...earlier,
+    ...person.candidates.filter((c) => !ids.has(c.target_id)),
+  ];
+}
+
+// Owner rule (17 Nov): one earlier sevadar is chosen ahead of a clear
+// suggestion; with two or more, the operator decides.
+function firstChoice(person: PersonGroup): string | null {
+  const earlier = person.earlier_matches;
+  if (earlier.length > 0) {
+    return earlier.length === 1 ? earlier[0].target_id : null;
+  }
+  return person.clear ? (person.candidates[0]?.target_id ?? null) : null;
+}
+
+/** The visible choices; a searched sevadar goes first, earlier matches next. */
 function useChoiceState(person: PersonGroup) {
-  const [chosenId, setChosenId] = React.useState<string | null>(
-    person.clear ? (person.candidates[0]?.target_id ?? null) : null,
+  const [chosenId, setChosenId] = React.useState<string | null>(() =>
+    firstChoice(person),
   );
   const [found, setFound] = React.useState<Candidate | null>(null);
   const [all, setAll] = React.useState(false);
+  const every = React.useMemo(() => allChoices(person), [person]);
   const { choices, hidden } = React.useMemo(() => {
-    const shown = all
-      ? person.candidates
-      : person.candidates.slice(0, SHOWN_SUGGESTIONS);
-    const visible = found
-      ? [found, ...shown.filter((c) => c.target_id !== found.target_id)]
+    // Every earlier match stays in view, even past the usual three.
+    const limit = Math.max(SHOWN_SUGGESTIONS, person.earlier_matches.length);
+    const shown = all ? every : every.slice(0, limit);
+    // A searched sevadar who is already offered keeps their reasons.
+    const lead = found
+      ? (every.find((c) => c.target_id === found.target_id) ?? found)
+      : null;
+    const visible = lead
+      ? [lead, ...shown.filter((c) => c.target_id !== lead.target_id)]
       : shown;
-    return {
-      choices: visible,
-      hidden: person.candidates.length - shown.length,
-    };
-  }, [person.candidates, found, all]);
+    return { choices: visible, hidden: every.length - shown.length };
+  }, [every, person.earlier_matches.length, found, all]);
   const chosen =
-    [found, ...person.candidates].find((c) => c?.target_id === chosenId) ??
-    null;
+    [found, ...every].find((c) => c?.target_id === chosenId) ?? null;
   return {
     choices,
     hidden,
@@ -539,6 +608,10 @@ export function PersonCard({
               submit();
             }}
           >
+            <EarlierMatches
+              matches={person.earlier_matches}
+              profiles={canViewProfile}
+            />
             <Suggestions
               name={`import-choice-${person.person_key}`}
               choices={choices}

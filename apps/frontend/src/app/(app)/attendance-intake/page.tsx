@@ -74,10 +74,12 @@ function TitleBar({
     <div className="attendance-titlebar import-titlebar">
       <h1>Attendance Import</h1>
       <div className="import-titlebar__side">
-        <div className="attendance-title-meta">
-          <span>Centre</span>
-          <strong>{centreName}</strong>
-        </div>
+        {centreName && (
+          <div className="attendance-title-meta">
+            <span>Centre</span>
+            <strong>{centreName}</strong>
+          </div>
+        )}
         {children}
       </div>
     </div>

@@ -2592,6 +2592,47 @@ h2.sec,
   line-height: 1.45;
 }
 
+/* Earlier matches of this typed person, read before choosing. */
+.import-earlier {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--field-rule);
+  background: #f7fbfb;
+}
+.import-earlier p {
+  margin: 0;
+  color: var(--field-teal-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+.import-earlier ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-earlier li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  color: var(--field-ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.import-earlier li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-earlier li > .import-link-button {
+  white-space: nowrap;
+}
+
 /* Suggestions are large choices: the whole row picks, the radio shows it. */
 .import-suggestions {
   display: grid;
@@ -2686,6 +2727,11 @@ label.import-choice[data-chosen="true"]:hover {
   font-size: 16.5px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+.import-choice__ref {
+  color: var(--field-ink-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .import-choice__contact {
   color: var(--field-ink-soft);
@@ -3304,9 +3350,12 @@ label.import-choice[data-chosen="true"]:hover {
   .import-titlebar__side {
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 22px;
   }
   .import-titlebar__side .attendance-title-meta {
     margin-top: 0;
+    min-width: 0;
     padding: 0;
     border-top: 0;
   }
@@ -3334,7 +3383,8 @@ label.import-choice[data-chosen="true"]:hover {
   /* Each check-in takes two lines, so the list fits without scrolling
      sideways; a hidden label before each value stands in for the header row. */
   .import-checkins--stack table,
-  .import-row .import-checkins--stack table {
+  .import-row .import-checkins--stack table,
+  .import-review .import-checkins--stack table {
     display: block;
     min-width: 0;
   }
@@ -3350,6 +3400,7 @@ label.import-choice[data-chosen="true"]:hover {
   .import-checkins--stack tr {
     display: grid;
     grid-column: 1 / -1;
+    /* Fallback for browsers without subgrid. */
     grid-template-columns: auto auto auto minmax(0, 1fr) auto;
     grid-template-columns: subgrid;
     align-items: baseline;
@@ -3391,6 +3442,29 @@ label.import-choice[data-chosen="true"]:hover {
     grid-column: 5;
     width: auto;
     padding-left: 12px;
+  }
+  /* Accept clear matches: the typed person and the count on one line, the
+     suggestion under them. */
+  .import-review .import-checkins--stack tbody {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .import-review .import-checkins--stack tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: subgrid;
+  }
+  .import-review .import-checkins--stack td.import-review__typed {
+    grid-column: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .import-review .import-checkins--stack td.import-review__count {
+    grid-column: 3;
+    padding-left: 12px;
+    white-space: nowrap;
+  }
+  .import-review .import-checkins--stack td.import-review__suggestion {
+    grid-row: 2;
+    grid-column: 2 / 4;
   }
   .import-checkins--stack .import-checkins__label {
     display: block;

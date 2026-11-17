@@ -5071,6 +5071,8 @@ export interface components {
             display_name: string;
             /** Email */
             email: string | null;
+            /** Human Ref */
+            human_ref: string | null;
             /** Mobile */
             mobile: string | null;
             /** Signals */
@@ -6190,6 +6192,23 @@ export interface components {
         DuplicateThresholdUpdate: {
             /** Threshold */
             threshold: number;
+        };
+        /** EarlierMatchRead */
+        EarlierMatchRead: {
+            /** Count */
+            count: number;
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string | null;
+            /** Human Ref */
+            human_ref: string | null;
+            /** Mobile */
+            mobile: string | null;
+            /** Status */
+            status: string;
+            /** Target Id */
+            target_id: string;
         };
         /** EmergencyContactEdit */
         EmergencyContactEdit: {
@@ -7449,6 +7468,8 @@ export interface components {
             corrected: {
                 [key: string]: string;
             };
+            /** Earlier Matches */
+            earlier_matches: components["schemas"]["EarlierMatchRead"][];
             /** Email */
             email: string | null;
             /** First Event Time */

@@ -71,6 +71,7 @@ function candidate(
 ): PersonGroup["candidates"][number] {
   return {
     target_id: id,
+    human_ref: `SVD-MEL-00000${id.slice(2)}`,
     display_name: name,
     status,
     mobile: "0412 345 678",
@@ -113,6 +114,7 @@ function makePerson(overrides: Partial<PersonGroup> = {}): PersonGroup {
       candidate("s-4", "R Kumar", "Active", ["full_name_similar"]),
       candidate("s-5", "Raj Kumari", "Active", ["first_name_similar"]),
     ],
+    earlier_matches: [],
     clear: false,
     bulk_acceptable: false,
     ...overrides,
@@ -197,7 +199,11 @@ describe("PersonCard", () => {
     for (const label of screen
       .getAllByRole("radio")
       .map((r) => r.closest("label")!)) {
-      const name = label.querySelector(".import-choice__name")!.textContent;
+      // The sevadar reference is an identifier, not a score.
+      const ref = label.querySelector(".import-choice__ref")!.textContent!;
+      const name = label
+        .querySelector(".import-choice__name")!
+        .textContent!.replace(ref, "");
       const why = label.querySelector(".import-choice__reasons")!.textContent;
       expect(`${name} ${why}`).not.toMatch(/\d/);
     }
@@ -393,6 +399,7 @@ describe("PersonCard profile links", () => {
     searchResults = [
       {
         target_id: "s-9",
+        human_ref: "SVD-MEL-000009",
         display_name: "Rohan Mehta",
         status: "On Break",
         mobile: null,
@@ -426,6 +433,7 @@ describe("PersonCard profile links", () => {
     searchResults = [
       {
         target_id: "s-9",
+        human_ref: "SVD-MEL-000009",
         display_name: "Rohan Mehta",
         status: "On Break",
         mobile: null,
@@ -443,6 +451,249 @@ describe("PersonCard profile links", () => {
     );
     expect(screen.getByRole("button", { name: /Rohan Mehta/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: PROFILE })).toBeNull();
+  });
+});
+
+/** The name line of a sevadar, reference included ("SVD-MEL-000123 · Rajesh Kumar"). */
+function sevadarName(text: string) {
+  return (_: string, node: Element | null) =>
+    node?.tagName === "STRONG" && node.textContent === text;
+}
+
+describe("PersonCard sevadar references", () => {
+  it("shows the reference before each suggested name", () => {
+    renderCard();
+    const names = [
+      ...document.querySelectorAll(".import-choice__name strong"),
+    ].map((node) => node.textContent);
+    expect(names).toEqual([
+      "SVD-MEL-000001 · Rajesh Kumar",
+      "SVD-MEL-000002 · Asha Kumar",
+      "SVD-MEL-000003 · Ravi Kumar",
+    ]);
+  });
+
+  it("tells two sevadars of the same name apart by reference", () => {
+    renderCard(
+      makePerson({
+        candidates: [
+          {
+            ...candidate("s-1", "Rajesh Kumar", "Active", ["mobile_exact"]),
+            human_ref: "SVD-MEL-000123",
+          },
+          {
+            ...candidate("s-2", "Rajesh Kumar", "Active", ["last_name_exact"]),
+            human_ref: "SVD-MEL-000456",
+          },
+        ],
+      }),
+    );
+    expect(
+      screen.getByText(sevadarName("SVD-MEL-000123 · Rajesh Kumar")),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(sevadarName("SVD-MEL-000456 · Rajesh Kumar")),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the reference before each Find someone else result", async () => {
+    searchResults = [
+      {
+        target_id: "s-8",
+        human_ref: "SVD-MEL-000008",
+        display_name: "Rohan Mehta",
+        status: "Active",
+        mobile: null,
+        email: null,
+        signals: [],
+      },
+      {
+        target_id: "s-9",
+        human_ref: "SVD-MEL-000009",
+        display_name: "Rohan Mehta",
+        status: "On Break",
+        mobile: null,
+        email: null,
+        signals: [],
+      },
+    ];
+    renderCard();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find someone else" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rohan",
+    );
+    expect(
+      screen.getByText(sevadarName("SVD-MEL-000008 · Rohan Mehta")),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(sevadarName("SVD-MEL-000009 · Rohan Mehta")),
+    ).toBeInTheDocument();
+  });
+});
+
+function earlier(
+  id: string,
+  ref: string,
+  name: string,
+  count: number,
+): PersonGroup["earlier_matches"][number] {
+  return {
+    target_id: id,
+    human_ref: ref,
+    display_name: name,
+    status: "Active",
+    mobile: "0400 111 222",
+    email: null,
+    count,
+  };
+}
+
+const EARLIER = "Earlier check-ins of this person were matched to:";
+
+describe("PersonCard earlier matches", () => {
+  it("names the one earlier sevadar and chooses them by default", () => {
+    perms.add("sevadar.read");
+    renderCard(
+      makePerson({
+        clear: true,
+        earlier_matches: [earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12)],
+      }),
+    );
+    const hint = screen.getByRole("list", { name: EARLIER });
+    expect(within(hint).getAllByRole("listitem")).toHaveLength(1);
+    expect(
+      within(hint).getByText("SVD-MEL-000007 · Rajesh Kumar · 0400 111 222"),
+    ).toBeInTheDocument();
+    expect(
+      within(hint).getByRole("link", {
+        name: "View Rajesh Kumar's profile (opens in a new tab)",
+      }),
+    ).toHaveAttribute("href", "/sevadars/s-7");
+    // Offered first and chosen ahead of the clear suggestion.
+    const [first, second] = screen.getAllByRole("radio");
+    expect(first).toBeChecked();
+    expect(second).not.toBeChecked();
+    const label = first.closest("label")!;
+    expect(label).toHaveTextContent("SVD-MEL-000007 · Rajesh Kumar");
+    expect(label.querySelector(".import-choice__reasons")).toHaveTextContent(
+      /^Matched before$/,
+    );
+    expect(matchMutate).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(matchMutate.mock.calls[0][0].target_id).toBe("s-7");
+  });
+
+  it("marks a suggestion that was matched before and moves it first", () => {
+    renderCard(
+      makePerson({
+        earlier_matches: [earlier("s-2", "SVD-MEL-000002", "Asha Kumar", 3)],
+      }),
+    );
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(3);
+    expect(radios[0]).toBeChecked();
+    const reasons = [...document.querySelectorAll(".import-choice__reasons")];
+    expect(reasons.map((node) => node.textContent)).toEqual([
+      "Matched before · Same mobile · Same last name",
+      "Same mobile · Same last name · Similar name",
+      "Same last name",
+    ]);
+    expect(
+      screen.getAllByText(sevadarName("SVD-MEL-000002 · Asha Kumar")),
+    ).toHaveLength(1);
+  });
+
+  it("lists two earlier sevadars and chooses neither", () => {
+    renderCard(
+      makePerson({
+        clear: true,
+        earlier_matches: [
+          earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12),
+          earlier("s-8", "SVD-MEL-000008", "Rajesh Kumar", 2),
+        ],
+      }),
+    );
+    const hint = screen.getByRole("list", { name: EARLIER });
+    expect(
+      within(hint)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "SVD-MEL-000007 · Rajesh Kumar · 0400 111 222",
+      "SVD-MEL-000008 · Rajesh Kumar · 0400 111 222",
+    ]);
+    expect(within(hint).queryByRole("link")).toBeNull();
+    const radios = screen.getAllByRole("radio");
+    expect(radios.slice(0, 2).map((radio) => radio.closest("label")!)).toEqual([
+      screen
+        .getByText(sevadarName("SVD-MEL-000007 · Rajesh Kumar"))
+        .closest("label"),
+      screen
+        .getByText(sevadarName("SVD-MEL-000008 · Rajesh Kumar"))
+        .closest("label"),
+    ]);
+    for (const radio of radios) expect(radio).not.toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Match all 47 check-ins" }),
+    ).toBeDisabled();
+  });
+
+  it("keeps Matched before on an earlier sevadar found by search", async () => {
+    searchResults = [
+      {
+        target_id: "s-7",
+        human_ref: "SVD-MEL-000007",
+        display_name: "Rajesh Kumar",
+        status: "Active",
+        mobile: "0400 111 222",
+        email: null,
+        signals: [],
+      },
+    ];
+    renderCard(
+      makePerson({
+        earlier_matches: [
+          earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12),
+          earlier("s-8", "SVD-MEL-000008", "Rajesh Kumar", 2),
+        ],
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find someone else" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rajesh",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /^SVD-MEL-000007 · Rajesh Kumar/ }),
+    );
+    const first = screen.getAllByRole("radio")[0];
+    expect(first).toBeChecked();
+    expect(
+      first.closest("label")!.querySelector(".import-choice__reasons"),
+    ).toHaveTextContent(/^Matched before$/);
+  });
+
+  it("shows no earlier matches line when there are none", () => {
+    renderCard(makePerson({ clear: true }));
+    expect(screen.queryByText(EARLIER)).toBeNull();
+    expect(screen.queryByText("Matched before")).toBeNull();
+    expect(screen.getAllByRole("radio")[0]).toBeChecked();
+  });
+
+  it("shows the earlier matches in the read-only view too", () => {
+    perms = new Set(["attendance_import.read"]);
+    renderCard(
+      makePerson({
+        earlier_matches: [earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12)],
+      }),
+    );
+    expect(screen.getByRole("list", { name: EARLIER })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 });
 
