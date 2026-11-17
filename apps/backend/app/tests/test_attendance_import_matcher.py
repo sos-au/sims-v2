@@ -254,20 +254,21 @@ def test_keeps_ten_candidates_and_needs_contact_or_close_name() -> None:
 
 
 @pytest.mark.unit
-def test_name_only_candidate_needs_full_name_similarity_075() -> None:
+def test_name_only_candidate_needs_full_name_similarity_085() -> None:
     close = _person("id-close", "Kiran", "Dillon")  # 0.96
-    edge = _person("id-edge", "Tara", "Dillon")  # 0.75
+    edge = _person("id-edge", "Rajan", "Dhillon")  # 0.85
     below = [
-        _person("id-074", "Kiran", "Dhaliwal"),  # 0.74
+        _person("id-083", "Raj", "Dhillon"),  # 0.83
+        _person("id-080", "Tara", "Dhillon"),  # 0.80
+        _person("id-075", "Tara", "Dillon"),  # 0.75
         _person("id-069", "Kiran", "Bhullar"),  # 0.69
-        _person("id-064", "Simran", "Dhaliwal"),  # 0.64
     ]
     sets = _sets(raw_first_name="Kiran", raw_last_name="Dhillon", raw_mobile="0499 111 222")
 
     ranked = rank_candidates(sets, [*below, edge, close])
 
     assert _ids(ranked) == ["id-close", "id-edge"]
-    assert "full_name_similar:0.75" in _signals(ranked, "id-edge")
+    assert "full_name_similar:0.85" in _signals(ranked, "id-edge")
     unrelated = _sets(raw_first_name="Dave", raw_last_name="Courier")
     assert rank_candidates(unrelated, [_person("id-asha", "Asha", "Iyer")]) == []  # 0.48
 
@@ -557,15 +558,26 @@ def test_auto_tag_rules(migrated_session: Session) -> None:
             _row("3", "Dave", "Driver", "0400 000 001", visitor="CONTRACTOR"),
             _row("4", "Zed", "Quorn", "0499 000 004", visitor="SEVADAR"),
             _row("5", "Tom", "Courier", "0499 000 005", visitor="Dropping - Delivery"),
+            _row("6", "Ashok", "Singh", "0499 000 006", visitor="CONTRACTOR"),
         ],
     )
 
     tags = [(row.likely_contractor, row.likely_contractor_source) for row in rows]
-    assert tags == [(True, "AUTO"), (True, "AUTO"), (False, None), (False, None), (True, "AUTO")]
-    [weak] = _stored(migrated_session, rows[1].id)
-    assert '"full_name_similar:0.' in weak.signals_json
-    assert rows[1].state == IntakeRecordState.SUGGESTIONS_READY
-    assert [row.state for row in (rows[0], rows[3], rows[4])] == [IntakeRecordState.UNMATCHED] * 3
+    assert tags == [
+        (True, "AUTO"),
+        (True, "AUTO"),
+        (False, None),
+        (False, None),
+        (True, "AUTO"),
+        (False, None),
+    ]
+    # 0.84 is below the floor; at 0.86 the name-only suggestion is a likeness.
+    assert _stored(migrated_session, rows[1].id) == []
+    [named] = _stored(migrated_session, rows[5].id)
+    assert '"full_name_similar:0.86"' in named.signals_json
+    assert rows[5].state == IntakeRecordState.SUGGESTIONS_READY
+    unmatched = [rows[n].state for n in (0, 1, 3, 4)]
+    assert unmatched == [IntakeRecordState.UNMATCHED] * 4
 
 
 @pytest.mark.integration
@@ -693,7 +705,7 @@ def test_algorithm_version_v3_rescores_old_candidates(migrated_session: Session)
     )
     assert dropped.state == IntakeRecordState.UNMATCHED
     # Rows scored by import-match-v2: the same suggestion, and a name-only
-    # suggestion that the 0.75 floor no longer allows.
+    # suggestion that the floor no longer allows.
     [current] = _stored(migrated_session, kept.id)
     current.algorithm_version = "import-match-v2"
     migrated_session.add(
