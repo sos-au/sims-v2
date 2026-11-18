@@ -780,3 +780,45 @@ def test_centre_admin_document_read_still_writes_file_read_row(authz_client, ses
     rows = _file_read_rows(session, document.id)
     assert len(rows) == 1
     assert rows[0].new_value == "allowed"
+
+
+def test_legacy_photo_variant_read_writes_no_file_read_row(authz_client, session, monkeypatch):
+    centre = _make_centre(session, "FL", "File Legacy Centre")
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
+    master = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo",
+        storage_key="sangat/master.jpg",
+        content_type="image/jpeg",
+        variant="master",
+    )
+    session.add(master)
+    session.commit()
+    thumbnail = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo_thumbnail",
+        storage_key="sangat/thumbnail.jpg",
+        content_type="image/jpeg",
+        variant="thumbnail",
+        source_file_id=master.id,
+    )
+    session.add(thumbnail)
+    sevadar.photo_file_id = master.id
+    session.add(sevadar)
+    user = _make_user(session, "file-legacy@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    session.commit()
+    authz_client.set_user(user)
+    monkeypatch.setattr(
+        "app.api.routes.files.open_file",
+        lambda _: (io.BytesIO(b"thumbnail"), "image/jpeg"),
+    )
+
+    assert authz_client.get(f"{API}/files/{thumbnail.id}").status_code == 200
+    assert authz_client.get(f"{API}/files/{master.id}?variant=thumbnail").status_code == 200
+
+    assert _file_read_rows(session, thumbnail.id) == []
+    assert _file_read_rows(session, master.id) == []

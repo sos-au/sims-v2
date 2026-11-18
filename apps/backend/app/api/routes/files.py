@@ -76,15 +76,18 @@ def _qr_may_view_photo(
     )
 
 
-def _is_profile_photo(db: SessionDep, file: File) -> bool:
-    # Photos show on many screens; a row per view is noise. Variants carry their own
-    # document_type, so they are matched through the master they derive from.
-    if file.document_type == "profile_photo":
-        return True
-    if file.source_file_id is None:
-        return False
-    source = db.get(File, file.source_file_id)
-    return source is not None and source.document_type == "profile_photo"
+_PROFILE_PHOTO_TYPES = frozenset(
+    {
+        "profile_photo",
+        *(f"profile_photo_{variant}" for variant in ("card_print", "profile", "thumbnail")),
+    }
+)
+
+
+def _is_profile_photo(file: File) -> bool:
+    # Photos show on many screens; a row per view is noise. Variants are stored as
+    # "<master type>_<variant>", so the type alone says whether a file is a photo.
+    return file.document_type in _PROFILE_PHOTO_TYPES
 
 
 @router.get("/{file_id}")
@@ -228,7 +231,7 @@ def serve_file(
             reason="storage_error",
         )
         raise
-    if not _is_profile_photo(db, f):
+    if not _is_profile_photo(f):
         try:
             _record_file_access(
                 db,
