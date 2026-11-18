@@ -361,7 +361,6 @@ def sevadar_reads(
     db: Session,
     ids: set[str],
     *,
-    centre_id: str,
     access: EffectiveAccess | None = None,
 ) -> dict[str, CandidateRead]:
     """Reads for sevadars of any home centre; links only where the file and profile routes allow."""
@@ -460,7 +459,7 @@ def person_page(
     }
     target_ids = {c.target_id for stat in page for c in stat.candidates}
     target_ids |= {target for pairs in earlier.values() for target, _ in pairs}
-    reads = sevadar_reads(db, target_ids, centre_id=centre_id, access=access)
+    reads = sevadar_reads(db, target_ids, access=access)
     return [
         _group_read(stat, details[stat.person_key], reads, earlier.get(stat.person_key, []))
         for stat in page
@@ -837,7 +836,7 @@ def people_table(
     page = ordered[offset : offset + limit]
     tops = _top_targets(db, centre_id, [key for key, _ in page])
     targets = {target for _, tally in page for target, _ in _top_matches(tally.matched)}
-    names = sevadar_reads(db, targets | set(tops.values()), centre_id=centre_id)
+    names = sevadar_reads(db, targets | set(tops.values()))
     return PeopleTablePage(
         items=[_summary_read(key, tally, names, tops.get(key)) for key, tally in page],
         total=len(ordered),
@@ -877,7 +876,7 @@ def search_sevadars(
     ]
     matches.sort(key=lambda p: (p.display_name.casefold(), p.display_name, p.id))
     found = matches[:limit]
-    reads = sevadar_reads(db, {profile.id for profile in found}, centre_id=centre_id, access=access)
+    reads = sevadar_reads(db, {profile.id for profile in found}, access=access)
     return [reads[profile.id] for profile in found if profile.id in reads]
 
 
