@@ -1835,3 +1835,49 @@ def test_candidates_stored_by_an_older_version_are_never_clear_until_rescored(
     assert (group.clear, group.bulk_acceptable) == (True, True)
     versions = {c.algorithm_version for c in session.exec(select(AttendanceMatchCandidate))}
     assert versions == {"import-match-v4"}
+
+
+def _assert_nothing_accepted(
+    session: Session, sevadar: Sevadar, records: list, skipped: list, count: int
+) -> None:
+    assert sorted(s.reason for s in skipped) == ["not_clear"] * count
+    assert all(_fresh(session, r).state in matcher.QUEUE_STATES for r in records)
+    rows = session.exec(select(SevadarAttendance).where(SevadarAttendance.sevadar_id == sevadar.id))
+    assert rows.all() == []
+
+
+def test_accept_clear_apply_refuses_a_person_whose_scores_went_stale(
+    session: Session, threshold: None
+) -> None:
+    centre, actor = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    records = _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(3)])
+    [item] = preview_accept_clear(session, centre_id=centre.id)
+    _make_stale(session)
+
+    result = apply_accept_clear(session, centre_id=centre.id, items=[item], actor_id=actor)
+    session.commit()
+
+    assert (result.matched, result.action_id) == (0, None)
+    _assert_nothing_accepted(session, sevadar, records, result.skipped, 3)
+
+
+@pytest.mark.authorisation_unit
+def test_accept_clear_route_refuses_a_person_whose_scores_went_stale(
+    authz_client, session: Session, threshold: None
+) -> None:
+    centre, actor = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    records = _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(3)])
+    authz_client.set_user(session.get(User, actor))
+    url = f"{API}/attendance-intake/bulk/accept-clear"
+    items = authz_client.post(f"{url}/preview").json()
+    assert len(items) == 1
+    _make_stale(session)
+
+    response = authz_client.post(f"{url}/apply", json={"items": items})
+
+    assert response.status_code == 200, response.text
+    result = ActionResult(**response.json())
+    assert (result.matched, result.action_id) == (0, None)
+    _assert_nothing_accepted(session, sevadar, records, result.skipped, 3)
