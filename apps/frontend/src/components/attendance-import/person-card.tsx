@@ -382,12 +382,23 @@ function allChoices(person: PersonGroup): Choice[] {
   ];
 }
 
-// Owner rule (17 Nov): one earlier sevadar is chosen ahead of a clear
-// suggestion; with two or more, the operator decides.
+const CONTACT_SIGNALS = ["mobile_exact", "email_exact"];
+
+// Owner rules (17 and 18 Nov): one earlier sevadar is chosen ahead of a clear
+// suggestion; with two or more, the operator decides. Nobody is chosen when
+// another suggestion shares the contact details and the earlier sevadar does not.
 function firstChoice(person: PersonGroup): string | null {
   const earlier = person.earlier_matches;
-  if (earlier.length > 0) {
-    return earlier.length === 1 ? earlier[0].target_id : null;
+  if (earlier.length > 1) return null;
+  if (earlier.length === 1) {
+    const id = earlier[0].target_id;
+    const hasContact = (c: PersonGroup["candidates"][number]) =>
+      c.signals.some((s) => CONTACT_SIGNALS.includes(s));
+    const own = person.candidates.find((c) => c.target_id === id);
+    const othersHaveContact = person.candidates.some(
+      (c) => c.target_id !== id && hasContact(c),
+    );
+    return othersHaveContact && !(own && hasContact(own)) ? null : id;
   }
   return person.clear ? (person.candidates[0]?.target_id ?? null) : null;
 }

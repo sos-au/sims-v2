@@ -568,6 +568,9 @@ describe("PersonCard earlier matches", () => {
     renderCard(
       makePerson({
         clear: true,
+        candidates: [
+          candidate("s-1", "Rajesh Kumar", "Active", ["last_name_exact"]),
+        ],
         earlier_matches: [earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12)],
       }),
     );
@@ -930,5 +933,54 @@ describe("PersonCard profile links for another centre", () => {
     const links = screen.getAllByRole("link", { name: /^View .+ profile/ });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/sevadars/s-2");
+  });
+});
+
+describe("PersonCard default against contact evidence", () => {
+  const e = () => earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12);
+
+  it.each(["mobile_exact", "email_exact"])(
+    "chooses nobody when another suggestion has %s and the earlier match has none",
+    (signal) => {
+      renderCard(
+        makePerson({
+          clear: true,
+          earlier_matches: [e()],
+          candidates: [candidate("s-2", "Rajesh Kumar", "Active", [signal])],
+        }),
+      );
+      const radios = screen.getAllByRole("radio");
+      expect(radios).toHaveLength(2);
+      for (const radio of radios) expect(radio).not.toBeChecked();
+    },
+  );
+
+  it("chooses the earlier match when it has the same contact signal itself", () => {
+    renderCard(
+      makePerson({
+        clear: true,
+        earlier_matches: [e()],
+        candidates: [
+          candidate("s-7", "Rajesh Kumar", "Active", ["mobile_exact"]),
+          candidate("s-2", "Rajesh Kumar", "Active", ["mobile_exact"]),
+        ],
+      }),
+    );
+    const [first, second] = screen.getAllByRole("radio");
+    expect(first).toBeChecked();
+    expect(second).not.toBeChecked();
+  });
+
+  it("chooses the earlier match when no other suggestion has contact signals", () => {
+    renderCard(
+      makePerson({
+        clear: true,
+        earlier_matches: [e()],
+        candidates: [
+          candidate("s-2", "Rajesh Kumar", "Active", ["last_name_exact"]),
+        ],
+      }),
+    );
+    expect(screen.getAllByRole("radio")[0]).toBeChecked();
   });
 });
