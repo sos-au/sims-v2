@@ -2726,15 +2726,29 @@ label.import-choice[data-chosen="true"]:hover {
 }
 /* The 160 by 200 thumbnail is cropped to a square from the top, where the face is. */
 .import-photo {
+  --photo-size: 56px;
   flex: none;
-  display: block;
-  line-height: 0;
-}
-.import-photo .avatar {
-  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  width: var(--photo-size);
+  height: var(--photo-size);
+  overflow: hidden;
   border: 1px solid var(--field-rule);
+  border-radius: 3px;
+  background: oklch(0.52 0.03 262);
+  color: white;
+  font-size: calc(var(--photo-size) * 0.38);
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1;
+}
+.import-photo--choice {
+  --photo-size: 72px;
 }
 .import-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   object-position: center 20%;
 }
 .import-choice__main > .import-link-button,
@@ -3598,10 +3612,8 @@ label.import-choice[data-chosen="true"]:hover {
   label.import-choice {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  /* The avatar sets its size inline, so the phone size needs !important. */
-  .import-choice__who .avatar {
-    width: 60px !important;
-    height: 60px !important;
+  .import-photo--choice {
+    --photo-size: 60px;
   }
   .import-choice kbd {
     display: none;

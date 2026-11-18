@@ -806,6 +806,18 @@ describe("PersonCard sevadar photos", () => {
     );
   });
 
+  it("keeps block elements out of labels, spans and buttons", () => {
+    const { container } = renderCard(
+      makePerson({
+        earlier_matches: [earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12)],
+      }),
+    );
+    expect(
+      container.querySelectorAll("label div, button div, span div"),
+    ).toHaveLength(0);
+    expect(container.querySelectorAll(".import-photo")).not.toHaveLength(0);
+  });
+
   it("shows the photo on the earlier-match line", () => {
     renderCard(
       makePerson({

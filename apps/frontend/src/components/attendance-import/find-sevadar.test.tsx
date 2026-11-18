@@ -175,6 +175,10 @@ describe("FindSevadar photos", () => {
     );
     expect(without.querySelector(".import-photo img")).toBeNull();
     expect(without.querySelector(".import-photo")).toHaveTextContent("RK");
+    expect(
+      screen.getAllByRole("button", { name: /Rajesh Kumar/ }),
+    ).toHaveLength(2);
+    expect(document.querySelectorAll("button div, span div")).toHaveLength(0);
     expect(withPhoto).toHaveAccessibleName(/^SVD-MEL-000001 · Rajesh Kumar/);
   });
 });

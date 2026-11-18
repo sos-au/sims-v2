@@ -93,7 +93,7 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
                 <SevadarPhoto
                   name={sevadar.display_name}
                   photoUrl={sevadar.photo_url}
-                  size={56}
+                  size="listed"
                 />
                 <span className="import-find__text">
                   <span className="import-choice__name">

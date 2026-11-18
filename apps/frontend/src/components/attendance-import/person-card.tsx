@@ -37,8 +37,6 @@ import { SevadarPhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
-const CHOICE_PHOTO = 72;
-const LISTED_PHOTO = 56;
 
 /** A suggestion, or a sevadar that earlier check-ins of this person are matched to. */
 type Choice = Candidate & { matchedBefore?: boolean };
@@ -160,7 +158,7 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
       <SevadarPhoto
         name={choice.display_name}
         photoUrl={choice.photo_url}
-        size={CHOICE_PHOTO}
+        size="choice"
       />
       <span id={id} className="import-choice__body">
         <span className="import-choice__name">
@@ -244,7 +242,7 @@ function EarlierMatches({
               <SevadarPhoto
                 name={match.display_name}
                 photoUrl={match.photo_url}
-                size={LISTED_PHOTO}
+                size="listed"
               />
               <span>{earlierMatchText(match)}</span>
             </span>
