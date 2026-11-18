@@ -5083,6 +5083,8 @@ export interface components {
             mobile: string | null;
             /** Photo Url */
             photo_url: string | null;
+            /** Profile Viewable */
+            profile_viewable: boolean;
             /** Signals */
             signals: string[];
             /** Status */
@@ -6217,6 +6219,8 @@ export interface components {
             mobile: string | null;
             /** Photo Url */
             photo_url: string | null;
+            /** Profile Viewable */
+            profile_viewable: boolean;
             /** Status */
             status: string;
             /** Target Id */

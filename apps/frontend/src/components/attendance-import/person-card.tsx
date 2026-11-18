@@ -198,7 +198,7 @@ function Choice({
   const main = (
     <span className="import-choice__main">
       <ChoiceText id={textId} choice={choice} />
-      {profiles && (
+      {profiles && choice.profile_viewable && (
         <ProfileLink id={choice.target_id} name={choice.display_name} />
       )}
     </span>
@@ -252,7 +252,7 @@ function EarlierMatches({
         {matches.map((match) => (
           <li key={match.target_id}>
             <EarlierWho match={match} />
-            {profiles && (
+            {profiles && match.profile_viewable && (
               <ProfileLink id={match.target_id} name={match.display_name} />
             )}
           </li>
@@ -370,6 +370,7 @@ function allChoices(person: PersonGroup): Choice[] {
       email: match.email,
       photo_url: match.photo_url,
       home_centre_name: match.home_centre_name,
+      profile_viewable: match.profile_viewable,
       signals: [],
     }),
     matchedBefore: true,

@@ -2782,6 +2782,13 @@ label.import-choice[data-chosen="true"]:hover {
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+.import-choice__home {
+  display: block;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .import-choice__reasons {
   color: var(--field-teal-dark);
   font-size: 14px;
@@ -6611,12 +6618,4 @@ label.import-choice[data-chosen="true"]:hover {
   .tap-label {
     min-height: 44px;
   }
-}
-
-.import-choice__home {
-  display: block;
-  color: var(--field-ink-soft);
-  font-size: 14px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }

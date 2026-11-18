@@ -120,7 +120,7 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
           {results.map((sevadar) => (
             <li key={sevadar.target_id}>
               <ResultButton sevadar={sevadar} onChoose={onChoose} />
-              {profiles && (
+              {profiles && sevadar.profile_viewable && (
                 <ProfileLink
                   id={sevadar.target_id}
                   name={sevadar.display_name}

@@ -509,6 +509,7 @@ class CandidateRead(SQLModel):
     signals: list[str]
     photo_url: str | None
     home_centre_name: str | None
+    profile_viewable: bool
 
 
 class EarlierMatchRead(SQLModel):
@@ -521,6 +522,7 @@ class EarlierMatchRead(SQLModel):
     count: int
     photo_url: str | None
     home_centre_name: str | None
+    profile_viewable: bool
 
 
 class PersonGroupRead(SQLModel):

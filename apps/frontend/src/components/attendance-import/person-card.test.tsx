@@ -79,6 +79,7 @@ function candidate(
     signals,
     photo_url: null,
     home_centre_name: null,
+    profile_viewable: true,
   };
 }
 
@@ -407,6 +408,7 @@ describe("PersonCard profile links", () => {
         mobile: null,
         email: null,
         signals: [],
+        profile_viewable: true,
       },
     ];
     renderCard();
@@ -441,6 +443,7 @@ describe("PersonCard profile links", () => {
         mobile: null,
         email: null,
         signals: [],
+        profile_viewable: true,
       },
     ];
     renderCard();
@@ -517,6 +520,7 @@ describe("PersonCard sevadar references", () => {
         mobile: null,
         email: null,
         signals: [],
+        profile_viewable: true,
       },
     ];
     renderCard();
@@ -552,6 +556,7 @@ function earlier(
     count,
     photo_url: null,
     home_centre_name: null,
+    profile_viewable: true,
   };
 }
 
@@ -659,6 +664,7 @@ describe("PersonCard earlier matches", () => {
         mobile: "0400 111 222",
         email: null,
         signals: [],
+        profile_viewable: true,
       },
     ];
     renderCard(
@@ -898,5 +904,33 @@ describe("PersonCard home centre", () => {
       "Home centre: Sydney",
     );
     expect(container.querySelectorAll("label div, span div")).toHaveLength(0);
+  });
+});
+
+describe("PersonCard profile links for another centre", () => {
+  it("leaves out the link where the server says the profile cannot be opened", () => {
+    perms.add("sevadar.read");
+    renderCard(
+      makePerson({
+        candidates: [
+          {
+            ...candidate("s-1", "Rajesh Kumar", "Active", []),
+            home_centre_name: "Sydney",
+            profile_viewable: false,
+          },
+          candidate("s-2", "Rajesh Kumar", "Active", []),
+        ],
+        earlier_matches: [
+          {
+            ...earlier("s-1", "SVD-MEL-000001", "Rajesh Kumar", 4),
+            home_centre_name: "Sydney",
+            profile_viewable: false,
+          },
+        ],
+      }),
+    );
+    const links = screen.getAllByRole("link", { name: /^View .+ profile/ });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/sevadars/s-2");
   });
 });

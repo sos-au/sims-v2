@@ -36,6 +36,7 @@ function sevadar(id: string, name: string, status: string): SevadarCandidate {
     signals: [],
     photo_url: null,
     home_centre_name: null,
+    profile_viewable: true,
   };
 }
 
@@ -211,5 +212,22 @@ describe("FindSevadar home centre", () => {
       /Rajesh Kumar.*Home centre: Sydney.*\(no photo\)$/,
     );
     expect(local).not.toHaveTextContent("Home centre");
+  });
+});
+
+describe("FindSevadar profile links for another centre", () => {
+  it("shows View profile only for results the server marks as viewable", async () => {
+    results = [
+      { ...sevadar("s-1", "Rajesh Kumar", "Active"), profile_viewable: false },
+      sevadar("s-2", "Rajesh Kumar", "Active"),
+    ];
+    render(<FindSevadar profiles onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Kumar",
+    );
+    const links = screen.getAllByRole("link", { name: /profile/ });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/sevadars/s-2");
   });
 });

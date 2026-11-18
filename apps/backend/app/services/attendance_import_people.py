@@ -67,7 +67,7 @@ from app.services.attendance_import_rows import load_records
 from app.services.auth import EffectiveAccess
 from app.services.files import photo_url
 from app.services.identifiers import current_human_references
-from app.services.sevadar_centre import photo_viewable_sevadar_ids
+from app.services.sevadar_centre import photo_viewable_sevadar_ids, sevadar_reader_ids
 
 PERSON_CAP = 20_000
 View = Literal["review", "contractor"]
@@ -340,15 +340,15 @@ def _read_rows(db: Session, chunk: Sequence[str]) -> list[Any]:
     return list(
         db.execute(
             sa_select(
-                col(Sevadar.id),
-                col(Sangat.first_name),
-                col(Sangat.last_name),
-                col(Sangat.mobile),
-                col(Sevadar.email),
-                col(Sevadar.status),
-                col(Sevadar.photo_file_id),
-                col(Sangat.centre_id),
-                col(Centre.name),
+                col(Sevadar.id).label("id"),
+                col(Sangat.first_name).label("first"),
+                col(Sangat.last_name).label("last"),
+                col(Sangat.mobile).label("mobile"),
+                col(Sevadar.email).label("email"),
+                col(Sevadar.status).label("status"),
+                col(Sevadar.photo_file_id).label("photo_id"),
+                col(Sangat.centre_id).label("home_id"),
+                col(Centre.name).label("home_name"),
             )
             .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
             .join(Centre, col(Centre.id) == col(Sangat.centre_id), isouter=True)
@@ -360,29 +360,33 @@ def _read_rows(db: Session, chunk: Sequence[str]) -> list[Any]:
 def sevadar_reads(
     db: Session,
     ids: set[str],
-    signals: dict[str, list[str]] | None = None,
     *,
     centre_id: str,
     access: EffectiveAccess | None = None,
 ) -> dict[str, CandidateRead]:
-    """Reads for sevadars of any home centre; a photo link only where the file route serves it."""
+    """Reads for sevadars of any home centre; links only where the file and profile routes allow."""
     found: dict[str, CandidateRead] = {}
     for chunk in _chunks(list(ids)):
         rows = _read_rows(db, chunk)
         refs = current_human_references(db, entity_type="sevadar", entity_uuids=list(chunk))
-        homes = {row[0]: row[7] for row in rows if row[6]}
-        viewable = photo_viewable_sevadar_ids(db, access, homes) if access else frozenset()
-        for sevadar_id, first, last, mobile, email, status, photo_id, home_id, home_name in rows:
-            found[sevadar_id] = CandidateRead(
-                target_id=sevadar_id,
-                human_ref=refs.get(sevadar_id),
-                display_name=" ".join(f"{first or ''} {last or ''}".split()),
-                status=SevadarStatus(status).value,
-                mobile=mobile,
-                email=email,
+        homes = {row.id: row.home_id for row in rows}
+        readers = sevadar_reader_ids(access, homes) if access else frozenset()
+        photos = {row.id: (row.home_id, row.photo_id) for row in rows if row.photo_id}
+        viewable = (
+            photo_viewable_sevadar_ids(db, access, photos, readers) if access else frozenset()
+        )
+        for row in rows:
+            found[row.id] = CandidateRead(
+                target_id=row.id,
+                human_ref=refs.get(row.id),
+                display_name=" ".join(f"{row.first or ''} {row.last or ''}".split()),
+                status=SevadarStatus(row.status).value,
+                mobile=row.mobile,
+                email=row.email,
                 signals=[],
-                photo_url=photo_url(photo_id, "thumbnail") if sevadar_id in viewable else None,
-                home_centre_name=home_name if home_id != centre_id else None,
+                photo_url=photo_url(row.photo_id, "thumbnail") if row.id in viewable else None,
+                home_centre_name=row.home_name if row.home_id != centre_id else None,
+                profile_viewable=row.id in readers,
             )
     return found
 
@@ -410,6 +414,7 @@ def _earlier_reads(
             status=reads[target].status,
             photo_url=reads[target].photo_url,
             home_centre_name=reads[target].home_centre_name,
+            profile_viewable=reads[target].profile_viewable,
             count=count,
         )
         for target, count in matched

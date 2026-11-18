@@ -3047,6 +3047,10 @@
             ],
             "title": "Photo Url"
           },
+          "profile_viewable": {
+            "title": "Profile Viewable",
+            "type": "boolean"
+          },
           "signals": {
             "items": {
               "type": "string"
@@ -3072,7 +3076,8 @@
           "email",
           "signals",
           "photo_url",
-          "home_centre_name"
+          "home_centre_name",
+          "profile_viewable"
         ],
         "title": "CandidateRead",
         "type": "object"
@@ -6764,6 +6769,10 @@
             ],
             "title": "Photo Url"
           },
+          "profile_viewable": {
+            "title": "Profile Viewable",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -6782,7 +6791,8 @@
           "status",
           "count",
           "photo_url",
-          "home_centre_name"
+          "home_centre_name",
+          "profile_viewable"
         ],
         "title": "EarlierMatchRead",
         "type": "object"

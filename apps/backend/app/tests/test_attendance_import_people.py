@@ -21,6 +21,7 @@ from app.models.attendance_reconciliation import (
 )
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.file import File
 from app.models.identifier_alias import IdentifierType
 from app.models.operational_placement import SevadarOperationalPlacement
 from app.models.role_enum import Role, permission_id
@@ -1429,8 +1430,40 @@ PHOTO_ID = "11111111-2222-4333-8444-555555555555"
 THUMBNAIL = f"/api/v1/files/{PHOTO_ID}?variant=thumbnail"
 
 
-def _with_photo(session: Session, sevadar: Sevadar) -> Sevadar:
-    sevadar.photo_file_id = PHOTO_ID
+def _photo_files(session: Session, photo_id: str, *, thumbnail: bool) -> None:
+    if session.get(File, photo_id) is not None:
+        return
+    session.add(
+        File(
+            id=photo_id,
+            entity_type="sevadar",
+            entity_id=new_uuid(),
+            document_type="profile_photo",
+            storage_key=f"test/{photo_id}",
+            content_type="image/jpeg",
+        )
+    )
+    session.flush()
+    if thumbnail:
+        session.add(
+            File(
+                entity_type="sevadar",
+                entity_id=new_uuid(),
+                document_type="profile_photo",
+                storage_key=f"test/{photo_id}-thumbnail",
+                content_type="image/jpeg",
+                variant="thumbnail",
+                source_file_id=photo_id,
+            )
+        )
+    session.commit()
+
+
+def _with_photo(
+    session: Session, sevadar: Sevadar, photo_id: str = PHOTO_ID, *, thumbnail: bool = True
+) -> Sevadar:
+    _photo_files(session, photo_id, thumbnail=thumbnail)
+    sevadar.photo_file_id = photo_id
     session.add(sevadar)
     session.commit()
     return sevadar
@@ -1684,6 +1717,79 @@ def test_card_route_shows_an_interstate_thumbnail_with_sevadar_read_at_the_home_
 
     assert [(c["target_id"], c["photo_url"], c["home_centre_name"]) for c in found] == [
         (away.id, THUMBNAIL, "Sydney")
+    ]
+
+
+BARE_PHOTO_ID = "22222222-3333-4444-8555-666666666666"
+
+
+def test_qr_only_viewers_get_a_photo_link_only_when_a_thumbnail_exists(session: Session) -> None:
+    centre, actor = _world(session)
+    sydney = _other_centre(session)
+    made = _with_photo(session, _sevadar(session, sydney.id, "Asha", "Singh"))
+    bare = _with_photo(
+        session,
+        _sevadar(session, sydney.id, "Asha", "Singh", mobile="0400 000 009"),
+        BARE_PHOTO_ID,
+        thumbnail=False,
+    )
+    _upload(session, centre.id, actor, [_row("1")])
+
+    def photos(permission: str) -> dict[str, str | None]:
+        access = _access({centre.id: {"attendance_import.read"}, sydney.id: {permission}})
+        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        return {c.target_id: c.photo_url for c in found}
+
+    assert photos("attendance.qr") == {made.id: THUMBNAIL, bare.id: None}
+    assert photos("sevadar.read") == {
+        made.id: THUMBNAIL,
+        bare.id: f"/api/v1/files/{BARE_PHOTO_ID}?variant=thumbnail",
+    }
+
+
+def test_profile_viewable_follows_sevadar_read_at_the_home_centre(session: Session) -> None:
+    centre, actor = _world(session)
+    sydney = _other_centre(session)
+    local = _sevadar(session, centre.id, "Asha", "Singh", mobile="0400 000 002")
+    away = _sevadar(session, sydney.id, "Asha", "Singh")
+    records = _upload(session, centre.id, actor, [_row("1"), _row("2", at=_day(1))])
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=away.id,
+        rows=[RowRef(records[0].id, _fresh(session, records[0]).row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    session.commit()
+    importer = {centre.id: {"attendance_import.read"}}
+
+    def flags(access: EffectiveAccess | None) -> list[dict[str, bool]]:
+        [group] = list_people(session, centre_id=centre.id, view="review", access=access).items
+        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        return [
+            {c.target_id: c.profile_viewable for c in group.candidates},
+            {e.target_id: e.profile_viewable for e in group.earlier_matches},
+            {c.target_id: c.profile_viewable for c in found},
+        ]
+
+    both = {local.id: True, away.id: True}
+    assert flags(
+        _access({**importer, centre.id: {"sevadar.read"}, sydney.id: {"sevadar.read"}})
+    ) == [
+        both,
+        {away.id: True},
+        both,
+    ]
+    assert flags(_access({**importer, centre.id: {"sevadar.read"}})) == [
+        {local.id: True, away.id: False},
+        {away.id: False},
+        {local.id: True, away.id: False},
+    ]
+    assert flags(None) == [
+        {local.id: False, away.id: False},
+        {away.id: False},
+        {local.id: False, away.id: False},
     ]
 
 
