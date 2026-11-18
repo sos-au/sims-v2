@@ -232,7 +232,7 @@ describe("database centre", () => {
     render(<AttendanceImportPage />);
     expect(
       screen.getByText(
-        "Attendance import is not available: this database has no home centre set. Ask the system administrator to set it.",
+        "Attendance import is not available: this database's centre is not set. Ask the system administrator to set it.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upload file" })).toBeNull();

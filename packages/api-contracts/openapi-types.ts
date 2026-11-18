@@ -9519,7 +9519,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "changed" | "wrong_state" | "attendance_corrected" | "duplicate_event" | "not_in_person" | "target_not_in_centre" | "not_clear";
+            reason: "changed" | "wrong_state" | "attendance_corrected" | "duplicate_event" | "not_in_person" | "target_not_found" | "not_clear";
             /** Record Id */
             record_id: string;
         };

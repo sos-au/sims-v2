@@ -106,7 +106,7 @@ describe("import copy", () => {
       "wrong_state",
       "attendance_corrected",
       "not_in_person",
-      "target_not_in_centre",
+      "target_not_found",
       "not_clear",
       "duplicate_event",
     ] as const;
@@ -114,6 +114,9 @@ describe("import copy", () => {
       expect(skipReasonText(reason)).not.toMatch(NO_CODES);
       expect(skipReasonText(reason, 3)).toMatch(/^3 check-ins /);
     }
+    expect(skipReasonText("target_not_found")).toBe(
+      "This check-in was not matched because the chosen sevadar was not found. Refresh the page, then choose the sevadar again.",
+    );
     expect(skipReasonText("changed")).toBe(
       "This check-in changed after you opened it. The screen now shows the latest version.",
     );

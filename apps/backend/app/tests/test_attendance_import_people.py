@@ -743,7 +743,7 @@ def test_missing_target_writes_no_action(authz_client, session: Session) -> None
     for result in (direct, person, ActionResult(**response.json())):
         assert result.action_id is None
         assert [(s.record_id, s.reason) for s in result.skipped] == [
-            (record.id, "target_not_in_centre")
+            (record.id, "target_not_found")
         ]
     assert _action_count(session, centre.id) == 0
 

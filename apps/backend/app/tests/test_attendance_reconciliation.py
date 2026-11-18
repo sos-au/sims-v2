@@ -469,7 +469,7 @@ def test_match_refuses_a_target_that_is_not_a_sevadar(migrated_session: Session)
     )
 
     assert result.action_id is None
-    assert [row.reason for row in result.skipped] == ["target_not_in_centre"]
+    assert [row.reason for row in result.skipped] == ["target_not_found"]
     assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
 
 

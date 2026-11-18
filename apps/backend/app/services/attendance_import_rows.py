@@ -665,7 +665,7 @@ def update_batch_terminal_state(db: Session, batch_id: str, *, now: datetime) ->
 
 
 NO_HOME_CENTRE = (
-    "Attendance import is not available: this database has no home centre set. "
+    "Attendance import is not available: this database's centre is not set. "
     "Ask the system administrator to set it."
 )
 

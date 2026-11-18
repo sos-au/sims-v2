@@ -396,7 +396,7 @@ SkipReason = Literal[
     "attendance_corrected",
     "duplicate_event",
     "not_in_person",
-    "target_not_in_centre",
+    "target_not_found",
     "not_clear",
 ]
 DeleteReasonCode = Literal["CONTRACTOR", "DELIVERY", "VISITOR", "TEST_OR_JUNK", "OTHER"]

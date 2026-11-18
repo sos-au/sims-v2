@@ -25,7 +25,7 @@ export const EMPTY_QUEUE_TEXT =
 export const NO_ACCESS_TEXT =
   "You cannot open Attendance Import because your role does not include the attendance import queue. Ask a national administrator if you need it.";
 export const NO_HOME_CENTRE_TEXT =
-  "Attendance import is not available: this database has no home centre set. Ask the system administrator to set it.";
+  "Attendance import is not available: this database's centre is not set. Ask the system administrator to set it.";
 export const NO_SUGGESTIONS_TEXT =
   "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.";
 export const NOT_SUPPLIED = "Not supplied";
@@ -527,10 +527,10 @@ const SKIP_WORDS: Record<SkipReason, SkipWords> = {
     many: (n) =>
       `${n} check-ins were not changed because they no longer belong to this person. The screen now shows the latest version.`,
   },
-  target_not_in_centre: {
-    one: "This check-in was not matched because the chosen sevadar is not in this centre. Choose a sevadar of this centre.",
+  target_not_found: {
+    one: "This check-in was not matched because the chosen sevadar was not found. Refresh the page, then choose the sevadar again.",
     many: (n) =>
-      `${n} check-ins were not matched because the chosen sevadar is not in this centre. Choose a sevadar of this centre.`,
+      `${n} check-ins were not matched because the chosen sevadar was not found. Refresh the page, then choose the sevadar again.`,
   },
   not_clear: {
     one: "This check-in was not matched because its suggestion is no longer clear. Review this person on their own.",

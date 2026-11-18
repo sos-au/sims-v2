@@ -182,7 +182,7 @@ def match_groups(
             valid.append((group_target, rows))
         else:
             refused.extend(
-                SkippedRow(record_id=ref.record_id, reason="target_not_in_centre") for ref in rows
+                SkippedRow(record_id=ref.record_id, reason="target_not_found") for ref in rows
             )
     if not valid:
         return ActionResult(skipped=refused)

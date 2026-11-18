@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
 URL = f"{API}/attendance-intake"
 NO_HOME_CENTRE = (
-    "Attendance import is not available: this database has no home centre set. "
+    "Attendance import is not available: this database's centre is not set. "
     "Ask the system administrator to set it."
 )
 CSV = (
