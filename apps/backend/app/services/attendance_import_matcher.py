@@ -1,6 +1,6 @@
 """Sevadar suggestions for imported attendance rows (spec sections 6.6 and 7).
 
-Every sevadar of the centre is searched, whatever their status. A row is scored
+Every sevadar in this database is searched, whatever their home centre or status. A row is scored
 once with its typed values and once with its corrected values; a candidate keeps
 the signals of the better set only, so a corrected name never combines with a
 typed mobile that belongs to someone else.
@@ -37,7 +37,7 @@ from app.services.attendance_import_normalise import (
     normalised_name,
 )
 
-MATCH_ALGORITHM_VERSION = "import-match-v3"
+MATCH_ALGORITHM_VERSION = "import-match-v4"
 # Below the weight of each name signal (first 0.12, last 0.08, full 0.25): a
 # runner-up that lacks a whole name signal falls outside the margin, while two
 # copies of one person, or two people with near-identical names, stay inside it.
@@ -562,7 +562,7 @@ def _apply(
 def run_matching(
     db: Session, *, centre_id: str, record_ids: Sequence[str] | None, actor_id: str
 ) -> MatchingRunResult:
-    """Re-score queue rows against the centre's current sevadars. Does not commit.
+    """Re-score queue rows against every sevadar in this database. Does not commit.
 
     Replaces SUGGESTED candidates, recomputes AUTO contractor tags and raises the
     row version when either changes. Attaches nothing.

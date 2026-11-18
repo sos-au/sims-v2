@@ -536,7 +536,7 @@ def test_matcher_searches_every_status_beyond_500_sevadars(migrated_session: Ses
     assert record.state == IntakeRecordState.SUGGESTIONS_READY
     top = _stored(migrated_session, record.id)[0]
     assert top.target_id == last.id
-    assert top.algorithm_version == "import-match-v3"
+    assert top.algorithm_version == "import-match-v4"
     assert top.value_set == "raw"
     assert '"first_name_exact"' in top.signals_json and '"mobile_exact"' in top.signals_json
 
@@ -706,7 +706,7 @@ def test_run_matching_finds_sevadar_registered_later(migrated_session: Session) 
 
 
 @pytest.mark.integration
-def test_algorithm_version_v3_rescores_old_candidates(migrated_session: Session) -> None:
+def test_algorithm_version_v4_rescores_old_candidates(migrated_session: Session) -> None:
     centre, actor_id = _world(migrated_session)
     neha = _add_sevadar(migrated_session, centre.id, "Neha", "Grewal", mobile=FAMILY_MOBILE)
     weak = _add_sevadar(migrated_session, centre.id, "Kiran", "Bhullar")
@@ -745,7 +745,7 @@ def test_algorithm_version_v3_rescores_old_candidates(migrated_session: Session)
 
     assert (result.rescored, result.people_newly_suggested) == (2, 0)
     [fresh] = _stored(migrated_session, kept.id)
-    assert (fresh.target_id, fresh.algorithm_version) == (neha.id, "import-match-v3")
+    assert (fresh.target_id, fresh.algorithm_version) == (neha.id, "import-match-v4")
     assert _stored(migrated_session, dropped.id) == []
     for row in (kept, dropped):
         migrated_session.refresh(row)

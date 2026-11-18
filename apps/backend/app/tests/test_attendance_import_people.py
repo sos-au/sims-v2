@@ -15,6 +15,7 @@ from app.models.attendance_reconciliation import (
     AcceptClearItem,
     ActionResult,
     AttendanceImportAction,
+    AttendanceMatchCandidate,
     IntakeRecordState,
     PersonGroupRead,
 )
@@ -1684,3 +1685,32 @@ def test_card_route_shows_an_interstate_thumbnail_with_sevadar_read_at_the_home_
     assert [(c["target_id"], c["photo_url"], c["home_centre_name"]) for c in found] == [
         (away.id, THUMBNAIL, "Sydney")
     ]
+
+
+def _make_stale(session: Session) -> None:
+    for candidate in session.exec(select(AttendanceMatchCandidate)).all():
+        candidate.algorithm_version = "import-match-v3"
+        session.add(candidate)
+    session.commit()
+
+
+def test_candidates_stored_by_an_older_version_are_never_clear_until_rescored(
+    session: Session, threshold: None
+) -> None:
+    centre, actor = _world(session)
+    sevadar = _sevadar(session, centre.id)
+    _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(3)])
+    assert [g.bulk_acceptable for g in _people(session, centre.id)] == [True]
+    _make_stale(session)
+
+    [group] = _people(session, centre.id)
+
+    assert [c.target_id for c in group.candidates] == [sevadar.id]
+    assert (group.clear, group.bulk_acceptable) == (False, False)
+    assert preview_accept_clear(session, centre_id=centre.id) == []
+    matcher.run_matching(session, centre_id=centre.id, record_ids=None, actor_id=actor)
+    session.commit()
+    [group] = _people(session, centre.id)
+    assert (group.clear, group.bulk_acceptable) == (True, True)
+    versions = {c.algorithm_version for c in session.exec(select(AttendanceMatchCandidate))}
+    assert versions == {"import-match-v4"}

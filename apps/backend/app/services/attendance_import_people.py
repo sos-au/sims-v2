@@ -50,6 +50,7 @@ from app.services import attendance_import_matcher as matcher
 from app.services.attendance_import_actions import RowRef
 from app.services.attendance_import_matcher import (
     ID_CHUNK,
+    MATCH_ALGORITHM_VERSION,
     QUEUE_STATES,
     RankedCandidate,
     SevadarProfile,
@@ -176,7 +177,8 @@ def _candidate_order(profiles: dict[str, tuple[str, int]]) -> Any:
 
 def _best_candidates(
     db: Session, centre_id: str, keys: Sequence[str] | None, wanted: set[str] | None
-) -> dict[str, dict[str, RankedCandidate]]:
+) -> tuple[dict[str, dict[str, RankedCandidate]], set[str]]:
+    """Best candidate per person and target, and the people with a candidate from an older run."""
     statement = (
         sa_select(
             PERSON_KEY,
@@ -184,6 +186,7 @@ def _best_candidates(
             col(AttendanceMatchCandidate.score),
             col(AttendanceMatchCandidate.signals_json),
             col(AttendanceMatchCandidate.value_set),
+            col(AttendanceMatchCandidate.algorithm_version),
         )
         .join(Record, col(Record.id) == col(AttendanceMatchCandidate.intake_record_id))
         .where(
@@ -197,17 +200,20 @@ def _best_candidates(
         [statement] if keys is None else [statement.where(PERSON_KEY.in_(c)) for c in _chunks(keys)]
     )
     best: dict[str, dict[str, RankedCandidate]] = {}
+    stale: set[str] = set()
     for query in batches:
-        for key, target_id, score, signals_json, value_set in db.execute(query):
+        for key, target_id, score, signals_json, value_set, version in db.execute(query):
             if wanted is not None and key not in wanted:
                 continue
+            if version != MATCH_ALGORITHM_VERSION:
+                stale.add(key)
             per_target = best.setdefault(key, {})
             current = per_target.get(target_id)
             if current is None or score > current.score:
                 per_target[target_id] = RankedCandidate(
                     target_id, score, tuple(json.loads(signals_json)), value_set or ""
                 )
-    return best
+    return best, stale
 
 
 def _attach_candidates(
@@ -216,7 +222,7 @@ def _attach_candidates(
     profiles = load_sevadar_profiles(db)
     names = {p.id: (p.display_name, index) for index, p in enumerate(profiles)}
     order = _candidate_order(names)
-    best = _best_candidates(db, centre_id, keys, None if keys is not None else set(stats))
+    best, stale = _best_candidates(db, centre_id, keys, None if keys is not None else set(stats))
     for key, per_target in best.items():
         stat = stats.get(key)
         if stat is None:
@@ -224,8 +230,10 @@ def _attach_candidates(
         known = [c for c in per_target.values() if c.target_id in names]
         stat.candidates = sorted(known, key=order)[:MAX_PERSON_CANDIDATES]
         warnings = ["warning"] if stat.warning_count else []
-        stat.clear = is_clear(stat.candidates, warnings)
-        stat.bulk_acceptable = is_bulk_acceptable(stat.candidates, warnings)
+        # An older run left out sevadars of other centres, so its scores cannot confirm a match.
+        current = key not in stale
+        stat.clear = current and is_clear(stat.candidates, warnings)
+        stat.bulk_acceptable = current and is_bulk_acceptable(stat.candidates, warnings)
 
 
 def load_stats(
