@@ -76,20 +76,6 @@ def _qr_may_view_photo(
     )
 
 
-_PROFILE_PHOTO_TYPES = frozenset(
-    {
-        "profile_photo",
-        *(f"profile_photo_{variant}" for variant in ("card_print", "profile", "thumbnail")),
-    }
-)
-
-
-def _is_profile_photo(file: File) -> bool:
-    # Photos show on many screens; a row per view is noise. Variants are stored as
-    # "<master type>_<variant>", so the type alone says whether a file is a photo.
-    return file.document_type in _PROFILE_PHOTO_TYPES
-
-
 @router.get("/{file_id}")
 def serve_file(
     *,
@@ -231,7 +217,9 @@ def serve_file(
             reason="storage_error",
         )
         raise
-    if not _is_profile_photo(f):
+    # A photo shows on many screens, so a row per view is noise. Only the sevadar's
+    # current photo and its variants qualify; document type names are admin-set.
+    if not owner_is_current_photo:
         try:
             _record_file_access(
                 db,

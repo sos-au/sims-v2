@@ -822,3 +822,40 @@ def test_legacy_photo_variant_read_writes_no_file_read_row(authz_client, session
 
     assert _file_read_rows(session, thumbnail.id) == []
     assert _file_read_rows(session, master.id) == []
+
+
+@pytest.mark.parametrize("type_name", ["profile_photo", "profile_photo_thumbnail"])
+def test_document_named_like_a_photo_still_writes_file_read_row(
+    authz_client, session, monkeypatch, type_name
+):
+    from app.models.sevadar_document import SevadarDocument, SevadarDocumentType
+
+    centre = _make_centre(session, "FN", "File Named Centre")
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
+    doc_type = SevadarDocumentType(centre_id=centre.id, name=type_name, code="NAMED")
+    session.add(doc_type)
+    document = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type=type_name,
+        storage_key="sangat/named.pdf",
+        content_type="application/pdf",
+    )
+    session.add(document)
+    session.commit()
+    session.add(
+        SevadarDocument(sevadar_id=sevadar.id, document_type_id=doc_type.id, file_id=document.id)
+    )
+    user = _make_user(session, "file-named@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    session.commit()
+    authz_client.set_user(user)
+    monkeypatch.setattr(
+        "app.api.routes.files.open_file",
+        lambda _: (io.BytesIO(b"doc"), "application/pdf"),
+    )
+
+    assert authz_client.get(f"{API}/files/{document.id}").status_code == 200
+
+    assert len(_file_read_rows(session, document.id)) == 1
