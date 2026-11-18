@@ -9,6 +9,8 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
+from app.core.time import utc_now
+from app.models.attendance import SevadarAttendance
 from app.models.attendance_reconciliation import (
     AcceptClearItem,
     ActionResult,
@@ -16,12 +18,14 @@ from app.models.attendance_reconciliation import (
     IntakeRecordState,
     PersonGroupRead,
 )
+from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.identifier_alias import IdentifierType
-from app.models.role_enum import Role
+from app.models.operational_placement import SevadarOperationalPlacement
+from app.models.role_enum import Role, permission_id
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
-from app.models.user import User, UserCentreRole
+from app.models.user import RolePermission, User, UserCentreRole
 from app.services import attendance_import_matcher as matcher
 from app.services import attendance_import_people as people_service
 from app.services.attendance_import_actions import (
@@ -42,6 +46,7 @@ from app.services.attendance_import_people import (
     people_table,
     search_sevadars,
 )
+from app.services.auth import EffectiveAccess
 from app.services.identifiers import create_external_alias
 from app.tests.test_attendance_import_actions import (
     API,
@@ -285,14 +290,14 @@ def test_sevadar_search_finds_any_status_by_name_or_mobile(session: Session) -> 
     other_centre = Centre(name="Other", code="OTHER-1", state="VIC", timezone="Australia/Melbourne")
     session.add(other_centre)
     session.commit()
-    _sevadar(session, other_centre.id, "Rajesh", "Kumari", mobile="0411 222 333")
+    away = _sevadar(session, other_centre.id, "Rajesh", "Kumari", mobile="0411 222 333")
 
     by_name = search_sevadars(session, centre_id=centre.id, q="rajes kum")
     by_mobile = search_sevadars(session, centre_id=centre.id, q="+61 411 222 333")
     nothing = search_sevadars(session, centre_id=centre.id, q="zzz")
 
-    assert [c.target_id for c in by_name] == [closed.id]
-    assert [c.target_id for c in by_mobile] == [closed.id]
+    assert [c.target_id for c in by_name] == [closed.id, away.id]
+    assert [c.target_id for c in by_mobile] == [closed.id, away.id]
     assert by_name[0].status == SevadarStatus.CLOSED.value
     assert by_name[0].signals == []
     assert by_name[0].mobile == "0411 222 333"
@@ -707,23 +712,20 @@ def _action_count(session: Session, centre_id: str) -> int:
 
 
 @pytest.mark.authorisation_unit
-def test_refused_target_writes_no_action(authz_client, session: Session) -> None:
+def test_missing_target_writes_no_action(authz_client, session: Session) -> None:
     centre, actor = _world(session)
-    other = Centre(name="Elsewhere", code="ELSE-1", state="VIC", timezone="Australia/Melbourne")
-    session.add(other)
-    session.commit()
-    foreign = _sevadar(session, other.id)
+    missing = new_uuid()
     [record] = _upload(session, centre.id, actor, [_row("1")])
     ref = RowRef(record.id, record.row_version)
 
     direct = match_records(
-        session, centre_id=centre.id, target_id=foreign.id, rows=[ref], actor_id=actor, kind="MATCH"
+        session, centre_id=centre.id, target_id=missing, rows=[ref], actor_id=actor, kind="MATCH"
     )
     person = match_person(
         session,
         centre_id=centre.id,
         person_key=record.person_key or "",
-        target_id=foreign.id,
+        target_id=missing,
         rows=[ref],
         actor_id=actor,
     )
@@ -731,7 +733,7 @@ def test_refused_target_writes_no_action(authz_client, session: Session) -> None
     response = authz_client.post(
         f"{API}/attendance-intake/bulk/assign",
         json={
-            "target_id": foreign.id,
+            "target_id": missing,
             "rows": [{"record_id": record.id, "row_version": record.row_version}],
         },
     )
@@ -1450,21 +1452,27 @@ def _earlier_world(session: Session) -> tuple[Centre, str, Sevadar, Sevadar]:
     return centre, actor, with_photo, plain
 
 
-def test_card_reads_carry_the_thumbnail_when_the_centre_is_allowed(session: Session) -> None:
-    centre, _, with_photo, plain = _earlier_world(session)
+def _access(scoped: dict[str, set[str]] | None = None, national: set[str] | None = None):
+    return EffectiveAccess(
+        national_permissions=frozenset(national or set()),
+        centre_permissions={key: frozenset(value) for key, value in (scoped or {}).items()},
+        role_names=(),
+        is_national=bool(national),
+    )
 
-    [group] = list_people(
-        session, centre_id=centre.id, view="review", photo_centres=frozenset({centre.id})
-    ).items
+
+def test_card_reads_carry_the_thumbnail_when_the_user_may_view_it(session: Session) -> None:
+    centre, _, with_photo, plain = _earlier_world(session)
+    access = _access({centre.id: {"sevadar.read"}})
+
+    [group] = list_people(session, centre_id=centre.id, view="review", access=access).items
     by_id = {c.target_id: c.photo_url for c in group.candidates}
 
     assert by_id == {with_photo.id: THUMBNAIL, plain.id: None}
     assert [(e.target_id, e.photo_url) for e in group.earlier_matches] == [
         (with_photo.id, THUMBNAIL)
     ]
-    found = search_sevadars(
-        session, centre_id=centre.id, q="asha", photo_centres=frozenset({centre.id})
-    )
+    found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
     assert {c.target_id: c.photo_url for c in found} == {with_photo.id: THUMBNAIL, plain.id: None}
 
 
@@ -1476,16 +1484,154 @@ def test_card_reads_hide_the_thumbnail_without_permission_at_the_sevadar_centre(
     session.add(other)
     session.commit()
 
-    for allowed in (frozenset(), frozenset({other.id})):
-        [group] = list_people(
-            session, centre_id=centre.id, view="review", photo_centres=allowed
-        ).items
+    for access in (None, _access(), _access({other.id: {"sevadar.read"}})):
+        [group] = list_people(session, centre_id=centre.id, view="review", access=access).items
         assert {c.photo_url for c in group.candidates} == {None}
         assert [e.photo_url for e in group.earlier_matches] == [None]
-        found = search_sevadars(session, centre_id=centre.id, q="asha", photo_centres=allowed)
+        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
         assert {c.photo_url for c in found} == {None}
-    [group] = list_people(session, centre_id=centre.id, view="review").items
-    assert {c.photo_url for c in group.candidates} == {None}
+
+
+# --- sevadars of other centres held in this database ----------------------------------------------
+
+
+def _other_centre(session: Session, name: str = "Sydney") -> Centre:
+    other = Centre(
+        name=name,
+        code=f"OTH-{name[:3].upper()}",
+        state="NSW",
+        timezone="Australia/Sydney",
+    )
+    session.add(other)
+    session.commit()
+    return other
+
+
+def test_interstate_sevadar_is_suggested_found_and_offered_as_earlier_match(
+    session: Session,
+) -> None:
+    centre, actor = _world(session)
+    sydney = _other_centre(session)
+    local = _sevadar(session, centre.id, "Asha", "Singh", mobile="0400 000 002")
+    away = _sevadar(session, sydney.id, "Asha", "Singh")
+    records = _upload(session, centre.id, actor, [_row("1"), _row("2", at=_day(1))])
+
+    [group] = _people(session, centre.id)
+
+    assert group.candidates[0].target_id == away.id
+    assert {c.target_id: c.home_centre_name for c in group.candidates} == {
+        away.id: "Sydney",
+        local.id: None,
+    }
+    found = search_sevadars(session, centre_id=centre.id, q="asha")
+    assert {c.target_id: c.home_centre_name for c in found} == {away.id: "Sydney", local.id: None}
+    result = match_records(
+        session,
+        centre_id=centre.id,
+        target_id=away.id,
+        rows=[RowRef(records[0].id, _fresh(session, records[0]).row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    session.commit()
+    assert result.matched == 1
+    [group] = _people(session, centre.id)
+    assert [(e.target_id, e.home_centre_name) for e in group.earlier_matches] == [
+        (away.id, "Sydney")
+    ]
+
+
+def test_matching_an_interstate_sevadar_records_attendance_at_this_centre(
+    session: Session,
+) -> None:
+    centre, actor = _world(session)
+    away = _sevadar(session, _other_centre(session).id)
+    [record] = _upload(session, centre.id, actor, [_row("1")])
+
+    result = match_person(
+        session,
+        centre_id=centre.id,
+        person_key=record.person_key or "",
+        target_id=away.id,
+        rows=[RowRef(record.id, record.row_version)],
+        actor_id=actor,
+    )
+    session.commit()
+
+    assert (result.matched, result.skipped) == (1, [])
+    rows = session.exec(select(SevadarAttendance).where(SevadarAttendance.sevadar_id == away.id))
+    assert [row.centre_id for row in rows] == [centre.id]
+
+
+def test_accept_clear_matches_an_interstate_sevadar_and_names_the_home_centre(
+    session: Session, threshold: None
+) -> None:
+    centre, actor = _world(session)
+    away = _sevadar(session, _other_centre(session).id)
+    local = _sevadar(session, centre.id, "Ravi", "Bedi", mobile="0400 000 003")
+    _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            *[_row(str(n), at=_day(n)) for n in range(3)],
+            *[
+                _row(f"r{n}", at=_day(n), first="Ravi", last="Bedi", mobile="0400 000 003")
+                for n in range(2)
+            ],
+        ],
+    )
+
+    items = preview_accept_clear(session, centre_id=centre.id)
+    result = apply_accept_clear(session, centre_id=centre.id, items=items, actor_id=actor)
+
+    assert {i.target_id: i.home_centre_name for i in items} == {away.id: "Sydney", local.id: None}
+    assert (result.matched, result.skipped) == (5, [])
+
+
+def _placement(session: Session, sevadar: Sevadar, centre_id: str) -> None:
+    session.add(
+        SevadarOperationalPlacement(
+            sevadar_id=sevadar.id,
+            centre_id=centre_id,
+            valid_from=utc_now() - timedelta(days=1),
+        )
+    )
+    session.commit()
+
+
+def test_interstate_photo_follows_the_file_route_rule(session: Session) -> None:
+    centre, actor = _world(session)
+    sydney = _other_centre(session)
+    away = _with_photo(session, _sevadar(session, sydney.id, "Asha", "Singh"))
+    placed = _with_photo(
+        session, _sevadar(session, sydney.id, "Asha", "Singh", mobile="0400 000 009")
+    )
+    _placement(session, placed, centre.id)
+    _upload(session, centre.id, actor, [_row("1")])
+
+    def photos(access: EffectiveAccess | None) -> dict[str, str | None]:
+        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        return {c.target_id: c.photo_url for c in found}
+
+    importer = {centre.id: {"attendance_import.read"}}
+    assert photos(_access({**importer, sydney.id: {"sevadar.read"}})) == {
+        away.id: THUMBNAIL,
+        placed.id: THUMBNAIL,
+    }
+    assert photos(_access(importer)) == {away.id: None, placed.id: None}
+    assert photos(_access({**importer, sydney.id: {"attendance.qr"}})) == {
+        away.id: THUMBNAIL,
+        placed.id: THUMBNAIL,
+    }
+    assert photos(_access({**importer, centre.id: {"attendance.qr"}})) == {
+        away.id: None,
+        placed.id: THUMBNAIL,
+    }
+    assert photos(_access({sydney.id: {"sevadar.read"}}, national=None)) == {
+        away.id: THUMBNAIL,
+        placed.id: THUMBNAIL,
+    }
 
 
 @pytest.mark.authorisation_unit
@@ -1510,3 +1656,31 @@ def test_card_routes_show_the_thumbnail_only_with_sevadar_read(
 
     assert photos(reader) == ([THUMBNAIL], [THUMBNAIL], [THUMBNAIL])
     assert photos(importer) == ([None], [None], [None])
+
+
+@pytest.mark.authorisation_unit
+def test_card_route_shows_an_interstate_thumbnail_with_sevadar_read_at_the_home_centre(
+    authz_client, session: Session
+) -> None:
+    centre, _ = _world(session)
+    sydney = _other_centre(session)
+    away = _with_photo(session, _sevadar(session, sydney.id, "Asha", "Singh"))
+    importer = _route_user(
+        session,
+        "interstate-reader",
+        {"attendance_import.read", "attendance_import.match"},
+        centre.id,
+    )
+    home_role = RoleModel(name="custom-home-reader", label="home", owner_centre_id=sydney.id)
+    session.add(home_role)
+    session.commit()
+    session.add(RolePermission(role_id=home_role.id, permission_id=permission_id("sevadar.read")))
+    session.add(UserCentreRole(user_id=importer.id, role_id=home_role.id, centre_id=sydney.id))
+    session.commit()
+    authz_client.set_user(importer)
+
+    found = authz_client.get(f"{API}/attendance-intake/sevadar-search", params={"q": "asha"}).json()
+
+    assert [(c["target_id"], c["photo_url"], c["home_centre_name"]) for c in found] == [
+        (away.id, THUMBNAIL, "Sydney")
+    ]

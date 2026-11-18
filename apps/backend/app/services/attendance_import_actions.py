@@ -29,7 +29,6 @@ from app.models.attendance_reconciliation import (
     ReconciliationDecisionType,
     SkippedRow,
 )
-from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
 from app.services.attendance_import_matcher import QUEUE_STATES, RankedCandidate
 from app.services.attendance_import_rows import (
@@ -80,13 +79,8 @@ class RowRef:
 # --- match ------------------------------------------------------------------------------------
 
 
-def _target_in_centre(db: Session, centre_id: str, target_id: str) -> bool:
-    found = db.exec(
-        select(Sevadar.id)
-        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
-        .where(Sevadar.id == target_id, Sangat.centre_id == centre_id)
-    ).first()
-    return found is not None
+def _target_exists(db: Session, target_id: str) -> bool:
+    return db.exec(select(Sevadar.id).where(Sevadar.id == target_id)).first() is not None
 
 
 def _attach(
@@ -179,12 +173,12 @@ def match_groups(
 ) -> ActionResult:
     """One action over rows matched to different sevadars; target_id is for single-target kinds.
 
-    A target outside the centre is refused before any action is written.
+    A target that is not a sevadar in this database is refused before any action is written.
     """
     refused: list[SkippedRow] = []
     valid: list[tuple[str, Sequence[RowRef]]] = []
     for group_target, rows in groups:
-        if _target_in_centre(db, centre_id, group_target):
+        if _target_exists(db, group_target):
             valid.append((group_target, rows))
         else:
             refused.extend(
@@ -212,7 +206,7 @@ def match_records(
     kind: str,
     reason: str | None = None,
 ) -> ActionResult:
-    """Match rows to one sevadar of the centre, whatever the sevadar's status."""
+    """Match rows to one sevadar held in this database, whatever their home centre or status."""
     return match_groups(
         db,
         centre_id=centre_id,

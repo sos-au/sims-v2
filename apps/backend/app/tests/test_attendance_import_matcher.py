@@ -37,7 +37,7 @@ from app.services.attendance_import_matcher import (
     is_bulk_acceptable,
     is_clear,
     is_contractor_status,
-    load_centre_sevadars,
+    load_sevadar_profiles,
     rank_candidates,
     run_matching,
     value_sets,
@@ -525,7 +525,7 @@ def test_matcher_searches_every_status_beyond_500_sevadars(migrated_session: Ses
         status=SevadarStatus.CLOSED,
     )
 
-    profiles = load_centre_sevadars(migrated_session, centre.id)
+    profiles = load_sevadar_profiles(migrated_session)
     [record] = _upload(
         migrated_session, centre.id, actor_id, [_row("1", "Kiran", "D", FAMILY_MOBILE)]
     )

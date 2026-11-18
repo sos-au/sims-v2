@@ -451,22 +451,8 @@ def test_csv_import_batch_retains_source_payload_and_hash(migrated_session: Sess
     assert '"format":"csv"' in batch.manifest_json
 
 
-def test_match_refuses_target_from_other_centre(migrated_session: Session) -> None:
+def test_match_refuses_a_target_that_is_not_a_sevadar(migrated_session: Session) -> None:
     centre, actor_id, _ = _world(migrated_session)
-    other = Centre(name="Target Centre", code=f"IMP-{new_uuid()[-8:].upper()}", state="QLD")
-    migrated_session.add(other)
-    migrated_session.flush()
-    other_sangat = Sangat(
-        centre_id=other.id,
-        first_name="Other",
-        last_name="Kaur",
-        gender=GenderEnum.FEMALE,
-    )
-    migrated_session.add(other_sangat)
-    migrated_session.flush()
-    other_sevadar = Sevadar(sangat_id=other_sangat.id, status=SevadarStatus.ACTIVE)
-    migrated_session.add(other_sevadar)
-    migrated_session.commit()
     batch = attendance_reconciliation.create_import_batch(
         migrated_session,
         body=_batch_body(centre.id, source_revision="2026-08-21"),
@@ -478,7 +464,7 @@ def test_match_refuses_target_from_other_centre(migrated_session: Session) -> No
         migrated_session,
         centre.id,
         RowRef(record.id, record.row_version),
-        other_sevadar.id,
+        new_uuid(),
         actor_id,
     )
 

@@ -56,15 +56,6 @@ def _refs(rows: Sequence[RowRefRead]) -> list[actions.RowRef]:
     return [actions.RowRef(record_id=row.record_id, row_version=row.row_version) for row in rows]
 
 
-def _photo_centres(access: EffectiveAccess, centre_id: str) -> frozenset[str]:
-    """Centres whose sevadar photos the file route would serve to this user."""
-    return (
-        frozenset({centre_id})
-        if "sevadar.read" in access.permissions_for(centre_id)
-        else frozenset()
-    )
-
-
 def _assert_operator(
     access: EffectiveAccess, centre_id: str, codes: frozenset[str], refused: str
 ) -> None:
@@ -108,7 +99,7 @@ def get_people(
         limit=limit,
         offset=offset,
         person_key=person_key,
-        photo_centres=_photo_centres(access, centre_id),
+        access=access,
     )
 
 
@@ -159,9 +150,7 @@ def find_sevadars(
     centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     _assert_operator(access, centre_id, SEARCH_CODES, SEARCH_REFUSED)
-    return people.search_sevadars(
-        db, centre_id=centre_id, q=q, photo_centres=_photo_centres(access, centre_id)
-    )
+    return people.search_sevadars(db, centre_id=centre_id, q=q, access=access)
 
 
 @router.post(

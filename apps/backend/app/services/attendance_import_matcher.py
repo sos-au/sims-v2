@@ -107,7 +107,7 @@ class RankedCandidate:
     value_set: str
 
 
-def load_centre_sevadars(db: Session, centre_id: str) -> list[SevadarProfile]:
+def load_sevadar_profiles(db: Session) -> list[SevadarProfile]:
     rows = db.execute(
         sa_select(
             col(Sevadar.id),
@@ -118,7 +118,6 @@ def load_centre_sevadars(db: Session, centre_id: str) -> list[SevadarProfile]:
             col(Sevadar.status),
         )
         .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
-        .where(Sangat.centre_id == centre_id)
         .order_by(col(Sangat.last_name), col(Sangat.first_name), col(Sevadar.id))
     ).all()
     return [
@@ -571,7 +570,7 @@ def run_matching(
     ids = _queue_record_ids(db, centre_id=centre_id, record_ids=record_ids)
     if not ids:
         return MatchingRunResult(rescored=0, people_newly_suggested=0)
-    run = _Run(people=load_centre_sevadars(db, centre_id), actor_id=actor_id)
+    run = _Run(people=load_sevadar_profiles(db), actor_id=actor_id)
     for start in range(0, len(ids), ID_CHUNK):
         chunk = ids[start : start + ID_CHUNK]
         records = db.exec(

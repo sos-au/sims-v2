@@ -60,7 +60,9 @@ def preview_accept_clear(db: Session, *, centre_id: str) -> list[AcceptClearItem
     details = person_details(
         db, centre_id, [stat.person_key for stat in chosen], untagged_only=True
     )
-    reads = sevadar_reads(db, {stat.candidates[0].target_id for stat in chosen})
+    reads = sevadar_reads(
+        db, {stat.candidates[0].target_id for stat in chosen}, centre_id=centre_id
+    )
     items = []
     for stat in chosen:
         top = stat.candidates[0]
@@ -74,6 +76,7 @@ def preview_accept_clear(db: Session, *, centre_id: str) -> list[AcceptClearItem
                 target_id=top.target_id,
                 human_ref=read.human_ref,
                 display_name=read.display_name,
+                home_centre_name=read.home_centre_name,
                 first_name=typed.get("first_name"),
                 last_name=typed.get("last_name"),
                 mobile=typed.get("mobile"),

@@ -55,7 +55,7 @@ from app.services.attendance_import_matcher import (
     SevadarProfile,
     is_bulk_acceptable,
     is_clear,
-    load_centre_sevadars,
+    load_sevadar_profiles,
 )
 from app.services.attendance_import_normalise import (
     normalise_phone,
@@ -63,8 +63,10 @@ from app.services.attendance_import_normalise import (
     normalised_name,
 )
 from app.services.attendance_import_rows import load_records
+from app.services.auth import EffectiveAccess
 from app.services.files import photo_url
 from app.services.identifiers import current_human_references
+from app.services.sevadar_centre import photo_viewable_sevadar_ids
 
 PERSON_CAP = 20_000
 View = Literal["review", "contractor"]
@@ -211,7 +213,7 @@ def _best_candidates(
 def _attach_candidates(
     db: Session, centre_id: str, stats: dict[str, PersonStat], keys: Sequence[str] | None
 ) -> None:
-    profiles = load_centre_sevadars(db, centre_id)
+    profiles = load_sevadar_profiles(db)
     names = {p.id: (p.display_name, index) for index, p in enumerate(profiles)}
     order = _candidate_order(names)
     best = _best_candidates(db, centre_id, keys, None if keys is not None else set(stats))
@@ -326,16 +328,9 @@ def person_details(
     return details
 
 
-def sevadar_reads(
-    db: Session,
-    ids: set[str],
-    signals: dict[str, list[str]] | None = None,
-    photo_centres: frozenset[str] = frozenset(),
-) -> dict[str, CandidateRead]:
-    found: dict[str, CandidateRead] = {}
-    wanted = list(ids)
-    for chunk in _chunks(wanted):
-        rows = db.execute(
+def _read_rows(db: Session, chunk: Sequence[str]) -> list[Any]:
+    return list(
+        db.execute(
             sa_select(
                 col(Sevadar.id),
                 col(Sangat.first_name),
@@ -345,12 +340,31 @@ def sevadar_reads(
                 col(Sevadar.status),
                 col(Sevadar.photo_file_id),
                 col(Sangat.centre_id),
+                col(Centre.name),
             )
             .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .join(Centre, col(Centre.id) == col(Sangat.centre_id), isouter=True)
             .where(col(Sevadar.id).in_(chunk))
-        ).all()
+        )
+    )
+
+
+def sevadar_reads(
+    db: Session,
+    ids: set[str],
+    signals: dict[str, list[str]] | None = None,
+    *,
+    centre_id: str,
+    access: EffectiveAccess | None = None,
+) -> dict[str, CandidateRead]:
+    """Reads for sevadars of any home centre; a photo link only where the file route serves it."""
+    found: dict[str, CandidateRead] = {}
+    for chunk in _chunks(list(ids)):
+        rows = _read_rows(db, chunk)
         refs = current_human_references(db, entity_type="sevadar", entity_uuids=list(chunk))
-        for sevadar_id, first, last, mobile, email, status, photo_file_id, centre_id in rows:
+        homes = {row[0]: row[7] for row in rows if row[6]}
+        viewable = photo_viewable_sevadar_ids(db, access, homes) if access else frozenset()
+        for sevadar_id, first, last, mobile, email, status, photo_id, home_id, home_name in rows:
             found[sevadar_id] = CandidateRead(
                 target_id=sevadar_id,
                 human_ref=refs.get(sevadar_id),
@@ -359,9 +373,8 @@ def sevadar_reads(
                 mobile=mobile,
                 email=email,
                 signals=[],
-                photo_url=photo_url(photo_file_id, "thumbnail")
-                if centre_id in photo_centres
-                else None,
+                photo_url=photo_url(photo_id, "thumbnail") if sevadar_id in viewable else None,
+                home_centre_name=home_name if home_id != centre_id else None,
             )
     return found
 
@@ -388,6 +401,7 @@ def _earlier_reads(
             email=reads[target].email,
             status=reads[target].status,
             photo_url=reads[target].photo_url,
+            home_centre_name=reads[target].home_centre_name,
             count=count,
         )
         for target, count in matched
@@ -424,7 +438,7 @@ def _group_read(
 
 
 def person_page(
-    db: Session, centre_id: str, page: Sequence[PersonStat], photo_centres: frozenset[str]
+    db: Session, centre_id: str, page: Sequence[PersonStat], access: EffectiveAccess | None
 ) -> list[PersonGroupRead]:
     keys = [stat.person_key for stat in page]
     details = person_details(db, centre_id, keys)
@@ -433,7 +447,7 @@ def person_page(
     }
     target_ids = {c.target_id for stat in page for c in stat.candidates}
     target_ids |= {target for pairs in earlier.values() for target, _ in pairs}
-    reads = sevadar_reads(db, target_ids, photo_centres=photo_centres)
+    reads = sevadar_reads(db, target_ids, centre_id=centre_id, access=access)
     return [
         _group_read(stat, details[stat.person_key], reads, earlier.get(stat.person_key, []))
         for stat in page
@@ -448,17 +462,17 @@ def list_people(
     limit: int = 20,
     offset: int = 0,
     person_key: str | None = None,
-    photo_centres: frozenset[str] = frozenset(),
+    access: EffectiveAccess | None = None,
 ) -> PeoplePage:
     if person_key is not None:
         # One person opened from the list view, whichever view they belong to.
         found = list(load_stats(db, centre_id=centre_id, keys=[person_key]).people.values())
-        return PeoplePage(items=person_page(db, centre_id, found, photo_centres), total=len(found))
+        return PeoplePage(items=person_page(db, centre_id, found, access), total=len(found))
     loaded = load_stats(db, centre_id=centre_id)
     ordered = ordered_people(loaded.people, review=view == "review")
     page = ordered[offset : offset + limit]
     return PeoplePage(
-        items=person_page(db, centre_id, page, photo_centres),
+        items=person_page(db, centre_id, page, access),
         total=len(ordered),
         truncated=loaded.truncated,
     )
@@ -810,7 +824,7 @@ def people_table(
     page = ordered[offset : offset + limit]
     tops = _top_targets(db, centre_id, [key for key, _ in page])
     targets = {target for _, tally in page for target, _ in _top_matches(tally.matched)}
-    names = sevadar_reads(db, targets | set(tops.values()))
+    names = sevadar_reads(db, targets | set(tops.values()), centre_id=centre_id)
     return PeopleTablePage(
         items=[_summary_read(key, tally, names, tops.get(key)) for key, tally in page],
         total=len(ordered),
@@ -836,21 +850,21 @@ def search_sevadars(
     centre_id: str,
     q: str,
     limit: int = 20,
-    photo_centres: frozenset[str] = frozenset(),
+    access: EffectiveAccess | None = None,
 ) -> list[CandidateRead]:
-    """Sevadars of the centre of any status, found by name words or by mobile."""
+    """Every sevadar held in this database, of any status, found by name words or by mobile."""
     tokens = normalise_text(q).split()
     digits = normalise_phone(q) or "".join(char for char in q if char.isdigit())
     if not tokens and not digits:
         return []
     matches = [
         profile
-        for profile in load_centre_sevadars(db, centre_id)
+        for profile in load_sevadar_profiles(db)
         if _profile_matches(profile, tokens, digits)
     ]
     matches.sort(key=lambda p: (p.display_name.casefold(), p.display_name, p.id))
     found = matches[:limit]
-    reads = sevadar_reads(db, {profile.id for profile in found}, photo_centres=photo_centres)
+    reads = sevadar_reads(db, {profile.id for profile in found}, centre_id=centre_id, access=access)
     return [reads[profile.id] for profile in found if profile.id in reads]
 
 
