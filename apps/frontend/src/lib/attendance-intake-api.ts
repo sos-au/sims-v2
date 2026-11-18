@@ -57,6 +57,9 @@ export const PEOPLE_TABLE_PAGE_SIZE = 25;
 export const SEVADAR_SEARCH_MIN_CHARS = 2;
 const BASE = "/api/v1/attendance-intake";
 
+// A 10,000-row upload or matching run outlasts the shared client's 15 s limit.
+const IMPORT_LONG_REQUEST_TIMEOUT_MS = 120_000;
+
 type IntakeCursor = { created_at: string; id: string };
 
 function refreshImport(qc: QueryClient) {
@@ -213,6 +216,7 @@ export function useCreateAttendanceImport() {
       form.append("file", body.file);
       const { data } = await api.post(`${BASE}/batches`, form, {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: IMPORT_LONG_REQUEST_TIMEOUT_MS,
       });
       return data;
     },
@@ -220,11 +224,18 @@ export function useCreateAttendanceImport() {
   });
 }
 
-function useImportCommand<TBody, TResult = ActionResult>(path: string) {
+function useImportCommand<TBody, TResult = ActionResult>(
+  path: string,
+  timeout?: number,
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: TBody) => {
-      const { data } = await api.post<TResult>(`${BASE}${path}`, body);
+      const { data } = await api.post<TResult>(
+        `${BASE}${path}`,
+        body,
+        timeout === undefined ? undefined : { timeout },
+      );
       return data;
     },
     onSuccess: () => refreshImport(qc),
@@ -237,7 +248,7 @@ export function useRunMatching() {
   return useImportCommand<
     Body<"AttendanceMatchingRunCommand">,
     Schema<"MatchingRunResult">
-  >("/matching/run");
+  >("/matching/run", IMPORT_LONG_REQUEST_TIMEOUT_MS);
 }
 
 export function useMatchPerson() {
@@ -263,19 +274,29 @@ export function useTagRecords() {
 export function useApplyAcceptClear() {
   return useImportCommand<Body<"AcceptClearApplyCommand">>(
     "/bulk/accept-clear/apply",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
   );
 }
 
 export function useBulkAssign() {
-  return useImportCommand<Body<"BulkAssignCommand">>("/bulk/assign");
+  return useImportCommand<Body<"BulkAssignCommand">>(
+    "/bulk/assign",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
 }
 
 export function useBulkDelete() {
-  return useImportCommand<Body<"BulkDeleteCommand">>("/bulk/delete");
+  return useImportCommand<Body<"BulkDeleteCommand">>(
+    "/bulk/delete",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
 }
 
 export function useBulkTag() {
-  return useImportCommand<Body<"BulkTagCommand">>("/bulk/tag");
+  return useImportCommand<Body<"BulkTagCommand">>(
+    "/bulk/tag",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
 }
 
 // A preview reads only; it must not refresh or discard the operator's lists.
