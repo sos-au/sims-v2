@@ -33,7 +33,7 @@ import {
 import { PersonCheckIns } from "./person-check-ins";
 import { ProfileLink } from "./profile-link";
 import { SevadarName } from "./sevadar-name";
-import { NoPhotoNote, SevadarPhoto } from "./sevadar-photo";
+import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
@@ -153,9 +153,10 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
   const reasons = reasonsText(choice.signals);
   if (choice.matchedBefore) reasons.unshift(MATCHED_BEFORE);
   const contact = [choice.mobile, choice.email].filter(Boolean).join(" · ");
+  const photo = usePhoto(choice.photo_url);
   return (
     <span className="import-choice__who">
-      <SevadarPhoto photoUrl={choice.photo_url} size="choice" />
+      <SevadarPhoto photo={photo} size="choice" />
       <span id={id} className="import-choice__body">
         <span className="import-choice__name">
           <SevadarName
@@ -168,7 +169,7 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
         {reasons.length > 0 && (
           <span className="import-choice__reasons">{reasons.join(" · ")}</span>
         )}
-        <NoPhotoNote photoUrl={choice.photo_url} />
+        <NoPhotoNote photo={photo} />
       </span>
     </span>
   );
@@ -219,6 +220,19 @@ function Choice({
   );
 }
 
+function EarlierWho({ match }: { match: EarlierMatch }) {
+  const photo = usePhoto(match.photo_url);
+  return (
+    <span className="import-earlier__who">
+      <SevadarPhoto photo={photo} size="listed" />
+      <span>
+        {earlierMatchText(match)}
+        <NoPhotoNote photo={photo} />
+      </span>
+    </span>
+  );
+}
+
 /** Owner, 17 Nov: who earlier check-ins of this person were matched to, where the choice is made. */
 function EarlierMatches({
   matches,
@@ -235,13 +249,7 @@ function EarlierMatches({
       <ul aria-labelledby={textId}>
         {matches.map((match) => (
           <li key={match.target_id}>
-            <span className="import-earlier__who">
-              <SevadarPhoto photoUrl={match.photo_url} size="listed" />
-              <span>
-                {earlierMatchText(match)}
-                <NoPhotoNote photoUrl={match.photo_url} />
-              </span>
-            </span>
+            <EarlierWho match={match} />
             {profiles && (
               <ProfileLink id={match.target_id} name={match.display_name} />
             )}

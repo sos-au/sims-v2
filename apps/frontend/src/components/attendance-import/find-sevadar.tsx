@@ -9,7 +9,7 @@ import {
 import { NO_CONTACT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
 import { SevadarName } from "./sevadar-name";
-import { NoPhotoNote, SevadarPhoto } from "./sevadar-photo";
+import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 type Props = {
@@ -18,6 +18,35 @@ type Props = {
   onChoose: (sevadar: SevadarCandidate) => void;
   onClose: () => void;
 };
+
+function ResultButton({
+  sevadar,
+  onChoose,
+}: {
+  sevadar: SevadarCandidate;
+  onChoose: (sevadar: SevadarCandidate) => void;
+}) {
+  const photo = usePhoto(sevadar.photo_url);
+  return (
+    <button type="button" onClick={() => onChoose(sevadar)}>
+      <SevadarPhoto photo={photo} size="listed" />
+      <span className="import-find__text">
+        <span className="import-choice__name">
+          <SevadarName
+            name={sevadar.display_name}
+            reference={sevadar.human_ref}
+          />
+          <SevadarStatus status={sevadar.status} />
+        </span>
+        <span className="import-choice__contact">
+          {[sevadar.mobile, sevadar.email].filter(Boolean).join(" · ") ||
+            NO_CONTACT}
+        </span>
+        <NoPhotoNote photo={photo} />
+      </span>
+    </button>
+  );
+}
 
 function SearchMessage({
   term,
@@ -89,24 +118,7 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
         <ul className="import-find__results">
           {results.map((sevadar) => (
             <li key={sevadar.target_id}>
-              <button type="button" onClick={() => onChoose(sevadar)}>
-                <SevadarPhoto photoUrl={sevadar.photo_url} size="listed" />
-                <span className="import-find__text">
-                  <span className="import-choice__name">
-                    <SevadarName
-                      name={sevadar.display_name}
-                      reference={sevadar.human_ref}
-                    />
-                    <SevadarStatus status={sevadar.status} />
-                  </span>
-                  <span className="import-choice__contact">
-                    {[sevadar.mobile, sevadar.email]
-                      .filter(Boolean)
-                      .join(" · ") || NO_CONTACT}
-                  </span>
-                  <NoPhotoNote photoUrl={sevadar.photo_url} />
-                </span>
-              </button>
+              <ResultButton sevadar={sevadar} onChoose={onChoose} />
               {profiles && (
                 <ProfileLink
                   id={sevadar.target_id}

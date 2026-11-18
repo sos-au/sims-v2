@@ -4,26 +4,18 @@ import { fileUrl } from "@/lib/api";
 
 const SIZES = { choice: 72, listed: 56 } as const;
 
-// The photo and the hidden note sit apart in the markup, so both read the same
-// record of photos that failed to load.
-const failedSources = new Set<string>();
-const listeners = new Set<() => void>();
+export type PhotoState = {
+  src: string | null;
+  hasPhoto: boolean;
+  onError: () => void;
+};
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function useHasPhoto(photoUrl: string | null) {
-  const src = fileUrl(photoUrl);
-  const failed = React.useSyncExternalStore(
-    subscribe,
-    () => !!src && failedSources.has(src),
-    () => false,
-  );
-  return { src, hasPhoto: !!src && !failed };
+/** One call per sevadar, so the frame and NoPhotoNote agree; a new URL starts afresh. */
+export function usePhoto(photoUrl: string | null): PhotoState {
+  const src = fileUrl(photoUrl) ?? null;
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
+  const onError = React.useCallback(() => setFailedSrc(src), [src]);
+  return { src, hasPhoto: !!src && failedSrc !== src, onError };
 }
 
 /**
@@ -33,14 +25,13 @@ function useHasPhoto(photoUrl: string | null) {
  * after the text instead.
  */
 export function SevadarPhoto({
-  photoUrl,
+  photo,
   size,
 }: {
-  photoUrl: string | null;
+  photo: PhotoState;
   size: keyof typeof SIZES;
 }) {
-  const { src, hasPhoto } = useHasPhoto(photoUrl);
-  if (!src || !hasPhoto) {
+  if (!photo.src || !photo.hasPhoto) {
     return (
       <span
         className={`import-photo import-photo--${size} import-photo--empty`}
@@ -53,23 +44,19 @@ export function SevadarPhoto({
   return (
     <span className={`import-photo import-photo--${size}`} aria-hidden="true">
       <Image
-        src={src}
+        src={photo.src}
         alt=""
         width={SIZES[size]}
         height={SIZES[size]}
         unoptimized
-        onError={() => {
-          failedSources.add(src);
-          listeners.forEach((listener) => listener());
-        }}
+        onError={photo.onError}
       />
     </span>
   );
 }
 
 /** Goes after the sevadar's text, so the name is read before the note. */
-export function NoPhotoNote({ photoUrl }: { photoUrl: string | null }) {
-  const { hasPhoto } = useHasPhoto(photoUrl);
-  if (hasPhoto) return null;
+export function NoPhotoNote({ photo }: { photo: PhotoState }) {
+  if (photo.hasPhoto) return null;
   return <span className="sr-only"> (no photo)</span>;
 }
