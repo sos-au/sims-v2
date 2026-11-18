@@ -400,3 +400,8 @@ their rules above, including their own expiry and purge.
 14. The import has its own five permissions: `attendance_import.read`, `.upload`,
     `.match`, `.delete` and `.bulk`. Only the national administrator role holds them,
     and `.read` is not inherited by view-only roles.
+15. Every sevadar held in this database is a match candidate and a search result,
+    whatever their home centre or status. There is no placement condition and no
+    second review at another centre. For import rows this replaces the dual-scope
+    review above. The attendance is always recorded at this database's centre. A
+    sevadar of another centre shows "Centre: {name}", like every sevadar.
