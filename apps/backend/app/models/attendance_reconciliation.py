@@ -548,6 +548,7 @@ class PeoplePage(SQLModel):
 
 class MatchedToRead(SQLModel):
     target_id: str
+    human_ref: str | None = None
     display_name: str
     count: int
 
@@ -605,6 +606,7 @@ class ImportSummary(SQLModel):
 class AcceptClearItem(SQLModel):
     person_key: str = Field(min_length=1, max_length=64)
     target_id: str = Field(min_length=1, max_length=36)
+    human_ref: str | None = Field(default=None, max_length=100)
     display_name: str = Field(max_length=500)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=255)

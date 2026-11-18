@@ -2,7 +2,23 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AcceptClearItem } from "@/lib/attendance-intake-api";
-import { AcceptClearReview } from "./accept-clear-review";
+import { useAcceptClearReview } from "./accept-clear-review";
+
+type ReviewProps = Parameters<typeof useAcceptClearReview>[0];
+
+// The page puts the button in its row of buttons and the panel below the row.
+function AcceptClearReview(props: ReviewProps) {
+  const review = useAcceptClearReview(props);
+  return (
+    <>
+      <div data-testid="row">
+        {review.button}
+        <button type="button">Next</button>
+      </div>
+      {review.panel}
+    </>
+  );
+}
 
 let perms = new Set(["attendance_import.read", "attendance_import.bulk"]);
 const previewMutate = vi.fn();
@@ -38,6 +54,7 @@ function item(
   return {
     person_key: key,
     target_id: `s-${key}`,
+    human_ref: `SVD-MEL-00000${key.charCodeAt(0) - 96}`,
     display_name: sevadar,
     first_name: first,
     last_name: "Kumar",
@@ -109,6 +126,7 @@ describe("AcceptClearReview", () => {
     expect(boxes).toHaveLength(3);
     for (const box of boxes) expect(box).toBeChecked();
     expect(screen.getByText("Raj Kumar · 0412 345 679")).toBeInTheDocument();
+    expect(screen.getByText("SVD-MEL-000001 ·")).toBeInTheDocument();
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
     expect(
       screen.getAllByText("Same mobile · Same first name")[0],
@@ -133,7 +151,7 @@ describe("AcceptClearReview", () => {
       /^What they typed Raj Kumar · 0412 345 679$/,
     );
     expect(cell("suggestion")).toHaveTextContent(
-      /^Suggestion Rajesh Kumar\s?Same mobile · Same first name$/,
+      /^Suggestion SVD-MEL-000001 · Rajesh Kumar\s?Same mobile · Same first name$/,
     );
     expect(cell("count")).toHaveTextContent(/^Check-ins 40 check-ins$/);
     for (const [name, label] of [
@@ -183,5 +201,33 @@ describe("AcceptClearReview", () => {
     expect(
       screen.getByRole("button", { name: "Match 1 person (1 check-in)" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("AcceptClearReview placement and reference", () => {
+  it("opens the panel after the whole row of buttons", async () => {
+    previewReturns([ITEMS[0]]);
+    render(<AcceptClearReview bulkPeople={1} onActed={vi.fn()} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept clear matches (1 person)" }),
+    );
+    const row = screen.getByTestId("row");
+    const panel = screen.getByRole("heading", {
+      name: "Accept clear matches",
+    }).parentElement!;
+    expect(row.contains(panel)).toBe(false);
+    expect(
+      row.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("leaves the reference out when the sevadar has none", async () => {
+    previewReturns([{ ...ITEMS[0], human_ref: null }]);
+    render(<AcceptClearReview bulkPeople={1} onActed={vi.fn()} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept clear matches (1 person)" }),
+    );
+    expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
+    expect(screen.queryByText(/SVD-/)).toBeNull();
   });
 });

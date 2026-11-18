@@ -2985,6 +2985,10 @@ label.import-choice[data-chosen="true"]:hover {
 .import-secondary > .feedback-inline {
   flex-basis: 100%;
 }
+/* The review opens under the whole row of buttons. */
+.import-secondary + :is(.import-review, .feedback-inline) {
+  margin-top: 12px;
+}
 .import-person__other > :is(.import-person__problem) {
   flex-basis: 100%;
 }
@@ -3450,10 +3454,6 @@ label.import-choice[data-chosen="true"]:hover {
   .import-checkins--stack tr:last-child {
     border-bottom: 0;
   }
-  .import-checkins--stack td {
-    grid-row: 1;
-    padding: 0;
-    border-bottom: 0;
   .import-checkins--stack tr.import-checkins__main {
     padding-bottom: 4px;
     border-bottom: 0;
@@ -3465,6 +3465,10 @@ label.import-choice[data-chosen="true"]:hover {
     grid-column: 2 / -1;
     padding: 0;
   }
+  .import-checkins--stack td {
+    grid-row: 1;
+    padding: 0;
+    border-bottom: 0;
   }
   .import-checkins--stack .import-checkins__select {
     grid-column: 1;

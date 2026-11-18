@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
-import { AcceptClearReview } from "@/components/attendance-import/accept-clear-review";
+import { useAcceptClearReview } from "@/components/attendance-import/accept-clear-review";
 import {
   type CountFilter,
   CountsStrip,
@@ -429,19 +429,23 @@ function SecondaryControls({
   onChecked: (people: number) => void;
 }) {
   const listed = view.mode === "table";
+  const clear = useAcceptClearReview({ bulkPeople, onActed });
   return (
-    <div className="import-secondary">
-      <button
-        type="button"
-        className="btn btn-ghost"
-        onClick={() => view.go(listed ? "guided" : "table")}
-      >
-        {listed ? "Guided view" : "List view"}
-      </button>
-      <AcceptClearReview bulkPeople={bulkPeople} onActed={onActed} />
-      <CheckForMatches onChecked={onChecked} />
-      <RecentActions onUndone={onActed} />
-    </div>
+    <>
+      <div className="import-secondary">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => view.go(listed ? "guided" : "table")}
+        >
+          {listed ? "Guided view" : "List view"}
+        </button>
+        {clear.button}
+        <CheckForMatches onChecked={onChecked} />
+        <RecentActions onUndone={onActed} />
+      </div>
+      {clear.panel}
+    </>
   );
 }
 

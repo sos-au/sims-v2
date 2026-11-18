@@ -227,8 +227,18 @@ describe("people table copy", () => {
     review_count: 5,
     contractor_count: 3,
     matched: [
-      { target_id: "s-1", display_name: "Rajesh Kumar", count: 40 },
-      { target_id: "s-2", display_name: "Raj Kumari", count: 1 },
+      {
+        target_id: "s-1",
+        human_ref: "SVD-MEL-000123",
+        display_name: "Rajesh Kumar",
+        count: 40,
+      },
+      {
+        target_id: "s-2",
+        human_ref: null,
+        display_name: "Raj Kumari",
+        count: 1,
+      },
     ],
     already_count: 2,
     deleted_count: 4,
@@ -252,7 +262,7 @@ describe("people table copy", () => {
 
   it("writes line 2 in the owner's order, without zero parts", () => {
     expect(personStatusText(raj)).toBe(
-      "40 matched to Rajesh Kumar · 1 matched to Raj Kumari · 5 to review · 3 likely contractor · 2 already in SIMS · 4 deleted · 1 can't be read",
+      "40 matched to SVD-MEL-000123 · Rajesh Kumar · 1 matched to Raj Kumari · 5 to review · 3 likely contractor · 2 already in SIMS · 4 deleted · 1 can't be read",
     );
     expect(
       personStatusText({

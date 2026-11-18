@@ -19,6 +19,7 @@ import {
   reasonsText,
 } from "./import-copy";
 import { CellLabel } from "./person-check-ins";
+import { SevadarName } from "./sevadar-name";
 
 type Props = {
   /** People the summary counts as clear; 0 until the threshold is set (spec 7.5). */
@@ -65,7 +66,9 @@ function ReviewRow({
       </td>
       <td className="import-review__suggestion">
         <CellLabel text={HEADS.suggestion} />
-        <span className="import-review__name">{item.display_name}</span>
+        <span className="import-review__name">
+          <SevadarName name={item.display_name} reference={item.human_ref} />
+        </span>
         {reasons.length > 0 && (
           <span className="import-choice__reasons">{reasons.join(" · ")}</span>
         )}
@@ -195,14 +198,20 @@ function ReviewList(props: ListProps) {
   );
 }
 
-/** "Accept clear matches" opens a review list, never a direct action (spec 10.8). */
-export function AcceptClearReview({ bulkPeople, onActed }: Props) {
+/**
+ * "Accept clear matches" opens a review list, never a direct action (spec 10.8).
+ * The button and the open panel come back apart: the page puts the panel below
+ * the whole row of buttons.
+ */
+export function useAcceptClearReview({ bulkPeople, onActed }: Props): {
+  button: React.ReactNode;
+  panel: React.ReactNode;
+} {
   const can = useImportCan();
   const preview = useAcceptClearPreview();
   const [items, setItems] = React.useState<AcceptClearItem[] | null>(null);
   const [refused, setRefused] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
-  if (!can("attendance_import.bulk")) return null;
 
   function open() {
     setProblem(null);
@@ -220,19 +229,21 @@ export function AcceptClearReview({ bulkPeople, onActed }: Props) {
     });
   }
 
-  if (refused) return null;
-  if (bulkPeople === 0) return null;
-  return (
+  const hidden = !can("attendance_import.bulk") || refused || bulkPeople === 0;
+  if (hidden) return { button: null, panel: null };
+  const button = (
+    <button
+      type="button"
+      className="btn btn-ghost"
+      aria-expanded={items !== null}
+      disabled={preview.isPending}
+      onClick={open}
+    >
+      {acceptClearButtonText(bulkPeople)}
+    </button>
+  );
+  const panel = (
     <>
-      <button
-        type="button"
-        className="btn btn-ghost"
-        aria-expanded={items !== null}
-        disabled={preview.isPending}
-        onClick={open}
-      >
-        {acceptClearButtonText(bulkPeople)}
-      </button>
       {problem && (
         <InlineFeedback
           variant="error"
@@ -249,4 +260,5 @@ export function AcceptClearReview({ bulkPeople, onActed }: Props) {
       )}
     </>
   );
+  return { button, panel };
 }

@@ -134,7 +134,14 @@ function raj(): PersonSummary {
     last_event_time: "2024-06-18T01:00:00",
     review_count: 5,
     contractor_count: 0,
-    matched: [{ target_id: "s-1", display_name: "Rajesh Kumar", count: 40 }],
+    matched: [
+      {
+        target_id: "s-1",
+        human_ref: "SVD-MEL-000123",
+        display_name: "Rajesh Kumar",
+        count: 40,
+      },
+    ],
     already_count: 2,
     deleted_count: 0,
     invalid_count: 0,
@@ -220,7 +227,7 @@ describe("PeopleTable rows", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "40 matched to Rajesh Kumar · 5 to review · 2 already in SIMS",
+        "40 matched to SVD-MEL-000123 · Rajesh Kumar · 5 to review · 2 already in SIMS",
       ),
     ).toBeInTheDocument();
   });

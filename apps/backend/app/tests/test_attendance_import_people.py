@@ -1022,7 +1022,9 @@ def test_people_table_names_without_sevadar_read(authz_client, session: Session)
 
     assert response.status_code == 200, response.text
     [item] = response.json()["items"]
-    assert item["matched"] == [{"target_id": sevadar.id, "display_name": "Asha Singh", "count": 3}]
+    assert [(m["target_id"], m["display_name"], m["count"]) for m in item["matched"]] == [
+        (sevadar.id, "Asha Singh", 3)
+    ]
 
 
 def test_import_summary_people_profiles_files(session: Session) -> None:
@@ -1386,3 +1388,33 @@ def test_suggestions_and_search_carry_the_human_reference(session: Session) -> N
         second.id: "SVD-ACT-000012",
     }
     assert group.earlier_matches == []
+
+
+def test_people_table_matched_to_carries_the_human_reference(session: Session) -> None:
+    centre, actor = _world(session)
+    sevadar = _with_ref(session, _sevadar(session, centre.id), centre.id, "SVD-ACT-000021")
+    [record, _] = _upload(session, centre.id, actor, [_row("1"), _row("2", at=_day(1))])
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=sevadar.id,
+        rows=[RowRef(record.id, record.row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+
+    [item] = _table(session, centre.id).items
+
+    assert [(m.target_id, m.human_ref) for m in item.matched] == [(sevadar.id, "SVD-ACT-000021")]
+
+
+def test_accept_clear_preview_carries_the_human_reference(
+    session: Session, threshold: None
+) -> None:
+    centre, actor = _world(session)
+    sevadar = _with_ref(session, _sevadar(session, centre.id), centre.id, "SVD-ACT-000022")
+    _upload(session, centre.id, actor, [_row("1", first="Asha", last="Singh")])
+
+    [item] = preview_accept_clear(session, centre_id=centre.id)
+
+    assert (item.target_id, item.human_ref) == (sevadar.id, "SVD-ACT-000022")

@@ -38,6 +38,18 @@
             ],
             "title": "First Name"
           },
+          "human_ref": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Ref"
+          },
           "last_name": {
             "anyOf": [
               {
@@ -9950,6 +9962,17 @@
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "human_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Ref"
           },
           "target_id": {
             "title": "Target Id",

@@ -159,7 +159,8 @@ export function personLineText(person: PersonLine): string {
 
 export function personStatusText(person: PersonCounts): string {
   const parts = person.matched.map(
-    (match) => `${formatCount(match.count)} matched to ${match.display_name}`,
+    (match) =>
+      `${formatCount(match.count)} matched to ${sevadarRefText(match.human_ref, match.display_name)}`,
   );
   const counted: Array<[number, string]> = [
     [person.review_count, "to review"],
@@ -236,11 +237,11 @@ export function taggedText(count: number): string {
   return `Includes ${checkInsText(count)} marked likely contractor.`;
 }
 
-export function correctedText(value: string): string {
 // Read by screen readers after a typed value that differs from most of the person's check-ins.
 export const DIFFERENT_TEXT =
   "(different from most of this person's check-ins)";
 
+export function correctedText(value: string): string {
   return `Corrected in the old error file: ${value}`;
 }
 

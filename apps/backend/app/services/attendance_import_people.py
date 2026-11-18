@@ -765,7 +765,12 @@ def _summary_read(
         review_count=tally.review,
         contractor_count=tally.contractor,
         matched=[
-            MatchedToRead(target_id=target, display_name=names[target].display_name, count=count)
+            MatchedToRead(
+                target_id=target,
+                human_ref=names[target].human_ref,
+                display_name=names[target].display_name,
+                count=count,
+            )
             for target, count in _top_matches(tally.matched)
             if target in names
         ],

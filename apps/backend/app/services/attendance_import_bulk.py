@@ -72,6 +72,7 @@ def preview_accept_clear(db: Session, *, centre_id: str) -> list[AcceptClearItem
             AcceptClearItem(
                 person_key=stat.person_key,
                 target_id=top.target_id,
+                human_ref=read.human_ref,
                 display_name=read.display_name,
                 first_name=typed.get("first_name"),
                 last_name=typed.get("last_name"),

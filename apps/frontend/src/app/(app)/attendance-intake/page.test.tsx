@@ -11,6 +11,7 @@ let opened: unknown = null;
 let records: unknown[] = [];
 let summary: unknown = undefined;
 const matchMutate = vi.fn();
+const previewMutate = vi.fn();
 const peopleViews: string[] = [];
 const contactReads: string[] = [];
 
@@ -63,7 +64,7 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useBulkAssign: idle,
   useBulkDelete: idle,
   useBulkTag: idle,
-  useAcceptClearPreview: idle,
+  useAcceptClearPreview: () => ({ mutate: previewMutate, isPending: false }),
   useApplyAcceptClear: idle,
   useSevadarSearch: () => {
     contactReads.push("search");
@@ -168,6 +169,7 @@ afterEach(() => {
   peopleViews.length = 0;
   contactReads.length = 0;
   matchMutate.mockReset();
+  previewMutate.mockReset();
 });
 
 describe("Attendance Import page", () => {
@@ -392,5 +394,47 @@ describe("focus after the card changes", () => {
         "Nothing to review. All uploaded check-ins are matched, already in SIMS or deleted.",
       ),
     ).toHaveFocus();
+  });
+});
+
+describe("Accept clear matches panel", () => {
+  it("opens below the whole row of secondary buttons", async () => {
+    perms = new Set([
+      "attendance_import.read",
+      "attendance_import.match",
+      "attendance_import.bulk",
+    ]);
+    summary = { ...SUMMARY, bulk_people: 1, bulk_rows: 1 };
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    previewMutate.mockImplementation((_body, options) =>
+      options.onSuccess([
+        {
+          person_key: "pk-1",
+          target_id: "s-1",
+          human_ref: "SVD-MEL-000001",
+          display_name: "Rajesh Kumar",
+          first_name: "Rajes",
+          last_name: "Kumar",
+          mobile: "0412 345 678",
+          signals: [],
+          rows: [{ record_id: "pk-1-r", row_version: 1 }],
+        },
+      ]),
+    );
+    render(<AttendanceImportPage />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept clear matches (1 person)" }),
+    );
+    const panel = screen
+      .getByRole("heading", { name: "Accept clear matches" })
+      .closest("section")!;
+    const row = screen.getByRole("button", {
+      name: "List view",
+    }).parentElement!;
+    const last = row.lastElementChild!;
+    expect(row.contains(panel)).toBe(false);
+    expect(
+      last.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
