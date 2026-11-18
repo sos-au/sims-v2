@@ -1793,6 +1793,21 @@ def test_profile_viewable_follows_sevadar_read_at_the_home_centre(session: Sessi
     ]
 
 
+def test_interstate_twin_with_the_same_name_and_mobile_is_not_clear(
+    session: Session, threshold: None
+) -> None:
+    centre, actor = _world(session)
+    _sevadar(session, centre.id)
+    _sevadar(session, _other_centre(session).id)
+    _upload(session, centre.id, actor, [_row(str(n), at=_day(n)) for n in range(3)])
+
+    [group] = _people(session, centre.id)
+
+    assert len(group.candidates) == 2
+    assert (group.clear, group.bulk_acceptable) == (False, False)
+    assert preview_accept_clear(session, centre_id=centre.id) == []
+
+
 def _make_stale(session: Session) -> None:
     for candidate in session.exec(select(AttendanceMatchCandidate)).all():
         candidate.algorithm_version = "import-match-v3"

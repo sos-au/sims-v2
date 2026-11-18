@@ -1461,3 +1461,49 @@ def test_void_import_attendance_never_counts(authz_client, session: Session) -> 
         session, allowed_centres=None, centre_id=centre.id, search=None
     )
     assert [row for row in report.rows if row.sevadar_id == sevadar.id] == []
+
+
+def _interstate_sevadar(session: Session) -> Sevadar:
+    elsewhere = Centre(
+        name="Sydney",
+        code=f"ACT-{new_uuid()[-8:].upper()}",
+        state="NSW",
+        timezone="Australia/Sydney",
+    )
+    session.add(elsewhere)
+    session.commit()
+    return _sevadar(session, elsewhere.id)
+
+
+@pytest.mark.integration
+def test_interstate_match_links_existing_attendance_without_a_new_row(
+    migrated_session: Session,
+) -> None:
+    centre, actor_id = _world(migrated_session)
+    away = _interstate_sevadar(migrated_session)
+    [record] = _upload(migrated_session, centre.id, actor_id, [_row("1")])
+    existing = _attendance(migrated_session, away, centre.id, CHECK_IN)
+
+    result = _match(migrated_session, centre.id, away, [record], actor_id)
+
+    assert (result.matched, result.already_recorded) == (0, 1)
+    assert [row.id for row in _rows_of(migrated_session, away.id)] == [existing.id]
+    assert _fresh(migrated_session, record).state == IntakeRecordState.ALREADY_RECORDED
+
+
+@pytest.mark.integration
+def test_undo_of_an_interstate_match_voids_the_row_at_this_centre(
+    migrated_session: Session,
+) -> None:
+    centre, actor_id = _world(migrated_session)
+    away = _interstate_sevadar(migrated_session)
+    [record] = _upload(migrated_session, centre.id, actor_id, [_row("1")])
+    _match(migrated_session, centre.id, away, [record], actor_id)
+
+    result = _undo(migrated_session, centre.id, [record], actor_id)
+
+    assert result.undone == 1
+    [attendance] = _rows_of(migrated_session, away.id)
+    assert attendance.centre_id == centre.id
+    assert attendance.deleted_at is not None
+    assert attendance.void_reason == "Import match undone"
