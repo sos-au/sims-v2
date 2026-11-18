@@ -2923,6 +2923,45 @@ label.import-choice[data-chosen="true"]:hover {
 .import-checkins__label {
   display: none;
 }
+/* Line 2 of each check-in: what was typed on it, a value after its label. */
+.import-checkins .import-checkins__main td {
+  padding-bottom: 3px;
+  border-bottom: 0;
+}
+.import-checkins td.import-checkins__typed {
+  padding-top: 0;
+  white-space: normal;
+}
+.import-checkins__typed dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.import-checkins__typed-field {
+  display: flex;
+  gap: 0 6px;
+  min-width: 0;
+}
+.import-checkins__typed dt {
+  flex: none;
+  color: var(--field-ink-soft);
+}
+.import-checkins__typed dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.import-checkins__typed dd [data-empty] {
+  color: var(--field-ink-soft);
+}
+.import-checkins__typed strong {
+  font-weight: 700;
+}
 .import-checkins__warnings {
   margin: 4px 0 0;
   padding-left: 18px;
@@ -3415,6 +3454,17 @@ label.import-choice[data-chosen="true"]:hover {
     grid-row: 1;
     padding: 0;
     border-bottom: 0;
+  .import-checkins--stack tr.import-checkins__main {
+    padding-bottom: 4px;
+    border-bottom: 0;
+  }
+  .import-checkins--stack tr.import-checkins__typed-row {
+    padding-top: 0;
+  }
+  .import-checkins--stack td.import-checkins__typed {
+    grid-column: 2 / -1;
+    padding: 0;
+  }
   }
   .import-checkins--stack .import-checkins__select {
     grid-column: 1;

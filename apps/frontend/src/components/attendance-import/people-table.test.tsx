@@ -294,7 +294,12 @@ describe("PeopleTable rows", () => {
     expect(
       within(list).getByRole("columnheader", { name: "Check-out" }),
     ).toBeInTheDocument();
-    expect(within(list).getAllByText("Not supplied")).toHaveLength(2);
+    const firstLines = list.querySelectorAll(".import-checkins__main");
+    expect(
+      [...firstLines].filter((row) =>
+        row.textContent?.includes("Not supplied"),
+      ),
+    ).toHaveLength(2);
   });
 
   it("says when no one matches the filters", () => {

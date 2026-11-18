@@ -237,6 +237,10 @@ export function taggedText(count: number): string {
 }
 
 export function correctedText(value: string): string {
+// Read by screen readers after a typed value that differs from most of the person's check-ins.
+export const DIFFERENT_TEXT =
+  "(different from most of this person's check-ins)";
+
   return `Corrected in the old error file: ${value}`;
 }
 

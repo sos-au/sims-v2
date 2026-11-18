@@ -7,8 +7,10 @@ import {
 } from "@/lib/attendance-intake-api";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/utils";
 import {
+  DIFFERENT_TEXT,
   NOT_SUPPLIED,
   alreadyInSimsText,
+  correctedText,
   stateLabel,
   warningText,
 } from "./import-copy";
@@ -59,43 +61,183 @@ export function CellLabel({ text }: { text: string }) {
   );
 }
 
+type TypedField = {
+  label: string;
+  value: (record: IntakeRecord) => string | null | undefined;
+  corrected?: (record: IntakeRecord) => string | null | undefined;
+  mobile?: boolean;
+  /** An old system ID is unique to its row, so it never counts as a difference. */
+  compared?: boolean;
+};
+
+const TYPED_FIELDS: readonly TypedField[] = [
+  {
+    label: "First name",
+    value: (r) => r.raw_first_name,
+    corrected: (r) => r.corrected_first_name,
+  },
+  {
+    label: "Last name",
+    value: (r) => r.raw_last_name,
+    corrected: (r) => r.corrected_last_name,
+  },
+  {
+    label: "Mobile",
+    value: (r) => r.raw_mobile,
+    corrected: (r) => r.corrected_mobile,
+    mobile: true,
+  },
+  {
+    label: "Email",
+    value: (r) => r.raw_email,
+    corrected: (r) => r.corrected_email,
+  },
+  { label: "Visitor status", value: (r) => r.raw_visitor_status },
+  { label: "Company name", value: (r) => r.raw_company_name },
+  {
+    label: "Old system ID",
+    value: (r) =>
+      r.validation_warnings.includes("missing_source_id")
+        ? null
+        : r.source_row_reference,
+    compared: false,
+  },
+];
+
+function comparable(field: TypedField, record: IntakeRecord): string {
+  const text = (field.value(record) ?? "").trim();
+  return field.mobile
+    ? text.replace(/\D/g, "")
+    : text.replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The value most check-ins share, or null when none leads alone or there is one check-in. */
+function commonValue(field: TypedField, rows: IntakeRecord[]): string | null {
+  if (rows.length < 2 || field.compared === false) return null;
+  const counts = new Map<string, number>();
+  for (const record of rows) {
+    const value = comparable(field, record);
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return null;
+  return ranked[0][0];
+}
+
+function TypedValue({
+  field,
+  record,
+  common,
+}: {
+  field: TypedField;
+  record: IntakeRecord;
+  common: string | null;
+}) {
+  const shown = (field.value(record) ?? "").trim();
+  const text = shown || NOT_SUPPLIED;
+  const corrected = field.corrected?.(record);
+  const differs = common !== null && comparable(field, record) !== common;
+  return (
+    <div className="import-checkins__typed-field">
+      <dt>{field.label}</dt>{" "}
+      <dd>
+        {differs ? (
+          <>
+            <strong>{text}</strong>
+            <span className="sr-only"> {DIFFERENT_TEXT}</span>
+          </>
+        ) : (
+          <span data-empty={shown ? undefined : true}>{text}</span>
+        )}
+        {corrected && " "}
+        {corrected && (
+          <span className="import-typed__corrected">
+            {correctedText(corrected)}
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function TypedRow({
+  record,
+  rows,
+  span,
+}: {
+  record: IntakeRecord;
+  rows: IntakeRecord[];
+  span: number;
+}) {
+  const commons = React.useMemo(
+    () => TYPED_FIELDS.map((field) => commonValue(field, rows)),
+    [rows],
+  );
+  return (
+    <tr className="import-checkins__typed-row">
+      <td className="import-checkins__typed" colSpan={span}>
+        <dl>
+          {TYPED_FIELDS.map((field, n) => (
+            <TypedValue
+              key={field.label}
+              field={field}
+              record={record}
+              common={commons[n]}
+            />
+          ))}
+        </dl>
+      </td>
+    </tr>
+  );
+}
+
 function CheckInRow({
   record,
+  rows,
   select,
   action,
 }: {
   record: IntakeRecord;
+  rows: IntakeRecord[];
   select?: Cell;
   action?: Cell;
 }) {
+  const span = 4 + (select ? 1 : 0) + (action ? 1 : 0);
   return (
-    <tr>
-      {select && <td className="import-checkins__select">{select(record)}</td>}
-      <td className="import-checkins__when import-checkins__date">
-        <CellLabel text={HEADS.date} />
-        {formatDisplayDate(record.event_time) ?? NOT_SUPPLIED}
-      </td>
-      <td className="import-checkins__when import-checkins__in">
-        <CellLabel text={HEADS.in} />
-        {formatDisplayTime(record.event_time) ?? NOT_SUPPLIED}
-      </td>
-      <td className="import-checkins__when import-checkins__out">
-        <CellLabel text={HEADS.out} />
-        {formatDisplayTime(record.event_end_time) ?? NOT_SUPPLIED}
-      </td>
-      <td className="import-checkins__status">
-        <CellLabel text={HEADS.status} />
-        <span>{statusText(record)}</span>
-        {record.validation_warnings.length > 0 && (
-          <ul className="import-checkins__warnings">
-            {record.validation_warnings.map((code) => (
-              <li key={code}>{warningText(code, record)}</li>
-            ))}
-          </ul>
+    <>
+      <tr className="import-checkins__main">
+        {select && (
+          <td className="import-checkins__select">{select(record)}</td>
         )}
-      </td>
-      {action && <td className="import-checkins__action">{action(record)}</td>}
-    </tr>
+        <td className="import-checkins__when import-checkins__date">
+          <CellLabel text={HEADS.date} />
+          {formatDisplayDate(record.event_time) ?? NOT_SUPPLIED}
+        </td>
+        <td className="import-checkins__when import-checkins__in">
+          <CellLabel text={HEADS.in} />
+          {formatDisplayTime(record.event_time) ?? NOT_SUPPLIED}
+        </td>
+        <td className="import-checkins__when import-checkins__out">
+          <CellLabel text={HEADS.out} />
+          {formatDisplayTime(record.event_end_time) ?? NOT_SUPPLIED}
+        </td>
+        <td className="import-checkins__status">
+          <CellLabel text={HEADS.status} />
+          <span>{statusText(record)}</span>
+          {record.validation_warnings.length > 0 && (
+            <ul className="import-checkins__warnings">
+              {record.validation_warnings.map((code) => (
+                <li key={code}>{warningText(code, record)}</li>
+              ))}
+            </ul>
+          )}
+        </td>
+        {action && (
+          <td className="import-checkins__action">{action(record)}</td>
+        )}
+      </tr>
+      <TypedRow record={record} rows={rows} span={span} />
+    </>
   );
 }
 
@@ -181,6 +323,7 @@ export function PersonCheckIns({
             <CheckInRow
               key={record.id}
               record={record}
+              rows={rows}
               select={select}
               action={action}
             />
