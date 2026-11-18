@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { SevadarPhoto } from "./sevadar-photo";
+import { NoPhotoNote, SevadarPhoto } from "./sevadar-photo";
 
 afterEach(cleanup);
 
@@ -14,8 +14,7 @@ describe("SevadarPhoto", () => {
     expect(photo).toHaveTextContent(/^No photo$/);
     expect(photo).not.toHaveTextContent("RK");
     expect(photo.querySelector("img")).toBeNull();
-    expect(photo).not.toHaveAttribute("aria-hidden");
-    expect(photo.querySelectorAll("[aria-label], [role]")).toHaveLength(0);
+    expect(photo).toHaveAttribute("aria-hidden", "true");
   });
 
   it("shows the same frame when the photo fails to load", () => {
@@ -37,5 +36,12 @@ describe("SevadarPhoto", () => {
     expect(photo).toHaveClass("import-photo--empty");
     expect(photo).toHaveTextContent(/^No photo$/);
     expect(photo).not.toHaveTextContent("RK");
+  });
+
+  it("adds a visually hidden note only when there is no photo", () => {
+    const { container, rerender } = render(<NoPhotoNote photoUrl={null} />);
+    expect(container.querySelector(".sr-only")).toHaveTextContent("(no photo)");
+    rerender(<NoPhotoNote photoUrl="/api/v1/files/f-1?variant=thumbnail" />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

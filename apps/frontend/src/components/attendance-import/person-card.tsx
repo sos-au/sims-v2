@@ -33,7 +33,7 @@ import {
 import { PersonCheckIns } from "./person-check-ins";
 import { ProfileLink } from "./profile-link";
 import { SevadarName } from "./sevadar-name";
-import { SevadarPhoto } from "./sevadar-photo";
+import { NoPhotoNote, SevadarPhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
@@ -168,6 +168,7 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
         {reasons.length > 0 && (
           <span className="import-choice__reasons">{reasons.join(" · ")}</span>
         )}
+        <NoPhotoNote photoUrl={choice.photo_url} />
       </span>
     </span>
   );
@@ -236,7 +237,10 @@ function EarlierMatches({
           <li key={match.target_id}>
             <span className="import-earlier__who">
               <SevadarPhoto photoUrl={match.photo_url} size="listed" />
-              <span>{earlierMatchText(match)}</span>
+              <span>
+                {earlierMatchText(match)}
+                <NoPhotoNote photoUrl={match.photo_url} />
+              </span>
             </span>
             {profiles && (
               <ProfileLink id={match.target_id} name={match.display_name} />

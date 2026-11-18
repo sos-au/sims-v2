@@ -5,11 +5,10 @@ import { fileUrl } from "@/lib/api";
 const SIZES = { choice: 72, listed: 56 } as const;
 
 /**
- * A recognition aid beside a sevadar's name. A photo is hidden from assistive
- * tech, because the name text carries the meaning. The empty frame keeps its
- * "No photo" text readable, so a screen reader hears that there is no photo.
- * It is built from spans because it sits inside labels and buttons, which take
- * phrasing content only; the shared Avatar renders a div.
+ * Built from spans because it sits inside labels and buttons, which take
+ * phrasing content only; the shared Avatar renders a div. The frame is hidden
+ * from assistive tech so the name is read first; NoPhotoNote says "no photo"
+ * after the text instead.
  */
 export function SevadarPhoto({
   photoUrl,
@@ -24,6 +23,7 @@ export function SevadarPhoto({
     return (
       <span
         className={`import-photo import-photo--${size} import-photo--empty`}
+        aria-hidden="true"
       >
         No photo
       </span>
@@ -41,4 +41,10 @@ export function SevadarPhoto({
       />
     </span>
   );
+}
+
+/** Goes after the sevadar's text; a photo that fails to load stays silent. */
+export function NoPhotoNote({ photoUrl }: { photoUrl: string | null }) {
+  if (fileUrl(photoUrl)) return null;
+  return <span className="sr-only"> (no photo)</span>;
 }

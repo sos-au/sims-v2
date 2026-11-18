@@ -628,8 +628,8 @@ describe("PersonCard earlier matches", () => {
               ?.textContent,
         ),
     ).toEqual([
-      "SVD-MEL-000007 · Rajesh Kumar · 0400 111 222",
-      "SVD-MEL-000008 · Rajesh Kumar · 0400 111 222",
+      "SVD-MEL-000007 · Rajesh Kumar · 0400 111 222 (no photo)",
+      "SVD-MEL-000008 · Rajesh Kumar · 0400 111 222 (no photo)",
     ]);
     expect(within(hint).queryByRole("link")).toBeNull();
     const radios = screen.getAllByRole("radio");
@@ -675,7 +675,7 @@ describe("PersonCard earlier matches", () => {
       "Rajesh",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: /SVD-MEL-000007 · Rajesh Kumar/ }),
+      screen.getByRole("button", { name: /^SVD-MEL-000007 · Rajesh Kumar/ }),
     );
     const first = screen.getAllByRole("radio")[0];
     expect(first).toBeChecked();
@@ -802,6 +802,13 @@ describe("PersonCard sevadar photos", () => {
     expect(second!.querySelector(".import-photo")).toHaveTextContent(
       "No photo",
     );
+    // The name comes first; the frame text is hidden and the note comes last.
+    expect(screen.getAllByRole("radio")[1]).toHaveAccessibleName(
+      /^SVD-MEL-000002 · Rajesh Kumar.*\(no photo\)$/,
+    );
+    expect(screen.getAllByRole("radio")[0]).not.toHaveAccessibleName(
+      /no photo/,
+    );
     // The radio is still named by the text alone.
     expect(screen.getAllByRole("radio")[0]).toHaveAccessibleName(
       /^SVD-MEL-000001 · Rajesh Kumar/,
@@ -843,5 +850,7 @@ describe("PersonCard sevadar photos", () => {
     expect(without.querySelector(".import-photo")).toHaveTextContent(
       "No photo",
     );
+    expect(within(without).getByText("(no photo)")).toBeInTheDocument();
+    expect(within(withPhoto).queryByText("(no photo)")).toBeNull();
   });
 });

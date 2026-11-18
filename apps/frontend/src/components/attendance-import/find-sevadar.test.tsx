@@ -153,7 +153,7 @@ describe("FindSevadar", () => {
 });
 
 describe("FindSevadar photos", () => {
-  it("shows the photo of a result, or initials when there is none", async () => {
+  it("shows the photo of a result, or the no-photo frame when there is none", async () => {
     results = [
       {
         ...sevadar("s-1", "Rajesh Kumar", "Active"),
@@ -182,5 +182,9 @@ describe("FindSevadar photos", () => {
     ).toHaveLength(2);
     expect(document.querySelectorAll("button div, span div")).toHaveLength(0);
     expect(withPhoto).toHaveAccessibleName(/^SVD-MEL-000001 · Rajesh Kumar/);
+    expect(withPhoto).not.toHaveAccessibleName(/no photo/);
+    expect(without).toHaveAccessibleName(
+      /^SVD-.* · Rajesh Kumar.*\(no photo\)$/,
+    );
   });
 });

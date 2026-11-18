@@ -486,7 +486,7 @@ describe("PeopleTable actions", () => {
       "Raj",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: /SVD-MEL-000001 · Rajesh Kumar/ }),
+      screen.getByRole("button", { name: /^SVD-MEL-000001 · Rajesh Kumar/ }),
     );
     expect(
       screen.getByText(
@@ -563,7 +563,7 @@ describe("PeopleTable safer bulk actions", () => {
       "Raj",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: /SVD-MEL-000001 · Rajesh Kumar/ }),
+      screen.getByRole("button", { name: /^SVD-MEL-000001 · Rajesh Kumar/ }),
     );
   }
 

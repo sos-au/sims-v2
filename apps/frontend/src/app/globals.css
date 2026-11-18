@@ -2741,7 +2741,7 @@ label.import-choice[data-chosen="true"]:hover {
   border-style: dashed;
   background: var(--field-paper);
   color: var(--field-ink-soft);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   text-align: center;
   padding: 2px;

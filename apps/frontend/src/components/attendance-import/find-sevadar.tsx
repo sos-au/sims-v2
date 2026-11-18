@@ -9,7 +9,7 @@ import {
 import { NO_CONTACT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
 import { SevadarName } from "./sevadar-name";
-import { SevadarPhoto } from "./sevadar-photo";
+import { NoPhotoNote, SevadarPhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 type Props = {
@@ -104,6 +104,7 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
                       .filter(Boolean)
                       .join(" · ") || NO_CONTACT}
                   </span>
+                  <NoPhotoNote photoUrl={sevadar.photo_url} />
                 </span>
               </button>
               {profiles && (
