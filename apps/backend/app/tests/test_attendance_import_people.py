@@ -1418,3 +1418,95 @@ def test_accept_clear_preview_carries_the_human_reference(
     [item] = preview_accept_clear(session, centre_id=centre.id)
 
     assert (item.target_id, item.human_ref) == (sevadar.id, "SVD-ACT-000022")
+
+
+# --- sevadar photos on the guided card ----------------------------------------------------------
+
+PHOTO_ID = "11111111-2222-4333-8444-555555555555"
+THUMBNAIL = f"/api/v1/files/{PHOTO_ID}?variant=thumbnail"
+
+
+def _with_photo(session: Session, sevadar: Sevadar) -> Sevadar:
+    sevadar.photo_file_id = PHOTO_ID
+    session.add(sevadar)
+    session.commit()
+    return sevadar
+
+
+def _earlier_world(session: Session) -> tuple[Centre, str, Sevadar, Sevadar]:
+    centre, actor = _world(session)
+    with_photo = _with_photo(session, _sevadar(session, centre.id, "Asha", "Singh"))
+    plain = _sevadar(session, centre.id, "Asha", "Singh", mobile="0400 000 002")
+    records = _upload(session, centre.id, actor, [_row("1"), _row("2", at=_day(1))])
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=with_photo.id,
+        rows=[RowRef(records[0].id, _fresh(session, records[0]).row_version)],
+        actor_id=actor,
+        kind="MATCH",
+    )
+    session.commit()
+    return centre, actor, with_photo, plain
+
+
+def test_card_reads_carry_the_thumbnail_when_the_centre_is_allowed(session: Session) -> None:
+    centre, _, with_photo, plain = _earlier_world(session)
+
+    [group] = list_people(
+        session, centre_id=centre.id, view="review", photo_centres=frozenset({centre.id})
+    ).items
+    by_id = {c.target_id: c.photo_url for c in group.candidates}
+
+    assert by_id == {with_photo.id: THUMBNAIL, plain.id: None}
+    assert [(e.target_id, e.photo_url) for e in group.earlier_matches] == [
+        (with_photo.id, THUMBNAIL)
+    ]
+    found = search_sevadars(
+        session, centre_id=centre.id, q="asha", photo_centres=frozenset({centre.id})
+    )
+    assert {c.target_id: c.photo_url for c in found} == {with_photo.id: THUMBNAIL, plain.id: None}
+
+
+def test_card_reads_hide_the_thumbnail_without_permission_at_the_sevadar_centre(
+    session: Session,
+) -> None:
+    centre, _, _, _ = _earlier_world(session)
+    other = Centre(name="Other", code="OTHER-PHOTO", state="VIC", timezone="Australia/Melbourne")
+    session.add(other)
+    session.commit()
+
+    for allowed in (frozenset(), frozenset({other.id})):
+        [group] = list_people(
+            session, centre_id=centre.id, view="review", photo_centres=allowed
+        ).items
+        assert {c.photo_url for c in group.candidates} == {None}
+        assert [e.photo_url for e in group.earlier_matches] == [None]
+        found = search_sevadars(session, centre_id=centre.id, q="asha", photo_centres=allowed)
+        assert {c.photo_url for c in found} == {None}
+    [group] = list_people(session, centre_id=centre.id, view="review").items
+    assert {c.photo_url for c in group.candidates} == {None}
+
+
+@pytest.mark.authorisation_unit
+def test_card_routes_show_the_thumbnail_only_with_sevadar_read(
+    authz_client, session: Session
+) -> None:
+    centre, _, with_photo, _ = _earlier_world(session)
+    base = {"attendance_import.read", "attendance_import.match"}
+    reader = _route_user(session, "photo-reader", base | {"sevadar.read"}, centre.id)
+    importer = _route_user(session, "photo-importer", base, centre.id)
+    url = f"{API}/attendance-intake"
+
+    def photos(user: User) -> tuple[list, list, list]:
+        authz_client.set_user(user)
+        people = authz_client.get(f"{url}/people", params={"view": "review"}).json()["items"][0]
+        found = authz_client.get(f"{url}/sevadar-search", params={"q": "asha"}).json()
+        return (
+            [c["photo_url"] for c in people["candidates"] if c["target_id"] == with_photo.id],
+            [e["photo_url"] for e in people["earlier_matches"]],
+            [c["photo_url"] for c in found if c["target_id"] == with_photo.id],
+        )
+
+    assert photos(reader) == ([THUMBNAIL], [THUMBNAIL], [THUMBNAIL])
+    assert photos(importer) == ([None], [None], [None])

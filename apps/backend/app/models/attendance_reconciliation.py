@@ -507,6 +507,7 @@ class CandidateRead(SQLModel):
     mobile: str | None
     email: str | None
     signals: list[str]
+    photo_url: str | None
 
 
 class EarlierMatchRead(SQLModel):
@@ -517,6 +518,7 @@ class EarlierMatchRead(SQLModel):
     email: str | None
     status: str
     count: int
+    photo_url: str | None
 
 
 class PersonGroupRead(SQLModel):

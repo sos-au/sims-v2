@@ -9,6 +9,7 @@ import {
 import { NO_CONTACT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
 import { SevadarName } from "./sevadar-name";
+import { SevadarPhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 type Props = {
@@ -89,17 +90,24 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
           {results.map((sevadar) => (
             <li key={sevadar.target_id}>
               <button type="button" onClick={() => onChoose(sevadar)}>
-                <span className="import-choice__name">
-                  <SevadarName
-                    name={sevadar.display_name}
-                    reference={sevadar.human_ref}
-                  />
-                  <SevadarStatus status={sevadar.status} />
-                </span>
-                <span className="import-choice__contact">
-                  {[sevadar.mobile, sevadar.email]
-                    .filter(Boolean)
-                    .join(" · ") || NO_CONTACT}
+                <SevadarPhoto
+                  name={sevadar.display_name}
+                  photoUrl={sevadar.photo_url}
+                  size={56}
+                />
+                <span className="import-find__text">
+                  <span className="import-choice__name">
+                    <SevadarName
+                      name={sevadar.display_name}
+                      reference={sevadar.human_ref}
+                    />
+                    <SevadarStatus status={sevadar.status} />
+                  </span>
+                  <span className="import-choice__contact">
+                    {[sevadar.mobile, sevadar.email]
+                      .filter(Boolean)
+                      .join(" · ") || NO_CONTACT}
+                  </span>
                 </span>
               </button>
               {profiles && (

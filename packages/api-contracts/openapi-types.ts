@@ -5077,6 +5077,8 @@ export interface components {
             human_ref: string | null;
             /** Mobile */
             mobile: string | null;
+            /** Photo Url */
+            photo_url: string | null;
             /** Signals */
             signals: string[];
             /** Status */
@@ -6207,6 +6209,8 @@ export interface components {
             human_ref: string | null;
             /** Mobile */
             mobile: string | null;
+            /** Photo Url */
+            photo_url: string | null;
             /** Status */
             status: string;
             /** Target Id */

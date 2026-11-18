@@ -33,9 +33,12 @@ import {
 import { PersonCheckIns } from "./person-check-ins";
 import { ProfileLink } from "./profile-link";
 import { SevadarName } from "./sevadar-name";
+import { SevadarPhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
 const SHOWN_SUGGESTIONS = 3;
+const CHOICE_PHOTO = 72;
+const LISTED_PHOTO = 56;
 
 /** A suggestion, or a sevadar that earlier check-ins of this person are matched to. */
 type Choice = Candidate & { matchedBefore?: boolean };
@@ -153,15 +156,25 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
   if (choice.matchedBefore) reasons.unshift(MATCHED_BEFORE);
   const contact = [choice.mobile, choice.email].filter(Boolean).join(" · ");
   return (
-    <span id={id} className="import-choice__body">
-      <span className="import-choice__name">
-        <SevadarName name={choice.display_name} reference={choice.human_ref} />
-        <SevadarStatus status={choice.status} />
+    <span className="import-choice__who">
+      <SevadarPhoto
+        name={choice.display_name}
+        photoUrl={choice.photo_url}
+        size={CHOICE_PHOTO}
+      />
+      <span id={id} className="import-choice__body">
+        <span className="import-choice__name">
+          <SevadarName
+            name={choice.display_name}
+            reference={choice.human_ref}
+          />
+          <SevadarStatus status={choice.status} />
+        </span>
+        <span className="import-choice__contact">{contact || NO_CONTACT}</span>
+        {reasons.length > 0 && (
+          <span className="import-choice__reasons">{reasons.join(" · ")}</span>
+        )}
       </span>
-      <span className="import-choice__contact">{contact || NO_CONTACT}</span>
-      {reasons.length > 0 && (
-        <span className="import-choice__reasons">{reasons.join(" · ")}</span>
-      )}
     </span>
   );
 }
@@ -227,7 +240,14 @@ function EarlierMatches({
       <ul aria-labelledby={textId}>
         {matches.map((match) => (
           <li key={match.target_id}>
-            <span>{earlierMatchText(match)}</span>
+            <span className="import-earlier__who">
+              <SevadarPhoto
+                name={match.display_name}
+                photoUrl={match.photo_url}
+                size={LISTED_PHOTO}
+              />
+              <span>{earlierMatchText(match)}</span>
+            </span>
             {profiles && (
               <ProfileLink id={match.target_id} name={match.display_name} />
             )}
@@ -344,6 +364,7 @@ function allChoices(person: PersonGroup): Choice[] {
       status: match.status,
       mobile: match.mobile,
       email: match.email,
+      photo_url: match.photo_url,
       signals: [],
     }),
     matchedBefore: true,

@@ -3013,6 +3013,17 @@
             ],
             "title": "Mobile"
           },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
           "signals": {
             "items": {
               "type": "string"
@@ -3036,7 +3047,8 @@
           "status",
           "mobile",
           "email",
-          "signals"
+          "signals",
+          "photo_url"
         ],
         "title": "CandidateRead",
         "type": "object"
@@ -6706,6 +6718,17 @@
             ],
             "title": "Mobile"
           },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -6722,7 +6745,8 @@
           "mobile",
           "email",
           "status",
-          "count"
+          "count",
+          "photo_url"
         ],
         "title": "EarlierMatchRead",
         "type": "object"

@@ -34,6 +34,7 @@ function sevadar(id: string, name: string, status: string): SevadarCandidate {
     mobile: "0412 345 678",
     email: null,
     signals: [],
+    photo_url: null,
   };
 }
 
@@ -148,5 +149,32 @@ describe("FindSevadar", () => {
         "No sevadar found for “Zed”. Check the spelling, or search by mobile.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("FindSevadar photos", () => {
+  it("shows the photo of a result, or initials when there is none", async () => {
+    results = [
+      {
+        ...sevadar("s-1", "Rajesh Kumar", "Active"),
+        photo_url: "/api/v1/files/f-1?variant=thumbnail",
+      },
+      sevadar("s-2", "Rajesh Kumar", "Active"),
+    ];
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Kumar",
+    );
+    const [withPhoto, without] = screen.getAllByRole("button", {
+      name: /Rajesh Kumar/,
+    });
+    expect(withPhoto.querySelector(".import-photo img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/api/v1/files/f-1?variant=thumbnail"),
+    );
+    expect(without.querySelector(".import-photo img")).toBeNull();
+    expect(without.querySelector(".import-photo")).toHaveTextContent("RK");
+    expect(withPhoto).toHaveAccessibleName(/^SVD-MEL-000001 · Rajesh Kumar/);
   });
 });

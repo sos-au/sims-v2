@@ -77,6 +77,7 @@ function candidate(
     mobile: "0412 345 678",
     email: `${id}@example.com`,
     signals,
+    photo_url: null,
   };
 }
 
@@ -548,6 +549,7 @@ function earlier(
     mobile: "0400 111 222",
     email: null,
     count,
+    photo_url: null,
   };
 }
 
@@ -620,7 +622,11 @@ describe("PersonCard earlier matches", () => {
     expect(
       within(hint)
         .getAllByRole("listitem")
-        .map((item) => item.textContent),
+        .map(
+          (item) =>
+            item.querySelector(".import-earlier__who > span:last-child")
+              ?.textContent,
+        ),
     ).toEqual([
       "SVD-MEL-000007 · Rajesh Kumar · 0400 111 222",
       "SVD-MEL-000008 · Rajesh Kumar · 0400 111 222",
@@ -763,5 +769,63 @@ describe("PersonCard in the likely-contractor view", () => {
     expect(
       screen.queryByRole("button", { name: "Delete: contractor" }),
     ).toBeNull();
+  });
+});
+
+const PHOTO = "/api/v1/files/f-1?variant=thumbnail";
+
+function photoOf(container: HTMLElement | null) {
+  return container?.querySelector<HTMLImageElement>(".import-photo img");
+}
+
+describe("PersonCard sevadar photos", () => {
+  it("shows the photo beside a suggestion and initials when there is none", () => {
+    renderCard(
+      makePerson({
+        candidates: [
+          {
+            ...candidate("s-1", "Rajesh Kumar", "Active", []),
+            photo_url: PHOTO,
+          },
+          candidate("s-2", "Rajesh Kumar", "Active", []),
+        ],
+      }),
+    );
+    const [first, second] = screen
+      .getAllByRole("radio")
+      .map((radio) => radio.closest("label"));
+    expect(photoOf(first)).toHaveAttribute(
+      "src",
+      expect.stringContaining(PHOTO),
+    );
+    expect(photoOf(second)).toBeNull();
+    expect(second!.querySelector(".import-photo")).toHaveTextContent("RK");
+    // The radio is still named by the text alone.
+    expect(screen.getAllByRole("radio")[0]).toHaveAccessibleName(
+      /^SVD-MEL-000001 · Rajesh Kumar/,
+    );
+  });
+
+  it("shows the photo on the earlier-match line", () => {
+    renderCard(
+      makePerson({
+        earlier_matches: [
+          {
+            ...earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12),
+            photo_url: PHOTO,
+          },
+          earlier("s-8", "SVD-MEL-000008", "Rajesh Kumar", 2),
+        ],
+      }),
+    );
+    const [withPhoto, without] = within(
+      screen.getByRole("list", { name: EARLIER }),
+    ).getAllByRole("listitem");
+    expect(photoOf(withPhoto)).toHaveAttribute(
+      "src",
+      expect.stringContaining(PHOTO),
+    );
+    expect(photoOf(without)).toBeNull();
+    expect(without.querySelector(".import-photo")).toHaveTextContent("RK");
   });
 });

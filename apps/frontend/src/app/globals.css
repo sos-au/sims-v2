@@ -2709,8 +2709,33 @@ label.import-choice[data-chosen="true"]:hover {
   gap: 4px 16px;
   min-width: 0;
 }
-.import-choice__main > .import-choice__body {
+.import-choice__main > .import-choice__who {
   flex: 1 1 16rem;
+}
+.import-choice__who,
+.import-earlier__who {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.import-choice__who > .import-choice__body,
+.import-find__text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* The 160 by 200 thumbnail is cropped to a square from the top, where the face is. */
+.import-photo {
+  flex: none;
+  display: block;
+  line-height: 0;
+}
+.import-photo .avatar {
+  border-radius: 3px;
+  border: 1px solid var(--field-rule);
+}
+.import-photo img {
+  object-position: center 20%;
 }
 .import-choice__main > .import-link-button,
 .import-find__results li > .import-link-button {
@@ -2860,8 +2885,9 @@ label.import-choice[data-chosen="true"]:hover {
   flex: 1 1 14rem;
 }
 .import-find__results button {
-  display: grid;
-  gap: 3px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--field-rule);
@@ -2870,6 +2896,10 @@ label.import-choice[data-chosen="true"]:hover {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.import-find__text {
+  display: grid;
+  gap: 3px;
 }
 .import-find__results button:hover {
   border-color: var(--field-teal);
@@ -3567,6 +3597,11 @@ label.import-choice[data-chosen="true"]:hover {
   /* Number keys belong to a keyboard; touch screens hide the key caps. */
   label.import-choice {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+  /* The avatar sets its size inline, so the phone size needs !important. */
+  .import-choice__who .avatar {
+    width: 60px !important;
+    height: 60px !important;
   }
   .import-choice kbd {
     display: none;
