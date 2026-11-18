@@ -60,6 +60,7 @@ function item(
     last_name: "Kumar",
     mobile: "0412 345 679",
     signals: ["mobile_exact", "first_name_exact"],
+    home_centre_name: null,
     rows: Array.from({ length: rows }, (_, n) => ({
       record_id: `${key}-${n}`,
       row_version: 1,
@@ -229,5 +230,17 @@ describe("AcceptClearReview placement and reference", () => {
     );
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
     expect(screen.queryByText(/SVD-/)).toBeNull();
+  });
+});
+
+describe("AcceptClearReview home centre", () => {
+  it("names the home centre of an interstate suggestion only", async () => {
+    previewReturns([{ ...ITEMS[0], home_centre_name: "Sydney" }, ITEMS[1]]);
+    render(<AcceptClearReview bulkPeople={2} onActed={vi.fn()} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept clear matches (2 people)" }),
+    );
+    expect(screen.getAllByText("Home centre: Sydney")).toHaveLength(1);
+    expect(screen.queryByText(/Home centre: (?!Sydney)/)).toBeNull();
   });
 });

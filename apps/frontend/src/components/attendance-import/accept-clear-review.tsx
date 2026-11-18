@@ -19,7 +19,7 @@ import {
   reasonsText,
 } from "./import-copy";
 import { CellLabel } from "./person-check-ins";
-import { SevadarName } from "./sevadar-name";
+import { HomeCentre, SevadarName } from "./sevadar-name";
 
 type Props = {
   /** People the summary counts as clear; 0 until the threshold is set (spec 7.5). */
@@ -69,6 +69,7 @@ function ReviewRow({
         <span className="import-review__name">
           <SevadarName name={item.display_name} reference={item.human_ref} />
         </span>
+        <HomeCentre name={item.home_centre_name} />
         {reasons.length > 0 && (
           <span className="import-choice__reasons">{reasons.join(" · ")}</span>
         )}

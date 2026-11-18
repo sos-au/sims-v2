@@ -38,6 +38,18 @@
             ],
             "title": "First Name"
           },
+          "home_centre_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Centre Name"
+          },
           "human_ref": {
             "anyOf": [
               {
@@ -2991,6 +3003,17 @@
             ],
             "title": "Email"
           },
+          "home_centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Centre Name"
+          },
           "human_ref": {
             "anyOf": [
               {
@@ -3048,7 +3071,8 @@
           "mobile",
           "email",
           "signals",
-          "photo_url"
+          "photo_url",
+          "home_centre_name"
         ],
         "title": "CandidateRead",
         "type": "object"
@@ -6696,6 +6720,17 @@
             ],
             "title": "Email"
           },
+          "home_centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Centre Name"
+          },
           "human_ref": {
             "anyOf": [
               {
@@ -6746,7 +6781,8 @@
           "email",
           "status",
           "count",
-          "photo_url"
+          "photo_url",
+          "home_centre_name"
         ],
         "title": "EarlierMatchRead",
         "type": "object"

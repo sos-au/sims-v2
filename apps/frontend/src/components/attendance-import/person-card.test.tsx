@@ -78,6 +78,7 @@ function candidate(
     email: `${id}@example.com`,
     signals,
     photo_url: null,
+    home_centre_name: null,
   };
 }
 
@@ -550,6 +551,7 @@ function earlier(
     email: null,
     count,
     photo_url: null,
+    home_centre_name: null,
   };
 }
 
@@ -852,5 +854,49 @@ describe("PersonCard sevadar photos", () => {
     );
     expect(within(without).getByText("(no photo)")).toBeInTheDocument();
     expect(within(withPhoto).queryByText("(no photo)")).toBeNull();
+  });
+});
+
+describe("PersonCard home centre", () => {
+  it("names the home centre of an interstate suggestion, not of a local one", () => {
+    renderCard(
+      makePerson({
+        candidates: [
+          {
+            ...candidate("s-1", "Rajesh Kumar", "Active", []),
+            home_centre_name: "Sydney",
+          },
+          candidate("s-2", "Rajesh Kumar", "Active", []),
+        ],
+      }),
+    );
+    const [interstate, local] = screen.getAllByRole("radio");
+    expect(interstate.closest("label")).toHaveTextContent(
+      "Home centre: Sydney",
+    );
+    expect(local.closest("label")).not.toHaveTextContent("Home centre");
+    expect(interstate).toHaveAccessibleName(
+      /^SVD-MEL-000001 · Rajesh Kumar.*Home centre: Sydney.*\(no photo\)$/,
+    );
+  });
+
+  it("names the home centre on the earlier-match line and on the choice it makes", () => {
+    const { container } = renderCard(
+      makePerson({
+        candidates: [],
+        earlier_matches: [
+          {
+            ...earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12),
+            home_centre_name: "Sydney",
+          },
+        ],
+      }),
+    );
+    const hint = screen.getByRole("list", { name: EARLIER });
+    expect(within(hint).getByText("Home centre: Sydney")).toBeInTheDocument();
+    expect(screen.getByRole("radio").closest("label")).toHaveTextContent(
+      "Home centre: Sydney",
+    );
+    expect(container.querySelectorAll("label div, span div")).toHaveLength(0);
   });
 });

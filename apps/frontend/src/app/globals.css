@@ -6612,3 +6612,11 @@ label.import-choice[data-chosen="true"]:hover {
     min-height: 44px;
   }
 }
+
+.import-choice__home {
+  display: block;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

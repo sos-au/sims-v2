@@ -35,6 +35,7 @@ function sevadar(id: string, name: string, status: string): SevadarCandidate {
     email: null,
     signals: [],
     photo_url: null,
+    home_centre_name: null,
   };
 }
 
@@ -186,5 +187,29 @@ describe("FindSevadar photos", () => {
     expect(without).toHaveAccessibleName(
       /^SVD-.* · Rajesh Kumar.*\(no photo\)$/,
     );
+  });
+});
+
+describe("FindSevadar home centre", () => {
+  it("names the home centre of an interstate result only", async () => {
+    results = [
+      {
+        ...sevadar("s-1", "Rajesh Kumar", "Active"),
+        home_centre_name: "Sydney",
+      },
+      sevadar("s-2", "Rajesh Kumar", "Active"),
+    ];
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Kumar",
+    );
+    const [interstate, local] = screen.getAllByRole("button", {
+      name: /Rajesh Kumar/,
+    });
+    expect(interstate).toHaveAccessibleName(
+      /Rajesh Kumar.*Home centre: Sydney.*\(no photo\)$/,
+    );
+    expect(local).not.toHaveTextContent("Home centre");
   });
 });
