@@ -45,7 +45,7 @@ def person_key(
 ) -> str:
     """Group key for rows that belong to one person.
 
-    Must stay identical to the frozen algorithm in migration 0148. Without a
+    Must stay identical to the frozen algorithm in migration 0149. Without a
     readable mobile the typed email keeps people apart; a row with neither gets
     its own key so different people never merge.
     """

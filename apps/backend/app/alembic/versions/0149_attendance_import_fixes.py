@@ -6,8 +6,8 @@ be matched again. The queue refuses two live rows for one check-in. The durable
 bulk tables go, replaced by one import action table. Five import permissions go
 to NATIONAL_ADMIN only.
 
-Revision ID: 0148_attendance_import_fixes
-Revises: 0147_check_in_active_seva_rule
+Revision ID: 0149_attendance_import_fixes
+Revises: 0148_certificate_comment
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from alembic import op
 from app.core.time import utc_now
 from app.models.role_enum import permission_id
 
-revision = "0148_attendance_import_fixes"
-down_revision = "0147_check_in_active_seva_rule"
+revision = "0149_attendance_import_fixes"
+down_revision = "0148_certificate_comment"
 branch_labels = None
 depends_on = None
 
@@ -278,7 +278,7 @@ def _refuse_duplicate_live_events(bind: sa.Connection) -> None:
     ).scalar_one()
     if groups:
         raise RuntimeError(
-            f"Cannot upgrade to 0148 because {groups} group(s) of import rows record the same "
+            f"Cannot upgrade to 0149 because {groups} group(s) of import rows record the same "
             "check-in more than once. Resolve the live duplicates (mark them superseded or "
             "withdrawn) before upgrading."
         )
@@ -364,7 +364,7 @@ def _refuse_if_new_data_exists(bind: sa.Connection) -> None:
     ).scalar_one()
     if reversed_links:
         raise RuntimeError(
-            f"Cannot downgrade 0148 because {reversed_links} reversed attendance link(s) exist. "
+            f"Cannot downgrade 0149 because {reversed_links} reversed attendance link(s) exist. "
             "The older schema allows one link per row. Restore the database from the backup "
             "taken before the upgrade instead of downgrading."
         )
@@ -376,7 +376,7 @@ def _refuse_if_new_data_exists(bind: sa.Connection) -> None:
     ).scalar_one()
     if repeated_ids:
         raise RuntimeError(
-            f"Cannot downgrade 0148 because {repeated_ids} upload(s) hold the same source ID "
+            f"Cannot downgrade 0149 because {repeated_ids} upload(s) hold the same source ID "
             "at more than one check-in. The older schema allows one row per ID in an upload. "
             "Restore the database from the backup taken before the upgrade instead of "
             "downgrading."
@@ -386,7 +386,7 @@ def _refuse_if_new_data_exists(bind: sa.Connection) -> None:
     ).scalar_one()
     if recorded:
         raise RuntimeError(
-            f"Cannot downgrade 0148 because {recorded} import row(s) are already recorded. "
+            f"Cannot downgrade 0149 because {recorded} import row(s) are already recorded. "
             "The older code cannot read that state. Restore the database from the backup "
             "taken before the upgrade instead of downgrading."
         )

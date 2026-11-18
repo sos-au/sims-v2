@@ -1,4 +1,4 @@
-"""Revision 0148: attendance import schema, person key backfill and permissions."""
+"""Revision 0149: attendance import schema, person key backfill and permissions."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from app.models.role_enum import READ_PERMISSIONS, ROLE_PERMISSIONS, Role, permi
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
-BEFORE = "0147_check_in_active_seva_rule"
-AFTER = "0148_attendance_import_fixes"
+BEFORE = "0148_certificate_comment"
+AFTER = "0149_attendance_import_fixes"
 CODES = [
     "attendance_import.read",
     "attendance_import.upload",
@@ -154,7 +154,7 @@ def upgraded(tmp_path: Path):
     engine.dispose()
 
 
-def test_0148_adds_columns_and_action_table(upgraded) -> None:
+def test_0149_adds_columns_and_action_table(upgraded) -> None:
     _db_url, engine = upgraded
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
@@ -183,7 +183,7 @@ def test_0148_adds_columns_and_action_table(upgraded) -> None:
     } <= action
 
 
-def test_0148_link_uniqueness_applies_to_active_links_only(upgraded) -> None:
+def test_0149_link_uniqueness_applies_to_active_links_only(upgraded) -> None:
     _db_url, engine = upgraded
     with engine.begin() as connection:
         _insert_live_record(connection, "rec-1", "event-1")
@@ -200,7 +200,7 @@ def test_0148_link_uniqueness_applies_to_active_links_only(upgraded) -> None:
         _insert_link(connection, "link-5", "rec-2", "event-1", "REVERSED")
 
 
-def test_0148_queue_rejects_duplicate_active_event(upgraded) -> None:
+def test_0149_queue_rejects_duplicate_active_event(upgraded) -> None:
     _db_url, engine = upgraded
     with engine.begin() as connection:
         _insert_live_record(connection, "rec-1", "event-1")
@@ -211,7 +211,7 @@ def test_0148_queue_rejects_duplicate_active_event(upgraded) -> None:
             _insert_live_record(connection, "rec-4", "event-1")
 
 
-def test_0148_grants_import_permissions_to_national_admin_only(tmp_path: Path) -> None:
+def test_0149_grants_import_permissions_to_national_admin_only(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'grants.db'}"
     _alembic(db_url, "upgrade", BEFORE)
     engine = _engine(db_url)
@@ -254,7 +254,7 @@ def test_0148_grants_import_permissions_to_national_admin_only(tmp_path: Path) -
     engine.dispose()
 
 
-def test_0148_backfills_issuer_and_person_key(tmp_path: Path) -> None:
+def test_0149_backfills_issuer_and_person_key(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'backfill.db'}"
     _alembic(db_url, "upgrade", BEFORE)
     engine = _engine(db_url)
@@ -289,7 +289,7 @@ def test_0148_backfills_issuer_and_person_key(tmp_path: Path) -> None:
     engine.dispose()
 
 
-def test_0148_downgrade_restores_previous_schema(upgraded) -> None:
+def test_0149_downgrade_restores_previous_schema(upgraded) -> None:
     db_url, engine = upgraded
     _alembic(db_url, "downgrade", BEFORE)
     inspector = inspect(engine)
@@ -315,7 +315,7 @@ def test_import_read_is_restricted_and_not_an_admin_grant() -> None:
     )
 
 
-def test_0148_downgrade_restores_triggers_on_recreated_bulk_tables(upgraded) -> None:
+def test_0149_downgrade_restores_triggers_on_recreated_bulk_tables(upgraded) -> None:
     db_url, engine = upgraded
     _alembic(db_url, "downgrade", BEFORE)
     with engine.connect() as connection:
@@ -328,7 +328,7 @@ def test_0148_downgrade_restores_triggers_on_recreated_bulk_tables(upgraded) -> 
     _alembic(db_url, "upgrade", AFTER)
 
 
-def test_0148_refuses_duplicate_live_events(tmp_path: Path) -> None:
+def test_0149_refuses_duplicate_live_events(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'dupes.db'}"
     _alembic(db_url, "upgrade", BEFORE)
     engine = _engine(db_url)
@@ -366,7 +366,7 @@ def _backfill_key(tmp_path: Path, *, mobile: str | None, email: str | None) -> s
     return key
 
 
-def test_0148_person_key_matches_frozen_algorithm(tmp_path: Path) -> None:
+def test_0149_person_key_matches_frozen_algorithm(tmp_path: Path) -> None:
     # Literal digests of "raj|kumar|412345678||||" and the variants below, computed
     # from the key definition, not by calling the migration function.
     typed = _backfill_key(tmp_path, mobile="+61 412 345 678", email=None)
@@ -382,11 +382,11 @@ def test_0148_person_key_matches_frozen_algorithm(tmp_path: Path) -> None:
     assert excel == "5f4be30f3d20e48c8609b3d9b8c2ace33c914d7f83e42cbbfbbf8fec4da4d853"
 
 
-def test_0148_person_key_with_corrected_values_matches_frozen_algorithm() -> None:
-    # Corrected columns do not exist before 0148, so only the function can see them.
+def test_0149_person_key_with_corrected_values_matches_frozen_algorithm() -> None:
+    # Corrected columns do not exist before 0149, so only the function can see them.
     from importlib import import_module
 
-    module = import_module("app.alembic.versions.0148_attendance_import_fixes")
+    module = import_module("app.alembic.versions.0149_attendance_import_fixes")
     key = module._person_key(
         "rec-d",
         first=" Raj ",
@@ -401,7 +401,7 @@ def test_0148_person_key_with_corrected_values_matches_frozen_algorithm() -> Non
     assert key == "58449efb83f8927b8deb1f8e5c88c0bbffe0fb5d636e1043b52fb828059ed411"
 
 
-def test_0148_downgrade_refuses_when_import_history_exists(upgraded) -> None:
+def test_0149_downgrade_refuses_when_import_history_exists(upgraded) -> None:
     db_url, engine = upgraded
     with engine.begin() as connection:
         _insert_live_record(connection, "rec-1", "event-1")
@@ -415,7 +415,7 @@ def test_0148_downgrade_refuses_when_import_history_exists(upgraded) -> None:
         _alembic(db_url, "downgrade", BEFORE)
 
 
-def test_0148_batch_may_repeat_source_id_but_not_event(upgraded) -> None:
+def test_0149_batch_may_repeat_source_id_but_not_event(upgraded) -> None:
     _db_url, engine = upgraded
     with engine.begin() as connection:
         _insert_live_record(connection, "rec-1", "event-1")
@@ -432,7 +432,7 @@ def test_0148_batch_may_repeat_source_id_but_not_event(upgraded) -> None:
     assert "uq_attendance_intake_batch_row" not in constraints
 
 
-def test_0148_downgrade_refuses_when_source_id_repeats_in_a_batch(upgraded) -> None:
+def test_0149_downgrade_refuses_when_source_id_repeats_in_a_batch(upgraded) -> None:
     db_url, engine = upgraded
     with engine.begin() as connection:
         _insert_live_record(connection, "rec-1", "event-1")
