@@ -294,9 +294,9 @@ def test_sevadar_search_finds_any_status_by_name_or_mobile(session: Session) -> 
     session.commit()
     away = _sevadar(session, other_centre.id, "Rajesh", "Kumari", mobile="0411 222 333")
 
-    by_name = search_sevadars(session, centre_id=centre.id, q="rajes kum")
-    by_mobile = search_sevadars(session, centre_id=centre.id, q="+61 411 222 333")
-    nothing = search_sevadars(session, centre_id=centre.id, q="zzz")
+    by_name = search_sevadars(session, q="rajes kum")
+    by_mobile = search_sevadars(session, q="+61 411 222 333")
+    nothing = search_sevadars(session, q="zzz")
 
     assert [c.target_id for c in by_name] == [closed.id, away.id]
     assert [c.target_id for c in by_mobile] == [closed.id, away.id]
@@ -809,7 +809,7 @@ def test_sevadar_search_sorts_by_name_before_the_limit(session: Session) -> None
     for name in ("Zara", "Anna", "Mina"):
         _sevadar(session, centre.id, name, "Kaur", mobile=None)
 
-    found = search_sevadars(session, centre_id=centre.id, q="kaur", limit=2)
+    found = search_sevadars(session, q="kaur", limit=2)
 
     assert [c.display_name for c in found] == ["Anna Kaur", "Mina Kaur"]
 
@@ -1384,7 +1384,7 @@ def test_suggestions_and_search_carry_the_human_reference(session: Session) -> N
     _upload(session, centre.id, actor, [_row("1")])
 
     [group] = _people(session, centre.id)
-    found = search_sevadars(session, centre_id=centre.id, q="asha singh")
+    found = search_sevadars(session, q="asha singh")
 
     refs = {candidate.target_id: candidate.human_ref for candidate in group.candidates}
     assert refs[first.id] == "SVD-ACT-000011"
@@ -1507,7 +1507,7 @@ def test_card_reads_carry_the_thumbnail_when_the_user_may_view_it(session: Sessi
     assert [(e.target_id, e.photo_url) for e in group.earlier_matches] == [
         (with_photo.id, THUMBNAIL)
     ]
-    found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+    found = search_sevadars(session, q="asha", access=access)
     assert {c.target_id: c.photo_url for c in found} == {with_photo.id: THUMBNAIL, plain.id: None}
 
 
@@ -1523,7 +1523,7 @@ def test_card_reads_hide_the_thumbnail_without_permission_at_the_sevadar_centre(
         [group] = list_people(session, centre_id=centre.id, view="review", access=access).items
         assert {c.photo_url for c in group.candidates} == {None}
         assert [e.photo_url for e in group.earlier_matches] == [None]
-        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        found = search_sevadars(session, q="asha", access=access)
         assert {c.photo_url for c in found} == {None}
 
 
@@ -1558,7 +1558,7 @@ def test_interstate_sevadar_is_suggested_found_and_offered_as_earlier_match(
         away.id: "Sydney",
         local.id: centre.name,
     }
-    found = search_sevadars(session, centre_id=centre.id, q="asha")
+    found = search_sevadars(session, q="asha")
     assert {c.target_id: c.centre_name for c in found} == {away.id: "Sydney", local.id: centre.name}
     result = match_records(
         session,
@@ -1644,7 +1644,7 @@ def test_interstate_photo_follows_the_file_route_rule(session: Session) -> None:
     _upload(session, centre.id, actor, [_row("1")])
 
     def photos(access: EffectiveAccess | None) -> dict[str, str | None]:
-        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        found = search_sevadars(session, q="asha", access=access)
         return {c.target_id: c.photo_url for c in found}
 
     importer = {centre.id: {"attendance_import.read"}}
@@ -1736,7 +1736,7 @@ def test_qr_only_viewers_get_a_photo_link_only_when_a_thumbnail_exists(session: 
 
     def photos(permission: str) -> dict[str, str | None]:
         access = _access({centre.id: {"attendance_import.read"}, sydney.id: {permission}})
-        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        found = search_sevadars(session, q="asha", access=access)
         return {c.target_id: c.photo_url for c in found}
 
     assert photos("attendance.qr") == {made.id: THUMBNAIL, bare.id: None}
@@ -1765,7 +1765,7 @@ def test_profile_viewable_follows_sevadar_read_at_the_home_centre(session: Sessi
 
     def flags(access: EffectiveAccess | None) -> list[dict[str, bool]]:
         [group] = list_people(session, centre_id=centre.id, view="review", access=access).items
-        found = search_sevadars(session, centre_id=centre.id, q="asha", access=access)
+        found = search_sevadars(session, q="asha", access=access)
         return [
             {c.target_id: c.profile_viewable for c in group.candidates},
             {e.target_id: e.profile_viewable for e in group.earlier_matches},

@@ -150,7 +150,7 @@ def find_sevadars(
     centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     _assert_operator(access, centre_id, SEARCH_CODES, SEARCH_REFUSED)
-    return people.search_sevadars(db, centre_id=centre_id, q=q, access=access)
+    return people.search_sevadars(db, q=q, access=access)
 
 
 @router.post(

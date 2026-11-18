@@ -859,7 +859,6 @@ def _profile_matches(profile: SevadarProfile, tokens: list[str], digits: str) ->
 def search_sevadars(
     db: Session,
     *,
-    centre_id: str,
     q: str,
     limit: int = 20,
     access: EffectiveAccess | None = None,
