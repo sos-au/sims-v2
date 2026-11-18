@@ -36,7 +36,7 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useTagRecords: () => ({ mutate: tagMutate, isPending: false }),
   SEVADAR_SEARCH_MIN_CHARS: 2,
   useSevadarSearch: () => ({
-    data: searchResults,
+    data: { items: searchResults, more: false },
     isFetching: false,
     isError: false,
   }),

@@ -6,13 +6,14 @@ import { FindSevadar } from "./find-sevadar";
 
 const searchCalls: string[] = [];
 let results: SevadarCandidate[] = [];
+let more = false;
 
 vi.mock("@/lib/attendance-intake-api", () => ({
   SEVADAR_SEARCH_MIN_CHARS: 2,
   useSevadarSearch: (q: string) => {
     searchCalls.push(q);
     return {
-      data: q.trim().length >= 2 ? results : undefined,
+      data: q.trim().length >= 2 ? { items: results, more } : undefined,
       isFetching: false,
       isError: false,
     };
@@ -23,6 +24,7 @@ afterEach(() => {
   cleanup();
   searchCalls.length = 0;
   results = [];
+  more = false;
 });
 
 function sevadar(id: string, name: string, status: string): SevadarCandidate {
@@ -60,6 +62,31 @@ describe("FindSevadar", () => {
     );
     expect(searchCalls.at(-1)).toBe("Kumar");
     expect(screen.getAllByRole("button", { name: /Kumar/ })).toHaveLength(3);
+  });
+
+  it("ends the results with a line when more sevadars matched", async () => {
+    results = [sevadar("s-1", "Rajesh Kumar", "Active")];
+    more = true;
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Kumar",
+    );
+    expect(
+      screen.getByText(
+        "Showing the first 20. Type more of the name or the mobile to narrow the list.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("adds nothing when every match is shown", async () => {
+    results = [sevadar("s-1", "Rajesh Kumar", "Active")];
+    render(<FindSevadar onChoose={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Kumar",
+    );
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
   });
 
   it("shows the status beside each name", async () => {

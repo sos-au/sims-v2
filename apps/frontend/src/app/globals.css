@@ -2886,7 +2886,8 @@ label.import-choice[data-chosen="true"]:hover {
   outline: none;
   box-shadow: 0 0 0 3px var(--field-ring);
 }
-.import-find__message p {
+.import-find__message p,
+.import-find__more {
   margin: 0;
   color: var(--field-ink-soft);
   font-size: 14px;

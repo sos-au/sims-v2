@@ -9378,6 +9378,16 @@ export interface components {
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
         } & unknown;
+        /** SevadarSearchRead */
+        SevadarSearchRead: {
+            /** Items */
+            items: components["schemas"]["CandidateRead"][];
+            /**
+             * More
+             * @default false
+             */
+            more: boolean;
+        };
         /**
          * SevadarStatus
          * @enum {string}
@@ -11229,7 +11239,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CandidateRead"][];
+                    "application/json": components["schemas"]["SevadarSearchRead"];
                 };
             };
             /** @description Validation Error */

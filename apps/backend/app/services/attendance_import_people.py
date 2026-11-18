@@ -39,6 +39,7 @@ from app.models.attendance_reconciliation import (
     PersonGroupRead,
     PersonSummaryRead,
     RowRefRead,
+    SevadarSearchRead,
     SkippedRow,
     TopCandidateRead,
 )
@@ -862,12 +863,12 @@ def search_sevadars(
     q: str,
     limit: int = 20,
     access: EffectiveAccess | None = None,
-) -> list[CandidateRead]:
+) -> SevadarSearchRead:
     """Every sevadar held in this database, of any status, found by name words or by mobile."""
     tokens = normalise_text(q).split()
     digits = normalise_phone(q) or "".join(char for char in q if char.isdigit())
     if not tokens and not digits:
-        return []
+        return SevadarSearchRead(items=[])
     matches = [
         profile
         for profile in load_sevadar_profiles(db)
@@ -876,7 +877,10 @@ def search_sevadars(
     matches.sort(key=lambda p: (p.display_name.casefold(), p.display_name, p.id))
     found = matches[:limit]
     reads = sevadar_reads(db, {profile.id for profile in found}, access=access)
-    return [reads[profile.id] for profile in found if profile.id in reads]
+    return SevadarSearchRead(
+        items=[reads[profile.id] for profile in found if profile.id in reads],
+        more=len(matches) > limit,
+    )
 
 
 # --- match a person ---------------------------------------------------------------------------

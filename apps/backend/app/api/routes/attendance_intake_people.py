@@ -21,12 +21,12 @@ from app.models.attendance_reconciliation import (
     BulkAssignCommand,
     BulkDeleteCommand,
     BulkTagCommand,
-    CandidateRead,
     ImportSummary,
     PeoplePage,
     PeopleTablePage,
     PersonMatchCommand,
     RowRefRead,
+    SevadarSearchRead,
 )
 from app.services import attendance_import_actions as actions
 from app.services import attendance_import_bulk as bulk
@@ -138,7 +138,7 @@ def get_people_table(
 
 @router.get(
     "/sevadar-search",
-    response_model=list[CandidateRead],
+    response_model=SevadarSearchRead,
     dependencies=[Depends(require_permission("attendance_import.read"))],
 )
 def find_sevadars(
@@ -146,7 +146,7 @@ def find_sevadars(
     db: SessionDep,
     access: CurrentAccess,
     q: str = Query(min_length=2, max_length=100),
-) -> list[CandidateRead]:
+) -> SevadarSearchRead:
     centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
     _assert_operator(access, centre_id, SEARCH_CODES, SEARCH_REFUSED)

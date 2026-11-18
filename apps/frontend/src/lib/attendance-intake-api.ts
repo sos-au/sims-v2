@@ -27,6 +27,7 @@ export type PeopleTablePage = Schema<"PeopleTablePage">;
 export type PersonSummary = Schema<"PersonSummaryRead">;
 export type ImportAction = Schema<"AttendanceImportActionRead">;
 export type SevadarCandidate = Schema<"CandidateRead">;
+export type SevadarSearch = Schema<"SevadarSearchRead">;
 export type ActionResult = Schema<"ActionResult">;
 export type AcceptClearItem = Schema<"AcceptClearItem">;
 export type ImportBatch = Schema<"AttendanceImportBatchRead">;
@@ -197,10 +198,9 @@ export function useSevadarSearch(q: string) {
     enabled: term.length >= SEVADAR_SEARCH_MIN_CHARS,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<SevadarCandidate[]>(
-        `${BASE}/sevadar-search`,
-        { params: { q: term } },
-      );
+      const { data } = await api.get<SevadarSearch>(`${BASE}/sevadar-search`, {
+        params: { q: term },
+      });
       return data;
     },
   });

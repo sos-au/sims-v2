@@ -6,7 +6,7 @@ import {
   type SevadarCandidate,
   useSevadarSearch,
 } from "@/lib/attendance-intake-api";
-import { NO_CONTACT } from "./import-copy";
+import { NO_CONTACT, SEARCH_MORE_TEXT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
 import { SevadarCentre, SevadarName } from "./sevadar-name";
 import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
@@ -84,7 +84,7 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
   const [query, setQuery] = React.useState("");
   const term = React.useDeferredValue(query.trim());
   const search = useSevadarSearch(term);
-  const results = search.data ?? [];
+  const results = search.data?.items ?? [];
   const settled = !search.isFetching && search.data !== undefined;
 
   return (
@@ -129,6 +129,9 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {settled && search.data?.more && (
+        <p className="import-find__more">{SEARCH_MORE_TEXT}</p>
       )}
     </div>
   );

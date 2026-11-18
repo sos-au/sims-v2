@@ -30,6 +30,8 @@ export const NO_SUGGESTIONS_TEXT =
   "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.";
 export const NOT_SUPPLIED = "Not supplied";
 export const NO_CONTACT = "No mobile or email";
+export const SEARCH_MORE_TEXT =
+  "Showing the first 20. Type more of the name or the mobile to narrow the list.";
 export const VIEW_PROFILE = "View profile";
 
 export function profileLinkName(name: string): string {

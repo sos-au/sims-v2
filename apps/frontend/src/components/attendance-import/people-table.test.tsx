@@ -76,17 +76,20 @@ vi.mock("@/lib/attendance-intake-api", () => ({
   useSevadarSearch: (q: string) => ({
     data:
       q.length >= 2
-        ? [
-            {
-              target_id: "s-1",
-              human_ref: "SVD-MEL-000001",
-              display_name: "Rajesh Kumar",
-              status: "Active",
-              mobile: null,
-              email: null,
-              signals: [],
-            },
-          ]
+        ? {
+            more: false,
+            items: [
+              {
+                target_id: "s-1",
+                human_ref: "SVD-MEL-000001",
+                display_name: "Rajesh Kumar",
+                status: "Active",
+                mobile: null,
+                email: null,
+                signals: [],
+              },
+            ],
+          }
         : undefined,
     isFetching: false,
     isError: false,

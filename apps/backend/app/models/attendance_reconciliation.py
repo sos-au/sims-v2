@@ -584,6 +584,11 @@ class PersonSummaryRead(SQLModel):
     top_candidate: TopCandidateRead | None = None
 
 
+class SevadarSearchRead(SQLModel):
+    items: list[CandidateRead]
+    more: bool = False
+
+
 class PeopleTablePage(SQLModel):
     items: list[PersonSummaryRead]
     total: int

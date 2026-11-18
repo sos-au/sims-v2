@@ -17611,6 +17611,27 @@
         "title": "SevadarRegister",
         "type": "object"
       },
+      "SevadarSearchRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SevadarSearchRead",
+        "type": "object"
+      },
       "SevadarStatus": {
         "enum": [
           "Active",
@@ -22850,11 +22871,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CandidateRead"
-                  },
-                  "title": "Response Find Sevadars Api V1 Attendance Intake Sevadar Search Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/SevadarSearchRead"
                 }
               }
             },
