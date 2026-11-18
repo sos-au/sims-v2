@@ -5299,6 +5299,8 @@ export interface components {
         CertEdit: {
             /** Certificate Type Id */
             certificate_type_id: string;
+            /** Comment */
+            comment?: string | null;
             /** Expiry Date */
             expiry_date?: string | null;
             /** Id Number */
@@ -5312,6 +5314,8 @@ export interface components {
         CertItem: {
             /** Certificate Type Id */
             certificate_type_id: string;
+            /** Comment */
+            comment?: string | null;
             /** Expiry Date */
             expiry_date?: string | null;
             /** File Id */
@@ -9878,6 +9882,8 @@ export interface components {
             /** Satsang Areas */
             satsang_areas: components["schemas"]["TourEoiAreaCoverageRead"][];
             status: components["schemas"]["TourEoiStatusRead"];
+            /** Sub Areas */
+            sub_areas: components["schemas"]["TourEoiSevaSubAreaOptionRead"][];
         };
         /** TourEoiExistingSevaRead */
         TourEoiExistingSevaRead: {
@@ -10002,6 +10008,18 @@ export interface components {
             category: string;
         };
         /**
+         * TourEoiSevaSubAreaOptionRead
+         * @description A sub-area (team) under a logical area, for the Tour EOI sub-area filter.
+         */
+        TourEoiSevaSubAreaOptionRead: {
+            /** Area */
+            area: string;
+            /** Category */
+            category: string;
+            /** Sub Area */
+            sub_area: string;
+        };
+        /**
          * TourEoiSevadarCountsRead
          * @description Row counts under every filter except the EOI submitted/not-submitted one.
          */
@@ -10020,6 +10038,15 @@ export interface components {
              * @default all
              */
             attendance_day: string;
+            /** Attendance From */
+            attendance_from?: string | null;
+            /**
+             * Attendance Period
+             * @default 12m
+             */
+            attendance_period: string;
+            /** Attendance To */
+            attendance_to?: string | null;
             centre: components["schemas"]["TourEoiCentreRead"];
             counts: components["schemas"]["TourEoiSevadarCountsRead"];
             /** Items */
@@ -18740,11 +18767,17 @@ export interface operations {
                 availability?: ("yes" | "partial" | "no" | "unknown") | null;
                 seva_category?: ("Satsang" | "Property") | null;
                 seva_area?: string | null;
+                seva_sub_area?: string | null;
                 attendance_day?: "all" | "saturday" | "sunday";
+                attendance_period?: "12m" | "6m" | "1m" | "custom";
+                attendance_from?: string | null;
+                attendance_to?: string | null;
                 attendance_min?: number | null;
                 attendance_max?: number | null;
                 last_tour?: string | null;
-                age_band?: ("under_18" | "18_50" | "over_50") | null;
+                age_band?: ("under_18" | "18_40" | "40_50" | "50_60" | "60_70" | "over_70" | "custom") | null;
+                age_min?: number | null;
+                age_max?: number | null;
                 gender?: ("M" | "F") | null;
                 answer?: string[];
                 sort?: "name" | "attendance" | "submitted";

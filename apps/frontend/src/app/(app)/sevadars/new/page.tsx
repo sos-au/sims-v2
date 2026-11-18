@@ -68,6 +68,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
+  comment: string;
   manually_verified: boolean;
 }
 
@@ -79,6 +80,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
+    comment: "",
     manually_verified: false,
   };
 }
@@ -449,10 +451,6 @@ function AddSevadarForm({
         return feedback.error("Birth year is required to activate");
       if (!(form.mobile ?? "").trim())
         return feedback.error("Mobile is required to activate");
-      if (!(form.email ?? "").trim())
-        return feedback.error("Email is required to activate");
-      if (!(form.current_occupation ?? "").trim())
-        return feedback.error("Current occupation is required to activate");
     }
     const payload: SevadarRegister = {
       ...form,
@@ -472,6 +470,7 @@ function AddSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+          comment: r.comment.trim() || null,
           review_status: "SIGHTED" as const,
           manually_verified: r.manually_verified,
         })),
@@ -656,7 +655,7 @@ function AddSevadarForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
-          <Field label="Email" required>
+          <Field label="Email">
             <input
               style={inputStyle}
               value={form.email ?? ""}
@@ -718,7 +717,7 @@ function AddSevadarForm({
               </p>
             )}
           </Field>
-          <Field label="Current occupation" required>
+          <Field label="Current occupation">
             <input
               style={inputStyle}
               value={form.current_occupation ?? ""}
@@ -888,6 +887,17 @@ function AddSevadarForm({
                     value={row.expiry_date}
                     onChange={(e) =>
                       setCert(row.key, { expiry_date: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Comment">
+                  <input
+                    style={inputStyle}
+                    maxLength={255}
+                    placeholder="e.g. class or category"
+                    value={row.comment}
+                    onChange={(e) =>
+                      setCert(row.key, { comment: e.target.value })
                     }
                   />
                 </Field>

@@ -323,6 +323,155 @@ def _attend(session, sevadar, centre, days_ago_list, *, deleted=False):
     session.commit()
 
 
+def test_months_before_clamps_to_month_end():
+    from app.api.routes.tour_eoi import _months_before
+
+    assert _months_before(date(2026, 11, 15), 12) == date(2025, 11, 15)
+    assert _months_before(date(2026, 11, 15), 6) == date(2026, 5, 15)
+    assert _months_before(date(2026, 11, 15), 1) == date(2026, 10, 15)
+    assert _months_before(date(2026, 1, 31), 1) == date(2025, 12, 31)
+    assert _months_before(date(2026, 3, 31), 1) == date(2026, 2, 28)
+    assert _months_before(date(2024, 3, 31), 1) == date(2024, 2, 29)  # leap year
+    assert _months_before(date(2024, 2, 29), 12) == date(2023, 2, 28)
+    assert _months_before(date(2026, 1, 15), 6) == date(2025, 7, 15)  # across a year
+
+
+def test_attendance_period_windows(authz_client, session, people, centres):
+    mel, _ = centres
+    today = _today(session, mel)
+    asha = people["asha"]
+    # Distinct days at known offsets from today.
+    for days_ago in (0, 10, 40, 100, 200, 300, 500):
+        _attend(session, asha, mel, [days_ago])
+    _national(session, authz_client)
+
+    def count(**params):
+        body = authz_client.get(LIST, params=params).json()
+        rows = {row["legacy_sevadar_id"]: row for row in body["items"]}
+        return rows[101]["attendance_12m"], body
+
+    # Default and explicit 12m agree: everything within a year, not the 500-day-old one.
+    assert count()[0] == 6
+    assert count(attendance_period="12m")[0] == 6
+    assert count(attendance_period="6m")[0] == 4  # 0, 10, 40, 100 (200 is beyond 6 months)
+    assert count(attendance_period="1m")[0] == 2  # 0, 10 (40 days is beyond a month)
+
+    value, body = count(attendance_period="6m")
+    assert body["attendance_period"] == "6m"
+    assert body["attendance_to"] is None
+    assert body["attendance_from"] == str(_months_back(today, 6))
+    assert count()[1]["attendance_period"] == "12m"
+
+
+def _months_back(today, months):
+    from app.api.routes.tour_eoi import _months_before
+
+    return _months_before(today, months)
+
+
+def test_attendance_custom_range_is_inclusive_and_combines_with_day_and_count(
+    authz_client, session, people, centres
+):
+    mel, _ = centres
+    today = _today(session, mel)
+    asha, bina = people["asha"], people["bina"]
+    _attend(session, asha, mel, [5, 20, 21, 22, 60])
+    _attend(session, bina, mel, [21])
+    _national(session, authz_client)
+    start, end = today - timedelta(days=22), today - timedelta(days=20)
+
+    def get(**params):
+        return authz_client.get(
+            LIST,
+            params={
+                "attendance_period": "custom",
+                "attendance_from": str(start),
+                "attendance_to": str(end),
+                **params,
+            },
+        )
+
+    body = get().json()
+    rows = {row["legacy_sevadar_id"]: row for row in body["items"]}
+    assert rows[101]["attendance_12m"] == 3  # the 20th, 21st and 22nd day back
+    assert rows[202]["attendance_12m"] == 1
+    assert (body["attendance_period"], body["attendance_from"], body["attendance_to"]) == (
+        "custom",
+        str(start),
+        str(end),
+    )
+    # A single-day range works, and the attendance count filter applies to the window.
+    one_day = get(attendance_from=str(end), attendance_to=str(end)).json()
+    assert {r["legacy_sevadar_id"]: r["attendance_12m"] for r in one_day["items"]}[101] == 1
+    assert [r["legacy_sevadar_id"] for r in get(attendance_min=2).json()["items"]] == [101]
+    # A range entirely outside any attendance counts nobody.
+    empty = get(
+        attendance_from=str(today - timedelta(days=900)),
+        attendance_to=str(today - timedelta(days=800)),
+    ).json()
+    assert {r["attendance_12m"] for r in empty["items"] if r["attendance_12m"] is not None} == {0}
+    # A custom range may reach further back than twelve months.
+    far = get(
+        attendance_from=str(today - timedelta(days=400)),
+        attendance_to=str(today - timedelta(days=300)),
+    )
+    assert far.status_code == 200
+
+
+def test_attendance_custom_range_respects_weekday_filter(authz_client, session, people, centres):
+    mel, _ = centres
+    today = _today(session, mel)
+    last_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    asha = people["asha"]
+    for day in (last_sunday, last_sunday - timedelta(days=1), last_sunday - timedelta(days=7)):
+        session.add(
+            SevadarAttendance(
+                sevadar_id=asha.id,
+                centre_id=mel.id,
+                business_day=day,
+                start_time=datetime.combine(day, datetime.min.time(), tzinfo=UTC),
+            )
+        )
+    session.commit()
+    _national(session, authz_client)
+    params = {
+        "attendance_period": "custom",
+        "attendance_from": str(last_sunday - timedelta(days=7)),
+        "attendance_to": str(last_sunday),
+    }
+
+    def count(**extra):
+        body = authz_client.get(LIST, params={**params, **extra}).json()
+        return {r["legacy_sevadar_id"]: r["attendance_12m"] for r in body["items"]}[101]
+
+    assert count() == 3
+    assert count(attendance_day="sunday") == 2
+    assert count(attendance_day="saturday") == 1
+
+
+def test_attendance_period_rejects_inconsistent_parameters(authz_client, session, people, centres):
+    _national(session, authz_client)
+    for params in (
+        {"attendance_period": "custom"},
+        {"attendance_period": "custom", "attendance_from": "2026-01-01"},
+        {"attendance_period": "custom", "attendance_to": "2026-01-01"},
+        {
+            "attendance_period": "custom",
+            "attendance_from": "2026-02-01",
+            "attendance_to": "2026-01-01",
+        },
+        {
+            "attendance_period": "custom",
+            "attendance_from": "not-a-date",
+            "attendance_to": "2026-01-01",
+        },
+        {"attendance_period": "6m", "attendance_from": "2026-01-01"},
+        {"attendance_from": "2026-01-01", "attendance_to": "2026-02-01"},
+        {"attendance_period": "3m"},
+    ):
+        assert authz_client.get(LIST, params=params).status_code == 422, params
+
+
 def test_attendance_range_filters_and_sort(authz_client, session, people, centres):
     mel, _ = centres
     _attend(session, people["asha"], mel, [1, 2, 3, 400])
@@ -582,6 +731,9 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
         {"category": "Satsang", "area": "Audio Visual"},
         {"category": "Satsang", "area": "Kitchen"},
     ]
+    assert body["sub_areas"] == [
+        {"category": "Satsang", "area": "Audio Visual", "sub_area": "Sound desk"},
+    ]
     assert body["satsang_areas"] == [
         {"area": "Audio Visual", "total": 2, "submitted": 1, "missing": 1},
         {"area": "Kitchen", "total": 1, "submitted": 0, "missing": 1},
@@ -600,6 +752,14 @@ def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
     assert legacy(eoi="not_submitted", seva_category="Satsang") == [202, 303]
     assert legacy(eoi="not_submitted", seva_category="Property", seva_area="Cleaning") == [404]
     assert legacy(seva_area="Attendance Register") == []
+    # Sub-area (the team) narrows within an area, matched case-insensitively.
+    assert legacy(
+        seva_category="Satsang", seva_area="Audio Visual", seva_sub_area="sound DESK"
+    ) == [
+        101,
+        202,
+    ]
+    assert legacy(seva_category="Satsang", seva_area="Kitchen", seva_sub_area="Sound desk") == []
     assert authz_client.get(LIST, params={"seva_category": "Spiritual"}).status_code == 422
 
 
@@ -841,6 +1001,73 @@ def _set_person(session, sevadar: Sevadar, *, gender=None, birth_year=None) -> N
     session.commit()
 
 
+def test_age_bands_do_not_overlap_and_cover_every_age(authz_client, session, people, centres):
+    mel, _ = centres
+    this_year = _today(session, mel).year
+    cases = {
+        17: "under_18",
+        18: "18_40",
+        40: "18_40",
+        41: "40_50",
+        50: "40_50",
+        51: "50_60",
+        60: "50_60",
+        61: "60_70",
+        70: "60_70",
+        71: "over_70",
+    }
+    _national(session, authz_client)
+    for age, expected in cases.items():
+        _set_person(session, people["asha"], gender=GenderEnum.FEMALE, birth_year=this_year - age)
+        matching = [
+            band
+            for band in ("under_18", "18_40", "40_50", "50_60", "60_70", "over_70")
+            if 101
+            in [
+                row["legacy_sevadar_id"]
+                for row in authz_client.get(LIST, params={"age_band": band}).json()["items"]
+            ]
+        ]
+        assert matching == [expected], age
+
+
+def test_custom_age_range(authz_client, session, people, centres):
+    mel, _ = centres
+    this_year = _today(session, mel).year
+    _set_person(session, people["asha"], gender=GenderEnum.FEMALE, birth_year=this_year - 34)
+    _set_person(session, people["syd"], gender=GenderEnum.MALE, birth_year=this_year - 50)
+    _set_person(session, people["chetan"], gender=GenderEnum.MALE)  # no birth year
+    _national(session, authz_client)
+
+    def legacy(**extra):
+        params = {"age_band": "custom", **extra}
+        return [
+            row["legacy_sevadar_id"]
+            for row in authz_client.get(LIST, params=params).json()["items"]
+        ]
+
+    assert legacy(age_min=30, age_max=40) == [101]
+    assert legacy(age_min=34, age_max=50) == [101, 505]  # bounds are inclusive
+    assert legacy(age_min=35, age_max=49) == []
+    assert legacy(age_min=45) == [505]  # open-ended
+    assert legacy(age_min=0) == [101, 505]  # unknown ages still never match
+    assert legacy(age_max=34) == [101]  # unknown ages never match
+    assert legacy(age_min=34, age_max=34) == [101]
+
+
+def test_age_filter_rejects_inconsistent_parameters(authz_client, session, people, centres):
+    _national(session, authz_client)
+    for params in (
+        {"age_band": "custom"},  # nothing to filter on
+        {"age_band": "custom", "age_min": 50, "age_max": 40},
+        {"age_band": "custom", "age_min": -1},
+        {"age_band": "custom", "age_max": 121},
+        {"age_band": "18_40", "age_min": 20},  # bounds only belong to custom
+        {"age_max": 30},
+    ):
+        assert authz_client.get(LIST, params=params).status_code == 422, params
+
+
 def test_gender_and_age_next_to_the_name(authz_client, session, people, centres):
     mel, _ = centres
     this_year = _today(session, mel).year
@@ -868,14 +1095,18 @@ def test_gender_and_age_next_to_the_name(authz_client, session, people, centres)
         ]
 
     # Asha 34, Bina 126 (placeholder 1900), Chetan no birth year, Sydney 50.
-    assert legacy("18_50") == [101, 505]
-    assert legacy("over_50") == [202]
+    assert legacy("18_40") == [101]
+    assert legacy("40_50") == [505]
+    assert legacy("50_60") == []
+    assert legacy("over_70") == [202]
     assert legacy("under_18") == []
     _set_person(session, people["asha"], gender=female, birth_year=this_year - 17)
     _set_person(session, people["syd"], gender=male, birth_year=this_year - 51)
     assert legacy("under_18") == [101]
-    assert legacy("over_50") == [202, 505]
-    assert authz_client.get(LIST, params={"age_band": "40s"}).status_code == 422
+    assert legacy("50_60") == [505]
+    assert legacy("over_70") == [202]
+    for removed in ("40s", "18_50", "over_50"):
+        assert authz_client.get(LIST, params={"age_band": removed}).status_code == 422, removed
 
     def by_gender(value, **extra):
         params = {"gender": value, **extra}
@@ -886,7 +1117,7 @@ def test_gender_and_age_next_to_the_name(authz_client, session, people, centres)
 
     assert by_gender("F") == [101, 202]
     assert by_gender("M") == [303, 505]
-    assert by_gender("M", age_band="over_50") == [505]
+    assert by_gender("M", age_band="50_60") == [505]
     for bad in ("X", "O", "female"):
         assert authz_client.get(LIST, params={"gender": bad}).status_code == 422, bad
     _set_person(session, people["asha"], gender=female, birth_year=this_year - 34)

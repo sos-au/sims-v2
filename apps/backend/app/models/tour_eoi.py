@@ -16,7 +16,7 @@ These tables are separate from the signed-bundle capture tables
 (``tour_eoi_source`` / ``tour_eoi_bundle`` in :mod:`app.models.tour`).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from typing import Annotated, Any, Optional
 
@@ -264,6 +264,14 @@ class TourEoiSevaAreaOptionRead(SQLModel):
     area: str
 
 
+class TourEoiSevaSubAreaOptionRead(SQLModel):
+    """A sub-area (team) under a logical area, for the Tour EOI sub-area filter."""
+
+    category: str
+    area: str
+    sub_area: str
+
+
 class TourEoiAreaCoverageRead(SQLModel):
     """Submission coverage for one logical Satsang area."""
 
@@ -280,6 +288,12 @@ class TourEoiSevadarListResponse(SQLModel):
     counts: TourEoiSevadarCountsRead
     # Which days attendance_12m counts: "all", "saturday" or "sunday" (centre-local day).
     attendance_day: str = "all"
+    # The window attendance_12m counts over (the field name predates the period
+    # filter): "12m", "6m", "1m" or "custom", from attendance_from to attendance_to
+    # inclusive, with attendance_to null for the presets (up to now).
+    attendance_period: str = "12m"
+    attendance_from: Optional[date] = None
+    attendance_to: Optional[date] = None
     questions: list[TourEoiQuestionRead]
     # Area names (category "Master Tour" etc. ignored) for the last-tour filter.
     last_tour_areas: list[str]
@@ -291,4 +305,5 @@ class TourEoiCoverageResponse(SQLModel):
     status: TourEoiStatusRead
     categories: list[str]
     areas: list[TourEoiSevaAreaOptionRead]
+    sub_areas: list[TourEoiSevaSubAreaOptionRead]
     satsang_areas: list[TourEoiAreaCoverageRead]

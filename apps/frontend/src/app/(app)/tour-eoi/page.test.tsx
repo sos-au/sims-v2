@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -88,6 +89,9 @@ const listData: TourEoiSevadarList = {
   total: 4,
   counts: { all: 4, submitted: 3, not_submitted: 1 },
   attendance_day: "all",
+  attendance_period: "12m",
+  attendance_from: "2025-11-16",
+  attendance_to: null,
   last_tour_areas: ["Parking"],
   questions: [
     {
@@ -233,6 +237,10 @@ const coverageData: TourEoiCoverage = {
   areas: [
     { category: "Satsang", area: "Hall" },
     { category: "Property", area: "Gardens" },
+  ],
+  sub_areas: [
+    { category: "Satsang", area: "Hall", sub_area: "Stage" },
+    { category: "Satsang", area: "Hall", sub_area: "Sound desk" },
   ],
   satsang_areas: [
     { area: "Hall", total: 4, submitted: 3, missing: 1 },
@@ -519,7 +527,7 @@ describe("TourEoiPage", () => {
         .map((o) => o.textContent),
     ).toEqual(["All", "Female", "Male"]);
     await user.selectOptions(gender, "F");
-    await user.selectOptions(screen.getByLabelText("Age"), "over_50");
+    await user.selectOptions(screen.getByLabelText("Age"), "over_70");
     await user.selectOptions(screen.getByLabelText("Sort"), "attendance");
     await user.selectOptions(screen.getByLabelText("Match"), "CHECK_INITIALS");
     await user.selectOptions(screen.getByLabelText("Availability"), "unknown");
@@ -540,7 +548,7 @@ describe("TourEoiPage", () => {
     expect(lastParams()).toMatchObject({
       eoi: "not_submitted",
       gender: "F",
-      ageBand: "over_50",
+      ageBand: "over_70",
       sort: "attendance",
       matchStatus: "CHECK_INITIALS",
       availability: "unknown",
@@ -558,9 +566,9 @@ describe("TourEoiPage", () => {
     expect(lastParams()).toMatchObject({
       eoi: "all",
       gender: undefined,
-      ageBand: undefined,
       answers: [],
     });
+    expect(lastParams()).not.toHaveProperty("ageBand");
   });
 
   it("returns to the first page whenever a filter changes", async () => {
@@ -616,6 +624,142 @@ describe("TourEoiPage", () => {
     });
   });
 
+  it("filters Sub area only once an area is chosen and clears it with the area", async () => {
+    const user = userEvent.setup();
+    render(<TourEoiPage />);
+
+    expect(screen.getByLabelText("Sub area")).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Seva"), "Satsang");
+    expect(screen.getByLabelText("Sub area")).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Area"), "Hall");
+    expect(
+      within(screen.getByLabelText("Sub area"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["All Hall sub areas", "Stage", "Sound desk"]);
+    await user.selectOptions(screen.getByLabelText("Sub area"), "Stage");
+    expect(lastParams()).toMatchObject({
+      sevaArea: "Hall",
+      sevaSubArea: "Stage",
+    });
+
+    // Changing the area clears the sub area.
+    await user.selectOptions(screen.getByLabelText("Area"), "");
+    expect(lastParams()).toMatchObject({ sevaSubArea: undefined });
+  });
+
+  it("offers the attendance periods and sends the chosen one", async () => {
+    const user = userEvent.setup();
+    render(<TourEoiPage />);
+
+    const period = screen.getByLabelText("Attendance");
+    expect(
+      within(period)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Last 12 months", "Last 6 months", "Last 1 month", "Custom"]);
+    expect(lastParams()).toMatchObject({ attendancePeriod: "12m" });
+
+    await user.selectOptions(period, "6m");
+    expect(lastParams()).toMatchObject({ attendancePeriod: "6m" });
+    expect(lastParams()).not.toHaveProperty("attendanceFrom");
+    await user.selectOptions(period, "1m");
+    expect(lastParams()).toMatchObject({ attendancePeriod: "1m" });
+    expect(screen.queryByLabelText("Attendance from date")).toBeNull();
+  });
+
+  it("applies a custom attendance range only once both dates are set", async () => {
+    const user = userEvent.setup();
+    render(<TourEoiPage />);
+
+    await user.selectOptions(screen.getByLabelText("Attendance"), "custom");
+    // Nothing is sent until the range is complete.
+    expect(lastParams()).toMatchObject({ attendancePeriod: "12m" });
+    fireEvent.change(screen.getByLabelText("Attendance from date"), {
+      target: { value: "2026-03-01" },
+    });
+    expect(lastParams()).toMatchObject({ attendancePeriod: "12m" });
+    fireEvent.change(screen.getByLabelText("Attendance to date"), {
+      target: { value: "2026-01-15" },
+    });
+    // A reversed range is put in order.
+    expect(lastParams()).toMatchObject({
+      attendancePeriod: "custom",
+      attendanceFrom: "2026-01-15",
+      attendanceTo: "2026-03-01",
+    });
+
+    await user.click(
+      screen.getAllByRole("button", { name: "Clear filters" })[0],
+    );
+    expect(lastParams()).toMatchObject({ attendancePeriod: "12m" });
+    expect(screen.queryByLabelText("Attendance from date")).toBeNull();
+  });
+
+  it("shows the counted window in the attendance column header", () => {
+    useTourEoiSevadars.mockReturnValue(
+      listResult({
+        data: {
+          ...listData,
+          attendance_period: "custom",
+          attendance_from: "2026-01-15",
+          attendance_to: "2026-03-01",
+        },
+      }),
+    );
+    render(<TourEoiPage />);
+    expect(
+      screen.getByRole("columnheader", { name: /Attendance \(.*2026.*\)/ }),
+    ).toBeVisible();
+  });
+
+  it("offers the age bands and a custom range", async () => {
+    const user = userEvent.setup();
+    render(<TourEoiPage />);
+
+    const age = screen.getByLabelText("Age");
+    expect(
+      within(age)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "All",
+      "Under 18",
+      "18–40",
+      "41–50",
+      "51–60",
+      "61–70",
+      "Over 70",
+      "Custom",
+    ]);
+    await user.selectOptions(age, "50_60");
+    expect(lastParams()).toMatchObject({ ageBand: "50_60" });
+    expect(screen.queryByLabelText("Age from")).toBeNull();
+
+    await user.selectOptions(age, "custom");
+    // No bound typed yet: nothing is filtered.
+    expect(lastParams()).not.toHaveProperty("ageBand");
+    await user.type(screen.getByLabelText("Age from"), "30");
+    await waitFor(() =>
+      expect(lastParams()).toMatchObject({
+        ageBand: "custom",
+        ageMin: 30,
+      }),
+    );
+    expect(lastParams()).not.toHaveProperty("ageMax");
+    // A reversed pair is put in order.
+    await user.type(screen.getByLabelText("Age to"), "20");
+    await waitFor(() =>
+      expect(lastParams()).toMatchObject({ ageMin: 20, ageMax: 30 }),
+    );
+
+    // Leaving custom drops the typed bounds.
+    await user.selectOptions(age, "over_70");
+    expect(lastParams()).toMatchObject({ ageBand: "over_70" });
+    expect(lastParams()).not.toHaveProperty("ageMin");
+    expect(lastParams()).not.toHaveProperty("ageMax");
+  });
+
   it("debounces search and attendance bounds, including 'between' with one box", async () => {
     const user = userEvent.setup();
     render(<TourEoiPage />);
@@ -626,10 +770,7 @@ describe("TourEoiPage", () => {
     );
     await waitFor(() => expect(lastParams().search).toBe("asha"));
 
-    await user.selectOptions(
-      screen.getByLabelText("Attendance (12m)"),
-      "sunday",
-    );
+    await user.selectOptions(screen.getByLabelText("Days"), "sunday");
     await user.selectOptions(screen.getByDisplayValue("Any count"), "between");
     expect(screen.getByText("Sundays", { selector: "span" })).toBeVisible();
     await user.type(screen.getByLabelText("Attendance upper count"), "5");

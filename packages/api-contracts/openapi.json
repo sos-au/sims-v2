@@ -3773,6 +3773,18 @@
             "title": "Certificate Type Id",
             "type": "string"
           },
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
           "expiry_date": {
             "anyOf": [
               {
@@ -3824,6 +3836,17 @@
           "certificate_type_id": {
             "title": "Certificate Type Id",
             "type": "string"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
           },
           "expiry_date": {
             "anyOf": [
@@ -19343,6 +19366,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/TourEoiStatusRead"
+          },
+          "sub_areas": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiSevaSubAreaOptionRead"
+            },
+            "title": "Sub Areas",
+            "type": "array"
           }
         },
         "required": [
@@ -19350,6 +19380,7 @@
           "status",
           "categories",
           "areas",
+          "sub_areas",
           "satsang_areas"
         ],
         "title": "TourEoiCoverageResponse",
@@ -19770,6 +19801,30 @@
         "title": "TourEoiSevaAreaOptionRead",
         "type": "object"
       },
+      "TourEoiSevaSubAreaOptionRead": {
+        "description": "A sub-area (team) under a logical area, for the Tour EOI sub-area filter.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "sub_area": {
+            "title": "Sub Area",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "area",
+          "sub_area"
+        ],
+        "title": "TourEoiSevaSubAreaOptionRead",
+        "type": "object"
+      },
       "TourEoiSevadarCountsRead": {
         "description": "Row counts under every filter except the EOI submitted/not-submitted one.",
         "properties": {
@@ -19800,6 +19855,35 @@
             "default": "all",
             "title": "Attendance Day",
             "type": "string"
+          },
+          "attendance_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance From"
+          },
+          "attendance_period": {
+            "default": "12m",
+            "title": "Attendance Period",
+            "type": "string"
+          },
+          "attendance_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance To"
           },
           "centre": {
             "$ref": "#/components/schemas/TourEoiCentreRead"
@@ -36684,6 +36768,23 @@
           },
           {
             "in": "query",
+            "name": "seva_sub_area",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seva Sub Area"
+            }
+          },
+          {
+            "in": "query",
             "name": "attendance_day",
             "required": false,
             "schema": {
@@ -36695,6 +36796,56 @@
               ],
               "title": "Attendance Day",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_period",
+            "required": false,
+            "schema": {
+              "default": "12m",
+              "enum": [
+                "12m",
+                "6m",
+                "1m",
+                "custom"
+              ],
+              "title": "Attendance Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance To"
             }
           },
           {
@@ -36759,8 +36910,12 @@
                 {
                   "enum": [
                     "under_18",
-                    "18_50",
-                    "over_50"
+                    "18_40",
+                    "40_50",
+                    "50_60",
+                    "60_70",
+                    "over_70",
+                    "custom"
                   ],
                   "type": "string"
                 },
@@ -36769,6 +36924,42 @@
                 }
               ],
               "title": "Age Band"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 120,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "age_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 120,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Max"
             }
           },
           {

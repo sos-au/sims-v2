@@ -154,6 +154,8 @@ def test_unscoped_user_is_denied_tour_eoi(authz_client, session):
 
 def test_national_admin_reads_tour_eoi(authz_client, session):
     _make_centre(session, "MEL", "Melbourne")
+    # Tour EOI endpoints resolve the Sydney centre by code.
+    _make_centre(session, "SYD", "Sydney")
     user = _make_user(session, "eoi-admin@sims.org.au")
     _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
     authz_client.set_user(user)

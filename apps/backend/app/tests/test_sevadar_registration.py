@@ -39,6 +39,32 @@ def test_malformed_emergency_contact_decision_is_rejected() -> None:
         )
 
 
+def test_register_email_and_occupation_are_optional_and_blank_becomes_none() -> None:
+    omitted = SevadarRegister.model_validate(
+        {
+            "centre_id": "centre-1",
+            "first_name": "Synthetic",
+            "last_name": "Person",
+            "suburb": "Clayton",
+            "gender": "FEMALE",
+        }
+    )
+    blank = SevadarRegister.model_validate(
+        {
+            "centre_id": "centre-1",
+            "first_name": "Synthetic",
+            "last_name": "Person",
+            "suburb": "Clayton",
+            "gender": "FEMALE",
+            "email": "  ",
+            "current_occupation": "",
+        }
+    )
+    for body in (omitted, blank):
+        assert body.email is None
+        assert body.current_occupation is None
+
+
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
 
@@ -501,6 +527,37 @@ def test_complete_direct_application_creates_active_sevadar(authz_client, sessio
 
     assert response.status_code == 201, response.text
     assert response.json()["status"] == "Active"
+
+
+def test_active_registration_allows_blank_email_and_occupation(authz_client, session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Optional",
+            "last_name": "Fields",
+            "title": "OTHER",
+            "gender": "FEMALE",
+            "mobile": "0400000000",
+            "suburb": "Carlton",
+            "birth_year": 1990,
+            "email": "  ",
+            "current_occupation": "",
+            "status": "Active",
+            "emergency_contacts": [],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["status"] == "Active"
+    assert body["email"] is None
+    assert body["current_occupation"] is None
 
 
 def test_manual_active_update_requires_complete_under_fourteen_application(

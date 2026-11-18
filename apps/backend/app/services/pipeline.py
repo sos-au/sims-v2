@@ -374,8 +374,9 @@ def apply_waitlist_checkbox(
     return WaitlistResult(True, entry_id, sevadar, outcome)
 
 
-# The approved UAT scope for a direct Active creation, a Pipeline conversion and
-# a promotion to Active. Order is the order operators see on the form.
+# Fields required for a direct Active creation, a Pipeline conversion and a
+# promotion to Active. Order is the order operators see on the form. Email and
+# current occupation are optional (issue #361) and are deliberately absent.
 APPLICATION_FIELD_LABELS: tuple[tuple[str, str], ...] = (
     ("s.centre_id", "Centre"),
     ("s.title", "Title"),
@@ -384,8 +385,6 @@ APPLICATION_FIELD_LABELS: tuple[tuple[str, str], ...] = (
     ("s.last_name", "Family name"),
     ("s.mobile", "Mobile"),
     ("d.birth_year", "Birth year"),
-    ("d.current_occupation", "Current occupation"),
-    ("d.email", "Email"),
 )
 
 GUARDIAN_CONTACT_LABEL = "Parent or guardian emergency contact"
