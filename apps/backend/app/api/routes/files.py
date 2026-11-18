@@ -76,6 +76,17 @@ def _qr_may_view_photo(
     )
 
 
+def _is_profile_photo(db: SessionDep, file: File) -> bool:
+    # Photos show on many screens; a row per view is noise. Variants carry their own
+    # document_type, so they are matched through the master they derive from.
+    if file.document_type == "profile_photo":
+        return True
+    if file.source_file_id is None:
+        return False
+    source = db.get(File, file.source_file_id)
+    return source is not None and source.document_type == "profile_photo"
+
+
 @router.get("/{file_id}")
 def serve_file(
     *,
@@ -217,18 +228,19 @@ def serve_file(
             reason="storage_error",
         )
         raise
-    try:
-        _record_file_access(
-            db,
-            actor_id=current_user.id,
-            file_id=file_id,
-            action="file.read",
-            centre_id=_audit_centre_id(access, owner_centre),
-            reason="allowed",
-        )
-    except Exception:
-        stream.close()
-        raise
+    if not _is_profile_photo(db, f):
+        try:
+            _record_file_access(
+                db,
+                actor_id=current_user.id,
+                file_id=file_id,
+                action="file.read",
+                centre_id=_audit_centre_id(access, owner_centre),
+                reason="allowed",
+            )
+        except Exception:
+            stream.close()
+            raise
     headers = {
         # Private + long-lived: the URL is immutable (UUID), a new photo gets a
         # new id, so caching is safe and avatars don't re-fetch every render.

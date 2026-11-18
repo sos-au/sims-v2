@@ -292,6 +292,12 @@ def test_user_picker_allows_coordinator(authz_client, session):
     assert authz_client.get(f"{API}/users").status_code == 200
 
 
+def _file_read_rows(session, file_id):
+    return session.exec(
+        select(AuditLog).where(AuditLog.action == "file.read", AuditLog.entity_id == file_id)
+    ).all()
+
+
 def test_file_access_requires_authentication(client, session):
     centre = _make_centre(session, "FC", "File Centre")
     sangat = _make_sangat(session, centre.id, with_sevadar=True)
@@ -370,24 +376,8 @@ def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monke
     assert response.status_code == 200
     assert response.content == b"photo"
     assert response.headers["content-type"] == "image/jpeg"
-    audit = session.exec(
-        select(AuditLog)
-        .where(AuditLog.action == "file.read", AuditLog.entity_id == file_row.id)
-        .order_by(AuditLog.created_at.desc())
-    ).first()
-    assert audit is not None
-    assert audit.new_value == "allowed"
     assert authz_client.get(f"{API}/files/{file_row.id}").status_code == 200
-    assert (
-        len(
-            session.exec(
-                select(AuditLog).where(
-                    AuditLog.action == "file.read", AuditLog.entity_id == file_row.id
-                )
-            ).all()
-        )
-        == 1
-    )
+    assert _file_read_rows(session, file_row.id) == []
 
     def fail_open(_: File):
         raise FileNotFoundError("test storage failure")
@@ -445,6 +435,8 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
 
     assert response.status_code == 200
     assert response.content == b"thumbnail"
+    assert _file_read_rows(session, derivative.id) == []
+    assert _file_read_rows(session, master.id) == []
 
     replacement = File(
         entity_type="sevadar",
@@ -512,6 +504,8 @@ def test_centre_admin_can_read_requested_photo_variant(
     assert response.status_code == 200
     assert response.content == b"profile"
     assert seen == [derivative.id]
+    assert _file_read_rows(session, derivative.id) == []
+    assert _file_read_rows(session, master.id) == []
 
     derivative.deleted_at = utc_now()
     session.add(derivative)
@@ -750,3 +744,39 @@ def test_rotation_cycle_delete_removes_proposals_and_feedback(authz_client, sess
         ).first()
         is None
     )
+
+
+def test_centre_admin_document_read_still_writes_file_read_row(authz_client, session, monkeypatch):
+    from app.models.sevadar_document import SevadarDocument, SevadarDocumentType
+
+    centre = _make_centre(session, "FR", "File Row Centre")
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
+    doc_type = SevadarDocumentType(centre_id=centre.id, name="Police check", code="POLICE")
+    session.add(doc_type)
+    document = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="police",
+        storage_key="sangat/police.pdf",
+        content_type="application/pdf",
+    )
+    session.add(document)
+    session.commit()
+    session.add(
+        SevadarDocument(sevadar_id=sevadar.id, document_type_id=doc_type.id, file_id=document.id)
+    )
+    user = _make_user(session, "file-doc@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    session.commit()
+    authz_client.set_user(user)
+    monkeypatch.setattr(
+        "app.api.routes.files.open_file",
+        lambda _: (io.BytesIO(b"doc"), "application/pdf"),
+    )
+
+    assert authz_client.get(f"{API}/files/{document.id}").status_code == 200
+
+    rows = _file_read_rows(session, document.id)
+    assert len(rows) == 1
+    assert rows[0].new_value == "allowed"
